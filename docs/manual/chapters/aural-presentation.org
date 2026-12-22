@@ -2125,8 +2125,8 @@ Their ~E~ opens the shared tone editor for volume, waveform, sweep and envelope.
 Boundary/warning and large movement instead choose replacement earcons.
 Changing those named earcons affects every use, including warnings elsewhere.
 
-Under /Vim words in EAT and Ghostel/, choose ~[~ for a hidden start or ~]~
-for a hidden end. The start cue precedes the visible part of the word.
+Under /Vim words in Term, EAT and Ghostel/, choose ~[~ for a hidden
+start or ~]~ for a hidden end. The start cue precedes the visible part of the word.
 The end cue follows it. Use ~t~ to edit the label, ~e~ to choose an earcon, or
 ~E~ to design a tone. With ~n~ you hear just the visible part of the word.
 
@@ -3148,7 +3148,7 @@ other speech backends. Zero volume does not disable notification recording.
 
 ~C-e S~ opens focused settings directly where available. Alternatively use
 ~C-e H j~ or ~C-e H . j~. In that integration menu, ~s~ invokes a local Agent
-Shell speech-level chooser or toggles automatic speech in EAT, Ghostel
+Shell speech-level chooser or toggles automatic speech in Term, EAT, Ghostel
 or Shell/comint. Press ~c~ for the source integration's settings or ~a~
 to choose among loaded integrations.
 Settings search uses the same rule: installed packages appear only after you
@@ -3160,7 +3160,7 @@ Save action retains. For example, a terminal-local setting is not automatically
 saved as the default for future terminals. The summaries below identify those
 boundaries; the application chapters give the complete workflows.
 
-**** Shell/comint, EAT and Ghostel
+**** Shell/comint, Term, EAT and Ghostel
 :PROPERTIES:
 :TEXINFO_NODE: no
 :END:
@@ -3172,10 +3172,10 @@ and =monitoring=.
 Choosing Shell/comint from another buffer explains the required context and
 leaves its controls unavailable.
 
-In EAT and [[info:emacsvox#Ghostel Terminal Access][Ghostel]], changes apply to the captured terminal, even from
-frozen review. Press ~w~ to save defaults for both packages together.
-This saves foreground speech, monitoring, prompt feedback, verbosity
-and running output. Terminals with local overrides keep them.
+In [[info:emacsvox#Running Terminal Based Applications][Term]], [[info:emacsvox#EAT Terminal Access][EAT]] and [[info:emacsvox#Ghostel Terminal Access][Ghostel]], changes apply to the captured terminal, even
+from frozen review. Press ~w~ to save shared defaults for all three.
+These include foreground speech, monitoring, prompt feedback, verbosity,
+running output and progress. Terminals with local overrides keep them.
 Background monitoring works independently of foreground speech
 and never reads background content. Follow
 [[info:emacsvox#EAT Feedback Preferences][Adjust and save terminal feedback]] for the controls and their conditions.
@@ -3562,9 +3562,9 @@ part of the line you are reading.
    Restore the earlier value if the change does not address the symptom.
 
 [[*Adjust an integration's speech settings][Integration speech settings]] explains the different saving boundaries.
-Use the application's own chapter for automatic-speech limits and privacy;
-do not assume the same key or background setting has the same effect in EAT,
-Shell/comint, Notmuch and Agent Shell.
+Check each application's chapter for automatic speech and privacy.
+The same key or background setting can have different effects in a
+terminal, Shell/comint, Notmuch and Agent Shell.
 
 *** Inspect the system with Aural Doctor
 :PROPERTIES:

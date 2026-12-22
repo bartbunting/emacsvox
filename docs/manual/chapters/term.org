@@ -2,22 +2,22 @@
 :PROPERTIES:
 :TEXINFO_NODE_NAME: Running Terminal Based Applications
 :ALT_TITLE: Term terminal access
-:DESCRIPTION: Use Term with speech and screen review.
+:DESCRIPTION: Start the built-in terminal, send keys and use the live review pointer.
 :END:
 
 #+cindex: Term mode
 #+cindex: terminal applications
 #+cindex: Eterm, Emacsvox module name
 
-Term is the terminal emulator built into Emacs. Its speech support has
-the historical name =emacsvox-eterm=. You can use it without installing
-a separate Eterm package.
+Start Emacs's built-in terminal with ~M-x term RET~. The name
+=emacsvox-eterm= identifies the Emacsvox integration. You do not need
+an Eterm package, and Emacsvox defines no ~M-x eterm~ command.
 
-For completion, command output review and full-screen programs in
-EAT or Ghostel, see [[*Terminal Speech][Terminal Speech]]. For setup and input keys, see
-[[*Speech Access To EAT][EAT Terminal Access]] or [[*Speech access to Ghostel][Ghostel Terminal Access]]. For ordinary line-by-line
-commands, you can also use ~M-x shell RET~. Each environment has its
-own input and review keys.
+See [[*Terminal Speech][Terminal Speech]] for commands shared by Term, EAT and Ghostel.
+In Term you can also move a live review pointer with ~C-t~. For the
+other emulators' input keys, see [[*Speech Access To EAT][EAT Terminal Access]] or
+[[*Speech access to Ghostel][Ghostel Terminal Access]]. For line-by-line shell commands, you can
+use ~M-x shell RET~.
 
 ** Starting Term
 :PROPERTIES:
@@ -25,16 +25,25 @@ own input and review keys.
 :END:
 
 #+findex: term
+#+findex: ansi-term
 
-Run ~M-x term RET~. At =Run program:=, accept the proposed shell or
-enter another executable and press ~RET~. When =term= or =ansi-term=
-starts, Emacsvox makes the selected Term window fill the frame.
-The buffers previously shown in other windows stay open.
+At the program prompt, accept the proposed shell or enter another
+executable and press ~RET~. Choose the command according to whether
+you want to return to a running program or open another session.
 
-Term emulates the terminal, the child program handles input and completion,
-and Emacsvox presents the rendered buffer. See [[info:emacs#Term Mode][Term Mode]] in /The GNU
-Emacs Manual/ for the emulator and [[info:emacsvox-reference#emacsvox-eterm][emacsvox-eterm]] in the /Emacsvox Reference
-Manual/ for the complete integration reference.
+- ~M-x term RET~ uses the =*terminal*= buffer. If its process is
+  running, you return to it even if you entered a different program.
+- ~M-x ansi-term RET~ opens a new Term buffer each time. It also adds
+  ~C-x~ as an Emacs command prefix in character mode. This can affect
+  other open Term buffers because they share a keymap.
+
+Both commands start in character mode. Emacsvox makes the selected
+Term window fill the frame. The buffers previously shown in other
+windows stay open.
+
+Term draws the screen. The program handles input and completion.
+Emacsvox reads the result. See [[info:emacs#Term Mode][Term Mode]] in /The GNU Emacs Manual/
+and [[info:emacsvox-reference#emacsvox-eterm][emacsvox-eterm]] in the /Emacsvox Reference Manual/.
 
 ** Character And Line Input Modes
 :PROPERTIES:
@@ -48,30 +57,36 @@ Manual/ for the complete integration reference.
 #+findex: term-char-mode
 #+findex: term-line-mode
 
-Term starts in character mode. The input mode determines which keys
-reach the program running in the terminal.
+In character mode, Term sends most keys straight to the program.
+Press ~C-c C-h m~ for mode Help and ~C-c M-x~ for an Emacs command.
+Use ~C-c C-j~ to switch to line mode. You hear “Line input mode”.
 
-#+attr_texinfo: :indic asis :compact t
-- Character mode ::
+In line mode, edit the pending line with ordinary Emacs commands.
+Press ~RET~ to send it. You can use ~C-h m~ for mode Help. To return
+to character mode, press ~C-c C-k~. You hear “Character input mode”.
+If point is in the draft after the program cursor, Term sends the
+draft without a newline as it switches. Check the draft first.
 
-  Term sends most keys straight to the program. This suits full-screen
-  applications and programs that act on single keys. To ask Emacs for
-  mode Help, press ~C-c C-h m~. To run an Emacs command, use ~C-c M-x~.
-  Press ~C-c C-j~ to enter line mode.
-- Line mode ::
+In either mode, ~C-e q~ starts a shared terminal command and ~C-t~
+starts a live review command. These keys have special uses in
+character mode.
 
-  Edit the pending line with ordinary Emacs commands. Press ~RET~ to
-  send it to the program. You can use ~C-h m~ for mode Help and ~C-e H~
-  for Emacsvox settings. Press ~C-c C-k~ to return to character mode.
+#+attr_texinfo: :indic kbd :compact t
+- C-c C-u :: Give the next Emacs command a prefix argument.
+  For example, use ~C-c C-u C-e q o~ to browse earlier replies.
+  Pressing ~C-u~ alone sends Control-u to the program.
+- C-c C-c :: Send Control-c, often used to interrupt a command.
+- C-e C-e :: Send Control-e.
+- C-t C-t :: Send Control-t.
 
-When you switch, Emacsvox says “Terminal line mode” or “Terminal
-character mode”. In either mode, ~C-t~ starts a review command.
-In character mode, press ~C-t C-t~ to send a literal ~C-t~ to the
-program.
+If you started ~M-x ansi-term~, use ~C-x C-x~ to send Control-x.
+With only the original Term escape prefix, ~C-x~ goes straight to
+the program.
 
-To close a settings menu or leave dedicated review, press ~q~ while
-that interface is active. Once you return to the terminal, the program
-has its own commands for quitting.
+Escape normally starts another key sequence. To send a single Escape,
+use ~C-c C-j~ to enter line mode with an empty draft. Press ~C-q C-[~
+to insert Escape, then ~C-c C-k~ to send it and return to character
+mode. This sends no newline.
 
 ** Automatic Speech Feedback
 :PROPERTIES:
@@ -84,21 +99,27 @@ has its own commands for quitting.
 #+vindex: emacsvox-eterm-autospeak
 #+findex: emacsvox-toggle-eterm-autospeak
 
-Press ~C-t C-q~ to turn automatic speech off or on in this Term buffer.
-It starts enabled. The option is =emacsvox-eterm-autospeak=. The older
+At a shell prompt, type =echo hello= and press ~RET~. Listen for
+“hello” and the prompt. Press ~C-e q o~ to hear just the reply.
+~C-e q c~ repeats completion choices when the shell displayed a list.
+See [[info:emacsvox#EAT Automatic Feedback][automatic terminal feedback]] for editing, progress and prompts.
+
+For automatic output speech, select the Term window and follow the
+program cursor or your line-mode draft. In a graphical session the
+frame needs keyboard focus. A hidden buffer can keep running silently.
+Use ~C-e q r~ for [[info:emacsvox#Frozen Terminal Review][frozen review]] while output continues.
+
+Press ~C-t C-q~ or ~C-e C-q~ to toggle automatic speech in this Term
+buffer. The two commands control the same setting. You can still
+request readings when automatic speech is off.
+
+New Term buffers start with automatic speech when both the Term
+option =emacsvox-eterm-autospeak= and the shared option
+=emacsvox-eat-autospeak= are on. Both start enabled. The older
 spelling =eterm-autospeak= is not an Emacsvox variable.
-
-A Term buffer must be displayed in a live window for automatic output
-speech. A hidden buffer can keep running silently. EAT and Ghostel also
-check which buffer is selected and whether Emacs has keyboard focus.
-
-In line mode, Emacsvox reads each new stretch of output together. In
-character mode it follows changes on screen and the terminal cursor.
-You may hear a character, a word, a movement or the line you reach.
-New activity can interrupt speech.
-
-If a redraw is hard to follow or speech stops too soon, use the
-review commands below.
+In character mode, ~C-c C-u C-t C-q~ toggles speech and makes the
+new value the Term default for this Emacs session. Use ~C-e S~ for
+[[info:emacsvox#EAT Feedback Preferences][shared settings and saved defaults]].
 
 ** Reviewing The Term Screen
 :PROPERTIES:
@@ -108,53 +129,59 @@ review commands below.
 #+cindex: review pointer, Term
 #+cindex: review mode, Term
 
-To check the last few lines of output, press ~C-t .~ to place the
-review pointer at the terminal cursor. Press ~C-t p~ to hear the
-previous line and ~C-t n~ to move forwards again. Moving the pointer
-sends no keys to the program and leaves the terminal cursor in place.
+Emacsvox gives you a second reading position in the live Term buffer.
+This review pointer is an invisible Emacs marker. The program has its
+own cursor. You can move the pointer without moving the cursor or
+sending a key to the program.
 
-You are reading the live Term buffer. Its contents can change as you
-read. For a fixed copy of a screen, see [[info:emacsvox#Frozen Terminal Review][frozen review in EAT and Ghostel]].
+Press ~C-t .~ to put the pointer at the program cursor. Press ~C-t p~
+to hear the previous line and ~C-t n~ to move forwards again. If the
+program repaints the screen, the text under the pointer can change.
+Press ~C-e q r~ for a copy that stays still.
 
 #+attr_texinfo: :indic kbd :compact t
-- C-t . ::
-
-  Place the review pointer at the terminal cursor and announce its coordinates.
-- C-t p ::
-- C-t n ::
-
-  Move to the previous or next line and speak it. ~C-t <up>~ and
+- C-t , :: Hear the pointer position.
+- C-t TAB :: Hear the program cursor position.
+- C-t C-p :: Toggle pointer mode. With it on, the default, the pointer
+  stays independent. With it off, new output moves the pointer to the
+  program cursor.
+- C-t p, C-t n :: Move by line and speak it. ~C-t <up>~ and
   ~C-t <down>~ are equivalent.
-- C-t <left> ::
-- C-t <right> ::
+- C-t <left>, C-t <right> :: Move by character and hear the destination.
+- C-t M-b, C-t M-f :: Move by word and hear the destination.
+- C-t a, C-t e :: Move to the left or right edge of the line.
+- C-t <, C-t > :: Move to the top of the screen or end of the buffer.
+- C-t l, C-t w, C-t c :: Read the line, word or character at the pointer.
+- C-t SPC :: Read from the pointer to the end of the buffer.
+- C-t s :: Search forwards from the pointer and read the matching line.
+- C-t h, C-t H :: Move to the next or previous change of highlighting
+  and read the line there.
 
-  Move by a character and speak the destination.
-- C-t M-b ::
-- C-t M-f ::
+In character mode, press ~C-t q~ for dedicated review. Use the same
+commands without ~C-t~. For example, press ~p~ and ~n~ to review
+successive lines. Press ~q~ to return to character mode.
 
-  Move backward or forward by a word and speak it.
-- C-t l ::
-- C-t w ::
-- C-t c ::
+To copy a passage, press ~C-t m~ to mark one end and move the pointer
+to the other. Press ~C-t y~ to copy to the kill ring or ~C-t x~ to
+copy to a register. ~C-t v~ sends register text directly to the
+program. A newline in that text can submit a command.
 
-  Read the line, word, or character at the review pointer without moving.
-- C-t SPC ::
+To monitor a rectangle, place the mark and pointer at opposite corners
+and press ~C-t C-w~. Enter a number, then choose whether to extend
+to the right and left edges. The corner cells are included. Term's
+live pointer reports row and column numbers from zero. The shared
+[[terminal-regions][numbered region commands]] describe the same cells starting at one.
 
-  Read from the pointer to the current end of the Term buffer.
-- C-t s ::
-
-  Ask for text, search forward from the pointer, and read the matching line.
-
-In character mode, ~C-t q~ enters dedicated review. Ordinary keys then stay
-in review rather than reaching the child. Use ~p~, ~n~, arrows, ~M-b~,
-~M-f~, ~l~, ~w~, ~c~, and ~s~ without the prefix. ~q~ returns to character
-mode. To copy text, set one endpoint with ~m~, move the pointer, then press
-~y~ to copy the region to the kill ring.
-
-Named rectangular regions and focus/filter windows are advanced,
-coordinate-based facilities. Consult the live mode Help and generated
-reference before using them; remember the character-mode Help prefix when
-ordinary Emacs keys would otherwise reach the child.
+- Press ~C-t 1~ to read region 1, or another digit for that number.
+  Use ~C-t RET~ to read any number and ~C-t C-d~ to hear its bounds.
+- Press ~C-t C-f~ to choose the focus, the region to read in full.
+  Press ~C-t f~ to choose the filter, the region to watch for changes.
+  Enter zero at either prompt to turn that setting off.
+- ~C-t C-a~ toggles focus on region 1. ~C-t A~ toggles the filter on
+  region 1. If a different region is active, the first press clears
+  that setting.
+- Use ~C-e q g c~ to copy a numbered region. In an editable draft,
+  ~C-t C-y~ inserts region text at point.
 
 ** Help And Recovery
 :PROPERTIES:
@@ -163,16 +190,17 @@ ordinary Emacs keys would otherwise reach the child.
 :DESCRIPTION: Recover speech and send commands to the intended application.
 :END:
 
-For visible but silent output, inspect =emacsvox-eterm-autospeak= in the
-current buffer and ensure that buffer is displayed. Toggle with ~C-t C-q~
-when necessary, then test new output. An automatic-speech setting does not
-prove that the program has produced a new readable screen change.
+When output falls silent, press ~C-e q e~ for the reader's explanation.
+Check that you are following the live cursor, leave dedicated review
+with ~q~ and check automatic speech with ~C-e S~. If you selected a
+region earlier, ~C-e q g 0~ clears both the focus and the filter.
+Press ~C-t .~ to bring the review pointer back to the program cursor.
 
-If an Emacs command goes to the child, check the input mode. In character
-mode use ~C-c C-h m~, ~C-c M-x~, or switch to line mode with ~C-c C-j~.
-If dedicated review owns the keys, ~q~ returns to character mode first.
+If an Emacs command goes to the program, use ~C-c C-h m~ or ~C-c M-x~
+in character mode. You can also press ~C-c C-j~ for line mode.
 
-When review has moved away from current output, ~C-t .~ resynchronises the
-pointer. Leave dedicated review with ~q~ before using the normal prefix.
-For a full-screen redraw that Term cannot present reliably, you can
-also try the [[info:emacsvox#EAT Full-screen Applications][application guides for EAT and Ghostel]].
+Term can report its terminal type to a shell as =eterm-color=. Some
+programs request an application screen that Term cannot display.
+If Emacsvox cannot tell which screen is active, automatic reading
+waits for a reliable display. Inspect it with ~C-e q r~. See
+[[info:emacsvox#EAT Full-screen Applications][full-screen applications]] for the available readers and their limits.

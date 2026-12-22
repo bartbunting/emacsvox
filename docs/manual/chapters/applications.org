@@ -26,7 +26,7 @@ Start here to [[*Work with files and directories][work with files]], [[*Document
 question while reading, see [[*Answer a prompt and return to your work][Answer a prompt and return to your work]].
 
 For a longer session in one application, go directly to [[*Notmuch Mail][Notmuch Mail]],
-[[*Agent Shell][Agent Shell]], [[*Terminal Speech][Terminal Speech]] for EAT and Ghostel, or [[*Term Terminal Access][Term]]. Each guide
+[[*Agent Shell][Agent Shell]] or [[*Terminal Speech][Terminal Speech]] for [[*Term Terminal Access][Term]], EAT and Ghostel. Each guide
 explains what you hear as you work and how to recover your place.
 For other integrations, look up the module in the
 [[info:emacsvox-reference#Emacsvox Commands And Options][Emacsvox Reference Manual]] and use the application's own help for
@@ -1176,8 +1176,8 @@ shared reader retains its own title and speaking preferences.
 Use ~M-x shell~ for ordinary line-oriented shell commands. For a full
 terminal, see [[*Terminal Speech][Terminal Speech]] to review command output, follow a
 full-screen program or work in tmux or GNU Screen. For setup and
-the keys that reach the program, choose [[*Speech Access To EAT][EAT]] or [[*Speech access to Ghostel][Ghostel]]. Emacs also
-includes [[*Term Terminal Access][Term]], with its own input and review commands.
+the keys that reach the program, choose the built-in [[*Term Terminal Access][Term]], [[*Speech Access To EAT][EAT]] or
+[[*Speech access to Ghostel][Ghostel]]. Term also has a [[info:emacsvox#Reviewing The Term Screen][live review pointer]].
 
 In Shell/comint, ~C-e S~ opens focused speech settings. ~s~ toggles automatic
 output speech and ~b~ toggles background monitoring. Background reading needs

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :TEXINFO_NODE_NAME: Terminal Speech
 :ALT_TITLE: Terminal speech
-:DESCRIPTION: Read shell replies, follow applications and move between panes in EAT and Ghostel.
+:DESCRIPTION: Follow shell replies, applications and panes in Term, EAT and Ghostel.
 :END:
 
 #+cindex: terminal accessibility
@@ -10,32 +10,35 @@
 #+cindex: speech access, terminal
 #+cindex: terminal emulators, choosing
 
-[[info:emacsvox#EAT Terminal Access][EAT]] and [[info:emacsvox#Ghostel Terminal Access][Ghostel]] share speech commands, application profiles and
-settings. You can use either package on its own or keep both open.
-Term, the terminal built into Emacs, has its own [[info:emacsvox#Running Terminal Based Applications][input and review keys]].
+[[*Term Terminal Access][Term]], [[info:emacsvox#EAT Terminal Access][EAT]] and [[info:emacsvox#Ghostel Terminal Access][Ghostel]] share speech commands, application profiles
+and settings. You can use any one of them on its own. Each terminal
+keeps its own screen, recent replies and review positions.
 
-Start a terminal with ~M-x eat RET~ or ~M-x ghostel RET~. Try these
-steps in a local Bash shell with the default speech settings and
+For the following examples, open a local Bash shell with the default
+speech settings. Start the built-in terminal with ~M-x term RET~ and
+use character mode. For ~M-x eat RET~ or ~M-x ghostel RET~, use
 semi-character mode.
 
 1. Type =echo hello= and press ~RET~. Listen for “hello” and your
    prompt. Press ~C-e q o~ to hear the reply again.
 2. Type =clear= and press ~RET~. You should hear the prompt again.
-   If the shell marks prompts, ~C-e q p~ repeats the last one.
+   In EAT or Ghostel with shell integration, ~C-e q p~ repeats the
+   last prompt marked by the shell.
 3. Press Up to hear the previous command and Down to return to
    empty input. Press ~C-e q l~ to check the terminal cursor row.
 
 You can review the result without sending another key to the program.
 
-- To [[info:emacsvox#Terminal Command Output][find an earlier reply]], press ~C-u C-e q o~. Use ~M-p~ for the
+- To [[info:emacsvox#Terminal Command Output][find an earlier reply]], press ~C-c C-u C-e q o~ in Term character
+  mode or ~C-u C-e q o~ in semi-character mode. Use ~M-p~ for the
   previous result and ~q~ to return to the shell.
 - To [[info:emacsvox#EAT Screen Review][inspect the screen]], press ~C-e q l~ for the cursor row or
   ~C-e q b~ for the active area. Use ~C-e q r~ to freeze a copy.
+- To [[terminal-regions][read or monitor a rectangle]], use ~C-e q g~.
 - To [[info:emacsvox#Terminal Multiplexers][check your position in tmux or GNU Screen]], press ~C-e q w~.
 - To [[info:emacsvox#EAT Feedback Preferences][adjust speech]], press ~C-e S~.
 - To [[info:emacsvox#EAT Screen Review][investigate a silent action]], press ~C-e q e~ before sending
-  another key. If it happens intermittently, you can also record
-  one interaction with ~C-u C-e q e~.
+  another key. You can also record one interaction.
 
 In these examples, the shell, router or other program handles input
 and completion. In line mode you edit a draft in Emacs first.
@@ -43,12 +46,18 @@ Emacsvox follows the text, cursor and highlighting reported by the
 terminal. If a program changes the screen before the terminal
 reports it, Emacsvox can miss that change.
 
-The examples use the default speech prefix, ~C-e~. In semi-character
-mode, ~C-q~ sends a key that Emacs would normally handle. For example,
-~C-q C-e~ sends Control-e. In character mode, most keys go directly
-to the program. Press ~M-RET~ to return to semi-character mode.
-For function keys, cancelling a prompt and editing a draft, check
-the keys in [[info:emacsvox#EAT Input Modes][EAT]] or [[info:emacsvox#Ghostel Input Modes][Ghostel]].
+These examples use the default speech prefix, ~C-e~. Check which keys
+reach the program before trying a shortcut.
+
+- In [[info:emacsvox#Term Input Modes][Term character mode]], ~C-c C-j~ enters line mode. Press ~C-c C-k~
+  to return. Use ~C-c C-c~ to send Control-c and ~C-e C-e~ to send
+  Control-e. When a review command starts with ~C-u~, use ~C-c C-u~
+  instead. For example, ~C-c C-u C-e q o~ opens earlier replies.
+  To send Escape on its own, see [[info:emacsvox#Term Input Modes][Term input modes]].
+- In [[info:emacsvox#EAT Input Modes][EAT]] and [[info:emacsvox#Ghostel Input Modes][Ghostel]] semi-character mode, ~C-q~ sends a key that
+  Emacs would normally handle. For example, ~C-q C-e~ sends Control-e.
+  In character mode, most keys reach the program directly. Use ~M-RET~
+  to return to semi-character mode.
 
 ** Automatic Terminal Feedback
 :PROPERTIES:
@@ -227,15 +236,16 @@ hear the prompt when you press ~RET~ on an empty line.
 
 After a simple login such as =ssh host=, Emacsvox can recognise a
 different prompt while the local command is still visible. In a
-remote Bash shell, try ~TAB~ on a partial directory name. Cancel the
-line with ~C-c C-c~ in semi-character mode, then run =clear=. A wrapped
-login command or an SSH command that starts another program can leave
-the prompt uncertain. This check affects speech only.
+remote Bash shell, try ~TAB~ on a partial directory name. Send
+Control-c to cancel the line, then run =clear=. A wrapped login
+command or an SSH command that starts another program can leave the
+prompt uncertain. This check affects speech only.
 
-Press ~C-e q p~ to hear the last prompt marked by the shell,
-even with automatic speech off. Inside =tmux=, GNU Screen or a
-remote session, this can still be the outer shell's prompt. Press
-~C-e q l~ to check the current cursor row.
+In EAT and Ghostel, press ~C-e q p~ to hear the last prompt marked
+by the shell, even with automatic speech off. Inside =tmux=, GNU
+Screen or a remote session, this can still be the outer shell's
+prompt. Term relies on the visible prompt. In any of the three,
+press ~C-e q l~ to check the current cursor row.
 
 With [[info:emacsvox#EAT Shell Integration][EAT shell integration]] or [[info:emacsvox#Ghostel Terminal Access][Ghostel shell integration]], the shell
 can mark the start of a command and report its result. With foreground
@@ -272,8 +282,8 @@ settings leave the greater-than signs silent.
    another line to finish the expression.
 2. Type =3)= and press ~RET~. You hear “5” followed by “Python”.
 3. Type =(2+= and press ~RET~ again. To cancel, press ~C-c C-c~ in
-   semi-character mode or ~C-c~ in character mode. Listen for the
-   interruption and the ready prompt.
+   Term or in semi-character mode. In EAT or Ghostel character mode,
+   press ~C-c~. Listen for the interruption and the ready prompt.
 4. Type =exit()= and press ~RET~ to return to the shell.
 
 If you use PostgreSQL, start =psql= with its usual prompt. With Read
@@ -343,8 +353,9 @@ terminal takes too long to confirm the keys, use ~C-e q l~ to check
 the cursor row.
 
 At a Bash prompt, cancel an unfinished command with ~C-c C-c~ in
-semi-character mode or ~C-c~ in character mode. When the same prompt
-returns below the cancelled line, you get your chosen
+Term or in semi-character mode. In EAT or Ghostel character mode,
+press ~C-c~. When the same prompt returns below the cancelled line,
+you get your chosen
 [[info:emacsvox#Terminal Command Status][prompt feedback]] once. In =tmux= and GNU Screen, this needs
 [[info:emacsvox#Terminal Multiplexer Settings][output on alternate screens]]. The cancelled line leaves the previous
 command’s reply available on ~C-e q o~. Type =build= and press Space.
@@ -503,10 +514,11 @@ read its next lines after you review a row.
 - C-e q c :: Speak retained completion candidates or help rows.
 - C-e q s :: Read the visible screen, up to 40 rows or 4,000 characters.
 - C-e q r :: Open a read-only frozen copy for line-by-line review.
+- C-e q g :: Define, read, copy or monitor [[terminal-regions][numbered screen regions]].
 - C-e q x :: Read the visible Vim selection.
 - C-e q t :: Check progress, a waiting question or the last retained
   status, such as an editor message or prompt.
-- C-e q p :: Speak the last identified shell prompt.
+- C-e q p :: Speak the last marked shell prompt in EAT or Ghostel.
 - C-e q i :: Speak the retained, sanitised title or working-directory change.
 - C-e q a :: Check the speech profile or choose Automatic, Terminal, Vim or Nano.
 - C-e q v :: Cycle terse, normal, and verbose automatic feedback for this terminal.
@@ -530,14 +542,14 @@ empty. If one multiplexer runs inside another, Emacsvox follows the
 selection into the inner layout. If a question covers the inner
 layout, you can still hear the enclosing pane or region. Press
 ~C-e q b~ to check the question. Layout review omits pane contents.
-In an ordinary shell you hear “EAT main screen” or “Ghostel main
-screen”.
+In an ordinary shell you hear the terminal's name followed by
+“main screen”.
 
-In semi-character mode, press ~C-u C-e q w~ to include rows and
-columns. Both start at 1 in the top left of the terminal. The ranges
-exclude dividers, captions and status bars. In character mode, ~C-u~
-goes to the terminal. Press ~C-e q r~ first, use ~C-u C-e q w~ in
-the frozen copy, then press ~q~ to return.
+To include row and column ranges, press ~C-c C-u C-e q w~ in Term
+character mode or ~C-u C-e q w~ in semi-character mode. Both numbers
+start at 1 in the top left of the terminal. The ranges exclude
+dividers, captions and status bars. You can also press ~C-e q r~,
+use ~C-u C-e q w~ in the frozen copy, then press ~q~ to return.
 
 #+cindex: terminal speech, investigating silence
 
@@ -563,17 +575,17 @@ press ~C-e q b~ to hear the question again. A result selected for
 speech can still be interrupted before you hear it.
 
 If the problem comes and goes, you can check the timing of one
-interaction. Try this in a live terminal in semi-character mode.
-From character mode press ~M-RET~ first, since ~C-u~ there goes to
-the program.
+interaction in a live terminal. In EAT or Ghostel character mode,
+press ~M-RET~ first to return to semi-character mode.
 
-1. Press ~C-u C-e q e~. Listen for “Recording one terminal interaction”.
+1. Press ~C-c C-u C-e q e~ in Term character mode or ~C-u C-e q e~ in
+   semi-character mode. Listen for “Recording one terminal interaction”.
 2. Send the key you want to check. In a split =tmux= window, for
    example, press ~C-b o~. Emacsvox treats a recognised multiplexer
    prefix and the following key as one action. To check a shell
    command such as =clear=, type it before you start recording
    and press ~RET~ at this step.
-3. Give the program time to respond, then press ~C-u C-e q e~ again
+3. Give the program time to respond, then repeat the recording command
    within a minute of starting. You hear when Emacsvox first saw
    a screen update, what it decided and, when available, when
    it requested speech. The times start at the last key of the
@@ -586,7 +598,7 @@ Emacsvox saw no screen update for that action. There may have
 been no priority decision to replay. A speech request alone
 cannot tell you whether the sound played.
 
-Pressing ~C-u C-e q e~ again before you send a key cancels recording.
+Repeating the command before you send a key cancels recording.
 Emacsvox watches for up to four seconds or until you send another
 key. It keeps up to 64 events in memory. The recording contains
 only timing and decision categories. It excludes keys, screen text
@@ -618,14 +630,15 @@ subsequent changes without replaying earlier output.
 #+findex: emacsvox-terminal-next-result
 #+findex: emacsvox-terminal-quit-output-review
 
-In semi-character mode, run =echo first= and wait for the prompt.
-Then run =echo second=. Press ~C-e q o~ to hear “second”. You can
-do this while editing the next command. Your draft stays in place.
+At a shell prompt, run =echo first= and wait for the prompt. Then
+run =echo second=. Press ~C-e q o~ to hear “second”. You can do this
+while editing the next command. Your draft stays in place.
 
-Press ~C-u C-e q o~ to open a read-only copy of recent replies.
-You hear the opening cue, the position of the latest result and
-its first line. Each result has a heading. The oldest is at the
-start of the buffer. New output leaves this copy unchanged.
+To open a read-only copy of recent replies, press ~C-c C-u C-e q o~
+in Term character mode or ~C-u C-e q o~ in semi-character mode. You
+hear the opening cue, the position of the latest result and its
+first line. Each result has a heading. The oldest is at the start
+of the buffer. New output leaves this copy unchanged.
 
 1. Press ~M-p~ to move to the previous result and hear “first”.
    Press ~M-n~ to return to “second”.
@@ -636,10 +649,10 @@ start of the buffer. New output leaves this copy unchanged.
 4. Press ~q~ to close the browser and return. You hear “Output
    review closed”. Open it again to include any new output.
 
-In character mode, ~C-u~ goes to the terminal. Press ~C-e q r~
-first, then ~C-u C-e q o~ in the frozen screen. You get the results
-available when you froze the screen. Press ~q~ to return to the
-frozen screen and ~q~ again to return to the terminal.
+To browse the replies available when you froze a screen, press
+~C-e q r~ and then ~C-u C-e q o~. This also works in EAT and Ghostel
+character mode. Press ~q~ to return to the frozen screen and ~q~
+again to return to the terminal.
 
 While a command runs, ~C-e q o~ reads the complete lines so far.
 “No final prompt detected yet” can also mean that the prompt has
@@ -734,6 +747,71 @@ When you use [[info:emacsvox#Terminal Privacy][protected input]], Emacsvox clear
 closes both review buffers. Resetting or restarting the terminal,
 killing its buffer or leaving its major mode does the same.
 
+*** Read and monitor screen regions
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+<<terminal-regions>>
+#+cindex: numbered regions, terminal
+#+cindex: focus and filter, terminal regions
+#+kindex: C-e q g (terminal regions)
+#+findex: emacsvox-terminal-define-region
+#+findex: emacsvox-terminal-speak-region
+#+findex: emacsvox-terminal-describe-region
+#+findex: emacsvox-terminal-copy-region
+#+findex: emacsvox-terminal-set-focus-region
+#+findex: emacsvox-terminal-set-filter-region
+#+findex: emacsvox-terminal-stop-region-monitoring
+
+If a program keeps a value in the same place, you can read just those
+cells. Define a numbered rectangle with ~C-e q g d~. The number belongs
+to this terminal. It remembers screen positions, so a different value
+or even a different program can occupy the same rectangle later.
+
+1. Press ~C-e q r~ to freeze the screen. If you are looking at
+   completion choices, press ~s~ for the screen.
+2. Move to one corner and press ~C-SPC~ to set the mark. Move to the
+   opposite corner, leaving the mark active. Both corner cells count.
+3. Press ~C-e q g d~, enter =1= and press ~RET~. Answer whether the
+   rectangle should extend to the right edge and then the left edge.
+   For fixed columns, answer no twice. You hear the bounds.
+4. Press ~C-e q g 1~ to check the frozen text. Press ~q~ to return
+   to the program and ~C-e q g 1~ to read those cells as they are now.
+
+From the live terminal, or without an active selection in the copy,
+enter the two rows and columns when prompted. The top left cell is
+row 1, column 1. Use the whole display, including any panes and status
+bars. A resize can clip a rectangle. Check it with ~C-e q g i~ and
+define it again with the same number if the field moved.
+
+#+attr_texinfo: :indic kbd :compact t
+- C-e q g s :: Enter a number from 0 to 19 to read that region.
+  For regions 1 through 9, you can press the digit in place of ~s~.
+- C-e q g i :: Hear the coordinates and whether this region is the
+  focus or filter.
+- C-e q g c :: Copy the region to the kill ring. Row breaks and leading
+  spaces are kept. Trailing spaces are dropped. Concealed cells are blank.
+- C-e q g f :: Choose the focus, the region to read in full.
+  With only a focus, you hear it when its own text changes.
+- C-e q g t :: Choose the filter, the region to watch for a change.
+  With only a filter, you hear the changed rows inside it.
+- C-e q g 0 :: Stop monitoring and keep your definitions. To clear just
+  the focus or filter, enter zero when choosing that setting.
+
+For example, let region 1 cover a job's state and region 2 its latest
+message. Use ~C-e q g t 1 RET~ and ~C-e q g f 2 RET~. A change to the
+message alone stays quiet. When the state changes, you hear the
+message, even if the cursor is elsewhere or the message is unchanged.
+
+Monitoring replaces routine output readings in the Terminal profile.
+It follows the live screen even if you set it up in frozen review.
+Return to the live cursor to hear changes. Use normal or verbose
+detail with foreground speech on. Pausing interpretation or disabling
+output on the alternate screen also silences the corresponding updates.
+You can still read regions on request. Editing feedback, completion
+and pane changes keep their usual keys and announcements.
+
 ** Verbosity And Background Monitoring
 :PROPERTIES:
 :TEXINFO_NODE_NAME: EAT Feedback Preferences
@@ -777,10 +855,10 @@ buffers have their own controls for reading background output.
 :TEXINFO_NODE: no
 :END:
 
-Use ~C-e S~ or ~C-e H j c~ from EAT, Ghostel or a frozen screen.
-The menu names both packages. Its keys apply only while the menu
-is open. ~C-e H j a~ opens the integration chooser and
-~C-e H /~ finds individual controls.
+Use ~C-e S~ or ~C-e H j c~ from Term, EAT, Ghostel or a frozen screen.
+The “Term, EAT and Ghostel” menu keys apply only while the menu is
+open. ~C-e H j a~ opens the integration chooser and ~C-e H /~ finds
+individual controls.
 
 - ~s~ toggles automatic foreground speech.
 - ~b~ toggles background cues and unread counts independently.
@@ -816,12 +894,14 @@ Press ~q~ to return to the terminal menu.
 
 Press ~w~ to save the current terminal's foreground speech, monitoring,
 prompt feedback, verbosity, running output, progress feedback and
-periodic interval as defaults for both EAT and Ghostel. Terminals
-with local overrides keep them. Others inherit the saved defaults.
-The application profile and both alternate-screen choices stay local.
-Press ~A~ for advanced settings. The shared options in Customize
-and many shared commands have names beginning with =emacsvox-eat-=.
-You can use them in Ghostel too. Press ~q~ in Customize to return.
+periodic interval as defaults for all three terminals. Terminals with
+local overrides keep them. Others inherit the saved defaults. In Term
+the [[info:emacsvox#Term Speech Feedback][Term automatic speech option]] also affects new sessions. The application
+profile and both alternate-screen choices stay local.
+
+Press ~A~ for advanced settings. Shared options in Customize and many
+commands have names beginning with =emacsvox-eat-=. You can use them
+in all three terminals. Press ~q~ in Customize to return.
 
 In the terminal menu, ~q~ returns to the originating menu entry. If you
 opened it with ~C-e S~, ~q~ closes the menu and announces the restored
@@ -837,11 +917,17 @@ buffer and mode with a close cue. ~C-q~ closes all open settings menus.
 #+cindex: sensitive text, terminal review
 #+cindex: paste, terminal
 
-For a password, check where your input will go before you type.
-Use [[info:emacsvox#EAT Passwords And Privacy][EAT's password command]] or [[info:emacsvox#Ghostel Privacy][Ghostel's protected prompt]].
+For a password, check where your input will go before you type. In
+Term character mode use ~C-c M-x term-send-invisible RET~. Enter the
+password at the hidden prompt. Press ~RET~ to send it with a newline.
+For the other terminals, use [[info:emacsvox#EAT Passwords And Privacy][EAT's password command]] or
+[[info:emacsvox#Ghostel Privacy][Ghostel's protected prompt]].
+
 When Emacsvox recognises protected input, it clears recent command
-results and closes both kinds of review buffer. A program can still
-print a secret later. It can then appear in speech and scrollback.
+results and closes both kinds of review buffer. If a delayed echo
+wraps, Term can leave the text in its buffer. Emacsvox masks that
+echo in speech, frozen review and numbered regions. A program can
+still print a secret later. It can then appear in speech and scrollback.
 
 Ordinary command output can contain sensitive information. Even with
 automatic speech off, you can encounter it in [[info:emacsvox#Terminal Command Output][command output review]].
@@ -859,8 +945,9 @@ between entries can read a line of private text.
 :TEXINFO_NODE: no
 :END:
 
-For the keys that paste text, see [[info:emacsvox#EAT Passwords And Privacy][pasting in EAT]] or
-[[info:emacsvox#Ghostel Input Modes][sending input in Ghostel]].
+In Term character mode, ~S-<insert>~ sends the latest kill directly
+to the program. Check it first. A newline can run a command immediately.
+See also [[info:emacsvox#EAT Passwords And Privacy][pasting in EAT]] and [[info:emacsvox#Ghostel Input Modes][sending input in Ghostel]].
 
 On the main screen, Emacsvox keeps a matching multiline paste out of
 automatic output speech, even if the program pauses halfway through
@@ -878,8 +965,9 @@ it is safe to read the cursor row aloud, press ~C-e q l~ to check
 for a reply. If a program changes the pasted text or prints it again,
 you can still hear some or all of it.
 
-In Bash with bracketed paste enabled, pasted commands stay ready to
-edit. A final newline puts the cursor on an empty row. Try pasting
+When EAT or Ghostel sends a bracketed paste to Bash with that feature
+enabled, the commands stay ready to edit. A final newline puts the
+cursor on an empty row. Try pasting
 =echo first= and =echo last= on separate lines with a blank line
 between them. Press ~RET~ to run both commands. With automatic output
 speech on, listen for “first” followed by “last”.
@@ -900,7 +988,8 @@ With =tmux= or GNU Screen, you can work in several shells in one
 terminal. Emacsvox uses the visible status bar or numbered caption
 to identify the current window. It follows the cursor into a recognised
 pane or region, even when one multiplexer runs inside the other.
-Changes to the clock or an inactive pane stay quiet. Emacsvox cancels
+Changes to the clock or an inactive pane normally stay quiet. A
+[[terminal-regions][region you choose to monitor]] can include those cells. Emacsvox cancels
 pending feedback when you change panes, switch windows or open a
 recognised window chooser.
 
@@ -984,9 +1073,10 @@ number with its position in the split and which pane is active.
 
 Try these steps at a shell prompt in either =tmux= or GNU Screen.
 
-1. In semi-character mode, type =echo hello=. Press Left to hear “o”,
-   then Right to hear “End of terminal row”. Press ~C-w~ to hear the
-   deletion of “hello”. Press ~C-c C-c~ to cancel the unfinished line.
+1. In Term character mode or in semi-character mode, type =echo hello=.
+   Press Left to hear “o”, then Right to hear “End of terminal row”.
+   Press ~C-w~ to hear the deletion of “hello”. Press ~C-c C-c~ to
+   cancel the unfinished line.
 2. Type =echo hello= again and press ~RET~. With the default settings,
    you hear “hello” followed by the shell prompt.
 3. Press Up to recall the command. You hear “echo hello”. Press Down
@@ -1022,6 +1112,8 @@ Typing again, leaving the pane or changing its width ends the pending
 reply. A height change can preserve a reply when the command and all
 earlier rows stay in place. A wrapped command, a changed prompt or a
 redraw that replaces the entire pane at once can prevent a reading.
+If a program redraws fields in place, you may miss the returning
+prompt. Press ~C-e q l~ to check the cursor row.
 Emacsvox skips replies to multiline pastes and drafts when the echo
 could be mistaken for output.
 
@@ -1386,7 +1478,8 @@ Press Down or Up to scroll by one row. Page Down, Page Up, Home and
 End also read the first visible process after the display updates.
 The same process can come first again as =top= sorts the list.
 In line mode the arrows move in Emacs. With an empty draft, press
-~C-c C-j~ to send them to =top= again.
+~C-c C-k~ in Term or ~C-c C-j~ in EAT or Ghostel to send them to
+=top= again.
 
 Right and Left scroll the table sideways. With the usual columns,
 press Right once to hear “First column, User”. The process ID is
@@ -1439,10 +1532,12 @@ If Midnight Commander is installed, run =mc= in semi-character or
 character mode. With the usual English display and two panels side by
 side, you hear the active panel, directory and selected entry.
 
-In character mode or in Ghostel, press the function keys below
-directly. In EAT semi-character mode, press ~C-q~ before each
-function key. For example, ~C-q F3~ sends ~F3~ to Midnight Commander.
-On its own in that mode, ~F3~ normally starts an Emacs keyboard macro.
+In Midnight Commander you can send Escape followed by a digit in
+place of a function key. This is useful in Term character mode, where
+~F3~ can start an Emacs keyboard macro. Use ~M-3~ for ~F3~ and ~M-0~
+for ~F10~. In EAT semi-character mode, press ~C-q~ before the function
+key, as in ~C-q F3~. In EAT character mode or Ghostel, press the
+function key directly.
 
 Use Up and Down to hear each name, file type, size and modification
 date or time as displayed. “Parent directory” takes you up one level
@@ -1567,8 +1662,9 @@ control. Press ~C-e q b~ to check the control again. Up and Down change
 the level. You hear the new percentage, with separate left and right
 values when they differ. If the control supports mute, ~m~ toggles it.
 Emacsvox reads the displayed switch state even at zero volume. In the
-capture view it can report whether capture is enabled. To quit,
-press ~F10~. In EAT semi-character mode press ~C-q F10~.
+capture view it can report whether capture is enabled. To quit, press
+~F10~ or, in EAT semi-character mode, ~C-q F10~. In Term, ~F10~ can
+open an Emacs menu. Send [[info:emacsvox#Term Input Modes][a single Escape]] instead.
 
 Emacsvox reads the English labels and displayed values. It sends no
 extra commands to the device. Other controls and changing meters stay
@@ -1612,8 +1708,8 @@ creating the split after the shell has started.
 
 A remote program needs compatible terminal information. Missing
 terminfo on the remote host can break cursor addressing and layout.
-For display problems, check [[info:emacsvox#EAT Display Limits][EAT display limits and fixes]] or
-[[info:emacsvox#Ghostel Display][Ghostel redraws and scrollback]].
+For display problems, check [[info:emacsvox#Term Help And Recovery][Term recovery]], [[info:emacsvox#EAT Display Limits][EAT display limits and fixes]]
+or [[info:emacsvox#Ghostel Display][Ghostel redraws and scrollback]].
 
 ** Edit with GNU nano
 :PROPERTIES:
@@ -1644,11 +1740,12 @@ English display and key bindings.
    match and ~M-q~ for the previous one. When you reach another
    match on the same line you also hear its column.
 4. Press ~C-o~ to hear the write prompt. Use ~C-e q b~ to check it
-   again. Cancel with ~C-c C-c~ in semi-character mode or ~C-c~ in
-   character mode. Listen for “Cancelled”.
-5. To leave, press ~C-q C-x~ in semi-character mode or ~C-x~ in
-   character mode. At “Save modified buffer?” listen for the answer
-   keys. Press ~n~ to discard just this practice text.
+   again. Cancel with ~C-c C-c~ in Term or in semi-character mode.
+   In EAT or Ghostel character mode, press ~C-c~. Listen for “Cancelled”.
+5. To leave, send Control-x. In semi-character mode use ~C-q C-x~.
+   In character mode use ~C-x~, or ~C-x C-x~ if ~M-x ansi-term~ made it
+   a prefix. At “Save modified buffer?” listen for the answer keys.
+   Press ~n~ to discard just this practice text.
 
 To move a line, press ~C-k~ to cut it. Move to the destination
 and press ~C-q C-u~ in semi-character mode or ~C-u~ in character
@@ -1704,10 +1801,11 @@ Automatic takes over again.
 
 Vim starts in Normal mode, where letters are commands. Press ~i~ to enter
 Insert mode. Type =one=, press ~RET~ and type =two=. Emacsvox echoes the
-text according to your typing settings. Press Escape to return to Normal
-mode. With Vim's usual mode display, you hear both mode changes. Press ~k~
-to hear =one= and ~j~ to hear =two=. When you finish practising, type
-~:q!~ and press ~RET~ to discard the practice text and return to the shell.
+text according to your typing settings. Send Escape to return to Normal
+mode. In Term, see [[info:emacsvox#Term Input Modes][sending a single Escape]]. With Vim's usual mode
+display, you hear both mode changes. Press ~k~ to hear =one= and ~j~
+to hear =two=. When you finish practising, type ~:q!~ and press ~RET~
+to discard the practice text and return to the shell.
 
 When you open an existing file with a swap-file warning, Emacsvox reads
 the available choices even if you select the profile after the warning
@@ -1807,11 +1905,15 @@ reach.
 For keyword completion in Insert mode, use ~C-n~ and ~C-p~. For a
 filename, start with ~C-x C-f~, then use ~C-n~ and ~C-p~ to hear the
 name and match position. ~C-y~ accepts the candidate and ~C-e~ cancels
-when sent to Vim. In semi-character mode, use ~C-q C-x C-f~ to start
-filename completion, ~C-q C-y~ to accept or ~C-q C-e~ to cancel. In
-character mode with the default speech prefix, press ~M-RET~ to return
-to semi-character mode, then ~C-q C-e~ to cancel. For other reserved
-keys, see the input modes for [[info:emacsvox#EAT Input Modes][EAT]] or [[info:emacsvox#Ghostel Input Modes][Ghostel]].
+when sent to Vim.
+
+- In Term character mode use ~C-x C-f~ to start filename completion,
+  or ~C-x C-x C-f~ if ~M-x ansi-term~ made ~C-x~ a prefix. Use ~C-y~
+  to accept or ~C-e C-e~ to cancel.
+- In semi-character mode, use ~C-q C-x C-f~ to start filename completion,
+  ~C-q C-y~ to accept or ~C-q C-e~ to cancel. In EAT or Ghostel character
+  mode with the default speech prefix, press ~M-RET~ to return to
+  semi-character mode, then ~C-q C-e~ to cancel.
 
 In Normal mode, ~x~, ~dw~, ~diw~, ~D~ and ~dd~ use the deletion cue and
 read what Vim's redraw identifies. Use ~D~ or ~d$~ to delete from the

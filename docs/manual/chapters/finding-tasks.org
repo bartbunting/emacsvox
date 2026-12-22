@@ -200,11 +200,12 @@ use [[*Terms used in this manual][Terms used in this manual]].
 - [[info:emacsvox#Notmuch Speech And Privacy][Limit the mail details spoken automatically]]: choose fields, bounds, and
   completion feedback. Explicit full-detail reading bypasses automatic bounds.
 - [[notmuch-reply-tree][Hear who replied to whom in a mail thread]] and fold a branch in Notmuch Tree.
-- [[info:emacsvox#Terminal Speech][Try terminal speech]] in [[info:emacsvox#EAT Terminal Access][EAT]] or [[info:emacsvox#Ghostel Terminal Access][Ghostel]] and check which keys go to the shell.
+- [[info:emacsvox#Terminal Speech][Try terminal speech]] in [[info:emacsvox#Running Terminal Based Applications][Term]], [[info:emacsvox#EAT Terminal Access][EAT]] or [[info:emacsvox#Ghostel Terminal Access][Ghostel]] and check which keys go to the shell.
 - [[info:emacsvox#EAT Terminal Completion][Hear a terminal's completion candidates]] and check where ~TAB~ goes.
 - [[info:emacsvox#Terminal Command Output][Repeat a shell reply or search earlier output]] in the current shell or pane.
-- [[info:emacsvox#Frozen Terminal Review][Read a frozen copy of the screen]] in EAT or Ghostel.
-  [[info:emacsvox#Reviewing The Term Screen][Term review]] uses the live buffer.
+- [[info:emacsvox#Frozen Terminal Review][Read a frozen copy of the screen]] with ~C-e q r~ in all three terminals.
+- [[terminal-regions][Read, copy or monitor part of a terminal screen]] with ~C-e q g~.
+- [[info:emacsvox#Reviewing The Term Screen][Move Term's live review pointer]] with ~C-t~.
 - [[info:emacsvox#Terminal Multiplexers][Identify the active window or pane]] in tmux or GNU Screen.
 - [[info:emacsvox#Nano in EAT][Edit with GNU nano in a terminal]] and check the file name before saving.
 - [[info:emacsvox#Vim in EAT][Edit a file with Vim in a terminal]], locally or over SSH.

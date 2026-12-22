@@ -101,9 +101,9 @@ Use these chapter responsibilities when selecting a home for material:
 - =applications.org=: a curated entry point for supported integrations and
   their common interaction model; avoid duplicating third-party manuals.
 - =terminal-speech.org= covers speech, review, settings, multiplexers and
-  application guides shared by EAT and Ghostel. Keep setup, key differences
-  and display limits in =eat.org= and =ghostel.org=. The built-in terminal
-  has its own commands in =term.org=.
+  application guides shared by Term, EAT and Ghostel. Keep setup, key
+  differences and display limits in =term.org=, =eat.org= and =ghostel.org=.
+  Explain the live review pointer in =term.org=.
 - Application-specific chapters such as =notmuch.org= and =agent-shell.org=:
   realistic tasks and the Emacsvox-specific auditory behaviour of each
   integration; link to the upstream application's manual for its general use.
