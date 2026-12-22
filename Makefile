@@ -196,6 +196,7 @@ integration-test: check-emacs
 
 # Run one adapter from source. Pass the ERT regexp as data, even with quotes.
 terminal-source-test: export EMACSVOX_TEST_TERMINAL := $(or $(value ADAPTER),eat)
+terminal-shell-test: export EMACSVOX_TEST_TERMINAL := $(value ADAPTER)
 terminal-source-test terminal-shell-test: export EMACSVOX_TERMINAL_SELECTOR := $(value SELECT)
 terminal-source-test: check-emacs
 	@EMACSVOX_TEST_DEPS_DIR="$(TEST_DEPS_DIR)" \

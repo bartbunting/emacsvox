@@ -70,6 +70,15 @@ screen() {
     command screen -S lab -c "$RUN/screenrc"
 }
 
+fields() {
+    printf 'A one\nB sky\n'
+    wait_for focus || return
+    printf '\033[1A\rB sea\033[1B\r'
+    wait_for trigger || return
+    printf '\033[2A\rA two\033[2B\r'
+    wait_for done
+}
+
 repaint() {
     printf 'Earlier row %03d\n' {1..120}
     wait_for start || return

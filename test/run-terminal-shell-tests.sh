@@ -16,7 +16,15 @@ done
 # have a small path limit, and Screen reads the path in its startup file.
 base=$(mktemp -d /tmp/emacsvox-pty.XXXXXXXX)
 trap 'rm -rf -- "$base"' EXIT
-for adapter in eat ghostel; do
+case "${EMACSVOX_TEST_TERMINAL:-}" in
+    '') adapters="eat eterm ghostel" ;;
+    eat|eterm) adapters=$EMACSVOX_TEST_TERMINAL ;;
+    ghostel)
+        test -n "$GHOSTEL_DIR" || { echo "Set GHOSTEL_DIR for the Ghostel shell tests." >&2; exit 2; }
+        adapters=ghostel ;;
+    *) echo "Select ADAPTER=eat, eterm or ghostel." >&2; exit 2 ;;
+esac
+for adapter in $adapters; do
     if [ "$adapter" = ghostel ] && [ -z "$GHOSTEL_DIR" ]; then
         continue
     fi

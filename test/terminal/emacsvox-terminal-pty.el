@@ -36,6 +36,7 @@
   "Load only TERMINAL and give the test frame real X focus."
   (pcase-exhaustive terminal
     ("eat" (require 'eat) (require 'emacsvox-eat))
+    ("eterm" (require 'term) (require 'emacsvox-eterm))
     ("ghostel" (require 'ghostel) (require 'emacsvox-ghostel)))
   (make-frame-visible)
   (redisplay t)
@@ -52,14 +53,28 @@
 (defun emacsvox-terminal-pty--open ()
   "Start the controlled interactive Bash in the selected terminal."
   (let ((args (list "--noprofile" "--rcfile" (expand-file-name "~/shell.bash") "-i")))
-    (if (featurep 'eat)
-        (progn
-          (eat-mode)
-          (eat-exec (current-buffer) "controlled shell" "/bin/bash" nil args)
-          (eat-semi-char-mode)
-          (eat-term-parameter eat-terminal 'eat--process))
-      (ghostel-exec (current-buffer) "/bin/bash" args)
-      ghostel--process)))
+    (pcase-exhaustive (getenv "EMACSVOX_TEST_TERMINAL")
+      ("eat"
+       (eat-mode)
+       (eat-exec (current-buffer) "controlled shell" "/bin/bash" nil args)
+       (eat-semi-char-mode)
+       (eat-term-parameter eat-terminal 'eat--process))
+      ("eterm"
+       (term-mode)
+       (term-exec (current-buffer) "controlled shell" "/bin/bash" nil args)
+       (term-char-mode)
+       (get-buffer-process (current-buffer)))
+      ("ghostel"
+       (ghostel-exec (current-buffer) "/bin/bash" args)
+       ghostel--process))))
+
+(defun emacsvox-terminal-pty--keys (keys)
+  "Use Term's escape prefix for Emacs commands in character mode."
+  (execute-kbd-macro
+   (kbd (if (and (derived-mode-p 'term-mode) (term-in-char-mode)
+                 (or (string-prefix-p "M-x " keys) (string-prefix-p "C-u " keys)))
+            (concat "C-c " keys)
+          keys))))
 
 (defun emacsvox-terminal-pty--hear (text)
   "Wait for a request for TEXT."
@@ -125,6 +140,7 @@
               ('arrows (emacsvox-terminal-pty--arrows))
               ('completion (emacsvox-terminal-pty--completion layout))
               ('repaint (emacsvox-terminal-pty--repaint))
+              ('regions (emacsvox-terminal-pty--regions))
               ('pager (emacsvox-terminal-pty--pager layout))
               ('review (emacsvox-terminal-pty--review)
                        (emacsvox-terminal-pty--prompts)
@@ -144,12 +160,12 @@
     (should-not (get-buffer name))
     (unwind-protect
         (progn
-          (execute-kbd-macro (kbd "M-x emacsvox-terminal-test-record-fixture RET"))
+          (emacsvox-terminal-pty--keys "M-x emacsvox-terminal-test-record-fixture RET")
           (should emacsvox-terminal--recording-formatter)
           (setq emacsvox-terminal-pty--events nil)
           (execute-kbd-macro (kbd "<left>"))
           (emacsvox-terminal-pty--hear "e")
-          (execute-kbd-macro (kbd "C-u C-e q e"))
+          (emacsvox-terminal-pty--keys "C-u C-e q e")
           (should (eq source (window-buffer (selected-window))))
           (should (string-match-p "Replay matched" (cadar emacsvox-terminal-pty--events)))
           (should-not emacsvox-terminal--recording)
@@ -188,14 +204,62 @@
     (execute-kbd-macro (kbd "C-e q c"))
     (should (equal (cadar emacsvox-terminal-pty--events) "No terminal completion output is retained"))))
 
+(defun emacsvox-terminal-pty--regions ()
+  "Use the shared keys to monitor one field and read another."
+  (emacsvox-terminal-pty--command "fields")
+  (emacsvox-terminal-pty--await
+   'fields (lambda () (and (string-match-p "^B sky" (plist-get (emacsvox-terminal--retained-display) :text))
+                           (not emacsvox-terminal--quiescence-timer))))
+  (let* ((rows (plist-get (emacsvox-terminal--retained-display) :rows))
+         (first (1+ (cl-position-if (lambda (row) (string-prefix-p "A one" row)) rows))))
+    (cl-loop for id in '(1 2) for row from first do
+             (execute-kbd-macro
+              (kbd (format "C-e q g d %d RET %d RET 3 RET %d RET 5 RET n n" id row row)))))
+  (execute-kbd-macro (kbd "C-e q g t 1 RET"))
+  (execute-kbd-macro (kbd "C-e q g f 2 RET"))
+  (setq emacsvox-terminal-pty--events nil)
+  (emacsvox-terminal-pty--signal "focus")
+  (emacsvox-terminal-pty--await
+   'focus-only
+   (lambda () (and (string-match-p "^B sea" (plist-get (emacsvox-terminal--retained-display) :text))
+                   (not emacsvox-terminal--quiescence-timer))))
+  (should-not emacsvox-terminal-pty--events)
+  (emacsvox-terminal-pty--signal "trigger")
+  (emacsvox-terminal-pty--hear "sea")
+  (should (equal (mapcar #'cadr emacsvox-terminal-pty--events) '("sea")))
+  (execute-kbd-macro (kbd "C-e q g 0"))
+  (execute-kbd-macro (kbd "C-e q g 1"))
+  (should (equal (cadar emacsvox-terminal-pty--events) "two"))
+  (let ((kill-ring nil) (kill-ring-yank-pointer nil) (interprogram-cut-function nil))
+    (execute-kbd-macro (kbd "C-e q g c 2 RET"))
+    (should (equal (car kill-ring) "sea")))
+  (emacsvox-terminal-pty--signal "done")
+  ;; A cursor-addressed status display can leave whitespace at this
+  ;; prompt.  Verify normal output on the next submitted command.
+  (emacsvox-terminal-pty--await
+   'fields-finished
+   (lambda () (and (member "host$ " (plist-get emacsvox-terminal--screen-snapshot :rows))
+                   (not emacsvox-terminal--quiescence-timer))))
+  (setq emacsvox-terminal-pty--events nil)
+  (emacsvox-terminal-pty--command "echo resumed")
+  (emacsvox-terminal-pty--await
+   'normal-output
+   (lambda ()
+     (let ((responses (cl-remove 'edit (reverse emacsvox-terminal-pty--events) :key #'car)))
+       (equal (mapconcat #'cadr responses "\n") "resumed\nhost$ ")))))
+
 (defun emacsvox-terminal-pty--repaint ()
-  "Follow a progress row in line mode, then return to semi-character mode."
+  "Follow a progress row in line mode, then return to the original mode."
   (emacsvox-terminal-pty--command "repaint")
   (emacsvox-terminal-pty--await
    'scrollback
    (lambda () (and (member "Earlier row 120" (plist-get emacsvox-terminal--screen-snapshot :rows))
                    (not emacsvox-terminal--quiescence-timer))))
-  (execute-kbd-macro (kbd "C-c C-l"))
+  (execute-kbd-macro (kbd (if (derived-mode-p 'term-mode) "C-c C-j" "C-c C-l")))
+  (when (derived-mode-p 'term-mode)
+    (should (eq (key-binding (kbd "RET")) 'term-send-input))
+    (should (equal (car emacsvox-terminal-pty--events)
+                   '(state-change "Line input mode" button))))
   (setq emacsvox-terminal-pty--events nil)
   (emacsvox-terminal-pty--signal "start")
   (emacsvox-terminal-pty--hear "10 percent")
@@ -209,9 +273,11 @@
   (should (equal (string-join (reverse (mapcar #'cadr emacsvox-terminal-pty--events)) "\n")
                  "10 percent\n70 percent\nFinished check\nhost$ "))
   (setq emacsvox-terminal-pty--events nil)
-  (execute-kbd-macro (kbd "C-c C-j"))
-  (should (equal emacsvox-terminal-pty--events
-                 '((state-change "Semi-character input mode" button)))))
+  (let ((term (derived-mode-p 'term-mode)))
+    (execute-kbd-macro (kbd (if term "C-c C-k" "C-c C-j")))
+    (should (equal emacsvox-terminal-pty--events
+                   (if term '((state-change "Character input mode" button))
+                     '((state-change "Semi-character input mode" button)))))))
 
 (defun emacsvox-terminal-pty--page (height rows)
   "Wait for less to display ROWS above its prompt at terminal HEIGHT."
@@ -322,10 +388,10 @@
 
 (defun emacsvox-terminal-pty--results ()
   "Browse results after clear, search through them and try a line-mode draft."
-  (let ((shell (current-buffer)) (origin (selected-window)) (eat (featurep 'eat)))
+  (let ((shell (current-buffer)) (origin (selected-window)) (adapter (getenv "EMACSVOX_TEST_TERMINAL")))
     (execute-kbd-macro (kbd "C-e q o"))
     (should (equal (cadar emacsvox-terminal-pty--events) "No command output"))
-    (execute-kbd-macro (kbd "C-u C-e q o"))
+    (emacsvox-terminal-pty--keys "C-u C-e q o")
     (should (derived-mode-p 'emacsvox-terminal-output-review-mode))
     (should (looking-at "No command output"))
     (execute-kbd-macro (kbd "M-p"))
@@ -342,12 +408,12 @@
     (should (eq shell (current-buffer)))
     ;; Character mode sends C-u to the program.  Use the prefix from
     ;; the frozen screen and check both levels of window restoration.
-    (if eat (eat-char-mode) (ghostel-char-mode))
+    (pcase adapter ("eat" (eat-char-mode)) ("ghostel" (ghostel-char-mode)))
     (should-not (eq (key-binding (kbd "C-u")) 'universal-argument))
     (execute-kbd-macro (kbd "C-e q r"))
     (let ((frozen (current-buffer)) (screen-window (selected-window)))
       (should (derived-mode-p 'emacsvox-eat-review-mode))
-      (execute-kbd-macro (kbd "C-u C-e q o"))
+      (emacsvox-terminal-pty--keys "C-u C-e q o")
       (should (looking-at "No command output"))
       (execute-kbd-macro (kbd "q"))
       (should (eq frozen (current-buffer)))
@@ -355,13 +421,14 @@
       (execute-kbd-macro (kbd "q"))
       (should (eq shell (current-buffer)))
       (should (eq origin (selected-window))))
-    (if eat (eat-semi-char-mode) (ghostel-semi-char-mode))
+    (pcase adapter ("eat" (eat-semi-char-mode)) ("ghostel" (ghostel-semi-char-mode)))
     (emacsvox-terminal-pty--await
      'prompt-after-review
      (lambda () (and (emacsvox-terminal--result-scope emacsvox-terminal--screen-snapshot)
                      (not emacsvox-terminal--quiescence-timer))))
     ;; In a multiplexer the draft can be outside the captured grid.
-    (if eat (eat-line-mode) (ghostel-line-mode t))
+    (pcase-exhaustive adapter
+      ("eat" (eat-line-mode)) ("ghostel" (ghostel-line-mode t)) ("eterm" (term-line-mode)))
     (execute-kbd-macro "echo line")
     (execute-kbd-macro (kbd "RET"))
     (emacsvox-terminal-pty--await
@@ -374,7 +441,7 @@
     (let ((position (point)) (text (buffer-string)))
       (execute-kbd-macro (kbd "C-e q o"))
       (should (equal (cadar emacsvox-terminal-pty--events) "line"))
-      (execute-kbd-macro (kbd "C-u C-e q o"))
+      (emacsvox-terminal-pty--keys "C-u C-e q o")
       (should (looking-at "line"))
       (execute-kbd-macro (kbd "q"))
       (should (eq shell (current-buffer)))
@@ -434,7 +501,7 @@
                     ("n" "Cancelled") ("C-e q w" "GNU Screen window 0, shell"))))
     (ert-info ((car step))
       (setq emacsvox-terminal-pty--events nil emacsvox-terminal-pty--caption nil)
-      (execute-kbd-macro (kbd (car step)))
+      (emacsvox-terminal-pty--keys (car step))
       (emacsvox-terminal-pty--await step (lambda () emacsvox-terminal-pty--events))
       (let ((text (cadar emacsvox-terminal-pty--events)))
         (should (string-match-p (concat "\\`" (cadr step)) text))
@@ -453,7 +520,7 @@
   (setq emacsvox-terminal-pty--events nil)
   (execute-kbd-macro (kbd "C-e q o"))
   (should (equal (cadar emacsvox-terminal-pty--events) expected))
-  (execute-kbd-macro (kbd "C-u C-e q o"))
+  (emacsvox-terminal-pty--keys "C-u C-e q o")
   (should (derived-mode-p 'emacsvox-terminal-output-review-mode))
   (should (looking-at expected))
   (dolist (other others)
@@ -517,6 +584,15 @@
 
 (ert-deftest emacsvox-terminal-pty-screen-completion ()
   (emacsvox-terminal-pty--run 'screen 'completion))
+
+(ert-deftest emacsvox-terminal-pty-direct-regions ()
+  (emacsvox-terminal-pty--run 'direct 'regions))
+
+(ert-deftest emacsvox-terminal-pty-tmux-regions ()
+  (emacsvox-terminal-pty--run 'tmux 'regions))
+
+(ert-deftest emacsvox-terminal-pty-screen-regions ()
+  (emacsvox-terminal-pty--run 'screen 'regions))
 
 (ert-deftest emacsvox-terminal-pty-direct-repaint ()
   (emacsvox-terminal-pty--run 'direct 'repaint))
