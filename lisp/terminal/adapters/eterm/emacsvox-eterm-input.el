@@ -34,6 +34,7 @@
 (require 'emacsvox-eterm-hooks)
 
 (defvar term-input-sender)
+(declare-function shell-completion-vars "shell" ())
 
 (defun emacsvox-eterm--input-ready-p ()
   "Whether the active Term process accepts ordinary input."
@@ -42,6 +43,32 @@
        (not (emacsvox-terminal--protected-row-p))
        emacsvox-terminal--active-process
        (eq (get-buffer-process (current-buffer)) emacsvox-terminal--active-process)))
+
+(defun emacsvox-eterm--try-completion ()
+  "Offer shell completion only within nonblank editable Term input."
+  (when-let* (((emacsvox-eterm--input-ready-p))
+              ((emacsvox-terminal--foreground-p))
+              (start (emacsvox-eterm--draft-start))
+              (end (emacsvox-eterm--draft-end))
+              ((<= (point-min) start (point) end (point-max)))
+              ((save-excursion (skip-chars-backward " \t\n" start) (> (point) start))))
+    (unless (memq #'comint-completion-at-point completion-at-point-functions)
+      (shell-completion-vars))
+    (let ((tick (buffer-chars-modified-tick))
+          (completion-fail-discreetly t))
+      (or (emacsvox-terminal--complete-input start end)
+          (/= tick (buffer-chars-modified-tick))
+          completion-in-region-mode))))
+
+(defun emacsvox-eterm--complete-line ()
+  "Try shell completion on the editable line, then fall back to indentation.
+A prefix argument or an active region requests indentation directly."
+  (interactive)
+  (or (and (not (or current-prefix-arg (use-region-p) buffer-read-only))
+           (emacsvox-eterm--try-completion))
+      ;; Avoid trying completion a second time on a miss.
+      (let ((tab-always-indent (if (eq tab-always-indent 'complete) t tab-always-indent)))
+        (call-interactively #'indent-for-tab-command))))
 
 (defun emacsvox-eterm--raw-key-p ()
   "Recognise commands that forward the current event to Term."

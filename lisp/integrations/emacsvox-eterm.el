@@ -78,6 +78,8 @@
                          'emacsvox-eterm-keymap)
   (define-key term-mode-map emacsvox-eterm-prefix
               'emacsvox-eterm-prefix-command)
+  (when (memq (lookup-key term-mode-map "\t") '(nil indent-for-tab-command))
+    (define-key term-mode-map "\t" #'emacsvox-eterm--complete-line))
   (suppress-keymap emacsvox-eterm-keymap)
   (let  ((i 0))
     (while (< i 10)
@@ -415,6 +417,7 @@ there is terminal activity.")
 
 (defun emacsvox--advice-term-char-mode-after (&rest _)
   "Leave live review and confirm an explicit switch to character mode."
+  (emacsvox-terminal--finish-draft)
   (emacsvox-eterm--leave-review)
   (setq mode-line-process '("char"))
   (setq eterm-char-mode t eterm-line-mode nil)

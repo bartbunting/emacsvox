@@ -413,6 +413,30 @@
                (when (eq position 'end) (should (equal input "recent draft")))))
            '(:sent "")))))
 
+(ert-deftest emacsvox-eterm-line-mode-completion ()
+  "Send raw Tab to the shell and complete only local input above a status row."
+  (let ((term-mode-map (make-sparse-keymap)))
+    (define-key term-mode-map "\t" #'ignore)
+    (emacsvox-eterm-setup-keys)
+    (should (eq (lookup-key term-mode-map "\t") #'ignore)))
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "host$ " '(:wait 200) '(:key 9) '(:sent "\t")
+         "\e7\e[47h\e[6;1H[0] 0:shell*\e[Hhost$ " '(:wait 180)
+         (lambda ()
+           (term-line-mode)
+           (insert "texin")
+           (let* (seen
+                  (completion-at-point-functions '(comint-completion-at-point))
+                  (comint-dynamic-complete-functions
+                   (list (lambda () (push (buffer-string) seen) (lambda () t)))))
+             (execute-kbd-macro (kbd "TAB"))
+             (should (equal seen '("texin")))
+             (let ((emacsvox-terminal--secure-input-active-p t))
+               (execute-kbd-macro (kbd "TAB")))
+             (should (equal seen '("texin")))))
+         '(:sent ""))))
+
 (ert-deftest emacsvox-eterm-line-mode-status ()
   "Read the latest status below local input and keep a reply with its pane."
   (emacsvox-eterm-test--replay

@@ -155,6 +155,11 @@ bell rings.  A recognised title can end with the same byte."
   "Return the start of local line input even during pointer review."
   (and (term-in-line-mode) (emacsvox-eterm--cursor)))
 
+(defun emacsvox-eterm--draft-end ()
+  "Exclude any displayed rows below Term's editable input."
+  (or (and emacsvox-eterm--lower-grid (overlay-start emacsvox-eterm--lower-grid))
+      (point-max)))
+
 (defun emacsvox-eterm--join-draft (limit erase)
   "Keep a line ERASE through LIMIT out of the draft Term set aside.
 Term inserts a default-face newline to clear the final display row.  Its
