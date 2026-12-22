@@ -162,16 +162,37 @@
 
 (ert-deftest emacsvox-ghostel-native-line-mode-resume ()
   "Review padded rows during output and rejoin the draft on a blank row."
+  (dolist (draft '("" "local draft"))
+    (emacsvox-ghostel-test--replay
+     48 4
+     (list "first\r\nsecond\r\nthird\r\nfourth\r\nfifth\r\n"
+           '(:wait 100) '(:speech "first\nsecond\nthird\nfourth\nfifth")
+           (lambda ()
+             (execute-kbd-macro (kbd "C-c C-l"))
+             (insert draft)
+             (execute-kbd-macro (kbd "C-p C-p")))
+           "sixth                      \r\nseventh                \r\n"
+           '(:wait 100) '(:speech)
+           (lambda () (execute-kbd-macro (kbd "M->")))
+           "waiting" '(:wait 100) '(:speech "waiting")
+           "\r\e[Kdone\r\n" '(:wait 100) '(:speech "done")
+           (lambda ()
+             (should (equal (ghostel--line-mode-input-text) draft))
+             (should-not (string-match-p
+                          "local draft" (plist-get (emacsvox-terminal--retained-display) :text))))
+           '(:sent "")))))
+
+(ert-deftest emacsvox-ghostel-native-line-mode-status-below-draft ()
+  "Keep status rows below an editable prompt available for review."
   (emacsvox-ghostel-test--replay
-   48 4
-   (list "first\r\nsecond\r\nthird\r\nfourth\r\nfifth\r\n"
-         '(:wait 100) '(:speech "first\nsecond\nthird\nfourth\nfifth")
-         (lambda () (execute-kbd-macro (kbd "C-c C-l C-p C-p")))
-         "sixth                      \r\nseventh                \r\n"
-         '(:wait 100) '(:speech)
-         (lambda () (execute-kbd-macro (kbd "M->")))
-         "waiting" '(:wait 100) '(:speech "waiting")
-         "\r\e[Kdone\r\n" '(:wait 100) '(:speech "done")
+   48 5
+   (list "work$ " '(:wait 100) '(:speech "work$ ")
+         (lambda () (execute-kbd-macro (kbd "C-c C-l")) (insert "local draft"))
+         "\e[5;1Hstatus ready\e[1;7H" '(:wait 100) '(:speech)
+         (lambda ()
+           (let ((rows (plist-get (emacsvox-terminal--retained-display) :rows)))
+             (should (equal (nth 4 rows) "status ready")))
+           (should (equal (ghostel--line-mode-input-text) "local draft")))
          '(:sent ""))))
 
 (ert-deftest emacsvox-ghostel-native-semi-char-feedback ()

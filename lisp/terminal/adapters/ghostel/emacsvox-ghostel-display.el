@@ -133,6 +133,20 @@ interrupt when cancelling a draft.  Neither starts a command."
   "Return the native renderer's soft break flag at NEWLINE."
   (get-text-property newline 'ghostel-wrap))
 
+(defun emacsvox-ghostel--grid-end (cursor)
+  "Exclude the final row terminator and a local draft after CURSOR.
+Ghostel can also draw a status bar below the input.  Keep those rows
+when the editable region ends before the end of the buffer."
+  (cond
+   ((and (eq ghostel--input-mode 'line)
+         ghostel--line-input-start ghostel--line-input-end
+         (= cursor ghostel--line-input-start)
+         (= (point-max) ghostel--line-input-end))
+    cursor)
+   ((and (< cursor (point-max)) (eq (char-before (point-max)) ?\n))
+    (1- (point-max)))
+   (t (point-max))))
+
 (defun emacsvox-ghostel--capture ()
   "Capture only the grid, excluding history and its final row terminator."
   (when-let* ((cursor (emacsvox-ghostel--cursor))
@@ -145,9 +159,7 @@ interrupt when cancelling a draft.  Neither starts a command."
                            (forward-line (- (cdr position)))
                            (point))
                        (ghostel--viewport-start)))
-              (end (if (and (< cursor (point-max))
-                            (eq (char-before (point-max)) ?\n))
-                       (1- (point-max)) (point-max)))
+              (end (emacsvox-ghostel--grid-end cursor))
               ((<= begin cursor end)))
     (let ((alternate (ghostel-alt-screen-p)))
       (emacsvox-terminal--snapshot

@@ -154,7 +154,10 @@ application readers and review.
   separately and skips unchanged complete rows on the old grid.
   Two identical lines printed in succession are both eligible.
   Returning from review to the live blank row establishes the new
-  starting position before the next output arrives.
+  starting position before the next output arrives. A trailing
+  draft stays outside the grid so the first reply starts at the
+  terminal cursor. Status rows below the input remain available
+  for review.
 - Automatic feedback follows focus and the live cursor. Deferred
   paints stay pending. Review uses the captured screen. Hidden
   buffers can defer rendering, so background counts describe
