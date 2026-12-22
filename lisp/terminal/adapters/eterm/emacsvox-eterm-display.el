@@ -110,6 +110,12 @@ parameter marker before calling the ANSI handler.  Keep no output bytes."
   (when-let* ((process (get-buffer-process (current-buffer))))
     (marker-position (process-mark process))))
 
+(defun emacsvox-eterm--cursor-end (cursor)
+  "Count the last displayed cell when CURSOR is waiting to wrap."
+  (if (and term-do-line-wrapping (< cursor (point-max))
+           (= cursor (emacsvox-eterm--cursor)))
+      (1+ cursor) cursor))
+
 (defun emacsvox-eterm--alternate-p ()
   "Whether Term is currently displaying its alternate buffer."
   (and (term-using-alternate-sub-buffer) t))
@@ -132,9 +138,41 @@ parameter marker before calling the ANSI handler.  Keep no output bytes."
            (let ((position (window-point (selected-window))))
              (or (= position cursor) (and (term-in-line-mode) (> position cursor))))))))
 
+(defun emacsvox-eterm--mark-wrap (column)
+  "Remember the soft break when Term returns to COLUMN zero after a wrap.
+If one write fills the margin exactly, Term moves down at the start of
+the next graphic run.  It omits its usual wrap property and can insert
+spaces before returning to the left edge.  Keep our observations on
+overlays so Term's buffer and copy behaviour stay unchanged."
+  (when (and term-do-line-wrapping (zerop column)
+             (emacsvox-terminal--attached-p emacsvox-eterm--adapter)
+             ;; A scrollback trim moves the process mark but leaves the
+             ;; integer saved at the margin before the trim unchanged.
+             (or (= (pos-bol) (+ 2 term-do-line-wrapping))
+                 (eql (- (pos-bol) 2) (emacsvox-eterm--cursor)))
+             (eq (char-before (pos-bol)) ?\n))
+    (let* ((start (pos-bol))
+           (break (make-overlay (1- start) start nil t)))
+      (overlay-put break 'emacsvox-eterm--wrapped t)
+      (overlay-put break 'evaporate t)
+      (when (and (< start (point)) (eolp)
+                 (not (text-property-not-all start (point) 'font-lock-face 'default)))
+        (let ((padding (make-overlay start (point) nil t)))
+          (overlay-put padding 'emacsvox-eterm--padding t)
+          (overlay-put padding 'evaporate t))))))
+
+(defun emacsvox-eterm--row-end (start end)
+  "Exclude untouched wrap padding in START..END, preserving actual spaces."
+  (while (and (< start end) (eq (char-before end) ?\s)
+              (get-char-property (1- end) 'emacsvox-eterm--padding)
+              (eq (get-text-property (1- end) 'font-lock-face) 'default))
+    (setq end (1- end)))
+  end)
+
 (defun emacsvox-eterm--wrap-p (newline width)
   "Check the soft wrap at NEWLINE, verifying WIDTH when supplied."
-  (and (get-text-property newline 'term-line-wrap)
+  (and (or (get-text-property newline 'term-line-wrap)
+           (get-char-property newline 'emacsvox-eterm--wrapped))
        (or (null width)
            (save-excursion (goto-char newline) (>= (current-column) width)))))
 
@@ -153,21 +191,23 @@ Leave automatic interpretation suspended until the grids agree again."
               (limit (emacsvox-eterm--display-end))
               ;; Erasing through the right edge can add a row terminator
               ;; without moving the cursor or creating another visible row.
-              (end (if (and (< cursor limit) (eq (char-before limit) ?\n))
-                       (1- limit) limit))
+              (last (if (and (< cursor limit) (eq (char-before limit) ?\n))
+                        (1- limit) limit))
+              (end (emacsvox-eterm--row-end cursor last))
               ((<= start cursor end)))
     (let ((alternate (emacsvox-eterm--alternate-p)))
       (emacsvox-terminal--snapshot
        start end cursor (emacsvox-terminal--cursor-coordinates cursor start end)
        (cons term-width term-height) emacsvox-eterm--visibility
        (if (eq alternate emacsvox-eterm--requested-alternate) alternate :unknown)
-       nil nil term-do-line-wrapping))))
+       nil nil (and term-do-line-wrapping t)))))
 
 (defconst emacsvox-eterm--adapter
   '(:name "Term" :owns-buffer emacsvox-eterm--owns-buffer-p :live emacsvox-eterm--cursor
     :capabilities (:cursor-visibility tracked :alternate-screen reported
                    :concealment colours :protected-input explicit :redraw completed)
-    :cursor emacsvox-eterm--cursor :cursor-end identity :following emacsvox-eterm--following-p
+    :cursor emacsvox-eterm--cursor :cursor-end emacsvox-eterm--cursor-end
+    :following emacsvox-eterm--following-p :row-end emacsvox-eterm--row-end
     :alternate emacsvox-eterm--alternate-p :capture emacsvox-eterm--capture
     :wrap emacsvox-eterm--wrap-p :display-end emacsvox-eterm--display-end
     :draft-start emacsvox-eterm--draft-start :paste-bounds emacsvox-eterm--paste-bounds
@@ -175,6 +215,7 @@ Leave automatic interpretation suspended until the grids agree again."
   "Operations implemented by Emacs Term for the shared terminal reader.")
 
 (advice-add 'term--handle-colors-list :after #'emacsvox-eterm--mark-concealment)
+(advice-add 'term-move-to-column :before #'emacsvox-eterm--mark-wrap)
 
 (provide 'emacsvox-eterm-display)
 ;;; emacsvox-eterm-display.el ends here

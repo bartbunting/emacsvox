@@ -186,7 +186,8 @@
 
 (ert-deftest emacsvox-eterm-private-input-wraps-and-scrolls ()
   "Never copy or retain a private echo across physical line boundaries."
-  (dolist (width '(11 16 32))
+  ;; The first echo chunk exactly fills width 12.
+  (dolist (width '(11 12 16 32))
     (ert-info ((format "Width %d" width))
       (let ((kill-ring nil) (kill-ring-yank-pointer nil)
             (interprogram-cut-function nil) (interprogram-paste-function nil))
@@ -308,6 +309,22 @@
            (let ((this-command 'ignore) (last-command-event 127))
              (term-send-raw-string "\177")))
          "\b\e[K" '(:wait 500) '(:speech) '(:sent "\177"))))
+
+(ert-deftest emacsvox-eterm-private-echo-after-scrollback-trim ()
+  "A wrap must stay protected when Term trims before the delayed echo."
+  (emacsvox-eterm-test--replay
+   12 3
+   (list "1\r\n2\r\n3\r\n4\r\nLogin> " '(:wait 200) '(:speech "1\n2\n3\n4\nLogin> ")
+         '(:password "abcdefghi123456789") '(:sent "abcdefghi123456789\n")
+         (lambda () (setq-local term-buffer-maximum-size 3))
+         "abcde" '(:wait 150)
+         (lambda () (should (string-prefix-p "2\n" (buffer-string))))
+         "fghi123456789" '(:wait 200) '(:speech)
+         (lambda ()
+           (should-not (string-search "fgh" (emacsvox-aural-source-substring
+                                             (point-min) (point-max))))
+           (should-not (string-search "fgh" (prin1-to-string
+                                             (emacsvox-terminal--retained-display))))))))
 
 (provide 'emacsvox-eterm-reader-tests)
 ;;; emacsvox-eterm-reader-tests.el ends here

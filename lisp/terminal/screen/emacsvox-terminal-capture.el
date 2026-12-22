@@ -262,11 +262,13 @@ A piece of ordinary output stays within one row.  Prompts can span rows."
         (let* ((start (point))
                ;; Allow a padding cell per double-width character without
                ;; copying an unbounded prompt or an oversized terminal row.
-               (limit (min end (+ start (* 2 (- room length)))))
-               (newline (search-forward "\n" limit 'move))
-               (stop (if (and newline (emacsvox-terminal--output-wrap-p (1- newline) nil))
-                         (1- newline) (point)))
+               (bound (min end (+ start (* 2 (- room length)))))
+               (newline (search-forward "\n" bound 'move))
+               (limit (if newline (1- newline) (point)))
+               (stop (or (emacsvox-terminal--call :row-end start limit) limit))
                (piece (car (emacsvox-terminal--display-content start stop nil))))
+          (when (and newline (not (emacsvox-terminal--output-wrap-p limit nil)))
+            (setq piece (concat piece "\n")))
           (push piece pieces)
           (cl-incf length (length piece))))
       (let ((text (apply #'concat (nreverse pieces))))

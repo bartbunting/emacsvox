@@ -89,5 +89,19 @@
        (should (emacsvox-terminal--output-wrap-p 21 20))
        (should-not (emacsvox-terminal--output-wrap-p 26 20))))))
 
+(ert-deftest emacsvox-eterm-display-wrap-at-write-boundary ()
+  "Join pending wraps and preserve real spaces and explicit line breaks."
+  (emacsvox-eterm-test--with-display
+   (lambda (render)
+     (let* ((row (make-string 20 ?a))
+            (full (funcall render row)))
+       (should (plist-get full :cursor-past-margin))
+       (should (= (point-max) (emacsvox-terminal--rendered-cursor-end
+                               (emacsvox-eterm--cursor))))
+       (funcall render "\e[1mtail  \r\n")
+       (funcall render (concat row "\r\nend"))
+       (let ((text (car (emacsvox-terminal--visible-output (point-min) (point-max) 100))))
+         (should (equal text (concat row "tail  \n" row "\nend"))))))))
+
 (provide 'emacsvox-eterm-display-tests)
 ;;; emacsvox-eterm-display-tests.el ends here

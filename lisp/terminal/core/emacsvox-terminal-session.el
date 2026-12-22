@@ -37,7 +37,7 @@
 
 (defconst emacsvox-terminal--adapter-operations
   '((:owns-buffer 0) (:live 0) (:cursor 0) (:cursor-end 1)
-    (:following 0) (:alternate 0) (:capture 0) (:wrap 2)
+    (:following 0) (:alternate 0) (:capture 0) (:wrap 2) (:row-end 2 optional)
     (:redraw-pending 0 optional) (:protected-p 0 optional)
     (:display-end 0 optional) (:draft-start 0 optional)
     (:paste-bounds 0 optional) (:before-submit 0 optional)
@@ -71,6 +71,7 @@ position to the boundary after the last rendered character.  :following
 tests whether the selected window tracks live input and :alternate
 identifies the alternate grid.  :capture returns a data-only view.
 :wrap checks a newline at a given width, or a recorded wrap for nil width.
+Optional :row-end excludes renderer padding from a row between two positions.
 
 :capabilities describes the evidence available in this terminal.
 :redraw-pending and :protected-p report live exceptions before capture.
