@@ -139,6 +139,95 @@
                   (should (eq (zerop status) (nth 3 case))))))))
       (delete-directory root t))))
 
+(ert-deftest emacsvox-build-dev-isolates-load-sensitive-modules ()
+  "Keep optional packages and Help keymaps from changing compiler output."
+  (skip-unless (executable-find "make"))
+  (with-temp-buffer
+    (should (zerop (call-process "make" nil t nil "--no-print-directory" "-Bn" "-C"
+                                 (expand-file-name "lisp" emacsvox-native-tests-root)
+                                 "batch-incremental")))
+    ;; Loading Ido in another integration changes the binding of ido-case-fold
+    ;; while compiling MPlayer.  Its code must be independent of build order.
+    ;; An already loaded Help map also adds bindings to its generated docstring.
+    (dolist (file '("integrations/emacsvox-m-player.el" "ui/emacsvox-aural-ui.el"))
+      (goto-char (point-min))
+      (should (search-forward (concat "batch-byte-compile " file) nil t))
+      (should (search-forward "emacsvox-bytecode-incremental" nil t)))
+    (goto-char (point-min))
+    (should-not (search-forward "batch-byte-compile terminal/" nil t))))
+
+(ert-deftest emacsvox-build-incremental-follows-make-dependencies ()
+  "Compile only stale modules and their dependents, in dependency order."
+  (require 'bytecomp)
+  (let* ((root (make-temp-file "emacsvox batch " t))
+         (default-directory (expand-file-name "lisp/" root))
+         (files '("core/app.el" "middle.el" "base.el" "other.el"))
+         (compile (symbol-function 'byte-compile-file))
+         calls)
+    (unwind-protect
+        (progn
+          (make-directory (expand-file-name "core" default-directory) t)
+          (emacsvox-native-tests--registry root)
+          (with-temp-file "Makefile"
+            (insert "OBJECTS = core/app.elc other.elc middle.elc base.elc\n"
+                    "core/app.elc: middle.elc\nmiddle.elc: base.elc\n"))
+          (dolist (file files)
+            (with-temp-file file (insert ";;; -*- lexical-binding: t; -*-\n(provide 'fixture)\n")))
+          (cl-letf (((symbol-function 'byte-compile-file)
+                     (lambda (source &rest args)
+                       (push (file-relative-name source) calls)
+                       (apply compile source args))))
+            (emacsvox-bytecode-incremental root)
+            (should (equal (reverse calls) '("base.el" "middle.el" "core/app.el" "other.el")))
+            (setq calls nil)
+            (emacsvox-bytecode-incremental root)
+            (should-not calls)
+            (set-file-times "middle.elc" (seconds-to-time 1))
+            (emacsvox-bytecode-incremental root)
+            (should (equal (reverse calls) '("middle.el" "core/app.el")))
+            (setq calls nil)
+            ;; Only a compiled prerequisite is newer, as after a separate build.
+            (set-file-times "middle.el" (seconds-to-time 1))
+            (set-file-times "middle.elc" (seconds-to-time 2))
+            (emacsvox-bytecode-incremental root)
+            (should (equal (reverse calls) '("middle.el" "core/app.el")))
+            (setq calls nil)
+            (delete-file "base.elc")
+            (emacsvox-bytecode-incremental root)
+            (should (equal (reverse calls) '("base.el" "middle.el" "core/app.el"))))
+          (delete-file "base.elc")
+          (cl-letf (((symbol-function 'byte-compile-file) (lambda (_) nil)))
+            (should-error (emacsvox-bytecode-incremental root))))
+      (delete-directory root t))))
+
+(ert-deftest emacsvox-build-incremental-keeps-safety-checks-in-later-files ()
+  "An earlier module's speed settings must not weaken another module."
+  (require 'bytecomp)
+  (let* ((root (make-temp-file "emacsvox-build-safety-" t))
+         (default-directory (expand-file-name "lisp/" root))
+         (cl--optimize-safety 1)
+         (cl--optimize-speed 1)
+         (byte-compile-delete-errors nil)
+         (byte-optimize t))
+    (unwind-protect
+        (progn
+          (make-directory default-directory)
+          (emacsvox-native-tests--registry root)
+          (with-temp-file "Makefile" (insert "OBJECTS = fast.elc pair.elc\n"))
+          (with-temp-file "fast.el"
+            (insert ";;; -*- lexical-binding: t; -*-\n(require 'cl-lib)\n"
+                    "(cl-declaim (optimize (safety 0) (speed 3)))\n"))
+          (with-temp-file "pair.el"
+            (insert ";;; -*- lexical-binding: t; -*-\n(require 'cl-lib)\n"
+                    "(defun emacsvox-test-pair (value)\n"
+                    "  (cl-destructuring-bind (a b) value (list b a)))\n"))
+          (emacsvox-bytecode-incremental root)
+          (cl-letf (((symbol-function 'emacsvox-test-pair) nil))
+            (load (expand-file-name "pair.elc") nil t t)
+            (should (equal (emacsvox-test-pair '(1 2)) '(2 1)))
+            (should-error (emacsvox-test-pair '(1)) :type 'wrong-number-of-arguments)))
+      (delete-directory root t))))
+
 (ert-deftest emacsvox-native-build-rejects-invalid-inventory-and-dependency-paths ()
   (let ((root (make-temp-file "emacsvox-native-invalid-" t)))
     (unwind-protect

@@ -15,19 +15,7 @@
 (require 'eat)
 (require 'emacsvox-terminal-test-paths)
 
-(let* ((root emacsvox-terminal-test--root)
-       (directory (expand-file-name "terminal/" emacsvox-terminal-test--lisp))
-       (adapters (expand-file-name "adapters/" directory))
-       (eat (expand-file-name "eat/" adapters))
-       (compiled (equal (getenv "EMACSVOX_EAT_TEST_LOAD") "compiled")))
-  ;; Use the build's dependency order, including deferred readers.  Loading
-  ;; the facade alone could select stale byte-code in a source run.
-  (load (expand-file-name "utils/emacsvox-native-bytecode.el" root) nil t t)
-  (dolist (source (emacsvox-native-bytecode-plan root))
-    (when (and (string-prefix-p directory source)
-               (or (not (string-prefix-p adapters source))
-                   (string-prefix-p eat source)))
-      (load (if compiled (concat source "c") source) nil nil t))))
+(emacsvox-terminal-test--load-engine "eat")
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-terminal-test-support)
 

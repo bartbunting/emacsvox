@@ -23,6 +23,7 @@ when a check reports a missing prerequisite or stale build.
 | =unit-test= | The broad ERT suite, including installed optional integrations. | Requires generated autoloads; temporary fixtures, with no automatic in-tree rebuild or dependency installation. |
 | =integration-test= | Agent Shell, Notmuch, and EAT against the reviewed lock. | Requires =test-deps= first; verifies the prepared tree, without downloading or rebuilding it. |
 | =graphical-integration-test= | Agent Shell rendering, prompts, forms and tables, core vertical movement, and EAT output and focus in a real graphical Emacs. | Uses the same verified dependencies on a private Xvfb display, with a hard deadline and no speech output. |
+| =terminal-source-test= | Run all or selected batch tests for one terminal adapter from source. | Verifies the prepared dependencies and loads terminal source without updating autoloads or byte-code. |
 | =terminal-test= | Compare the same interactions in EAT and a native Ghostel or Vterm renderer. | Requires current byte-code, verified test dependencies and an installed module for each supplied package. |
 | =pinned-graphical-menu-test= | Settings and Magit menu interactions with verified, compiled dependencies. | Requires current Emacsvox byte-code and =test-deps=; compiles disposable dependency copies and uses a private Xvfb display. Also required by =release-check=. |
 | =compiled-notmuch-test= | Notmuch behaviour with the explicitly verified compiled adapter. | Requires current in-tree byte-code and the Notmuch package; does not rebuild it. |
@@ -34,9 +35,13 @@ when a check reports a missing prerequisite or stale build.
 Tests set =load-prefer-newer= and some explicitly load implementation sources.
 A passing source suite does not establish that a live profile's compiled
 dependencies are current.  In an existing tree, current compiled dependencies
-can still be loaded.  Use =make bytecode-check= as the non-mutating preflight;
-use =make bytecode= after ordinary Lisp edits, or =make bytecode-rebuild= after
-branch changes or macro/public-interface changes, then verify in a fresh Emacs.
+can still be loaded. After ordinary edits, =make bytecode-dev= batches
+stale modules in one Emacs, including terminal readers and adapters.
+Files under =lisp/integrations/=, their prerequisites and the Aural Help
+mode keep separate compilers. Use =make bytecode= for a separate compiler
+per module. Both run the non-mutating =make bytecode-check=.
+After switching branches, pulling, or changing macros or public interfaces,
+use =make bytecode-rebuild=. Verify the result in a fresh Emacs.
 See [[file:../docs/developer/integration-maintenance.org::*Source checkout and byte-code lifecycle][the developer guide]] for the complete lifecycle and supported-version policy.
 
 * Full suite prerequisites and results
@@ -185,6 +190,22 @@ local check after bringing byte-code current.
 
 ** Terminal readers and adapters
 
+After =make test-deps=, use a short test name or an ERT regular expression
+while editing. Each invocation starts a fresh Emacs and explicitly loads
+the shared terminal libraries and the selected adapter from source.
+
+#+begin_src sh
+make terminal-source-test SELECT=pager
+make terminal-source-test SELECT='deletion\|completion'
+make terminal-source-test ADAPTER=ghostel GHOSTEL_DIR=/path/to/ghostel SELECT=pager
+#+end_src
+
+EAT is the default. For the experimental Vterm driver, use =ADAPTER=vterm=
+and =VTERM_DIR=/path/to/vterm=. Ghostel and Vterm need their native module
+in the package directory. Omit =SELECT= to run all batch tests for that
+adapter. An expression that selects no batch tests fails. Use
+=make graphical-integration-test= for frame tests.
+
 The suites in =test/terminal/= mirror =lisp/terminal/=. The
 [[file:emacsvox-terminal-test-paths.el][test loader]] uses the directory registry and adds the experimental
 Vterm driver. Run the [[file:terminal/emacsvox-terminal-boundary-tests.el][boundary checks]] from the project root without
@@ -201,11 +222,12 @@ independently. For the EAT suites, run both integration targets
 above. Repeat with =EMACSVOX_EAT_TEST_LOAD= set to =compiled=
 to load the terminal libraries from the current build.
 
-To compare the [[file:terminal/emacsvox-terminal-scenarios.el][shared scenarios]] across renderers, point each variable
-at the package directory containing its native module. You can omit
-either variable. The runner always tests the pinned EAT package.
+Once the edits settle, build once before comparing the
+[[file:terminal/emacsvox-terminal-scenarios.el][shared scenarios]] across renderers. You can omit either native package.
+The compiled runner always tests the pinned EAT package.
 
 #+begin_src sh
+make bytecode-dev
 make terminal-test GHOSTEL_DIR=/path/to/ghostel VTERM_DIR=/path/to/vterm
 #+end_src
 
@@ -253,8 +275,8 @@ rendered output with Return, reads the next line and checks that completion
 announces the accumulated output once.
 
 The Agent Shell tests load Emacsvox source by default. For compiled coverage,
-run =make bytecode= and =make bytecode-check=, then run the integration gates
-with =EMACSVOX_AGENT_SHELL_TEST_LOAD=compiled=.
+run =make bytecode=, then run the integration gates with
+=EMACSVOX_AGENT_SHELL_TEST_LOAD=compiled=.
 
 * Pinned Emacspeak Reference
 

@@ -67,9 +67,9 @@ TEST_DEPS_CACHE ?= $(CURDIR)/.test-deps-cache
 
 .PHONY: version version-check headers-check test unit-test notmuch-test compiled-notmuch-test
 .PHONY: compiled-aural-test build-aural-test trace trace-test compat-test core-test
-.PHONY: test-deps test-deps-test integration-test terminal-test terminal-shell-test
+.PHONY: test-deps test-deps-test integration-test terminal-test terminal-shell-test terminal-source-test
 .PHONY: reference-test advice-audit name-audit tts-audit
-.PHONY: check-emacs bytecode bytecode-check bytecode-rebuild generated-reference
+.PHONY: check-emacs bytecode bytecode-dev bytecode-check bytecode-rebuild generated-reference
 .PHONY: docs-preview docs-update docs-reference docs-generate
 .PHONY: docs-org-export docs-org-preview docs-org-text docs-org-generate docs-org-check
 .PHONY: docs-check docs-release-check docs-check-external
@@ -194,6 +194,14 @@ integration-test: check-emacs
 	EMACSVOX_TEST_DEPS_DIR="$(TEST_DEPS_DIR)" \
 	$(EMACS) -Q --batch -l test/run-integration-tests.el
 
+# Run one adapter from source. Pass the ERT regexp as data, even with quotes.
+terminal-source-test: export EMACSVOX_TEST_TERMINAL := $(or $(value ADAPTER),eat)
+terminal-source-test: export EMACSVOX_TERMINAL_SELECTOR := $(value SELECT)
+terminal-source-test: check-emacs
+	@EMACSVOX_TEST_DEPS_DIR="$(TEST_DEPS_DIR)" \
+	GHOSTEL_DIR="$(GHOSTEL_DIR)" VTERM_DIR="$(VTERM_DIR)" \
+	"$(EMACS)" -Q --batch -l test/run-terminal-tests.el --source
+
 # Compare EAT with one or both supplied native packages.
 terminal-test: bytecode-check
 	@test -n "$(strip $(GHOSTEL_DIR) $(VTERM_DIR))" || { echo "Set GHOSTEL_DIR or VTERM_DIR to a package directory."; exit 2; }
@@ -264,6 +272,11 @@ check-emacs:
 # incremental target, while branch changes should discard every old .elc.
 bytecode: check-emacs config
 	$(MAKE) -C lisp EMACS="$(EMACS)" all
+	$(MAKE) EMACS="$(EMACS)" bytecode-check
+
+# Batch eligible modules and keep the independent Make preflight.
+bytecode-dev: check-emacs config
+	$(MAKE) -C lisp EMACS="$(EMACS)" batch-incremental
 	$(MAKE) EMACS="$(EMACS)" bytecode-check
 
 bytecode-check: check-emacs

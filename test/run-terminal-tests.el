@@ -55,8 +55,11 @@
 
 (defun emacsvox-terminal-test--directory (root terminal deps)
   "Locate TERMINAL under ROOT or DEPS without building or installing it."
-  (let ((directory (if (equal terminal "eat") (expand-file-name "eat" deps)
-                     (expand-file-name (getenv (concat (upcase terminal) "_DIR")) root))))
+  (let* ((variable (concat (upcase terminal) "_DIR"))
+         (directory (if (equal terminal "eat") (expand-file-name "eat" deps)
+                      (when (string-empty-p (or (getenv variable) ""))
+                        (error "Set %s to the package directory containing its native module" variable))
+                      (expand-file-name (getenv variable) root))))
     (unless (equal terminal "eat")
       (let ((module (expand-file-name (concat terminal "-module" module-file-suffix) directory)))
         (unless (and module-file-suffix (file-readable-p module))
@@ -64,9 +67,12 @@
         (message "Native module %s" module)))
     directory))
 
-(defun emacsvox-terminal-test--run (root terminal deps &optional shell-home)
+(defun emacsvox-terminal-test--run (root terminal deps &optional shell-home source)
   "Run TERMINAL tests in ROOT with verified packages from DEPS.
-Only a private SHELL-HOME selects the real shell suite."
+Only a private SHELL-HOME selects the real shell suite.
+SOURCE selects one adapter and permits a focused ERT regexp."
+  (when (and source (or shell-home (not (member terminal '("eat" "ghostel" "vterm")))))
+    (error "Select one batch adapter with ADAPTER=eat, ghostel or vterm"))
   (let* ((test-dir (expand-file-name "test/" root))
          (packages (mapcar (lambda (name)
                              (cons name (emacsvox-terminal-test--directory root name deps)))
@@ -81,8 +87,8 @@ Only a private SHELL-HOME selects the real shell suite."
                      "--check" "--emacs" (expand-file-name invocation-name invocation-directory)
                      "--directory" deps))
         (error "Integration dependencies failed verification\n%s" (buffer-string))))
-    (setq package-user-dir deps package-directory-list nil load-prefer-newer nil)
-    (setenv "EMACSVOX_EAT_TEST_LOAD" "compiled")
+    (setq package-user-dir deps package-directory-list nil load-prefer-newer source)
+    (setenv "EMACSVOX_EAT_TEST_LOAD" (if source "source" "compiled"))
     (when-let* ((directory (cdr (assoc "ghostel" packages))))
       (setq ghostel-module-auto-install nil ghostel-module-directory directory))
     (dolist (dir (append '("compat" "cond-let") (mapcar #'cdr packages)))
@@ -92,21 +98,40 @@ Only a private SHELL-HOME selects the real shell suite."
     (setq-default emacsvox-speak-messages nil)
     (advice-add 'emacsvox-sounds-play-concrete-cue :override #'ignore)
     (require 'emacsvox-terminal-test-paths)
+    (when (and source (equal terminal "vterm"))
+      (emacsvox-terminal-test--load-engine terminal))
     (if (not shell-home)
         (emacsvox-terminal-test--load terminal)
       (require 'emacsvox-terminal-pty)
       (emacsvox-terminal-pty--prepare terminal))
     (emacsvox-terminal-test--check-package (caar packages) (cdar packages))
-    (let* ((compiled (emacsvox-terminal-test--check-load
-                      'emacsvox-terminal--observe-screen (expand-file-name "lisp/terminal/" root)))
+    (let* ((library (emacsvox-terminal-test--check-load
+                     'emacsvox-terminal--observe-screen (expand-file-name "lisp/terminal/" root)))
            (graphical "^emacsvox-eat-graphical-")
+           (pattern (and source (getenv "EMACSVOX_TERMINAL_SELECTOR")))
            (excluded (length (ert-select-tests graphical t))))
-      (unless (string-suffix-p ".elc" compiled)
-        (error "Expected compiled Emacsvox terminal libraries"))
+      (unless (string-suffix-p (if source ".el" ".elc") library)
+        (error "Unexpected terminal library for this test mode: %s" library))
+      (when source
+        (let* ((driver (pcase terminal
+                         ("eat" 'emacsvox-eat-mode-setup)
+                         ("ghostel" 'emacsvox-ghostel--setup)
+                         ("vterm" 'emacsvox-vterm-test--capture)))
+               (directory (expand-file-name
+                           (format "%s/terminal/adapters/%s/"
+                                   (if (equal terminal "vterm") "test" "lisp") terminal)
+                           root)))
+          (unless (string-suffix-p ".el" (emacsvox-terminal-test--check-load driver directory))
+            (error "Expected source for %s" driver))))
       (when (> excluded 0)
         (message "%d frame tests belong to make graphical-integration-test" excluded))
       (let ((stats (ert-run-tests-batch
-                    (if shell-home "^emacsvox-terminal-pty-" (list 'not graphical)))))
+                    (cond (shell-home "^emacsvox-terminal-pty-")
+                          ((and pattern (not (string-empty-p pattern)))
+                           (list 'and pattern (list 'not graphical)))
+                          (t (list 'not graphical))))))
+        (when (zerop (ert-stats-total stats))
+          (error "No batch tests matched %S for %s" pattern terminal))
         ;; The second adapter starts while the first terminal is open.
         (dolist (entry (cdr packages))
           (emacsvox-terminal-test--check-package (car entry) (cdr entry)))
@@ -115,8 +140,7 @@ Only a private SHELL-HOME selects the real shell suite."
                      (or (featurep (intern other))
                          (featurep (intern (concat "emacsvox-" other)))))
             (error "Unexpected %s in the %s run" other terminal)))
-        (and (> (ert-stats-total stats) 0)
-             (= (ert-stats-completed stats) (ert-stats-total stats))
+        (and (= (ert-stats-completed stats) (ert-stats-total stats))
              (zerop (ert-stats-completed-unexpected stats))
              (zerop (ert-stats-skipped stats)))))))
 
@@ -135,7 +159,9 @@ Only a private SHELL-HOME selects the real shell suite."
                         (when fmt
                           (princ (concat (apply #'format-message fmt args) "\n")
                                  #'external-debugging-output)))))
-        (kill-emacs (if (emacsvox-terminal-test--run root terminal deps shell-home) 0 1)))
+        (kill-emacs (if (emacsvox-terminal-test--run
+                         root terminal deps shell-home (equal (car command-line-args-left) "--source"))
+                        0 1)))
     ((error quit)
      (princ (format "Cannot run %s checks. %s\n" terminal (error-message-string err))
             #'external-debugging-output)

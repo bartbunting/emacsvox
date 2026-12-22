@@ -16051,39 +16051,58 @@ Use the Emacs selected by the ignored repository-local @code{local.mk}.  When Em
 EMACS=/path/to/emacs-31/bin/emacs
 @end example
 
-Run @code{make check-emacs} before diagnosing compilation.  After an ordinary Lisp
-edit@comma{} use the incremental build:
+Run @code{make check-emacs} before diagnosing compilation. While editing@comma{}
+run the affected tests from source. For example@comma{} after preparing the
+pinned dependencies with @code{make test-deps}@comma{} you can check the EAT pager
+in a fresh Emacs without rebuilding the checkout.
 
 @example
-make bytecode
+make terminal-source-test SELECT=pager
 @end example
 
+The selector matches test names using an Emacs regular expression.
+See @code{test/README.org} for other adapters and graphical checks.
+
+Once ordinary Lisp edits settle@comma{} run @code{make bytecode-dev}. It compiles
+changed modules and their declared dependants. Files under
+@code{lisp/integrations/} and their prerequisites get separate compilers
+because optional packages can change how later files compile.
+The Aural Help mode also gets a fresh compiler so a previously
+loaded keymap cannot change its generated documentation.
+The remaining files@comma{} including terminal readers and adapters@comma{} share
+one Emacs. This saves repeated startup when many modules depend on
+the same change.
+
+Use @code{make bytecode} for a separate compiler per module. This can help
+you investigate compiler warnings that depend on which libraries
+are loaded. Both incremental builds follow @code{lisp/Makefile} and finish
+with @code{make bytecode-check}.
+
 After switching branches@comma{} pulling changes@comma{} or changing a macro or public
-interface@comma{} use:
+interface@comma{} run a full rebuild.
 
 @example
 make bytecode-rebuild
 @end example
 
 That target removes ignored generated @code{.elc} files and recompiles them with
-the selected Emacs; it does not clean or discard source changes.
+the selected Emacs. It preserves your source changes.
 @code{make bytecode-check} is the non-mutating preflight for startup or deployment.
 It reports missing@comma{} stale@comma{} orphaned@comma{} or wrong-Emacs byte-code.
 
 Each @code{make config} fully regenerates @code{lisp/emacsvox-loaddefs.el} from the
 current sources@comma{} including edited autoloads@comma{} new modules@comma{} and deleted modules.
-The build targets @code{make bytecode}@comma{} @code{make bytecode-rebuild}@comma{} @code{make emacsvox}@comma{}
-and @code{make all} run configuration before compiling; @code{make compat-test} runs it
-before testing.  The
-portable command @code{emacs -Q --batch -l etc/configure-emacsvox.el} uses the same
+Both incremental builds@comma{} the full rebuild@comma{} @code{make emacsvox} and @code{make all}
+run configuration before compiling. The @code{make compat-test} target runs it
+before testing. The portable command
+@code{emacs -Q --batch -l etc/configure-emacsvox.el} uses the same
 full regeneration.  Saving a source file or starting Emacs does not regenerate
 autoloads.  Neither @code{make bytecode-check} nor @code{make docs-release-check} does so.
 Regenerating the index alone does not force all modules to be recompiled.
 
-Tests deliberately prefer source and therefore do not prove that the
-byte-code used by a live profile is current.  Verify rebuilt byte-code in a
-fresh Emacs rather than relying on a file reload when compiled dependants may
-already be resident.
+Source tests leave the byte-code used by a live profile unchecked.
+Verify rebuilt byte-code in a fresh Emacs. Reloading one file can leave
+compiled dependants from the previous build in memory.
 
 During development@comma{} load the changing setup source explicitly:
 
@@ -16894,7 +16913,6 @@ dependencies with @code{make test-deps}@comma{} run source and compiled parity c
 make integration-test
 make graphical-integration-test
 make bytecode
-make bytecode-check
 EMACSVOX_AGENT_SHELL_TEST_LOAD=compiled make integration-test
 EMACSVOX_AGENT_SHELL_TEST_LOAD=compiled make graphical-integration-test
 @end example

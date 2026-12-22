@@ -141,10 +141,11 @@ review.
   verify the actual loaded paths. Reloading an existing session must follow the
   live-session rules below. Do not infer source loading merely from a restart.
 - During rapid iteration, test source changes with the affected tests first.
-  For ordinary function edits, run the incremental `make bytecode` when the
-  edit settles; do not run a full rebuild for each small change. Reserve
-  `make bytecode-rebuild` for the cases listed below. Reuse checks that still
-  cover the unchanged code and environment.
+  For terminal work, use `make terminal-source-test SELECT=pager` with a
+  relevant ERT regexp. This defaults to EAT. For Ghostel add
+  `ADAPTER=ghostel GHOSTEL_DIR=/path/to/ghostel`. See `test/README.org`.
+  Batch ordinary edits until you need compiled code. Reuse checks that
+  still cover the unchanged code and environment.
 - Batch documentation generation after the text settles. Code-only fixes
   that do not change public documentation do not need documentation
   regeneration. Keep the final non-mutating documentation review gate and
@@ -153,9 +154,12 @@ review.
   before diagnosing compiler failures. Emacsvox requires Emacs 30.2 or newer;
   never compile it with an older system `emacs`. Keep compatibility builds
   in separate checkouts; all platforms use the same Emacs 30.2 minimum.
-- After an ordinary Lisp edit, run `make bytecode` before restarting the live
-  Emacsvox profile. Run `make bytecode-check` as a non-mutating preflight; it
-  also rejects byte-code produced by a different Emacs version.
+- After ordinary Lisp edits, prefer `make bytecode-dev` before a fresh
+  profile or compiled tests. It batches the terminal stack and other
+  eligible modules. Integrations, their prerequisites and the Aural Help
+  mode keep separate compilers. Use `make bytecode` for a separate compiler
+  per module. Both run `make bytecode-check`, the non-mutating preflight
+  that also rejects byte-code from another Emacs version.
 - After switching branches, pulling, or changing Lisp macros/public interfaces,
   run `make bytecode-rebuild`; ignored in-tree `.elc` files can otherwise
   survive from the previous source tree. This target removes generated `.elc`
@@ -178,8 +182,8 @@ review.
   renders or navigates the live buffer correctly. Report graphical tests skipped
   in batch separately from tests that passed; state any unavailable acceptance
   environment explicitly.
-- Finish `make bytecode` or `make bytecode-rebuild` before checks requiring
-  current byte-code, including `make docs-reference` and
+- Finish the applicable build before checks that require current
+  byte-code, including `make docs-reference` and
   `make docs-release-check`. Do not run these consumers concurrently with the
   build. A stale-byte-code preflight is a prerequisite failure, not evidence
   that the source fix failed.

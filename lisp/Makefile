@@ -558,8 +558,15 @@ OBJECTS = $(TTS_OBJECTS) $(SPEAK_OBJECTS) $(CORE_OBJECTS)  $(ADDON_OBJECTS)
 
 ###   User level targets all
 
-.PHONY: all aural documentation-modules config
+.PHONY: all aural documentation-modules config batch-incremental
 all: $(OBJECTS)
+
+# Optional packages can install macros or special variables while compiling.
+# Give integrations and their prerequisites the ordinary per-file rule first.
+# A preloaded Help keymap also changes the generated Aural mode docstring.
+batch-incremental: $(filter integrations/%,$(OBJECTS)) ui/emacsvox-aural-ui.elc
+	@$(EMACS) $(BATCH) $(DEPS) -l ../utils/emacsvox-native-bytecode.el \
+		--eval '(emacsvox-bytecode-incremental (expand-file-name ".."))'
 
 # Canonical compiled-module inventory consumed by the generated reference.
 documentation-modules:

@@ -31,6 +31,22 @@
   (emacsvox-paths--files emacsvox-terminal-test--lisp ".el" nil
                          emacsvox-terminal-test--source-directories))
 
+(defun emacsvox-terminal-test--load-engine (adapter)
+  "Load the shared engine and only ADAPTER in the requested test mode."
+  (let* ((root emacsvox-terminal-test--root)
+         (directory (expand-file-name "terminal/" emacsvox-terminal-test--lisp))
+         (adapters (expand-file-name "adapters/" directory))
+         (directory-for-adapter (expand-file-name (concat adapter "/") adapters))
+         (compiled (equal (getenv "EMACSVOX_EAT_TEST_LOAD") "compiled")))
+    ;; Use the build's dependency order, including deferred readers.  Loading
+    ;; the facade alone could select stale byte-code in a source run.
+    (load (expand-file-name "utils/emacsvox-native-bytecode.el" root) nil t t)
+    (dolist (source (emacsvox-native-bytecode-plan root))
+      (when (and (string-prefix-p directory source)
+                 (or (not (string-prefix-p adapters source))
+                     (string-prefix-p directory-for-adapter source)))
+        (load (if compiled (concat source "c") source) nil t t)))))
+
 (defun emacsvox-terminal-test--isolated (suite &rest arguments)
   "Load SUITE in a clean Emacs with only terminal libraries and ARGUMENTS.
 Return the process status and insert its output into the current buffer."

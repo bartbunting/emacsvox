@@ -78,6 +78,9 @@
                                (copy-sequence emacsvox-ghostel-test--state))
                        #'string<))))
 
+(when (equal (getenv "EMACSVOX_EAT_TEST_LOAD") "source")
+  (require 'emacsvox-terminal-test-paths)
+  (emacsvox-terminal-test--load-engine "ghostel"))
 (require 'emacsvox-ghostel)
 (require 'emacsvox-terminal-scenarios)
 

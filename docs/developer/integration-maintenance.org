@@ -154,39 +154,58 @@ Use the Emacs selected by the ignored repository-local =local.mk=.  When Emacs
 EMACS=/path/to/emacs-31/bin/emacs
 #+end_example
 
-Run =make check-emacs= before diagnosing compilation.  After an ordinary Lisp
-edit, use the incremental build:
+Run =make check-emacs= before diagnosing compilation. While editing,
+run the affected tests from source. For example, after preparing the
+pinned dependencies with =make test-deps=, you can check the EAT pager
+in a fresh Emacs without rebuilding the checkout.
 
 #+begin_example
-make bytecode
+make terminal-source-test SELECT=pager
 #+end_example
 
+The selector matches test names using an Emacs regular expression.
+See =test/README.org= for other adapters and graphical checks.
+
+Once ordinary Lisp edits settle, run =make bytecode-dev=. It compiles
+changed modules and their declared dependants. Files under
+=lisp/integrations/= and their prerequisites get separate compilers
+because optional packages can change how later files compile.
+The Aural Help mode also gets a fresh compiler so a previously
+loaded keymap cannot change its generated documentation.
+The remaining files, including terminal readers and adapters, share
+one Emacs. This saves repeated startup when many modules depend on
+the same change.
+
+Use =make bytecode= for a separate compiler per module. This can help
+you investigate compiler warnings that depend on which libraries
+are loaded. Both incremental builds follow =lisp/Makefile= and finish
+with =make bytecode-check=.
+
 After switching branches, pulling changes, or changing a macro or public
-interface, use:
+interface, run a full rebuild.
 
 #+begin_example
 make bytecode-rebuild
 #+end_example
 
 That target removes ignored generated =.elc= files and recompiles them with
-the selected Emacs; it does not clean or discard source changes.
+the selected Emacs. It preserves your source changes.
 =make bytecode-check= is the non-mutating preflight for startup or deployment.
 It reports missing, stale, orphaned, or wrong-Emacs byte-code.
 
 Each =make config= fully regenerates =lisp/emacsvox-loaddefs.el= from the
 current sources, including edited autoloads, new modules, and deleted modules.
-The build targets =make bytecode=, =make bytecode-rebuild=, =make emacsvox=,
-and =make all= run configuration before compiling; =make compat-test= runs it
-before testing.  The
-portable command =emacs -Q --batch -l etc/configure-emacsvox.el= uses the same
+Both incremental builds, the full rebuild, =make emacsvox= and =make all=
+run configuration before compiling. The =make compat-test= target runs it
+before testing. The portable command
+=emacs -Q --batch -l etc/configure-emacsvox.el= uses the same
 full regeneration.  Saving a source file or starting Emacs does not regenerate
 autoloads.  Neither =make bytecode-check= nor =make docs-release-check= does so.
 Regenerating the index alone does not force all modules to be recompiled.
 
-Tests deliberately prefer source and therefore do not prove that the
-byte-code used by a live profile is current.  Verify rebuilt byte-code in a
-fresh Emacs rather than relying on a file reload when compiled dependants may
-already be resident.
+Source tests leave the byte-code used by a live profile unchecked.
+Verify rebuilt byte-code in a fresh Emacs. Reloading one file can leave
+compiled dependants from the previous build in memory.
 
 During development, load the changing setup source explicitly:
 
@@ -1021,7 +1040,6 @@ dependencies with =make test-deps=, run source and compiled parity checks:
 make integration-test
 make graphical-integration-test
 make bytecode
-make bytecode-check
 EMACSVOX_AGENT_SHELL_TEST_LOAD=compiled make integration-test
 EMACSVOX_AGENT_SHELL_TEST_LOAD=compiled make graphical-integration-test
 #+end_example

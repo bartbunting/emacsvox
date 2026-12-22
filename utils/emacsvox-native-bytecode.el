@@ -1,9 +1,10 @@
-;;; emacsvox-native-bytecode.el --- Native Windows byte-code build -*- lexical-binding: t; -*-
+;;; emacsvox-native-bytecode.el --- Windows and incremental byte-code builds -*- lexical-binding: t; -*-
 ;; Copyright (C) 2026 Emacsvox contributors
 ;; SPDX-License-Identifier: GPL-2.0-or-later
 ;;; Commentary:
 ;; Consume the canonical lisp/Makefile module inventory and dependency rules.
-;; No shell, make executable, or second maintained module list is required.
+;; Native Windows builds and the optional development batch share the
+;; plan. The Windows installer needs neither a shell nor a Make executable.
 ;;; Code:
 (require 'cl-lib)
 (require 'subr-x)
@@ -67,6 +68,36 @@
 (defun emacsvox-native-bytecode-plan (root)
   "Return the Makefile's compiled modules in dependency order below ROOT."
   (plist-get (emacsvox-native-bytecode--plan root) :sources))
+
+(defun emacsvox-bytecode-incremental (root)
+  "Compile stale modules under ROOT in the order declared by lisp/Makefile.
+Run after loading the preamble and generated autoloads.  Check each
+dependency after compiling it, so changes propagate to its callers."
+  (require 'bytecomp)
+  (let* ((directory (expand-file-name "lisp/" root))
+         (plan (emacsvox-native-bytecode--plan root))
+         (dependencies (plist-get plan :dependencies))
+         (rebuilt (make-hash-table :test #'equal)))
+    (dolist (source (plist-get plan :sources))
+      (let* ((compiled (concat source "c"))
+             (module (file-relative-name compiled directory)))
+        (when (or (not (file-exists-p compiled))
+                  (file-newer-than-file-p source compiled)
+                  (cl-some (lambda (input)
+                             (or (gethash input rebuilt)
+                                 (file-newer-than-file-p (expand-file-name input directory)
+                                                         compiled)))
+                           (gethash module dependencies)))
+          ;; A file can use cl-declaim to turn off runtime checks.  Confine
+          ;; its Common Lisp and byte compiler settings to that file.
+          (let ((cl--optimize-safety cl--optimize-safety)
+                (cl--optimize-speed cl--optimize-speed)
+                (byte-compile-delete-errors byte-compile-delete-errors)
+                (byte-optimize byte-optimize))
+            (unless (byte-compile-file source)
+              (error "Compilation failed: %s" source)))
+          (puthash module t rebuilt)
+          (message "%s" (file-relative-name source directory)))))))
 
 (defun emacsvox-native-bytecode-main ()
   "Build or check this native checkout, selected through environment data."
