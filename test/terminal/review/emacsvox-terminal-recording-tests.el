@@ -114,16 +114,19 @@
          '(:sent "\r"))))
 
 (ert-deftest emacsvox-eat-recording-no-completed-output ()
-  "Explain a redraw without completed output even when the draft disappears."
-  (emacsvox-eat-test--replay
-   40 6
-   (list "\e[?1049h\e[6;1H[lab] 0:bash* 12:00\e[Hhost$ cd src/"
-         '(:wait 100) '(:speech) #'emacsvox-eat-test--inspect-recording
-         '(:speech "Recording one terminal interaction. Repeat with prefix to inspect")
-         '(:key ?\C-c) "\r\n" '(:wait 120) '(:speech)
-         #'emacsvox-eat-test--inspect-recording
-         '(:speech "Redraw at 0 milliseconds. No completed output to read. Replay matched")
-         '(:sent "\C-c"))))
+  "Distinguish no output from a pending prompt interrupted by inspection."
+  (dolist (key '(?\C-g ?\C-c))
+    (let ((reason (if (eq key ?\C-c) "Review cancelled a pending prompt"
+                    "No completed output to read")))
+      (emacsvox-eat-test--replay
+       40 6
+       (list "\e[?1049h\e[6;1H[lab] 0:bash* 12:00\e[Hhost$ cd src/"
+             '(:wait 100) '(:speech) #'emacsvox-eat-test--inspect-recording
+             '(:speech "Recording one terminal interaction. Repeat with prefix to inspect")
+             (list :key key) "\r\n" '(:wait 120) '(:speech)
+             #'emacsvox-eat-test--inspect-recording
+             (list :speech (concat "Redraw at 0 milliseconds. " reason ". Replay matched"))
+             (list :sent (string key)))))))
 
 (ert-deftest emacsvox-eat-recording-several-requests ()
   "A routine refresh must not hide an earlier result and its prompt."

@@ -65,7 +65,7 @@ on a comparison with a different frame or speech endpoint."
         (emacsvox-terminal--leave-result-panes))
       ;; Identify this reply in the new layout before publishing its prompt.
       (let ((emacsvox-terminal--outer-screen outer))
-        (setq view (emacsvox-terminal--observe-result view boundary)))
+        (setq view (emacsvox-terminal--observe-result view boundary emacsvox-terminal--alternate-submission)))
       (emacsvox-terminal--publish-views view outer)
       (when emacsvox-terminal--alternate-submission
         (emacsvox-terminal--check-alternate-display baseline view))

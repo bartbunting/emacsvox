@@ -80,7 +80,7 @@ arguments needed to run the same rule again."
                (cons (car detail)
                      (and (memq (cdr detail) '(progress report output page scroll application
                                                        completion navigation deletion window entry
-                                                       editor launch reply))
+                                                       editor launch reply prompt))
                           (cdr detail)))))))
     ('redraw
      (let ((change (car facts)))

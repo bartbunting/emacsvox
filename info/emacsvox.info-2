@@ -4860,9 +4860,13 @@ takes too long to confirm the keys, use ‘C-e q l’ to check the cursor
 row.
 
    At a Bash prompt, cancel an unfinished command with ‘C-c C-c’ in
-semi-character mode or ‘C-c’ in character mode.  When the new prompt
-appears, type ‘build’ and press Space.  With word echo on, you hear
-“build” again.
+semi-character mode or ‘C-c’ in character mode.  When the same prompt
+returns below the cancelled line, you get your chosen *note prompt
+feedback: (emacsvox)Terminal Command Status. once.  In ‘tmux’ and GNU
+Screen, this needs *note output on alternate screens: (emacsvox)Terminal
+Multiplexer Settings.  The cancelled line leaves the previous command’s
+reply available on ‘C-e q o’.  Type ‘build’ and press Space.  With word
+echo on, you hear “build” again.
 
    Emacsvox compares the screen before and after a deletion.  It reads
 the removed character or text when the change is clear.  A backward

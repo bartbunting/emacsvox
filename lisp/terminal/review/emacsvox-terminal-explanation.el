@@ -63,6 +63,7 @@
          ('window "a pending position announcement")
          ('entry "a pending screen announcement")
          ('editor "pending editor feedback")
+         ('prompt "a pending prompt")
          ((or 'launch 'reply) "a pending command response")
          (_ "pending input feedback"))))))
 

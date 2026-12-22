@@ -273,6 +273,68 @@
       (list '(:key ?\r) (concat "\r\n\e[H\e[J" prompt)
             '(:wait 100) '(:speech "host$ ") '(:sent "\r"))))))
 
+(ert-deftest emacsvox-eat-cancelled-draft-recognises-return ()
+  "Recognise the prompt after an interrupt at the cursor, including a scroll."
+  (dolist (status '(nil "[0] 0:lab*" "0 shell"))
+    (dolist (change '(empty middle scroll unmarked))
+      (ert-info ((format "Status %s, change %s" status change))
+        (let ((draft (if (eq change 'empty) "" "draft")))
+          (emacsvox-eat-test--replay
+           40 6
+           (append
+            (emacsvox-eat-test--shell-start draft status)
+            (when (eq change 'middle) '("\e[1D" (:wait 120) (:speech)))
+            (when (eq change 'scroll)
+              (list (concat (when status "\e[1;5r\e[1;12H") "\r\na\r\nb\r\nc\r\n"
+                            (unless status "d\r\n") "host$ draft")
+                    '(:wait 120) (if status '(:speech) '(:speech "a\nb\nc\nd\nhost$ draft"))))
+            (list '(:key ?\C-c) (if (eq change 'unmarked) "" "^C")
+                  '(:wait 120) '(:speech) "\r\nhost$ " '(:wait 120)
+                  '(:speech "host$ ") '(:sent "\C-c")))))))))
+
+(ert-deftest emacsvox-eat-cancelled-draft-early-redraw ()
+  "A complete redraw during delivery can confirm a return to the same shell."
+  (dolist (status '(nil "[0] 0:lab*" "0 shell"))
+    (dolist (partial '(nil t))
+      (let ((emacsvox-eat-prompt-feedback 'earcon))
+        (emacsvox-eat-test--replay
+         40 6
+         (append (emacsvox-eat-test--shell-start "draft" status)
+                 (if partial '((:key ?\C-c "^C") (:wait 150) (:speech) "\r\nhost$ ")
+                   '((:key ?\C-c "^C\r\nhost$ ")))
+                 '((:wait 130) (:speech ready) (:wait 500) (:speech) (:sent "\C-c"))))))))
+
+(ert-deftest emacsvox-eat-cancelled-draft-guards ()
+  "Cancel prompt tracking across later keys and respect the output setting."
+  (dolist (case '(other-key off muted))
+    (ert-info ((format "Case %s" case))
+      (emacsvox-eat-test--replay
+       40 6
+       (append (emacsvox-eat-test--shell-start "draft" "[0] 0:lab*")
+               (list (lambda ()
+                       (pcase case
+                         ('off (setq emacsvox-terminal--alternate-screen-output nil))
+                         ('muted (setq-local emacsvox-eat-autospeak nil))))
+                     '(:key ?\C-c))
+               (when (eq case 'other-key) '((:key ?x)))
+               (list "^C\r\nhost$ " '(:wait 250) '(:speech)
+                     (list :sent (if (eq case 'other-key) "\C-cx" "\C-c"))))))))
+
+(ert-deftest emacsvox-eat-cancelled-draft-needs-a-prompt ()
+  "An ignored interrupt, a different field or unrelated output cannot claim a prompt."
+  (dolist (change '("\e]0;title\a" "^C\r\nother$ " "^C\r\nerror\r\nhost$ "
+                    "\r\e[Khost$ " "^C\r\nContinue? " "^C\r\nProgress 10%"))
+    (ert-info ((format "Display %S" change))
+      (emacsvox-eat-test--replay
+       40 6
+       (append (emacsvox-eat-test--shell-start "draft" "[0] 0:lab*")
+               (list '(:key ?\C-c) change '(:wait 1000) '(:speech) '(:sent "\C-c"))))))
+  (emacsvox-eat-test--replay
+   40 6
+   (append (emacsvox-eat-test--shell-start "draft" nil)
+           '((:key ?\C-c) "^C\r\nhos" (:wait 120) (:speech)
+             "t unreachable" (:wait 150) (:speech "host unreachable") (:sent "\C-c")))))
+
 (ert-deftest emacsvox-eat-direct-shell-clear-after-newline ()
   "Wait through separate newline, erase and prompt updates after clear."
   (pcase-dolist (`(,preference . ,result) '((text "host$ ") (earcon ready) (silent)))

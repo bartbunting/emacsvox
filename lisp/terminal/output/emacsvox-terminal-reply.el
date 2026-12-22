@@ -101,6 +101,13 @@ Allow scrolling at the bottom, including above a reserved status row."
                                       (max 0 (- end start 1))))))
     (1- (+ top overlap))))
 
+(defun emacsvox-terminal--interrupt-echo-p (before input echo)
+  "Match visible INPUT from BEFORE against ECHO after an interrupt.
+Bash can replace the text after the cursor with a control marker."
+  (or (equal input echo)
+      (when-let* ((end (emacsvox-terminal--column-index input (plist-get before :cursor-column))))
+        (equal echo (concat (substring input 0 end) "^C")))))
+
 (defun emacsvox-terminal--alternate-command-row (before after area)
   "Find the submitted row from BEFORE on the new screen AFTER.
 Allow a final echo to extend the input row.  When the shell scrolls,
@@ -127,7 +134,9 @@ Use only the application AREA so a clock can change independently."
               (echo (emacsvox-terminal--shell-command-line after row before))
               ;; A scrolled question can lose the space for an empty
               ;; answer.  Require the entire field up to that space.
-              ((or (string-prefix-p input echo)
+              ((or (if (plist-get before :interrupt-prompt)
+                       (emacsvox-terminal--interrupt-echo-p before input echo)
+                     (string-prefix-p input echo))
                    (when-let* (((< row start))
                                (field (plist-get (plist-get before :reply-question) :end)))
                      (and (= field (length echo))
@@ -161,6 +170,27 @@ After clear, only the first application row can contain text."
                             (seq-take (nthcdr (1+ row) rows)
                                       (- (plist-get area :bottom) row 1)))))
     prompt))
+
+(defun emacsvox-terminal--redrawn-prompt (before screen)
+  "Return the expected prompt during a redraw from BEFORE to SCREEN.
+After an interrupt return waiting while the cursor remains on the input
+row.  Require the prompt on the following row.  After clear the prompt
+must be at the top.  In either case wait for the full prompt to speak."
+  (if-let* ((prompt (plist-get before :interrupt-prompt)))
+      (when-let* (((plist-get screen :size))
+                  ((not (or (plist-get before :height-changed)
+                            (plist-get screen :mux-control) (plist-get screen :activity)
+                            (plist-get screen :reader-field))))
+                  ((eq (plist-get before :alternate-screen) (plist-get screen :alternate-screen)))
+                  (area (emacsvox-terminal--application-area screen))
+                  ((emacsvox-terminal--same-area-p (emacsvox-terminal--application-area before) area))
+                  (row (emacsvox-terminal--reply-boundary before screen area))
+                  (cursor (plist-get screen :cursor-row))
+                  (line (nth cursor (plist-get screen :rows))))
+        (cond ((= cursor row) 'waiting)
+              ((and (= cursor (1+ row)) (string-prefix-p (string-trim-right line) prompt))
+               prompt)))
+    (emacsvox-terminal--clear-redraw-prompt before screen)))
 
 (defun emacsvox-terminal--joined-view (screen joined)
   "Locate the prompt in SCREEN when JOINED also contains the last reply.
@@ -226,8 +256,9 @@ CALLER is a prompt already confirmed at submission.  The source is
 the top after a scroll, or `gap' when all common rows disappeared.
 `waiting' means the cursor is still on the command.  A nil span has
 no safe comparison.  Exclude the cursor row and stop at a possible
-second command, marking the result mixed."
-  (when-let* ((top (plist-get area :top))
+second command, marking the result mixed. A cancelled draft has no reply."
+  (when-let* (((not (plist-get before :interrupt-prompt)))
+              (top (plist-get area :top))
               (end (plist-get screen :cursor-row))
               ((<= top end (1- (plist-get area :bottom))))
               (rows (plist-get screen :rows)))

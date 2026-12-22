@@ -10507,9 +10507,12 @@ terminal takes too long to confirm the keys@comma{} use @kbd{C-e q l} to check
 the cursor row.
 
 At a Bash prompt@comma{} cancel an unfinished command with @kbd{C-c C-c} in
-semi-character mode or @kbd{C-c} in character mode. When the new prompt
-appears@comma{} type @code{build} and press Space. With word echo on@comma{} you hear
-“build” again.
+semi-character mode or @kbd{C-c} in character mode. When the same prompt
+returns below the cancelled line@comma{} you get your chosen
+@ref{Terminal Command Status,prompt feedback,,emacsvox,} once. In @code{tmux} and GNU Screen@comma{} this needs
+@ref{Terminal Multiplexer Settings,output on alternate screens,,emacsvox,}. The cancelled line leaves the previous
+command’s reply available on @kbd{C-e q o}. Type @code{build} and press Space.
+With word echo on@comma{} you hear “build” again.
 
 Emacsvox compares the screen before and after a deletion. It reads
 the removed character or text when the change is clear. A backward

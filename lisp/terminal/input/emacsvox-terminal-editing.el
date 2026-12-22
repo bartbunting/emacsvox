@@ -267,6 +267,33 @@ JOINED identifies a prompt sharing the last reply's final line."
            (t (or pending (not (emacsvox-terminal--alternate-prompt screen)))))
       (emacsvox-terminal--result-prompt screen (or emacsvox-terminal--submitted-draft draft pending) joined))))
 
+(defun emacsvox-terminal--remember-draft-interrupt ()
+  "Watch for a fresh shell prompt after interrupting a visible input row.
+The draft was never submitted.  It cannot launch a reader or start a result."
+  (when-let* ((screen (emacsvox-terminal--uncovered-view emacsvox-terminal--screen-snapshot))
+              ((eq emacsvox-eat-application-profile 'terminal))
+              ((not (or emacsvox-terminal--secure-input-active-p emacsvox-terminal--alternate-multiline-input-p
+                        (emacsvox-terminal--paste-input-p) (plist-get screen :reader-field)
+                        (plist-get screen :reply-question))))
+              ((emacsvox-terminal--automatic-eligible-p))
+              ((or (not (plist-get screen :alternate-screen))
+                   (emacsvox-terminal--display-policy-p emacsvox-terminal--alternate-screen-output screen)))
+              (start (emacsvox-terminal--shell-input-start screen))
+              (line (nth (plist-get screen :cursor-row) (plist-get screen :rows)))
+              (prompt (substring line (or (car (plist-get screen :shell-start)) 0) start))
+              (before (append (list :interrupt-prompt prompt) screen))
+              (serial emacsvox-terminal--update-serial))
+    (emacsvox-terminal--stage-input
+     (lambda ()
+       (emacsvox-terminal--expect-shell-reply before)
+       ;; A prompt drawn during delivery already passed the result observer.
+       (unless (= serial emacsvox-terminal--update-serial)
+         (emacsvox-terminal--refresh-interrupted-shell before emacsvox-terminal--screen-snapshot)))
+     nil (lambda ()
+           (and (emacsvox-terminal--automatic-eligible-p)
+                (not (or emacsvox-terminal--secure-input-active-p (emacsvox-terminal--protected-row-p)))
+                (emacsvox-terminal--redrawn-prompt before emacsvox-terminal--screen-snapshot))))))
+
 (defun emacsvox-terminal--remember-alternate-submit (&optional unpainted)
   "Remember eligible alternate replies and commands that replace the display.
 UNPAINTED means typing preceded Return on a paused, unchanged display."

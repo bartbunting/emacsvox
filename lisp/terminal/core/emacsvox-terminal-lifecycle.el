@@ -58,6 +58,7 @@ Return only a category, without retaining screen or command text."
    ((and action (not (eq (plist-get action :operation) 'launch))) 'application)
    ((plist-get action :entry) 'entry)
    ((and action (not (plist-get action :streaming))) 'launch)
+   ((plist-get submission :interrupt-prompt) 'prompt)
    ((plist-get submission :running-prompt) 'running)
    (submission 'reply)
    (after-input 'input)))

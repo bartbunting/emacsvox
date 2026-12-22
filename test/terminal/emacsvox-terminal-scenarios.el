@@ -348,6 +348,28 @@ Use LAYOUTS to check a subset of the displays."
         "t$ " '(:wait 180) '(:speech "host$ ")
         "\rhost$ " '(:wait 400) '(:speech) '(:sent "")))
 
+(defun emacsvox-terminal-test--cancel-draft (replay)
+  "Use REPLAY to cancel a draft without submitting it as a new command."
+  (dolist (mode '(text earcon silent))
+    (ert-info ((format "Prompt feedback %s" mode))
+      (emacsvox-terminal-test--command
+       replay "echo one"
+       (lambda (status)
+         (list "\r\none\r\nhost$ " '(:wait 300)
+               (if status '(:speech "one" "host$ ") '(:speech "one\nhost$ "))
+               (lambda () (setq-local emacsvox-eat-prompt-feedback mode))
+               '(:key ?c) '(:key ?d) "cd" '(:wait 100) '(:speech "cd")
+               (lambda () (execute-kbd-macro (kbd "C-c C-c")))
+               "^C\r\n" '(:wait 120) "hos" '(:wait 120) '(:speech)
+               "t$" '(:wait 110) '(:speech) " " '(:wait 120)
+               (pcase mode
+                 ('text '(:speech "host$ ")) ('earcon '(:speech ready)) (_ '(:speech)))
+               "\rhost$ " '(:wait 180) '(:speech)
+               (lambda ()
+                 (should (equal '(("one")) (mapcar (lambda (v) (plist-get v :rows))
+                                                     (emacsvox-terminal--result-views)))))
+               '(:sent "cd\C-c")))))))
+
 (defun emacsvox-terminal-test--clear (replay)
   "Use REPLAY to check a prompt drawn in parts after clear."
   (emacsvox-terminal-test--command replay "clear" #'emacsvox-terminal-test--clear-redraw))
@@ -864,7 +886,8 @@ identify a field after the first letters or a whole line were sent."
              (name (intern (format "%s-%s" prefix suffix))))
         `(ert-deftest ,name ()
            (,scenario ,replay))))
-    '(emacsvox-terminal-test--clear
+    '(emacsvox-terminal-test--cancel-draft
+      emacsvox-terminal-test--clear
       emacsvox-terminal-test--clear-after-output
       emacsvox-terminal-test--confirmation
       emacsvox-terminal-test--editing

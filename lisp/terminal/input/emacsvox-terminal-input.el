@@ -204,6 +204,8 @@ Start at the current input row before sending anything to the program."
       (emacsvox-terminal--reset-editing))
      (t
       (emacsvox-terminal--cancel-completion)
+      (when (and (eq event ?\C-c) (= (or count 1) 1) (not emacsvox-terminal--mux-prefix))
+        (emacsvox-terminal--remember-draft-interrupt))
       (emacsvox-terminal--record-input event)))))
 
 (defun emacsvox-terminal--deliver-input (count event send)

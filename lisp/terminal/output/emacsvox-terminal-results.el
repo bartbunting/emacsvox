@@ -462,10 +462,29 @@ layout classification so ordinary repaints need no extra pane scan."
             (prog1 (emacsvox-terminal--result-joined (car emacsvox-terminal--result-history))
               (emacsvox-terminal--finish-result nil screen)))))))))
 
-(defun emacsvox-terminal--observe-result (screen boundary)
+(defun emacsvox-terminal--refresh-interrupted-shell (before screen)
+  "Follow the shell in BEFORE after a cancelled draft adds a row to SCREEN.
+Verify the old history and the return to the same pane before renewing
+its fingerprints.  The cancelled input never becomes a command result."
+  (when-let* ((emacsvox-terminal--result-history)
+              ((not emacsvox-terminal--result-pending))
+              (expected (plist-get before :interrupt-prompt))
+              ((equal expected (emacsvox-terminal--alternate-prompt screen)))
+              ((equal expected (emacsvox-terminal--redrawn-prompt before screen)))
+              (address (emacsvox-terminal--result-scope screen))
+              ((not (eq address 'main)))
+              ((equal address (emacsvox-terminal--result-scope before)))
+              (owner (emacsvox-terminal--result-owner before address))
+              ((equal address (emacsvox-terminal--shell-id-address owner))))
+    (emacsvox-terminal--remember-shell owner screen nil)))
+
+(defun emacsvox-terminal--observe-result (screen boundary &optional origin)
   "Return SCREEN with any prompt confirmed at this display BOUNDARY.
 Editing can follow its position as input arrives.  A direct shell can
-repaint the same prompt before the output burst settles."
+repaint the same prompt before the output burst settles.  ORIGIN is
+the shell view before a pending reply or interrupt."
+  (when (and (not boundary) (plist-get origin :interrupt-prompt))
+    (emacsvox-terminal--refresh-interrupted-shell origin screen))
   (let* ((joined (emacsvox-terminal--collect-result screen boundary))
          (view (emacsvox-terminal--joined-view screen joined)))
     (if-let* (((not (plist-get screen :alternate-screen)))

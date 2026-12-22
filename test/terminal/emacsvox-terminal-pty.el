@@ -161,7 +161,18 @@
      command (lambda () (string-suffix-p "host$ " (or (cadar emacsvox-terminal-pty--events) ""))))
     (sit-for 0.3)
     (let ((responses (cl-remove 'edit (reverse emacsvox-terminal-pty--events) :key #'car)))
-      (should (equal (mapconcat #'cadr responses "\n") expected)))))
+      (should (equal (mapconcat #'cadr responses "\n") expected))))
+  ;; Cancelling this draft must leave clear as the last submitted command.
+  (execute-kbd-macro "cd sr")
+  (emacsvox-terminal-pty--await
+   'draft (lambda ()
+            (and (string-search "host$ cd sr" (plist-get emacsvox-terminal--screen-snapshot :text))
+                 (not emacsvox-terminal--quiescence-timer))))
+  (setq emacsvox-terminal-pty--events nil)
+  (execute-kbd-macro (kbd "C-c C-c"))
+  (emacsvox-terminal-pty--hear "host$ ")
+  (sit-for .2)
+  (should (equal (mapcar #'cadr emacsvox-terminal-pty--events) '("host$ "))))
 
 (defun emacsvox-terminal-pty--results ()
   "Browse results after clear, search through them and try a line-mode draft."

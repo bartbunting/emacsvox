@@ -191,15 +191,15 @@ failed to start.  Only a confirmed shell return can answer it.\nINHIBIT-RUNNING 
            (rows (plist-get screen :rows))
            (end (plist-get screen :cursor-row))
            (alternate (plist-get screen :alternate-screen))
+           (expected (emacsvox-terminal--redrawn-prompt before screen))
            (span (and alternate (emacsvox-terminal--reply-span before screen area)))
            (prompt (emacsvox-terminal--alternate-prompt screen)))
       (cond
-       ;; Clear erases its own command.  Wait for the original prompt
-       ;; at the top of the shell with no other application text.
-       ((emacsvox-terminal--clear-redraw-prompt before screen)
-        (when (equal prompt clear-prompt)
+       (expected
+        (when (equal prompt expected)
           (emacsvox-terminal--cancel-submission)
           (list prompt)))
+       ((plist-get before :interrupt-prompt) (emacsvox-terminal--cancel-submission))
        ;; Bash can echo Return before clear erases the main screen.
        ;; Keep waiting while the cursor is on the command or on
        ;; the empty row immediately below it.

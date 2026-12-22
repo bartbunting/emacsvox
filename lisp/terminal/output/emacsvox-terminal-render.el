@@ -63,9 +63,9 @@
   "Finish the cached row once, separating a QUESTION or JOINED prompt."
   (when-let* ((end (emacsvox-terminal--unfinished-end)))
     (let* ((screen emacsvox-terminal--screen-snapshot)
-           (prompt (emacsvox-terminal--clear-redraw-prompt emacsvox-terminal--alternate-submission screen)))
+           (prompt (emacsvox-terminal--redrawn-prompt emacsvox-terminal--alternate-submission screen)))
       (emacsvox-terminal--finish-preview (or prompt question) joined)
-      ;; A prompt on a separately erased screen can look like new output.
+      ;; A prompt drawn in pieces can look like new output.
       ;; Leave its prefix unconsumed until we can tell the two apart.
       (when (and emacsvox-terminal--output-frontier
                  (or (not prompt) (equal prompt (emacsvox-terminal--alternate-prompt screen))))
