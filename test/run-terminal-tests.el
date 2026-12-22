@@ -5,6 +5,7 @@
 ;;; Commentary:
 
 ;; Run each emulator alone, then EAT and Ghostel together in both orders.
+;; Built-in Term needs only the selected Emacs and the project files.
 ;; Use pinned EAT and Compat with a supplied Ghostel or Vterm installation.
 ;; The regular graphical integration gate covers EAT's frame tests.
 ;; The optional shell target starts a separate graphical process per adapter.
@@ -29,6 +30,7 @@
     ("eat"
      (require 'emacsvox-terminal-boundary-tests)
      (require 'emacsvox-eat-tests))
+    ("eterm" (require 'emacsvox-eterm-native))
     ("ghostel"
      (require 'emacsvox-ghostel-native)
      (message "Ghostel native version %s" (ghostel--module-version)))
@@ -43,36 +45,42 @@
 
 (defun emacsvox-terminal-test--check-package (terminal directory)
   "Verify the loaded TERMINAL against its package in DIRECTORY."
-  (unless (equal terminal "eat")
-    (unless (and (featurep (intern (concat terminal "-module")))
-                 (module-function-p (symbol-function (intern (concat terminal "--new")))))
-      (error "%s needs its actual native module" terminal)))
-  (emacsvox-terminal-test--check-load (intern (concat terminal "-mode")) directory)
-  (with-temp-buffer
-    (insert-file-contents (expand-file-name (concat terminal ".el") directory))
-    (message "Testing %s %s on Emacs %s" terminal
-             (or (lm-header "package-version") (lm-version)) emacs-version)))
+  (if (equal terminal "eterm")
+      (progn
+        (emacsvox-terminal-test--check-load 'term-mode directory)
+        (message "Testing built-in term on Emacs %s" emacs-version))
+    (unless (equal terminal "eat")
+      (unless (and (featurep (intern (concat terminal "-module")))
+                   (module-function-p (symbol-function (intern (concat terminal "--new")))))
+        (error "%s needs its actual native module" terminal)))
+    (emacsvox-terminal-test--check-load (intern (concat terminal "-mode")) directory)
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name (concat terminal ".el") directory))
+      (message "Testing %s %s on Emacs %s" terminal
+               (or (lm-header "package-version") (lm-version)) emacs-version))))
 
 (defun emacsvox-terminal-test--directory (root terminal deps)
   "Locate TERMINAL under ROOT or DEPS without building or installing it."
-  (let* ((variable (concat (upcase terminal) "_DIR"))
-         (directory (if (equal terminal "eat") (expand-file-name "eat" deps)
-                      (when (string-empty-p (or (getenv variable) ""))
-                        (error "Set %s to the package directory containing its native module" variable))
-                      (expand-file-name (getenv variable) root))))
-    (unless (equal terminal "eat")
-      (let ((module (expand-file-name (concat terminal "-module" module-file-suffix) directory)))
-        (unless (and module-file-suffix (file-readable-p module))
-          (error "%s needs an installed native module in %s" terminal directory))
-        (message "Native module %s" module)))
-    directory))
+  (if (equal terminal "eterm")
+      (file-name-directory (locate-library "term"))
+    (let* ((variable (concat (upcase terminal) "_DIR"))
+           (directory (if (equal terminal "eat") (expand-file-name "eat" deps)
+                        (when (string-empty-p (or (getenv variable) ""))
+                          (error "Set %s to the package directory containing its native module" variable))
+                        (expand-file-name (getenv variable) root))))
+      (unless (equal terminal "eat")
+        (let ((module (expand-file-name (concat terminal "-module" module-file-suffix) directory)))
+          (unless (and module-file-suffix (file-readable-p module))
+            (error "%s needs an installed native module in %s" terminal directory))
+          (message "Native module %s" module)))
+      directory)))
 
 (defun emacsvox-terminal-test--run (root terminal deps &optional shell-home source)
   "Run TERMINAL tests in ROOT with verified packages from DEPS.
 Only a private SHELL-HOME selects the real shell suite.
 SOURCE selects one adapter and permits a focused ERT regexp."
-  (when (and source (or shell-home (not (member terminal '("eat" "ghostel" "vterm")))))
-    (error "Select one batch adapter with ADAPTER=eat, ghostel or vterm"))
+  (when (and source (or shell-home (not (member terminal '("eat" "eterm" "ghostel" "vterm")))))
+    (error "Select one batch adapter with ADAPTER=eat, eterm, ghostel or vterm"))
   (let* ((test-dir (expand-file-name "test/" root))
          (packages (mapcar (lambda (name)
                              (cons name (emacsvox-terminal-test--directory root name deps)))
@@ -80,26 +88,30 @@ SOURCE selects one adapter and permits a focused ERT regexp."
     (add-to-list 'load-path test-dir)
     (require 'emacsvox-test-audio)
     (emacsvox-test--silence-audio root)
-    (with-temp-buffer
-      (unless (eq 0 (call-process
-                     "python3" nil t nil
-                     (expand-file-name "prepare-dependencies.py" test-dir)
-                     "--check" "--emacs" (expand-file-name invocation-name invocation-directory)
-                     "--directory" deps))
-        (error "Integration dependencies failed verification\n%s" (buffer-string))))
-    (setq package-user-dir deps package-directory-list nil load-prefer-newer source)
+    (setq load-prefer-newer source)
+    (unless (equal terminal "eterm")
+      (with-temp-buffer
+        (unless (eq 0 (call-process
+                       "python3" nil t nil
+                       (expand-file-name "prepare-dependencies.py" test-dir)
+                       "--check" "--emacs" (expand-file-name invocation-name invocation-directory)
+                       "--directory" deps))
+          (error "Integration dependencies failed verification\n%s" (buffer-string))))
+      (setq package-user-dir deps package-directory-list nil)
+      (dolist (dir (append '("compat" "cond-let") (mapcar #'cdr packages)))
+        (add-to-list 'load-path (expand-file-name dir deps))))
     (setenv "EMACSVOX_EAT_TEST_LOAD" (if source "source" "compiled"))
     (when-let* ((directory (cdr (assoc "ghostel" packages))))
       (setq ghostel-module-auto-install nil ghostel-module-directory directory))
-    (dolist (dir (append '("compat" "cond-let") (mapcar #'cdr packages)))
-      (add-to-list 'load-path (expand-file-name dir deps)))
     (add-to-list 'load-path (expand-file-name "lisp/" root))
     (load (expand-file-name "lisp/emacsvox-preamble.el" root) nil nil t)
     (setq-default emacsvox-speak-messages nil)
     (advice-add 'emacsvox-sounds-play-concrete-cue :override #'ignore)
     (require 'emacsvox-terminal-test-paths)
-    (when (and source (equal terminal "vterm"))
+    (when (and source (member terminal '("eterm" "vterm")))
       (emacsvox-terminal-test--load-engine terminal))
+    (when (and source (equal terminal "eterm"))
+      (load (expand-file-name "lisp/integrations/emacsvox-eterm.el" root) nil t t))
     (if (not shell-home)
         (emacsvox-terminal-test--load terminal)
       (require 'emacsvox-terminal-pty)
@@ -113,17 +125,24 @@ SOURCE selects one adapter and permits a focused ERT regexp."
            (excluded (length (ert-select-tests graphical t))))
       (unless (string-suffix-p (if source ".el" ".elc") library)
         (error "Unexpected terminal library for this test mode: %s" library))
-      (when source
+      (when (equal terminal "eterm")
+        (unless (string-suffix-p (if source ".el" ".elc")
+                                 (emacsvox-terminal-test--check-load
+                                  'emacsvox-eterm-setup-keys (expand-file-name "lisp/integrations/" root)))
+          (error "Unexpected load path for Term review")))
+      (when (or source (equal terminal "eterm"))
         (let* ((driver (pcase terminal
                          ("eat" 'emacsvox-eat-mode-setup)
+                         ("eterm" 'emacsvox-eterm--setup)
                          ("ghostel" 'emacsvox-ghostel--setup)
                          ("vterm" 'emacsvox-vterm-test--capture)))
                (directory (expand-file-name
                            (format "%s/terminal/adapters/%s/"
                                    (if (equal terminal "vterm") "test" "lisp") terminal)
                            root)))
-          (unless (string-suffix-p ".el" (emacsvox-terminal-test--check-load driver directory))
-            (error "Expected source for %s" driver))))
+          (unless (string-suffix-p (if source ".el" ".elc")
+                                   (emacsvox-terminal-test--check-load driver directory))
+            (error "Unexpected load path for %s" driver))))
       (when (> excluded 0)
         (message "%d frame tests belong to make graphical-integration-test" excluded))
       (let ((stats (ert-run-tests-batch
@@ -135,7 +154,7 @@ SOURCE selects one adapter and permits a focused ERT regexp."
         ;; The second adapter starts while the first terminal is open.
         (dolist (entry (cdr packages))
           (emacsvox-terminal-test--check-package (car entry) (cdr entry)))
-        (dolist (other '("eat" "ghostel" "vterm"))
+        (dolist (other '("eat" "eterm" "ghostel" "vterm"))
           (when (and (not (assoc other packages))
                      (or (featurep (intern other))
                          (featurep (intern (concat "emacsvox-" other)))))

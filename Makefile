@@ -202,10 +202,9 @@ terminal-source-test: check-emacs
 	GHOSTEL_DIR="$(GHOSTEL_DIR)" VTERM_DIR="$(VTERM_DIR)" \
 	"$(EMACS)" -Q --batch -l test/run-terminal-tests.el --source
 
-# Compare EAT with one or both supplied native packages.
+# Compare Term and EAT with any supplied native packages.
 terminal-test: bytecode-check
-	@test -n "$(strip $(GHOSTEL_DIR) $(VTERM_DIR))" || { echo "Set GHOSTEL_DIR or VTERM_DIR to a package directory."; exit 2; }
-	@set -e; for terminal in $(if $(GHOSTEL_DIR),ghostel) $(if $(VTERM_DIR),vterm) eat \
+	@set -e; for terminal in eterm $(if $(GHOSTEL_DIR),ghostel) $(if $(VTERM_DIR),vterm) eat \
 	  $(if $(GHOSTEL_DIR),eat-ghostel ghostel-eat); do \
 	  EMACSVOX_TEST_TERMINAL="$$terminal" EMACSVOX_TEST_DEPS_DIR="$(TEST_DEPS_DIR)" \
 	  GHOSTEL_DIR="$(GHOSTEL_DIR)" VTERM_DIR="$(VTERM_DIR)" \
