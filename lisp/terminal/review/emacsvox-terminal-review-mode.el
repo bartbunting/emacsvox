@@ -262,19 +262,7 @@ review because only the newly reached row remains useful."
 
 (defun emacsvox-terminal-review--completion-heading ()
   "Return a count description for the frozen completion presentation."
-  (let* ((completion emacsvox-terminal-review--completion)
-         (items-p (eq (plist-get completion :layout) 'items))
-         (count
-          (or (and items-p (plist-get completion :item-count))
-              (plist-get completion :row-count)
-              (length (plist-get completion :rows))))
-         (visible-p (eq (plist-get completion :confidence) 'unanchored)))
-    (format "%s%d%s retained %s%s. "
-            (if visible-p "At least " "")
-            count
-            (if visible-p " visible" "")
-            (if items-p "candidate" "completion row")
-            (if (= count 1) "" "s"))))
+  (emacsvox-terminal--completion-count-text emacsvox-terminal-review--completion 'frozen))
 
 (defun emacsvox-eat-review-show-completion ()
   "Render and speak the frozen terminal candidate or help-row presentation."

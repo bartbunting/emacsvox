@@ -168,6 +168,32 @@
                       "-l" "emacsvox-preamble" "--eval" (prin1-to-string form)))
         (ert-fail (buffer-string))))))
 
+(ert-deftest emacsvox-terminal-completion-feedback-without-tracker ()
+  "Use one count for automatic speech, live review and a frozen list."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((load-prefer-newer t)
+          (result '(:layout items :rows ("pull    push") :items ("pull" "push")
+                    :item-count 2 :row-count 1 :confidence unanchored :repeated t))
+          heard)
+      (require 'emacsvox-terminal-completion-feedback)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest options)
+                   (push (list text (plist-get options :facts)) heard))))
+        (emacsvox-terminal--present-inline-completion "src/")
+        (emacsvox-terminal--present-completion-output result))
+      (unless (equal (nreverse heard)
+                     '(("src/" (:role candidate :events (completion-input-updated)))
+                       ("Same 2 visible candidates" (:role candidate :events (operation-completed)))))
+        (error "A repeated Tab should report just the candidate count"))
+      (unless (and (equal (emacsvox-terminal--completion-count-text result 'review)
+                          "At least 2 visible candidates retained")
+                   (equal (emacsvox-terminal--completion-count-text result 'frozen)
+                          "At least 2 visible retained candidates. "))
+        (error "Review must describe the visible list even after a repeat"))
+      (dolist (library '(emacsvox-terminal-completion emacsvox-terminal-input
+                         emacsvox-terminal-presentation emacsvox-terminal-review))
+        (when (featurep library) (error "Completion feedback loaded %s" library))))))
+
 (ert-deftest emacsvox-terminal-focus-without-presentation ()
   "Keep review and repeat suppression in step without any speech presenter."
   (emacsvox-terminal-boundary--check-entry
@@ -704,7 +730,8 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
              (ert-fail (list library 'uses-live-clock (car form))))
            (when (and (memq library '(emacsvox-terminal-decision emacsvox-terminal-editing
                                       emacsvox-terminal-background emacsvox-terminal-activity
-                                      emacsvox-terminal-deletion emacsvox-terminal-feedback
+                                      emacsvox-terminal-completion emacsvox-terminal-deletion
+                                      emacsvox-terminal-feedback
                                       emacsvox-terminal-motion emacsvox-terminal-mux-input
                                       emacsvox-terminal-interaction))
                       (symbolp (car form))

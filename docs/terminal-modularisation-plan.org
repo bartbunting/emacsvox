@@ -91,6 +91,9 @@ Under =lisp/terminal/=, start with the responsibility you need.
   The [[file:../lisp/terminal/speech/emacsvox-terminal-echo.el][echo reader]] verifies visible edits in a shell or an editable field
   before applying the same word and character preferences to both.
   Shells, editable fields and editors share [[file:../lisp/terminal/speech/emacsvox-terminal-deletion-feedback.el][deletion feedback]].
+  [[file:../lisp/terminal/speech/emacsvox-terminal-completion-feedback.el][Completion feedback]] counts candidates or help rows for automatic
+  speech, live review and frozen review. A repeated Tab shortens
+  the automatic announcement. Review still has the original rows.
   The [[file:../lisp/terminal/speech/emacsvox-terminal-submission.el][submission library]] supplies the common speech facts and records
   submissions without keeping the spoken text.
   The [[file:../lisp/terminal/speech/emacsvox-terminal-feedback.el][feedback library]] keeps the current focus for review. It lets

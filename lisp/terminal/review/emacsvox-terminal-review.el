@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-commands)
+(require 'emacsvox-terminal-completion-feedback)
 (require 'emacsvox-terminal-explanation)
 (require 'emacsvox-terminal-layout-review)
 
@@ -451,24 +452,8 @@ rows and columns.  In frozen review describe the captured screen."
   (interactive)
   (emacsvox-terminal--ensure-review-context)
   (if-let* ((completion emacsvox-terminal--last-completion-output))
-      (let* ((items-p (eq (plist-get completion :layout) 'items))
-             (count
-              (or (and items-p (plist-get completion :item-count))
-                  (plist-get completion :row-count)
-                  (length (plist-get completion :rows))))
-             (noun (if items-p "candidate" "completion row"))
-             (visible-p
-              (eq (plist-get completion :confidence) 'unanchored))
-             (heading
-              (format "%s%d%s %s%s retained"
-                      (if visible-p "At least " "")
-                      count
-                      (if visible-p " visible" "")
-                      noun
-                      (if (= count 1) "" "s")))
-             (content
-              (emacsvox-terminal--bounded-review-output
-               (plist-get completion :rows))))
+      (let ((heading (emacsvox-terminal--completion-count-text completion 'review))
+            (content (emacsvox-terminal--bounded-review-output (plist-get completion :rows))))
         (emacsvox-terminal--submit-review
          (if content (concat heading ":\n" content) heading)
          'completion))

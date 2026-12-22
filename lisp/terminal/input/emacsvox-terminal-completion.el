@@ -48,9 +48,6 @@
 (defvar-local emacsvox-terminal--last-completion-output nil
   "Latest quiesced terminal candidate/help-row presentation.")
 
-(defconst emacsvox-terminal--maximum-spoken-candidates 8
-  "Maximum inferred terminal candidates spoken automatically at once.")
-
 (defun emacsvox-terminal--capture-completion (cursor)
   "Start a terminal completion transaction at terminal CURSOR."
   (emacsvox-terminal--cancel-completion)
@@ -360,62 +357,6 @@ through its input row remains as a prefix after scroll alignment, and
   (when (emacsvox-terminal--completion-current-p)
     (emacsvox-terminal--completion-output-change
      (plist-get emacsvox-terminal--completion-snapshot :screen) snapshot)))
-
-(defun emacsvox-terminal--present-inline-completion (text)
-  "Present inline terminal completion TEXT as one semantic transaction."
-  (when-let* ((content (emacsvox-terminal--bounded-output (list text))))
-    (emacsvox-terminal--submit
-     content '(:role candidate :events (completion-input-updated))
-     'state-change)))
-
-(defun emacsvox-terminal--completion-count-text (completion)
-  "Return an accurate count announcement for terminal COMPLETION."
-  (let* ((item-count (plist-get completion :item-count))
-         (row-count (plist-get completion :row-count))
-         (items-p (integerp item-count))
-         (count (if items-p item-count row-count))
-         (noun (if items-p "candidate" "completion row"))
-         (unanchored-p
-          (eq (plist-get completion :confidence) 'unanchored)))
-    (concat
-     (cond
-      ((plist-get completion :repeated) "Same ")
-      (unanchored-p "At least ")
-      (t ""))
-     (number-to-string count)
-     (if unanchored-p " visible " " ")
-     noun
-     (if (= count 1) "" "s"))))
-
-(defun emacsvox-terminal--bounded-completion-items (items)
-  "Return bounded automatic speech for inferred candidate ITEMS."
-  (let* ((total (length items))
-         (shown-count (min total emacsvox-terminal--maximum-spoken-candidates))
-         (text
-          (emacsvox-terminal--bounded-output
-           (emacsvox-terminal--list-slice items 0 shown-count))))
-    (when (> total shown-count)
-      (setq text
-            (concat
-             text "\n"
-             (format "%d additional candidates not spoken"
-                     (- total shown-count)))))
-    text))
-
-(defun emacsvox-terminal--present-completion-output (completion)
-  "Present terminal candidate/help-row COMPLETION as one transaction."
-  (let* ((count (emacsvox-terminal--completion-count-text completion))
-         (body
-          (unless (plist-get completion :repeated)
-            (if (eq (plist-get completion :layout) 'items)
-                (emacsvox-terminal--bounded-completion-items
-                 (plist-get completion :items))
-              (emacsvox-terminal--bounded-output
-               (plist-get completion :rows)))))
-         (content (if body (concat count "\n" body) count)))
-    (unless (string-empty-p content)
-      (emacsvox-terminal--submit content '(:role candidate :events (operation-completed))
-               'state-change))))
 
 (defun emacsvox-terminal--completion-response (snapshot)
   "Resolve an inline extension or candidate list shown in SNAPSHOT.

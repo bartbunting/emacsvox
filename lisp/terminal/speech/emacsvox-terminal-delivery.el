@@ -37,6 +37,7 @@
 
 (require 'emacsvox-terminal-interaction)
 (require 'emacsvox-terminal-presentation)
+(require 'emacsvox-terminal-completion-feedback)
 (require 'emacsvox-terminal-deletion-feedback)
 
 (defun emacsvox-terminal--deliver-position (value)
