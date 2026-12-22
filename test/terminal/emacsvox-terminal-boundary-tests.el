@@ -398,6 +398,12 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
         (setcdr bad (plist-put (cdr bad) (car pair) (cadr pair)))
         (should-error (emacsvox-terminal-boundary--callbacks (list reader bad) definitions owners))))))
 
+(defun emacsvox-terminal-boundary--control-owner (library)
+  "Return the multiplexer reader responsible for a control LIBRARY."
+  (seq-find (lambda (reader)
+              (string-prefix-p (concat (symbol-name reader) "-") (symbol-name library)))
+            '(emacsvox-terminal-tmux emacsvox-terminal-gnu-screen)))
+
 (ert-deftest emacsvox-eat-dependencies-are-acyclic ()
   "Reject cycles and direct calls that bypass reader coordination."
   (let* ((forms (emacsvox-terminal-boundary--forms))
@@ -416,14 +422,15 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
         (puthash (caddr item) (car item) owners)))
     (dolist (item (append (emacsvox-terminal-boundary--reader-references forms owners routes libraries)
                           forms))
-      (let ((library (car item)))
+      (let* ((library (car item))
+             (control (emacsvox-terminal-boundary--control-owner library)))
         (emacsvox-terminal-boundary--walk
          (cdr item)
          (lambda (form)
-           (when (and (or (memq library observers) (memq library readers)
+           (when (and (or control (memq library observers) (memq library readers)
                           (eq (gethash library routes) 'emacsvox-terminal-mux)
-                              (memq library '(emacsvox-terminal-priority
-                                              emacsvox-terminal-lifecycle emacsvox-terminal-reply
+                          (memq library '(emacsvox-terminal-priority
+                                          emacsvox-terminal-lifecycle emacsvox-terminal-reply
                                           emacsvox-terminal-mux
                                           emacsvox-terminal-multiplexers)))
                       (or (memq (car form) '(run-at-time run-with-timer run-with-idle-timer))
@@ -445,6 +452,15 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                     ('function (gethash (cadr form) owners))
                     (_ (gethash (car form) owners)))))
              (when (and target (not (eq target library)) (not (eq (gethash target edges 'absent) 'absent)))
+               (let ((owner (emacsvox-terminal-boundary--control-owner target)))
+                 (when (and owner (not (memq owner (list control library))))
+                   (ert-fail (list library 'bypasses owner 'to-call target)))
+                 (when (and control (not (eq control owner))
+                            (not (memq target '(emacsvox-terminal-navigation emacsvox-terminal-layout
+                                                emacsvox-terminal-area emacsvox-terminal-snapshot
+                                                emacsvox-terminal-focus emacsvox-terminal-output
+                                                emacsvox-terminal-comparison))))
+                   (ert-fail (list library 'depends-on target))))
                (when-let* ((coordinator (gethash target routes))
                            ((not (eq library coordinator))))
                  (ert-fail (list library 'bypasses coordinator 'to-call target)))
@@ -513,13 +529,19 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
             (prin1-to-string
              `(let ((stats (ert-run-tests-batch ,(format "^emacsvox-eat-%s-" name))))
                 (dolist (feature '(eat emacsvox emacsvox-terminal-activity emacsvox-terminal-clock
-                                       emacsvox-terminal-render emacsvox-aural tts-speak))
+                                       emacsvox-terminal-render emacsvox-aural tts-speak
+                                       emacsvox-terminal-mux emacsvox-terminal-tmux
+                                       emacsvox-terminal-gnu-screen))
                   (when (featurep feature) (error "Unexpected dependency %s" feature)))
                 (unless (and (> (ert-stats-total stats) 0)
                              (= (ert-stats-total stats) (ert-stats-completed-expected stats))
                              (zerop (ert-stats-skipped stats)))
                   (error "Standalone terminal tests failed")))))))
       (unless (eq status 0) (ert-fail (buffer-string))))))
+
+(ert-deftest emacsvox-eat-standalone-controls ()
+  "Read multiplexer controls without the dispatcher or the terminal."
+  (emacsvox-terminal-boundary--standalone "controls"))
 
 (ert-deftest emacsvox-eat-standalone-lifecycle ()
   "Exercise transitions with no terminal, speech server or live clock."

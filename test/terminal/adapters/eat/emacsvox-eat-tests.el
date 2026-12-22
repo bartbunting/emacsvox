@@ -26,6 +26,7 @@
 (require 'emacsvox-terminal-pager-tests)
 (require 'emacsvox-terminal-layout-tests)
 (require 'emacsvox-terminal-gnu-screen-tests)
+(require 'emacsvox-terminal-controls-tests)
 (require 'emacsvox-terminal-tmux-tests)
 (require 'emacsvox-terminal-mux-tests)
 (require 'emacsvox-terminal-control-tests)
