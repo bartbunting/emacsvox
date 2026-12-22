@@ -902,6 +902,19 @@ With QUOTE, use the semi-character quoted input command."
      (:wait 40) (:speech) (:wait 45) (:speech "End of terminal row")
      (:sent "abc\e[D\C-b\C-f\e[C"))))
 
+(ert-deftest emacsvox-eat-typing-and-movement-supersede-each-other ()
+  "Only the latest key can claim an edit while a redraw is in progress."
+  (emacsvox-eat-test--replay
+   48 7
+   '("host$ " (:wait 100) (:speech "host$ ")
+     (:key ?a) (:key ?b) "ab" (:wait 100) (:speech "ab")
+     (:key left) "\b" (:wait 5) (:key ?x) "xb\b"
+     (:wait 100) (:speech ?x)
+     (:key ?y) (:key left) "yb\b" "\b"
+     (:wait 100) (:speech)
+     (:key right) "\e[C" (:wait 100) (:speech "b")
+     (:sent "ab\e[Dxy\e[D\e[C"))))
+
 (ert-deftest emacsvox-eat-navigation-distinguishes-the-last-cell-from-row-end ()
   "The logical cursor can move while EAT keeps it on the last visible cell."
   (let ((prefix (concat (make-string 76 ?x) " ")))

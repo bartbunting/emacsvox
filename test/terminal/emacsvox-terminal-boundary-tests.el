@@ -472,9 +472,13 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                       (or (memq (car form) '(run-at-time run-with-timer run-with-idle-timer))
                           (and (memq (car form) '(current-time float-time)) (null (cdr form)))))
              (ert-fail (list library 'uses-live-clock (car form))))
-           (when (and (eq library 'emacsvox-terminal-decision) (symbolp (car form))
-                      (or (memq (car form) '(emacsvox-terminal--submit emacsvox-terminal--diagnose-output
-                                              emacsvox-icon emacsvox-speak-this-char))
+           (when (and (memq library '(emacsvox-terminal-decision emacsvox-terminal-editing
+                                      emacsvox-terminal-motion emacsvox-terminal-interaction))
+                      (symbolp (car form))
+                      (or (and (eq library 'emacsvox-terminal-decision)
+                               (eq (car form) 'emacsvox-terminal--diagnose-output))
+                          (memq (car form) '(emacsvox-terminal--submit emacsvox-icon
+                                             emacsvox-speak-this-char emacsvox-speak-edit-operation))
                           (string-prefix-p "emacsvox-terminal--present-" (symbol-name (car form)))
                           (string-prefix-p "emacsvox-aural-" (symbol-name (car form)))))
              (ert-fail (list library 'bypasses-delivery (car form))))
@@ -520,6 +524,13 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
     (should (memq 'emacsvox-terminal-priority (gethash 'emacsvox-terminal-decision edges)))
     (should-not (gethash 'emacsvox-terminal-priority edges))
     (should-not (gethash 'emacsvox-terminal-keys edges))
+    ;; Only a completed redraw can confirm typing.  Neither the key
+    ;; trackers nor the decision about a settled burst should load echo.
+    (maphash (lambda (library targets)
+               (when (and (memq 'emacsvox-terminal-echo targets)
+                          (not (eq library 'emacsvox-terminal)))
+                 (ert-fail (list library 'bypasses-redraw))))
+             edges)
     ;; Screen evidence is sufficient to interpret these changes.  Shared
     ;; focus detection must also work without the specialised readers.
     (dolist (library classifiers)

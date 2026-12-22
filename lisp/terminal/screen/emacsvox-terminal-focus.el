@@ -33,9 +33,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-terminal-prompt)
 (require 'emacsvox-terminal-output)
-(require 'emacsvox-terminal-area)
 
 (eval-when-compile (require 'cl-lib))
 
@@ -274,35 +272,6 @@ Ignore Tab, a selection change or a text redraw in DIFF."
        (equal (plist-get navigation :cursor-row) (plist-get snapshot :cursor-row))
        (or (not (plist-get diff :text-changed)) (plist-get diff :status-refresh))
        (not (plist-get diff :style-changed))))
-
-(defun emacsvox-terminal--alternate-history-start (old new navigation)
-  "Locate recalled input when NAVIGATION replaces one shell field in OLD.
-The prompt and the rest of the active region must survive in NEW.  A
-clock update or output in a neighbouring pane can accompany the recall."
-  (when-let* (((memq (plist-get navigation :direction) '(up down)))
-              ((memq (plist-get navigation :unit) '(arrow history)))
-              ((and (plist-get old :alternate-screen) (plist-get new :alternate-screen)))
-              ((not (or (plist-get old :activity) (plist-get new :activity))))
-              ((equal (plist-get old :size) (plist-get new :size)))
-              (row (plist-get new :cursor-row))
-              ((equal row (plist-get old :cursor-row)))
-              ((equal row (plist-get navigation :cursor-row)))
-              (start (emacsvox-terminal--shell-input-start old))
-              ((equal start (emacsvox-terminal--shell-input-start new)))
-              (area (emacsvox-terminal--application-area new))
-              ((emacsvox-terminal--same-area-p (emacsvox-terminal--application-area old) area))
-              (top (plist-get area :top))
-              (bottom (plist-get area :bottom))
-              ((<= top row (1- bottom)))
-              (before (plist-get old :rows))
-              (after (plist-get new :rows))
-              ((= (length before) (length after)))
-              ((not (equal (nth row before) (nth row after))))
-              ((equal (substring (nth row before) 0 start) (substring (nth row after) 0 start))))
-    (when (cl-loop for y from top below bottom
-                   for a on (nthcdr top before) for b on (nthcdr top after)
-                   always (or (= row y) (equal (car a) (car b))))
-      start)))
 
 (defun emacsvox-terminal--cursor-row-focus-change (old new diff navigation)
   "Return a conservative alternate-screen cursor-row change from OLD to NEW."

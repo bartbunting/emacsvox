@@ -36,6 +36,9 @@
 
 (require 'emacsvox-terminal-mux)
 (require 'emacsvox-terminal-activity)
+(require 'emacsvox-terminal-keys)
+(require 'emacsvox-terminal-editing)
+(require 'emacsvox-terminal-motion)
 (require 'emacsvox-terminal-completion)
 (require 'emacsvox-terminal-deletion)
 (eval-when-compile (require 'cl-lib))
@@ -61,6 +64,16 @@ Keep this through a Terminal override.  Omit the prompt and command.")
 
 (defvar-local emacsvox-terminal--pending-profile-origin nil
   "Effective reader before the first profile change in this update burst.")
+
+(defun emacsvox-terminal--reset-editing (&optional boundary)
+  "Discard typing and movement that cannot cross BOUNDARY."
+  (emacsvox-terminal--cancel-navigation)
+  (emacsvox-terminal--reset-typing boundary))
+
+(defun emacsvox-terminal--record-input (event)
+  "Let typing supersede pending movement before recording EVENT."
+  (emacsvox-terminal--cancel-navigation)
+  (emacsvox-terminal--remember-typing event))
 
 (defun emacsvox-terminal--mux-current-request ()
   "Return this terminal's most recent action while it can still explain a redraw."
@@ -202,101 +215,11 @@ Return the path to settle even if this control produces no redraw."
    ((plist-get emacsvox-terminal--mux-request :origin) (emacsvox-terminal--mux-path emacsvox-terminal--mux-request))
    ((plist-get emacsvox-terminal--mux-request :label) (emacsvox-terminal--mux-path (plist-get emacsvox-terminal--mux-request :control)))))
 
-(defun emacsvox-terminal--speak-field-motion (before after direction)
-  "Read the character reached from BEFORE to AFTER in DIRECTION."
-  (when-let* ((field (plist-get after :field))
-              ((equal field (plist-get before :field)))
-              ((equal (plist-get before :heading) (plist-get after :heading)))
-              (from (plist-get before :point)) (to (plist-get after :point))
-              ((if (eq direction 'left) (< to from) (> to from))))
-    (emacsvox-terminal--cancel-activity-action)
-    (emacsvox-terminal--diagnose-output 'presentation-selected 'input-movement)
-    (if (< to (length field))
-        (emacsvox-speak-this-char (aref field to))
-      (emacsvox-terminal--submit
-       "End of field" (emacsvox-terminal--facts 'command-input 'focus-entered 'command-navigation
-                                             '(:command-input-origin current))
-       'navigation nil 'replaceable (emacsvox-terminal--delivery-key 'main-navigation)))))
-
-(defun emacsvox-terminal--speak-field-change (old new)
-  "Confirm an input echo between the active fields of OLD and NEW.
-The surrounding list and preview may have changed independently."
-  (let ((control (plist-get new :mux-control)))
-    (when-let* ((action (if control (emacsvox-terminal--mux-current-request) emacsvox-terminal--activity-action))
-                (operation (plist-get action :operation))
-                ((memq operation '(left right edit)))
-                ((< (float-time) (plist-get action :deadline)))
-                (before (cond (control (plist-get action :control))
-                              (emacsvox-terminal--recent-input (plist-get action :before))
-                              (t (plist-get old :activity))))
-                (after (or control (plist-get new :activity)))
-                ((if control
-                     (and emacsvox-terminal--alternate-screen-editing
-                          (eq (plist-get before :kind) (plist-get after :kind)))
-                   (or (plist-get after :direct) (emacsvox-terminal--alternate-editing-p))))
-                ((emacsvox-terminal--foreground-p)) ((emacsvox-terminal--following-live-p))
-                (a (plist-get before :field)) (b (plist-get after :field))
-                (left (plist-get before :point)) (right (plist-get after :point)))
-      (cond
-       ((memq operation '(left right))
-        (emacsvox-terminal--speak-field-motion before after operation))
-       ((not (equal a b))
-        ;; A field can start with its whole value selected. Verify the
-        ;; replacement as an insertion at zero, including the usual
-        ;; digest check for keys that arrived together.
-        (if (and (plist-get before :replace-field) (plist-get after :replace-field)
-                 (plist-get before :selection-id)
-                 (equal (plist-get before :selection-id) (plist-get after :selection-id))
-                 emacsvox-terminal--recent-input (not (plist-get action :edit))
-                 (= left (length a)) (= right (length b))
-                 (<= 1 right (nth 4 emacsvox-terminal--recent-input)))
-            (emacsvox-terminal--verify-field-edit action after "" b 0 right)
-          (emacsvox-terminal--verify-field-edit action after a b left right)))))))
-
 (defun emacsvox-terminal--record-field-echo (action partial)
   "Retain a PARTIAL echo only for the application or control owning ACTION."
   (if (eq action emacsvox-terminal--mux-request)
       (setf (plist-get action :partial) partial)
     (emacsvox-terminal--record-action-evidence action (list :partial partial))))
-
-(defun emacsvox-terminal--verify-field-edit (action after a b left right)
-  "Check ACTION against field AFTER, from A at LEFT to B at RIGHT."
-  (let* ((input emacsvox-terminal--recent-input)
-         (edit (plist-get action :edit))
-         (size (- (length a) (length b)))
-         (added (- right left))
-         (partial (and input (not edit) (< 0 added (nth 4 input)) (= added (- size))
-                       (equal a (concat (substring b 0 left) (substring b right))))))
-    ;; A split echo keeps the original fingerprint and deadline.
-    (unless partial (emacsvox-terminal--take-input-echo))
-    (emacsvox-terminal--record-field-echo action partial)
-    (cond
-     (partial nil)
-     ((and input (not edit) (> added 0) (= added (- size))
-           (= (car input) emacsvox-terminal--generation)
-           (<= added emacsvox-terminal--maximum-echo-keys) (= added (nth 4 input))
-           (equal a (concat (substring b 0 left) (substring b right)))
-           (eq (aref b (1- right)) (cadr input))
-           (equal (nth 3 input)
-                  (seq-reduce #'emacsvox-terminal--extend-input-digest (substring b left (1- right)) nil)))
-      (let ((feedback (emacsvox-terminal--typing-feedback (substring b 0 right) left)))
-        (when (or (plist-get action :control) (emacsvox-terminal--reader-property after :field-feedback))
-          (emacsvox-terminal--cancel-activity-action)
-          (when (or feedback emacsvox-character-echo)
-            (emacsvox-terminal--diagnose-output 'presentation-selected 'typing)))
-        (if feedback
-            (emacsvox-terminal--submit
-             feedback (emacsvox-terminal--facts 'command-input 'object-changed nil '(:command-input-origin current))
-             'edit nil 'replaceable (emacsvox-terminal--delivery-key 'word))
-          (when emacsvox-character-echo (emacsvox-speak-this-char (cadr input))))))
-     ((and (> size 0) (memq edit emacsvox-terminal--deletion-actions)
-           (if (memq edit '(backspace backward-kill)) (= left (+ right size)) (= left right))
-           (equal b (concat (substring a 0 right) (substring a (+ right size)))))
-      (when (or (plist-get action :control) (emacsvox-terminal--reader-property after :field-feedback))
-        (emacsvox-terminal--cancel-activity-action)
-        (emacsvox-terminal--diagnose-output 'presentation-selected 'deletion))
-      (emacsvox-terminal--present-removed-text
-       (substring a right (+ right size)) (list :action edit :count (plist-get action :count)))))))
 
 (defun emacsvox-terminal--input-response (&optional view after-input)
   "Classify the response expected from the active input or a change of VIEW.

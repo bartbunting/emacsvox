@@ -273,6 +273,25 @@
          '(:key ?\r) "\e[6;1H[work42] 0:logs*\e[K\e[1;7H"
          '(:wait 100) '(:speech "Rename session requested"))))
 
+(ert-deftest emacsvox-eat-tmux-typing-preferences ()
+  "Echo a confirmed group once, respecting word and character echo."
+  (dolist (case '((nil nil "logs x") (t nil "logs x" "s x")
+                  (nil t "logs x" "logs") (t t "logs x" "logs x")
+                  ;; The last key agrees but an earlier character changed.
+                  (t t "logz x")))
+    (ert-info ((format "Typing preferences %S" case))
+      (emacsvox-eat-test--replay
+       41 6
+       (list "\e[?1049h\e[6;1H[main] 0:log*\e[Hwork$ " '(:wait 100) '(:speech)
+             (lambda () (setq-local emacsvox-character-echo (car case)
+                                    emacsvox-word-echo (cadr case)))
+             '(:key ?\C-b) '(:key ?,) (emacsvox-eat-test--tmux-field "(rename-window) log")
+             '(:wait 100) '(:speech "Rename window, log")
+             '(:key ?s) '(:key ?\s) '(:key ?x)
+             (emacsvox-eat-test--tmux-field "(rename-window) logs") '(:speech)
+             (emacsvox-eat-test--tmux-field (concat "(rename-window) " (nth 2 case)))
+             '(:wait 110) (cons :speech (nthcdr 3 case)))))))
+
 (ert-deftest emacsvox-eat-tmux-field-with-output-off ()
   "Turning off alternate output still allows verified field editing."
   (emacsvox-eat-test--replay

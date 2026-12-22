@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-editing)
+(require 'emacsvox-terminal-motion)
 (require 'emacsvox-terminal-focus)
 (eval-when-compile (require 'cl-lib))
 

@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-commands)
+(require 'emacsvox-terminal-keys)
 
 (defun emacsvox-terminal--present-history (content)
   "Read the bounded editable CONTENT selected by terminal history navigation."

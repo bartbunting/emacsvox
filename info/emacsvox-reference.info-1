@@ -750,7 +750,8 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-deletion:: Verify terminal deletions.
 * emacsvox-terminal-delivery:: Deliver terminal speech decisions.
 * emacsvox-terminal-dialogue:: Read focused controls in terminal dialogues.
-* emacsvox-terminal-editing:: Track terminal edits and navigation.
+* emacsvox-terminal-echo:: Echo visible terminal edits.
+* emacsvox-terminal-editing:: Track pending keys and shell drafts.
 * emacsvox-terminal-editor:: Present ordered editor results.
 * emacsvox-terminal-editor-text:: Compare visible editor text.
 * emacsvox-terminal-explanation:: Explain a terminal speech decision.
@@ -776,6 +777,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-midnight-commander:: Read Midnight Commander.
 * emacsvox-terminal-midnight-commander-dialogue:: Read Midnight Commander controls.
 * emacsvox-terminal-mixer:: Read the selected mixer control.
+* emacsvox-terminal-motion:: Track terminal navigation keys.
 * emacsvox-terminal-movement:: Terminal cursor and scroll feedback.
 * emacsvox-terminal-multiplexers:: Terminal multiplexer readers.
 * emacsvox-terminal-mux:: Resolve nested terminal controls.

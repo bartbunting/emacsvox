@@ -33,6 +33,7 @@
 
 ;;; Code:
 
+(require 'emacsvox-terminal-keys)
 (require 'emacsvox-terminal-editing)
 (eval-when-compile (require 'cl-lib))
 

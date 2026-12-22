@@ -53,8 +53,9 @@ Under =lisp/terminal/=, start with the responsibility you need.
 
 - For a key the terminal never receives, check the relevant package
   in =adapters/=. The [[file:../lisp/terminal/input/emacsvox-terminal-keys.el][key reader]] classifies the event and repeat count.
-  The other =input/= libraries follow the resulting edit, completion
-  or paste. See [[*Attaching a terminal][attaching a terminal]] for the operations each adapter supplies.
+  The [[file:../lisp/terminal/input/emacsvox-terminal-motion.el][motion tracker]] follows a navigation key until the display settles.
+  The [[file:../lisp/terminal/input/emacsvox-terminal-editing.el][draft tracker]] follows pending typing and the start of the shell input.
+  See [[*Attaching a terminal][attaching a terminal]] for the operations each adapter supplies.
 - For the foreground buffer, process, timers and lifetime of an
   interaction, see =core/=. The [[file:../lisp/terminal/core/emacsvox-terminal-session.el][session]] provides the adapter interface.
   The [[file:../lisp/terminal/core/emacsvox-terminal-transition.el][transition library]] decides what survives a change of context.
@@ -81,6 +82,8 @@ Under =lisp/terminal/=, start with the responsibility you need.
 - When several readers could respond, check the [[file:../lisp/terminal/interaction/emacsvox-terminal-priority.el][priority rules]].
   The [[file:../lisp/terminal/interaction/emacsvox-terminal-decision.el][decision code]] gathers the evidence each rule needs.
 - For speech delivery and the most recent result, see =speech/=.
+  The [[file:../lisp/terminal/speech/emacsvox-terminal-echo.el][echo reader]] verifies visible edits in a shell or an editable field
+  before applying the same word and character preferences to both.
   For a request to inspect that result, see =review/=. The [[file:../lisp/terminal/review/emacsvox-terminal-review-mode.el][frozen view]]
   keeps the screen, active area and [[file:../lisp/terminal/review/emacsvox-terminal-explanation.el][explanation]] from the same update.
 
@@ -856,9 +859,12 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   settings and boundaries, [[file:../lisp/terminal/readers/editors/emacsvox-terminal-vim-edit.el][editing]] remembers Visual selections and
   [[file:../lisp/terminal/readers/editors/emacsvox-terminal-vim-window.el][window navigation]] remembers tab order. Cancelling a command keeps
   that evidence. Leaving Vim clears it.
-- *Editing* owns =recent-navigation-intent=, =pending-navigation-intent=,
-  =recent-input=, =input-start-row=, =input-row-offset=,
-  =input-row-anchor= and =alternate-multiline-input-p=.
+- *Motion* owns =recent-navigation-intent= and =pending-navigation-intent=.
+  It records the display serial and time of a confirmed focus change.
+- *Editing* owns =recent-input=, =paused-typing-serial=, =input-start-row=,
+  =input-row-offset=, =input-row-anchor= and =alternate-multiline-input-p=.
+  A partial echo keeps the count of characters seen and the original
+  deadline. The whole group must match before you hear it.
 - *Frontier* owns =output-frontier=, =output-skip-row-p=, =redraw-boundary=
   and =submitted-menu=. *Partial* owns =output-partial= and =unfinished-output=.
   *Lines* owns =pending-lines=, including the counts and latest row.
