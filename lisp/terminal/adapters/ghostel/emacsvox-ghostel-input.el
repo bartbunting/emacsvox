@@ -106,6 +106,16 @@ sender itself, so only the outer call starts a delivery."
       (emacsvox-terminal--deliver-line input (lambda () (funcall original input)))
     (funcall original input)))
 
+(defun emacsvox-ghostel--semi-char-feedback ()
+  "Confirm an explicit switch to Ghostel's semi-character input mode."
+  (when (and emacsvox-ghostel--active (eq ghostel--input-mode 'semi-char)
+             (ems-interactive-p 'ghostel-semi-char-mode)
+             (emacsvox-terminal--foreground-p))
+    (emacsvox-terminal--submit
+     "Semi-character input mode"
+     (emacsvox-terminal--facts 'command-interaction 'state-changed)
+     'state-change 'button)))
+
 (defun emacsvox-ghostel--history ()
   "Read the new line-mode input after an explicit history command."
   (when (and emacsvox-ghostel--active (eq ghostel--input-mode 'line)
@@ -143,6 +153,7 @@ sender itself, so only the outer call starts a delivery."
   (advice-add 'ghostel--prompt-password :after #'emacsvox-ghostel--after-password)
   (advice-add 'ghostel--paste-text :around #'emacsvox-ghostel--paste)
   (advice-add 'ghostel-line-mode-send-input :around #'emacsvox-ghostel--line-send)
+  (advice-add 'ghostel-semi-char-mode :after #'emacsvox-ghostel--semi-char-feedback)
   (dolist (command '(ghostel-line-mode-history-previous ghostel-line-mode-history-next))
     (advice-add command :after #'emacsvox-ghostel--history))
   (dolist (command '(ghostel-next-prompt ghostel-previous-prompt))

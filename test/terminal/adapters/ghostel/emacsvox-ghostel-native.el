@@ -131,6 +131,22 @@
   (should-not (or (featurep 'eat) (featurep 'emacsvox-eat)
                   (featurep 'emacsvox-eat-display))))
 
+(ert-deftest emacsvox-ghostel-native-semi-char-feedback ()
+  "Announce an explicit return to semi-character mode and preserve the draft."
+  (emacsvox-ghostel-test--replay
+   48 6
+   (list "work$ " '(:wait 100) '(:speech "work$ ")
+         (lambda ()
+           (execute-kbd-macro (kbd "C-c C-l"))
+           (should (eq ghostel--input-mode 'line))
+           (insert "draft")
+           (execute-kbd-macro (kbd "C-c C-j"))
+           (should (eq ghostel--input-mode 'semi-char)))
+         '(:speech "Semi-character input mode") '(:icons button)
+         '(:sent "draft")
+         (lambda () (ghostel-char-mode) (ghostel-semi-char-mode))
+         '(:wait 100) '(:speech) '(:sent ""))))
+
 (ert-deftest emacsvox-ghostel-native-pager-height-change ()
   "Resume page and line speech after Ghostel briefly keeps the bottom rows."
   (emacsvox-terminal-test--command
