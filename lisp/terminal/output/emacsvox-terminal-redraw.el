@@ -168,6 +168,10 @@ PROMPT and MARKED-P identify shell marks when the terminal supplies them."
      (alternate
       (if previous
           (emacsvox-terminal--check-redrawn-echo cursor width)
+        ;; Switching grids ends the launch command's input row.  Otherwise
+        ;; each update in the new pane looks like another echo of that key.
+        (when (eq alternate t)
+          (emacsvox-terminal--forget-input-echo (emacsvox-terminal--protected-row-p)))
         (emacsvox-terminal--clear-output-frontier)))
      ((emacsvox-terminal--automatic-eligible-p)
       (if (or previous (not emacsvox-terminal--output-frontier))

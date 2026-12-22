@@ -373,6 +373,19 @@ Use LAYOUTS to check a subset of the displays."
            '(:speech "two")
            "\e[2;3Hsix\e[3;1H" '(:wait 250) '(:speech "six") '(:sent "")))))
 
+(defun emacsvox-terminal-test--region-after-entry (replay)
+  "Use REPLAY to monitor a pane before sending it the first key."
+  (emacsvox-terminal-test--shell
+   replay
+   (lambda (_status)
+     (list (lambda ()
+             (emacsvox-terminal--record-region 1 '(2 . 1) '(4 . 1))
+             (emacsvox-terminal-set-filter-region 1))
+           '(:speech "Filter region 1")
+           "\e[2;1HA one\e[1;7H" '(:wait 250) '(:speech "one")
+           "\e[2;3Htwo\e[1;7H" '(:wait 250) '(:speech "two") '(:sent "")))
+   '(tmux screen)))
+
 (defun emacsvox-terminal-test--region-and-input (replay)
   "Use REPLAY to keep editing, completion and review outside a filter."
   (emacsvox-terminal-test--shell
@@ -1174,6 +1187,7 @@ identify a field after the first letters or a whole line were sent."
       emacsvox-terminal-test--region-resume
       emacsvox-terminal-test--region-across-panes
       emacsvox-terminal-test--region-preferences
+      emacsvox-terminal-test--region-after-entry
       emacsvox-terminal-test--region-and-input
       emacsvox-terminal-test--region-during-output
       emacsvox-terminal-test--review-and-output
