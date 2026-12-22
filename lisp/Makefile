@@ -801,7 +801,8 @@ terminal/adapters/eat/emacsvox-eat-display.elc terminal/adapters/eat/emacsvox-ea
 terminal/adapters/eat/emacsvox-eat-installation.elc
 terminal/adapters/ghostel/emacsvox-ghostel-display.elc: terminal/output/emacsvox-terminal-render.elc \
 terminal/output/emacsvox-terminal-program.elc
-terminal/adapters/ghostel/emacsvox-ghostel-input.elc: terminal/emacsvox-terminal.elc \
+terminal/adapters/ghostel/emacsvox-ghostel-input.elc: core/emacsvox-advice-editing.elc \
+terminal/emacsvox-terminal.elc \
 terminal/adapters/ghostel/emacsvox-ghostel-display.elc
 terminal/adapters/ghostel/emacsvox-ghostel.elc: terminal/adapters/ghostel/emacsvox-ghostel-input.elc
 

@@ -30,10 +30,12 @@
 
 ;;; Code:
 
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-terminal)
 (require 'emacsvox-ghostel-display)
 
 (defvar ghostel--input-mode)
+(defvar ghostel--line-input-end)
 (defvar ghostel--pending-redraw)
 (defvar ghostel-password-prompt-functions)
 
@@ -106,6 +108,18 @@ sender itself, so only the outer call starts a delivery."
       (emacsvox-terminal--deliver-line input (lambda () (funcall original input)))
     (funcall original input)))
 
+(defun emacsvox-ghostel--line-delete (original)
+  "Read the character ORIGINAL removes from the draft with Control-D.
+At the end of the draft Ghostel handles EOF or a boundary error."
+  (if (and emacsvox-ghostel--active (eq ghostel--input-mode 'line)
+           (emacsvox-terminal--foreground-p) (emacsvox-ghostel--following-p)
+           (< (point) ghostel--line-input-end)
+           (not (or (emacsvox-ghostel--protected-p) (emacsvox-terminal--protected-row-p))))
+      (emacsvox--deletion-around
+       'ghostel-line-mode-delete-char-or-eof original nil nil
+       (lambda (text) (emacsvox--present-deletion 'delete-char text)))
+    (funcall original)))
+
 (defun emacsvox-ghostel--semi-char-feedback ()
   "Confirm an explicit switch to Ghostel's semi-character input mode."
   (when (and emacsvox-ghostel--active (eq ghostel--input-mode 'semi-char)
@@ -153,6 +167,7 @@ sender itself, so only the outer call starts a delivery."
   (advice-add 'ghostel--prompt-password :after #'emacsvox-ghostel--after-password)
   (advice-add 'ghostel--paste-text :around #'emacsvox-ghostel--paste)
   (advice-add 'ghostel-line-mode-send-input :around #'emacsvox-ghostel--line-send)
+  (advice-add 'ghostel-line-mode-delete-char-or-eof :around #'emacsvox-ghostel--line-delete)
   (advice-add 'ghostel-semi-char-mode :after #'emacsvox-ghostel--semi-char-feedback)
   (dolist (command '(ghostel-line-mode-history-previous ghostel-line-mode-history-next))
     (advice-add command :after #'emacsvox-ghostel--history))

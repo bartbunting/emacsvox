@@ -198,6 +198,12 @@ one-line draft back to Bash for further editing. After cancellation,
 Emacsvox read the fresh prompt. A command that exited with the same
 status, 130, produced a failure warning.
 
+In line mode, ~C-d~ deletes locally. With ordinary Emacs editing
+feedback active, each deletion produced one cue and one character.
+At an empty prompt Ghostel sent Control-D once without a deletion
+cue. In semi-character mode the reader waited for the terminal to
+show the removal.
+
 On a native grid of 211 columns and 58 rows, 118 of 119 status
 rewrites previously repeated older output. With the separate check
 for scrollback, none did. The draft stayed intact and out of speech.

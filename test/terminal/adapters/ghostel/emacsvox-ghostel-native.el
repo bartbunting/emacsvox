@@ -190,6 +190,45 @@
          (lambda () (ghostel-char-mode) (ghostel-semi-char-mode))
          '(:wait 100) '(:speech) '(:sent ""))))
 
+(ert-deftest emacsvox-ghostel-native-line-mode-control-d ()
+  "Read the character removed from a draft and leave empty input to Ghostel."
+  (emacsvox-ghostel-test--replay
+   48 6
+   (list "work$ " '(:wait 100) '(:speech "work$ ")
+         (lambda ()
+           (execute-kbd-macro (kbd "C-c C-l"))
+           (insert "aλb")
+           (backward-char 2))
+         '(:key 4) '(:speech deletion ?λ) '(:sent "")
+         (lambda () (should (equal (ghostel--line-mode-input-text) "ab")))
+         '(:key 4) '(:speech deletion ?b) '(:sent "")
+         (lambda () (backward-char))
+         '(:key 4) '(:speech deletion ?a) '(:sent "")
+         '(:key 4) '(:wait 100) '(:speech) '(:sent "\C-d"))))
+
+(ert-deftest emacsvox-ghostel-native-control-d-privacy ()
+  "Keep internal edits and deletions in protected input silent."
+  (emacsvox-ghostel-test--replay
+   48 6
+   (list "work$ " '(:wait 100) '(:speech "work$ ")
+         (lambda ()
+           (execute-kbd-macro (kbd "C-c C-l"))
+           (insert "xy")
+           (backward-char 2)
+           (ghostel-line-mode-delete-char-or-eof)
+           (let ((ghostel--password-mode-p t))
+             (execute-kbd-macro (kbd "C-d")))
+           (should (equal (ghostel--line-mode-input-text) "")))
+         '(:wait 100) '(:speech) '(:sent ""))))
+
+(ert-deftest emacsvox-ghostel-native-semi-char-control-d ()
+  "In semi-character mode, wait for the terminal to confirm a deletion."
+  (emacsvox-ghostel-test--replay
+   48 6
+   (list "work$ book\e[3D" '(:wait 100) '(:speech "work$ b")
+         '(:key 4) '(:sent "\C-d") '(:speech)
+         "\e[P" '(:wait 140) '(:speech deletion ?o))))
+
 (ert-deftest emacsvox-ghostel-native-pager-height-change ()
   "Resume page and line speech after Ghostel briefly keeps the bottom rows."
   (emacsvox-terminal-test--command
