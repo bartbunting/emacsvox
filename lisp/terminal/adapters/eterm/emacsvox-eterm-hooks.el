@@ -203,10 +203,10 @@ filter returns.  Adjust BEFORE only for an observed prefix deletion."
          ;; This marker advances through the program's write and stops
          ;; before any local draft that Term set aside.
          (limit (and (term-in-line-mode) (copy-marker (process-mark process) t)))
-         bell
+         events
          (before (condition-case nil
                      (progn
-                       (setq bell (emacsvox-eterm--observe-controls output))
+                       (setq events (emacsvox-eterm--observe-controls output))
                        (emacsvox-eterm--begin-render))
                    (error (emacsvox-eterm--observation-failed) nil))))
     (unwind-protect
@@ -217,9 +217,11 @@ filter returns.  Adjust BEFORE only for an observed prefix deletion."
                 (progn
                   ;; Term has already rung its configured bell.  Observe it
                   ;; before deciding whether a pending edit was confirmed.
-                  (when (and bell (not (emacsvox-terminal--protected-row-p)))
+                  (when (and (memq 'bell events) (not (emacsvox-terminal--protected-row-p)))
                     (emacsvox-terminal--bell))
-                  (when limit (emacsvox-eterm--remember-lower-grid limit))
+                  (when limit
+                    (emacsvox-eterm--join-draft limit (memq 'erase-line events))
+                    (emacsvox-eterm--remember-lower-grid limit))
                   (emacsvox-eterm--end-render before))
               (error (emacsvox-eterm--observation-failed)))))
       (when limit (set-marker limit nil))

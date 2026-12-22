@@ -51,6 +51,15 @@
 (defvar-local emacsvox-eterm--lower-grid nil
   "Complete terminal rows set aside below the editable input line.")
 
+(defvar-local emacsvox-eterm--redraw-tail nil
+  "Rendered cells after a carriage return, valid until the next edit.")
+
+(defun emacsvox-eterm--forget-redraw-tail (&rest _)
+  "Release the pending prompt cells as soon as an edit touches them."
+  (when emacsvox-eterm--redraw-tail
+    (delete-overlay emacsvox-eterm--redraw-tail)
+    (setq emacsvox-eterm--redraw-tail nil)))
+
 (defun emacsvox-eterm--forget-lower-grid (&rest _)
   "Drop the saved rows when the grid changes or an edit touches them."
   (when emacsvox-eterm--lower-grid
@@ -65,16 +74,17 @@
   "Track a new display or restore CONTROLS for the same child.
 On LATE attachment without saved controls, cursor visibility is unknown."
   (emacsvox-eterm--forget-lower-grid)
+  (emacsvox-eterm--forget-redraw-tail)
   (setq emacsvox-eterm--visibility (if controls (car controls) (if late :unknown :box))
         emacsvox-eterm--requested-alternate
         (if controls (cdr controls) (and (term-using-alternate-sub-buffer) t))))
 
 (defun emacsvox-eterm--observe-controls (chunk)
-  "Follow visibility and grid requests in CHUNK and report a bell.
+  "Follow visibility and grid requests in CHUNK and report bells and erasures.
 Use Term's parser and its pending prefix.  Emacs 30 drops the private
 parameter marker before calling the ANSI handler.  Only a standalone
 bell rings.  A recognised title can end with the same byte."
-  (let ((prefix term-terminal-undecoded-bytes) bell)
+  (let ((prefix term-terminal-undecoded-bytes) events)
     (when (or (string-search "\e" chunk) (string-search "\a" chunk)
               (and prefix (string-search "\e" prefix)))
       (save-match-data
@@ -86,7 +96,9 @@ bell rings.  A recognised title can end with the same byte."
                   (final (aref bytes (1- offset))))
               (cond
                ((and (eq final ?\a) (= (match-beginning 0) (1- offset)))
-                (setq bell t))
+                (push 'bell events))
+               ((and (eq final ?K) (member params '("" "0" "2")))
+                (push 'erase-line events))
                ((and params (memq final '(?h ?l)))
                 (let* ((private (string-prefix-p "?" params))
                        (modes (split-string (if private (substring params 1) params) ";")))
@@ -98,7 +110,7 @@ bell rings.  A recognised title can end with the same byte."
                ((and (eq final ?c) (= (- offset (match-beginning 0)) 2)
                      (eq (aref bytes (- offset 2)) ?\e))
                 (emacsvox-eterm--reset-display))))))))
-    bell))
+    events))
 
 (defface emacsvox-eterm--concealed '((t nil))
   "Identify concealed Term cells even when both colours are implicit."
@@ -143,6 +155,33 @@ bell rings.  A recognised title can end with the same byte."
   "Return the start of local line input even during pointer review."
   (and (term-in-line-mode) (emacsvox-eterm--cursor)))
 
+(defun emacsvox-eterm--join-draft (limit erase)
+  "Keep a line ERASE through LIMIT out of the draft Term set aside.
+Term inserts a default-face newline to clear the final display row.  Its
+process mark stays before that newline, so Return would send it as input."
+  (let ((cursor (emacsvox-eterm--cursor))
+        (tail emacsvox-eterm--redraw-tail))
+    (when (and tail (not (eql (overlay-start tail) (marker-position limit))))
+      (emacsvox-eterm--forget-redraw-tail))
+    (cond
+     ((or (not cursor) (term-in-char-mode) (emacsvox-eterm--alternate-p))
+      (emacsvox-eterm--forget-redraw-tail))
+     ((and erase (= limit (1+ cursor)) (eq (char-after cursor) ?\n)
+           (eq (get-text-property cursor 'font-lock-face) 'default)
+           (not (get-text-property cursor 'term-line-wrap)))
+      (let ((end (if emacsvox-eterm--redraw-tail (overlay-end tail) limit))
+            (inhibit-read-only t) (buffer-undo-list t))
+        (emacsvox-eterm--forget-redraw-tail)
+        (delete-region cursor end)))
+     ;; A carriage return and the erase can come in separate writes.
+     ;; Mark only rendered text.  Edits at either edge stay outside.
+     ((and (< cursor limit)
+           (save-excursion (goto-char cursor) (and (bolp) (<= limit (pos-eol)))))
+      (emacsvox-eterm--forget-redraw-tail)
+      (let ((cells (make-overlay cursor limit nil t)))
+        (overlay-put cells 'modification-hooks '(emacsvox-eterm--forget-redraw-tail))
+        (setq emacsvox-eterm--redraw-tail cells))))))
+
 (defun emacsvox-eterm--remember-lower-grid (limit)
   "Track complete rows below the cursor when the program drew through LIMIT.
 Term leaves everything after the process mark out of a line-mode write.
@@ -169,6 +208,7 @@ Keep only a verified set of rows through the bottom of this display."
   "Remember visible lower rows before the first local edit."
   (when (and (emacsvox-terminal--attached-p emacsvox-eterm--adapter)
              (term-in-char-mode))
+    (emacsvox-eterm--forget-redraw-tail)
     (emacsvox-eterm--remember-lower-grid (point-max))))
 
 (defun emacsvox-eterm--with-lower-grid (view)

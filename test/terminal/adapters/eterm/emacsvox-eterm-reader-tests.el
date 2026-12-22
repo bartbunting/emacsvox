@@ -379,6 +379,40 @@
          (lambda ()
            (should (equal '("draft") (plist-get (car (emacsvox-terminal--result-views)) :rows)))))))
 
+(ert-deftest emacsvox-eterm-line-mode-prompt-redraw ()
+  "Repainting the prompt must never add a newline to the unsent command."
+  (dolist (draft '("texi" "\nintentional" "echo first\necho next"))
+    (emacsvox-eterm-test--replay
+     42 6
+     (list "host$ " '(:wait 200)
+           (lambda () (term-line-mode) (insert draft))
+           "\r\e[K\rhost$ " "\r\e[" "K" "\rhost$ "
+           "\r" "\e" "[" "K\rhost$ "
+           (lambda ()
+             (should (equal draft (buffer-substring-no-properties (emacsvox-eterm--cursor) (point))))
+             (term-send-input))
+           (list :sent (concat draft "\n"))))))
+
+(ert-deftest emacsvox-eterm-line-mode-edits-during-redraw ()
+  "Only unedited cells of a split prompt can belong to the erase command."
+  (dolist (position '(start inside end))
+    (emacsvox-eterm-test--replay
+     42 6
+     (list "host$ " '(:wait 200)
+           (lambda () (term-line-mode) (insert "draft"))
+           "\r\e["
+           (lambda ()
+             (save-excursion
+               (goto-char (pcase position ('start 1) ('inside 3) ('end 7)))
+               (insert "recent ")))
+           "K\rhost$ "
+           (lambda ()
+             (let ((input (buffer-substring-no-properties (emacsvox-eterm--cursor) (point))))
+               (should (string-search "recent " input))
+               (should (string-suffix-p "draft" input))
+               (when (eq position 'end) (should (equal input "recent draft")))))
+           '(:sent "")))))
+
 (ert-deftest emacsvox-eterm-line-mode-status ()
   "Read the latest status below local input and keep a reply with its pane."
   (emacsvox-eterm-test--replay
