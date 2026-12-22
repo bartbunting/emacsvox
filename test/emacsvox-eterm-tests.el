@@ -68,6 +68,7 @@
     term-previous-input
     term-previous-matching-input
     term-send-input
+    term-send-raw-string
     term-previous-prompt
     term-next-prompt
     term-dynamic-list-input-ring
@@ -91,7 +92,8 @@
     (term-previous-input :after emacsvox--advice-term-previous-input-after)
     (term-previous-matching-input
      :after emacsvox--advice-term-previous-matching-input-after)
-    (term-send-input :after emacsvox--advice-term-send-input-after)
+    (term-send-input :around emacsvox-eterm--send-input)
+    (term-send-raw-string :around emacsvox-eterm--send-raw)
     (term-previous-prompt :after emacsvox--advice-term-previous-prompt-after)
     (term-next-prompt :after emacsvox--advice-term-next-prompt-after)
     (term-dynamic-list-input-ring

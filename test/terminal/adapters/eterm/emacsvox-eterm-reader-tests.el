@@ -35,7 +35,9 @@
                  steps (lambda (text)
                          (term-emulate-terminal process (encode-coding-string text 'utf-8 t)))
                  (lambda (event) (execute-kbd-macro (vector event)))
-                 (lambda (text) (term-send-string process text))
+                 (lambda (text)
+                   (let ((this-command 'term--xterm-paste))
+                     (term--xterm-paste (list 'xterm-paste text))))
                  (lambda () (prog1 (apply #'concat (reverse sent)) (setq sent nil)))
                  (lambda (cols rows) (term-reset-size rows cols))
                  (lambda (text) (term-send-invisible text process)))))
@@ -240,6 +242,72 @@
            (should-not emacsvox-eterm-review-p)
            (should (term-in-line-mode)))
          '(:sent ""))))
+
+(ert-deftest emacsvox-eterm-keyboard-edits ()
+  "Read confirmed edits, including Term's final row terminator after erase."
+  (dolist (delete '((4 . "\C-d") (delete . "\e[3~")))
+    (emacsvox-eterm-test--replay
+     32 6
+     (list "host$ abc" '(:wait 200) '(:speech "host$ abc")
+           '(:key left) "\b" '(:wait 100) '(:speech "c")
+           (list :key (car delete)) "\e[K" '(:wait 120) '(:speech deletion ?c)
+           '(:key 127) "\b\e[K" '(:wait 120) '(:speech deletion ?b)
+           '(:key ?\r) "\r\nreply\r\nhost$ " '(:wait 200) '(:speech "reply\nhost$ ")
+           (list :sent (concat "\eOD" (cdr delete) "\177\r"))))))
+
+(ert-deftest emacsvox-eterm-line-submission ()
+  "Speak the reply once after sending the local draft with a newline."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "host$ " '(:wait 200) '(:speech "host$ ")
+         (lambda () (term-line-mode) (insert "pwd"))
+         '(:key 13) '(:sent "pwd\n")
+         "pwd\r\n/tmp\r\nhost$ " '(:wait 200) '(:speech "/tmp\nhost$ "))))
+
+(ert-deftest emacsvox-eterm-custom-line-sender ()
+  "Let Term select and call its own input sender once."
+  (let (delivered)
+    (emacsvox-eterm-test--replay
+     32 6
+     (list "host$ " '(:wait 200) '(:speech "host$ ")
+           (lambda ()
+             (term-line-mode)
+             (insert "pwd")
+             (let ((term-input-sender
+                    (lambda (proc input)
+                      (should (eq proc (get-buffer-process (current-buffer))))
+                      (push input delivered)
+                      (term-send-string proc (concat "run " input "\n"))
+                      'sent)))
+               (should (eq 'sent (term-send-input)))
+               (should (equal delivered '("pwd")))))
+           '(:sent "run pwd\n")
+           "run pwd\r\n/tmp\r\nhost$ " '(:wait 200) '(:speech "/tmp\nhost$ ")))))
+
+(ert-deftest emacsvox-eterm-paste-and-reply ()
+  "Announce one paste and keep its multiline echo out of the reply."
+  (emacsvox-eterm-test--replay
+   32 6
+   '("host$ " (:wait 200) (:speech "host$ ")
+     (:paste "first\nsecond") (:sent "first\nsecond") (:speech "Pasted terminal input")
+     "first\r\nsecond" (:wait 150) (:speech)
+     (:key ?\r) (:sent "\r")
+     "\r\nanswer\r\n" (:wait 400) (:speech "answer"))))
+
+(ert-deftest emacsvox-eterm-failed-and-programmatic-sends ()
+  "Preserve send errors and never infer a keystroke from arbitrary output."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "host$ abc" '(:wait 200) '(:speech "host$ abc")
+         (lambda ()
+           (let ((calls 0) (this-command 'term-send-raw) (last-command-event 127))
+             (cl-letf (((symbol-function 'process-send-string)
+                        (lambda (_proc _text) (cl-incf calls) (user-error "Send failed"))))
+               (should-error (term-send-raw-string "\177") :type 'user-error)
+               (should (= calls 1))))
+           (let ((this-command 'ignore) (last-command-event 127))
+             (term-send-raw-string "\177")))
+         "\b\e[K" '(:wait 500) '(:speech) '(:sent "\177"))))
 
 (provide 'emacsvox-eterm-reader-tests)
 ;;; emacsvox-eterm-reader-tests.el ends here

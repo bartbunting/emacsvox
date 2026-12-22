@@ -150,7 +150,11 @@ A program can request an alternate display that Term cannot render.
 Leave automatic interpretation suspended until the grids agree again."
   (when-let* ((cursor (emacsvox-eterm--cursor))
               (start (marker-position term-home-marker))
-              (end (emacsvox-eterm--display-end))
+              (limit (emacsvox-eterm--display-end))
+              ;; Erasing through the right edge can add a row terminator
+              ;; without moving the cursor or creating another visible row.
+              (end (if (and (< cursor limit) (eq (char-before limit) ?\n))
+                       (1- limit) limit))
               ((<= start cursor end)))
     (let ((alternate (emacsvox-eterm--alternate-p)))
       (emacsvox-terminal--snapshot

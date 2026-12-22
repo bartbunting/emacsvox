@@ -55,7 +55,7 @@
 (defvaralias 'emacsvox-eterm-window-table 'emacsvox-terminal--region-table)
 (defvaralias 'emacsvox-eterm-focus-window 'emacsvox-terminal--focus-region)
 (defvaralias 'emacsvox-eterm-filter-window 'emacsvox-terminal--filter-region)
-(require 'emacsvox-eterm-hooks)
+(require 'emacsvox-eterm-input)
 
 ;;;  custom
 
@@ -866,15 +866,6 @@ there is terminal activity.")
          (emacsvox-speak-line)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
-
-(defun emacsvox--advice-term-send-input-after (&rest _)
-  "Flush any ongoing speech."
-  (when (ems-interactive-p 'term-send-input)
-    (tts-stop)))
-
-(advice-add
- 'term-send-input :after #'emacsvox--advice-term-send-input-after
- '((name . emacsvox)))
 
 (cl-loop
  for target in '(term-previous-prompt term-next-prompt)
