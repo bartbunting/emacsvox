@@ -411,6 +411,74 @@ Vterm itself supplies no such detection in this trial."
                          emacsvox-terminal--quiescence-timer))
          (should (equal '("new$ ") speech)))))))
 
+(ert-deftest emacsvox-vterm-native-same-process-recovery ()
+  "Keep the same child blocked until the fixture confirms a fresh main grid."
+  (skip-unless (and (executable-find "sh") (executable-find "stty")))
+  (let ((vterm-shell
+         (concat "/bin/sh -c 'set -e; stty icanon icrnl echo; "
+                 "printf \"MAIN\"; read x; stty -echo; "
+                 "printf \"\\033[?1049h\\033[H\\033[8mSAMPLE\\033[28mvisible\"; read x; "
+                 "printf \"\\033[2J\\033[H\"; read x; "
+                 "printf \"looks ready$ \"; read x; "
+                 "printf \"\\033[?1049l\"; read x; "
+                 "stty echo; printf \"\\033c\\033[3Jfresh$ \"; read x; "
+                 "printf \"after reset\\n\"; read x; "
+                 "printf \"\\033[8mSECOND\\033[28mend\"; read x'"))
+        (vterm-kill-buffer-on-exit nil) (vterm-exit-functions nil)
+        (vterm-timer-delay .01) speech)
+    (cl-letf (((symbol-function 'emacsvox-speak-line)
+               (lambda (&rest _) (push (buffer-string) speech)))
+              ((symbol-function 'emacsvox-terminal--submit)
+               (lambda (text &rest _) (push text speech))))
+      (emacsvox-vterm-test--with-grid
+       (lambda ()
+         (emacsvox-vterm-test--start-shell)
+         (emacsvox-vterm-test--await-row "MAIN")
+         (should (equal speech '("MAIN")))
+         (let ((child vterm--process)
+               (generation emacsvox-terminal--generation))
+           (setq speech nil)
+           (emacsvox-terminal--arm-recording)
+           (dolist (marker '("visible" nil "looks ready$ " "MAIN" "fresh$ "))
+             (process-send-string child "\n")
+             (emacsvox-vterm-test--await
+              (lambda ()
+                (and (not vterm--redraw-timer)
+                     (if marker (string-search marker (buffer-string))
+                       (string-blank-p (buffer-string))))))
+             (should emacsvox-vterm-test--blocked)
+             (should-not (or emacsvox-terminal--screen-snapshot emacsvox-terminal--outer-screen
+                             emacsvox-terminal--active-process emacsvox-terminal--quiescence-timer
+                             emacsvox-terminal--recording emacsvox-terminal--recording-timer speech)))
+           (should (equal "fresh$" (string-trim (buffer-string))))
+           (should-not (or vterm--undecoded-bytes vterm-copy-mode))
+           ;; Only this fixture knows that the original shell restored
+           ;; echo and replaced the main grid. Supply that fact explicitly.
+           (setq emacsvox-vterm-test--blocked nil emacsvox-vterm-test--alternate nil)
+           (emacsvox-terminal--begin-process
+            child
+            (lambda ()
+              (emacsvox-terminal--anchor (emacsvox-vterm-test--cursor))
+              (emacsvox-terminal--publish-views (emacsvox-terminal--capture-screen) nil))
+            'quiet)
+           (should (process-live-p child))
+           (should (eq emacsvox-terminal--active-process child))
+           (should-not (emacsvox-terminal--alternate-p))
+           (should (member "fresh$ " (plist-get emacsvox-terminal--screen-snapshot :rows)))
+           (should (> emacsvox-terminal--generation generation))
+           (should-not speech)
+           (execute-kbd-macro (kbd "RET"))
+           (emacsvox-vterm-test--await-row "after reset")
+           (should (equal speech '("after reset")))
+           (should (eq child vterm--process))
+           (setq speech nil)
+           (process-send-string child "\n")
+           (emacsvox-vterm-test--await
+            (lambda () (string-search "end" (buffer-string))))
+           (should emacsvox-vterm-test--blocked)
+           (should-not (or speech emacsvox-terminal--screen-snapshot
+                           emacsvox-terminal--active-process emacsvox-terminal--quiescence-timer))))))))
+
 (ert-deftest emacsvox-vterm-native-delivery ()
   "Recognise Return separately and ignore a terminal cursor report."
   (let ((deliver (symbol-function 'emacsvox-terminal--deliver-input)) events)
