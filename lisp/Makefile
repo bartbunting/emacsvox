@@ -789,8 +789,8 @@ terminal/readers/editors/emacsvox-terminal-vim-command.elc \
 terminal/readers/editors/emacsvox-terminal-vim-motion.elc \
 terminal/readers/editors/emacsvox-terminal-vim-edit.elc \
 terminal/readers/editors/emacsvox-terminal-vim-window.elc
-terminal/readers/editors/emacsvox-terminal-editor.elc: terminal/speech/emacsvox-terminal-presentation.elc \
-terminal/speech/emacsvox-terminal-deletion-feedback.elc \
+terminal/readers/editors/emacsvox-terminal-editor.elc: terminal/speech/emacsvox-terminal-feedback.elc \
+terminal/speech/emacsvox-terminal-submission.elc terminal/speech/emacsvox-terminal-deletion-feedback.elc \
 terminal/readers/editors/emacsvox-terminal-editor-text.elc
 terminal/input/emacsvox-terminal-mux-input.elc: terminal/mux/emacsvox-terminal-mux.elc \
 terminal/input/emacsvox-terminal-keys.elc terminal/input/emacsvox-terminal-motion.elc

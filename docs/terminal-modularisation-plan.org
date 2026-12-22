@@ -93,6 +93,9 @@ Under =lisp/terminal/=, start with the responsibility you need.
   Shells, editable fields and editors share [[file:../lisp/terminal/speech/emacsvox-terminal-deletion-feedback.el][deletion feedback]].
   The [[file:../lisp/terminal/speech/emacsvox-terminal-submission.el][submission library]] supplies the common speech facts and records
   submissions without keeping the spoken text.
+  The [[file:../lisp/terminal/speech/emacsvox-terminal-feedback.el][feedback library]] keeps the current focus for review. It lets
+  readers announce a confirmed item once, again on an explicit repeat
+  or after focus leaves and returns.
   For a request to inspect that result, see =review/=. The [[file:../lisp/terminal/review/emacsvox-terminal-review-mode.el][frozen view]]
   keeps the screen, active area and [[file:../lisp/terminal/review/emacsvox-terminal-explanation.el][explanation]] from the same update.
 
@@ -886,6 +889,9 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   =input-row-offset=, =input-row-anchor= and =alternate-multiline-input-p=.
   A partial echo keeps the count of characters seen and the original
   deadline. The whole group must match before you hear it.
+- *Deletion* owns =deletion-intent= and =deletion-serial=. The tracker
+  releases the saved display before reporting an ambiguous edit.
+  A possible end of input never warrants a deletion cue on its own.
 - *Frontier* owns =output-frontier=, =output-skip-row-p=, =redraw-boundary=
   and =submitted-menu=. *Partial* owns =output-partial= and =unfinished-output=.
   *Lines* owns =pending-lines=, including the counts and latest row.
@@ -927,16 +933,17 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   the caller, a control can mark its footer with =:exit-row=. On
   cancellation only a confirmed shell prompt in that area can be
   recovered. Output stays out of this check.
-- *Retained feedback* owns =last-decision=, =last-likely-focus=,
+- *Retained feedback* owns =last-decision=, =last-screen-diff=,
+  =last-changed-screen=, =last-likely-focus=, =last-focus-presentation-identity=,
   =last-status-text=, =last-metadata-change= and =last-bell-at=.
-  Review reads a consistent snapshot.
+  Review can inspect an uncertain highlight without selecting it for
+  speech. Losing focus also releases its identity for the next visit.
 - *Recording* owns =recording=, =recording-timer= and an optional
   formatter for [[file:../test/README.org::*Turn an interaction into a priority test][one development inspection]]. Keep at most
   64 events from one interaction. Discard the record on inspection,
   focus loss, protected input, process replacement or expiry.
-- *Presentation* owns =last-focus-presentation-identity=,
-  =last-bell-spoken-at=, =last-status-spoken-at=, =last-metadata-spoken-at=
-  and =last-running-update=.
+- *Presentation* owns =last-bell-spoken-at=, =last-status-spoken-at=,
+  =last-metadata-spoken-at= and =last-running-update=.
 
 To repeat the inspection, read the top-level forms in the terminal libraries.
 Index =defvar-local= and =defcustom= names and the functions defined by

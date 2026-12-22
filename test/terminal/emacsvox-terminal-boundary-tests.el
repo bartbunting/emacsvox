@@ -131,6 +131,8 @@
           (ert-fail (list library name 'reads-adapter-directly)))
         (dolist (owner '((emacsvox-terminal-mux-input
                           emacsvox-terminal--mux-prefix emacsvox-terminal--mux-request)
+                         (emacsvox-terminal-feedback
+                          emacsvox-terminal--last-likely-focus emacsvox-terminal--last-focus-presentation-identity)
                          (emacsvox-terminal-background
                           emacsvox-terminal--unread-output-count emacsvox-terminal--last-background-cue-at
                           emacsvox-terminal--background-output-started-at
@@ -165,6 +167,44 @@
                       "-Q" "--batch" "-L" emacsvox-terminal-test--lisp
                       "-l" "emacsvox-preamble" "--eval" (prin1-to-string form)))
         (ert-fail (buffer-string))))))
+
+(ert-deftest emacsvox-terminal-focus-without-presentation ()
+  "Keep review and repeat suppression in step without any speech presenter."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((load-prefer-newer t))
+      (require 'emacsvox-terminal-feedback)
+      (with-temp-buffer
+        (let ((row '(:kind cursor-row :identity (row 1) :text "First"))
+              (uncertain '(:kind highlight :identity (item 2) :confidence medium :text "Second"))
+              (screen '(:text "First" :cursor-offset 0)))
+          (emacsvox-terminal--remember-screen-change (list :likely-focus row) screen)
+          (unless (and (equal row (emacsvox-terminal--claim-focus))
+                       (not (emacsvox-terminal--claim-focus))
+                       (equal row (emacsvox-terminal--claim-focus t)))
+            (error "A repeat needs an explicit request"))
+          (emacsvox-terminal--remember-screen-change '(:title-changed t) screen)
+          (unless (and (equal row (emacsvox-terminal--retained-focus))
+                       (not (emacsvox-terminal--claim-focus)))
+            (error "A title change must preserve focus"))
+          (emacsvox-terminal--remember-screen-change (list :likely-focus uncertain) screen)
+          (unless (and (equal uncertain (emacsvox-terminal--retained-focus))
+                       (not (emacsvox-terminal--claim-focus)))
+            (error "An uncertain highlight should stay available for review"))
+          (emacsvox-terminal--retain-focus row)
+          (unless (equal row (emacsvox-terminal--claim-focus))
+            (error "Returning to the first row must allow speech"))
+          (setq-local emacsvox-terminal--screen-snapshot '(:text "First" :cursor-offset 1))
+          (emacsvox-terminal--discard-stale-focus)
+          (when (or (emacsvox-terminal--retained-focus) (emacsvox-terminal--claim-focus t))
+            (error "A cursor move in the background must retire the row"))
+          (dotimes (_ 2)
+            (emacsvox-terminal--retain-focus row)
+            (unless (emacsvox-terminal--claim-focus) (error "Old focus blocked the new row"))
+            (emacsvox-terminal--forget-feedback '(focus))
+            (when (emacsvox-terminal--retained-focus) (error "Focus survived expiry")))))
+      (dolist (library '(emacsvox-terminal-submission emacsvox-terminal-presentation
+                         emacsvox-terminal-delivery emacsvox-terminal-decision))
+        (when (featurep library) (error "Focus tracking loaded %s" library))))))
 
 (ert-deftest emacsvox-terminal-deletion-without-presentation ()
   "Confirm a forward deletion without sending adjacent cells to delivery."
@@ -664,7 +704,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
              (ert-fail (list library 'uses-live-clock (car form))))
            (when (and (memq library '(emacsvox-terminal-decision emacsvox-terminal-editing
                                       emacsvox-terminal-background emacsvox-terminal-activity
-                                      emacsvox-terminal-deletion
+                                      emacsvox-terminal-deletion emacsvox-terminal-feedback
                                       emacsvox-terminal-motion emacsvox-terminal-mux-input
                                       emacsvox-terminal-interaction))
                       (symbolp (car form))
@@ -673,7 +713,9 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                           (memq (car form) '(emacsvox-terminal--submit emacsvox-icon
                                              emacsvox-speak-this-char emacsvox-speak-edit-operation))
                           (string-prefix-p "emacsvox-terminal--present-" (symbol-name (car form)))
-                          (string-prefix-p "emacsvox-aural-" (symbol-name (car form)))))
+                          (and (string-prefix-p "emacsvox-aural-" (symbol-name (car form)))
+                               (not (and (eq library 'emacsvox-terminal-feedback)
+                                         (eq (car form) 'emacsvox-aural-diagnostic-log-event))))))
              (ert-fail (list library 'bypasses-delivery (car form))))
            (when (and (memq library observers) (symbolp (car form))
                       (string-prefix-p "eat-term-" (symbol-name (car form))))

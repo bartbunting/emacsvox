@@ -49,6 +49,9 @@
 (defvar-local emacsvox-terminal--last-likely-focus nil
   "Latest bounded terminal focus object retained for explicit review.")
 
+(defvar-local emacsvox-terminal--last-focus-presentation-identity nil
+  "Identity of the retained focus last selected for speech.")
+
 (defvar-local emacsvox-terminal--last-decision nil
   "Latest reason, optionally paired with a content-free interruption.
 Keeping both together makes the next input or decision retire them together.")
@@ -176,12 +179,33 @@ Unlike `emacsvox-terminal--status-row', this never authorizes automatic speech."
   (when-let* ((change (emacsvox-terminal--metadata-change diff snapshot)))
     (setq emacsvox-terminal--last-metadata-change change)))
 
+(defun emacsvox-terminal--retained-focus ()
+  "Return the current focus for review, even when automatic speech is muted."
+  emacsvox-terminal--last-likely-focus)
+
+(defun emacsvox-terminal--retain-focus (focus &optional diff)
+  "Keep FOCUS for review and release the previous identity when it changes.
+A reader can supply DIFF to add a focus discovered after the screen change."
+  (setq emacsvox-terminal--last-likely-focus focus)
+  (unless (equal (plist-get focus :identity) emacsvox-terminal--last-focus-presentation-identity)
+    (setq emacsvox-terminal--last-focus-presentation-identity nil))
+  (when diff (setf (plist-get diff :likely-focus) focus)))
+
+(defun emacsvox-terminal--claim-focus (&optional repeat)
+  "Return the retained focus once if eligible, allowing an explicit REPEAT."
+  (when-let* ((focus emacsvox-terminal--last-likely-focus)
+              ((emacsvox-terminal--automatic-focus-p focus))
+              (identity (plist-get focus :identity))
+              ((or repeat (not (equal identity emacsvox-terminal--last-focus-presentation-identity)))))
+    (setq emacsvox-terminal--last-focus-presentation-identity identity)
+    focus))
+
 (defun emacsvox-terminal--forget-feedback (expired)
   "Remove the EXPIRED parts of terminal review history."
   (when (memq 'decision expired) (setq emacsvox-terminal--last-decision nil))
   (when (memq 'focus expired)
-    (setq emacsvox-terminal--last-likely-focus nil
-          emacsvox-terminal--last-status-text nil))
+    (emacsvox-terminal--retain-focus nil)
+    (setq emacsvox-terminal--last-status-text nil))
   (when (memq 'change expired)
     (setq emacsvox-terminal--last-screen-diff nil
           emacsvox-terminal--last-changed-screen nil))
@@ -196,24 +220,18 @@ Unlike `emacsvox-terminal--status-row', this never authorizes automatic speech."
   "Record the observed bell independently of its presentation."
   (setq emacsvox-terminal--last-bell-at (float-time)))
 
-(defun emacsvox-terminal--retain-focus (diff focus)
-  "Keep FOCUS and the matching terminal change in DIFF consistent."
-  (setq emacsvox-terminal--last-likely-focus focus)
-  (setf (plist-get diff :likely-focus) focus))
-
 (defun emacsvox-terminal--remember-screen-change (diff snapshot)
   "Retain terminal DIFF ending at SNAPSHOT for explicit review."
   (setq emacsvox-terminal--last-screen-diff diff
         emacsvox-terminal--last-changed-screen snapshot)
-  (if-let* ((focus (plist-get diff :likely-focus)))
-      (setq emacsvox-terminal--last-likely-focus focus)
-    (when (or (plist-get diff :text-changed)
-              (plist-get diff :style-changed)
-              (plist-get diff :cursor-moved)
-              (plist-get diff :size-changed)
-              (plist-get diff :alternate-screen-changed)
-              (plist-get diff :generation-changed))
-      (setq emacsvox-terminal--last-likely-focus nil)))
+  (when (or (plist-get diff :likely-focus)
+            (plist-get diff :text-changed)
+            (plist-get diff :style-changed)
+            (plist-get diff :cursor-moved)
+            (plist-get diff :size-changed)
+            (plist-get diff :alternate-screen-changed)
+            (plist-get diff :generation-changed))
+    (emacsvox-terminal--retain-focus (plist-get diff :likely-focus)))
   (emacsvox-terminal--retain-metadata-change diff snapshot)
   (cond
    ((not (eq emacsvox-eat-application-profile 'terminal)) nil)
@@ -225,15 +243,14 @@ Unlike `emacsvox-terminal--status-row', this never authorizes automatic speech."
     (when-let* ((status (emacsvox-terminal--retained-status-row diff snapshot)))
       (setq emacsvox-terminal--last-status-text status)))))
 
-(defun emacsvox-terminal--retire-stale-focus ()
+(defun emacsvox-terminal--discard-stale-focus ()
   "Forget focus if the screen changed without a foreground presentation."
   (when (and emacsvox-terminal--last-likely-focus
              (cl-some (lambda (key)
                         (not (equal (plist-get emacsvox-terminal--last-changed-screen key)
                                     (plist-get emacsvox-terminal--screen-snapshot key))))
                       '(:cursor-offset :size :text :styles :display-beginning)))
-    (setq emacsvox-terminal--last-likely-focus nil)
-    t))
+    (emacsvox-terminal--retain-focus nil)))
 
 (provide 'emacsvox-terminal-feedback)
 ;;; emacsvox-terminal-feedback.el ends here

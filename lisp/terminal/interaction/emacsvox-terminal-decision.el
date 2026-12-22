@@ -205,11 +205,9 @@ Only AUTOMATIC speech at normal or higher detail can read the reply."
           (emacsvox-terminal--question-response
            diff snapshot automatic (eq (emacsvox-terminal--pending-report) 'progress)))
          ('focus
-          (when-let* ((focus (plist-get diff :likely-focus)))
+          (when (plist-get diff :likely-focus)
             (emacsvox-terminal--retain-screen-change diff snapshot)
-            (if-let* (((emacsvox-terminal--automatic-focus-p focus))
-                      (identity (plist-get focus :identity))
-                      ((emacsvox-terminal--claim-focus identity)))
+            (if-let* ((focus (emacsvox-terminal--claim-focus)))
                 (list 'focus 'focus focus)
               '(silent))))
          ('scroll

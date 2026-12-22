@@ -424,7 +424,7 @@ rows and columns.  In frozen review describe the captured screen."
   "Speak the latest conservative terminal focus inference for review."
   (interactive)
   (emacsvox-terminal--ensure-review-context)
-  (if-let* ((focus emacsvox-terminal--last-likely-focus)
+  (if-let* ((focus (emacsvox-terminal--retained-focus))
             (text
              (emacsvox-terminal--bounded-focus-text
               (or (plist-get focus :text) ""))))

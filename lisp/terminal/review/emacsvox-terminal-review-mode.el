@@ -518,7 +518,8 @@ The command never captures mutable live terminal-buffer text."
            (completion
             (emacsvox-terminal-review--copy-data
              emacsvox-terminal--last-completion-output))
-           (focus (emacsvox-terminal--freeze-focus emacsvox-terminal--screen-snapshot emacsvox-terminal--last-likely-focus))
+           (focus (emacsvox-terminal--freeze-focus
+                   emacsvox-terminal--screen-snapshot (emacsvox-terminal--retained-focus)))
            (status (emacsvox-terminal-review--copy-data (emacsvox-terminal--review-status)))
            (results (emacsvox-terminal--result-views))
            (selection (emacsvox-terminal--profile-selection))

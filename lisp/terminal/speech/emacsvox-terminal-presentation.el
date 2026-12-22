@@ -55,9 +55,6 @@
 (defvar-local emacsvox-terminal--last-metadata-spoken-at nil
   "Time at which terminal metadata was most recently announced automatically.")
 
-(defvar-local emacsvox-terminal--last-focus-presentation-identity nil
-  "Identity of the most recently spoken terminal focus object.")
-
 (defvar-local emacsvox-terminal--last-running-update nil
   "Output series and time of its last sampled line.")
 
@@ -109,33 +106,18 @@
     (emacsvox-terminal--forget-feedback expired)
     (when (memq 'focus expired)
       (emacsvox-terminal--clear-program)
-      (setq emacsvox-terminal--last-focus-presentation-identity nil
-            emacsvox-terminal--last-status-spoken-at 0.0))
+      (setq emacsvox-terminal--last-status-spoken-at 0.0))
     (when (memq 'metadata expired)
       (setq emacsvox-terminal--last-metadata-spoken-at nil
             emacsvox-terminal--last-running-update nil))
     (when (memq 'bell expired) (setq emacsvox-terminal--last-bell-spoken-at nil))))
 
-(defun emacsvox-terminal--discard-stale-focus ()
-  "Allow a new announcement when the old focus is no longer present."
-  (when (emacsvox-terminal--retire-stale-focus)
-    (setq emacsvox-terminal--last-focus-presentation-identity nil)))
-
 (defun emacsvox-terminal--retain-screen-change (diff snapshot)
-  "Retain DIFF at SNAPSHOT and release the previous focus if it changed."
+  "Retain DIFF at SNAPSHOT and reconcile changes to shell status."
   (emacsvox-terminal--remember-screen-change diff snapshot)
   (when (plist-get diff :prompt-status-changed)
     (let ((status (plist-get diff :new-prompt-status)))
-      (emacsvox-terminal--record-shell status (emacsvox-terminal--prompt-status-text status))))
-  (unless (equal (plist-get emacsvox-terminal--last-likely-focus :identity)
-                 emacsvox-terminal--last-focus-presentation-identity)
-    (setq emacsvox-terminal--last-focus-presentation-identity nil)))
-
-(defun emacsvox-terminal--claim-focus (identity &optional repeat)
-  "Accept IDENTITY for speech if it changed or REPEAT is requested."
-  (when (or repeat (not (equal identity emacsvox-terminal--last-focus-presentation-identity)))
-    (setq emacsvox-terminal--last-focus-presentation-identity identity)
-    t))
+      (emacsvox-terminal--record-shell status (emacsvox-terminal--prompt-status-text status)))))
 
 (defun emacsvox-terminal--present-likely-focus (focus)
   "Present confirmed FOCUS as replaceable terminal navigation."

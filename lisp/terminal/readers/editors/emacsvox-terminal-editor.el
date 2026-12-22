@@ -30,7 +30,8 @@
 
 ;;; Code:
 
-(require 'emacsvox-terminal-presentation)
+(require 'emacsvox-terminal-feedback)
+(require 'emacsvox-terminal-submission)
 (require 'emacsvox-terminal-deletion-feedback)
 (require 'emacsvox-terminal-editor-text)
 (require 'emacsvox-speak-presentation)
@@ -147,8 +148,8 @@ REPEAT permits an explicit return to the last spoken line."
                       :column-start (or (car (plist-get after :window)) 0) :confidence 'medium
                       :generation (plist-get screen :generation) :screen-serial emacsvox-terminal--update-serial
                       :identity identity)))
-    (emacsvox-terminal--retain-focus diff focus)
-    (when (emacsvox-terminal--claim-focus identity (or repeat row-mode))
+    (emacsvox-terminal--retain-focus focus diff)
+    (when (emacsvox-terminal--claim-focus (or repeat row-mode))
       (if (string-blank-p (plist-get after :line)) (emacsvox-terminal--editor-blank-row row-mode)
         (emacsvox-terminal--editor-say (if row-mode (concat row-mode ". " text) text) 'navigation)))))
 
