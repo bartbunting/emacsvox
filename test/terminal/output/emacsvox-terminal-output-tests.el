@@ -299,6 +299,23 @@
       (emacsvox-terminal--complete-output-rows diff snapshot)
       '("second: command not found")))))
 
+(ert-deftest emacsvox-terminal-output-ignores-incidental-overlap ()
+  "An edit at the cursor cannot turn the unchanged prefix into new output."
+  (dolist (before '(("" "" "earlier" "host$ texin" "" "")
+                    ("repeated" "earlier" "host$ texin" "" "repeated")))
+    (let* ((row (cl-position "host$ texin" before :test #'equal))
+           (after (copy-sequence before)))
+      (setf (nth row after) "host$ texindex ")
+      (let ((diff (list :text-changed t :old-rows before :new-rows after
+                        :row-change (emacsvox-terminal--row-change before after))))
+        (should-not (emacsvox-terminal--complete-output-rows diff (list :cursor-row row))))))
+  ;; A wrapped prompt can also change the row immediately above the cursor.
+  (let* ((before '("" "host$ tex" "" ""))
+         (after '("" "host$ texi" "ndex " ""))
+         (diff (list :text-changed t :old-rows before :new-rows after
+                     :row-change (emacsvox-terminal--row-change before after))))
+    (should-not (emacsvox-terminal--complete-output-rows diff '(:cursor-row 2)))))
+
 (ert-deftest emacsvox-eat-output-row-overlap-is-linear-and-scroll-aware ()
   "Row overlap recognizes the unchanged suffix shifted to the screen top."
   (should

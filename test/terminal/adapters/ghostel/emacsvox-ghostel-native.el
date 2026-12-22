@@ -131,6 +131,14 @@
   (should-not (or (featurep 'eat) (featurep 'emacsvox-eat)
                   (featurep 'emacsvox-eat-display))))
 
+(ert-deftest emacsvox-ghostel-native-inline-completion-on-padded-screen ()
+  "Read the word completed by shell Tab between blank terminal rows."
+  (emacsvox-ghostel-test--replay
+   80 12
+   '("\r\nprevious\r\nhost$ texin" (:wait 120) (:speech "previous\nhost$ texin")
+     (:key ?\t) "dex " (:wait 120) (:speech "texindex")
+     (:wait 1200) (:speech) (:sent "\t"))))
+
 (ert-deftest emacsvox-ghostel-native-line-mode-repaint ()
   "A status rewrite in line mode must not replay the start of scrollback."
   (emacsvox-ghostel-test--replay

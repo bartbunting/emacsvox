@@ -285,7 +285,11 @@ Only newly inserted main-screen rows before the terminal cursor qualify."
                  (string-prefix-p
                   (car changed-old-rows) (car changed-new-rows)))
                 (1+ (plist-get change :start)))
-               ((and overlap (> overlap 0)) overlap)))
+               ;; A padded screen can end with the same rows it starts
+               ;; with.  Only infer a scroll when the match reaches into
+               ;; the changed rows.  Otherwise a single Tab at the prompt
+               ;; could count unchanged history as fresh output.
+               ((and overlap (> overlap (plist-get change :start))) overlap)))
              (end (and start (min cursor-row (length new-rows)))))
         (when (and start end (> end start))
           (emacsvox-terminal--list-slice new-rows start end))))))
