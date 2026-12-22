@@ -5,6 +5,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-test-support)
+(require 'emacsvox-terminal-replay-fixture)
 
 (ert-deftest emacsvox-eat-recording-send-error ()
   "Preserve a failed send and never retry it on inspection."
@@ -152,12 +153,78 @@
   (let ((trace '(:events ((0 input) (1 sent) (15 redraw nil)
                           (82 owner terminal nil t nil)
                           (84 decision presentation-selected question)
-                          (85 submission)))))
+                          (85 submission)
+                          (87 output command nil nil nil nil nil)))))
     (cl-letf (((symbol-function 'emacsvox-terminal--update-owner) (lambda (&rest _) 'profile)))
       (should
        (equal (emacsvox-terminal--explain-recording trace)
               (concat "Redraw at 15 milliseconds. Question or choice selected for speech. "
-                      "Speech requested at 85 milliseconds. Replay found a different priority decision"))))))
+                      "Speech requested at 85 milliseconds. "
+                      "Replay differed on who handled the redraw at 82 milliseconds"))))))
+
+(ert-deftest emacsvox-eat-recording-fixture ()
+  "Inspect a real interaction once and check the generated test against a changed rule."
+  (let (fixture)
+    (unwind-protect
+        (emacsvox-eat-test--replay
+         40 6
+         (list "host$ " '(:wait 120) '(:speech "host$ ")
+               #'emacsvox-terminal-test-record-fixture
+               '(:speech "Recording one terminal interaction. Repeat with prefix to inspect")
+               '(:key ?\r "\r\nprivate\r\n") '(:wait 200) '(:speech "private")
+               (lambda ()
+                 (let ((before (buffer-list)) (source (current-buffer)))
+                   (should-error (emacsvox-terminal-test-record-fixture) :type 'user-error)
+                   (emacsvox-eat-test--inspect-recording)
+                   (should (eq source (current-buffer)))
+                   (should-not emacsvox-terminal--recording)
+                   (should-not emacsvox-terminal--recording-formatter)
+                   (setq fixture (seq-find (lambda (buffer)
+                                             (and (not (memq buffer before))
+                                                  (string-prefix-p "*Terminal replay test*" (buffer-name buffer))))
+                                           (buffer-list))))
+                 (should fixture)
+                 (with-current-buffer fixture
+                   (should (and buffer-read-only (not buffer-file-name)))
+                   (should-not (string-match-p "private\\|host\\|submission" (buffer-string)))
+                   (let* ((form (read (current-buffer)))
+                          (test (make-ert-test :body (eval `(lambda () ,@(cdddr form)) t))))
+                     (should (eq (car form) 'ert-deftest))
+                     (should (ert-test-passed-p (ert-run-test test)))
+                     (cl-letf (((symbol-function 'emacsvox-terminal--update-owner)
+                                (lambda (&rest _) 'profile)))
+                       (should (ert-test-failed-p (ert-run-test test)))))))
+               '(:sent "\r")))
+      (when (buffer-live-p fixture) (kill-buffer fixture)))))
+
+(ert-deftest emacsvox-eat-recording-fixture-expiry ()
+  "Expiry must also disarm the test formatter for the next recording."
+  (emacsvox-eat-test--replay
+   40 6
+   (list "host$ " '(:wait 120) #'emacsvox-terminal-test-record-fixture
+         '(:wait 61000)
+         (lambda ()
+           (should-not emacsvox-terminal--recording-formatter)
+           (should-not emacsvox-terminal--recording))
+         '(:sent ""))))
+
+(ert-deftest emacsvox-eat-recording-fixture-filters ()
+  "Include no display data or timing, and never offer a partial test."
+  (let* ((events '((1739 owner terminal (:key "Private" :snapshot (:text "Private")) t nil)
+                   (1740 reply both (:with-reply "Private" :text "Private"))
+                   (1741 probes (transition "Private" reader) reader)
+                   (1742 output command nil "Private" nil nil nil)
+                   (1743 decision retained "Private")
+                   (1744 submission)))
+         (recording (list :events events))
+         (source (prin1-to-string (emacsvox-terminal-test--fixture-form recording))))
+    (should-not (string-match-p "Private\\|1739\\|submission" source))
+    (dolist (kind '("owner" "reply" "probes" "output"))
+      (should (string-search kind source)))
+    (dolist (incomplete (list (list :phase 'full :events events)
+                              (list :events (append events '((1745 failed))))
+                              '(:events ((0 input) (1 sent)))))
+      (should (string-suffix-p "No test created" (emacsvox-terminal-test--fixture-review incomplete))))))
 
 (provide 'emacsvox-terminal-recording-tests)
 ;;; emacsvox-terminal-recording-tests.el ends here

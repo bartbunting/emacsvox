@@ -246,6 +246,28 @@ suite does not count.
 make terminal-shell-test SELECT=pager GHOSTEL_DIR=/path/to/ghostel
 #+end_src
 
+*** Turn an interaction into a priority test
+
+1. In a fresh development session, use ~M-x load-file~ on
+   [[file:terminal/emacsvox-terminal-replay-fixture.el][test/terminal/emacsvox-terminal-replay-fixture.el]]. Follow the live cursor
+   in an EAT or Ghostel buffer.
+2. Run ~M-x emacsvox-terminal-test-record-fixture~. Send one action,
+   wait for its response and inspect with ~C-u C-e q e~ within a minute.
+   Leaving the terminal, entering protected input or restarting the
+   process cancels the recording.
+3. Switch to the announced =*Terminal replay test*= buffer. The helper
+   writes no file and leaves the kill ring alone. It creates no test
+   if the recording filled up or contained no priority checks.
+4. Check each expected answer against the intended behaviour. The
+   initial answers describe what happened, including any mistake.
+   Give the case a descriptive name beginning with =emacsvox-eat-replay-=
+   and copy it into the [[file:terminal/core/emacsvox-terminal-replay-tests.el][standalone replay suite]]. Run
+   =make terminal-source-test SELECT=replay=.
+
+The test contains only decision categories and flags. For problems
+with screen recognition, timing or the bytes sent to an application,
+add a synthetic example to the shared scenarios instead.
+
 ** Pinned graphical menus
 
 After preparing dependencies and bringing Emacsvox byte-code current, run:

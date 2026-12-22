@@ -88,27 +88,27 @@ arguments needed to run the same rule again."
     ((or 'input 'sending 'sent 'prefix 'command 'failed 'submission 'paused)
      (list kind))))
 
-(defun emacsvox-terminal--replay-check (event)
-  "Compare a priority EVENT to the current rules without repeating its effects.
-Return match, mismatch or nil for an observation without a rule.
+(defun emacsvox-terminal--replay-answer (event)
+  "Apply the current priority rule to EVENT without repeating its effects.
 Only the probes tried before the first claim are known.  A different
 order could involve an untested reader and cannot be confirmed."
-  (let ((kind (car event)) (expected (cadr event)) (args (cddr event)))
-    (when (memq kind '(owner output reply probes))
-      (if (equal
-           expected
-           (pcase kind
-             ('owner (apply #'emacsvox-terminal--update-owner args))
-             ('output (apply #'emacsvox-terminal--ordinary-owner args))
-             ('reply (apply #'emacsvox-terminal--reply-priority args))
-             ('probes
-              (let (tried)
-                (emacsvox-terminal--first-screen-response
-                 (lambda (probe)
-                   (push probe tried)
-                   (eq probe (car args))))
-                (nreverse tried)))))
-          'match 'mismatch))))
+  (let ((args (cddr event)))
+    (pcase (car event)
+      ('owner (apply #'emacsvox-terminal--update-owner args))
+      ('output (apply #'emacsvox-terminal--ordinary-owner args))
+      ('reply (apply #'emacsvox-terminal--reply-priority args))
+      ('probes
+       (let (tried)
+         (emacsvox-terminal--first-screen-response
+          (lambda (probe)
+            (push probe tried)
+            (eq probe (car args))))
+         (nreverse tried))))))
+
+(defun emacsvox-terminal--replay-check (event)
+  "Return match, mismatch or nil for an EVENT without a priority rule."
+  (when (memq (car event) '(owner output reply probes))
+    (if (equal (cadr event) (emacsvox-terminal--replay-answer event)) 'match 'mismatch)))
 
 (provide 'emacsvox-terminal-replay)
 ;;; emacsvox-terminal-replay.el ends here

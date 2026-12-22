@@ -1519,6 +1519,10 @@ the screen correctly or whether the speech was audible. The
 [[file:../../test/terminal/review/emacsvox-terminal-recording-tests.el][recording tests]] cover interrupted input, expiry and clearing the
 record. The [[file:../../test/terminal/core/emacsvox-terminal-replay-tests.el][replay tests]] change a rule and check for a mismatch.
 
+On a mismatch, inspection identifies the first rule that disagreed
+and the elapsed time of that decision. In a development session,
+you can [[file:../../test/README.org::*Turn an interaction into a priority test][turn the recorded checks into an ERT case]].
+
 ** Delayed pane movement
 
 In a split tmux window, alternate ~C-b o~ between the two panes.

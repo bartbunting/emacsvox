@@ -245,8 +245,9 @@ use row or frozen screen review.  In frozen review read the captured area."
                 (emacsvox-terminal--ensure-review-context #'emacsvox-terminal--active-review-text))))
     (emacsvox-terminal--submit-review (or text "No active area was captured") 'output-navigation)))
 
-(defun emacsvox-terminal--review-recording ()
-  "Start or inspect the next interaction in this live terminal."
+(defun emacsvox-terminal--review-recording (&optional formatter)
+  "Start or inspect the next interaction in this live terminal.
+When starting, FORMATTER can supply the review text on inspection."
   (unless (and (emacsvox-terminal--buffer-p) (emacsvox-terminal--live-p)
                (emacsvox-terminal--following-live-p))
     (user-error "Follow a live EAT or Ghostel terminal to record an interaction"))
@@ -255,10 +256,11 @@ use row or frozen screen review.  In frozen review read the captured area."
     (emacsvox-terminal--take-recording)
     (user-error "Recording is unavailable during protected input"))
   (if emacsvox-terminal--recording
-      (emacsvox-terminal--explain-recording
-       (emacsvox-terminal--inspect-recording #'emacsvox-terminal--ensure-review-context))
+      (let ((explain (or emacsvox-terminal--recording-formatter
+                         #'emacsvox-terminal--explain-recording)))
+        (funcall explain (emacsvox-terminal--inspect-recording #'emacsvox-terminal--ensure-review-context)))
     (emacsvox-terminal--ensure-review-context)
-    (emacsvox-terminal--arm-recording)
+    (emacsvox-terminal--arm-recording formatter)
     "Recording one terminal interaction. Repeat with prefix to inspect"))
 
 (defun emacsvox-eat-explain-speech (&optional record)

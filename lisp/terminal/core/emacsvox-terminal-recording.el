@@ -44,18 +44,24 @@
 (defvar-local emacsvox-terminal--recording-timer nil
   "Timer that forgets an unused or completed recording.")
 
+(defvar-local emacsvox-terminal--recording-formatter nil
+  "Optional review function for one explicitly inspected recording.")
+
 (defun emacsvox-terminal--take-recording ()
   "Retire the recording and return its events in observation order."
   (emacsvox-terminal--disarm 'emacsvox-terminal--recording-timer)
   (let ((recording emacsvox-terminal--recording))
-    (setq emacsvox-terminal--recording nil)
+    (setq emacsvox-terminal--recording nil
+          emacsvox-terminal--recording-formatter nil)
     (when recording
       (plist-put recording :events (nreverse (plist-get recording :events))))))
 
-(defun emacsvox-terminal--arm-recording ()
-  "Allow one interaction in this terminal for up to one minute."
+(defun emacsvox-terminal--arm-recording (&optional formatter)
+  "Allow one interaction in this terminal for up to one minute.
+Keep FORMATTER separate from the recorded data and forget both together."
   (emacsvox-terminal--arm 'emacsvox-terminal--recording-timer 60 nil #'emacsvox-terminal--take-recording)
-  (setq emacsvox-terminal--recording (list :phase 'armed)))
+  (setq emacsvox-terminal--recording-formatter formatter
+        emacsvox-terminal--recording (list :phase 'armed)))
 
 (defun emacsvox-terminal--inspect-recording (review)
   "Let REVIEW resolve a still pending action before closing its record.

@@ -123,11 +123,28 @@
        ((eq owner 'position) "Window change without a confirmed result")
        (t "No speech decision recorded")))))
 
+(defun emacsvox-terminal--explain-replay (events)
+  "Identify the first priority rule in EVENTS that now gives a different answer."
+  (let (matched)
+    (catch 'difference
+      (dolist (event events)
+        (pcase (emacsvox-terminal--replay-check (cdr event))
+          ('match (setq matched t))
+          ('mismatch
+           (throw 'difference
+                  (format "Replay differed on %s at %d milliseconds"
+                          (pcase-exhaustive (cadr event)
+                            ('owner "who handled the redraw")
+                            ('output "output selection")
+                            ('reply "shell reply priority")
+                            ('probes "the order of screen checks"))
+                          (car event))))))
+      (if matched "Replay matched" "No priority decision to replay"))))
+
 (defun emacsvox-terminal--explain-recording (recording)
   "Replay recorded priorities and report the result of RECORDING once."
   (let* ((events (plist-get recording :events))
-         (kinds (mapcar #'cadr events))
-         (checks (mapcar (lambda (event) (emacsvox-terminal--replay-check (cdr event))) events)))
+         (kinds (mapcar #'cadr events)))
     (cond
      ((null events) "Recording cancelled. No terminal input recorded")
      ((memq 'prefix kinds) "Multiplexer prefix recognised. No following command recorded")
@@ -139,9 +156,7 @@
                    (when (memq 'paused kinds) "Terminal speech paused")
                    (emacsvox-terminal--recorded-redraw events)
                    (emacsvox-terminal--recorded-result events)
-                   (cond ((memq 'mismatch checks) "Replay found a different priority decision")
-                         ((memq 'match checks) "Replay matched")
-                         (t "No priority decision to replay"))
+                   (emacsvox-terminal--explain-replay events)
                    (when (eq (plist-get recording :phase) 'full) "Recording limit reached")))
        ". ")))))
 
