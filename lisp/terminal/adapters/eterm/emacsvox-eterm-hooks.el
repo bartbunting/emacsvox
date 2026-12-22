@@ -84,8 +84,7 @@ only when Term removed the entire echo and its newline."
   "Remember display requests for the same child across a Term mode reset."
   (when (and (emacsvox-terminal--attached-p emacsvox-eterm--adapter)
              emacsvox-terminal--active-process)
-    (list emacsvox-terminal--active-process
-          emacsvox-eterm--visibility emacsvox-eterm--requested-alternate)))
+    (cons emacsvox-terminal--active-process (emacsvox-eterm--save-controls))))
 
 (defun emacsvox-eterm--start (&optional late controls)
   "Begin observing the current child, optionally attaching LATE.
@@ -94,10 +93,7 @@ Restore CONTROLS only when they came from this process."
               ((or (zerop emacsvox-terminal--generation)
                    (not (eq process emacsvox-terminal--active-process)))))
     (emacsvox-eterm--end-private-echo)
-    (emacsvox-eterm--reset-display late)
-    (when (eq process (car controls))
-      (setq emacsvox-eterm--visibility (nth 1 controls)
-            emacsvox-eterm--requested-alternate (nth 2 controls)))
+    (emacsvox-eterm--reset-display late (and (eq process (car controls)) (cdr controls)))
     (emacsvox-terminal--begin-process process #'emacsvox-eterm--seed-display late)))
 
 (defun emacsvox-eterm--setup (controls)

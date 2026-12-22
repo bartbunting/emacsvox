@@ -59,11 +59,17 @@
     (delete-overlay emacsvox-eterm--lower-grid)
     (setq emacsvox-eterm--lower-grid nil)))
 
-(defun emacsvox-eterm--reset-display (&optional late)
-  "Start tracking a new Term display, or attach LATE to an existing one."
+(defun emacsvox-eterm--save-controls ()
+  "Return the cursor and screen requests that survive a Term mode reset."
+  (cons emacsvox-eterm--visibility emacsvox-eterm--requested-alternate))
+
+(defun emacsvox-eterm--reset-display (&optional late controls)
+  "Track a new display or restore CONTROLS for the same child.
+On LATE attachment without saved controls, cursor visibility is unknown."
   (emacsvox-eterm--forget-lower-grid)
-  (setq emacsvox-eterm--visibility (if late :unknown :box)
-        emacsvox-eterm--requested-alternate (and (term-using-alternate-sub-buffer) t)))
+  (setq emacsvox-eterm--visibility (if controls (car controls) (if late :unknown :box))
+        emacsvox-eterm--requested-alternate
+        (if controls (cdr controls) (and (term-using-alternate-sub-buffer) t))))
 
 (defun emacsvox-eterm--observe-controls (chunk)
   "Follow visibility and grid requests in CHUNK and report a bell.
