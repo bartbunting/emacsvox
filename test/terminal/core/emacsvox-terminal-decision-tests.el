@@ -36,18 +36,14 @@
 (ert-deftest emacsvox-eat-decision-preserves-ordinary-output-policy ()
   "Drop muted content from the response and report each hold independently."
   (with-temp-buffer
-    (let ((diff '(:collected-output "private output" :prompt-output t))
-          (emacsvox-eat-autospeak nil)
-          (emacsvox-eat-verbosity 'normal)
-          (emacsvox-terminal--automatic-feedback-allowed-p nil))
-      (should (equal (cdr (emacsvox-terminal--ordinary-response diff nil)) '(retained autospeak-off)))
-      (setq emacsvox-eat-autospeak t)
-      (should (equal (cdr (emacsvox-terminal--ordinary-response diff nil)) '(retained burst-ineligible)))
-      (setq emacsvox-terminal--automatic-feedback-allowed-p t emacsvox-eat-verbosity 'terse)
-      (should (equal (cdr (emacsvox-terminal--ordinary-response diff nil)) '(retained terse)))
-      (setq emacsvox-eat-verbosity 'normal)
-      (should (equal (cdr (emacsvox-terminal--ordinary-response diff nil))
-                     '(command collected-output ("private output")))))))
+    (let ((diff '(:collected-output "private output" :prompt-output t)))
+      (dolist (case '((nil nil normal (retained autospeak-off))
+                      (t nil normal (retained burst-ineligible))
+                      (t t terse (retained terse))
+                      (t t normal (command collected-output ("private output")))))
+        (pcase-let* ((`(,emacsvox-eat-autospeak ,eligible ,emacsvox-eat-verbosity ,expected) case)
+                     (policy (emacsvox-terminal--response-policy (list :automatic eligible))))
+          (should (equal (cdr (emacsvox-terminal--ordinary-response diff nil policy)) expected)))))))
 
 (ert-deftest emacsvox-eat-decision-pane-move-ignores-old-edits ()
   "A destination redraw cannot confirm a deletion or focus in the old pane."

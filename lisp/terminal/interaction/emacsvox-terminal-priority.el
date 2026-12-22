@@ -64,13 +64,29 @@ A silent response is a claim.  Only nil permits another check."
       (let ((response (funcall probe candidate)))
         (when response (throw 'claimed response))))))
 
+(defun emacsvox-terminal--feedback-policy (enabled eligible detail)
+  "Return DETAIL or the reason to retain automatic feedback.
+Automatic speech must be ENABLED now and the entire burst must have
+been ELIGIBLE.  A later move back to the prompt cannot restore it."
+  (cond ((not enabled) 'autospeak-off)
+        ((not eligible) 'burst-ineligible)
+        (t detail)))
+
+(defun emacsvox-terminal--automatic-feedback-p (policy)
+  "Whether POLICY permits automatic feedback, including questions."
+  (not (memq policy '(autospeak-off burst-ineligible))))
+
+(defun emacsvox-terminal--routine-feedback-p (policy)
+  "Whether POLICY also permits routine output and status changes."
+  (and (emacsvox-terminal--automatic-feedback-p policy) (not (eq policy 'terse))))
+
 (defun emacsvox-terminal--ordinary-owner (diff output status meter policy)
   "Decide how to read DIFF with completed OUTPUT, STATUS and a progress METER.
 POLICY is the detail level or the reason automatic speech is unavailable.
 A meter can share a redraw with complete lines.  Once output has been
 observed, a second pass over the grid would risk repeating it."
   (cond
-   ((memq policy '(autospeak-off burst-ineligible terse)) policy)
+   ((not (emacsvox-terminal--routine-feedback-p policy)) policy)
    ((and status (not meter) (or (not output) (plist-get diff :unfinished-output-only))) 'status)
    (output 'command)
    ((not (plist-get diff :output-observed)) 'screen)

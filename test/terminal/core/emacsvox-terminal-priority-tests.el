@@ -39,6 +39,20 @@
                     (when (eq kind 'question) '(question question "Continue?"))))))
   (should-not (emacsvox-terminal--first-screen-response #'ignore)))
 
+(ert-deftest emacsvox-terminal-priority-automatic-feedback ()
+  "Muting takes precedence over ineligibility.  Terse still allows questions."
+  (dolist (level '(terse normal verbose))
+    (dolist (eligible '(t nil))
+      (should (eq (emacsvox-terminal--feedback-policy nil eligible level) 'autospeak-off)))
+    (should (eq (emacsvox-terminal--feedback-policy t nil level) 'burst-ineligible))
+    (should (eq (emacsvox-terminal--feedback-policy t t level) level))
+    (should (emacsvox-terminal--automatic-feedback-p level)))
+  (dolist (reason '(autospeak-off burst-ineligible))
+    (should-not (emacsvox-terminal--automatic-feedback-p reason)))
+  (should-not (emacsvox-terminal--routine-feedback-p 'terse))
+  (should (emacsvox-terminal--routine-feedback-p 'normal))
+  (should (emacsvox-terminal--routine-feedback-p 'verbose)))
+
 (ert-deftest emacsvox-eat-priority-ordinary-lines ()
   "Keep completed lines beside progress and avoid repeating collected output."
   (let ((tail '(:unfinished-output-only t))
