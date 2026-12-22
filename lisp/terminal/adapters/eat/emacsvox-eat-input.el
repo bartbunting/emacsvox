@@ -194,40 +194,10 @@ entry.  Consume the interactive marker here so the outer command stays quiet."
      (when (ems-interactive-p ',target)
        (emacsvox-eat--present-terminal-paste ',target)))))
 
-(defun emacsvox-eat--present-secure-input-result (completed-p)
-  "Present a content-free EAT secure-input result for COMPLETED-P."
-  (emacsvox-terminal--submit
-   (if completed-p
-       "Secure terminal input sent"
-     "Secure terminal input cancelled")
-   (emacsvox-terminal--facts
-    'command-interaction
-    (if completed-p 'operation-completed 'state-changed))
-   'state-change
-   (if completed-p 'task-done 'close-object)))
-
 (defun emacsvox--advice-eat-send-password-around (original &rest arguments)
-  "Protect EAT observation state while calling password command ORIGINAL.
-ARGUMENTS are passed through without inspection so password content never
-reaches this advice."
-  (let ((terminal-buffer (current-buffer))
-        (interactive-p (ems-interactive-p 'eat-send-password))
-        completed-p)
-    (with-current-buffer terminal-buffer
-      (emacsvox-terminal--clear-sensitive-screen-state t))
-    (unwind-protect
-        (prog1 (apply original arguments)
-          (setq completed-p t))
-      (when (buffer-live-p terminal-buffer)
-        (with-current-buffer terminal-buffer
-          (emacsvox-terminal--clear-sensitive-screen-state)
-          ;; Exclude any delayed echo, including soft wraps of the input row.
-          (when completed-p (emacsvox-terminal--forget-input-echo 'protected))
-          (when (and interactive-p (emacsvox-terminal--selected-buffer-p))
-            ;; Feedback must not prevent a password send or mask its error.
-            (condition-case nil
-                (emacsvox-eat--present-secure-input-result completed-p)
-              (error nil))))))))
+  "Protect input while passing ARGUMENTS directly to ORIGINAL."
+  (emacsvox-terminal--protect-input
+   (lambda () (apply original arguments)) (ems-interactive-p 'eat-send-password)))
 
 (defun emacsvox--advice-eat-reload-after (&rest _)
   "Speak after reloading Eat."

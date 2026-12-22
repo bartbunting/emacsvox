@@ -855,6 +855,25 @@
           (emacsvox-terminal--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
+(ert-deftest emacsvox-terminal-protected-send-cannot-clear-a-new-process ()
+  "A child restarted during a protected send owns its own screen."
+  (with-temp-buffer
+    (let (spoken)
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p) #'always)
+                ((symbol-function 'emacsvox-terminal--submit)
+                 (lambda (&rest _) (setq spoken t))))
+        (should (eq 'sent
+                    (emacsvox-terminal--protect-input
+                     (lambda ()
+                       (should emacsvox-terminal--secure-input-active-p)
+                       (emacsvox-terminal--advance-generation)
+                       (emacsvox-terminal--publish-views '(:text "new session") nil)
+                       'sent)
+                     t))))
+      (should-not spoken)
+      (should-not (emacsvox-terminal--protected-row-p))
+      (should (equal (plist-get emacsvox-terminal--screen-snapshot :text) "new session")))))
+
 (ert-deftest emacsvox-eat-password-cancellation-clears-secure-state ()
   "A quit from protected input is re-signalled after content-free cleanup."
   (with-temp-buffer
