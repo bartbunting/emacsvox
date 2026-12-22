@@ -1715,17 +1715,16 @@ the ordinary path with no interaction armed for replay.
 ** Checking the two Emacs versions
 
 Emacs 30.2 and 31.0.90 loaded separate builds of Emacsvox. On each
-version the [[*Vterm with the shared collector][terminal comparison]] passed 971 EAT, 53 Ghostel and 46
+version the [[*Vterm with the shared collector][terminal comparison]] passed 983 EAT, 56 Ghostel and 47
 experimental Vterm tests, plus both startup orders for EAT and
-Ghostel. The [[*Repeating the shell checks][graphical shell tests]] passed in all seven cases per
-adapter for EAT and Ghostel.
+Ghostel. The [[*Repeating the shell checks][graphical shell tests]] passed all 13 cases per adapter
+for EAT and Ghostel. On both versions the 522 speech delivery tests
+passed from source and with compiled Emacsvox.
 
-On Emacs 31.0.90 the integration suite passed 1,571 batch and 37
-graphical tests from source, then again from byte-code. The full
-unit run passed 6,596 tests and skipped 775, with no failures.
-The three EAT tests skipped in batch passed in the graphical
-integration suite. The separate graphical menu suite passed 320
-tests. These suites overlap.
+On Emacs 31.0.90 the integration suite passed 1,581 batch and 37
+graphical tests with the terminal libraries loaded from source and
+again from byte-code. The three EAT tests skipped in batch passed in
+the graphical suite. These suites overlap.
 
 ** Short listening check in WSL
 
@@ -1810,6 +1809,33 @@ In a separate check, Right at the end of the draft gave “newline”
 in direct Ghostel. Its display includes the separator before the next
 blank row. At a recognised shell prompt that separator now gives
 “End of terminal row” in all six layouts.
+
+** From an arrow to the mixer
+
+Repeat the four runs in the same order with [[*Speech through Omnivox][Omnivox and eSpeak]]
+using null audio. Type =sample=, press Left twice to warm up, then
+alternate Right and Left eight times each. Allow 50 ms after each
+completion. All 432 requests, including the warmups, matched the
+expected character and dispatch, produced audio frames, reached the
+mixer and completed.
+
+Time from the key to Emacs receiving the mixer event includes the
+return trip. The table gives the median and 95th percentile in
+milliseconds for 96 measured keys per build and terminal across all
+three layouts. Audible timing still needs a listening check.
+
+| Terminal |        Before |        After |
+|----------+---------------+--------------|
+| EAT      | 100.3 (157.5) | 64.5 (121.2) |
+| Ghostel  |  94.9 (144.9) | 53.0 (104.6) |
+
+Two separate runs used =memory-use-counts= to count characters in
+strings allocated from submission to the server write. Across 96
+arrows per run the median fell from 56,555 to 14,333 after reusing the
+[[file:../developer/speech-delivery-allocation.org][private print buffer]] for voice spans and the registry. The [[file:../../test/tts-preparation-tests.el][budget test]]
+checks the full printed byte count. In the revised run, 28 of 96
+requests took over 30 ms from submission to write. All 28 included
+garbage collection.
 
 ** Display and replay cost
 

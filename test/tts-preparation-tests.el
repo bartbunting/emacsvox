@@ -942,5 +942,30 @@
                 (should (= bytes (process-get process 'tts--dispatch-metadata-bytes))))))))
        (tts-preparation-test--empty process)))))
 
+(ert-deftest tts-preparation-choice-budget-avoids-a-registry-sized-string ()
+  "Charge the full printed registry and release it after preparation."
+  :tags '(delivery-preparation)
+  (tts-handoff-test--with-process
+   (let* ((voices (cl-loop for i below 512 collect
+                           (list :logical-id (format "voix-%d" i) :name "café")))
+          (snapshot (list :timeline-version 5 :content (list :definitions (vconcat voices))))
+          (spans (list (list :logical-id "défaut" :span-id 1)))
+          (print-circle t) (print-length nil) (print-level nil)
+          (printed (prin1-to-string snapshot)))
+     (tts--call-with-preparation
+      process
+      (lambda ()
+        (let* ((owner (tts--dispatch-new-owner nil nil nil))
+               (before (nth 4 (memory-use-counts))))
+          (omnivox--prepare-choice-dispatch owner snapshot spans)
+          ;; The registry holds many short names.  Creating its complete
+          ;; printed representation as a string would reach this bound.
+          (let ((allocated (- (nth 4 (memory-use-counts)) before)))
+            (should (< allocated (length printed))))
+          (should (= (process-get process 'tts--dispatch-metadata-bytes)
+                     (+ (tts--dispatch-owner-metadata-bytes owner) (string-bytes printed)))))))
+     (tts-preparation-test--empty process)
+     (should (zerop (hash-table-count (process-get process 'omnivox--choice-snapshot-references)))))))
+
 (provide 'tts-preparation-tests)
 ;;; tts-preparation-tests.el ends here
