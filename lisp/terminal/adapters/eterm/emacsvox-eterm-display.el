@@ -66,11 +66,13 @@
         emacsvox-eterm--requested-alternate (and (term-using-alternate-sub-buffer) t)))
 
 (defun emacsvox-eterm--observe-controls (chunk)
-  "Follow visibility and grid requests in CHUNK before Term consumes it.
+  "Follow visibility and grid requests in CHUNK and report a bell.
 Use Term's parser and its pending prefix.  Emacs 30 drops the private
-parameter marker before calling the ANSI handler.  Keep no output bytes."
-  (let ((prefix term-terminal-undecoded-bytes))
-    (when (or (string-search "\e" chunk) (and prefix (string-search "\e" prefix)))
+parameter marker before calling the ANSI handler.  Only a standalone
+bell rings.  A recognised title can end with the same byte."
+  (let ((prefix term-terminal-undecoded-bytes) bell)
+    (when (or (string-search "\e" chunk) (string-search "\a" chunk)
+              (and prefix (string-search "\e" prefix)))
       (save-match-data
         (let ((bytes (if prefix (concat prefix chunk) chunk)) (offset 0)
               (case-fold-search nil))
@@ -79,6 +81,8 @@ parameter marker before calling the ANSI handler.  Keep no output bytes."
             (let ((params (match-string 1 bytes))
                   (final (aref bytes (1- offset))))
               (cond
+               ((and (eq final ?\a) (= (match-beginning 0) (1- offset)))
+                (setq bell t))
                ((and params (memq final '(?h ?l)))
                 (let* ((private (string-prefix-p "?" params))
                        (modes (split-string (if private (substring params 1) params) ";")))
@@ -89,7 +93,8 @@ parameter marker before calling the ANSI handler.  Keep no output bytes."
                     (setq emacsvox-eterm--requested-alternate (eq final ?h)))))
                ((and (eq final ?c) (= (- offset (match-beginning 0)) 2)
                      (eq (aref bytes (- offset 2)) ?\e))
-                (emacsvox-eterm--reset-display))))))))))
+                (emacsvox-eterm--reset-display))))))))
+    bell))
 
 (defface emacsvox-eterm--concealed '((t nil))
   "Identify concealed Term cells even when both colours are implicit."

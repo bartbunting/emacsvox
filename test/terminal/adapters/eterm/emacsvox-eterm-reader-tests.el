@@ -403,5 +403,26 @@
              (insert "local edit"))
            (should-not (string-search "local edit" (prin1-to-string (emacsvox-terminal--capture-screen))))))))
 
+(ert-deftest emacsvox-eterm-bell-after-deletion ()
+  "A bell can be the only reply to a deletion.  Limit repeated alerts."
+  (let ((ring-bell-function #'ignore))
+    (emacsvox-eterm-test--replay
+     32 6
+     (list "host$ " '(:wait 200) '(:speech "host$ ")
+           '(:key ?\C-d) '(:sent "\C-d") "\a" '(:wait 100) '(:speech bell)
+           "\a" '(:wait 600) '(:speech)
+           "\a\a" '(:wait 200) '(:speech bell) '(:sent "")))))
+
+(ert-deftest emacsvox-eterm-bell-and-title-terminator ()
+  "Report a bell only where Term itself treats the byte as a bell."
+  ;; Emacs 30 displays the escape as text and rings its bell.  With
+  ;; OSC support Term consumes the whole title, even across writes.
+  (let ((ring-bell-function #'ignore)
+        (result (if (boundp 'term-osc-handlers) '(:speech) '(:speech bell))))
+    (dolist (title '(("\e]0;work" "\a") ("\e]0;build\a")))
+      (emacsvox-eterm-test--replay
+       32 6 (append '("host$ " (:wait 200) (:speech "host$ "))
+                    title (list result '(:sent "")))))))
+
 (provide 'emacsvox-eterm-reader-tests)
 ;;; emacsvox-eterm-reader-tests.el ends here

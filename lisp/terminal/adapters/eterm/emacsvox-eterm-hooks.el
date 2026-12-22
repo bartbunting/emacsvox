@@ -196,21 +196,26 @@ filter returns.  Adjust BEFORE only for an observed prefix deletion."
   "Observe OUTPUT in PROCESS's buffer around one call to ORIGINAL."
   ;; A start file can deliver output before the exec hook runs.
   (unless (eq process emacsvox-terminal--active-process) (emacsvox-eterm--start))
-  (let ((generation emacsvox-terminal--generation)
-        ;; This marker advances through the program's write and stops
-        ;; before any local draft that Term set aside.
-        (limit (and (term-in-line-mode) (copy-marker (process-mark process) t)))
-        (before (condition-case nil
-                    (progn
-                      (emacsvox-eterm--observe-controls output)
-                      (emacsvox-eterm--begin-render))
-                  (error (emacsvox-eterm--observation-failed) nil))))
+  (let* ((generation emacsvox-terminal--generation)
+         ;; This marker advances through the program's write and stops
+         ;; before any local draft that Term set aside.
+         (limit (and (term-in-line-mode) (copy-marker (process-mark process) t)))
+         bell
+         (before (condition-case nil
+                     (progn
+                       (setq bell (emacsvox-eterm--observe-controls output))
+                       (emacsvox-eterm--begin-render))
+                   (error (emacsvox-eterm--observation-failed) nil))))
     (unwind-protect
         (prog1 (emacsvox-eterm--write original process output before)
           (when (and before (= generation emacsvox-terminal--generation)
                      (eq process emacsvox-terminal--active-process))
             (condition-case nil
                 (progn
+                  ;; Term has already rung its configured bell.  Observe it
+                  ;; before deciding whether a pending edit was confirmed.
+                  (when (and bell (not (emacsvox-terminal--protected-row-p)))
+                    (emacsvox-terminal--bell))
                   (when limit (emacsvox-eterm--remember-lower-grid limit))
                   (emacsvox-eterm--end-render before))
               (error (emacsvox-eterm--observation-failed)))))
