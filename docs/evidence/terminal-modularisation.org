@@ -1312,6 +1312,7 @@ make terminal-shell-test SELECT=pager GHOSTEL_DIR="$GHOSTEL_DIR"
 #+end_src
 
 The second command runs only the [[*A pager after a height change][height change]] in each layout.
+Use ~SELECT=arrows~ to check Left, inspection and Right in the same draft.
 The [[file:../../test/run-terminal-shell-tests.sh][runner]] gives each emulator a fresh graphical Emacs with a private
 home, display and server sockets. The [[file:../../test/terminal/emacsvox-terminal-pty.el][tests]] capture speech requests
 and cue choices before playback. They drive real keys and processes.
@@ -1521,7 +1522,9 @@ record. The [[file:../../test/terminal/core/emacsvox-terminal-replay-tests.el][r
 
 On a mismatch, inspection identifies the first rule that disagreed
 and the elapsed time of that decision. In a development session,
-you can [[file:../../test/README.org::*Turn an interaction into a priority test][turn the recorded checks into an ERT case]].
+you can [[file:../../test/README.org::*Turn an interaction into a priority test][turn the recorded checks into an ERT case]]. In all six graphical
+shell layouts the helper captured a Left arrow, kept focus in the
+terminal and produced a passing test without copying the draft.
 
 ** Delayed pane movement
 
@@ -1730,9 +1733,10 @@ Start a fresh Emacsvox from the WSL launcher. Try ~M-x eat RET~ or
 ~M-x ghostel RET~ in semi-character mode. Use Read prompt for this
 check. Pause briefly after each action.
 
-1. Run =echo hello=. Type =unfinished= and press ~C-c C-c~ without
-   submitting it. Listen for one prompt. ~C-e q o~ should still read
-   “hello”. Repeat in tmux or GNU Screen.
+1. Run =echo hello=. Type =sample= without submitting it. Left should
+   say “e” and Right should say “End of terminal row”. Press ~C-c C-c~.
+   Listen for one prompt. ~C-e q o~ should still read “hello”. Repeat
+   in tmux or GNU Screen.
 2. In a disposable tmux window, press ~C-b "~. Listen for the split.
    Press ~C-u C-e q e~, then ~C-b o~. After the destination, press
    ~C-u C-e q e~ again. Listen for the position decision and “Replay

@@ -66,13 +66,17 @@
   (emacsvox-terminal-pty--await
    text (lambda () (cl-find text emacsvox-terminal-pty--events :key #'cadr :test #'equal))))
 
-(defun emacsvox-terminal-pty--command (text)
-  "Type TEXT and submit it after the terminal has echoed the edit."
+(defun emacsvox-terminal-pty--type (text)
+  "Type TEXT and wait until the terminal has echoed the edit."
   (execute-kbd-macro text)
   (emacsvox-terminal-pty--await
    text (lambda ()
           (and (string-match-p text (plist-get emacsvox-terminal--screen-snapshot :text))
-               (not emacsvox-terminal--quiescence-timer))))
+               (not emacsvox-terminal--quiescence-timer)))))
+
+(defun emacsvox-terminal-pty--command (text)
+  "Submit TEXT after the terminal has echoed the edit."
+  (emacsvox-terminal-pty--type text)
   (execute-kbd-macro (kbd "RET")))
 
 (defun emacsvox-terminal-pty--signal (name)
@@ -118,6 +122,7 @@
               (emacsvox-terminal-pty--hear "Terminal application screen entered"))
             (setq emacsvox-terminal-pty--events nil)
             (pcase-exhaustive scene
+              ('arrows (emacsvox-terminal-pty--arrows))
               ('pager (emacsvox-terminal-pty--pager layout))
               ('review (emacsvox-terminal-pty--review)
                        (emacsvox-terminal-pty--prompts)
@@ -127,6 +132,33 @@
                         (emacsvox-terminal-pty--window-results layout))))
         (when (and process (process-live-p process)) (delete-process process))
         (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(defun emacsvox-terminal-pty--arrows ()
+  "Inspect one Left arrow, then move Right to the end of the same draft."
+  (require 'emacsvox-terminal-replay-fixture)
+  (emacsvox-terminal-pty--type "sample")
+  (let ((source (current-buffer))
+        (name "*Terminal replay test*"))
+    (should-not (get-buffer name))
+    (unwind-protect
+        (progn
+          (execute-kbd-macro (kbd "M-x emacsvox-terminal-test-record-fixture RET"))
+          (should emacsvox-terminal--recording-formatter)
+          (setq emacsvox-terminal-pty--events nil)
+          (execute-kbd-macro (kbd "<left>"))
+          (emacsvox-terminal-pty--hear "e")
+          (execute-kbd-macro (kbd "C-u C-e q e"))
+          (should (eq source (window-buffer (selected-window))))
+          (should (string-match-p "Replay matched" (cadar emacsvox-terminal-pty--events)))
+          (should-not emacsvox-terminal--recording)
+          (with-current-buffer name
+            (should buffer-read-only)
+            (should-not (string-search "sample" (buffer-string))))
+          (execute-kbd-macro (kbd "<right>"))
+          (emacsvox-terminal-pty--hear "End of terminal row")
+          (should (equal (mapcar #'car emacsvox-terminal-pty--events)
+                         '(navigation inspection navigation))))
+      (when (get-buffer name) (kill-buffer name)))))
 
 (defun emacsvox-terminal-pty--page (height rows)
   "Wait for less to display ROWS above its prompt at terminal HEIGHT."
@@ -414,6 +446,15 @@
        (and (not emacsvox-terminal--quiescence-timer)
             (member "second" (plist-get emacsvox-terminal--screen-snapshot :rows)))))
     (emacsvox-terminal-pty--check-reply "second" '("first" "third"))))
+
+(ert-deftest emacsvox-terminal-pty-direct-arrows ()
+  (emacsvox-terminal-pty--run 'direct 'arrows))
+
+(ert-deftest emacsvox-terminal-pty-tmux-arrows ()
+  (emacsvox-terminal-pty--run 'tmux 'arrows))
+
+(ert-deftest emacsvox-terminal-pty-screen-arrows ()
+  (emacsvox-terminal-pty--run 'screen 'arrows))
 
 (ert-deftest emacsvox-terminal-pty-direct-pager ()
   (emacsvox-terminal-pty--run 'direct 'pager))

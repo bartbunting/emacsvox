@@ -601,11 +601,13 @@ resulting rendered input or history row without its observed prompt prefix."
                   (list (string-replace "\n" "" word))
                 (emacsvox-terminal--split-screen-rows word))))
             (word-movement-p nil)
-            ;; A tmux status line below the input adds a row separator
-            ;; even when the command ends at the cursor.
+            ;; A full grid can include a separator before a blank row
+            ;; or status bar even when the command ends at the cursor.
             ((or (plist-get snapshot :cursor-past-margin)
                  (and (integerp offset) (= offset (length text)))
-                 (and (plist-get snapshot :alternate-screen) (eq character ?\n)))
+                 (and (eq character ?\n)
+                      (or (plist-get snapshot :alternate-screen)
+                          (emacsvox-terminal--shell-editing-row-p snapshot))))
              "End of terminal row")
             (character
              (or (and (fboundp 'tts-char-to-speech) (tts-char-to-speech character))
