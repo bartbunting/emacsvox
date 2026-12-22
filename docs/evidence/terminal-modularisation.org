@@ -1323,6 +1323,11 @@ and cue choices before playback. They drive real keys and processes.
   prompt should be spoken once. Try =printf short=, =echo hello=
   and =clear=. Listen for the reply and the returning prompt as
   separate readings, then just the prompt after =clear=.
+- Use ~SELECT=completion~ for the Readline checks. The private shell
+  offers =pull= and =push= after =demo pu=. In plain Bash, Tab lists
+  both candidates. A second Tab reports the same count. Press
+  ~C-e q c~ to hear the original columns. In all three layouts,
+  adding =l= and pressing Tab should announce “pull” once.
 - Cancel an unfinished Bash draft with ~C-c C-c~. Expect one prompt
   and check that ~C-e q o~ still refers to the last submitted command.
   For a [[*Following input back to the shell][separate check]], try Ready cue, Silent and a cancellation with
@@ -1959,6 +1964,18 @@ bytes sent to the terminal also matched. The compiled adapter suites
 and 26 standalone checks passed on Emacs 30.2. On Emacs 31.0.90,
 real Bash sessions in EAT and Ghostel passed the checks directly
 and inside tmux and GNU Screen. Audio was disabled.
+
+At =88fb9f270=, the [[file:../../lisp/terminal/input/emacsvox-terminal-completion.el][Tab tracker]] loaded 13 other terminal libraries,
+down from 50 at =324f8d6ce=. The [[file:../../lisp/terminal/screen/emacsvox-terminal-completion-change.el][screen comparison]] loaded five and
+the [[file:../../lisp/terminal/speech/emacsvox-terminal-completion-feedback.el][completion presenter]] loaded 11. Each could run independently.
+All 1,531 replays still matched. A separate comparison presented
+22,176 synthetic screen pairs twice, varying the prompt, history,
+width, input mode and partial redraws. Both versions recognised
+316 inline expansions and 1,103 lists. The other pairs left Tab
+pending. The speech requests matched on first and repeated displays.
+The [[*Repeating the shell checks][graphical shell checks]] also exercised real Tab keys in EAT and
+Ghostel, including review after a repeated list and its removal
+after a unique completion.
 
 ** Time to test an edit
 

@@ -123,6 +123,7 @@
             (setq emacsvox-terminal-pty--events nil)
             (pcase-exhaustive scene
               ('arrows (emacsvox-terminal-pty--arrows))
+              ('completion (emacsvox-terminal-pty--completion layout))
               ('repaint (emacsvox-terminal-pty--repaint))
               ('pager (emacsvox-terminal-pty--pager layout))
               ('review (emacsvox-terminal-pty--review)
@@ -160,6 +161,32 @@
           (should (equal (mapcar #'car emacsvox-terminal-pty--events)
                          '(navigation inspection navigation))))
       (when (get-buffer name) (kill-buffer name)))))
+
+(defun emacsvox-terminal-pty--completion (layout)
+  "Check Readline completion in LAYOUT and review a main-screen list."
+  (emacsvox-terminal-pty--type "demo pu")
+  ;; On the alternate screen only a confirmed same-row expansion is safe.
+  (when (eq layout 'direct)
+    (dolist (expected '("2 candidates\npull\npush" "Same 2 candidates"))
+      (setq emacsvox-terminal-pty--events nil)
+      (execute-kbd-macro (kbd "TAB"))
+      (emacsvox-terminal-pty--hear expected)
+      (should (equal (mapcar #'cadr emacsvox-terminal-pty--events) (list expected))))
+    (execute-kbd-macro (kbd "C-e q c"))
+    (should (string-match-p "\\`2 candidates retained:\npull +push *\\'"
+                            (cadar emacsvox-terminal-pty--events))))
+  (execute-kbd-macro "l")
+  (emacsvox-terminal-pty--await
+   'unique-prefix
+   (lambda () (and (string-search "demo pul" (plist-get emacsvox-terminal--screen-snapshot :text))
+                   (not emacsvox-terminal--quiescence-timer))))
+  (setq emacsvox-terminal-pty--events nil)
+  (execute-kbd-macro (kbd "TAB"))
+  (emacsvox-terminal-pty--hear "pull")
+  (should (equal (mapcar #'cadr emacsvox-terminal-pty--events) '("pull")))
+  (when (eq layout 'direct)
+    (execute-kbd-macro (kbd "C-e q c"))
+    (should (equal (cadar emacsvox-terminal-pty--events) "No terminal completion output is retained"))))
 
 (defun emacsvox-terminal-pty--repaint ()
   "Follow a progress row in line mode, then return to semi-character mode."
@@ -481,6 +508,15 @@
 
 (ert-deftest emacsvox-terminal-pty-screen-arrows ()
   (emacsvox-terminal-pty--run 'screen 'arrows))
+
+(ert-deftest emacsvox-terminal-pty-direct-completion ()
+  (emacsvox-terminal-pty--run 'direct 'completion))
+
+(ert-deftest emacsvox-terminal-pty-tmux-completion ()
+  (emacsvox-terminal-pty--run 'tmux 'completion))
+
+(ert-deftest emacsvox-terminal-pty-screen-completion ()
+  (emacsvox-terminal-pty--run 'screen 'completion))
 
 (ert-deftest emacsvox-terminal-pty-direct-repaint ()
   (emacsvox-terminal-pty--run 'direct 'repaint))

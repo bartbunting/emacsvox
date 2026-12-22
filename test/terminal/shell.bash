@@ -6,6 +6,11 @@ HISTFILE=/dev/null
 unset PROMPT_COMMAND
 set +o history
 
+if [[ $SCENE == completion ]]; then
+    complete -W 'pull push' demo
+    bind 'set show-all-if-ambiguous on'
+fi
+
 wait_for() {
     local i
     for ((i=0; i<300; i++)); do
