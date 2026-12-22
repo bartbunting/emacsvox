@@ -435,22 +435,30 @@ its input.
 
 ** Checks for a Ghostel upgrade
 
+After a package or native module update, check the [[*Which Ghostel interfaces matter most][private interfaces]]
+and repeat the keyboard and display tests. A function can still take
+the same arguments while running at a different point in a redraw.
+
 Run the [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-tests.el][ordinary adapter tests]] with the unit suite. They use neither
 terminal package. To compare the [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-native.el][native tests]] with EAT, prepare the
 pinned dependencies with =make test-deps= and build current byte-code.
 Set =GHOSTEL_DIR= to the directory containing =ghostel.el= and its
-installed native module, then run this from the repository root.
+installed native module. On Linux, check the [[file:terminal-modularisation.org::*Repeating the shell checks][graphical shell requirements]]
+and run both commands from the repository root.
 
 #+begin_src sh
 make terminal-test GHOSTEL_DIR="$GHOSTEL_DIR"
+make terminal-shell-test GHOSTEL_DIR="$GHOSTEL_DIR"
 #+end_src
 
-The [[file:../../test/run-terminal-tests.el][runner]] verifies the pinned packages and uses their copy of Compat.
-It loads each terminal separately, then [[file:terminal-modularisation.org::*Where the adapters meet][tests them together]] in both
-startup orders. It reports versions and paths and fails on a missing
-module, a failed check or a skipped batch test. It never installs a
-module. Run =make graphical-integration-test= separately for EAT's
-frame and focus checks.
+The first command [[file:../../test/run-terminal-tests.el][verifies the pinned packages]] and uses their copy
+of Compat. It loads each terminal separately, then [[file:terminal-modularisation.org::*Where the adapters meet][tests them together]]
+in both startup orders. Check the reported versions and paths. A
+missing module, a failed check or a skipped batch test fails the run.
+The second command starts Bash, tmux and GNU Screen in private
+graphical sessions. Neither command installs a module. Run
+=make graphical-integration-test= separately for EAT's frame and
+focus checks.
 
 The display tests use the process-free terminal and require an
 installed module. Alongside the [[*Replaying application screens][shared scenarios]], they check key
@@ -475,7 +483,10 @@ the child's code. In a separate termination test, the Emacs child
 reported signal 15. The native event reported 143, which can also
 mean an ordinary exit with that code. Speech preserves that distinction.
 
-Repeat the keyboard checks when changing the redraw or input path.
+Check [[file:terminal-modularisation.org::*A pager after a height change][page turns after a resize]] separately from ordinary movement.
+Finish with the [[file:terminal-modularisation.org::*Short listening check in WSL][short listening check]] for prompt feedback, pane
+changes, page turns and the first movement in Vim. The [[*Listening checklist][full checklist]]
+also covers progress, requests for input and speech settings.
 
 * Integration opportunities
 
@@ -504,8 +515,7 @@ event pipe by its process type.
 The [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-native.el][upgrade check]] covers twelve private functions and fifteen buffer-local
 variables in the three adapter files. It compares function arguments
 before installing advice, checks the scope of state and flags new
-dependencies. A matching signature cannot tell whether a callback now
-runs earlier. Repeat the display and keyboard checks after an upgrade.
+dependencies. See [[*Checks for a Ghostel upgrade][Checks for a Ghostel upgrade]] for the commands.
 
 These additions would reduce the most fragile dependencies.
 

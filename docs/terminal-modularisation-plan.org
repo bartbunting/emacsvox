@@ -34,7 +34,8 @@ The [[file:evidence/terminal-modularisation.org::*Following a terminal interacti
 multiplexers, profile choices and Vim.
 The [[file:evidence/terminal-modularisation.org::*Sharing the checks for new output][shell reply comparison]] covers moving between panes and sharing
 evidence between automatic speech and command review.
-Listening is still open.
+The [[file:evidence/terminal-modularisation.org::*Checking a speech decision][priority and replay checks]] follow one interaction through both
+adapters. Listening is still open.
 
 The design below records the starting point, intended boundaries and
 migration checks. The [[*State ownership inventory][state inventory]] lists the resulting owners.
@@ -59,6 +60,10 @@ Under =lisp/terminal/=, start with the responsibility you need.
   For the active window, pane or control in tmux or GNU Screen, see
   =mux/=. The [[file:../lisp/terminal/mux/emacsvox-terminal-layout.el][layout]] identifies the panes. [[file:../lisp/terminal/mux/emacsvox-terminal-navigation.el][Navigation]] describes a move.
   [[file:../lisp/terminal/mux/emacsvox-terminal-shell-identity.el][Shell identity]] checks which earlier replies belong to the active shell.
+  Start at the [[file:../lisp/terminal/mux/emacsvox-terminal-tmux.el][tmux]] or [[file:../lisp/terminal/mux/emacsvox-terminal-gnu-screen.el][GNU Screen]] dispatcher for a prefix command.
+  Each calls its own helpers for windows, copy mode and controls.
+  For example, change the rename prompt in [[file:../lisp/terminal/mux/emacsvox-terminal-tmux-fields.el][tmux fields]] and the help
+  page in [[file:../lisp/terminal/mux/emacsvox-terminal-gnu-screen-pages.el][Screen pages]].
 - For a prompt, question, progress update or new shell output, see
   =output/=. The [[file:../lisp/terminal/output/emacsvox-terminal-reply.el][reply reader]] identifies completed rows in a pane.
   The [[file:../lisp/terminal/output/emacsvox-terminal-render.el][output collector]] prepares automatic speech on the main screen.
@@ -67,6 +72,8 @@ Under =lisp/terminal/=, start with the responsibility you need.
   For example, change what counts as a page in the [[file:../lisp/terminal/readers/emacsvox-terminal-pager.el][pager]] and its
   [[file:../test/terminal/readers/emacsvox-terminal-reader-tests.el][display tests]]. Register it in the [[file:../lisp/terminal/interaction/emacsvox-terminal-catalogue.el][catalogue]]. The [[file:../lisp/terminal/interaction/emacsvox-terminal-registry.el][registry]] loads
   the operations used by =interaction/= to track pending actions.
+- When several readers could respond, check the [[file:../lisp/terminal/interaction/emacsvox-terminal-priority.el][priority rules]].
+  The [[file:../lisp/terminal/interaction/emacsvox-terminal-decision.el][decision code]] gathers the evidence each rule needs.
 - For speech delivery and the most recent result, see =speech/=.
   For a request to inspect that result, see =review/=. The [[file:../lisp/terminal/review/emacsvox-terminal-review-mode.el][frozen view]]
   keeps the screen, active area and [[file:../lisp/terminal/review/emacsvox-terminal-explanation.el][explanation]] from the same update.
@@ -457,6 +464,13 @@ end its wait and handle the replacement on the same update.
 
 ** 5. Choose and present the feedback
 
+First decide whether a position change, editor, live terminal or
+review owns the update. For a live terminal, try each candidate in
+the order in =emacsvox-terminal--screen-priority=. Stop at the first
+claim, including a quiet one. Probing a later reader could consume
+its pending input. The [[file:../test/terminal/core/emacsvox-terminal-priority-tests.el][priority tests]] exercise these choices without
+an emulator. Pair them with a replay when a redraw or timer matters.
+
 The [[file:../lisp/terminal/interaction/emacsvox-terminal-decision.el][decision code]] chooses a response kind, a fixed reason and any
 value needed for immediate [[file:../lisp/terminal/speech/emacsvox-terminal-delivery.el][delivery]]. For example, once it chooses
 to read a prompt, delivery uses that choice even if a preference
@@ -503,6 +517,14 @@ distinction between an explicit review request and automatic speech.
 Use synthetic fixtures for replays. Keep the [[file:../lisp/terminal/review/emacsvox-terminal-result-review.el][command output browser]]
 and its bounded history in memory. Explicit review uses the configured
 speech logging rules. [[file:adr/0030-bounded-delivery-reproduction.org][ADR 0030]] governs explicit delivery recording.
+
+In a live terminal, ~C-u C-e q e~ arms a [[file:../lisp/terminal/core/emacsvox-terminal-recording.el][single interaction]]. The
+next invocation inspects it and clears it. The [[file:../lisp/terminal/interaction/emacsvox-terminal-replay.el][replay]] checks
+ownership, the order of candidates tried, the choice of ordinary
+output and how a reader shares a shell reply. It uses elapsed times
+and fixed categories. It cannot reconstruct screen contents, rerun
+recognition or establish whether speech played. When adding a rule,
+check [[file:../test/terminal/core/emacsvox-terminal-replay-tests.el][what replay retains]] and [[file:../test/terminal/review/emacsvox-terminal-recording-tests.el][when the recording ends]].
 
 * The first reader in detail
 
@@ -716,9 +738,10 @@ The [[file:evidence/terminal-modularisation.org::*Vterm with its own keys and sp
 two routes for delivering keys, competing redraw speech and missing
 concealment information. The [[file:evidence/terminal-modularisation.org::*Vterm with the shared collector][shared replays]] now test both key paths
 and a single owner for speech. Scripted Vterm shells exercise copy
-mode, focus, queued redraws and recovery in a new terminal. Keep
-the adapter experimental until the display and protected input can
-be trusted in a live session.
+mode, focus, queued redraws and recovery in a new terminal. A test
+can also resume the same process if it supplies independent evidence
+of a fresh main screen and restored echo. Keep the adapter experimental
+until Vterm can supply that evidence and report concealed cells.
 These experiments add no dependency.
 
 * Moving the libraries
@@ -849,6 +872,9 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
 - *Retained feedback* owns =last-decision=, =last-likely-focus=,
   =last-status-text=, =last-metadata-change= and =last-bell-at=.
   Review reads a consistent snapshot.
+- *Recording* owns =recording= and =recording-timer=. Keep at most
+  64 events from one interaction. Discard the record on inspection,
+  focus loss, protected input, process replacement or expiry.
 - *Presentation* owns =last-focus-presentation-identity=,
   =last-bell-spoken-at=, =last-status-spoken-at=, =last-metadata-spoken-at=,
   =last-running-update=, =last-background-cue-at= and =unread-output-count=.

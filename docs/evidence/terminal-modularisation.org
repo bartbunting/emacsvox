@@ -8,7 +8,8 @@ Both use the [[file:../../lisp/terminal/emacsvox-terminal.el][shared coordinator
 to change input, a reader or speech. The move adds no dependencies.
 See [[*What remains][what remains]] for listening and the limits of the experiments.
 The [[*Three terminal adapters][three terminal comparison]] checks the current design with a
-third renderer and an additional reader.
+third renderer and an additional reader. The [[*Checking a speech decision][decision and playback checks]]
+cover priority, intermittent failures and actual applications.
 
 * Completed steps
 
@@ -1090,7 +1091,7 @@ fix applies in normal Vterm.
 The [[file:../../test/terminal/adapters/vterm/emacsvox-vterm-native.el][batch experiment]] uses Vterm 20260914.1641 and a separately built
 module linked to libvterm 0.3.3. It runs without EAT or Ghostel loaded.
 The replays drive the native grid, filter and keymap, with a pipe in
-place of the shell. Three more tests start local shells in Vterm.
+place of the shell. Four more tests start local shells in Vterm.
 
 - Enter copy mode with ~C-c C-t~ and move to the first character.
   Automatic capture stops and leaves point there. Leave copy mode
@@ -1101,6 +1102,13 @@ place of the shell. Three more tests start local shells in Vterm.
   the first remains available for review. The new prompt should
   speak. Close the second shell. A redraw in the first must still
   stay quiet, including through Vterm's ordinary speech hooks.
+- Keep the same process running through an unsupported control,
+  a blank screen and a new prompt. Confirm that the old main screen
+  can still return. Check that pending speech and a recording armed
+  before the control are gone. Once the scripted shell restores
+  echo and replaces the main screen, supply that fact to the test
+  adapter. The next reply speaks once. A second unsupported control
+  suspends reading again.
 - Hold a redraw until exit. Check for the final partial line,
   followed by the warning for status 7.
 
@@ -1152,6 +1160,14 @@ screen callback invalidates the display without reporting the active
 grid to Lisp. Its terminal input query reports how Return is encoded.
 It does not report whether the program echoes input. Automatic
 password detection and safe handling of arbitrary programs remain open.
+
+The native checks make the distinction important. While the alternate
+screen was active, both erasing the display and sending a terminal
+reset produced a blank grid. Leaving the alternate screen brought
+the old text back in both cases. A separate shell echoed typed
+characters only while echo was enabled. The value returned by
+=vterm--get-icrnl= stayed the same before, during and after =stty -echo=.
+Only the test knows when both the display and input are safe again.
 Normal Vterm retains its existing speech and keys.
 
 ** Incomplete displays and review
@@ -1303,6 +1319,10 @@ and cue choices before playback. They drive real keys and processes.
   prompt should be spoken once. Try =printf short=, =echo hello=
   and =clear=. Listen for the reply and the returning prompt as
   separate readings, then just the prompt after =clear=.
+- Cancel an unfinished Bash draft with ~C-c C-c~. Expect one prompt
+  and check that ~C-e q o~ still refers to the last submitted command.
+  For a [[*Following input back to the shell][separate check]], try Ready cue, Silent and a cancellation with
+  the cursor in the middle of the draft.
 - Press ~C-e q o~ before the last prompt and after =clear=. Open
   the browser with ~C-u C-e q o~, move to the previous result and
   search in both directions. From character mode, open the browser
@@ -1442,6 +1462,267 @@ The middle half of those differences ranged from 44 microseconds
 faster to 69 slower. For every case with a median increase, the
 middle half included zero. These runs show no consistent slowdown.
 
+* Checking a speech decision
+
+The comparison starts at =512564c25=. It covers the terminal libraries
+and tests through =39ed4e2fe=. The [[file:../terminal-modularisation-plan.org::*Finding a terminal library][library guide]] maps symptoms to
+the files involved.
+
+** Where the rules live
+
+The [[file:../../lisp/terminal/interaction/emacsvox-terminal-priority.el][priority rules]] run without a terminal, clock or speaker. They decide
+who handles an update, which response gets first use of it, how to
+read ordinary output and when a reader shares a reply with the shell.
+For example, a pane change can take precedence over an editor. A
+question can still win while completion is pending. Once a reader
+accepts an update quietly, checking a weaker candidate could consume
+the next action. The [[file:../../test/terminal/core/emacsvox-terminal-priority-tests.el][tests]] check that the probes stop there.
+
+The [[file:../../lisp/terminal/mux/emacsvox-terminal-tmux.el][tmux dispatcher]] went from 1,101 lines to 232. It calls separate
+helpers for windows, fields, choosers and copy mode. The
+[[file:../../lisp/terminal/mux/emacsvox-terminal-gnu-screen.el][GNU Screen dispatcher]] went from 817 lines to 250. Its helpers cover the display,
+pages, copy mode, windows and status. The [[file:../../test/terminal/mux/emacsvox-terminal-controls-tests.el][control tests]] exercise
+the separate decisions. The [[file:../../test/terminal/emacsvox-terminal-boundary-tests.el][dependency checks]] keep the helpers behind
+their own dispatcher.
+
+There is still a cost to following a result through the system.
+Using the [[file:../terminal-modularisation-plan.org::*State ownership inventory][source inspection method]], the decision coordinator now
+calls 66 functions from 26 other terminal libraries, up from 60
+functions from 24 libraries. The priority rules call none. The
+terminal code grew from 82 libraries and 24,187 lines to 95 libraries
+and 25,265 lines, including headers and comments. The two new
+buffer-local names belong to the recording and its timer.
+The next useful simplification is to reduce how much evidence the
+coordinator must collect for one decision. Moving more functions
+to separate files alone would leave those dependencies in place.
+
+On Emacs 31.0.90, record the sequence of decisions, speech requests,
+edit and character feedback, cue requests and sends to the application
+for each [[file:../../test/terminal/emacsvox-terminal-test-support.el][synthetic replay]]. Compare the same case and occurrence in
+each build. All 1,367 earlier runs matched, including 11,060 decisions
+and 4,964 speech requests. The later build also exercised 128 new
+runs. These counts include the same scenario on different adapters.
+
+** What replay can establish
+
+In a live terminal, follow the [[file:../manual/chapters/terminal-speech.org::*Explicit Review Commands][review instructions]] to arm one
+interaction with ~C-u C-e q e~. After the action, use the same keys
+to hear the first redraw, the decision and the timing of any
+speech requests. Ordinary ~C-e q e~ still explains the latest state.
+
+The [[file:../../lisp/terminal/core/emacsvox-terminal-recording.el][recorder]] keeps only elapsed times and categories. The [[file:../../lisp/terminal/interaction/emacsvox-terminal-replay.el][replay]]
+repeats the priority checks, including the order of the probes
+actually tried. A match tells us that those decisions follow from
+the recorded facts. It cannot tell us whether a reader recognised
+the screen correctly or whether the speech was audible. The
+[[file:../../test/terminal/review/emacsvox-terminal-recording-tests.el][recording tests]] cover interrupted input, expiry and clearing the
+record. The [[file:../../test/terminal/core/emacsvox-terminal-replay-tests.el][replay tests]] change a rule and check for a mismatch.
+
+** Delayed pane movement
+
+In a split tmux window, alternate ~C-b o~ between the two panes.
+Arm each move, let it settle, then inspect it. On move 33 in EAT,
+Emacsvox reported “Next pane requested” after 66 ms. The display
+showed the destination at 84 ms. This reproduced an early fallback.
+The cause of an earlier missed switch in Ghostel remains unconfirmed.
+
+The [[file:../../lisp/terminal/mux/emacsvox-terminal-mux.el][shared dispatcher]] now gives an expected move a 250 ms window.
+An update to the old position can no longer settle the request.
+A confirmed destination or a visible notice can answer sooner.
+An undivided window can still report “Only one pane”. The [[file:../../test/terminal/mux/emacsvox-terminal-tmux-tests.el][timing checks]]
+include an early repaint and a delayed destination.
+
+In a repeat run of 240 switches per terminal, all 480 produced
+one correct destination and a matching replay. In EAT, 23 redraws
+arrived after 60 ms. Median time from the last key to the speech
+request was 105 ms in EAT and 63 ms in Ghostel. The 95th percentiles
+were 131 and 98 ms. These runs checked the request before synthesis.
+
+** Following input back to the shell
+
+Three failures in the graphical checks needed different corrections.
+
+- Bash can cancel a draft without returning command output. In the
+  multiplexers that could leave the prompt silent. In the direct
+  shell it could speak even with Silent selected. The [[file:../../lisp/terminal/output/emacsvox-terminal-reply.el][reply reader]]
+  checks the echoed line and the return of the same prompt on the
+  next row. It can follow a scroll and a control marker in the
+  middle of a draft. With no confirmed return, it leaves the prompt
+  alone. The [[file:../../test/terminal/output/emacsvox-terminal-shell-tests.el][shell tests]] cover partial and unrelated updates. The
+  [[file:../../test/terminal/emacsvox-terminal-scenarios.el][shared scenarios]] check that the previous command remains
+  available for review with each prompt setting.
+- Ghostel sent ~C-q C-x~ to Nano but the reader missed Control-x.
+  Nano stayed selected after the editor closed, so the next Vim
+  movement was silent. The [[file:ghostel.org::*Checks for a Ghostel upgrade][Ghostel tests]] check the quoted event and
+  exact bytes, including the encoder fallback.
+- In four of 16 Python sessions in Ghostel under GNU Screen, an
+  intermediate paint lost the field. The cursor could disappear or
+  return to column zero while the prompt remained visible. The
+  [[file:../../lisp/terminal/readers/emacsvox-terminal-repl.el][interpreter reader]] now allows the cursor up to 750 ms to return.
+  The same prompt must remain visible on the same row in the same
+  area. The [[file:../../test/terminal/readers/emacsvox-terminal-repl-tests.el][tests]] reject a concealed or changed prompt, a different
+  window or row and repeated repaints after the original deadline.
+
+In 30 Bash checks, each adapter ran directly, in tmux and in GNU
+Screen. In each layout, cancelling a draft with ~C-c C-c~ gave the
+selected prompt, cue or silence. With Read prompt, cancelling an empty
+line or a draft with the cursor inside it also gave one prompt.
+
+For the interpreter check, start Python 3.14.4 with =python3 -q=, enter
+=(2+= followed by =3)= on a new line and exit. Then run psql 18.7
+with =psql -X -qAt lab= against a disposable database over a private
+Unix socket. Enter =select (2+= followed by =3);= and quit with
+=\q=. Check the application name, “Continuation”, “5”, the ready
+prompt and the return to Bash in each program.
+
+Both adapters passed one direct run, one in tmux and 20 in GNU
+Screen. The 44 runs included 88 interpreter launches. All 526 speech
+requests reached the mixer and completed with null audio. The
+Ghostel runs caught both kinds of partial repaint, one in tmux and
+one in Screen. Both recovered on the next update.
+
+** Speech through Omnivox
+
+A fresh graphical Emacs 31.0.90 loaded compiled Emacsvox, the
+installed EAT 0.9.4 with its local display fixes or Ghostel 0.69.0
+(package 20261219.2159). This check used the packages available to
+the WSL launcher. The regular test suite uses a separate pinned EAT.
+To repeat the run, use Xvfb, a private Bash history, the
+[[file:../../test/terminal/shell.bash][test shell]] and a caption on GNU Screen. Start in semi-character mode with
+foreground speech, normal detail and Read prompt. Leave multiplexer
+editing and output on Automatic. Turn off character and word echo
+to isolate the response to each action.
+
+- In each layout, run =echo hello=, review with ~C-e q o~, clear,
+  try both history arrows and complete =cd sr= in a directory with
+  only =src/= as a match. Record and cancel the draft. In =less=,
+  compare every numbered line on entry, after Space and after Return.
+  The direct page held 33 lines. With a status row it held 32.
+  Both terminals gave the next page, then one new line, with no
+  prompt or status row included.
+- In tmux, split and change panes, review the layout, open the kill
+  question, answer ~n~, create a window, switch back and forth and
+  try ~C-b o~ in an undivided window. In Screen, switch windows, cancel
+  the kill question and open and close Help. Check the selected cues
+  on both questions and cancellations.
+- In all three layouts, open a three-line file in Nano. Move a line
+  and a word, start a write, cancel it and quit. Start Vim, move
+  down and up and quit. In the multiplexers, switch to a shell and
+  back before moving up. Check the profile with each change.
+- Answer a Bash question and check output on either side of a short
+  pause. Complete a Python expression on a second line. In =top=,
+  press Right, Down, Left and Up. Check that the first process still
+  speaks when its PID is off screen. In =htop=, change the selection
+  and return to the first process.
+
+The Linux Omnivox binary (SHA-256 prefix =fe52e77195a3=) used
+eSpeak and null audio. For each speech request, match the session,
+speaker process, submission and dispatch identifiers. Check admission,
+synthesis with nonzero frames, the mixer event and completed playback.
+The application tests used private diagnostic logs to check the words.
+The interactive recorder keeps no such text.
+
+| Check | EAT | Ghostel |
+|-------+-----+---------|
+| Actions with the expected response | 174 | 174 |
+| Priority replays that matched | 8 | 8 |
+| Speech requests completed | 185 | 185 |
+| Median key to first speech request | 73 ms | 64 ms |
+| 95th percentile, key to first request | 138 ms | 150 ms |
+| Median key to mixer observation | 106 ms | 99 ms |
+
+The timing sample covers 130 actions per terminal. It starts at
+delivery of the final key and excludes terminal startup, attaching
+a multiplexer and manual review. Counts include separate requests
+for a result and its prompt. The times include the application's
+response. They cannot predict loudspeaker latency or the clarity
+of a voice and cue together on Windows.
+
+** A pager after a height change
+
+Keep test messages out of the echo area when checking a terminal at
+a fixed size. A long message can take rows from the terminal.
+Sending diagnostics to a private file kept the size steady. The
+[[*Short listening check in WSL][listening sequence]] then produced the expected requests in both
+packages, directly, in tmux and in GNU Screen.
+
+To test resizing separately, open =less /etc/services= in a terminal
+34 rows high. With =resize-mini-windows= set to =t=, display a
+three-line message in the echo area. Wait for the pager to redraw
+at 32 rows, clear the message and wait for 34 rows again. Only then
+press Space and Return. An action sent during the resize can be
+cancelled because its original bounds no longer apply.
+
+On both =512564c25= and =39ed4e2fe=, EAT read the next page and
+one new line in all three layouts. Ghostel showed both changes
+silently in all three. Its first update retained the bottom 32
+rows, including the old prompt. After about 30 ms the pager
+restored the first two rows and drew a new prompt. The [[file:../../lisp/terminal/readers/emacsvox-terminal-pager.el][pager reader]]
+had already dropped the document when the first rows changed.
+In a separate shell check, ~C-e q o~ still read “hello” after the
+same change in height in both terminals.
+
+** Cost with recording off
+
+The [[*Cost of the six changes][nine earlier comparisons]] ran again on Emacs 31.0.90 using the
+installed EAT and Ghostel. Alternate the two builds on the same CPU
+for each trial. Use eight fresh pairs of Emacs processes per adapter
+and eight measured trials per pair after warm-up. The driver checks
+each speech request or expected silence. The scrollback cases compare
+the same visible rows and styles. Speech synthesis stays off.
+
+Across 1,152 pairs of trials the largest median increases in CPU time
+were 13 microseconds per event for ordinary typing and for quiet tmux
+status changes in EAT. The middle half of the paired differences
+included zero for every case. A second comparison on EAT reversed
+the order of the typing and status trials on alternate runs. It gave
+144 more pairs for each of three cases.
+
+| Event | Median change per event | Middle half of changes |
+|-------+-------------------------+------------------------|
+| Type a character | +4.1 µs | −21.4 to +29.1 µs |
+| Move Left | −1.0 µs | −19.8 to +22.5 µs |
+| Quiet tmux status change | −0.2 µs | −27.9 to +27.8 µs |
+
+These runs did not establish a consistent slowdown. They measure
+the ordinary path with no interaction armed for replay.
+
+** Checking the two Emacs versions
+
+Emacs 30.2 and 31.0.90 loaded separate builds of Emacsvox. On each
+version the [[*Vterm with the shared collector][terminal comparison]] passed 971 EAT, 53 Ghostel and 46
+experimental Vterm tests, plus both startup orders for EAT and
+Ghostel. The [[*Repeating the shell checks][graphical shell tests]] passed in all seven cases per
+adapter for EAT and Ghostel.
+
+On Emacs 31.0.90 the integration suite passed 1,571 batch and 37
+graphical tests from source, then again from byte-code. The full
+unit run passed 6,596 tests and skipped 775, with no failures.
+The three EAT tests skipped in batch passed in the graphical
+integration suite. The separate graphical menu suite passed 320
+tests. These suites overlap.
+
+** Short listening check in WSL
+
+Start a fresh Emacsvox from the WSL launcher. Try ~M-x eat RET~ or
+~M-x ghostel RET~ in semi-character mode. Use Read prompt for this
+check. Pause briefly after each action.
+
+1. Run =echo hello=. Type =unfinished= and press ~C-c C-c~ without
+   submitting it. Listen for one prompt. ~C-e q o~ should still read
+   “hello”. Repeat in tmux or GNU Screen.
+2. In a disposable tmux window, press ~C-b "~. Listen for the split.
+   Press ~C-u C-e q e~, then ~C-b o~. After the destination, press
+   ~C-u C-e q e~ again. Listen for the position decision and “Replay
+   matched”. Use ~C-e q w~ to check the selected pane.
+3. Run =less /etc/services=. Press Space for a page, Return for one
+   new line and ~q~ to leave. Listen for repeated or clipped lines.
+4. In Ghostel under tmux or Screen, open =nano= and quit with
+   ~C-q C-x~. Run =vim +1 /etc/os-release= to start on line one
+   even if Vim remembers a previous position. Listen for “Vim”.
+   Press ~j~ to hear the second line. On Ubuntu it names the
+   distribution. Type =:q= and press ~RET~.
+
 * Timing
 
 The baseline was =f11a0f17e=. The EAT implementation was =5ac610729=.
@@ -1525,11 +1806,12 @@ No live EAT processing changed in this correction.
 
 * What remains
 
-- Listen in a fresh profile. Start with the [[file:eat-audit.org::*Listening acceptance still open][EAT listening list]],
-  then the [[file:eat-tmux-commands.org::*Listening checks][tmux]] and [[file:eat-screen-commands.org::*Listening checks][Screen]] checks. Listen for clipped speech or repeated
-  prompts after a long command, the timing of page turns and the first
-  movement after changing panes. The automated checks do not tell us
-  how the speech sounds at a given rate or whether a cue masks a word.
+- Start with the [[*Short listening check in WSL][short listening check]]. For broader coverage, use
+  the [[file:eat-audit.org::*Listening acceptance still open][EAT listening list]], then the [[file:eat-tmux-commands.org::*Listening checks][tmux]] and [[file:eat-screen-commands.org::*Listening checks][Screen]] checks.
+  Listen for clipped speech or repeated prompts after a long command,
+  the timing of page turns and the first movement after changing panes.
+  The automated checks do not tell us how the speech sounds at a
+  given rate or whether a cue masks a word.
 - A custom status line, a hidden caption or an ambiguous cell can
   still prevent recognition. Use ~C-e q w~ for layout, ~C-e q e~ for
   the last decision and ~C-e q r~ for frozen review.
@@ -1545,8 +1827,9 @@ No live EAT processing changed in this correction.
 - Listen to [[*A second terminal editor][Nano]] on a search, a save question and the first word
   movement after returning to a pane. Compare the title and current
   line on launch with the shorter pane announcement.
-- The [[*Vterm with the shared collector][Vterm trial]] needs reliable screen and concealment information
-  and protected input detection. Check recovery within a running
-  terminal before enabling the shared reader in an ordinary session.
+- The [[*Vterm with the shared collector][Vterm trial]] can resume a running terminal given a trusted
+  boundary. It still needs evidence from Vterm for the active grid,
+  concealed cells, input protection and recovery after an unknown
+  control before the shared reader can run in an ordinary session.
   Emacs Term still needs evidence of cursor visibility in choosers.
   Neither experiment enables multiplexer commands in those terminals.
