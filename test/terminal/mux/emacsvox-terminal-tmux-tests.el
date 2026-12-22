@@ -819,6 +819,20 @@ Keep the neighbouring pane and ambiguous highlights out of speech."
            '(:key ?\C-b) '(:key ?\C-b) '(:key ?r) '(:wait 120) '(:speech)
            '(:sent "\C-br\C-br\C-br\C-bE\C-br\C-b\C-br")))))
 
+(ert-deftest emacsvox-eat-tmux-failed-send-drops-the-prefix ()
+  "A failed command must not turn the next ordinary key into a tmux request."
+  (emacsvox-eat-test--replay
+   41 6
+   (list "\e[?1049h\e[6;1H[build] 0:logs*\e[Hwork$ " '(:wait 110) '(:speech)
+         '(:key ?\C-b)
+         (lambda ()
+           (should-error (emacsvox-terminal--deliver-input
+                          1 ?r (lambda () (signal 'file-error '("Interrupted send"))))
+                         :type 'file-error))
+         '(:key ?r) '(:wait 110) '(:speech)
+         '(:key ?\C-b) '(:key ?r) '(:wait 110) '(:speech "Refresh requested")
+         '(:sent "\C-br\C-br"))))
+
 (ert-deftest emacsvox-eat-new-attachment-cannot-inherit-a-prefix ()
   "A pending tmux prefix belongs to the frame attachment that sent it."
   (require 'emacsvox-frame-speech)

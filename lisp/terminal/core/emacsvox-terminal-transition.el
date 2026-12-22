@@ -200,9 +200,10 @@ BOUNDARY distinguishes a pane change from a temporarily hidden caption."
         (setq origin (or origin emacsvox-terminal--pending-window-origin
                          (emacsvox-terminal--window-locations old before))))
       ;; A switch away and back can fit inside one settling interval.
-      (let ((prefix emacsvox-terminal--mux-prefix))
+      (let ((prefix (emacsvox-terminal--take-mux-prefix)))
         (emacsvox-terminal--interrupt-interaction 'pane)
-        (emacsvox-terminal--leave-display old before new outer prefix))
+        (emacsvox-terminal--restore-mux-prefix prefix prior new outer))
+      (emacsvox-terminal--leave-display old before new outer)
       (emacsvox-terminal--reset-feedback 'pane)
       (setq old nil navigation nil))
     (when (emacsvox-terminal--resume-profile prior new outer)

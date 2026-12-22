@@ -28,13 +28,12 @@
 
 ;;; Commentary:
 
-;; Keep one owner for delivered multiplexer input and profile changes.
-;; Let the display readers propose controls before deciding which application
-;; can interpret a change or the next key.
+;; Choose the application that can interpret a change or the next key.
+;; Suspend a profile while a multiplexer control covers its display.
 
 ;;; Code:
 
-(require 'emacsvox-terminal-mux)
+(require 'emacsvox-terminal-mux-input)
 (require 'emacsvox-terminal-activity)
 (require 'emacsvox-terminal-keys)
 (require 'emacsvox-terminal-editing)
@@ -45,12 +44,6 @@
 
 (defvar-local emacsvox-terminal--profile-suspended nil
   "Wait for fresh profile evidence after the active terminal window changes.")
-
-(defvar-local emacsvox-terminal--mux-prefix nil
-  "Generation and path through the window receiving a multiplexer prefix.")
-
-(defvar-local emacsvox-terminal--mux-request nil
-  "Most recent delivered action in a recognised multiplexer window.")
 
 (defvar-local emacsvox-terminal--profile-choice 'automatic
   "Follow the active display or temporarily select an input profile.")
@@ -65,99 +58,11 @@ Keep this through a Terminal override.  Omit the prompt and command.")
 (defvar-local emacsvox-terminal--pending-profile-origin nil
   "Effective reader before the first profile change in this update burst.")
 
-(defun emacsvox-terminal--reset-editing (&optional boundary)
-  "Discard typing and movement that cannot cross BOUNDARY."
-  (emacsvox-terminal--cancel-navigation)
-  (emacsvox-terminal--reset-typing boundary))
-
-(defun emacsvox-terminal--record-input (event)
-  "Let typing supersede pending movement before recording EVENT."
-  (emacsvox-terminal--cancel-navigation)
-  (emacsvox-terminal--remember-typing event))
-
-(defun emacsvox-terminal--mux-current-request ()
-  "Return this terminal's most recent action while it can still explain a redraw."
-  (when (and emacsvox-terminal--mux-request
-             (<= (float-time) (plist-get emacsvox-terminal--mux-request :deadline)))
-    emacsvox-terminal--mux-request))
-
-(defun emacsvox-terminal--take-mux-request (&optional discard-prefix)
-  "Consume the current request, dropping its prefix too on DISCARD-PREFIX."
-  (prog1 (emacsvox-terminal--mux-current-request)
-    (setq emacsvox-terminal--mux-request nil)
-    (when discard-prefix (setq emacsvox-terminal--mux-prefix nil))))
-
-(defun emacsvox-terminal--keep-opening-hint (hint)
-  "Keep HINT for a late multiplexer redraw when a destination is known."
-  (when hint (setq emacsvox-terminal--mux-request hint)))
-
-(defun emacsvox-terminal--mux-input-ready-p (count)
-  "Whether a single delivered multiplexer input of COUNT copies can be followed."
-  (and (equal count 1)
-       (or emacsvox-terminal--alternate-screen-output emacsvox-terminal--alternate-screen-editing)
-       (not (or emacsvox-terminal--interpretation-paused emacsvox-terminal--secure-input-active-p
-                emacsvox-terminal--paste-echo (emacsvox-terminal--protected-row-p)))
-       (emacsvox-terminal--foreground-p) (emacsvox-terminal--following-live-p)))
-
-(defun emacsvox-terminal--mux-deadline (wait)
-  "Allow one final redraw after the optional Screen timer expires at WAIT."
-  (max (+ (float-time) emacsvox-terminal--navigation-timeout) (+ (or wait 0) 0.2)))
-
-(defun emacsvox-terminal--mux-control-key (control event action count)
-  "Remember EVENT sent to CONTROL for a verified edit or navigation.
-ACTION identifies a deletion or submission of COUNT keys.  Never
-record a confirmation answer as field input."
-  (when (emacsvox-terminal--mux-input-ready-p count)
-    (let* ((tool (plist-get control :tool))
-           (intent (emacsvox-terminal--mux-control-action control event))
-           (wait (plist-get intent :wait-until))
-           (label (plist-get intent :label))
-           (next (plist-get intent :next))
-           (field (and emacsvox-terminal--alternate-screen-editing (plist-get control :field)))
-           (operation
-            (when field
-              (cond
-               ((memq event '(left ?\C-b home ?\C-a)) 'left)
-               ((memq event '(right ?\C-f end ?\C-e)) 'right)
-               ((memq action emacsvox-terminal--deletion-actions) 'edit)
-               ((and (not action) (characterp event) (>= event 32)
-                     (emacsvox-terminal--record-input event)) 'edit)))))
-      (unless (and (eq operation 'edit) (not action)) (emacsvox-terminal--take-input-echo))
-      ;; A delivered key can change what the next key means without
-      ;; changing a cell.  Preserve the original control for comparison.
-      (unless (eq next control)
-        (emacsvox-terminal--refine-view :mux-control next))
-      (setq emacsvox-terminal--mux-request
-            (list :tool tool :key event :control control :label label :operation operation
-                  :parents (plist-get control :parents)
-                  :edit action :count count :serial emacsvox-terminal--update-serial :partial nil :wait-until wait
-                  :deadline (emacsvox-terminal--mux-deadline wait))))))
-
-(defun emacsvox-terminal--notice-motion (event count)
-  "Defer a single delivered movement EVENT while a notice holds the cursor.
-Ignore repeated input of COUNT copies, text entry and prefix keys."
-  (when-let* ((prior (plist-get emacsvox-terminal--screen-snapshot :mux-control))
-              ((eq (plist-get prior :kind) 'notice)) ((plist-get prior :return-point))
-              ((emacsvox-terminal--mux-input-ready-p count))
-              ((or (memq event '(up down left right C-left C-right))
-                   (memq event (if-let* ((profile (emacsvox-terminal--profile-reader)))
-                                   (plist-get profile :motions)
-                                 '(?\C-p ?\C-n))))))
-    (setq emacsvox-terminal--mux-request
-          (list :motion event :profile emacsvox-eat-application-profile
-                :tool (plist-get prior :tool) :parents (plist-get prior :parents)
-                :deadline (+ (float-time) emacsvox-terminal--navigation-timeout)))))
-
 (defun emacsvox-terminal--resume-notice-motion (prior before new outer)
   "Read motion when NEW and OUTER restore PRIOR's window from BEFORE."
-  (when-let* ((request (emacsvox-terminal--mux-current-request))
-              (event (plist-get request :motion))
-              ((eq (plist-get request :profile) emacsvox-eat-application-profile))
-              ((emacsvox-terminal--mux-input-ready-p 1))
-              (old (emacsvox-terminal--mux-resume-motion prior before new outer))
-              ((or (not (emacsvox-terminal--profile-reader))
-                   (and (emacsvox-terminal--profile-call :visible old) (emacsvox-terminal--profile-call :visible new)))))
-    (setq emacsvox-terminal--mux-request nil)
+  (when-let* ((motion (emacsvox-terminal--take-notice-motion prior before new outer))
+              (event (car motion))
+              (old (cdr motion)))
     (if (emacsvox-terminal--profile-reader)
         (progn
           (setq emacsvox-terminal--profile-suspended nil)
@@ -166,60 +71,10 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
         (emacsvox-terminal--record-navigation-intent (nth 1 intent) (nth 2 intent) old)))
     old))
 
-(defun emacsvox-terminal--track-mux-command (request now)
-  "Assign REQUEST to this update and allow time for a redraw from NOW."
-  (let ((wait (plist-get request :wait-until)))
-    ;; The first redraw of a new position can arrive after the quiet
-    ;; interval. A confirmed move or notice ends the wait early.
-    (when (emacsvox-terminal--mux-expects-move-p request)
-      (setq wait (max (or wait 0) (+ now emacsvox-terminal--quiescence-maximum-delay))))
-    (setq emacsvox-terminal--mux-request
-          (append (plist-put request :wait-until wait)
-                  (list :serial emacsvox-terminal--update-serial :deadline (emacsvox-terminal--mux-deadline wait))))))
-
-(defun emacsvox-terminal--mux-pane-key (event count)
-  "Track a delivered EVENT with COUNT copies without sending a second key."
-  (let ((prefix emacsvox-terminal--mux-prefix))
-    (setq emacsvox-terminal--mux-prefix nil)
-    (when-let* (((or prefix (emacsvox-terminal--mux-prefix-tool event)))
-                ((emacsvox-terminal--mux-input-ready-p count))
-                (now (float-time))
-                (route (emacsvox-terminal--mux-key
-                        event prefix emacsvox-terminal--generation emacsvox-terminal--screen-snapshot
-                        emacsvox-terminal--outer-screen now)))
-      (setq emacsvox-terminal--mux-prefix (plist-get route :prefix))
-      (when-let* ((key (plist-get route :forward)))
-        (emacsvox-terminal--mux-control-key (plist-get route :control) key
-                                             (car (emacsvox-terminal--key-intent key count)) count))
-      (when-let* ((request (plist-get route :request)))
-        (emacsvox-terminal--track-mux-command request now))
-      t)))
-
 (defun emacsvox-terminal--accept-profile-key (event count screen)
   "Give a delivered EVENT with COUNT to the profile that owned SCREEN."
   (unless emacsvox-terminal--profile-suspended
     (emacsvox-terminal--profile-call :interpret event count screen)))
-
-(defun emacsvox-terminal--delivered-control-key (event action count)
-  "Follow delivered EVENT and ACTION with COUNT through the visible levels.
-Return the path to settle even if this control produces no redraw."
-  (unless (emacsvox-terminal--mux-pane-key event count)
-    (if-let* ((control (emacsvox-terminal--mux-input-control emacsvox-terminal--screen-snapshot)))
-        (emacsvox-terminal--mux-control-key control event action count)
-      ;; A confirmed prefix consumes its key without changing the display.
-      ;; Only the level that received the key can claim its next redraw.
-      (unless (emacsvox-terminal--notice-motion event count)
-        (emacsvox-terminal--commit-input))))
-  (cond
-   ((plist-get emacsvox-terminal--mux-request :await-field) nil)
-   ((plist-get emacsvox-terminal--mux-request :origin) (emacsvox-terminal--mux-path emacsvox-terminal--mux-request))
-   ((plist-get emacsvox-terminal--mux-request :label) (emacsvox-terminal--mux-path (plist-get emacsvox-terminal--mux-request :control)))))
-
-(defun emacsvox-terminal--record-field-echo (action partial)
-  "Retain a PARTIAL echo only for the application or control owning ACTION."
-  (if (eq action emacsvox-terminal--mux-request)
-      (setf (plist-get action :partial) partial)
-    (emacsvox-terminal--record-action-evidence action (list :partial partial))))
 
 (defun emacsvox-terminal--input-response (&optional view after-input)
   "Classify the response expected from the active input or a change of VIEW.
@@ -244,7 +99,7 @@ AFTER-INPUT is the pending burst's marker for prior input."
   (emacsvox-terminal--cancel-submission)
   (emacsvox-terminal--cancel-completion)
   (emacsvox-terminal--cancel-deletion)
-  (setq emacsvox-terminal--mux-prefix nil)
+  (emacsvox-terminal--take-mux-prefix)
   (emacsvox-terminal--reset-editing))
 
 (defun emacsvox-terminal--consume-motion-notice (mux)
@@ -355,14 +210,8 @@ During a Terminal OVERRIDE ask the reader that detected the launch."
         emacsvox-terminal--profile-caller nil)
   (emacsvox-terminal--activate-profile 'terminal))
 
-(defun emacsvox-terminal--leave-display (old before new outer prefix)
-  "Reconsider input ownership moving from OLD in BEFORE to NEW in OUTER.
-Restore PREFIX only if it still belongs to the exposed window."
-  (let ((prior (plist-get old :mux-control)))
-    ;; Screen can uncover a caption on the prefix itself.
-    (when (and prefix (eq (plist-get prior :kind) 'notice)
-               (emacsvox-terminal--mux-prefix-current-p prefix emacsvox-terminal--generation (emacsvox-terminal--window-locations new outer)))
-      (setq emacsvox-terminal--mux-prefix prefix)))
+(defun emacsvox-terminal--leave-display (old before new outer)
+  "Reconsider input ownership moving from OLD in BEFORE to NEW in OUTER."
   (cond
    ((and (not (plist-get new :mux-control)) (emacsvox-terminal--observe-pane-change old before new outer))
     (emacsvox-terminal--leave-application))

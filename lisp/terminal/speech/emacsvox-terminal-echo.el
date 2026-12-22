@@ -34,7 +34,8 @@
 
 ;;; Code:
 
-(require 'emacsvox-terminal-interaction)
+(require 'emacsvox-terminal-mux-input)
+(require 'emacsvox-terminal-deletion)
 (require 'emacsvox-terminal-editing)
 (require 'emacsvox-terminal-keys)
 (require 'emacsvox-terminal-presentation)
@@ -266,7 +267,8 @@ The surrounding list and preview may have changed independently."
                        (equal a (concat (substring b 0 left) (substring b right))))))
     ;; A split echo keeps the original fingerprint and deadline.
     (unless partial (emacsvox-terminal--take-input-echo))
-    (emacsvox-terminal--record-field-echo action partial)
+    (unless (emacsvox-terminal--record-mux-field-echo action partial)
+      (emacsvox-terminal--record-action-evidence action (list :partial partial)))
     (cond
      (partial nil)
      ((and input (not edit) (> added 0) (= added (- size))

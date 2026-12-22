@@ -351,6 +351,7 @@ terminal/mux/emacsvox-terminal-gnu-screen-windows.elc \
 terminal/mux/emacsvox-terminal-gnu-screen-status.elc \
 terminal/mux/emacsvox-terminal-gnu-screen.elc \
 terminal/mux/emacsvox-terminal-mux.elc \
+terminal/input/emacsvox-terminal-mux-input.elc \
 terminal/readers/editors/emacsvox-terminal-editor-text.elc \
 terminal/readers/editors/emacsvox-terminal-nano-display.elc \
 terminal/readers/editors/emacsvox-terminal-nano.elc \
@@ -781,11 +782,14 @@ terminal/readers/editors/emacsvox-terminal-vim-edit.elc \
 terminal/readers/editors/emacsvox-terminal-vim-window.elc
 terminal/readers/editors/emacsvox-terminal-editor.elc: terminal/speech/emacsvox-terminal-presentation.elc \
 terminal/readers/editors/emacsvox-terminal-editor-text.elc
-terminal/interaction/emacsvox-terminal-interaction.elc: terminal/mux/emacsvox-terminal-mux.elc \
+terminal/input/emacsvox-terminal-mux-input.elc: terminal/mux/emacsvox-terminal-mux.elc \
+terminal/input/emacsvox-terminal-keys.elc terminal/input/emacsvox-terminal-motion.elc
+terminal/interaction/emacsvox-terminal-interaction.elc: terminal/input/emacsvox-terminal-mux-input.elc \
 terminal/interaction/emacsvox-terminal-activity.elc terminal/input/emacsvox-terminal-keys.elc \
 terminal/input/emacsvox-terminal-editing.elc terminal/input/emacsvox-terminal-motion.elc \
 terminal/input/emacsvox-terminal-completion.elc terminal/input/emacsvox-terminal-deletion.elc
-terminal/speech/emacsvox-terminal-echo.elc: terminal/interaction/emacsvox-terminal-interaction.elc \
+terminal/speech/emacsvox-terminal-echo.elc: terminal/input/emacsvox-terminal-mux-input.elc \
+terminal/input/emacsvox-terminal-deletion.elc \
 terminal/input/emacsvox-terminal-editing.elc terminal/input/emacsvox-terminal-keys.elc \
 terminal/speech/emacsvox-terminal-presentation.elc
 terminal/speech/emacsvox-terminal-delivery.elc: terminal/interaction/emacsvox-terminal-interaction.elc

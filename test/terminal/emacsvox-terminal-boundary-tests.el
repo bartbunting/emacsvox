@@ -116,7 +116,7 @@
                 (ert-fail (list (car item) 'invalid-capability key)))))))))))
 
 (ert-deftest emacsvox-terminal-shared-code-uses-the-adapter ()
-  "Require a common library name and access to emulators through the adapter."
+  "Keep emulator access and pending command state behind their owners."
   (let ((adapters (emacsvox-terminal-boundary--adapters)))
     (dolist (item (emacsvox-terminal-boundary--forms))
       (let* ((library (car item))
@@ -129,6 +129,10 @@
         (when (and (not (eq library 'emacsvox-terminal-session))
                    (memq 'emacsvox-terminal--adapter symbols))
           (ert-fail (list library name 'reads-adapter-directly)))
+        (unless (eq library 'emacsvox-terminal-mux-input)
+          (dolist (slot '(emacsvox-terminal--mux-prefix emacsvox-terminal--mux-request))
+            (when (memq slot symbols)
+              (ert-fail (list library name 'bypasses-mux-input slot)))))
         (when (or (not adapter)
                   (and (symbolp name)
                        (string-prefix-p "emacsvox-terminal--" (symbol-name name))))
@@ -182,6 +186,35 @@
           (error "Review lost the original two-pane layout"))
         (when (or (featurep 'emacsvox-terminal-session) (featurep 'emacsvox-terminal-mux))
           (error "Saved rows required a session or a command dispatcher"))))))
+
+(ert-deftest emacsvox-terminal-mux-input-before-interaction ()
+  "Route a delivered prefix and command independently of general feedback."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((load-prefer-newer t))
+      (require 'emacsvox-terminal-mux-input)
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (emacsvox-terminal--attach
+         '(:name "Test" :owns-buffer always :live always :cursor point :cursor-end identity
+           :following always :alternate always :capture ignore :wrap ignore))
+        (setq-local emacsvox-terminal--screen-snapshot
+                    '(:rows ("one" "" "[lab] 0:work*") :text "one\n\n[lab] 0:work*"
+                      :size (16 . 3) :cursor-row 0 :cursor-column 0 :cursor-offset 0
+                      :alternate-screen t))
+        (emacsvox-terminal--delivered-control-key ?\C-b nil 1)
+        (unless (emacsvox-terminal--mux-prefix-pending-p) (error "Missing tmux prefix"))
+        (let ((path (emacsvox-terminal--delivered-control-key ?n nil 1))
+              (request (emacsvox-terminal--take-mux-request)))
+          (unless (and (equal (caar path) '(tmux "lab" "0"))
+                       (equal path (plist-get request :origin))
+                       (eq (plist-get request :command) 'window))
+            (error "Window command lost its destination")))
+        (when (or (emacsvox-terminal--mux-prefix-pending-p) (emacsvox-terminal--take-mux-request))
+          (error "A second reply could claim the same key")))
+      (require 'emacsvox-terminal-echo)
+      (dolist (library '(emacsvox-terminal-interaction emacsvox-terminal-scheduler
+                         emacsvox-terminal-layout-review emacsvox-terminal-input))
+        (when (featurep library) (error "Command tracking or echo loaded %s" library))))))
 
 (ert-deftest emacsvox-terminal-explanation-before-attachment ()
   "Explain the configured policy before any adapter or review buffer exists."
@@ -502,7 +535,8 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                           (and (memq (car form) '(current-time float-time)) (null (cdr form)))))
              (ert-fail (list library 'uses-live-clock (car form))))
            (when (and (memq library '(emacsvox-terminal-decision emacsvox-terminal-editing
-                                      emacsvox-terminal-motion emacsvox-terminal-interaction))
+                                      emacsvox-terminal-motion emacsvox-terminal-mux-input
+                                      emacsvox-terminal-interaction))
                       (symbolp (car form))
                       (or (and (eq library 'emacsvox-terminal-decision)
                                (eq (car form) 'emacsvox-terminal--diagnose-output))

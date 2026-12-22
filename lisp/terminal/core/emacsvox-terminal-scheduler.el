@@ -170,7 +170,7 @@ An emulator may report the same cursor twice for one paint."
        (equal (plist-get emacsvox-terminal--pending-screen-diff :changes) '(cursor))
        (not (or emacsvox-terminal--pending-window-origin
                 emacsvox-terminal--pending-alternate-screen-transitions emacsvox-terminal--pending-profile-origin
-                emacsvox-terminal--mux-request emacsvox-terminal--activity-action
+                (emacsvox-terminal--mux-request-pending-p) emacsvox-terminal--activity-action
                 emacsvox-terminal--alternate-submission emacsvox-terminal--pending-prompt
                 emacsvox-terminal--program-timer emacsvox-terminal--completion-snapshot
                 emacsvox-terminal--deletion-intent (emacsvox-terminal--output-pending-p)
@@ -210,9 +210,7 @@ ordinary deadline DUE so the two movements can still be grouped."
                           (emacsvox-terminal--uncovered-view emacsvox-terminal--screen-snapshot)
                           deadline-delay))
                     (min (max 0.0 (- emacsvox-terminal--quiescence-delay stable)) deadline-delay)))
-         (wait-until (emacsvox-terminal--mux-wait-until
-                      emacsvox-terminal--mux-request emacsvox-terminal--update-serial
-                      emacsvox-terminal--screen-snapshot emacsvox-terminal--outer-screen)))
+         (wait-until (emacsvox-terminal--mux-input-wait-until)))
     (when (and wait-until emacsvox-terminal--pending-window-origin
                (null emacsvox-terminal--pending-alternate-screen-transitions))
       (setq delay (max delay (- wait-until (float-time)))))

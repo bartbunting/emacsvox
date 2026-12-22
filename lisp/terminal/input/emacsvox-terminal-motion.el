@@ -30,6 +30,7 @@
 
 ;; Track a movement from the key through intermediate redraws.  Associate
 ;; a change of focus or history with the key only while it is current.
+;; Starting a new edit cancels any movement still awaiting a reply.
 
 ;;; Code:
 
@@ -56,6 +57,16 @@
   "Forget both unobserved keys and motion awaiting a settled display."
   (setq emacsvox-terminal--recent-navigation-intent nil
         emacsvox-terminal--pending-navigation-intent nil))
+
+(defun emacsvox-terminal--reset-editing (&optional boundary)
+  "Discard typing and movement that cannot cross BOUNDARY."
+  (emacsvox-terminal--cancel-navigation)
+  (emacsvox-terminal--reset-typing boundary))
+
+(defun emacsvox-terminal--record-input (event)
+  "Let typing supersede pending movement before recording EVENT."
+  (emacsvox-terminal--cancel-navigation)
+  (emacsvox-terminal--remember-typing event))
 
 (defun emacsvox-terminal--check-navigation (intent)
   "Return live INTENT or record an unanswered movement at its deadline.

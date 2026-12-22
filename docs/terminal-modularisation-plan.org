@@ -55,6 +55,8 @@ Under =lisp/terminal/=, start with the responsibility you need.
   in =adapters/=. The [[file:../lisp/terminal/input/emacsvox-terminal-keys.el][key reader]] classifies the event and repeat count.
   The [[file:../lisp/terminal/input/emacsvox-terminal-motion.el][motion tracker]] follows a navigation key until the display settles.
   The [[file:../lisp/terminal/input/emacsvox-terminal-editing.el][draft tracker]] follows pending typing and the start of the shell input.
+  [[file:../lisp/terminal/input/emacsvox-terminal-mux-input.el][Multiplexer input]] tracks which window received a prefix and how
+  long its command can explain a redraw.
   See [[*Attaching a terminal][attaching a terminal]] for the operations each adapter supplies.
 - For the foreground buffer, process, timers and lifetime of an
   interaction, see =core/=. The [[file:../lisp/terminal/core/emacsvox-terminal-session.el][session]] provides the adapter interface.
@@ -386,7 +388,7 @@ and its explanation codes. Only a reader marked =:passive= can claim
 a display without a request or an existing control. The [[file:../lisp/terminal/mux/emacsvox-terminal-layout.el][layout reader]]
 still needs evidence of the program's borders and status area.
 
-Keep the pending request and its deadline in the interaction library.
+Keep the pending request and its deadline in [[file:../lisp/terminal/input/emacsvox-terminal-mux-input.el][multiplexer input]].
 If typing starts before the first field or acknowledgement arrives,
 keep the destination of the delivered command. The field can appear
 while the terminal is accepting the next key. Check that the same
@@ -852,10 +854,12 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
 - [[file:../lisp/terminal/core/emacsvox-terminal-program-timing.el][Program timing]] schedules direct reports and settled meter readings.
   Repeated progress updates keep their deadline. A report can wait
   once for a pending question to supply its own wording.
-- *Interaction* owns =profile-suspended= (formerly =vim-suspended=),
-  =mux-request=, =mux-prefix= and the last unzoomed location used by
-  shell identity. Action owns =interaction-interrupted=
-  and pending reader actions. Session owns =secure-input-active-p=.
+- *Multiplexer input* owns =mux-prefix= and =mux-request=. The
+  scheduler asks how long to wait and takes the request once.
+- *Interaction* owns the profile choice, its scope, the calling shell,
+  =profile-suspended= and the last unzoomed location used by shell
+  identity. Action owns =interaction-interrupted= and pending reader
+  actions. Session owns =secure-input-active-p=.
 - *Editor* asks Clock to arm or cancel the active profile's expiry and
   optional quiet check. Each profile holds its own input evidence.
   Nano owns =nano-input=, the comparison screen, keys and deadline.

@@ -115,7 +115,7 @@ Start at the current input row before sending anything to the program."
          reply-key opening plan)
     (emacsvox-terminal--resume-input)
     (emacsvox-terminal--accept-pending-activity emacsvox-terminal--screen-snapshot)
-    (setq reply-key (and (not emacsvox-terminal--mux-prefix)
+    (setq reply-key (and (not (emacsvox-terminal--mux-prefix-pending-p))
                          (emacsvox-terminal--reply-key-p emacsvox-terminal--screen-snapshot event count)
                          (emacsvox-terminal--automatic-eligible-p)))
     (setq opening (emacsvox-terminal--take-mux-request))
@@ -129,7 +129,8 @@ Start at the current input row before sending anything to the program."
       (emacsvox-terminal--resolve-deletion-as-cue))
     (cond
      (emacsvox-terminal--interpretation-paused
-      (unless (or emacsvox-terminal--mux-prefix (plist-get emacsvox-terminal--screen-snapshot :mux-control))
+      (unless (or (emacsvox-terminal--mux-prefix-pending-p)
+                  (plist-get emacsvox-terminal--screen-snapshot :mux-control))
         (emacsvox-terminal--paused-input event action count)))
      (reply-key)
      ;; A delayed paste can look like a completion list or a history row.
@@ -140,12 +141,7 @@ Start at the current input row before sending anything to the program."
         (emacsvox-terminal--interrupt-for-submit)))
      ((plist-get emacsvox-terminal--screen-snapshot :mux-control)
       (when (eq action 'submit) (emacsvox-terminal--interrupt-for-submit)))
-     ((and opening (emacsvox-terminal--mux-input-ready-p count)
-           (setq plan (emacsvox-terminal--mux-field-input
-                       opening event action emacsvox-terminal--screen-snapshot emacsvox-terminal--outer-screen)))
-      ;; The command was already delivered.  Its field may appear while
-      ;; the adapter sends this key, before the new action can commit.
-      (emacsvox-terminal--keep-opening-hint opening)
+     ((setq plan (emacsvox-terminal--prepare-mux-field opening event action count))
       (when (eq action 'submit) (emacsvox-terminal--interrupt-for-submit))
       (emacsvox-terminal--when-delivered #'emacsvox-terminal--await-mux-field plan))
      ((emacsvox-terminal--profile-reader)
@@ -206,7 +202,7 @@ Start at the current input row before sending anything to the program."
       (emacsvox-terminal--reset-editing))
      (t
       (emacsvox-terminal--cancel-completion)
-      (when (and (eq event ?\C-c) (= (or count 1) 1) (not emacsvox-terminal--mux-prefix))
+      (when (and (eq event ?\C-c) (= (or count 1) 1) (not (emacsvox-terminal--mux-prefix-pending-p)))
         (emacsvox-terminal--remember-draft-interrupt))
       (emacsvox-terminal--record-input event)))
     action))
@@ -219,14 +215,14 @@ Keep the terminal's encoder, return value and error handling intact."
      ((or (emacsvox-terminal--protected-row-p)
           (eq (emacsvox-terminal--observation-hold) 'protected-input))
       (emacsvox-terminal--take-recording))
-     ((emacsvox-terminal--begin-recorded-input emacsvox-terminal--mux-prefix)
+     ((emacsvox-terminal--begin-recorded-input (emacsvox-terminal--mux-prefix-pending-p))
       (let ((forward send))
         (setq send (lambda () (emacsvox-terminal--record-send forward)))))))
   (prog1
       (if (plist-get emacsvox-terminal--screen-snapshot :review-only)
           (funcall send)
         (emacsvox-terminal--track-input count event send))
-    (when (and emacsvox-terminal--recording emacsvox-terminal--mux-prefix)
+    (when (and emacsvox-terminal--recording (emacsvox-terminal--mux-prefix-pending-p))
       (emacsvox-terminal--record-prefix))))
 
 (defun emacsvox-terminal--deliver-line (input send)
@@ -245,12 +241,12 @@ Keep the terminal's encoder, return value and error handling intact."
         (progn
           (let ((emacsvox-terminal--preparing-input t))
             (setq action (emacsvox-terminal--prepare-input count event)))
-          (setq serial (emacsvox-terminal--begin-deletion action count emacsvox-terminal--mux-prefix)
+          (setq serial (emacsvox-terminal--begin-deletion action count (emacsvox-terminal--mux-prefix-pending-p))
                 result (funcall send)
                 completed t))
       (if (and completed (not (emacsvox-terminal--check-origin)))
           (progn
-            (when (and emacsvox-terminal--result-pending (not emacsvox-terminal--mux-prefix)
+            (when (and emacsvox-terminal--result-pending (not (emacsvox-terminal--mux-prefix-pending-p))
                        (or (eq action 'submit)
                            (and (characterp event) (>= event 32))))
               (emacsvox-terminal--result-input))

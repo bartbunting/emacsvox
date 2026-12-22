@@ -783,6 +783,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-multiplexers:: Terminal multiplexer readers.
 * emacsvox-terminal-mux:: Resolve nested terminal controls.
 * emacsvox-terminal-mux-copy:: Copy mode destinations and selection cues.
+* emacsvox-terminal-mux-input:: Track delivered tmux and Screen commands.
 * emacsvox-terminal-nano:: Interpret GNU nano input and visible results.
 * emacsvox-terminal-nano-display:: Recognise visible GNU nano screens.
 * emacsvox-terminal-navigation:: Describe terminal window and pane changes.

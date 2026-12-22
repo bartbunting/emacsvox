@@ -266,11 +266,12 @@ on fresh input, interruption or a change of context. See the
 
 ** Follow controls in a GNU Screen region
 
-The [[file:../lisp/terminal/mux/emacsvox-terminal-gnu-screen.el][Screen reader]] shares delivered key tracking, interruption, field
-editing and the settling timer with tmux. A recognised outer window
-can contain another multiplexer. Keep its number and bounds through
-a covered caption. Discard a pending action when focus, generation or
-size changes. Neither reader sends a query or an answer.
+The [[file:../lisp/terminal/mux/emacsvox-terminal-gnu-screen.el][Screen reader]] shares [[file:../lisp/terminal/input/emacsvox-terminal-mux-input.el][prefix and command tracking]] with tmux.
+Both use the same interruption rules, field editing and settling
+timer. A recognised outer window can contain another multiplexer.
+Keep its number and bounds through a covered caption. Discard a
+pending action when focus, generation or size changes. Neither
+reader sends a query or an answer.
 
 Screen can put a prompt in the last row of the active region while
 leaving its caption intact. Check that rectangle first for a complete

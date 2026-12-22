@@ -892,8 +892,9 @@ grew by 310 lines. The collector now handles fewer decisions.
 
 The [[file:../../lisp/terminal/mux/emacsvox-terminal-mux.el][multiplexer reader]] routes a delivered prefix, checks its window
 path and asks the appropriate reader to interpret the next key.
-Interaction owns the pending request. The reader can report when to
-wait or what a completed redraw means. It has no timer of its own.
+[[file:../../lisp/terminal/input/emacsvox-terminal-mux-input.el][Multiplexer input]] now owns the pending request. The reader can
+report when to wait or what a completed redraw means. It has no
+timer of its own.
 Interaction, decision and review previously referred to 13 distinct
 functions in the two program libraries. The [[file:../../test/terminal/emacsvox-terminal-boundary-tests.el][boundary tests]] check
 calls and function references, including the one previously used to
