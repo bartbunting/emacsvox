@@ -440,5 +440,23 @@
                  '(:speech "fresh  \nhost$ ") '(:speech "host$ "))
              '(:sent "\r"))))))
 
+(ert-deftest emacsvox-eterm-reinitialise-same-process ()
+  "Keep observed cursor visibility when ansi-term starts Term mode twice."
+  (dolist (hidden '(nil t))
+    (emacsvox-eterm-test--replay
+     32 6
+     (list (if hidden "\e[?25l" "") '(:wait 150)
+           (lambda ()
+             ;; After term-exec, ansi-term calls both mode functions again.
+             (term-mode)
+             (term-char-mode))
+           "\e7\e[47h\e[Hready" '(:wait 180)
+           (lambda ()
+             (let ((view (emacsvox-terminal--capture-screen)))
+               (should (eq t (plist-get view :alternate-screen)))
+               (should (eq (if hidden :invisible :box) (plist-get view :cursor-type)))
+               (should-not (plist-get view :review-only))))
+           '(:sent "")))))
+
 (provide 'emacsvox-eterm-reader-tests)
 ;;; emacsvox-eterm-reader-tests.el ends here

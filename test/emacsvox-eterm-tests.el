@@ -83,7 +83,7 @@
 (defconst emacsvox-test--eterm-simple-advice
   '((term :before emacsvox--advice-term-before)
     (ansi-term :before emacsvox--advice-ansi-term-before)
-    (term-mode :after emacsvox--advice-term-mode-after)
+    (term-mode :around emacsvox--advice-term-mode-around)
     (term-line-mode :after emacsvox--advice-term-line-mode-after)
     (term-char-mode :after emacsvox--advice-term-char-mode-after)
     (term-next-input :after emacsvox--advice-term-next-input-after)

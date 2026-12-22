@@ -740,23 +740,25 @@ Extend to the edges named by RIGHT-STRETCH and LEFT-STRETCH."
  'ansi-term :before #'emacsvox--advice-ansi-term-before
  '((name . emacsvox)))
 
-(defun emacsvox--advice-term-mode-after (&rest _)
-  "Customize eterm to work with Emacsvox.\nAdditional commands provided by emacsvox under eterm are\navailable with the prefix emacsvox-eterm-prefix and are listed below:\n\\{emacsvox-eterm-keymap}"
-  
-  (emacsvox-eterm-setup-keys) (emacsvox-eterm-setup-raw-keys)
-  (make-local-variable 'eterm-current-personality)
-  (setq eterm-current-personality emacsvox-eterm-default-personality)
-  (modify-syntax-entry 10 ">")
-  (make-local-variable 'emacsvox-eterm-pointer)
-  (setq emacsvox-eterm-pointer (copy-marker (point)))
-  (make-local-variable 'emacsvox-eterm-marker)
-  (setq emacsvox-eterm-marker (copy-marker (point)))
-  (setq-local eterm-char-mode (term-in-char-mode)
-              eterm-line-mode (term-in-line-mode))
-  (emacsvox-eterm--setup))
+(defun emacsvox--advice-term-mode-around (original &rest arguments)
+  "Set up Term review and speech around ORIGINAL with ARGUMENTS.
+The command `ansi-term' starts the child between two calls to
+`term-mode'.  Save display requests before the second call resets
+buffer-local variables."
+  (let ((controls (emacsvox-eterm--display-controls)))
+    (prog1 (apply original arguments)
+      (emacsvox-eterm-setup-keys)
+      (emacsvox-eterm-setup-raw-keys)
+      (modify-syntax-entry 10 ">")
+      (setq-local eterm-current-personality emacsvox-eterm-default-personality
+                  emacsvox-eterm-pointer (copy-marker (point))
+                  emacsvox-eterm-marker (copy-marker (point))
+                  eterm-char-mode (term-in-char-mode)
+                  eterm-line-mode (term-in-line-mode))
+      (emacsvox-eterm--setup controls))))
 
 (advice-add
- 'term-mode :after #'emacsvox--advice-term-mode-after
+ 'term-mode :around #'emacsvox--advice-term-mode-around
  '((name . emacsvox)))
 
 (defvar emacsvox-eterm-row nil

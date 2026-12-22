@@ -80,24 +80,36 @@ only when Term removed the entire echo and its newline."
   (let ((views (emacsvox-terminal--layout-views (emacsvox-terminal--capture-screen))))
     (emacsvox-terminal--publish-views (plist-get views :active) (plist-get views :outer))))
 
-(defun emacsvox-eterm--start (&optional late)
-  "Begin observing the current child, optionally attaching LATE."
+(defun emacsvox-eterm--display-controls ()
+  "Remember display requests for the same child across a Term mode reset."
+  (when (and (emacsvox-terminal--attached-p emacsvox-eterm--adapter)
+             emacsvox-terminal--active-process)
+    (list emacsvox-terminal--active-process
+          emacsvox-eterm--visibility emacsvox-eterm--requested-alternate)))
+
+(defun emacsvox-eterm--start (&optional late controls)
+  "Begin observing the current child, optionally attaching LATE.
+Restore CONTROLS only when they came from this process."
   (when-let* ((process (get-buffer-process (current-buffer)))
               ((or (zerop emacsvox-terminal--generation)
                    (not (eq process emacsvox-terminal--active-process)))))
     (emacsvox-eterm--end-private-echo)
     (emacsvox-eterm--reset-display late)
+    (when (eq process (car controls))
+      (setq emacsvox-eterm--visibility (nth 1 controls)
+            emacsvox-eterm--requested-alternate (nth 2 controls)))
     (emacsvox-terminal--begin-process process #'emacsvox-eterm--seed-display late)))
 
-(defun emacsvox-eterm--setup ()
-  "Install process observation in a Term buffer."
+(defun emacsvox-eterm--setup (controls)
+  "Install process observation in a Term buffer with prior CONTROLS."
   (setq-local emacsvox-aural-module 'eat
               emacsvox-aural-source-transform-function #'emacsvox-terminal--speech-text)
   (emacsvox-terminal--setup emacsvox-eterm--adapter)
   (emacsvox-terminal--set-autospeak
    (and emacsvox-eterm-autospeak emacsvox-eat-autospeak) 'emacsvox-eterm-autospeak)
   (add-hook 'term-exec-hook #'emacsvox-eterm--start nil t)
-  (emacsvox-eterm--start t))
+  (emacsvox-eterm--start t controls))
+
 
 (defun emacsvox-eterm--exiting (process _message)
   "Finish PROCESS before Term drops the cursor and inserts an exit notice."
