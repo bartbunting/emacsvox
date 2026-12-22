@@ -25,6 +25,7 @@ when a check reports a missing prerequisite or stale build.
 | =graphical-integration-test= | Agent Shell rendering, prompts, forms and tables, core vertical movement, and EAT output and focus in a real graphical Emacs. | Uses the same verified dependencies on a private Xvfb display, with a hard deadline and no speech output. |
 | =terminal-source-test= | Run all or selected batch tests for one terminal adapter from source. | Verifies the prepared dependencies and loads terminal source without updating autoloads or byte-code. |
 | =terminal-test= | Compare the same interactions in EAT and a native Ghostel or Vterm renderer. | Requires current byte-code, verified test dependencies and an installed module for each supplied package. |
+| =terminal-shell-test= | Check real Bash sessions directly, in tmux and in GNU Screen. | Uses current byte-code and private Xvfb displays. Add =GHOSTEL_DIR= to test Ghostel alongside EAT. |
 | =pinned-graphical-menu-test= | Settings and Magit menu interactions with verified, compiled dependencies. | Requires current Emacsvox byte-code and =test-deps=; compiles disposable dependency copies and uses a private Xvfb display. Also required by =release-check=. |
 | =compiled-notmuch-test= | Notmuch behaviour with the explicitly verified compiled adapter. | Requires current in-tree byte-code and the Notmuch package; does not rebuild it. |
 | =compiled-aural-test= | Compiled Aural parity in a fresh child Emacs. | Compiles into a temporary directory; leaves in-tree byte-code untouched. |
@@ -235,6 +236,15 @@ Each renderer runs in its own Emacs. Check the reported package,
 module and Emacsvox paths. The Vterm driver is confined to tests.
 The replays check the keys sent, speech requests, cues and silence.
 They cannot establish audible timing or focus in a graphical session.
+
+To check the [[file:../docs/evidence/terminal-modularisation.org::*A pager after a height change][pager after a height change]], install =less= alongside the
+[[file:../docs/evidence/terminal-modularisation.org::*Repeating the shell checks][graphical shell prerequisites]]. Omit =SELECT= to run the whole shell suite.
+The selector is an ERT regular expression. A match outside the shell
+suite does not count.
+
+#+begin_src sh
+make terminal-shell-test SELECT=pager GHOSTEL_DIR=/path/to/ghostel
+#+end_src
 
 ** Pinned graphical menus
 

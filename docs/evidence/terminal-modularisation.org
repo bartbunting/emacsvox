@@ -1302,14 +1302,16 @@ disconnected. Listening remains open.
 
 On Linux, prepare the [[file:ghostel.org::*Checks for a Ghostel upgrade][pinned test dependencies and byte-code]].
 You need an X11 build of Emacs, Xvfb with =xvfb-run= and =xauth=,
-Python 3, =timeout=, Bash, =clear=, tmux and GNU Screen. Run
+Python 3, =timeout=, Bash, =clear=, =less=, tmux and GNU Screen. Run
 =make terminal-shell-test= for EAT alone. To include Ghostel, point
 =GHOSTEL_DIR= at a package with its native module already installed.
 
 #+begin_src sh
 make terminal-shell-test GHOSTEL_DIR="$GHOSTEL_DIR"
+make terminal-shell-test SELECT=pager GHOSTEL_DIR="$GHOSTEL_DIR"
 #+end_src
 
+The second command runs only the [[*A pager after a height change][height change]] in each layout.
 The [[file:../../test/run-terminal-shell-tests.sh][runner]] gives each emulator a fresh graphical Emacs with a private
 home, display and server sockets. The [[file:../../test/terminal/emacsvox-terminal-pty.el][tests]] capture speech requests
 and cue choices before playback. They drive real keys and processes.
@@ -1672,6 +1674,11 @@ Repeating the height change in graphical Emacs 31.0.90 gave the
 same speech requests in Ghostel and EAT. The resize was silent.
 Space requested all 33 document rows in a direct session and 32 in
 tmux and GNU Screen. Return requested only the new line in each case.
+
+The [[file:../../test/terminal/emacsvox-terminal-pty.el][graphical test]] now uses 120 numbered lines. It waits for the
+expected rows and cursor at each size and checks the exact requests.
+With the pager reader from before =88df48377=, all three Ghostel
+cases failed after Space and all three EAT cases passed.
 
 ** Cost with recording off
 

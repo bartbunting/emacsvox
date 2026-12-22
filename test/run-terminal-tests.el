@@ -108,7 +108,8 @@ SOURCE selects one adapter and permits a focused ERT regexp."
     (let* ((library (emacsvox-terminal-test--check-load
                      'emacsvox-terminal--observe-screen (expand-file-name "lisp/terminal/" root)))
            (graphical "^emacsvox-eat-graphical-")
-           (pattern (and source (getenv "EMACSVOX_TERMINAL_SELECTOR")))
+           (suite (if shell-home "^emacsvox-terminal-pty-" (list 'not graphical)))
+           (pattern (and (or source shell-home) (getenv "EMACSVOX_TERMINAL_SELECTOR")))
            (excluded (length (ert-select-tests graphical t))))
       (unless (string-suffix-p (if source ".el" ".elc") library)
         (error "Unexpected terminal library for this test mode: %s" library))
@@ -126,12 +127,11 @@ SOURCE selects one adapter and permits a focused ERT regexp."
       (when (> excluded 0)
         (message "%d frame tests belong to make graphical-integration-test" excluded))
       (let ((stats (ert-run-tests-batch
-                    (cond (shell-home "^emacsvox-terminal-pty-")
-                          ((and pattern (not (string-empty-p pattern)))
-                           (list 'and pattern (list 'not graphical)))
-                          (t (list 'not graphical))))))
+                    (if (and pattern (not (string-empty-p pattern)))
+                        (list 'and pattern suite)
+                      suite))))
         (when (zerop (ert-stats-total stats))
-          (error "No batch tests matched %S for %s" pattern terminal))
+          (error "No %s tests matched %S for %s" (if shell-home "shell" "batch") pattern terminal))
         ;; The second adapter starts while the first terminal is open.
         (dolist (entry (cdr packages))
           (emacsvox-terminal-test--check-package (car entry) (cdr entry)))

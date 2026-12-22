@@ -118,6 +118,7 @@
               (emacsvox-terminal-pty--hear "Terminal application screen entered"))
             (setq emacsvox-terminal-pty--events nil)
             (pcase-exhaustive scene
+              ('pager (emacsvox-terminal-pty--pager layout))
               ('review (emacsvox-terminal-pty--review)
                        (emacsvox-terminal-pty--prompts)
                        (emacsvox-terminal-pty--results))
@@ -126,6 +127,66 @@
                         (emacsvox-terminal-pty--window-results layout))))
         (when (and process (process-live-p process)) (delete-process process))
         (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(defun emacsvox-terminal-pty--page (height rows)
+  "Wait for less to display ROWS above its prompt at terminal HEIGHT."
+  (let ((count (length rows)))
+    (emacsvox-terminal-pty--await
+     (list 'page height (car rows) (car (last rows)))
+     (lambda ()
+       (let ((view emacsvox-terminal--screen-snapshot))
+         (and (eql height (cdr (plist-get view :size)))
+              (eql count (plist-get view :cursor-row))
+              (equal rows (seq-take (plist-get view :rows) count))
+              (not emacsvox-terminal--quiescence-timer)))))))
+
+(defun emacsvox-terminal-pty--pager (layout)
+  "Resize a real less in LAYOUT, then check one page and one line."
+  (unless (executable-find "less") (ert-fail "Pager tests require less"))
+  (let* ((resize-mini-windows t)
+         (original (frame-height))
+         ;; The prompt occupies one row.  A multiplexer uses one more.
+         (count (if (eq layout 'direct) 33 32))
+         (lines (cl-loop for n from 1 to 120 collect (format "Line %03d" n)))
+         (first (seq-take lines count))
+         (second (seq-take (nthcdr count lines) count))
+         (next (nth (* 2 count) lines)))
+    (with-temp-file (expand-file-name "pages" (getenv "RUN"))
+      (dolist (line lines) (insert line "\n")))
+    (unwind-protect
+        (progn
+          (message nil)
+          (redisplay t)
+          (set-frame-height nil (+ original (- 34 (window-body-height))))
+          (emacsvox-terminal-pty--await
+           'initial-height
+           (lambda () (and (eql 34 (cdr (plist-get emacsvox-terminal--screen-snapshot :size)))
+                           (not emacsvox-terminal--quiescence-timer))))
+          (emacsvox-terminal-pty--command "less pages")
+          (emacsvox-terminal-pty--page 34 first)
+          (emacsvox-terminal-pty--hear (string-join first "\n"))
+          (setq emacsvox-terminal-pty--events nil)
+          ;; The echo area takes two rows and then returns them.  Wait for
+          ;; the document, since the first Ghostel paint can keep its tail.
+          (message "First\nSecond\nThird")
+          (emacsvox-terminal-pty--page 32 (butlast first 2))
+          (message nil)
+          (emacsvox-terminal-pty--page 34 first)
+          (should-not emacsvox-terminal-pty--events)
+          (execute-kbd-macro (kbd "SPC"))
+          (emacsvox-terminal-pty--page 34 second)
+          (should (equal (mapcar #'cadr emacsvox-terminal-pty--events)
+                         (list (string-join second "\n"))))
+          (setq emacsvox-terminal-pty--events nil)
+          (execute-kbd-macro (kbd "RET"))
+          (emacsvox-terminal-pty--page 34 (append (cdr second) (list next)))
+          (should (equal (mapcar #'cadr emacsvox-terminal-pty--events) (list next)))
+          (execute-kbd-macro "q")
+          (emacsvox-terminal-pty--await
+           'shell-after-pager
+           (lambda () (member "host$ " (plist-get emacsvox-terminal--screen-snapshot :rows)))))
+      (message nil)
+      (set-frame-height nil original))))
 
 (defun emacsvox-terminal-pty--review ()
   "Review two phases of a command, then check all automatic feedback."
@@ -353,6 +414,15 @@
        (and (not emacsvox-terminal--quiescence-timer)
             (member "second" (plist-get emacsvox-terminal--screen-snapshot :rows)))))
     (emacsvox-terminal-pty--check-reply "second" '("first" "third"))))
+
+(ert-deftest emacsvox-terminal-pty-direct-pager ()
+  (emacsvox-terminal-pty--run 'direct 'pager))
+
+(ert-deftest emacsvox-terminal-pty-tmux-pager ()
+  (emacsvox-terminal-pty--run 'tmux 'pager))
+
+(ert-deftest emacsvox-terminal-pty-screen-pager ()
+  (emacsvox-terminal-pty--run 'screen 'pager))
 
 (ert-deftest emacsvox-terminal-pty-direct-review ()
   (emacsvox-terminal-pty--run 'direct 'review))
