@@ -31,6 +31,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-presentation)
+(require 'emacsvox-terminal-deletion-feedback)
 (require 'emacsvox-terminal-editor-text)
 (require 'emacsvox-speak-presentation)
 (eval-when-compile (require 'cl-lib))
@@ -73,11 +74,8 @@ the old character and the new one.  Only the marked part gets the cue."
     ('completion
      (emacsvox-terminal--submit content (emacsvox-terminal--facts 'command-output 'focus-entered 'completion)
                                 'navigation nil 'replaceable (emacsvox-terminal--delivery-key 'focus)))
-    ('deletion
-     (if (characterp content)
-         (emacsvox-terminal--speak-deleted-character content)
-       (emacsvox-terminal--submit content (emacsvox-terminal--facts 'command-input 'object-changed nil
-                                                                    '(:edit-operation deletion)) 'edit)))
+    ('deletion (emacsvox-terminal--present-deletion content))
+    ('removed (emacsvox-terminal--present-removed-text content))
     ((or 'uppercase 'lowercase 'line-created)
      (if content
          (emacsvox-terminal--submit content (emacsvox-terminal--facts 'command-input 'object-changed nil
@@ -167,7 +165,6 @@ REPEAT permits an explicit return to the last spoken line."
       ('echo (emacsvox-terminal--editor-present-echo value (car details)))
       ('blank-location (emacsvox-terminal--editor-blank-row value))
       ('row (apply #'emacsvox-terminal--editor-present-row value screen diff details))
-      ('removed (emacsvox-terminal--editor-say (string-trim-right (emacsvox-terminal--deleted-text-content value '(:action delete))) 'deletion))
       ('new-line (emacsvox-terminal--editor-say (and emacsvox-line-echo value) 'line-created))
       ('question (emacsvox-terminal--editor-say value 'status 'ask-short-question))
       ('recording (emacsvox-terminal--editor-say value 'status 'open-object))

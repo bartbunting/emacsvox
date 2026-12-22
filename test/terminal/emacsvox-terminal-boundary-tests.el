@@ -166,6 +166,55 @@
                       "-l" "emacsvox-preamble" "--eval" (prin1-to-string form)))
         (ert-fail (buffer-string))))))
 
+(ert-deftest emacsvox-terminal-deletion-without-presentation ()
+  "Confirm a forward deletion without sending adjacent cells to delivery."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((load-prefer-newer t))
+      (require 'emacsvox-terminal-deletion)
+      (with-temp-buffer
+        (let ((before '(:rows ("$ abc") :text "$ abc" :cursor-row 0 :cursor-offset 3))
+              (after '(:rows ("$ ac") :text "$ ac" :cursor-row 0 :cursor-offset 3)))
+          (setq-local emacsvox-terminal--deletion-intent
+                      (list :generation 0 :serial 1 :action 'delete-or-eof :count 1
+                            :deadline (+ (float-time) 10) :screen before))
+          (emacsvox-terminal--commit-deletion 1 (lambda () (error "Unexpected cue")))
+          (unless (and (equal (emacsvox-terminal--deletion-response emacsvox-terminal--deletion-intent after)
+                              '(removed deletion ("b" delete-or-eof 1)))
+                       (null emacsvox-terminal--deletion-intent)
+                       (null emacsvox-terminal--deletion-timer))
+            (error "Expected just the verified deletion and its key"))))
+      (dolist (library '(emacsvox-terminal-deletion-feedback emacsvox-terminal-submission
+                         emacsvox-terminal-presentation emacsvox-terminal-delivery))
+        (when (featurep library) (error "Deletion detection loaded %s" library))))))
+
+(ert-deftest emacsvox-terminal-deletion-feedback-without-detection ()
+  "Present verified input and editor deletions without loading their readers."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((load-prefer-newer t) heard)
+      (require 'emacsvox-terminal-deletion-feedback)
+      (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
+                 (lambda (kind) (push kind heard)))
+                ((symbol-function 'emacsvox-speak-this-char)
+                 (lambda (char) (push char heard)))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest options)
+                   (push (list text (plist-get options :delivery-policy)
+                               (plist-get (plist-get options :facts) :edit-operation))
+                         heard))))
+        (emacsvox-terminal--present-removed-text "a" 'delete-or-eof 1)
+        (emacsvox-terminal--present-deletion ?a)
+        (emacsvox-terminal--present-removed-text "ab" 'backspace 2)
+        (emacsvox-terminal--present-removed-text "ab ")
+        (emacsvox-terminal--present-deletion "Selection deleted. Remaining text on the line.")
+        (unless (equal (nreverse heard)
+                       '(deletion ?a deletion ?a ("b a" replaceable deletion)
+                         ("ab" nil deletion)
+                         ("Selection deleted. Remaining text on the line." nil deletion)))
+          (error "Unexpected deletion feedback")))
+      (dolist (library '(emacsvox-terminal-deletion emacsvox-terminal-activity
+                         emacsvox-terminal-editor emacsvox-terminal-presentation))
+        (when (featurep library) (error "Deletion feedback loaded %s" library))))))
+
 (ert-deftest emacsvox-terminal-activity-without-presentation ()
   "Release a deferred entry once at the original deadline, without speech."
   (emacsvox-terminal-boundary--check-entry
@@ -615,6 +664,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
              (ert-fail (list library 'uses-live-clock (car form))))
            (when (and (memq library '(emacsvox-terminal-decision emacsvox-terminal-editing
                                       emacsvox-terminal-background emacsvox-terminal-activity
+                                      emacsvox-terminal-deletion
                                       emacsvox-terminal-motion emacsvox-terminal-mux-input
                                       emacsvox-terminal-interaction))
                       (symbolp (car form))

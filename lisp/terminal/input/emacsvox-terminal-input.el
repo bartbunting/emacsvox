@@ -35,6 +35,7 @@
 
 (require 'emacsvox-terminal-commands)
 (require 'emacsvox-terminal-keys)
+(require 'emacsvox-terminal-deletion-feedback)
 
 (defun emacsvox-terminal--present-history (content)
   "Read the bounded editable CONTENT selected by terminal history navigation."
@@ -250,7 +251,7 @@ Keep the terminal's encoder, return value and error handling intact."
                        (or (eq action 'submit)
                            (and (characterp event) (>= event 32))))
               (emacsvox-terminal--result-input))
-            (emacsvox-terminal--commit-deletion serial)
+            (emacsvox-terminal--commit-deletion serial #'emacsvox-terminal--present-deletion-cue)
             (when-let* ((path (emacsvox-terminal--delivered-control-key event action count)))
               (emacsvox-terminal--mux-await-result path)))
         (emacsvox-terminal--cancel-terminal-action)))

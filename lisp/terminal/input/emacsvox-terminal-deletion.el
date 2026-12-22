@@ -35,7 +35,6 @@
 
 (require 'emacsvox-terminal-keys)
 (require 'emacsvox-terminal-editing)
-(require 'emacsvox-terminal-presentation)
 (eval-when-compile (require 'cl-lib))
 
 (defvar-local emacsvox-terminal--deletion-intent nil
@@ -67,21 +66,6 @@
     (emacsvox-terminal--resolve-deletion-as-cue)
     nil))
 
-(defun emacsvox-terminal--present-deletion-cue ()
-  "Present an action-only cue for an ambiguous terminal deletion."
-  (emacsvox-aural-submit-actions
-   :facts
-   (append
-    (emacsvox-terminal--facts
-     'command-input 'object-changed nil
-     '(:command-input-origin current))
-    '(:edit-operation deletion))
-   :module 'eat
-   :occasion 'edit
-   :delivery-policy 'replaceable
-   :replacement-key
-   (emacsvox-terminal--delivery-key 'deletion)))
-
 (defun emacsvox-terminal--deletion-cue-allowed-p (intent)
   "Return non-nil when INTENT warrants a cue without a visible removal.
 Shell editing shortcuts can signal end of input or an application command."
@@ -89,14 +73,14 @@ Shell editing shortcuts can signal end of input or an application command."
        (not (memq (plist-get intent :action) '(backward-kill delete-or-eof)))))
 
 (defun emacsvox-terminal--resolve-deletion-as-cue ()
-  "Resolve a transported deletion as a cue, or clear it when ineligible."
+  "Notify the caller of an eligible ambiguous deletion after clearing it."
   (when-let* ((intent emacsvox-terminal--deletion-intent))
-    (let ((present-p
-           (and (plist-get intent :transported)
-                (emacsvox-terminal--deletion-cue-allowed-p intent)
-                (emacsvox-terminal--raw-input-feedback-eligible-p))))
+    (let ((notify (and (plist-get intent :transported)
+                       (emacsvox-terminal--deletion-cue-allowed-p intent)
+                       (emacsvox-terminal--raw-input-feedback-eligible-p)
+                       (plist-get intent :on-ambiguity))))
       (emacsvox-terminal--cancel-deletion)
-      (when present-p (emacsvox-terminal--present-deletion-cue)))))
+      (when notify (funcall notify)))))
 
 (defun emacsvox-terminal--begin-deletion (action count &optional prefix)
   "Begin an observed terminal deletion for ACTION repeated COUNT times.
@@ -142,12 +126,13 @@ Return its serial, or nil during a multiplexer PREFIX or unsafe input."
                  (= serial (plist-get emacsvox-terminal--deletion-intent :serial)))
         (emacsvox-terminal--resolve-deletion-as-cue)))))
 
-(defun emacsvox-terminal--commit-deletion (serial)
-  "Mark observed terminal deletion SERIAL as transported and arm its timer."
+(defun emacsvox-terminal--commit-deletion (serial on-ambiguity)
+  "Arm the timer for delivered deletion SERIAL.
+Call ON-AMBIGUITY if it expires or is superseded while eligible for a cue."
   (when (and serial emacsvox-terminal--deletion-intent
              (= serial (plist-get emacsvox-terminal--deletion-intent :serial)))
-    (setq emacsvox-terminal--deletion-intent
-          (plist-put emacsvox-terminal--deletion-intent :transported t))
+    (setf (plist-get emacsvox-terminal--deletion-intent :transported) t
+          (plist-get emacsvox-terminal--deletion-intent :on-ambiguity) on-ambiguity)
     (emacsvox-terminal--arm 'emacsvox-terminal--deletion-timer
           (max 0.0 (- (plist-get emacsvox-terminal--deletion-intent :deadline) (float-time)))
           #'emacsvox-terminal--cancel-deletion #'emacsvox-terminal--expire-deletion
@@ -252,16 +237,6 @@ padding and a known outer status row.  Require other rows to match."
                             old (+ row-start old-cursor) (+ row-start end)))))
            (substring before old-cursor end)))))))
 
-(defun emacsvox-terminal--present-removed-text (text intent)
-  "Present verified deletion of TEXT for INTENT using ordinary edit feedback."
-  (if (length= text 1)
-      (emacsvox-terminal--speak-deleted-character (aref text 0))
-    (emacsvox-terminal--submit
-     (emacsvox-terminal--deleted-text-content text intent)
-     (emacsvox-terminal--facts 'command-input 'object-changed nil
-             '(:command-input-origin current :edit-operation deletion))
-     'edit nil 'replaceable (emacsvox-terminal--delivery-key 'deletion))))
-
 (defun emacsvox-terminal--deletion-response (intent snapshot)
   "Resolve INTENT against SNAPSHOT, falling through on an unconfirmed edit."
   (when (and (emacsvox-terminal--deletion-intent-current-p intent)
@@ -270,7 +245,7 @@ padding and a known outer status row.  Require other rows to match."
     (let ((text (emacsvox-terminal--observed-deleted-text intent snapshot)))
       (emacsvox-terminal--cancel-deletion)
       (cond
-       (text (list 'removed 'deletion (cons text intent)))
+       (text (list 'removed 'deletion (list text (plist-get intent :action) (plist-get intent :count))))
        ((emacsvox-terminal--deletion-cue-allowed-p intent) '(deletion-cue deletion))))))
 
 (provide 'emacsvox-terminal-deletion)

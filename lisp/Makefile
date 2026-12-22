@@ -299,6 +299,8 @@ terminal/interaction/emacsvox-terminal-replay.elc \
 terminal/core/emacsvox-terminal-recording.elc \
 terminal/interaction/emacsvox-terminal-action.elc \
 terminal/output/emacsvox-terminal-output.elc \
+terminal/speech/emacsvox-terminal-submission.elc \
+terminal/speech/emacsvox-terminal-deletion-feedback.elc \
 terminal/output/emacsvox-terminal-question.elc \
 terminal/output/emacsvox-terminal-prompt.elc \
 terminal/mux/emacsvox-terminal-shell-identity.elc \
@@ -644,6 +646,10 @@ terminal/core/emacsvox-terminal-recording.elc: terminal/core/emacsvox-terminal-c
 terminal/interaction/emacsvox-terminal-replay.elc
 terminal/interaction/emacsvox-terminal-action.elc: terminal/core/emacsvox-terminal-clock.elc
 terminal/output/emacsvox-terminal-output.elc: terminal/screen/emacsvox-terminal-snapshot.elc
+terminal/speech/emacsvox-terminal-submission.elc: terminal/core/emacsvox-terminal-recording.elc \
+emacsvox-preamble.elc
+terminal/speech/emacsvox-terminal-deletion-feedback.elc: terminal/speech/emacsvox-terminal-submission.elc \
+terminal/output/emacsvox-terminal-output.elc
 terminal/output/emacsvox-terminal-question.elc: terminal/output/emacsvox-terminal-output.elc \
 terminal/mux/emacsvox-terminal-area.elc
 terminal/output/emacsvox-terminal-prompt.elc: terminal/screen/emacsvox-terminal-snapshot.elc
@@ -703,6 +709,7 @@ terminal/screen/emacsvox-terminal-coverage.elc
 terminal/output/emacsvox-terminal-program.elc: terminal/core/emacsvox-terminal-clock.elc \
 terminal/output/emacsvox-terminal-output.elc
 terminal/speech/emacsvox-terminal-presentation.elc: terminal/output/emacsvox-terminal-render.elc \
+terminal/speech/emacsvox-terminal-submission.elc \
 terminal/output/emacsvox-terminal-program.elc terminal/core/emacsvox-terminal-lifecycle.elc
 terminal/readers/emacsvox-terminal-repl.elc: terminal/output/emacsvox-terminal-prompt.elc \
 terminal/output/emacsvox-terminal-question.elc terminal/output/emacsvox-terminal-reply.elc
@@ -727,7 +734,7 @@ terminal/input/emacsvox-terminal-completion.elc: terminal/input/emacsvox-termina
 terminal/input/emacsvox-terminal-motion.elc terminal/screen/emacsvox-terminal-focus.elc \
 terminal/speech/emacsvox-terminal-presentation.elc
 terminal/input/emacsvox-terminal-deletion.elc: terminal/input/emacsvox-terminal-keys.elc \
-terminal/input/emacsvox-terminal-editing.elc terminal/speech/emacsvox-terminal-presentation.elc
+terminal/input/emacsvox-terminal-editing.elc
 terminal/mux/emacsvox-terminal-tmux-windows.elc: terminal/mux/emacsvox-terminal-navigation.elc \
 terminal/screen/emacsvox-terminal-comparison.elc
 terminal/mux/emacsvox-terminal-tmux-copy.elc: terminal/mux/emacsvox-terminal-navigation.elc \
@@ -783,6 +790,7 @@ terminal/readers/editors/emacsvox-terminal-vim-motion.elc \
 terminal/readers/editors/emacsvox-terminal-vim-edit.elc \
 terminal/readers/editors/emacsvox-terminal-vim-window.elc
 terminal/readers/editors/emacsvox-terminal-editor.elc: terminal/speech/emacsvox-terminal-presentation.elc \
+terminal/speech/emacsvox-terminal-deletion-feedback.elc \
 terminal/readers/editors/emacsvox-terminal-editor-text.elc
 terminal/input/emacsvox-terminal-mux-input.elc: terminal/mux/emacsvox-terminal-mux.elc \
 terminal/input/emacsvox-terminal-keys.elc terminal/input/emacsvox-terminal-motion.elc
@@ -791,11 +799,11 @@ terminal/interaction/emacsvox-terminal-activity.elc terminal/input/emacsvox-term
 terminal/input/emacsvox-terminal-editing.elc terminal/input/emacsvox-terminal-motion.elc \
 terminal/input/emacsvox-terminal-completion.elc terminal/input/emacsvox-terminal-deletion.elc
 terminal/speech/emacsvox-terminal-echo.elc: terminal/input/emacsvox-terminal-mux-input.elc \
-terminal/input/emacsvox-terminal-deletion.elc \
+terminal/speech/emacsvox-terminal-deletion-feedback.elc \
 terminal/input/emacsvox-terminal-editing.elc terminal/input/emacsvox-terminal-keys.elc \
-terminal/speech/emacsvox-terminal-presentation.elc
+terminal/speech/emacsvox-terminal-submission.elc
 terminal/speech/emacsvox-terminal-delivery.elc: terminal/interaction/emacsvox-terminal-interaction.elc \
-terminal/speech/emacsvox-terminal-presentation.elc
+terminal/speech/emacsvox-terminal-presentation.elc terminal/speech/emacsvox-terminal-deletion-feedback.elc
 terminal/interaction/emacsvox-terminal-decision.elc: terminal/speech/emacsvox-terminal-delivery.elc \
 terminal/interaction/emacsvox-terminal-priority.elc terminal/screen/emacsvox-terminal-menu.elc \
 terminal/screen/emacsvox-terminal-movement.elc
@@ -809,7 +817,7 @@ terminal/core/emacsvox-terminal-transition.elc: terminal/core/emacsvox-terminal-
 terminal/emacsvox-terminal-commands.elc: terminal/emacsvox-terminal-settings.elc \
 terminal/core/emacsvox-terminal-transition.elc
 terminal/input/emacsvox-terminal-input.elc: terminal/emacsvox-terminal-commands.elc \
-terminal/input/emacsvox-terminal-keys.elc
+terminal/input/emacsvox-terminal-keys.elc terminal/speech/emacsvox-terminal-deletion-feedback.elc
 terminal/core/emacsvox-terminal-process.elc: terminal/emacsvox-terminal-commands.elc
 terminal/review/emacsvox-terminal-layout-review.elc: terminal/mux/emacsvox-terminal-navigation.elc
 terminal/review/emacsvox-terminal-explanation.elc: terminal/core/emacsvox-terminal-scheduler.elc \

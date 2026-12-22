@@ -748,6 +748,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-coverage:: Identify content left behind by a terminal control.
 * emacsvox-terminal-decision:: Choose feedback for settled terminal changes.
 * emacsvox-terminal-deletion:: Verify terminal deletions.
+* emacsvox-terminal-deletion-feedback:: Feedback for terminal deletions.
 * emacsvox-terminal-delivery:: Deliver terminal speech decisions.
 * emacsvox-terminal-dialogue:: Read focused controls in terminal dialogues.
 * emacsvox-terminal-echo:: Echo visible terminal edits.
@@ -818,6 +819,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-shell:: Shell prompts and visible replies.
 * emacsvox-terminal-shell-identity:: Match shells across layout changes.
 * emacsvox-terminal-snapshot:: Read terminal snapshot cells.
+* emacsvox-terminal-submission:: Terminal speech submissions.
 * emacsvox-terminal-tmux:: Follow tmux controls.
 * emacsvox-terminal-tmux-chooser:: Read tmux choosers and menus.
 * emacsvox-terminal-tmux-copy:: Read tmux copy mode and scrollable views.

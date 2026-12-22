@@ -35,10 +35,10 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-mux-input)
-(require 'emacsvox-terminal-deletion)
+(require 'emacsvox-terminal-deletion-feedback)
 (require 'emacsvox-terminal-editing)
 (require 'emacsvox-terminal-keys)
-(require 'emacsvox-terminal-presentation)
+(require 'emacsvox-terminal-submission)
 
 (eval-when-compile (require 'cl-lib))
 
@@ -286,7 +286,7 @@ The surrounding list and preview may have changed independently."
         (emacsvox-terminal--cancel-activity-action)
         (emacsvox-terminal--diagnose-output 'presentation-selected 'deletion))
       (emacsvox-terminal--present-removed-text
-       (substring a right (+ right size)) (list :action edit :count (plist-get action :count)))))))
+       (substring a right (+ right size)) edit (plist-get action :count))))))
 
 (provide 'emacsvox-terminal-echo)
 ;;; emacsvox-terminal-echo.el ends here

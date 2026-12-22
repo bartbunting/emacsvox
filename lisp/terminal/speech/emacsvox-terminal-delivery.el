@@ -37,6 +37,7 @@
 
 (require 'emacsvox-terminal-interaction)
 (require 'emacsvox-terminal-presentation)
+(require 'emacsvox-terminal-deletion-feedback)
 
 (defun emacsvox-terminal--deliver-position (value)
   "Present the destination or character and optional cue in VALUE."
@@ -70,7 +71,7 @@ Leave timing limits, replacement keys and the configured cues to presenters."
       ('exit (emacsvox-terminal--submit
               (car value) (emacsvox-terminal--facts 'command-interaction 'operation-completed)
               'state-change (cadr value)))
-      ('removed (emacsvox-terminal--present-removed-text (car value) (cdr value)))
+      ('removed (apply #'emacsvox-terminal--present-removed-text value))
       ('deletion-cue (emacsvox-terminal--present-deletion-cue))
       ('inline (emacsvox-terminal--present-inline-completion value))
       ('candidates (emacsvox-terminal--present-completion-output value))

@@ -1,0 +1,68 @@
+;;; emacsvox-terminal-submission.el --- Terminal speech submissions  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 1995 -- 2024, T. V. Raman
+;; Copyright (c) 1994, 1995 by Digital Equipment Corporation.
+;; Copyright (C) 2026 Emacsvox contributors
+;; All Rights Reserved.
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;; Author: T. V. Raman <tv.raman.tv@gmail.com>
+;; Maintainer: Emacsvox contributors
+;; Keywords: Emacsvox, Audio Desktop, terminals
+;; URL: https://github.com/bartbunting/emacsvox
+
+;; This file is part of Emacsvox.
+;;
+;; Emacsvox is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation; either version 2, or (at your option)
+;; any later version.
+;;
+;; Emacsvox is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; Build the shared facts and delivery options for terminal speech.
+;; Record a submission without retaining the text of the utterance.
+
+;;; Code:
+
+(require 'emacsvox-preamble)
+(require 'emacsvox-terminal-recording)
+
+(defun emacsvox-terminal--facts (role event &optional operation properties)
+  "Return terminal command-interaction facts for ROLE and EVENT.
+OPERATION and additional PROPERTIES are optional."
+  (append
+   (list :role role
+         :command-interaction-kind 'shell
+         :events (list event))
+   (when operation (list :command-operation operation))
+   properties))
+
+(defun emacsvox-terminal--submit
+    (content facts occasion &optional icon delivery-policy replacement-key)
+  "Submit terminal CONTENT with semantic and delivery metadata.
+FACTS, OCCASION, and compatibility ICON describe presentation.  Optional
+DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
+  (when (and emacsvox-terminal--recording (not (eq occasion 'inspection)))
+    (emacsvox-terminal--record-event 'submission))
+  (apply
+   #'emacsvox-aural-submit content
+   (append
+    (list :facts facts :module 'eat :occasion occasion)
+    (when delivery-policy (list :delivery-policy delivery-policy))
+    (when replacement-key (list :replacement-key replacement-key))
+    (list
+     :compatibility-actions
+     (when icon
+       (list (emacsvox-aural-compatibility-icon icon)))))))
+
+(provide 'emacsvox-terminal-submission)
+;;; emacsvox-terminal-submission.el ends here

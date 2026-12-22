@@ -55,6 +55,8 @@ Under =lisp/terminal/=, start with the responsibility you need.
   in =adapters/=. The [[file:../lisp/terminal/input/emacsvox-terminal-keys.el][key reader]] classifies the event and repeat count.
   The [[file:../lisp/terminal/input/emacsvox-terminal-motion.el][motion tracker]] follows a navigation key until the display settles.
   The [[file:../lisp/terminal/input/emacsvox-terminal-editing.el][draft tracker]] follows pending typing and the start of the shell input.
+  The [[file:../lisp/terminal/input/emacsvox-terminal-deletion.el][deletion tracker]] checks the edit at the cursor. Only the removed
+  text, key action and count pass to speech after a confirmed edit.
   [[file:../lisp/terminal/input/emacsvox-terminal-mux-input.el][Multiplexer input]] tracks which window received a prefix and how
   long its command can explain a redraw.
   See [[*Attaching a terminal][attaching a terminal]] for the operations each adapter supplies.
@@ -88,6 +90,9 @@ Under =lisp/terminal/=, start with the responsibility you need.
 - For speech delivery and the most recent result, see =speech/=.
   The [[file:../lisp/terminal/speech/emacsvox-terminal-echo.el][echo reader]] verifies visible edits in a shell or an editable field
   before applying the same word and character preferences to both.
+  Shells, editable fields and editors share [[file:../lisp/terminal/speech/emacsvox-terminal-deletion-feedback.el][deletion feedback]].
+  The [[file:../lisp/terminal/speech/emacsvox-terminal-submission.el][submission library]] supplies the common speech facts and records
+  submissions without keeping the spoken text.
   For a request to inspect that result, see =review/=. The [[file:../lisp/terminal/review/emacsvox-terminal-review-mode.el][frozen view]]
   keeps the screen, active area and [[file:../lisp/terminal/review/emacsvox-terminal-explanation.el][explanation]] from the same update.
 

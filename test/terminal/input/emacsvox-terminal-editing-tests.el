@@ -380,13 +380,13 @@ the simulated clock by that many seconds."
   (with-temp-buffer
     (let ((emacsvox-terminal--generation 7)
           (emacsvox-terminal--deletion-intent
-           '(:generation 7 :serial 3 :action backspace
-             :transported t :deadline 9999999999.0))
+           (list :generation 7 :serial 3 :action 'backspace :deadline (+ (float-time) 10)))
           submission)
       (cl-letf (((symbol-function 'emacsvox-terminal--raw-input-feedback-eligible-p)
                  (lambda () t))
                 ((symbol-function 'emacsvox-aural-submit-actions)
                  (lambda (&rest arguments) (setq submission arguments))))
+        (emacsvox-terminal--commit-deletion 3 #'emacsvox-terminal--present-deletion-cue)
         (emacsvox-terminal--expire-deletion (current-buffer) 7 3))
       (should-not emacsvox-terminal--deletion-intent)
       (should-not emacsvox-terminal--deletion-timer)
@@ -645,7 +645,7 @@ the simulated clock by that many seconds."
   (should
    (equal
     (emacsvox-terminal--deleted-text-content
-     "aBc" '(:action backspace :count 3))
+     "aBc" 'backspace 3)
     "c B a")))
 
 (ert-deftest emacsvox-eat-real-backspace-speaks-rendered-deletion ()

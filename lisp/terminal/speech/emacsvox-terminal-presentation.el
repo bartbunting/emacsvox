@@ -32,6 +32,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-render)
+(require 'emacsvox-terminal-submission)
 (require 'emacsvox-terminal-program)
 (require 'emacsvox-terminal-lifecycle)
 (eval-when-compile (require 'cl-lib))
@@ -60,34 +61,6 @@
 (defvar-local emacsvox-terminal--last-running-update nil
   "Output series and time of its last sampled line.")
 
-(defun emacsvox-terminal--facts (role event &optional operation properties)
-  "Return terminal command-interaction facts for ROLE and EVENT.
-OPERATION and additional PROPERTIES are optional."
-  (append
-   (list :role role
-         :command-interaction-kind 'shell
-         :events (list event))
-   (when operation (list :command-operation operation))
-   properties))
-
-(defun emacsvox-terminal--submit
-    (content facts occasion &optional icon delivery-policy replacement-key)
-  "Submit terminal CONTENT with semantic and delivery metadata.
-FACTS, OCCASION, and compatibility ICON describe presentation.  Optional
-DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
-  (when (and emacsvox-terminal--recording (not (eq occasion 'inspection)))
-    (emacsvox-terminal--record-event 'submission))
-  (apply
-   #'emacsvox-aural-submit content
-   (append
-    (list :facts facts :module 'eat :occasion occasion)
-    (when delivery-policy (list :delivery-policy delivery-policy))
-    (when replacement-key (list :replacement-key replacement-key))
-    (list
-     :compatibility-actions
-     (when icon
-       (list (emacsvox-aural-compatibility-icon icon)))))))
-
 (defun emacsvox-terminal--present-process-exit (subject status code)
   "Present SUBJECT's exit using confirmed STATUS and optional numeric CODE."
   (let* ((normal (or (eq status 'closed) (and (eq status 'exit) (eql code 0))))
@@ -105,60 +78,6 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
       'command-interaction 'command-process-exited 'process-exit
       (when (integerp code) (list :command-exit-status code)))
      'notification (if normal 'close-object 'warn-user))))
-
-(defconst emacsvox-terminal--maximum-deletion-characters 32
-  "Maximum characters spoken from one observed deletion burst.")
-
-(defun emacsvox-terminal--deleted-character-name (character)
-  "Return a nonempty spoken name for deleted CHARACTER."
-  (let ((name (and character (tts-char-to-speech character))))
-    (if (and name (not (string-empty-p (string-trim name))))
-        (string-trim name)
-      (char-to-string character))))
-
-(defun emacsvox-terminal--deleted-text-content (text intent)
-  "Return bounded spoken deletion TEXT described by INTENT."
-  (let* ((length (length text))
-         (limit (min length emacsvox-terminal--maximum-deletion-characters))
-         (additional (- length limit))
-         (count (or (plist-get intent :count) 1))
-         (action (plist-get intent :action))
-         (bounded
-          (if (eq action 'backspace)
-              (substring text (- length limit))
-            (substring text 0 limit)))
-         (content
-          (cond
-           ((and (> count 1) (memq action '(backspace delete)))
-            (let ((characters (string-to-list bounded)))
-              (when (eq action 'backspace)
-                (setq characters (nreverse characters)))
-              (mapconcat
-               (lambda (char)
-                 (if (emacsvox-is-alpha-p char)
-                     (char-to-string char)
-                   (emacsvox-terminal--deleted-character-name char)))
-               characters " ")))
-           (t
-            (let ((sanitized
-                   (emacsvox-terminal--sanitize-output-row bounded)))
-              (if (string-empty-p (string-trim sanitized))
-                  (mapconcat
-                   #'emacsvox-terminal--deleted-character-name
-                   (string-to-list sanitized) " ")
-                sanitized))))))
-    (when (> additional 0)
-      (setq content
-            (format "%s, %d additional characters deleted"
-                    content additional)))
-    content))
-
-(defun emacsvox-terminal--speak-deleted-character (character)
-  "Announce a verified deleted CHARACTER with ordinary Emacs edit feedback."
-  (let ((emacsvox-aural-submission-module 'eat)
-        (emacsvox-aural-submission-occasion 'edit))
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-this-char character)))
 
 (defun emacsvox-terminal--present-scroll-line (row)
   "Present one exposed ROW with the configured empty-line cue."
