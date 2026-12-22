@@ -1927,6 +1927,12 @@ arrow, a second comparison used =e1e73f534= as the baseline. All
 1,503 shared replays matched, including the order and content of
 12,134 decisions and 5,431 speech requests.
 
+Separating movement, menus, copy mode and typing feedback left
+all 1,515 replays from =944491f1d= unchanged at =8e0c16bc3=. The
+comparison covered 12,286 decisions, 5,540 speech requests, character
+and edit feedback, stops and bytes sent to the terminal. The same
+replays still matched at =950ee20ad= after the [[file:ghostel.org::*Evidence and limits][Ghostel line-mode fixes]].
+
 ** Time to test an edit
 
 With the same pager source marked newer in two copies of a current
@@ -1946,6 +1952,39 @@ The build at =e1e73f534= could batch 233 of its 479 modules.
 On Emacs 30.2 and 31.0.90 all 96 terminal modules matched the comparison
 builds byte for byte. Differences elsewhere were limited to checkout
 paths, generated symbol numbers and file offsets.
+
+*** Movement and typing feedback
+
+Both comparisons used five pairs of =make bytecode-dev= runs per
+edit on Emacs 31.0.90. Each pair started from current builds. The
+order alternated between pairs. Updating each source timestamp
+exercised dependency tracking, autoload generation and the final
+preflight. Times are medians.
+
+| Edit            | Modules before split | Modules after split | Before |  After |
+|-----------------+----------------------+---------------------+--------+--------|
+| Movement        |                   55 |                  17 | 4.23 s | 3.77 s |
+| Typing feedback |                   21 |                   7 | 3.81 s | 3.75 s |
+
+The first comparison used =944491f1d= and =8e0c16bc3=. Movement
+left the focus library and typing feedback left the editing library.
+The smaller typing rebuild showed little timing benefit by itself.
+Loading packages took about 1.2 seconds in each of two Emacs
+sessions, even with no stale files.
+
+The second comparison held the sources at =6d68213f4= and changed
+only the build rules. Sharing startup between autoload generation
+and the terminal compiler reduced the median movement build from
+3.99 to 2.60 seconds. Typing feedback went from 4.03 to 2.41 seconds.
+The module counts stayed at 17 and 7.
+
+On Emacs 30.2 and 31.0.90, recompiling all 103 terminal modules
+with either set of rules produced identical byte-code and autoloads
+within each version. Adding and removing a source file updated
+the autoloads both times. Extending the shortcut to other modules
+changed generated symbol numbers in five files on Emacs 31.0.90.
+Make checks that all non-terminal modules are current before sharing
+startup. Mixed edits keep the separate configuration step.
 
 * What remains
 
