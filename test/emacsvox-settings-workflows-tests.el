@@ -1456,7 +1456,7 @@
                           emacsvox-eat-running-output 'all
                           emacsvox-eat-progress-feedback 'off
                           emacsvox-eat-progress-interval 2))
-            (execute-kbd-macro (kbd "j a E A T SPC a n d SPC G h o s t e l SPC t e r m i n a l s RET"))
+            (execute-kbd-macro (vconcat (kbd "j a") "Term, EAT and Ghostel terminals" (kbd "RET")))
             (should (eq (oref transient--prefix command) 'emacsvox-settings-integrations--eat))
             (should-not (file-exists-p custom-file))
             (execute-kbd-macro (kbd "w"))
@@ -1516,6 +1516,7 @@
   (skip-unless (require 'eat nil t))
   (require 'emacsvox-eat)
   (dolist (query '("vim" "nano" "EAT application profile" "EAT automatic profile"
+                   "Term Vim profile" "Term application profile"
                    "Ghostel Vim profile" "Ghostel application profile"))
     (ert-info (query)
       (emacsvox-test--with-settings
@@ -1660,11 +1661,11 @@
   (skip-unless (require 'eat nil t))
   (require 'emacsvox-eat)
   (emacsvox-test--with-settings
-    (execute-kbd-macro (kbd "j a E A T SPC a n d SPC G h o s t e l SPC t e r m i n a l s RET"))
+    (execute-kbd-macro (vconcat (kbd "j a") "Term, EAT and Ghostel terminals" (kbd "RET")))
     (should-not (emacsvox-settings-integrations--eat-p))
     (let ((text (emacsvox-transient--choice-text
                  (transient-suffix-object 'emacsvox-settings-integrations--eat-autospeak))))
-      (should (string-match-p "Open from an EAT or Ghostel terminal or its review" text))
+      (should (string-match-p "Open from a supported terminal or its review" text))
       (should (string-match-p "Unavailable" text)))
     (should-error (emacsvox-settings-integrations--eat-autospeak) :type 'user-error)
     (should-error (emacsvox-settings-integrations--eat-save) :type 'user-error)

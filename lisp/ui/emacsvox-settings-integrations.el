@@ -75,7 +75,7 @@ settings.  Changes retain the scope shown by each control."
 (defconst emacsvox-settings-integrations--catalogue
   '((comint "Shell/comint" comint emacsvox-comint nil)
     (agent "Agent Shell" agent-shell emacsvox-agent-shell emacsvox-agent-shell)
-    (eat "EAT and Ghostel terminals" (eat ghostel) emacsvox-terminal-commands emacsvox-eat)
+    (eat "Term, EAT and Ghostel terminals" (term eat ghostel) emacsvox-terminal-commands emacsvox-eat)
     (org "Org tables" org emacsvox-org emacsvox-org)
     (markdown "Markdown reading" markdown-mode emacsvox-markdown emacsvox)
     (info "Info reading" info emacsvox-info emacsvox-info)
@@ -236,21 +236,21 @@ A nil group denotes a focused menu with buffer-only controls.")
   '(emacsvox-eat-autospeak emacsvox-eat-monitor-background-output
     emacsvox-eat-prompt-feedback emacsvox-eat-verbosity emacsvox-eat-running-output
     emacsvox-eat-progress-feedback emacsvox-eat-progress-interval)
-  "Options saved for EAT and Ghostel by the terminal menu's Save action.")
+  "Options saved for Term, EAT and Ghostel by the terminal menu's Save action.")
 (defun emacsvox-settings-integrations--eat-source ()
   "Return the source terminal of the captured buffer or frozen review."
   (require 'emacsvox-terminal-commands)
   (with-current-buffer (emacsvox-aural-menu--source (emacsvox-aural-menu--context))
     (emacsvox-terminal--control-buffer)))
 (defun emacsvox-settings-integrations--eat-p ()
-  "Whether the captured source still owns an EAT or Ghostel terminal."
+  "Whether the captured source still owns a supported terminal."
   (and (eq (emacsvox-settings-integrations--kind) 'eat)
        (condition-case nil (emacsvox-settings-integrations--eat-source)
          (user-error nil))))
 (defun emacsvox-settings-integrations--eat-label (variable label)
   "Describe terminal VARIABLE with LABEL, including its current value."
   (if (not (emacsvox-settings-integrations--eat-p))
-      (concat label ". Open from an EAT or Ghostel terminal or its review")
+      (concat label ". Open from a supported terminal or its review")
     (let* ((source (emacsvox-settings-integrations--eat-source))
            (value (buffer-local-value variable source)))
       (format "%s: %s" label
@@ -492,22 +492,22 @@ on alternate screens to hear these prompts."
                    :scope (emacsvox-aural-menu--context)))
 
 (defun emacsvox-settings-integrations--eat-save ()
-  "Save speech defaults for EAT and Ghostel.
+  "Save speech defaults for Term, EAT and Ghostel.
 New terminals inherit speech, monitoring, prompts, detail, running
 output, progress feedback and the periodic interval.  Existing terminals
 keep their local overrides.  The profile and alternate-screen choices
-stay local."
+stay local.  Term also honours its own autospeak default."
   (interactive)
   (let* ((source (emacsvox-settings-integrations--eat-source))
          (values (mapcar (lambda (option) (cons option (buffer-local-value option source)))
                          emacsvox-settings-integrations--eat-options)))
     (dolist (entry values) (customize-save-variable (car entry) (cdr entry))))
   (emacsvox-transient--submit-text
-   "Saved speech defaults for EAT and Ghostel. Local overrides stay in effect"
+   "Saved speech defaults for Term, EAT and Ghostel. Local overrides stay in effect"
    (emacsvox-transient--menu-facts 'eat-defaults 'command-menu-value-changed)
    'state-change 'save-object))
 (defun emacsvox-settings-integrations--eat-custom ()
-  "Open shared EAT and Ghostel options in Customize and return here."
+  "Open shared terminal options in Customize and return here."
   (interactive)
   (require 'emacsvox-terminal-commands)
   (emacsvox-settings--custom 'emacsvox-eat 'emacsvox-settings-integrations--eat-custom))
@@ -519,8 +519,8 @@ stay local."
        'emacsvox-settings-search)))
 
 (transient-define-prefix emacsvox-settings-integrations--eat ()
-  "Control the captured EAT or Ghostel terminal and save defaults on request."
-  ["EAT and Ghostel, captured terminal, local changes"
+  "Control the captured terminal and save defaults on request."
+  ["Term, EAT and Ghostel, captured terminal, local changes"
    ("s" (lambda () (emacsvox-settings-integrations--eat-label
                     'emacsvox-eat-autospeak "Automatic foreground speech"))
     emacsvox-settings-integrations--eat-autospeak
@@ -564,9 +564,9 @@ stay local."
   ["Defaults and advanced settings"
    ("c" "Line and boundary cues, including Vim words (global)" emacsvox-aural-menu-line-cues
     :transient transient--do-stack)
-   ("w" "Save speech defaults for EAT and Ghostel" emacsvox-settings-integrations--eat-save
+   ("w" "Save speech defaults for Term, EAT and Ghostel" emacsvox-settings-integrations--eat-save
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient t)
-   ("A" "Advanced EAT and Ghostel settings (Customize)" emacsvox-settings-integrations--eat-custom
+   ("A" "Advanced terminal settings (Customize)" emacsvox-settings-integrations--eat-custom
     :transient transient--do-suspend)]
   ["Finish"
    ("q" "Back" emacsvox-settings-integrations--eat-back :transient transient--do-replace)

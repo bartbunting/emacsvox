@@ -48,7 +48,7 @@
       (concat summary ". No test created"))))
 
 (defun emacsvox-terminal-test-record-fixture ()
-  "Arm one priority test in a live EAT or Ghostel terminal.
+  "Arm one priority test in a live Term, EAT or Ghostel buffer.
 After the action, use C-u C-e q e to inspect it within one minute.
 Review the expected decisions before copying the test into a suite."
   (interactive)

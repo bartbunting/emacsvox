@@ -141,6 +141,7 @@
               ('completion (emacsvox-terminal-pty--completion layout))
               ('repaint (emacsvox-terminal-pty--repaint))
               ('regions (emacsvox-terminal-pty--regions))
+              ('settings (emacsvox-terminal-pty--settings))
               ('pager (emacsvox-terminal-pty--pager layout))
               ('review (emacsvox-terminal-pty--review)
                        (emacsvox-terminal-pty--prompts)
@@ -203,6 +204,26 @@
   (when (eq layout 'direct)
     (execute-kbd-macro (kbd "C-e q c"))
     (should (equal (cadar emacsvox-terminal-pty--events) "No terminal completion output is retained"))))
+
+(defun emacsvox-terminal-pty--settings ()
+  "Control the same terminal from its live screen and its frozen review."
+  (require 'emacsvox-settings-integrations)
+  (let ((source (current-buffer)))
+    (dolist (review '(nil t))
+      (when review (execute-kbd-macro (kbd "C-e q r")))
+      (execute-kbd-macro (kbd "C-e S"))
+      (should (eq (oref transient--prefix command) 'emacsvox-settings-integrations--eat))
+      (execute-kbd-macro (kbd "s"))
+      (should (eq (buffer-local-value 'emacsvox-eat-autospeak source) review))
+      (when (with-current-buffer source (derived-mode-p 'term-mode))
+        (should (eq (buffer-local-value 'emacsvox-eterm-autospeak source) review)))
+      (execute-kbd-macro (kbd "C-q"))
+      (when review (execute-kbd-macro (kbd "q"))))
+    (should (eq (current-buffer) source))
+    (when (derived-mode-p 'term-mode)
+      (execute-kbd-macro (kbd "C-t C-q"))
+      (should-not emacsvox-eat-autospeak)
+      (should-not emacsvox-eterm-autospeak))))
 
 (defun emacsvox-terminal-pty--regions ()
   "Use the shared keys to monitor one field and read another."
@@ -584,6 +605,9 @@
 
 (ert-deftest emacsvox-terminal-pty-screen-completion ()
   (emacsvox-terminal-pty--run 'screen 'completion))
+
+(ert-deftest emacsvox-terminal-pty-direct-settings ()
+  (emacsvox-terminal-pty--run 'direct 'settings))
 
 (ert-deftest emacsvox-terminal-pty-direct-regions ()
   (emacsvox-terminal-pty--run 'direct 'regions))

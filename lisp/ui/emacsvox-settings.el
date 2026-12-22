@@ -92,16 +92,16 @@
     ("Integration speech settings" emacsvox-settings-integrations emacsvox-settings-integrations "a")
     ("Shell/comint automatic output speech" emacsvox-settings-integrations emacsvox-settings-integrations--comint "s")
     ("Shell/comint background output monitoring" emacsvox-settings-integrations emacsvox-settings-integrations--comint "b")
-    ("EAT and Ghostel automatic foreground speech" emacsvox-settings-integrations emacsvox-settings-integrations--eat "s")
-    ("EAT and Ghostel background cues and unread count" emacsvox-settings-integrations emacsvox-settings-integrations--eat "b")
-    ("EAT and Ghostel prompt feedback" emacsvox-settings-integrations emacsvox-settings-integrations--eat "p")
-    ("EAT and Ghostel automatic feedback detail" emacsvox-settings-integrations emacsvox-settings-integrations--eat "d")
-    ("EAT and Ghostel running output" emacsvox-settings-integrations emacsvox-settings-integrations--eat "r")
-    ("EAT and Ghostel progress feedback" emacsvox-settings-integrations emacsvox-settings-integrations--eat "g")
-    ("EAT and Ghostel periodic interval" emacsvox-settings-integrations emacsvox-settings-integrations--eat "i")
-    ("EAT and Ghostel application profile" emacsvox-settings-integrations emacsvox-settings-integrations--eat "a")
-    ("EAT and Ghostel editing on alternate screens (tmux)" emacsvox-settings-integrations emacsvox-settings-integrations--eat "t")
-    ("EAT and Ghostel output on alternate screens" emacsvox-settings-integrations emacsvox-settings-integrations--eat "o")
+    ("Terminal automatic foreground speech" emacsvox-settings-integrations emacsvox-settings-integrations--eat "s")
+    ("Terminal background cues and unread count" emacsvox-settings-integrations emacsvox-settings-integrations--eat "b")
+    ("Terminal prompt feedback" emacsvox-settings-integrations emacsvox-settings-integrations--eat "p")
+    ("Terminal automatic feedback detail" emacsvox-settings-integrations emacsvox-settings-integrations--eat "d")
+    ("Terminal running output" emacsvox-settings-integrations emacsvox-settings-integrations--eat "r")
+    ("Terminal progress feedback" emacsvox-settings-integrations emacsvox-settings-integrations--eat "g")
+    ("Terminal periodic interval" emacsvox-settings-integrations emacsvox-settings-integrations--eat "i")
+    ("Terminal application profile" emacsvox-settings-integrations emacsvox-settings-integrations--eat "a")
+    ("Terminal editing on alternate screens (tmux)" emacsvox-settings-integrations emacsvox-settings-integrations--eat "t")
+    ("Terminal output on alternate screens" emacsvox-settings-integrations emacsvox-settings-integrations--eat "o")
     ("Agent session speech level" emacsvox-settings-integrations emacsvox-settings-integrations--agent "s")
     ("Agent Shell input activation automatic or explicit" emacsvox-settings-integrations emacsvox-settings-integrations--agent "i")
     ("Agent Shell input state feedback speech earcon or both" emacsvox-settings-integrations emacsvox-settings-integrations--agent "e")
@@ -212,22 +212,14 @@
 (defconst emacsvox-settings--search-aliases
   '(("Capitalisation indication and camel case" "Capitalization indication and camel case")
     ("Agent processing start and finish cues" "Agent processing lifecycle cues")
-    ("EAT and Ghostel automatic foreground speech" "EAT automatic foreground speech" "Ghostel automatic foreground speech")
-    ("EAT and Ghostel background cues and unread count" "EAT background cues and unread count" "Ghostel background cues and unread count")
-    ("EAT and Ghostel prompt feedback" "EAT prompt feedback" "Ghostel prompt feedback")
-    ("EAT and Ghostel automatic feedback detail" "EAT automatic feedback detail" "Ghostel automatic feedback detail")
-    ("EAT and Ghostel running output" "EAT running output" "Ghostel running output"
-     "terminal running output" "short groups" "latest line" "all lines in order")
-    ("EAT and Ghostel progress feedback" "EAT progress feedback" "Ghostel progress feedback"
-     "terminal progress" "progress bars" "terminal percentages" "progress milestones")
-    ("EAT and Ghostel periodic interval" "EAT periodic interval" "Ghostel periodic interval"
-     "periodic progress" "progress interval")
-    ("EAT and Ghostel editing on alternate screens (tmux)" "EAT editing on alternate screens (tmux)" "Ghostel editing on alternate screens (tmux)"
+    ("Terminal running output" "short groups" "latest line" "all lines in order")
+    ("Terminal progress feedback" "progress bars" "terminal percentages" "progress milestones")
+    ("Terminal periodic interval" "periodic progress" "progress interval")
+    ("Terminal editing on alternate screens (tmux)"
      "GNU Screen editing" "tmux editing" "dialogue field editing")
-    ("EAT and Ghostel output on alternate screens" "EAT output on alternate screens" "Ghostel output on alternate screens"
-     "terminal panes" "pane changes" "window changes"
-     "GNU Screen output" "less pages"
-     "whiptail menus" "dialog menus" "Git staging" "git add -p")
+    ("Terminal output on alternate screens"
+     "terminal panes" "pane changes" "window changes" "GNU Screen output"
+     "less pages" "whiptail menus" "dialog menus" "Git staging" "git add -p")
     ("Tree level change feedback" "tree tone" "tree tone editor" "tree pitch"
      "tree depth tone" "tree tone presets" "tree level voice")
     ("Line reading, visual wrapping, continuation and screen rows"
@@ -281,19 +273,25 @@
       (transient--goto-button
        (cl-find (nth 3 entry) transient--suffixes
                 :key (lambda (suffix) (oref suffix key)) :test #'equal)))))
-(defun emacsvox-settings--aliases-for (entries)
-  "Include searchable application names when ENTRIES offers terminal profiles."
-  (let ((label "EAT and Ghostel application profile"))
-    (if (not (assoc label entries))
-        emacsvox-settings--search-aliases
+(defun emacsvox-settings--terminal-aliases (label)
+  "Find LABEL under each terminal name and any available editor profiles."
+  (let ((topics (list (string-remove-prefix "Terminal " label))))
+    (when (equal label "Terminal application profile")
       (require 'emacsvox-terminal-catalogue)
-      (let ((choices (emacsvox-terminal--profile-choices)))
-        (cons
-         (cons label
-               (cl-loop for terminal in '("EAT" "Ghostel")
-                        append (mapcar (lambda (name) (concat terminal " " name " profile"))
-                                       (cons "application" (mapcar #'caddr choices)))))
-         emacsvox-settings--search-aliases)))))
+      (dolist (choice (emacsvox-terminal--profile-choices))
+        (push (concat (caddr choice) " profile") topics)))
+    (cl-loop for name in '("Term" "EAT" "Ghostel" "Term, EAT and Ghostel")
+             append (mapcar (lambda (topic) (concat name " " topic)) topics))))
+
+(defun emacsvox-settings--aliases-for (entries)
+  "Include terminal and application names when ENTRIES offers their settings."
+  (let ((aliases emacsvox-settings--search-aliases))
+    (dolist (entry entries aliases)
+      (when (eq (nth 2 entry) 'emacsvox-settings-integrations--eat)
+        (let ((label (car entry)))
+          (push (cons label (append (emacsvox-settings--terminal-aliases label)
+                                    (cdr (assoc label aliases))))
+                aliases))))))
 
 (defun emacsvox-settings--find (prompt entries)
   "Read a destination from ENTRIES with PROMPT, then focus its control."

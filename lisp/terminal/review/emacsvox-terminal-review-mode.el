@@ -458,7 +458,7 @@ review because only the newly reached row remains useful."
   "Keymap for immutable terminal screen review buffers.")
 
 (define-derived-mode emacsvox-eat-review-mode special-mode "EAT-Review"
-  "Review a frozen screen without sending input to EAT or Ghostel.
+  "Review a frozen screen without sending input to Term, EAT or Ghostel.
 
 The buffer is an explicit immutable copy.  n and p move by terminal row; SPC,
 RET, or period speaks the current row; C returns to the captured cursor; h

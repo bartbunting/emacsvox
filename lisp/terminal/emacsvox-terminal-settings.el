@@ -36,7 +36,7 @@
 (require 'emacsvox-preamble)
 
 (defgroup emacsvox-eat nil
-  "Speech access to EAT and Ghostel terminals."
+  "Speech access to Term, EAT and Ghostel terminals."
   :group 'emacsvox
   :prefix "emacsvox-eat-")
 
@@ -68,7 +68,7 @@ Requests for more input have their own feedback."
 (make-variable-buffer-local 'emacsvox-eat-prompt-feedback)
 
 (defcustom emacsvox-eat-verbosity 'normal
-  "Amount of automatic feedback in EAT and Ghostel.
+  "Amount of automatic feedback in Term, EAT and Ghostel.
 At `terse', retain routine output and metadata for review but do not speak
 them automatically.  `normal' speaks bounded command output and status, while
 `verbose' additionally announces bounded terminal title and directory changes
@@ -101,7 +101,7 @@ feedback is independent."
 (make-variable-buffer-local 'emacsvox-eat-running-output)
 
 (defcustom emacsvox-eat-progress-feedback 'milestones
-  "How often to read progress in this EAT or Ghostel terminal.
+  "How often to read progress in this terminal.
 With foreground speech at normal or verbose detail, `milestones'
 reads advances of ten percentage points and a final step to 100.
 Updates are at least 1.5 seconds apart.  `periodic' reads changed

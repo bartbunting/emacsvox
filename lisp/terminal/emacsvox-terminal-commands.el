@@ -57,7 +57,7 @@
                (emacsvox-terminal--buffer-p)))
         emacsvox-terminal-review--source-buffer
       (user-error "The source terminal is no longer available")))
-   (t (user-error "Open an EAT or Ghostel terminal or a frozen review"))))
+   (t (user-error "Open a supported terminal or its frozen review"))))
 
 (defun emacsvox-eat-toggle-interpretation-pause ()
   "Pause or resume automatic speech for the current terminal session.

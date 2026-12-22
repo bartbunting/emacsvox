@@ -77,7 +77,7 @@
 Call INSPECT before cancelling pending results.  With KEEP-STREAM,
 withdraw just the pending report so later output can still follow."
   (unless (emacsvox-terminal--buffer-p)
-    (user-error "Open an EAT or Ghostel terminal first"))
+    (user-error "Open Term, EAT or Ghostel first"))
   (when emacsvox-terminal--secure-input-active-p
     (user-error "Terminal review is unavailable during secure input"))
   (prog1 (when inspect (funcall inspect))
@@ -102,7 +102,7 @@ withdraw just the pending report so later output can still follow."
    ((emacsvox-terminal--buffer-p)
     (emacsvox-terminal--ensure-review-context)
     (symbol-value terminal-variable))
-   (t (user-error "Open an EAT or Ghostel terminal or a frozen review"))))
+   (t (user-error "Open a supported terminal or its frozen review"))))
 
 (defun emacsvox-eat-speak-prompt ()
   "Read the most recently identified shell prompt.
@@ -253,7 +253,7 @@ use row or frozen screen review.  In frozen review read the captured area."
 When starting, FORMATTER can supply the review text on inspection."
   (unless (and (emacsvox-terminal--buffer-p) (emacsvox-terminal--live-p)
                (emacsvox-terminal--following-live-p))
-    (user-error "Follow a live EAT or Ghostel terminal to record an interaction"))
+    (user-error "Follow the live cursor in a terminal to record an interaction"))
   (when (or (emacsvox-terminal--protected-row-p)
             (eq (emacsvox-terminal--observation-hold) 'protected-input))
     (emacsvox-terminal--take-recording)
@@ -288,7 +288,7 @@ Inspection forgets the record and sends no input to the terminal."
    'output-navigation))
 
 (defun emacsvox-eat-describe-layout (&optional details)
-  "Describe visible tmux panes or GNU Screen regions in EAT or Ghostel.
+  "Describe visible tmux panes or GNU Screen regions in Term, EAT or Ghostel.
 Identify the selected region, visible window numbers and names, and
 tmux zoom.  With prefix argument DETAILS, include one-based terminal
 rows and columns.  In frozen review describe the captured screen."

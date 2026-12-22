@@ -68,11 +68,12 @@ question in Nano. Verify that leaving a pane releases a manual
 choice. Try active review, explanations and pause in the
 [[file:evidence/eat-audit.org::*Listening acceptance still open][listening steps]].
 
-** Shared EAT and Ghostel settings
+** Shared terminal settings
 
-Follow the [[file:evidence/ghostel.org::*Listening checklist][Ghostel listening checklist]] in a fresh profile. Check that
-~C-e S~ names both terminals and ~w~ makes the scope of saving clear,
-including when opened from a frozen review. Compare ~C-e S g~ on a
+Start [[file:manual/chapters/term.org::*Starting Term][Term]] before loading EAT or Ghostel. Check that ~C-e S s~ and
+~C-t C-q~ announce the same state. With all three terminals open, check
+that ~C-e S~ names them and ~w~ makes the scope of saving clear, including
+from a frozen review. Follow the [[file:evidence/ghostel.org::*Listening checklist][Ghostel listening checklist]]. Compare ~C-e S g~ on a
 redrawn bar and a plain percentage. Check ~C-e q t~ with progress off
 and listen for the interval chosen with ~C-e S i~ in Periodic mode.
 

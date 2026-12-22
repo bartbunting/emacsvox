@@ -98,7 +98,8 @@ Interactive PREFIX arg means toggle  global default value. "
 
 ;;;###autoload
 (defun emacsvox-toggle-inaudible-or-comint-autospeak ()
-  "Toggle foreground speech in EAT and Ghostel or autospeak in Comint and Vterm.
+  "Toggle foreground speech in Term, EAT and Ghostel.
+In Comint and Vterm, toggle autospeak.
 Elsewhere toggle the silence personality at point."
   (interactive)
   (cond
