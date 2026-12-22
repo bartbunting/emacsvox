@@ -345,6 +345,20 @@ Use LAYOUTS to check a subset of the displays."
 
 (defun emacsvox-terminal-test--region-during-output (replay)
   "Use REPLAY to limit a submitted command's reply without changing review."
+  (emacsvox-terminal-test--shell
+   replay
+   (lambda (_status)
+     (list (lambda ()
+             (emacsvox-terminal--record-region 1 '(2 . 1) '(4 . 1))
+             (emacsvox-terminal--record-region 2 '(2 . 2) '(4 . 2))
+             (emacsvox-terminal-set-filter-region 1)
+             (emacsvox-terminal-set-focus-region 2))
+           '(:speech "Filter region 1" "Focus region 2")
+           '(:key ?x) "x" '(:wait 120) '(:speech ?x)
+           '(:key 13) '(:sent "x\r")
+           "\r\nA one\r\nB sky\r\n" '(:wait 300) '(:speech "sky")
+           "\e[3;3Hsea\e[4;1H" '(:wait 300) '(:speech)
+           "\e[2;3Htwo\e[4;1H" '(:wait 300) '(:speech "sea"))))
   (funcall replay 48 7
            (list "host$ task" '(:wait 200) '(:speech "host$ task")
                  (lambda ()

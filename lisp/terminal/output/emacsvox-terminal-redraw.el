@@ -132,6 +132,26 @@ before inspecting individual cells, even if a command has no line limit."
            (< emacsvox-terminal--output-frontier limit))
       (emacsvox-terminal--preview-through limit)))))
 
+(defun emacsvox-terminal--check-redrawn-echo (cursor width)
+  "Release submitted input after a hard break on a redrawn grid.
+An alternate screen has no ordinary output marker.  Locate the old
+cursor row in the new grid because replacing text can move a marker
+back to the start of the display.  A cursor move to a multiplexer
+field alone cannot end input.  Wait for a shell submission."
+  (when-let* ((emacsvox-terminal--output-skip-row-p)
+              (emacsvox-terminal--alternate-submission)
+              ((not (emacsvox-terminal--protected-row-p)))
+              (screen (emacsvox-terminal--retained-display))
+              ((not (plist-get screen :review-only)))
+              ((eql width (car (plist-get screen :size))))
+              (start (plist-get screen :display-beginning))
+              (row (plist-get screen :cursor-row))
+              ((<= (point-min) start cursor)))
+    (save-excursion
+      (goto-char start)
+      (when (zerop (forward-line row))
+        (emacsvox-terminal--end-echo-at-break (point) cursor width nil)))))
+
 (defun emacsvox-terminal--observe-redraw (cursor width alternate &optional prompt marked-p)
   "Collect text up to CURSOR on a grid of WIDTH columns that replaces rows.
 ALTERNATE hands output to the active application.  Only release the
@@ -140,7 +160,9 @@ PROMPT and MARKED-P identify shell marks when the terminal supplies them."
   (let ((previous (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)))
     (cond
      (alternate
-      (unless previous (emacsvox-terminal--clear-output-frontier)))
+      (if previous
+          (emacsvox-terminal--check-redrawn-echo cursor width)
+        (emacsvox-terminal--clear-output-frontier)))
      ((emacsvox-terminal--automatic-eligible-p)
       (if (or previous (not emacsvox-terminal--output-frontier))
           (emacsvox-terminal--resume-redraw (or prompt cursor))
