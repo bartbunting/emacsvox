@@ -75,12 +75,29 @@ synchronised output alone if Ghostel still holds the new frame."
           (not (or ghostel--pending-redraw (emacsvox-ghostel--protected-p))))
       t)))
 
-(defun emacsvox-ghostel--input (original &rest args)
-  "Let ORIGINAL send ARGS once, associating its key with the rendered result."
+(defun emacsvox-ghostel--deliver (event original args)
+  "Associate EVENT with the result of letting ORIGINAL send ARGS once."
   (if (and (memq ghostel--input-mode '(semi-char char))
            (emacsvox-ghostel--input-ready-p))
-      (emacsvox-terminal--deliver-input 1 last-command-event
-                                         (lambda () (apply original args)))
+      (emacsvox-terminal--deliver-input 1 event (lambda () (apply original args)))
+    (apply original args)))
+
+(defun emacsvox-ghostel--input (original &rest args)
+  "Observe a key delivered directly by the current command."
+  (emacsvox-ghostel--deliver last-command-event original args))
+
+(defvar emacsvox-ghostel--sending-quoted-key nil
+  "Non-nil while Ghostel encodes a quoted key or sends its fallback bytes.")
+
+(defun emacsvox-ghostel--quoted-input (original &rest args)
+  "Follow the event read by `ghostel-send-next-key' through ORIGINAL and ARGS.
+The command event is the quoting key.  After `read-event', the input
+event is the key for the application.  The encoder can call the raw
+sender itself, so only the outer call starts a delivery."
+  (if (and (eq this-command 'ghostel-send-next-key)
+           (not emacsvox-ghostel--sending-quoted-key))
+      (let ((emacsvox-ghostel--sending-quoted-key t))
+        (emacsvox-ghostel--deliver last-input-event original args))
     (apply original args)))
 
 (defun emacsvox-ghostel--line-send (original input)
@@ -130,6 +147,8 @@ synchronised output alone if Ghostel still holds the new frame."
     (advice-add command :after #'emacsvox-ghostel--history))
   (dolist (command '(ghostel-next-prompt ghostel-previous-prompt))
     (advice-add command :after #'emacsvox-ghostel--prompt-navigation))
+  (dolist (command '(ghostel--send-encoded ghostel--send-string))
+    (advice-add command :around #'emacsvox-ghostel--quoted-input))
   ;; C-c C-c and the other literal control commands bypass the encoder.
   (dolist (command '(ghostel--self-insert ghostel--send-event
                      ghostel-send-C-c ghostel-send-C-d ghostel-send-C-g

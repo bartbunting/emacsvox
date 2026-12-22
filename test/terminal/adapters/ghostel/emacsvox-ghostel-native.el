@@ -27,7 +27,9 @@
     (ghostel--prompt-start 1 . 1)
     (ghostel--redraw-now 1 . 2)
     (ghostel--self-insert 0 . 0)
+    (ghostel--send-encoded 2 . 3)
     (ghostel--send-event 0 . 0)
+    (ghostel--send-string 1 . 1)
     (ghostel--viewport-start 0 . 0))
   "Private functions with the minimum and maximum arguments reviewed.")
 
@@ -215,6 +217,47 @@
        (should-not (string-search "incomplete" (buffer-string))))
      "\e[?2026l" (:wait 200) (:speech)
      (:key ?\r) (:sent "\r") "\r\nfresh\r\n" (:wait 200) (:speech "fresh"))))
+
+(ert-deftest emacsvox-ghostel-native-quoted-input ()
+  "Observe each key once through the encoder, UTF-8 and raw fallback paths."
+  (let ((deliver (symbol-function 'emacsvox-terminal--deliver-input)) events)
+    (cl-letf (((symbol-function 'emacsvox-terminal--deliver-input)
+               (lambda (count event send)
+                 (push event events)
+                 (funcall deliver count event send))))
+      (emacsvox-ghostel-test--replay
+       48 7
+       (list "lab$ " '(:wait 120) '(:speech "lab$ ")
+             (lambda ()
+               (execute-kbd-macro (kbd "C-q C-e"))
+               (execute-kbd-macro (vector ?\C-q ?λ))
+               (cl-letf (((symbol-function 'ghostel--encode-key) #'ignore))
+                 (execute-kbd-macro (kbd "C-q C-x")))
+               (execute-kbd-macro (kbd "x")))
+             (list :sent (encode-coding-string "\C-eλ\C-xx" 'utf-8)))))
+    (should (equal (nreverse events) '(?\C-e ?λ ?\C-x ?x)))))
+
+(ert-deftest emacsvox-ghostel-native-quoted-editor-exit ()
+  "Follow Nano back to the shell and into Vim without changing windows."
+  (emacsvox-terminal-test--shell
+   #'emacsvox-ghostel-test--replay
+   (lambda (status)
+     (list "nano demo.txt" '(:wait 100) '(:key ?\r)
+           (concat "\e[2J\e[H GNU nano 8.7   demo.txt\e[2;1HAlpha beta"
+                   "\e[6;1H^G Help  ^O Write Out\e[7;1H^X Exit  ^R Read File"
+                   "\e[8;1H" status "\e[2;1H")
+           '(:wait 120) '(:speech "Nano. demo.txt. Alpha beta")
+           (lambda () (execute-kbd-macro (kbd "C-q C-x")))
+           '(:sent "\r\C-x")
+           (concat "\e[2J\e[Hhost$ nano demo.txt\r\nhost$ \e[8;1H" status "\e[2;7H")
+           '(:wait 120) '(:speech "Terminal profile")
+           "vim demo.txt" '(:wait 100) '(:key ?\r)
+           (concat "\e[2J\e[Hone\e[2;1Htwo\e[7;31H1,1           All"
+                   "\e[8;1H" status "\e[H")
+           '(:wait 120) '(:speech "Vim")
+           '(:key ?j) "\e[7;31H2,1\e[2;1H" '(:wait 120) '(:speech "two")
+           '(:sent "\rj")))
+   '(tmux screen)))
 
 (defun emacsvox-ghostel-test--render (text)
   "Render TEXT through the real bridge, then settle any speech burst."

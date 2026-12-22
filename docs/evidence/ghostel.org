@@ -1,5 +1,5 @@
 #+title: Ghostel with Emacsvox
-#+date: 21 December 2026
+#+date: 22 December 2026
 
 * Recommendation
 
@@ -133,7 +133,10 @@ application readers and review.
 - The terminal sends each key once. The reader relates the key to
   the visible result. This supports history, completion and movement
   in a pane without a second implementation of tmux, GNU Screen or
-  editor commands.
+  editor commands. In semi-character mode, ~C-q~ asks Ghostel to
+  read the next event. Follow that event at the encoder or raw
+  sender. The encoder can fall back to the raw sender, so the
+  outer call owns delivery. Ghostel still chooses the bytes.
 - The adapter maps Ghostel's named bold and italic faces to familiar
   text attributes. The captured screen keeps the original names.
   For example, the finder uses a bold query prompt to distinguish
@@ -451,10 +454,18 @@ frame and focus checks.
 
 The display tests use the process-free terminal and require an
 installed module. Alongside the [[*Replaying application screens][shared scenarios]], they check key
-encoding, literal Control-e, shell marks, synchronised output, a
+encoding, quoted keys, shell marks, synchronised output, a
 hidden cursor, review, resize, line mode and buffer reuse. They also
 cover a simultaneous question and report, both status protocols,
 child tasks and acknowledgement of results.
+
+The [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-native.el][quoted key tests]] check Control-e, a UTF-8 character and a forced
+encoder fallback. They also close Nano with ~C-q C-x~ and start Vim
+in the same window. Missing Control-x left Nano in charge after
+the shell returned. A separate graphical check sent both key
+chords through X11 in tmux and GNU Screen. Both announced “Terminal
+profile”, then “Vim”, then the second line on ~j~. The test followed
+speech through Omnivox with the audio output set to null.
 
 The [[file:../../test/terminal/emacsvox-terminal-test-support.el][process test]] runs three short commands in the same buffer. EAT
 and both Ghostel backends submitted the final line before reporting
@@ -490,8 +501,8 @@ shell commands and program reports. The public cursor and alternate
 screen queries handle a missing grid. Emacs identifies the native
 event pipe by its process type.
 
-The [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-native.el][upgrade check]] covers ten private functions and fifteen buffer-local
-variables in the two adapter files. It compares function arguments
+The [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-native.el][upgrade check]] covers twelve private functions and fifteen buffer-local
+variables in the three adapter files. It compares function arguments
 before installing advice, checks the scope of state and flags new
 dependencies. A matching signature cannot tell whether a callback now
 runs earlier. Repeat the display and keyboard checks after an upgrade.
