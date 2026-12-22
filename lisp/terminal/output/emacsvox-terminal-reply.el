@@ -190,6 +190,37 @@ must be at the top.  In either case wait for the full prompt to speak."
                prompt)))
     (emacsvox-terminal--clear-redraw-prompt before screen)))
 
+(defun emacsvox-terminal--reply-joined-prompt (screen joined tail &optional at-end)
+  "Check whether SCREEN still shows TAIL followed by a JOINED prompt.
+Compare only the visible end on this row, even when the prompt wraps.
+AT-END requires the cursor just after the prompt and no following draft."
+  (when-let* ((row (plist-get screen :cursor-row))
+              (line (emacsvox-terminal--shell-command-line screen row))
+              (end (car joined))
+              (prompt (cdr joined))
+              ((<= 1 end (+ (length tail) (length prompt))))
+              (prefix (substring (concat tail prompt) (- end)))
+              ((string-prefix-p prefix line))
+              ((emacsvox-terminal--visible-cursor-p screen))
+              (column (plist-get screen :cursor-column))
+              ((if at-end (and (= end (length line)) (= column (string-width prefix)))
+                 (>= column (string-width prefix)))))
+    joined))
+
+(defun emacsvox-terminal--reply-submitted-prompt (screen unpainted joined marked)
+  "Identify the prompt before a submitted command in SCREEN.
+UNPAINTED allows unseen input.  JOINED identifies a prompt after output.
+MARKED is the last prompt identified by shell integration."
+  (when-let* ((row (plist-get screen :cursor-row))
+              (line (emacsvox-terminal--shell-command-line screen row)))
+    (if joined
+        (and (or unpainted (< (car joined) (length line))) (cdr joined))
+      (or (and (not (plist-get screen :alternate-screen)) marked
+               (let ((prefix (car (last (split-string marked "\n")))))
+                 (and (not (string-blank-p prefix)) (string-prefix-p prefix line) prefix)))
+          (when-let* ((offset (emacsvox-terminal--shell-input-start screen)))
+            (substring line (or (car (plist-get screen :shell-start)) 0) offset))))))
+
 (defun emacsvox-terminal--joined-view (screen joined)
   "Locate the prompt in SCREEN when JOINED also contains the last reply.
 Keep the full row for comparison with the command's echo.  A wrapped
@@ -209,6 +240,20 @@ An empty string means the prompt appeared on a row of its own."
              (emacsvox-terminal--visible-cursor-p screen) (string-suffix-p prompt line)
              (= (string-width line) (plist-get screen :cursor-column)))
     (substring line 0 (- (length line) (length prompt)))))
+
+(defun emacsvox-terminal--reply-ready (screen prompt marked)
+  "Find the output before a returned PROMPT on SCREEN.
+A newly MARKED prompt can change, wrap or already have input after it.
+An empty string means that the prompt occupies a row of its own."
+  (when-let* ((prompt)
+              ((emacsvox-terminal--visible-cursor-p screen))
+              (row (plist-get screen :cursor-row))
+              (line (emacsvox-terminal--shell-command-line screen row))
+              (prefix (if marked (car (last (split-string marked "\n"))) prompt)))
+    (or (emacsvox-terminal--reply-final-text screen prefix line)
+        (and marked (string-prefix-p prefix line) "")
+        (when-let* ((next (emacsvox-terminal--alternate-prompt screen)))
+          (and (emacsvox-terminal--alternate-login-prompt-p next) "")))))
 
 (defun emacsvox-terminal--reply-prompt (before echo)
   "Return the calling shell prompt for the command or answer echoed in ECHO."
@@ -237,6 +282,28 @@ unchanged text linking BEFORE and AFTER in a recognised window."
               ((equal command (nth row (plist-get after :rows))))
               (prompt (emacsvox-terminal--alternate-prompt after)))
     (equal prompt (emacsvox-terminal--reply-prompt before command))))
+
+(defun emacsvox-terminal--repainted-reply (before screen area row prompt)
+  "Compare the command on ROW in BEFORE with SCREEN after a repaint in AREA.
+Return `lost' if the command can no longer be identified or `returned'
+if PROMPT reappeared on a previously blank waiting row.  A nil PROMPT
+disables the second check.  Return nil while the reply is unresolved."
+  (when-let* ((row) (before)
+              (top (plist-get area :top))
+              (end (plist-get before :cursor-row))
+              (waiting (nth end (plist-get before :rows))))
+    (cond
+     ((not (and (equal (plist-get before :size) (plist-get screen :size))
+                (emacsvox-terminal--same-area-p (emacsvox-terminal--application-area before) area)
+                (emacsvox-terminal--compatible-coverage-p before screen)
+                (equal (emacsvox-terminal--reply-history before top (1+ row))
+                       (emacsvox-terminal--reply-history screen top (1+ row)))))
+      'lost)
+     ((and prompt
+           (< (1+ row) end) (eql end (plist-get screen :cursor-row))
+           (string-blank-p waiting)
+           (equal prompt (emacsvox-terminal--alternate-prompt screen)))
+      'returned))))
 
 (defun emacsvox-terminal--reply-gap-p (before screen area top end)
   "Check for a complete scroll from BEFORE to SCREEN between TOP and END.

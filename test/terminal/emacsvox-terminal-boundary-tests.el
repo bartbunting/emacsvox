@@ -488,31 +488,39 @@
                 (featurep 'emacsvox-eat) (featurep 'emacsvox-ghostel))
         (error "Explanation loaded a review buffer or adapter")))))
 
+(defun emacsvox-terminal-boundary--isolated-suite (suite excluded)
+  "Run SUITE with the terminal libraries alone and check for EXCLUDED features."
+  (with-temp-buffer
+    (unless (zerop
+             (emacsvox-terminal-test--isolated
+              suite "--eval"
+              (prin1-to-string
+               `(dolist (library ',excluded)
+                  (when (featurep library)
+                    (error "%s loaded %s" ,suite library))))
+              "-f" "ert-run-tests-batch-and-exit"))
+      (ert-fail (buffer-string)))))
+
+(ert-deftest emacsvox-terminal-reply-from-saved-screens ()
+  "Recognise prompts without a collector, command history or live session."
+  (emacsvox-terminal-boundary--isolated-suite
+   "emacsvox-terminal-reply-tests"
+   '(emacsvox-terminal-results emacsvox-terminal-result-history
+     emacsvox-terminal-session emacsvox-preamble)))
+
 (ert-deftest emacsvox-terminal-history-without-collection ()
   "Retain and browse replies without a renderer, live collection or feedback."
-  (with-temp-buffer
-    (unless (zerop (emacsvox-terminal-test--isolated
-                    "emacsvox-terminal-result-history-tests" "--eval"
-                    "(when (or (featurep 'emacsvox-terminal-results)
-                               (featurep 'emacsvox-terminal-shell-identity)
-                               (featurep 'emacsvox-terminal-output)
-                               (featurep 'emacsvox-preamble))
-                       (error \"History loaded live collection or feedback\"))"
-                    "-f" "ert-run-tests-batch-and-exit"))
-      (ert-fail (buffer-string)))))
+  (emacsvox-terminal-boundary--isolated-suite
+   "emacsvox-terminal-result-history-tests"
+   '(emacsvox-terminal-results emacsvox-terminal-shell-identity
+     emacsvox-terminal-output emacsvox-preamble)))
 
 (ert-deftest emacsvox-terminal-review-display-without-speech ()
   "Render and navigate a frozen screen independently of live interaction."
-  (with-temp-buffer
-    (unless (zerop (emacsvox-terminal-test--isolated
-                    "emacsvox-terminal-review-display-tests" "--eval"
-                    "(when (or (featurep 'emacsvox-terminal-review-mode)
-                               (featurep 'emacsvox-terminal-capture)
-                               (featurep 'emacsvox-terminal-submission)
-                               (featurep 'emacsvox-preamble))
-                       (error \"Frozen display loaded live feedback\"))"
-                    "-f" "ert-run-tests-batch-and-exit"))
-      (ert-fail (buffer-string)))))
+  (emacsvox-terminal-boundary--isolated-suite
+   "emacsvox-terminal-review-display-tests"
+   '(emacsvox-terminal-review-mode emacsvox-terminal-capture
+     emacsvox-terminal-submission emacsvox-preamble)))
 
 (ert-deftest emacsvox-terminal-review-feedback-from-supplied-rows ()
   "Describe rows without a terminal, a review buffer or a speech engine."
@@ -548,14 +556,9 @@
 
 (ert-deftest emacsvox-terminal-eterm-display-without-speech ()
   "Exercise Term's renderer and display adapter without loading speech."
-  (with-temp-buffer
-    (unless (zerop (emacsvox-terminal-test--isolated
-                    "emacsvox-eterm-display-tests" "--eval"
-                    "(when (or (featurep 'emacsvox-eterm-review) (featurep 'emacsvox-eterm)
-                               (featurep 'emacsvox-terminal))
-                       (error \"Display capture loaded terminal feedback\"))"
-                    "-f" "ert-run-tests-batch-and-exit"))
-      (ert-fail (buffer-string)))))
+  (emacsvox-terminal-boundary--isolated-suite
+   "emacsvox-eterm-display-tests"
+   '(emacsvox-eterm-review emacsvox-eterm emacsvox-terminal)))
 
 (ert-deftest emacsvox-terminal-adapters-load-independently ()
   "Load the engine and each adapter without the other adapters or packages."
