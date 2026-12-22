@@ -48,6 +48,17 @@
               (screen (emacsvox-terminal--capture-view)))
     (emacsvox-terminal--begin-completion screen)))
 
+(defun emacsvox-terminal--present-mode (mode)
+  "Announce a common input MODE or the adapter's descriptive string."
+  (emacsvox-terminal--submit
+   (pcase-exhaustive mode
+     ('char "Character input mode")
+     ('semi-char "Semi-character input mode")
+     ('line "Line input mode")
+     ((pred stringp) mode))
+   (emacsvox-terminal--facts 'command-interaction 'state-changed)
+   'state-change 'button))
+
 (defun emacsvox-terminal--present-history (content)
   "Read the bounded editable CONTENT selected by terminal history navigation."
   (emacsvox-terminal--submit

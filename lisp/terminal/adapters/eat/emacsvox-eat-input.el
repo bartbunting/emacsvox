@@ -226,22 +226,22 @@ entry.  Consume the interactive marker here so the outer command stays quiet."
 
 (defconst emacsvox-eat--mode-labels
   '((eat-blink-mode . "Terminal blinking")
-    (eat-char-mode . "Character input mode")
+    (eat-char-mode . char)
     (eat-emacs-mode . "Emacs input mode")
     (eat-eshell-char-mode . "Eshell character input mode")
     (eat-eshell-emacs-mode . "Eshell Emacs input mode")
     (eat-eshell-mode . "EAT Eshell integration")
     (eat-eshell-semi-char-mode . "Eshell semi-character input mode")
     (eat-eshell-visual-command-mode . "EAT Eshell visual commands")
-    (eat-line-mode . "Line input mode")
+    (eat-line-mode . line)
     (eat-mode . "EAT terminal mode")
-    (eat-semi-char-mode . "Semi-character input mode")
+    (eat-semi-char-mode . semi-char)
     (eat-trace-mode . "EAT tracing")
     (eat-trace-replay-mode . "EAT trace replay mode"))
-  "Human descriptions of interactive EAT mode commands.")
+  "Common input modes and descriptions of other EAT mode commands.")
 
 (defun emacsvox-eat--mode-feedback (target)
-  "Return concise human feedback for EAT mode command TARGET."
+  "Return the input mode or a descriptive label for EAT command TARGET."
   (let ((label (or (alist-get target emacsvox-eat--mode-labels)
                    (symbol-name target))))
     (pcase target
@@ -264,11 +264,8 @@ entry.  Consume the interactive marker here so the outer command stays quiet."
       (_ label))))
 
 (defun emacsvox-eat--present-mode-feedback (target)
-  "Present the human mode state produced by EAT command TARGET."
-  (emacsvox-terminal--submit
-   (emacsvox-eat--mode-feedback target)
-   (emacsvox-terminal--facts 'command-interaction 'state-changed)
-   'state-change 'button))
+  "Announce the mode state produced by EAT command TARGET."
+  (emacsvox-terminal--present-mode (emacsvox-eat--mode-feedback target)))
 
 (cl-loop
  for target in emacsvox-eat--mode-targets

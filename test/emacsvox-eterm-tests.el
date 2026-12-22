@@ -238,7 +238,7 @@
           events)
       (cl-letf (((symbol-function 'emacsvox-eterm-setup-raw-keys)
                  (lambda () (push 'raw-keys events)))
-                ((symbol-function 'tts-speak)
+                ((symbol-function 'emacsvox-terminal--present-mode)
                  (lambda (text) (push (list 'speak text) events))))
         (emacsvox--advice-term-char-mode-after)
         (emacsvox--advice-term-line-mode-after))
@@ -248,7 +248,7 @@
       (should
        (equal
         (nreverse events)
-        '(raw-keys (speak "Terminal line mode ")))))))
+        '(raw-keys (speak line)))))))
 
 (ert-deftest emacsvox-eterm-input-ring-notice-remains-unconditional ()
   "The input-ring browsing notice is emitted for internal calls."

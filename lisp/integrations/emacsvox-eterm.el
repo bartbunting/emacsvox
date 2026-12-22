@@ -823,25 +823,25 @@ there is terminal activity.")
    ))
 
 (defun emacsvox--advice-term-line-mode-after (&rest _)
-  "Announce that you entered line mode. "
+  "Leave live review and confirm an explicit switch to line mode."
   (emacsvox-eterm--leave-review)
   (setq mode-line-process '("line"))
   (setq eterm-char-mode nil eterm-line-mode t)
   (when (ems-interactive-p 'term-line-mode)
-    (tts-speak "Terminal line mode ")))
+    (emacsvox-terminal--present-mode 'line)))
 
 (advice-add
  'term-line-mode :after #'emacsvox--advice-term-line-mode-after
  '((name . emacsvox)))
 
 (defun emacsvox--advice-term-char-mode-after (&rest _)
-  "Announce you entered character mode. "
+  "Leave live review and confirm an explicit switch to character mode."
   (emacsvox-eterm--leave-review)
   (setq mode-line-process '("char"))
   (setq eterm-char-mode t eterm-line-mode nil)
   (emacsvox-eterm-setup-raw-keys)
   (when (ems-interactive-p 'term-char-mode)
-    (tts-speak "Terminal character mode ")))
+    (emacsvox-terminal--present-mode 'char)))
 
 (advice-add
  'term-char-mode :after #'emacsvox--advice-term-char-mode-after

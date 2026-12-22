@@ -352,5 +352,15 @@
                (should-not (plist-get view :running))
                (should (equal (if rewrite '(nil) '("answer")) (plist-get view :rows)))))))))
 
+(ert-deftest emacsvox-eterm-mode-keys ()
+  "Announce each explicit mode change once and keep the keys local."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "host$ " '(:wait 150) '(:speech "host$ ")
+         (lambda () (execute-kbd-macro (kbd "C-c C-j")) (should (term-in-line-mode)))
+         '(:speech "Line input mode") '(:icons button)
+         (lambda () (execute-kbd-macro (kbd "C-c C-k")) (should (term-in-char-mode)))
+         '(:speech "Character input mode") '(:icons button) '(:sent ""))))
+
 (provide 'emacsvox-eterm-reader-tests)
 ;;; emacsvox-eterm-reader-tests.el ends here

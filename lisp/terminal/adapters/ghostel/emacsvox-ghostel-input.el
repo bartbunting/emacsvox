@@ -125,10 +125,7 @@ At the end of the draft Ghostel handles EOF or a boundary error."
   (when (and emacsvox-ghostel--active (eq ghostel--input-mode 'semi-char)
              (ems-interactive-p 'ghostel-semi-char-mode)
              (emacsvox-terminal--foreground-p))
-    (emacsvox-terminal--submit
-     "Semi-character input mode"
-     (emacsvox-terminal--facts 'command-interaction 'state-changed)
-     'state-change 'button)))
+    (emacsvox-terminal--present-mode 'semi-char)))
 
 (defun emacsvox-ghostel--history ()
   "Read the new line-mode input after an explicit history command."
