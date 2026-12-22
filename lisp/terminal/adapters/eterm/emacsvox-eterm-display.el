@@ -245,6 +245,37 @@ overlay so Term's buffer and copy behaviour stay unchanged."
        (or (null width)
            (save-excursion (goto-char newline) (>= (current-column) width)))))
 
+(defun emacsvox-eterm--highlight (position)
+  "Return the rendered face and any speech personality at POSITION."
+  (cons (plist-get (emacsvox-terminal--style-at position) :face)
+        (get-char-property position 'personality)))
+
+(defun emacsvox-eterm--color-change (start count)
+  "Find the change in live highlighting COUNT steps from START.
+A negative COUNT searches backwards.  Ignore line breaks and changes
+to properties unrelated to highlighting."
+  (let* ((first (max (point-min) term-home-marker))
+         (end (min (point-max) (emacsvox-eterm--display-end)))
+         (step (if (< count 0)
+                   #'previous-char-property-change
+                 #'next-char-property-change))
+         (limit (if (< count 0) first end))
+         (left (abs count))
+         (position start))
+    (when (and position (<= first position end))
+      (save-excursion
+        (while (and (> left 0) (/= position limit))
+          (setq position (funcall step position limit))
+          (when (and (/= position limit) (not (eq (char-after position) ?\n)))
+            (goto-char position)
+            (skip-chars-backward "\n" first)
+            (when (and (> (point) first)
+                       (not (equal (emacsvox-eterm--highlight (1- (point)))
+                                   (emacsvox-eterm--highlight position))))
+              (setq left (1- left))))))
+      (and (zerop left) position))))
+
+
 (defun emacsvox-eterm--paste-bounds ()
   "Provide paste bounds only at the end of the rendered display."
   (when-let* ((cursor (emacsvox-eterm--cursor))

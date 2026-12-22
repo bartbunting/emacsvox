@@ -479,5 +479,27 @@
              (execute-kbd-macro (kbd "C-e C-e"))))
          '(:sent "\C-e\C-e"))))
 
+(ert-deftest emacsvox-eterm-live-highlight-navigation ()
+  "Follow changes in rendered highlighting without moving the program cursor."
+  (emacsvox-eterm-test--replay
+   40 6
+   (list "ab\r\nxy\e[31mr\e[31mr\e[32mgg\e[0mzz" '(:wait 200)
+         (lambda ()
+           (let ((cursor (point)) lines)
+             (set-marker emacsvox-eterm-pointer (point-min))
+             (cl-letf (((symbol-function 'emacsvox-speak-line)
+                        (lambda (&rest _) (push (point) lines))))
+               (execute-kbd-macro (kbd "C-t h"))
+               (should (= 6 emacsvox-eterm-pointer))
+               (emacsvox-eterm-pointer-to-next-color-change 2)
+               (should (= 10 emacsvox-eterm-pointer))
+               (execute-kbd-macro (kbd "C-t H"))
+               (execute-kbd-macro (kbd "C-t H"))
+               (execute-kbd-macro (kbd "C-t H")))
+             (should (equal (nreverse lines) '(6 10 8 6)))
+             (should (= 6 emacsvox-eterm-pointer))
+             (should (= cursor (point) (emacsvox-eterm--cursor)))))
+         '(:sent ""))))
+
 (provide 'emacsvox-eterm-reader-tests)
 ;;; emacsvox-eterm-reader-tests.el ends here

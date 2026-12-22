@@ -472,45 +472,25 @@ If found, the Emacsvox pointer is left at the hit. "
 
 ;;;   Highlight tracking:
 
-;; Moving pointer  to the next highlighted portion of the screen:
+(defun emacsvox-eterm--move-to-highlight (count)
+  "Move the review pointer by COUNT highlighting changes and read its line."
+  (if-let* ((start (marker-position emacsvox-eterm-pointer))
+            (found (emacsvox-eterm--color-change start count)))
+      (progn
+        (set-marker emacsvox-eterm-pointer found)
+        (emacsvox-icon 'large-movement)
+        (emacsvox-eterm-speak-pointer-line))
+    (message "No color change found on the screen")))
 
-(defun emacsvox-eterm-pointer-to-next-color-change  (&optional count)
-  "Move the eterm pointer to the next color change.
-This allows you to move between highlighted regions of the screen.
-Optional argument COUNT specifies how many changes to skip."
+(defun emacsvox-eterm-pointer-to-next-color-change (&optional count)
+  "Move the live pointer forward by COUNT changes in highlighting."
   (interactive "p")
-  
-  (setq count (or count 1))
-  (let ((current (tts-get-style emacsvox-eterm-pointer))
-        (found nil))
-    (save-excursion
-      (goto-char emacsvox-eterm-pointer)
-      (setq found (text-property-not-all (point) (point-max)
-                                         'personality current))
-      (cond
-       (found (set-marker emacsvox-eterm-pointer found)
-              (emacsvox-icon 'large-movement)
-              (emacsvox-eterm-speak-pointer-line))
-       (t (message "No color change found on the screen "))))))
+  (emacsvox-eterm--move-to-highlight (or count 1)))
 
-(defun emacsvox-eterm-pointer-to-previous-color-change  (&optional count)
-  "Move the eterm pointer to the next color change.
-This allows you to move between highlighted regions of the screen.
-Optional argument COUNT specifies how many changes to skip."
+(defun emacsvox-eterm-pointer-to-previous-color-change (&optional count)
+  "Move the live pointer back by COUNT changes in highlighting."
   (interactive "p")
-  
-  (setq count (or count 1))
-  (let ((current (tts-get-style emacsvox-eterm-pointer))
-        (found nil))
-    (save-excursion
-      (goto-char emacsvox-eterm-pointer)
-      (setq found (text-property-not-all (point)  term-home-marker
-                                         'personality current))
-      (cond
-       (found (set-marker emacsvox-eterm-pointer found)
-              (emacsvox-icon 'large-movement)
-              (emacsvox-eterm-speak-pointer-line))
-       (t (message "No color change found on the screen "))))))
+  (emacsvox-eterm--move-to-highlight (- (or count 1))))
 
 ;;;   reviewing the terminal:
 (defvar-local emacsvox-eterm-pointer nil
