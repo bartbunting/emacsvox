@@ -237,7 +237,7 @@ use the same protected text, including when inspecting scrollback."
 (defvaralias 'emacsvox-eat-review-map 'emacsvox-terminal-review-map)
 (defvar emacsvox-terminal-review-map)
 (define-prefix-command 'emacsvox-terminal-review-map)
-(defalias 'emacsvox-eat-review-map #'emacsvox-terminal-review-map)
+(defalias 'emacsvox-eat-review-map emacsvox-terminal-review-map)
 
 ;; Keep the bound symbols stable for command remapping.
 (define-key emacsvox-terminal-review-map (kbd "g") emacsvox-terminal-region-map)

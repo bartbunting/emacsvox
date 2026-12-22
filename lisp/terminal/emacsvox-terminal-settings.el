@@ -33,14 +33,15 @@
 
 (require 'emacsvox-preamble)
 
-(defgroup emacsvox-eat nil
-  "Original Customize group for the shared terminal options."
-  :prefix "emacsvox-eat-")
-
 (defgroup emacsvox-terminal nil
   "Speech access to Term, EAT and Ghostel terminals."
   :group 'emacsvox
   :prefix "emacsvox-terminal-")
+
+;; Keep direct Customize access by the original name without listing a
+;; duplicate group under Emacsvox.  Each option below adds its own entry.
+(dolist (property '(group-documentation custom-prefix))
+  (put 'emacsvox-eat property (get 'emacsvox-terminal property)))
 
 (defun emacsvox-terminal--option-alias (old current)
   "Make OLD and CURRENT share one terminal option, including saved defaults.
