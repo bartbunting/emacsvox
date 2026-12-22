@@ -1869,7 +1869,7 @@ Ido changed a binding in MPlayer. A loaded keymap added bindings to
 the Aural Help mode's generated documentation. The [[file:../../test/emacsvox-native-bytecode-tests.el][build tests]] cover
 the per-file compiler settings and the modules that need a fresh Emacs.
 
-The development build can batch 233 of the current 479 modules.
+The build at =e1e73f534= could batch 233 of its 479 modules.
 On Emacs 30.2 and 31.0.90 all 96 terminal modules matched the comparison
 builds byte for byte. Differences elsewhere were limited to checkout
 paths, generated symbol numbers and file offsets.

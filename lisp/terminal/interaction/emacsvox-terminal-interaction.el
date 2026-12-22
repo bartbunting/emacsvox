@@ -62,9 +62,6 @@ Keep this through a Terminal override.  Omit the prompt and command.")
 (defvar-local emacsvox-terminal--pending-profile-origin nil
   "Effective reader before the first profile change in this update burst.")
 
-(defconst emacsvox-terminal--quiescence-maximum-delay 0.25
-  "Maximum seconds a continuous terminal update burst may postpone classification.")
-
 (defun emacsvox-terminal--mux-current-request ()
   "Return this terminal's most recent action while it can still explain a redraw."
   (when (and emacsvox-terminal--mux-request

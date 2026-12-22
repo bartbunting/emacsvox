@@ -588,11 +588,13 @@ pager action.
 
 * Timing and cancellation
 
-Keep scheduling in one place. Readers specify what would constitute
-completion and how long a result can be associated with input. A timer
-only establishes when to check. Preserve the ordinary 60 ms quiet
-interval and 250 ms burst limit, early collection in small panes and
-the separate waits for multiplexer replies. Keep the existing 750 ms
+Readers specify what would constitute completion and how long a
+result can be associated with input. Clock checks that each timer
+still belongs to the same terminal and speech destination. Screen
+updates, unread output and program reports have independent timers.
+Preserve the ordinary 60 ms quiet interval and 250 ms burst limit,
+early collection in small panes and the separate waits for multiplexer
+replies. Keep the existing 750 ms
 navigation, two-second launch or completion and three-second editor
 association limits where they apply. Measure before changing them.
 
@@ -827,8 +829,14 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   Both exclude the empty comparison grid used during startup.
 - *Scheduler* owns =pending-window-origin=, =pending-screen-baseline=,
   =pending-screen-diff=, =quiescence-started-at=, =pending-automatic-p=
-  and =pending-follow-live-p=. Clock owns the timer slots and
-  validates each callback against its slot and origin.
+  and =pending-follow-live-p=. Clock owns the timer slots and the
+  shared calculation of time left in a burst.
+- [[file:../lisp/terminal/core/emacsvox-terminal-background.el][Background monitoring]] owns the pending burst, start time and serial.
+  A program requesting attention joins any pending text changes.
+  Returning to the terminal counts the last burst before reporting it.
+- [[file:../lisp/terminal/core/emacsvox-terminal-program-timing.el][Program timing]] schedules direct reports and settled meter readings.
+  Repeated progress updates keep their deadline. A report can wait
+  once for a pending question to supply its own wording.
 - *Interaction* owns =profile-suspended= (formerly =vim-suspended=),
   =mux-request=, =mux-prefix= and the last unzoomed location used by
   shell identity. Action owns =interaction-interrupted=

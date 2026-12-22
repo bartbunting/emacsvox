@@ -357,6 +357,8 @@ terminal/readers/editors/emacsvox-terminal-editor.elc \
 terminal/interaction/emacsvox-terminal-interaction.elc \
 terminal/speech/emacsvox-terminal-delivery.elc \
 terminal/interaction/emacsvox-terminal-decision.elc \
+terminal/core/emacsvox-terminal-background.elc \
+terminal/core/emacsvox-terminal-program-timing.elc \
 terminal/core/emacsvox-terminal-scheduler.elc \
 terminal/core/emacsvox-terminal-transition.elc \
 terminal/emacsvox-terminal-settings.elc \
@@ -762,7 +764,11 @@ terminal/input/emacsvox-terminal-deletion.elc
 terminal/speech/emacsvox-terminal-delivery.elc: terminal/interaction/emacsvox-terminal-interaction.elc
 terminal/interaction/emacsvox-terminal-decision.elc: terminal/speech/emacsvox-terminal-delivery.elc \
 terminal/interaction/emacsvox-terminal-priority.elc
-terminal/core/emacsvox-terminal-scheduler.elc: terminal/interaction/emacsvox-terminal-decision.elc
+terminal/core/emacsvox-terminal-background.elc: terminal/speech/emacsvox-terminal-presentation.elc
+terminal/core/emacsvox-terminal-program-timing.elc: terminal/core/emacsvox-terminal-background.elc \
+terminal/output/emacsvox-terminal-question.elc
+terminal/core/emacsvox-terminal-scheduler.elc: terminal/interaction/emacsvox-terminal-decision.elc \
+terminal/core/emacsvox-terminal-program-timing.elc
 terminal/core/emacsvox-terminal-transition.elc: terminal/core/emacsvox-terminal-scheduler.elc
 terminal/emacsvox-terminal-commands.elc: terminal/emacsvox-terminal-settings.elc \
 terminal/core/emacsvox-terminal-transition.elc

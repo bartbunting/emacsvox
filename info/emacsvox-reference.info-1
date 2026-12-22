@@ -738,6 +738,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-action:: Pending terminal actions.
 * emacsvox-terminal-activity:: Follow terminal application actions.
 * emacsvox-terminal-area:: Identify a terminal application area.
+* emacsvox-terminal-background:: Count unread terminal output.
 * emacsvox-terminal-capture:: Capture and retain terminal displays.
 * emacsvox-terminal-catalogue:: Terminal reader and profile catalogue.
 * emacsvox-terminal-clock:: Schedule checks for one terminal and frame.
@@ -788,6 +789,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-process:: Own terminal process generations.
 * emacsvox-terminal-process-viewer:: Read top and htop process tables.
 * emacsvox-terminal-program:: Interpret reported terminal program status.
+* emacsvox-terminal-program-timing:: Schedule progress and requests for attention.
 * emacsvox-terminal-progress:: Recognise progress in rendered terminal rows.
 * emacsvox-terminal-prompt:: Recognise visible terminal prompts.
 * emacsvox-terminal-question:: Terminal questions and answer boundaries.
@@ -803,7 +805,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-results:: Retain recent shell output for review.
 * emacsvox-terminal-review:: Inspect a terminal view.
 * emacsvox-terminal-review-mode:: Browse a frozen terminal snapshot.
-* emacsvox-terminal-scheduler:: Bound foreground and background update bursts.
+* emacsvox-terminal-scheduler:: Settle changes in the selected terminal.
 * emacsvox-terminal-session:: Terminal scope and foreground checks.
 * emacsvox-terminal-settings:: Speech preferences shared by terminal adapters.
 * emacsvox-terminal-shell:: Shell prompts and visible replies.

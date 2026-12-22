@@ -240,6 +240,36 @@
           (should settled)
           (should-not emacsvox-terminal--quiescence-timer))))))
 
+(ert-deftest emacsvox-eat-background-deadline-survives-a-program-alert ()
+  "A late alert joins the original burst and is counted once on return."
+  (with-temp-buffer
+    (let ((emacsvox-eat-monitor-background-output t)
+          (now 100.0)
+          selected calls speech)
+      (cl-letf (((symbol-function 'float-time) (lambda (&optional _) now))
+                ((symbol-function 'run-at-time)
+                 (lambda (delay _repeat function &rest args)
+                   (push (list delay function args) calls)
+                   (timer-create)))
+                ((symbol-function 'cancel-timer) #'ignore)
+                ((symbol-function 'emacsvox-terminal--selected-buffer-p) (lambda () selected))
+                ((symbol-function 'emacsvox-terminal--submit)
+                 (lambda (text &rest _) (push text speech))))
+        (emacsvox-terminal--monitor-background-output
+         'text (emacsvox-eat-test--screen "before" 20 3) (emacsvox-eat-test--screen "after" 20 3))
+        (setq now 100.23)
+        (emacsvox-terminal--program-update 1 '(:state blocked :kind permission))
+        (should (= (length calls) 2))
+        (should (< (abs (- (caar calls) 0.02)) 0.000001))
+        (should-not emacsvox-terminal--program-timer)
+        (should-not emacsvox-terminal--quiescence-timer)
+        (setq selected t)
+        (emacsvox-terminal--report-background-output)
+        ;; Both timer callbacks can arrive after selection has returned.
+        (dolist (call calls) (apply (cadr call) (nth 2 call)))
+        (emacsvox-terminal--report-background-output)
+        (should (equal speech '("One unread terminal output burst")))))))
+
 (ert-deftest emacsvox-eat-screen-observer-is-chunk-boundary-independent ()
   "Split text and escape sequences converge on the same final screen diff."
   (cl-labels

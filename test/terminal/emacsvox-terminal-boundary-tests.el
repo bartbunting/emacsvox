@@ -515,6 +515,15 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
     (should (memq 'emacsvox-terminal-priority (gethash 'emacsvox-terminal-decision edges)))
     (should-not (gethash 'emacsvox-terminal-priority edges))
     (should-not (gethash 'emacsvox-terminal-keys edges))
+    ;; Unread output and program reports can arrive without a redraw.
+    ;; Neither may settle a display or select the foreground response.
+    (dolist (library '(emacsvox-terminal-background emacsvox-terminal-program-timing))
+      (let ((targets (gethash library edges)))
+        (should (memq 'emacsvox-terminal-clock targets))
+        (should-not (memq 'emacsvox-terminal-scheduler targets))
+        (should-not (memq 'emacsvox-terminal-decision targets))))
+    (should (memq 'emacsvox-terminal-background (gethash 'emacsvox-terminal-program-timing edges)))
+    (should-not (memq 'emacsvox-terminal-background (gethash 'emacsvox-terminal-scheduler edges)))
     ;; Geometry must be usable without navigation or the active shell.
     (dolist (target (gethash 'emacsvox-terminal-layout edges))
       (unless (memq target '(emacsvox-terminal-area emacsvox-terminal-snapshot))

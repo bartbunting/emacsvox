@@ -1,4 +1,4 @@
-;;; emacsvox-terminal-scheduler.el --- Bound foreground and background update bursts  -*- lexical-binding: t; -*-
+;;; emacsvox-terminal-scheduler.el --- Settle changes in the selected terminal  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 1995 -- 2024, T. V. Raman
 ;; Copyright (c) 1994, 1995 by Digital Equipment Corporation.
@@ -29,15 +29,15 @@
 ;;; Commentary:
 
 ;; Track changes from the first eligible display to the final redraw.
-;; Release the burst before delivering its results.  Keep unread output
-;; counts independent of requests about the selected display.
+;; Release the burst before delivering its results so a new redraw can
+;; begin while the previous response is being delivered.
 
 ;;; Code:
 
 (require 'emacsvox-terminal-decision)
+(require 'emacsvox-terminal-program-timing)
 (eval-when-compile (require 'cl-lib))
 (defvar emacsvox-eat-autospeak)
-(defvar emacsvox-eat-monitor-background-output)
 
 (defvar-local emacsvox-terminal--pending-window-origin nil
   "Window identities and bounds before a move, without titles or contents.")
@@ -62,18 +62,6 @@
 
 (defvar-local emacsvox-terminal--quiescence-started-at nil
   "Time at which the current bounded terminal update burst began.")
-
-(defvar-local emacsvox-terminal--background-output-started-at nil
-  "Time at which the pending monitored background-output burst began.")
-
-(defvar-local emacsvox-terminal--background-output-serial 0
-  "Monotonic serial number for monitored background-output updates.")
-
-(defvar-local emacsvox-terminal--background-output-pending-p nil
-  "Non-nil when a monitored background text change awaits quiescence.")
-
-(defconst emacsvox-terminal--quiescence-delay 0.06
-  "Seconds of quiet that finish one terminal screen update burst.")
 
 (defun emacsvox-terminal--output-input-boundary (&optional submit insert)
   "Start an input transaction, identifying a SUBMIT or INSERT when known."
@@ -167,17 +155,15 @@ TERMINAL-EXITING-P selects the last recorded live position."
            (when-let* ((reading (emacsvox-terminal--settle-update
                                  (emacsvox-terminal--take-update terminal-exiting-p)))
                        ((not terminal-exiting-p)))
-             (emacsvox-terminal--schedule-program
-              (emacsvox-terminal--record-meter reading) nil 'settled))))))))
+             (emacsvox-terminal--settled-meter reading))))))))
 
 (defun emacsvox-terminal--schedule-quiescence ()
   "Restart the timer for the current selected terminal update burst."
   (let* ((now (float-time))
-         (elapsed (max 0.0 (- now (or emacsvox-terminal--quiescence-started-at now))))
          (since (emacsvox-terminal--selection-since emacsvox-terminal--screen-snapshot))
          (stable (if since (max 0.0 (- now since)) 0.0))
          (deadline-delay
-          (max 0.0 (- emacsvox-terminal--quiescence-maximum-delay elapsed)))
+          (emacsvox-terminal--burst-remaining now emacsvox-terminal--quiescence-started-at))
          (delay (or (and emacsvox-terminal--alternate-submission (emacsvox-terminal--running-eligible-p)
                          (emacsvox-terminal--running-delay
                           (emacsvox-terminal--uncovered-view emacsvox-terminal--screen-snapshot)
@@ -275,121 +261,6 @@ result even when the last key left the visible cells unchanged."
              (null emacsvox-terminal--pending-alternate-screen-transitions))
         (emacsvox-terminal--cancel-quiescence)
       (emacsvox-terminal--schedule-quiescence))))
-
-(defun emacsvox-terminal--cancel-background-output-burst ()
-  "Cancel the pending monitored background-output burst."
-  (emacsvox-terminal--disarm 'emacsvox-terminal--background-output-timer)
-  (setq emacsvox-terminal--background-output-started-at nil
-        emacsvox-terminal--background-output-pending-p nil))
-
-(defun emacsvox-terminal--clear-background-monitor-state ()
-  "Forget pending and unread monitored background-output state."
-  (emacsvox-terminal--cancel-background-output-burst)
-  (emacsvox-terminal--acknowledge-background-output))
-
-(defun emacsvox-terminal--background-output-change-p (old new)
-  "Return non-nil when OLD to NEW is monitorable terminal text output."
-  (when (and old new)
-    (let ((diff (emacsvox-terminal--screen-diff old new)))
-      (and (plist-get diff :comparable)
-           (plist-get diff :text-changed)
-           (not (plist-get diff :size-changed))))))
-
-(defun emacsvox-terminal--schedule-background-output-burst ()
-  "Coalesce the current monitored background-output burst."
-  (let* ((now (float-time))
-         (started-at
-          (or emacsvox-terminal--background-output-started-at now))
-         (elapsed (max 0.0 (- now started-at)))
-         (deadline-delay
-          (max 0.0 (- emacsvox-terminal--quiescence-maximum-delay elapsed)))
-         (delay (min emacsvox-terminal--quiescence-delay deadline-delay)))
-    (setq emacsvox-terminal--background-output-started-at started-at
-          emacsvox-terminal--background-output-pending-p t
-          emacsvox-terminal--background-output-serial
-          (1+ emacsvox-terminal--background-output-serial))
-    (emacsvox-terminal--arm 'emacsvox-terminal--background-output-timer delay #'emacsvox-terminal--commit-background-output-burst
-                            #'emacsvox-terminal--finish-background-output-burst (current-buffer) emacsvox-terminal--generation
-                            emacsvox-terminal--background-output-serial)))
-
-(defun emacsvox-terminal--commit-background-output-burst ()
-  "Commit one pending background-output burst to the unread count."
-  (when emacsvox-terminal--background-output-pending-p
-    (emacsvox-terminal--cancel-background-output-burst)
-    (emacsvox-terminal--count-background-burst)
-    t))
-
-(defun emacsvox-terminal--finish-background-output-burst
-    (buffer generation serial)
-  "Finish BUFFER's monitored background burst GENERATION and SERIAL."
-  (when (buffer-live-p buffer)
-    (with-current-buffer buffer
-      (when (and emacsvox-eat-monitor-background-output
-                 emacsvox-terminal--background-output-timer
-                 emacsvox-terminal--background-output-pending-p
-                 (= generation emacsvox-terminal--generation)
-                 (= serial emacsvox-terminal--background-output-serial))
-        (emacsvox-terminal--commit-background-output-burst)
-        (if (emacsvox-terminal--selected-buffer-p)
-            (emacsvox-terminal--present-unread-output-count)
-          (emacsvox-terminal--cue-background-output))))))
-
-(defun emacsvox-terminal--program-eligible-p (&optional collecting)
-  "Check focus, output policy and input protection for a live report.
-While COLLECTING, a program may report before the first cursor is
-painted.  Require a real live position when the timer fires."
-  (and (or (emacsvox-terminal--automatic-eligible-p)
-           (and collecting emacsvox-eat-autospeak (emacsvox-terminal--foreground-p)
-                (not (emacsvox-terminal--cursor))))
-       (not (or emacsvox-terminal--secure-input-active-p (emacsvox-terminal--paste-input-p)))
-       (or emacsvox-terminal--alternate-screen-output (not (emacsvox-terminal--alternate-p)))))
-
-(defun emacsvox-terminal--finish-program (&optional waited)
-  "Speak the latest eligible report, allowing a pending question to settle.
-WAITED means that the pending display already had its full time budget."
-  (emacsvox-terminal--cancel-program)
-  (when (emacsvox-terminal--program-eligible-p)
-    (if (and (not waited) emacsvox-terminal--quiescence-timer
-             (memq (plist-get emacsvox-terminal--program :state) '(working blocked))
-             (or (plist-get emacsvox-terminal--program :row)
-                 (emacsvox-terminal--question-at-cursor emacsvox-terminal--screen-snapshot)))
-        (emacsvox-terminal--arm 'emacsvox-terminal--program-timer
-                                emacsvox-terminal--quiescence-maximum-delay
-                                #'emacsvox-terminal--cancel-program
-                                #'emacsvox-terminal--finish-program 'waited)
-      (emacsvox-terminal--present-program))))
-
-(defun emacsvox-terminal--program-update (id report &optional quiet)
-  "Observe the program's REPORT for task ID.
-QUIET updates a restored session without announcing earlier activity."
-  (emacsvox-terminal--schedule-program (emacsvox-terminal--record-report id report) quiet))
-
-(defun emacsvox-terminal--schedule-program (change quiet &optional settled)
-  "Schedule CHANGE unless QUIET.  A SETTLED display has already waited."
-  (cond
-   ((or quiet emacsvox-terminal--interpretation-paused)
-    (emacsvox-terminal--cancel-program))
-   ((not change) nil)
-   ((not (emacsvox-terminal--selected-buffer-p))
-    (emacsvox-terminal--cancel-program)
-    (when (and emacsvox-eat-monitor-background-output (eq change 'attention))
-      (emacsvox-terminal--schedule-background-output-burst)))
-   ((not (emacsvox-terminal--program-eligible-p 'collecting))
-    (emacsvox-terminal--cancel-program))
-   ((and (eq change 'progress) (not (emacsvox-terminal--progress-due-p)))
-    (emacsvox-terminal--cancel-program))
-   ;; Don't move the deadline on every tick.  A change of task,
-   ;; state or reason has already cancelled the old timer.
-   ((not emacsvox-terminal--program-timer)
-    (let ((delay (max (if settled 0 emacsvox-terminal--quiescence-delay)
-                      (if (eq change 'progress)
-                          (emacsvox-terminal--progress-delay (float-time))
-                        0))))
-      (if (zerop delay)
-          (emacsvox-terminal--finish-program)
-        (emacsvox-terminal--arm 'emacsvox-terminal--program-timer delay
-                                #'emacsvox-terminal--cancel-program
-                                #'emacsvox-terminal--finish-program))))))
 
 (provide 'emacsvox-terminal-scheduler)
 ;;; emacsvox-terminal-scheduler.el ends here

@@ -38,6 +38,18 @@
 (declare-function emacsvox-frame-speech-endpoint "emacsvox-frame-speech" (&optional frame))
 (declare-function emacsvox-frame-speech-call "emacsvox-frame-speech" (endpoint function &rest args))
 
+(defconst emacsvox-terminal--quiescence-delay 0.06
+  "Seconds of quiet that finish one terminal screen update burst.")
+
+(defconst emacsvox-terminal--quiescence-maximum-delay 0.25
+  "Maximum seconds a continuous terminal update burst may postpone classification.")
+
+(defun emacsvox-terminal--burst-remaining (now started-at)
+  "Return the time left at NOW for a burst that began at STARTED-AT.
+A new burst or a clock that moved back gets the full interval."
+  (let ((elapsed (max 0.0 (- now (or started-at now)))))
+    (max 0.0 (- emacsvox-terminal--quiescence-maximum-delay elapsed))))
+
 (defvar-local emacsvox-terminal--quiescence-timer nil
   "Timer waiting to finish the current terminal update burst.")
 
