@@ -239,6 +239,30 @@ Use LAYOUTS to check a subset of the displays."
                    (should-not emacsvox-terminal--result-history))
                  '(:sent "\rsample 42%\r"))))
 
+(defun emacsvox-terminal-test--region-reply-after-repaint (replay)
+  "Close a pane reply only at its prompt after repainting earlier fields."
+  (dolist (replace '(nil t))
+    (emacsvox-terminal-test--shell
+     replay
+     (lambda (_status)
+       (list "fields" '(:wait 120) '(:key 13)
+             "\r\nA one\r\nB sky\r\n" '(:wait 400) '(:speech "A one\nB sky")
+             ;; Replacing the command invalidates even a later identical echo.
+             (concat (when replace "\e[Hhost$ others") "\e[3;1HB sea\e[4;1H")
+             '(:wait 200) '(:speech)
+             "\e[Hhost$ fields\e[4;1Helse$ " '(:wait 200) '(:speech)
+             (lambda () (should (plist-get (car (emacsvox-terminal--result-views)) :running)))
+             "\e[2;1HA two\e[4;1Htext host$ " '(:wait 200) '(:speech)
+             (lambda () (should (plist-get (car (emacsvox-terminal--result-views)) :running)))
+             "\e[4;1H\e[Khost$ " '(:wait 200) '(:speech)
+             (lambda ()
+               (let ((view (car (emacsvox-terminal--result-views))))
+                 (should (eq replace (plist-get view :running)))
+                 (should (equal (plist-get view :rows)
+                                (if replace '("A one" "B sky") '("A one" "B sky" nil))))))
+             '(:sent "\r")))
+     '(tmux screen))))
+
 (defun emacsvox-terminal-test--region-review (replay)
   "Use REPLAY to read and copy cells without touching terminal input."
   (let ((kill-ring nil) (kill-ring-yank-pointer nil) (interprogram-cut-function nil)
@@ -1182,6 +1206,7 @@ identify a field after the first letters or a whole line were sent."
       emacsvox-terminal-test--results-protected
       emacsvox-terminal-test--results-while-paused
       emacsvox-terminal-test--results-wrapped
+      emacsvox-terminal-test--region-reply-after-repaint
       emacsvox-terminal-test--region-review
       emacsvox-terminal-test--region-monitoring
       emacsvox-terminal-test--region-resume

@@ -303,7 +303,7 @@ UNPAINTED allows unseen input.  JOINED identifies a prompt after output."
           (list :prompt prompt :serial (plist-get screen :prompt-result-serial)
                 :clear-prompt clear :alternate-screen (plist-get screen :alternate-screen)
                 :width (car (plist-get screen :size))
-                :screen (unless (eq scope 'main) screen) :skip t))
+                :screen (unless (eq scope 'main) screen) :command-row nil :skip t))
     ;; A rapid Return at an unchanged prompt can be input to a
     ;; multiplexer control that has not appeared yet.  Wait for evidence
     ;; before evicting a real command or attributing a gap to the shell.
@@ -411,6 +411,28 @@ straddle a wrap.  Leave the unfinished line alone until it matches."
             (emacsvox-terminal--set-result-anchor end)))))))
   (and (not (plist-get emacsvox-terminal--result-pending :skip)) ready))
 
+(defun emacsvox-terminal--check-repainted-result (request screen area ready)
+  "Check for a returning prompt on SCREEN after a repaint in AREA.
+READY must identify the prompt alone on the waiting row of REQUEST.
+A repaint broke output continuity, so mark a gap and collect no new text."
+  (when-let* ((row (plist-get request :command-row))
+              (before (plist-get request :screen))
+              (top (plist-get area :top))
+              (end (plist-get before :cursor-row))
+              (waiting (nth end (plist-get before :rows))))
+    (cond
+     ((not (and (equal (plist-get before :size) (plist-get screen :size))
+                (emacsvox-terminal--same-area-p (emacsvox-terminal--application-area before) area)
+                (emacsvox-terminal--compatible-coverage-p before screen)
+                (equal (emacsvox-terminal--reply-history before top (1+ row))
+                       (emacsvox-terminal--reply-history screen top (1+ row)))))
+      (setf (plist-get request :command-row) nil))
+     ((and (equal ready "") (not (plist-get request :answer))
+           (< (1+ row) end) (eql end (plist-get screen :cursor-row))
+           (string-blank-p waiting)
+           (equal (plist-get request :prompt) (emacsvox-terminal--alternate-prompt screen)))
+      (emacsvox-terminal--finish-result t screen)))))
+
 (defun emacsvox-terminal--pane-result (screen ready)
   "Collect the confirmed rows of the current pane's reply from SCREEN.
 READY identifies the final prompt.  Keep a visible tail after a complete
@@ -418,7 +440,8 @@ scroll and mark the break.  Never take later input as part of the reply."
   (let* ((request emacsvox-terminal--result-pending)
          (before (plist-get request :screen))
          (prompt (plist-get request :prompt))
-         (span (emacsvox-terminal--reply-span before screen (emacsvox-terminal--application-area screen) prompt))
+         (area (emacsvox-terminal--application-area screen))
+         (span (emacsvox-terminal--reply-span before screen area prompt))
          (source (plist-get span :source))
          (gap (eq source 'gap))
          (mixed (plist-get span :mixed)))
@@ -430,7 +453,8 @@ scroll and mark the break.  Never take later input as part of the reply."
                        (shell (emacsvox-terminal--previous-shell screen address)))
              (not (eq shell emacsvox-terminal--result-resident))))
       (emacsvox-terminal--finish-result t))
-     ((or (not span) (eq source 'waiting)) nil)
+     ((not span) (emacsvox-terminal--check-repainted-result request screen area ready))
+     ((eq source 'waiting) nil)
      ((and gap (or mixed (plist-get request :unconfirmed)))
       (emacsvox-terminal--finish-result t))
      (t
@@ -438,7 +462,15 @@ scroll and mark the break.  Never take later input as part of the reply."
       (when gap (emacsvox-terminal--append-result-row nil))
       (mapc #'emacsvox-terminal--result-line (plist-get span :rows))
       (if mixed (emacsvox-terminal--finish-result t screen)
-        (setf (plist-get request :screen) (append (list :running-prompt prompt) screen))
+        ;; Keep only the row number of a confirmed echo.  A scroll or
+        ;; gap invalidates the additional check for in-place updates.
+        (setf (plist-get request :command-row)
+              (when (eq source 'aligned)
+                (if (plist-get before :running-prompt)
+                    (and (eql (plist-get span :start) (plist-get before :cursor-row))
+                         (plist-get request :command-row))
+                  (1- (plist-get span :start))))
+              (plist-get request :screen) (append (list :running-prompt prompt) screen))
         ready)))))
 
 (defun emacsvox-terminal--collect-result (screen boundary)

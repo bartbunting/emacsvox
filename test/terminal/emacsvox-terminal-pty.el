@@ -275,6 +275,9 @@
    'fields-finished
    (lambda () (and (member "host$ " (plist-get emacsvox-terminal--screen-snapshot :rows))
                    (not emacsvox-terminal--quiescence-timer))))
+  (execute-kbd-macro (kbd "C-e q o"))
+  (should (equal (cadar emacsvox-terminal-pty--events)
+                 "A one\nB sky\nSome output was missed"))
   (setq emacsvox-terminal-pty--events nil)
   (emacsvox-terminal-pty--command "echo resumed")
   (emacsvox-terminal-pty--await
