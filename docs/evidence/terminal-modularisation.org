@@ -1943,6 +1943,23 @@ cues, stops and input sent to each emulator. The [[file:../../test/terminal/emac
 also check that capture works before pane selection loads and that
 sampling the active pane preserves the full grid for review.
 
+At =87ed1e5ba=, a terminal can count unread output, expire a pending
+launch, confirm a deletion and decide whether to repeat a focus
+announcement without loading [[file:../../lisp/terminal/speech/emacsvox-terminal-presentation.el][terminal presentation]]. The [[file:../../lisp/terminal/speech/emacsvox-terminal-deletion-feedback.el][deletion presenter]]
+needs no shell or editor reader. Each check started a fresh
+Emacs 31.0.90 with the preamble loaded. The background monitor
+then loaded four other terminal libraries, down from 33 at
+=324f8d6ce=. The editor presenter loaded 16, down from 34.
+
+All 1,531 replays from =324f8d6ce= matched across the three adapters
+and both startup orders. The comparison covered 12,355 decisions
+and 5,572 speech requests with their text properties, speech facts
+and replacement keys. Character and edit feedback, cues, stops and
+bytes sent to the terminal also matched. The compiled adapter suites
+and 26 standalone checks passed on Emacs 30.2. On Emacs 31.0.90,
+real Bash sessions in EAT and Ghostel passed the checks directly
+and inside tmux and GNU Screen. Audio was disabled.
+
 ** Time to test an edit
 
 With the same pager source marked newer in two copies of a current
