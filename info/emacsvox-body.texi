@@ -10373,13 +10373,18 @@ Split and multiline prompts are collected until ready. Redisplay and typing
 do not repeat them. If several prompts arrive in one burst@comma{} feedback describes
 the final ready prompt.
 
-Without shell integration@comma{} a main-screen prompt normally counts as
-output. Short groups can omit it if it follows eight lines in the
-same burst. Even with Silent selected@comma{} you can hear the prompt when
-you press @kbd{@key{RET}} on an empty line. After @code{clear}@comma{} if the same
-prompt returns at the top of the cleared screen@comma{} Emacsvox gives
-your chosen prompt feedback once. Inside @code{tmux} or GNU Screen@comma{} this
-preference takes effect with @ref{Terminal Multiplexer Settings,output on alternate screens,,emacsvox,}.
+At normal detail@comma{} try @code{printf short} at a Bash prompt. The word
+“short” and the next prompt share a line. When Emacsvox recognises
+the returning prompt@comma{} you hear “short” followed by your chosen
+prompt feedback. Press @kbd{C-e q o} to hear just the reply. Now run
+@code{clear}. When the same prompt returns at the top of the cleared
+screen@comma{} you get your chosen feedback once. Inside @code{tmux} or GNU
+Screen@comma{} prompt feedback needs @ref{Terminal Multiplexer Settings,output on alternate screens,,emacsvox,}.
+
+Without shell integration@comma{} a main-screen prompt on a line of its
+own normally counts as output. Short groups can omit it if it follows
+eight lines in the same burst. Even with Silent selected@comma{} you can
+hear the prompt when you press @kbd{@key{RET}} on an empty line.
 
 After a simple login such as @code{ssh host}@comma{} Emacsvox can recognise a
 different prompt while the local command is still visible. In a
@@ -10789,17 +10794,39 @@ review replies with automatic speech off or paused@comma{} regardless
 of your @ref{Terminal Running Output,Running output,,emacsvox,} setting.
 
 Emacsvox needs a recognisable prompt and a single line of shell
-input. In @code{tmux} or GNU Screen you get the results for the selected
-pane or numbered window. “No command output recorded here” can
-mean the pane is new or Emacsvox cannot identify it. This can
-happen when you attach to a zoomed pane. Leaving the multiplexer
-clears its pane history.
+input. In @code{tmux} or GNU Screen@comma{} review follows the selected shell
+when enough of its recent output stays visible. This can work even
+after you swap two panes or exchange two Screen window numbers.
+
+Try this in a @ref{Terminal Multiplexers,tmux window with two shell panes,,emacsvox,}. Wait for the prompt
+after each command.
+
+@enumerate
+@item
+Run @code{echo first} in one pane. Press @kbd{C-b o} and run @code{echo second}
+in the other.
+@item
+Press @kbd{C-b o} to return to the first shell@comma{} then @kbd{C-b @}} (right
+brace) to swap the panes.
+@item
+Press @kbd{C-e q w} to check your new position and @kbd{C-e q o} to hear
+“first”. Press @kbd{C-b o} and @kbd{C-e q o} to hear “second”.
+@item
+Use @kbd{C-b @}} again to restore the positions.
+@end enumerate
+
+“No command output recorded here” can mean the shell is new or
+Emacsvox cannot identify it. For example@comma{} two panes can show the
+same recent lines@comma{} or you may have attached to a zoomed pane.
+Press @kbd{C-e q r} to inspect the visible screen and @kbd{q} to return.
+Leaving the multiplexer clears its pane history.
 
 Rapid scrolling@comma{} resizing or switching panes during a command can
-leave gaps. Emacsvox marks gaps it detects. If you hear “Incomplete
-output” in the browser@comma{} look for “Some output was missed” in the
-text. For missing lines@comma{} try the terminal's scrollback or use
-copy mode in @ref{tmux Controls,tmux,,emacsvox,} or @ref{GNU Screen Controls,GNU Screen,,emacsvox,}.
+leave gaps. A redraw can also show a second command before Emacsvox
+has seen the end of the first reply. If you hear “Incomplete output”
+in the browser@comma{} look for “Some output was missed” in the text.
+For missing lines@comma{} try the terminal's scrollback or use copy mode
+in @ref{tmux Controls,tmux,,emacsvox,} or @ref{GNU Screen Controls,GNU Screen,,emacsvox,}.
 
 @node Frozen Terminal Review
 @subsection Frozen Screen Review

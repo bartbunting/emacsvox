@@ -63,8 +63,9 @@ recent replies. Use ~M-p~ and ~M-n~ to move between results, ~C-r~
 and ~C-s~ to search and ~q~ to return.
 
 Emacsvox keeps up to 20 results in memory per terminal session, even
-with automatic speech off. In tmux or GNU Screen, review follows
-the recognised pane or window. You hear about gaps Emacsvox detects.
+with automatic speech off. When recent lines identify the shell,
+review follows a tmux pane swap or a change of window number in
+GNU Screen. You hear about gaps Emacsvox detects.
 Protected input clears this history and closes both review buffers.
 
 The [[info:emacsvox#Terminal Speech][Terminal Speech]] chapter brings together screen review, settings,
@@ -87,9 +88,10 @@ Use ~C-e q t~ for the latest reading or question, even with progress off.
 ** Follow a shell and full-screen applications in EAT and Ghostel
 
 Emacsvox now reads recognised shell prompts by default, including
-after =clear= and after command output in tmux or GNU Screen. Press
-~C-e S p~ to choose a ready cue, the prompt text or silence. Saved
-choices still apply.
+after =clear= and after command output in tmux or GNU Screen. When
+output ends without a newline, you can hear the reply and the
+recognised prompt separately. Press ~C-e S p~ to choose a ready cue,
+the prompt text or silence. Saved choices still apply.
 
 With Read prompt selected, you hear “Python” in interactive Python
 and “psql” with the visible database name in psql. Results and errors

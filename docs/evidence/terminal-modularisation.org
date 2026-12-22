@@ -1,5 +1,5 @@
 #+title: Shared terminal speech and review
-#+date: 2026-12-21
+#+date: 2026-12-22
 #+startup: content
 
 The six steps in the [[file:../terminal-modularisation-plan.org][terminal modularisation plan]] are implemented.
@@ -1300,8 +1300,9 @@ and cue choices before playback. They drive real keys and processes.
 
 - In Bash, tmux and Screen, review the active area and the cursor
   row while a command prints in stages. Each later line and the final
-  prompt should be spoken once. Check the prompt again after
-  =echo hello= and =clear=.
+  prompt should be spoken once. Try =printf short=, =echo hello=
+  and =clear=. Listen for the reply and the returning prompt as
+  separate readings, then just the prompt after =clear=.
 - Press ~C-e q o~ before the last prompt and after =clear=. Open
   the browser with ~C-u C-e q o~, move to the previous result and
   search in both directions. From character mode, open the browser
@@ -1316,9 +1317,13 @@ and cue choices before playback. They drive real keys and processes.
 - Change windows and compare the spoken name with the status row
   visible when speech was requested. Check the layout, the question
   before closing a pane or window and the response to cancelling it.
-  Run a different command in each tmux pane or Screen window. Return
-  to the first shell and check that both forms of output review use
-  only its replies.
+- Run =echo first= in one shell and =echo second= in the other.
+  Return to the first shell. Swap the tmux panes with ~C-b }~ or
+  exchange Screen windows 0 and 1 from window 0 with ~C-a :~,
+  =number 1= and ~RET~. Check the visible destination, then press
+  ~C-e q o~. Expect “first”. Run =echo third= and check that ~M-p~
+  in the browser still reaches “first”. Return to the other shell
+  and check that its browser contains only “second”.
 
 ** Reviewing earlier shell replies
 
@@ -1338,6 +1343,59 @@ Across 462 existing replays, all 5,806 actions and 9,554 decisions
 matched the run before command output review. These checks compare
 speech requests, cues, terminal input and diagnostic reasons.
 Desktop audio was disconnected.
+
+** Sharing the checks for new output
+
+An earlier build could return “second” after swapping two panes
+even when the first shell was still selected. The [[file:../../test/terminal/emacsvox-terminal-pty.el][shell checks]]
+compare the visible rows with both forms of output review after
+the exchange. The [[file:../../test/terminal/output/emacsvox-terminal-results-tests.el][result tests]] cover interrupted commands, reused
+window numbers and a prompt sharing a line with the reply.
+
+In the [[file:../../test/terminal/emacsvox-terminal-scenarios.el][shared scenarios]], a second command can arrive in the same
+redraw. Review keeps any confirmed lines and marks the break.
+Another scenario puts a split inside a second multiplexer. All
+12 replays passed across EAT, Ghostel and experimental Vterm. Each
+reader follows the first shell to a new position. It leaves the
+history unassigned when both positions show identical rows and
+recognises the exchange once the rows distinguish the shells.
+
+With Screen inside tmux, EAT could display the command field while
+still sending a key. The next window announcement then went missing.
+The [[file:../../test/terminal/emacsvox-terminal-test-support.el][replay driver]] can now redraw the terminal during delivery. The
+24 cases cover both nesting orders in all three adapters. They check
+the field during and between key presses, after Return and after
+expiry.
+
+With real shells at three typing speeds, EAT and Ghostel each ran
+36 Screen number exchanges inside tmux and 18 tmux window changes
+inside Screen. Each move produced one destination announcement.
+Both forms of review followed the selected shell. A separate
+patched EAT 0.9.4 installation passed the same checks. Desktop
+audio was disconnected.
+
+One earlier Ghostel run reached the bottom pane on ~C-b o~ without
+requesting speech. The cause remains open. The miss did not recur
+in 78 fresh sessions, 1,000 repeated pane switches or the final
+graphical checks. Replaying redraws during key delivery also
+produced the expected position.
+
+Starting from =e8ec49013=, sharing the main screen boundary check
+and deferring Screen caption lookups left all 1,331 replays
+unchanged across EAT, Ghostel and experimental Vterm. These included
+10,798 decisions, 4,830 speech requests and 1,563 keys sent to the
+application. For 80 lines of running output in EAT, the caption
+check went from 323 row position lookups to none in both tmux and
+Screen. No line in this example resembled a caption.
+
+On Emacs 31.0.90, a separate comparison against =4131d0533=
+included the cost of tracking a shell through a move. Each case
+used 24 paired trials of the compiled readers with the same replay
+driver. The median extra CPU time per completed command in tmux
+or Screen ranged from 0.05 to 0.14 ms across EAT and Ghostel.
+This includes looking up the reply. For direct shell commands,
+typing in tmux and reading running output, the median changes
+were under 0.04 ms per event in either direction. Playback was off.
 
 ** Explaining interruptions
 

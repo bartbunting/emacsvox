@@ -1,5 +1,5 @@
 #+title: Modular terminal speech and review
-#+date: 2026-12-21
+#+date: 2026-12-22
 #+startup: content
 
 * Implementation status
@@ -32,6 +32,8 @@ The [[file:evidence/terminal-modularisation.org::*Three terminal adapters][three
 and a sample reader. Normal Vterm speech is unchanged.
 The [[file:evidence/terminal-modularisation.org::*Following a terminal interaction][follow-up comparison]] covers cancellation, speech decisions, output,
 multiplexers, profile choices and Vim.
+The [[file:evidence/terminal-modularisation.org::*Sharing the checks for new output][shell reply comparison]] covers moving between panes and sharing
+evidence between automatic speech and command review.
 Listening is still open.
 
 The design below records the starting point, intended boundaries and
@@ -56,8 +58,11 @@ Under =lisp/terminal/=, start with the responsibility you need.
 - For visible rows, selection, styles and changes, see =screen/=.
   For the active window, pane or control in tmux or GNU Screen, see
   =mux/=. The [[file:../lisp/terminal/mux/emacsvox-terminal-layout.el][layout]] identifies the panes. [[file:../lisp/terminal/mux/emacsvox-terminal-navigation.el][Navigation]] describes a move.
+  [[file:../lisp/terminal/mux/emacsvox-terminal-shell-identity.el][Shell identity]] checks which earlier replies belong to the active shell.
 - For a prompt, question, progress update or new shell output, see
-  =output/=. Both adapters use the same [[file:../lisp/terminal/output/emacsvox-terminal-render.el][output collector]].
+  =output/=. The [[file:../lisp/terminal/output/emacsvox-terminal-reply.el][reply reader]] identifies completed rows in a pane.
+  The [[file:../lisp/terminal/output/emacsvox-terminal-render.el][output collector]] prepares automatic speech on the main screen.
+  The [[file:../lisp/terminal/output/emacsvox-terminal-results.el][result collector]] keeps replies for review in both layouts.
 - For an application, look in =readers/= or =readers/editors/=.
   For example, change what counts as a page in the [[file:../lisp/terminal/readers/emacsvox-terminal-pager.el][pager]] and its
   [[file:../test/terminal/readers/emacsvox-terminal-reader-tests.el][display tests]]. Register it in the [[file:../lisp/terminal/interaction/emacsvox-terminal-catalogue.el][catalogue]]. The [[file:../lisp/terminal/interaction/emacsvox-terminal-registry.el][registry]] loads
@@ -358,6 +363,12 @@ a display without a request or an existing control. The [[file:../lisp/terminal/
 still needs evidence of the program's borders and status area.
 
 Keep the pending request and its deadline in the interaction library.
+If typing starts before the first field or acknowledgement arrives,
+keep the destination of the delivered command. The field can appear
+while the terminal is accepting the next key. Check that the same
+windows still enclose it. Keep the original deadline and omit the
+typed text from the request.
+
 Only one path should submit feedback for a given action. A control
 can cover the application temporarily. Save enough geometry to
 check what is exposed when the control closes. Require fresh evidence
@@ -489,8 +500,9 @@ Retain fixed reasons for waiting, suppression, cancellation and
 selection. Keep commands, filenames, titles, screen text and pasted
 content out of =eat-output-decision= records. Preserve the existing
 distinction between an explicit review request and automatic speech.
-Use synthetic fixtures for replays. Add no capture history or automatic
-recording. [[file:adr/0030-bounded-delivery-reproduction.org][ADR 0030]] governs explicit delivery recording.
+Use synthetic fixtures for replays. Keep the [[file:../lisp/terminal/review/emacsvox-terminal-result-review.el][command output browser]]
+and its bounded history in memory. Explicit review uses the configured
+speech logging rules. [[file:adr/0030-bounded-delivery-reproduction.org][ADR 0030]] governs explicit delivery recording.
 
 * The first reader in detail
 
@@ -581,18 +593,22 @@ association limits where they apply. Measure before changing them.
 
 * Shell replies and progress
 
-Keep two ways of establishing which output is new. On the main screen,
-an EAT marker can follow a line that has already scrolled away. Inside
-a multiplexer compare completed rows against the command, answer or
-last confirmed group in the same active area. Reject a repaint when
-continuity is lost. A single screen difference cannot replace the
-main-screen collector.
+Share the evidence for new output. Keep independent positions for
+automatic speech and command review. A pause or a limit on spoken
+lines must leave confirmed results available for review.
 
-The [[file:../lisp/terminal/output/emacsvox-terminal-render.el][collector]] coordinates four jobs. The [[file:../lisp/terminal/output/emacsvox-terminal-frontier.el][frontier]] owns the position
-up to which output has been processed. [[file:../lisp/terminal/output/emacsvox-terminal-redraw.el][Redraw recovery]] verifies
-that position when a terminal replaces rows. The [[file:../lisp/terminal/output/emacsvox-terminal-partial.el][partial line reader]]
-joins wrapped fragments and previews an unfinished field. The
-[[file:../lisp/terminal/output/emacsvox-terminal-lines.el][completed line reader]] applies the line and character limits.
+On the main screen the [[file:../lisp/terminal/output/emacsvox-terminal-frontier.el][frontier]] records a marker, its position and a
+fingerprint of up to 512 preceding characters. Both [[file:../lisp/terminal/output/emacsvox-terminal-redraw.el][redraw recovery]]
+and the [[file:../lisp/terminal/output/emacsvox-terminal-results.el][result collector]] use this check when rows are replaced.
+The [[file:../lisp/terminal/output/emacsvox-terminal-partial.el][partial line reader]] joins wrapped fragments and previews an
+unfinished field. The [[file:../lisp/terminal/output/emacsvox-terminal-lines.el][completed line reader]] applies speech limits.
+
+Inside a multiplexer, compare completed rows against the command,
+answer or last confirmed group in the same active area. The [[file:../lisp/terminal/output/emacsvox-terminal-reply.el][reply reader]]
+identifies the rows and reports what connects them to that command.
+It owns neither a timer nor a speech queue. When a redraw loses all
+common rows, leave the visible tail for review with a gap. See the
+[[file:eat-interaction-design.org::*Keep recent shell replies for review][rules for moving between shells]].
 
 The [[file:../lisp/terminal/output/emacsvox-terminal-marked-prompt.el][prompt]], [[file:../lisp/terminal/input/emacsvox-terminal-paste.el][paste]] and [[file:../lisp/terminal/output/emacsvox-terminal-progress.el][progress]] libraries report the ranges they recognise.
 Test the [[file:../test/terminal/output/emacsvox-terminal-observer-tests.el][observations]] on buffer edits, then replay them together
@@ -812,6 +828,9 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   through the matching shell return.
 - *Shell* owns =alternate-submission= for replies. A page turn
   has a separate action and cannot consume a pending shell reply.
+- *Results* owns =result-history=, =result-pending= and =result-resident=.
+  Keep the location of each command even when its shell moves.
+  The active comparison ends when the shell loses the display.
 - *Catalogue* lists readers, operations, libraries and profile choices.
   *Registry* resolves callbacks. *Activity* attaches the reader's field
   to the active view, applies the decision to open or cancel an action

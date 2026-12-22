@@ -1,5 +1,5 @@
 #+title: Predictable speech in EAT
-#+date: 2026-12-20
+#+date: 2026-12-22
 #+startup: content
 
 * Interaction design and current scope
@@ -634,13 +634,27 @@ supply the same prompt evidence, redacted cells and delivery boundaries
 as for automatic feedback. Keep the pending comparison separate from
 the lines available for review. Never replay a command to recover text.
 
-On the scrolling display, check the previous boundary after a repaint,
+On the scrolling display, [[file:terminal-modularisation-plan.org::*Shell replies and progress][verify the previous boundary]] after a repaint,
 join soft wraps and stop at a marked prompt when one is available.
-In a multiplexer, use the visible window identity and pane geometry.
-A numbered Screen window can occupy different regions. A zoomed tmux
-pane needs its previous position. Exclude neighbouring text and status
-rows. On loss of continuity mark a gap, including when only the tail
-of a long reply is available.
+If the returning prompt shares a line with output, separate them at
+the confirmed position. Use that position when following edits and
+the next command. Preserve the whole row for screen review.
+
+In a multiplexer, check both the layout and the [[file:../lisp/terminal/mux/emacsvox-terminal-shell-identity.el][recent shell rows]].
+A tmux pane can change position within its window. A numbered Screen
+window can appear in another region or exchange numbers with another
+window. A zoomed tmux pane needs its previous position.
+
+Keep fingerprints of up to four completed, nonblank rows above the
+cursor. Check any reply sharing the prompt row separately. To follow
+a move, require at least two rows to agree and a single matching
+shell within the same enclosing windows. If the old pane still shows
+the same pair, the move is uncertain. Check this inside the innermost
+window even when one multiplexer runs inside another. Never use
+neighbouring text or status rows as part of the reply.
+
+Mark a gap if a switch interrupts a reply, another command appears
+in the same redraw or only the tail of a long reply is available.
 
 Retain up to 20 results per terminal in memory. Keep the most recent
 1,000 lines or 64,000 characters of each, reporting earlier omissions.
