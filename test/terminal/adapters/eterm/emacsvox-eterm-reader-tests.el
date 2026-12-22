@@ -424,5 +424,21 @@
        32 6 (append '("host$ " (:wait 200) (:speech "host$ "))
                     title (list result '(:sent "")))))))
 
+(ert-deftest emacsvox-eterm-prompt-after-padded-row ()
+  "Read a prompt over cursor padding, with or without another hard break."
+  (dolist (reply '("host$ " "\r\nfresh  \r\nhost$ "))
+    (ert-info ((format "Reply %S" reply))
+      (emacsvox-eterm-test--replay
+       32 6
+       (list "host$ fields" '(:wait 200) '(:speech "host$ fields") '(:key 13)
+             "\r\nA one\r\nB sky\r\n" '(:wait 250) '(:speech "A one\nB sky")
+             ;; Returning to column five pads the empty row.  A carriage
+             ;; return then moves the cursor over those unprinted cells.
+             "\e[1A\rB sea\e[1B\r" '(:wait 180) '(:speech)
+             reply '(:wait 200)
+             (if (string-prefix-p "\r" reply)
+                 '(:speech "fresh  \nhost$ ") '(:speech "host$ "))
+             '(:sent "\r"))))))
+
 (provide 'emacsvox-eterm-reader-tests)
 ;;; emacsvox-eterm-reader-tests.el ends here

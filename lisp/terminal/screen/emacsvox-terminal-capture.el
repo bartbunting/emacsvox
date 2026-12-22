@@ -251,6 +251,10 @@ padding keeps string widths aligned with the rendered terminal columns."
 An observer working on plain buffer positions needs no conversion."
   (or (emacsvox-terminal--call :cursor-end cursor) (+ 0 cursor)))
 
+(defun emacsvox-terminal--rendered-row-end (begin end)
+  "Return the end of the row from BEGIN to END without renderer padding."
+  (or (emacsvox-terminal--call :row-end begin end) end))
+
 (defun emacsvox-terminal--visible-output (begin end room)
   "Return (TEXT . TRUNCATED) for at most ROOM visible characters in BEGIN..END.
 Check soft breaks at buffer positions before removing wide glyph padding.
@@ -265,7 +269,7 @@ A piece of ordinary output stays within one row.  Prompts can span rows."
                (bound (min end (+ start (* 2 (- room length)))))
                (newline (search-forward "\n" bound 'move))
                (limit (if newline (1- newline) (point)))
-               (stop (or (emacsvox-terminal--call :row-end start limit) limit))
+               (stop (emacsvox-terminal--rendered-row-end start limit))
                (piece (car (emacsvox-terminal--display-content start stop nil))))
           (when (and newline (not (emacsvox-terminal--output-wrap-p limit nil)))
             (setq piece (concat piece "\n")))

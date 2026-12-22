@@ -694,7 +694,8 @@ terminal/output/emacsvox-terminal-lines.elc: terminal/output/emacsvox-terminal-o
 terminal/output/emacsvox-terminal-progress.elc
 terminal/output/emacsvox-terminal-partial.elc: terminal/output/emacsvox-terminal-lines.elc \
 terminal/screen/emacsvox-terminal-capture.elc terminal/output/emacsvox-terminal-marked-prompt.elc
-terminal/output/emacsvox-terminal-frontier.elc: terminal/output/emacsvox-terminal-partial.elc \
+terminal/output/emacsvox-terminal-frontier.elc: terminal/screen/emacsvox-terminal-capture.elc \
+terminal/output/emacsvox-terminal-partial.elc \
 terminal/speech/emacsvox-terminal-feedback.elc terminal/screen/emacsvox-terminal-menu.elc \
 terminal/interaction/emacsvox-terminal-action.elc terminal/output/emacsvox-terminal-shell.elc \
 terminal/input/emacsvox-terminal-paste.elc terminal/output/emacsvox-terminal-marked-prompt.elc \

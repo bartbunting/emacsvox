@@ -34,6 +34,7 @@
 
 ;;; Code:
 
+(require 'emacsvox-terminal-capture)
 (require 'emacsvox-terminal-partial)
 (require 'emacsvox-terminal-feedback)
 (require 'emacsvox-terminal-menu)
@@ -359,10 +360,10 @@ identify a progress bar and the limit of its repaint."
           (if emacsvox-terminal--output-skip-row-p
               (unless wrapped
                 (setq emacsvox-terminal--output-skip-row-p nil))
-            (unless (and (= begin end)
+            (unless (and (or (< end (1- (point)))
+                             (zerop (emacsvox-terminal--completed-count)))
                          (not (emacsvox-terminal--partial-output-p))
-                         (or (< end (1- (point)))
-                             (zerop (emacsvox-terminal--completed-count))))
+                         (= begin (emacsvox-terminal--rendered-row-end begin end)))
               (emacsvox-terminal--collect-output-row begin end wrapped))))
         (set-marker emacsvox-terminal--output-frontier (point))))))
 

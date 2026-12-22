@@ -193,9 +193,19 @@ Keep only a verified set of rows through the bottom of this display."
                 (plist-get view :rows) (emacsvox-terminal--split-screen-rows text))))))
   view)
 
+(defun emacsvox-eterm--row-end (start end)
+  "Exclude untouched cursor padding in START..END, preserving actual spaces."
+  ;; Term uses the default face for cursor motion and erasure.  Graphic
+  ;; runs, including literal spaces, use the Term face or an ANSI face.
+  (while (and (< start end) (eq (char-before end) ?\s)
+              (eq (get-text-property (1- end) 'font-lock-face) 'default))
+    (setq end (1- end)))
+  end)
+
 (defun emacsvox-eterm--display-end ()
-  "Exclude a line-mode draft from the process display."
-  (or (emacsvox-eterm--draft-start) (point-max)))
+  "Exclude a local draft and padding after the cursor."
+  (or (emacsvox-eterm--draft-start)
+      (emacsvox-eterm--row-end (or (emacsvox-eterm--cursor) (point-max)) (point-max))))
 
 (defun emacsvox-eterm--following-p ()
   "Follow a program cursor or editable draft in the selected window."
@@ -209,9 +219,8 @@ Keep only a verified set of rows through the bottom of this display."
 (defun emacsvox-eterm--mark-wrap (column)
   "Remember the soft break when Term returns to COLUMN zero after a wrap.
 If one write fills the margin exactly, Term moves down at the start of
-the next graphic run.  It omits its usual wrap property and can insert
-spaces before returning to the left edge.  Keep our observations on
-overlays so Term's buffer and copy behaviour stay unchanged."
+the next graphic run.  It omits its usual wrap property.  Use an
+overlay so Term's buffer and copy behaviour stay unchanged."
   (when (and term-do-line-wrapping (zerop column)
              (emacsvox-terminal--attached-p emacsvox-eterm--adapter)
              ;; A scrollback trim moves the process mark but leaves the
@@ -219,23 +228,9 @@ overlays so Term's buffer and copy behaviour stay unchanged."
              (or (= (pos-bol) (+ 2 term-do-line-wrapping))
                  (eql (- (pos-bol) 2) (emacsvox-eterm--cursor)))
              (eq (char-before (pos-bol)) ?\n))
-    (let* ((start (pos-bol))
-           (break (make-overlay (1- start) start nil t)))
+    (let ((break (make-overlay (1- (pos-bol)) (pos-bol) nil t)))
       (overlay-put break 'emacsvox-eterm--wrapped t)
-      (overlay-put break 'evaporate t)
-      (when (and (< start (point)) (eolp)
-                 (not (text-property-not-all start (point) 'font-lock-face 'default)))
-        (let ((padding (make-overlay start (point) nil t)))
-          (overlay-put padding 'emacsvox-eterm--padding t)
-          (overlay-put padding 'evaporate t))))))
-
-(defun emacsvox-eterm--row-end (start end)
-  "Exclude untouched wrap padding in START..END, preserving actual spaces."
-  (while (and (< start end) (eq (char-before end) ?\s)
-              (get-char-property (1- end) 'emacsvox-eterm--padding)
-              (eq (get-text-property (1- end) 'font-lock-face) 'default))
-    (setq end (1- end)))
-  end)
+      (overlay-put break 'evaporate t))))
 
 (defun emacsvox-eterm--wrap-p (newline width)
   "Check the soft wrap at NEWLINE, verifying WIDTH when supplied."
