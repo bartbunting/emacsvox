@@ -9,6 +9,7 @@ ui
 integrations
 terminal
 terminal/adapters/eat
+terminal/adapters/eterm
 terminal/adapters/ghostel
 terminal/core
 terminal/screen

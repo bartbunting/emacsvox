@@ -57,6 +57,8 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'term)
+(require 'emacsvox-terminal)
+(require 'emacsvox-eterm-display)
 
 ;;;  custom
 

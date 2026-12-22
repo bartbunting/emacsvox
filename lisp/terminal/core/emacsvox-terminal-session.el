@@ -50,14 +50,14 @@ An optional operation can still be required by a declared capability.")
   "Adapter data read without calling an operation.")
 
 (defconst emacsvox-terminal--capability-values
-  '((:cursor-visibility reported)
+  '((:cursor-visibility reported tracked)
     (:alternate-screen reported tracked)
     (:concealment colours unavailable)
     (:protected-input explicit handler)
     (:redraw completed deferred))
   "Evidence an adapter can supply.  Any missing capability is unknown.
-Reported facts come from the emulator.  A tracked grid is known only
-while the adapter recognises all display transitions.  Colours means
+Reported facts come from the emulator.  Tracked visibility and grids
+are known only while the adapter follows their controls.  Colours means
 concealment uses matching foreground and background.  Explicit input
 protection covers a designated send.  A handler can also report an
 active prompt.  Deferred renderers can report an outstanding paint.")

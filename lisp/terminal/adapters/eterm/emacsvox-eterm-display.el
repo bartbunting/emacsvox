@@ -1,0 +1,176 @@
+;;; emacsvox-eterm-display.el --- Capture Emacs Term screens  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 1995 -- 2024, T. V. Raman
+;; Copyright (c) 1994, 1995 by Digital Equipment Corporation.
+;; Copyright (C) 2026 Emacsvox contributors
+;; All Rights Reserved.
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;; Author: T. V. Raman <tv.raman.tv@gmail.com>
+;; Maintainer: Emacsvox contributors
+;; Keywords: Emacsvox, Audio Desktop, terminals
+;; URL: https://github.com/bartbunting/emacsvox
+
+;; This file is part of Emacsvox.
+;;
+;; Emacsvox is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation; either version 2, or (at your option)
+;; any later version.
+;;
+;; Emacsvox is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; Term renders synchronously in its process buffer.  Its process mark
+;; follows the application even when point is in scrollback or a draft.
+;; Two pieces of terminal state can disappear in the rendering.  Keep
+;; the cursor visibility request and mark concealed faces at their source.
+
+;;; Code:
+
+(require 'term)
+(require 'emacsvox-terminal-capture)
+
+(defvar term-home-marker)
+(defvar term-width)
+(defvar term-height)
+(defvar emacsvox-eterm-review-p)
+(defvar emacsvox-eterm--adapter)
+
+(defvar-local emacsvox-eterm--visibility :unknown
+  "Visibility requested by the current child, or :unknown on late attachment.")
+
+(defvar-local emacsvox-eterm--requested-alternate nil
+  "Whether the program requested the alternate screen.")
+
+(defun emacsvox-eterm--reset-display (&optional late)
+  "Start tracking a new Term display, or attach LATE to an existing one."
+  (setq emacsvox-eterm--visibility (if late :unknown :box)
+        emacsvox-eterm--requested-alternate (and (term-using-alternate-sub-buffer) t)))
+
+(defun emacsvox-eterm--observe-controls (chunk)
+  "Follow visibility and grid requests in CHUNK before Term consumes it.
+Use Term's parser and its pending prefix.  Emacs 30 drops the private
+parameter marker before calling the ANSI handler.  Keep no output bytes."
+  (let ((prefix term-terminal-undecoded-bytes))
+    (when (or (string-search "\e" chunk) (and prefix (string-search "\e" prefix)))
+      (save-match-data
+        (let ((bytes (if prefix (concat prefix chunk) chunk)) (offset 0)
+              (case-fold-search nil))
+          (while (string-match term-control-seq-regexp bytes offset)
+            (setq offset (match-end 0))
+            (let ((params (match-string 1 bytes))
+                  (final (aref bytes (1- offset))))
+              (cond
+               ((and params (memq final '(?h ?l)))
+                (let* ((private (string-prefix-p "?" params))
+                       (modes (split-string (if private (substring params 1) params) ";")))
+                  (when (and private (member "25" modes))
+                    (setq emacsvox-eterm--visibility (if (eq final ?h) :box :invisible)))
+                  (when (or (member "47" modes)
+                            (and private (or (member "1047" modes) (member "1049" modes))))
+                    (setq emacsvox-eterm--requested-alternate (eq final ?h)))))
+               ((and (eq final ?c) (= (- offset (match-beginning 0)) 2)
+                     (eq (aref bytes (- offset 2)) ?\e))
+                (emacsvox-eterm--reset-display))))))))))
+
+(defface emacsvox-eterm--concealed '((t nil))
+  "Identify concealed Term cells even when both colours are implicit."
+  :group 'term)
+
+(defun emacsvox-eterm--mark-concealment (&rest _)
+  "Preserve Term's concealment bit on cells written with the current face."
+  (when (and term-ansi-current-invisible
+             (emacsvox-terminal--attached-p emacsvox-eterm--adapter))
+    (push 'emacsvox-eterm--concealed term-current-face)))
+
+(defun emacsvox-eterm--face-trait (face)
+  "Interpret a named Term FACE for the shared style reader."
+  (pcase face
+    ('emacsvox-eterm--concealed 'concealed)
+    ('term-bold 'bold)
+    ('term-faint 'faint)
+    ('term-italic 'italic)
+    ('term-underline 'underline)
+    ((or 'term-slow-blink 'term-fast-blink) 'blink)))
+
+(defun emacsvox-eterm--owns-buffer-p ()
+  "Keep Term review available after the child exits."
+  (derived-mode-p 'term-mode))
+
+(defun emacsvox-eterm--cursor ()
+  "Return the program cursor, independently of point and review markers."
+  (when-let* ((process (get-buffer-process (current-buffer))))
+    (marker-position (process-mark process))))
+
+(defun emacsvox-eterm--alternate-p ()
+  "Whether Term is currently displaying its alternate buffer."
+  (and (term-using-alternate-sub-buffer) t))
+
+(defun emacsvox-eterm--draft-start ()
+  "Return the start of local line input, excluding dedicated pointer review."
+  (and (not (bound-and-true-p emacsvox-eterm-review-p))
+       (term-in-line-mode) (emacsvox-eterm--cursor)))
+
+(defun emacsvox-eterm--display-end ()
+  "Exclude a line-mode draft from the process display."
+  (or (emacsvox-eterm--draft-start) (point-max)))
+
+(defun emacsvox-eterm--following-p ()
+  "Follow a program cursor or editable draft in the selected window."
+  (and (not (bound-and-true-p emacsvox-eterm-review-p))
+       (if emacsvox-terminal--exit-follow-window
+           (eq emacsvox-terminal--exit-follow-window (selected-window))
+         (when-let* ((cursor (emacsvox-eterm--cursor)))
+           (let ((position (window-point (selected-window))))
+             (or (= position cursor) (and (term-in-line-mode) (> position cursor))))))))
+
+(defun emacsvox-eterm--wrap-p (newline width)
+  "Check the soft wrap at NEWLINE, verifying WIDTH when supplied."
+  (and (get-text-property newline 'term-line-wrap)
+       (or (null width)
+           (save-excursion (goto-char newline) (>= (current-column) width)))))
+
+(defun emacsvox-eterm--paste-bounds ()
+  "Provide paste bounds only at the end of the rendered display."
+  (when-let* ((cursor (emacsvox-eterm--cursor))
+              ((= cursor (emacsvox-eterm--display-end))))
+    (list (point-min) (marker-position term-home-marker) cursor)))
+
+(defun emacsvox-eterm--capture ()
+  "Capture the current grid, omitting scrollback and unsent text.
+A program can request an alternate display that Term cannot render.
+Leave automatic interpretation suspended until the grids agree again."
+  (when-let* ((cursor (emacsvox-eterm--cursor))
+              (start (marker-position term-home-marker))
+              (end (emacsvox-eterm--display-end))
+              ((<= start cursor end)))
+    (let ((alternate (emacsvox-eterm--alternate-p)))
+      (emacsvox-terminal--snapshot
+       start end cursor (emacsvox-terminal--cursor-coordinates cursor start end)
+       (cons term-width term-height) emacsvox-eterm--visibility
+       (if (eq alternate emacsvox-eterm--requested-alternate) alternate :unknown)
+       nil nil term-do-line-wrapping))))
+
+(defconst emacsvox-eterm--adapter
+  '(:name "Term" :owns-buffer emacsvox-eterm--owns-buffer-p :live emacsvox-eterm--cursor
+    :capabilities (:cursor-visibility tracked :alternate-screen reported
+                   :concealment colours :protected-input explicit :redraw completed)
+    :cursor emacsvox-eterm--cursor :cursor-end identity :following emacsvox-eterm--following-p
+    :alternate emacsvox-eterm--alternate-p :capture emacsvox-eterm--capture
+    :wrap emacsvox-eterm--wrap-p :display-end emacsvox-eterm--display-end
+    :draft-start emacsvox-eterm--draft-start :paste-bounds emacsvox-eterm--paste-bounds
+    :plain-face term :face-trait emacsvox-eterm--face-trait)
+  "Operations implemented by Emacs Term for the shared terminal reader.")
+
+(advice-add 'term--handle-colors-list :after #'emacsvox-eterm--mark-concealment)
+
+(provide 'emacsvox-eterm-display)
+;;; emacsvox-eterm-display.el ends here

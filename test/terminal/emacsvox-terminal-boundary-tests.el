@@ -149,8 +149,8 @@
           (dolist (symbol symbols)
             (when (and (symbolp symbol)
                        (string-match-p
-                        (rx bos (or (seq (or "eat" "ghostel" "vterm") "-")
-                                    (seq "emacsvox-" (or "eat" "ghostel" "vterm")
+                        (rx bos (or (seq (or "eat" "term" "ghostel" "vterm") "-")
+                                    (seq "emacsvox-" (or "eat" "eterm" "ghostel" "vterm")
                                          (or "--" "-review--"))))
                         (symbol-name symbol))
                        ;; Retain the published aural and diagnostic identifiers.
@@ -488,21 +488,34 @@
                 (featurep 'emacsvox-eat) (featurep 'emacsvox-ghostel))
         (error "Explanation loaded a review buffer or adapter")))))
 
+(ert-deftest emacsvox-terminal-eterm-display-without-speech ()
+  "Exercise Term's renderer and display adapter without loading speech."
+  (with-temp-buffer
+    (unless (zerop (emacsvox-terminal-test--isolated
+                    "emacsvox-eterm-display-tests" "--eval"
+                    "(when (or (featurep 'emacsvox-eterm) (featurep 'emacsvox-terminal))
+                       (error \"Display capture loaded terminal feedback\"))"
+                    "-f" "ert-run-tests-batch-and-exit"))
+      (ert-fail (buffer-string)))))
+
 (ert-deftest emacsvox-terminal-adapters-load-independently ()
   "Load the engine and each adapter without the other adapters or packages."
   (let* ((adapters (emacsvox-terminal-boundary--adapters))
          (entries (delete-dups (mapcar #'cdr adapters))))
     (should (memq 'emacsvox-eat entries))
     (should (memq 'emacsvox-ghostel entries))
+    (should (memq 'emacsvox-eterm entries))
     (dolist (entry (cons 'emacsvox-terminal entries))
       (ert-info ((symbol-name entry))
         (emacsvox-terminal-boundary--check-entry
-         `(progn
+         `(let ((load-prefer-newer t))
             (require ',entry)
             (unless (and (featurep 'emacsvox-terminal)
                          (commandp 'emacsvox-eat-review-screen)
                          (commandp 'emacsvox-eat-toggle-autospeak))
               (error "Shared terminal commands missing"))
+            (unless (eq (featurep 'term) (eq ',entry 'emacsvox-eterm))
+              (error "Only the Term adapter should load built-in Term"))
             (dolist (lib '(eat ghostel vterm))
               (when (featurep lib) (error "Loaded emulator %s" lib)))
             (dolist (pair ',adapters)

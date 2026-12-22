@@ -284,9 +284,9 @@ Return non-nil if a complete line was found."
 (defun emacsvox-terminal--cursor-coordinates (cursor beginning end)
   "Return zero-based cursor coordinates for CURSOR in BEGINNING..END."
   (when (and cursor (<= beginning cursor) (<= cursor end))
-    (save-restriction
-      (narrow-to-region beginning end)
-      (save-excursion
+    (save-excursion
+      (save-restriction
+        (narrow-to-region beginning end)
         (goto-char cursor)
         (cons (1- (line-number-at-pos cursor)) (current-column))))))
 
@@ -335,7 +335,7 @@ The absence of concealment support alone cannot identify hidden cells."
 Do not turn an emulator's default cursor shape into proof of visibility."
   (when-let* (((not (emacsvox-terminal--observation-hold)))
               (view (emacsvox-terminal--call :capture)))
-    (unless (and (eq (emacsvox-terminal--capability :cursor-visibility) 'reported)
+    (unless (and (memq (emacsvox-terminal--capability :cursor-visibility) '(reported tracked))
                  (plist-get view :cursor-type))
       (setq view (plist-put (copy-sequence view) :cursor-type :unknown)))
     (setq view (cons :capabilities (cons (emacsvox-terminal--property :capabilities) view)))
