@@ -156,6 +156,40 @@
     (goto-char (point-min))
     (should-not (search-forward "batch-byte-compile terminal/" nil t))))
 
+(ert-deftest emacsvox-build-dev-shares-startup-for-terminal-edits ()
+  "Generate autoloads once and isolate the compiler for mixed changes."
+  (skip-unless (executable-find "make"))
+  (let* ((root (make-temp-file "emacsvox dev " t))
+         (default-directory (file-name-as-directory root))
+         (modules '("terminal/demo" "core/demo-menu" "integrations/demo-addon"
+                    "ui/emacsvox-aural-ui"))
+         (objects (concat "OBJECTS=" (mapconcat (lambda (name) (concat name ".elc")) modules " "))))
+    (unwind-protect
+        (progn
+          (copy-file (expand-file-name "lisp/Makefile" emacsvox-native-tests-root) "Makefile")
+          (dolist (name modules)
+            (make-directory (file-name-directory name) t)
+            (write-region "" nil (concat name ".el") nil 'silent))
+          (dolist (case '((clean 4) (terminal 1) (mixed 2) (integration 3)))
+            (ert-info ((format "Build case %s" (car case)))
+              (pcase (car case)
+                ('terminal
+                 (dolist (name (cdr modules))
+                   (write-region "" nil (concat name ".elc") nil 'silent)))
+                ('mixed (delete-file "core/demo-menu.elc"))
+                ('integration (delete-file "integrations/demo-addon.elc")))
+              (with-temp-buffer
+                ;; Echo the argument lists without starting real compilers.
+                (should (zerop (call-process "make" nil t nil "--no-print-directory" "-s"
+                                             objects "EMACS=echo" "batch-dev")))
+                (goto-char (point-min))
+                (should (= (cadr case) (how-many "package-initialize")))
+                (should (= 1 (how-many "emacsvox-auto-generate-autoloads")))
+                (should (search-forward "emacsvox-auto-generate-autoloads" nil t))
+                (should (search-forward "emacsvox-loaddefs.el" nil t))
+                (should (search-forward "emacsvox-bytecode-incremental" nil t))))))
+      (delete-directory root t))))
+
 (ert-deftest emacsvox-build-incremental-follows-make-dependencies ()
   "Compile only stale modules and their dependents, in dependency order."
   (require 'bytecomp)

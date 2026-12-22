@@ -38,6 +38,8 @@ A passing source suite does not establish that a live profile's compiled
 dependencies are current.  In an existing tree, current compiled dependencies
 can still be loaded. After ordinary edits, =make bytecode-dev= batches
 stale modules in one Emacs, including terminal readers and adapters.
+When only terminal modules need compiling, that Emacs also generates
+the autoloads. Other edits keep a separate configuration step.
 Files under =lisp/integrations/=, their prerequisites and the Aural Help
 mode keep separate compilers. Use =make bytecode= for a separate compiler
 per module. Both run the non-mutating =make bytecode-check=.

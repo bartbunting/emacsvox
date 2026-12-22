@@ -275,8 +275,8 @@ bytecode: check-emacs config
 	$(MAKE) EMACS="$(EMACS)" bytecode-check
 
 # Batch eligible modules and keep the independent Make preflight.
-bytecode-dev: check-emacs config
-	$(MAKE) -C lisp EMACS="$(EMACS)" batch-incremental
+bytecode-dev: check-emacs config-etc
+	$(MAKE) -C lisp EMACS="$(EMACS)" batch-dev
 	$(MAKE) EMACS="$(EMACS)" bytecode-check
 
 bytecode-check: check-emacs
@@ -820,8 +820,11 @@ dist: release-artifact
 
 ###  User level target--  config
 
-config:
+.PHONY: config config-etc
+config-etc:
 	@cd etc && $(MAKE) config
+
+config: config-etc
 	@cd lisp && $(MAKE) EMACS="$(EMACS)" config
 
 ###   complete build

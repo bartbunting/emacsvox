@@ -43,7 +43,9 @@ BATCH = -batch -q -no-site-file     \
 -f package-initialize \
 --eval '(setq file-name-handler-alist nil gc-cons-threshold 64000000 \
 load-source-file-function nil load-prefer-newer t)'
-DEPS= -l $(SRC)/emacsvox-preamble.el -l $(SRC)/emacsvox-loaddefs.el
+PREAMBLE = -l $(SRC)/emacsvox-preamble.el
+LOADDEFS = -l $(SRC)/emacsvox-loaddefs.el
+DEPS = $(PREAMBLE) $(LOADDEFS)
 
 COMPILE =  -f batch-byte-compile
 # How to compile
@@ -566,14 +568,29 @@ OBJECTS = $(TTS_OBJECTS) $(SPEAK_OBJECTS) $(CORE_OBJECTS)  $(ADDON_OBJECTS)
 
 ###   User level targets all
 
-.PHONY: all aural documentation-modules config batch-incremental
+.PHONY: all aural documentation-modules config batch-incremental batch-dev nonterminal
 all: $(OBJECTS)
+
+# The autoload generator loads Transient and can change generated symbol
+# names in menu byte-code. Share its Emacs only for terminal edits.
+nonterminal: $(filter-out terminal/%,$(OBJECTS))
+
+batch-dev:
+	@if $(MAKE) --question nonterminal; then \
+		$(MAKE) batch-incremental BATCH_CONFIGURE=yes; \
+	elif test "$$?" -eq 1; then \
+		$(MAKE) config && $(MAKE) batch-incremental; \
+	else \
+		exit 2; \
+	fi
 
 # Optional packages can install macros or special variables while compiling.
 # Give integrations and their prerequisites the ordinary per-file rule first.
 # A preloaded Help keymap also changes the generated Aural mode docstring.
 batch-incremental: $(filter integrations/%,$(OBJECTS)) ui/emacsvox-aural-ui.elc
-	@$(EMACS) $(BATCH) $(DEPS) -l ../utils/emacsvox-native-bytecode.el \
+	@$(EMACS) $(BATCH) $(PREAMBLE) \
+		$(if $(filter yes,$(BATCH_CONFIGURE)),$(GENERATE_AUTOLOADS)) \
+		$(LOADDEFS) -l ../utils/emacsvox-native-bytecode.el \
 		--eval '(emacsvox-bytecode-incremental (expand-file-name ".."))'
 
 # Canonical compiled-module inventory consumed by the generated reference.
@@ -998,11 +1015,12 @@ lint:
 # Configuration always rescans the source inventory, including removed files.
 emacsvox-loaddefs.el: config
 
+GENERATE_AUTOLOADS = -l ./emacsvox-autoload.el \
+--eval '(emacsvox-paths--validate-modules default-directory (split-string "$(OBJECTS)"))' \
+-f emacsvox-auto-generate-autoloads
+
 config:
-	@$(EMACS) $(BATCH)  -l ./emacsvox-preamble.el  \
-	-l ./emacsvox-autoload.el  \
-	--eval '(emacsvox-paths--validate-modules default-directory (split-string "$(OBJECTS)"))' \
-	-f emacsvox-auto-generate-autoloads
+	@$(EMACS) $(BATCH) $(PREAMBLE) $(GENERATE_AUTOLOADS)
 
 # Read only declared source directories; relative names contain no shell syntax.
 LISP_SOURCES = $(shell $(EMACS) -Q --batch -l ./emacsvox-paths.el --eval '(progn (emacsvox-paths--check-sources default-directory) (dolist (file (emacsvox-paths--files default-directory ".el")) (princ (concat (file-relative-name file default-directory) " "))))')
