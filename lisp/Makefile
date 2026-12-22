@@ -299,6 +299,7 @@ terminal/interaction/emacsvox-terminal-replay.elc \
 terminal/core/emacsvox-terminal-recording.elc \
 terminal/interaction/emacsvox-terminal-action.elc \
 terminal/output/emacsvox-terminal-output.elc \
+terminal/screen/emacsvox-terminal-regions.elc \
 terminal/speech/emacsvox-terminal-submission.elc \
 terminal/speech/emacsvox-terminal-completion-feedback.elc \
 terminal/speech/emacsvox-terminal-deletion-feedback.elc \
@@ -648,6 +649,7 @@ terminal/core/emacsvox-terminal-recording.elc: terminal/core/emacsvox-terminal-c
 terminal/interaction/emacsvox-terminal-replay.elc
 terminal/interaction/emacsvox-terminal-action.elc: terminal/core/emacsvox-terminal-clock.elc
 terminal/output/emacsvox-terminal-output.elc: terminal/screen/emacsvox-terminal-snapshot.elc
+terminal/screen/emacsvox-terminal-regions.elc: terminal/output/emacsvox-terminal-output.elc
 terminal/speech/emacsvox-terminal-submission.elc: terminal/core/emacsvox-terminal-recording.elc \
 emacsvox-preamble.elc
 terminal/speech/emacsvox-terminal-completion-feedback.elc: terminal/speech/emacsvox-terminal-submission.elc \

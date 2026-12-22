@@ -38,6 +38,7 @@
 (require 'emacsvox-terminal-nano-tests)
 (require 'emacsvox-terminal-vim-tests)
 (require 'emacsvox-terminal-capture-tests)
+(require 'emacsvox-terminal-regions-tests)
 (require 'emacsvox-terminal-output-tests)
 (require 'emacsvox-terminal-render-tests)
 (require 'emacsvox-terminal-results-tests)
