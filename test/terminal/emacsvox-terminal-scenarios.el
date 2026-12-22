@@ -640,6 +640,41 @@ Repainting a question must neither repeat the cue nor answer it."
             '((:wait 2200) (:speech) (:icons))
             (list #'emacsvox-eat-describe-layout (list :speech description) '(:sent "")))))))))
 
+(defun emacsvox-terminal-test--nested-field (replay outer home)
+  "Use REPLAY to type into an inner field before it appears in OUTER.
+HOME shows the initial captions.  Only an unexpired request can
+identify a field after the first letters or a whole line were sent."
+  (let* ((screen (eq outer 'tmux))
+         (prefix (if screen ?\C-a ?\C-b))
+         (command (if screen "number 1" "select-window -t 1"))
+         (part (concat ":" (substring command 0 2)))
+         (field (if screen (concat "\e[5;1H\e[7m" part "\e[m")
+                  (format "\e[6;1H\e[30;43m%-40s\e[m\e[6;4H" part)))
+         (keys (mapcar (lambda (c) (list :key c)) (string-to-list (concat command "\r")))))
+    (dolist (timing '(typing during submitted expired))
+      (ert-info ((symbol-name timing))
+        (funcall
+         replay 40 7
+         (append
+          (emacsvox-terminal-test--enter outer)
+          (list (concat "\e[?1049hhost$ " home "\e[1;7H")
+                '(:wait 110) '(:speech "Terminal application screen entered") '(:icons open-object)
+                (list :key prefix) '(:key ?:))
+          (if (eq timing 'submitted) keys (seq-take keys 2))
+          (if (eq timing 'during)
+              (cons (list :key (aref command 2) field) (nthcdr 3 keys))
+            (append (list (if (eq timing 'expired) '(:wait 1000) '(:wait 120))
+                          '(:speech) field)
+                    (when (eq timing 'typing) (nthcdr 2 keys))))
+          (if (eq timing 'expired)
+              (list '(:wait 120) '(:speech) '(:icons) (list :sent (concat (string prefix) part)))
+            (list (if screen (format "\e[5;1H\e[K\e[6;1H\e[7m%-40s\e[m\e[1;7H" "1 shell")
+                    "\e[6;1H[lab] 1:shell*\e[K\e[1;7H")
+                  '(:wait 120)
+                  (list :speech (if screen "Screen. Window 1, shell" "tmux. Window 1, shell"))
+                  '(:icons select-object)
+                  (list :sent (concat (string prefix) ":" command "\r"))))))))))
+
 (defun emacsvox-terminal-test--nested (replay)
   "Use REPLAY to address a question and change windows at both levels."
   (dolist (outer '(tmux screen))
@@ -648,6 +683,7 @@ Repainting a question must neither repeat the cue nor answer it."
              (prefix (if tmux ?\C-a ?\C-b))
              (home (if tmux (format "\e[6;1H\e[7m%-40s\e[m\e[7;1H[lab] 0:work*" "0 shell")
                      (format "\e[7;1H\e[7m%-40s\e[m\e[6;1H[lab] 0:shell*\e[K" "0 work"))))
+        (emacsvox-terminal-test--nested-field replay outer home)
         (funcall
          replay 40 7
          (append

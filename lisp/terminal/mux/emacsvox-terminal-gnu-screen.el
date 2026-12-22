@@ -70,14 +70,6 @@ of a destructive command authorises a question or confirms success.")
       (list event 'window (format "Window %c" event))
     (seq-find (lambda (entry) (memq event (car entry))) emacsvox-terminal--gnu-screen-bindings)))
 
-(defun emacsvox-terminal--gnu-screen-opening-hint (request)
-  "Keep the original deadline for a delayed Screen reply to REQUEST.
-Retain no field contents and never repeat an acknowledgement."
-  (when (and (plist-get request :command) (plist-get request :label))
-    (list :tool 'screen :command (plist-get request :command) :origin (plist-get request :origin)
-          :parents (plist-get request :parents)
-          :deadline (plist-get request :deadline))))
-
 (defconst emacsvox-terminal--gnu-screen-find-keys
   '((?f . "Find forward") (?F . "Find backward") (?t . "Until forward") (?T . "Until backward"))
   "Copy motions that silently wait for one target character.")
@@ -287,6 +279,17 @@ An application can change that same title at any time."
     (windows "Search: " "Find window")
     (search-down "/" "Search forward") (search-up "?" "Search backward"))
   "Literal prompts in the last row of a region and their spoken headings.")
+
+(defun emacsvox-terminal--gnu-screen-opening-hint (request)
+  "Keep the original deadline for a delayed Screen reply to REQUEST.
+Retain no field contents and never repeat an acknowledgement."
+  (when-let* ((command (plist-get request :command)) ((plist-get request :label)))
+    (list :tool 'screen :command command :origin (plist-get request :origin)
+          ;; The window list only has a field after starting a search.
+          :await-field (and (not (eq command 'windows))
+                            (assq command emacsvox-terminal--gnu-screen-fields) t)
+          :parents (plist-get request :parents)
+          :deadline (plist-get request :deadline))))
 
 (defun emacsvox-terminal--gnu-screen-prompt (region command)
   "Recognise the prompt for COMMAND in the last application row of REGION."

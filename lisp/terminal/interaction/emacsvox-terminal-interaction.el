@@ -77,10 +77,9 @@ Keep this through a Terminal override.  Omit the prompt and command.")
     (setq emacsvox-terminal--mux-request nil)
     (when discard-prefix (setq emacsvox-terminal--mux-prefix nil))))
 
-(defun emacsvox-terminal--keep-opening-hint (request reason)
-  "Keep the opening hint for REQUEST after acknowledging it with REASON."
-  (when-let* ((hint (emacsvox-terminal--mux-opening-hint request reason)))
-    (setq emacsvox-terminal--mux-request hint)))
+(defun emacsvox-terminal--keep-opening-hint (hint)
+  "Keep HINT for a late multiplexer redraw when a destination is known."
+  (when hint (setq emacsvox-terminal--mux-request hint)))
 
 (defun emacsvox-terminal--mux-input-ready-p (count)
   "Whether a single delivered multiplexer input of COUNT copies can be followed."
@@ -200,6 +199,7 @@ Return the path to settle even if this control produces no redraw."
       (unless (emacsvox-terminal--notice-motion event count)
         (emacsvox-terminal--commit-input))))
   (cond
+   ((plist-get emacsvox-terminal--mux-request :await-field) nil)
    ((plist-get emacsvox-terminal--mux-request :origin) (emacsvox-terminal--mux-path emacsvox-terminal--mux-request))
    ((plist-get emacsvox-terminal--mux-request :label) (emacsvox-terminal--mux-path (plist-get emacsvox-terminal--mux-request :control)))))
 

@@ -266,7 +266,8 @@ Use PROFILE-ORIGIN for a reader change and compare DIFF with MUX-REQUEST."
               (change (emacsvox-terminal--mux-feedback
                        window-origin snapshot emacsvox-terminal--outer-screen
                        (plist-get diff :unchanged) mux-request emacsvox-terminal--update-serial)))
-    (emacsvox-terminal--keep-opening-hint mux-request (car change))
+    (emacsvox-terminal--keep-opening-hint
+     (emacsvox-terminal--mux-opening-hint mux-request (car change)))
     (list 'position (car change)
           (list (if (characterp (cadr change)) (cadr change)
                   (emacsvox-terminal--position-text change profile-origin snapshot))

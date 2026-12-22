@@ -110,13 +110,13 @@ Start at the current input row before sending anything to the program."
          (action (emacsvox-terminal--raw-input-action event))
          (alternate-screen-p
           (plist-get emacsvox-terminal--screen-snapshot :alternate-screen))
-         reply-key plan)
+         reply-key opening plan)
     (emacsvox-terminal--resume-input)
     (emacsvox-terminal--accept-pending-activity emacsvox-terminal--screen-snapshot)
     (setq reply-key (and (not emacsvox-terminal--mux-prefix)
                          (emacsvox-terminal--reply-key-p emacsvox-terminal--screen-snapshot event count)
                          (emacsvox-terminal--automatic-eligible-p)))
-    (emacsvox-terminal--take-mux-request)
+    (setq opening (emacsvox-terminal--take-mux-request))
     (unless reply-key
       (unless (emacsvox-terminal--capturing-activity emacsvox-terminal--screen-snapshot)
         (emacsvox-terminal--cancel-activity-action))
@@ -138,6 +138,14 @@ Start at the current input row before sending anything to the program."
         (emacsvox-terminal--interrupt-for-submit)))
      ((plist-get emacsvox-terminal--screen-snapshot :mux-control)
       (when (eq action 'submit) (emacsvox-terminal--interrupt-for-submit)))
+     ((and opening (emacsvox-terminal--mux-input-ready-p count)
+           (setq plan (emacsvox-terminal--mux-field-input
+                       opening event action emacsvox-terminal--screen-snapshot emacsvox-terminal--outer-screen)))
+      ;; The command was already delivered.  Its field may appear while
+      ;; the adapter sends this key, before the new action can commit.
+      (emacsvox-terminal--keep-opening-hint opening)
+      (when (eq action 'submit) (emacsvox-terminal--interrupt-for-submit))
+      (emacsvox-terminal--when-delivered #'emacsvox-terminal--await-mux-field plan))
      ((emacsvox-terminal--profile-reader)
       (when (and (not emacsvox-terminal--secure-input-active-p) (not emacsvox-terminal--profile-suspended)
                  (emacsvox-terminal--foreground-p) (emacsvox-terminal--following-live-p))

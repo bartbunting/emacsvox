@@ -98,6 +98,22 @@ Return nil for keys that pass through to ordinary input."
               ((eq reason (emacsvox-terminal--mux-reason tool 'request))))
     (emacsvox-terminal--mux-call tool :opening request)))
 
+(defun emacsvox-terminal--mux-field-input (request event action screen outer)
+  "Return a hint if EVENT and ACTION can precede the first field redraw.
+Check REQUEST against SCREEN and OUTER.  Input must start before
+acknowledgement.  Return ends the sequence but the field can still
+appear.  Retain the destination and deadline without the typed text."
+  (when-let* (((plist-get request :command))
+              ((or (eq action 'submit) (and (not action) (characterp event) (>= event 32))))
+              (hint (cond
+                     ((plist-get request :key)
+                      (emacsvox-terminal--mux-call (plist-get request :tool) :opening request))
+                     ((eq (plist-get request :await-field) 'typing) request)))
+              ((plist-get hint :await-field))
+              ((equal (emacsvox-terminal--mux-path hint)
+                      (emacsvox-terminal--window-locations screen outer))))
+    (plist-put (copy-sequence hint) :await-field (if (eq action 'submit) 'submitted 'typing))))
+
 (defun emacsvox-terminal--mux-wait-until (request serial screen)
   "Return the hold time if REQUEST still awaits a reply at SERIAL in SCREEN."
   (when (and (plist-get request :wait-until)

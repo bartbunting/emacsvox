@@ -788,11 +788,13 @@ a delivered REQUEST or an existing overlay in PRIOR can identify one."
 (defun emacsvox-terminal--tmux-opening-hint (request)
   "Keep the expected display in the original window of REQUEST until its deadline.
 A remote terminal can paint this after the request acknowledgement."
-  (let ((kind (plist-get request :command))
-        (id (caar (plist-get request :origin))))
-    (when (or (assq kind emacsvox-terminal--tmux-fields) (assq kind emacsvox-terminal--tmux-lists)
+  (let* ((kind (plist-get request :command))
+         (field (assq kind emacsvox-terminal--tmux-fields))
+         (id (caar (plist-get request :origin))))
+    (when (or field (assq kind emacsvox-terminal--tmux-lists)
               (assq kind emacsvox-terminal--tmux-scroll-views) (memq kind '(numbers clock)))
       (list :tool 'tmux :command kind :window id :deadline (plist-get request :deadline)
+            :await-field (and field t)
             :parents (plist-get request :parents) :origin (plist-get request :origin)))))
 
 (defun emacsvox-terminal--tmux-view (old before views request _now)

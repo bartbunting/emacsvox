@@ -114,6 +114,15 @@ Preserve any real screen change already waiting for feedback."
         emacsvox-terminal--pending-user-input-p nil
         emacsvox-terminal--quiescence-started-at nil))
 
+(defun emacsvox-terminal--await-mux-field (hint)
+  "Wait for a real field redraw after early input associated with HINT."
+  ;; The pending request would otherwise expire at the first quiet
+  ;; interval.  Only drop the synthetic wait, never a real screen change.
+  (when (and (plist-get emacsvox-terminal--pending-screen-baseline :mux-pending)
+             (plist-get emacsvox-terminal--pending-screen-diff :unchanged))
+    (emacsvox-terminal--release-update))
+  (emacsvox-terminal--keep-opening-hint hint))
+
 (defun emacsvox-terminal--cancel-quiescence ()
   "Cancel and clear the pending terminal update."
   (emacsvox-terminal--clear-collected-output)

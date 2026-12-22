@@ -96,6 +96,19 @@ Check speech order, cues and exit metadata, including a final partial row."
         (_ (ert-fail (list 'unknown-reader-outcome result))))))
   result)
 
+(defun emacsvox-terminal-test--key-with-redraw (key event render chunk)
+  "Send EVENT through KEY and RENDER CHUNK before the send returns."
+  (let ((deliver (symbol-function 'emacsvox-terminal--deliver-input)) drawn)
+    (cl-letf (((symbol-function 'emacsvox-terminal--deliver-input)
+               (lambda (count input send)
+                 (funcall deliver count input
+                          (lambda ()
+                            (prog1 (funcall send)
+                              (funcall render chunk)
+                              (setq drawn t)))))))
+      (funcall key event))
+    (should drawn)))
+
 (defun emacsvox-terminal-test--replay (steps render key paste take-input
                                             &optional resize password)
   "Run STEPS in the selected terminal.
@@ -105,6 +118,7 @@ TAKE-INPUT returns and clears the bytes delivered to the application.
 RESIZE changes the actual grid.  PASSWORD submits a synthetic value
 through the emulator's protected input path.
 An :away step renders a chunk while another buffer has focus.
+An optional chunk after a :key event arrives during its delivery.
 Advance reader timers explicitly in milliseconds.  Check speech, icons
 and input since the last corresponding expectation.  Functions can
 change the environment between updates."
@@ -167,6 +181,7 @@ change the environment between updates."
                        (emacsvox-terminal--check-foreground)
                        (funcall render text)))))
                 (`(:key ,event) (funcall key event))
+                (`(:key ,event ,chunk) (emacsvox-terminal-test--key-with-redraw key event render chunk))
                 (`(:paste ,text) (funcall paste text))
                 (`(:resize ,width ,height) (funcall resize width height))
                 (`(:password ,dummy) (funcall password dummy))
