@@ -160,6 +160,34 @@
                       "-l" "emacsvox-preamble" "--eval" (prin1-to-string form)))
         (ert-fail (buffer-string))))))
 
+(ert-deftest emacsvox-terminal-capture-before-layout ()
+  "Capture all rows before input selects a pane, preserving the retained grid."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((load-prefer-newer t))
+      (require 'emacsvox-terminal-capture)
+      (with-temp-buffer
+        (insert "upper\n" (make-string 16 ?─) "\nlower\n[lab] 0:work*")
+        (goto-char (point-min))
+        (forward-line 2)
+        (emacsvox-terminal--attach
+         '(:name "Test" :owns-buffer always :live always :cursor point :cursor-end identity
+           :following always :alternate always :wrap ignore
+           :capabilities (:cursor-visibility reported :alternate-screen reported
+                          :redraw completed :protected-input explicit)
+           :capture (lambda () (emacsvox-terminal--snapshot
+                                (point-min) (point-max) (point) '(2 . 0) '(16 . 4) 'box t nil nil))))
+        (let ((grid (emacsvox-terminal--capture-screen)))
+          (unless (equal (plist-get grid :rows) (split-string (buffer-string) "\n"))
+            (error "Capture lost rows outside the focused pane"))
+          (when (featurep 'emacsvox-terminal-layout)
+            (error "Grid capture loaded pane detection"))
+          (emacsvox-terminal--publish-views grid nil)
+          (require 'emacsvox-terminal-editing)
+          (unless (equal (plist-get (emacsvox-terminal--capture-view) :rows) '("lower"))
+            (error "Editing lost the focused pane"))
+          (unless (eq grid (emacsvox-terminal--retained-display))
+            (error "Checking input replaced the retained display")))))))
+
 (ert-deftest emacsvox-terminal-layout-from-saved-rows ()
   "Find the active pane, trace its window and review it without a live session."
   (emacsvox-terminal-boundary--check-entry

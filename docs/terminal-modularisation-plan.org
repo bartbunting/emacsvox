@@ -153,6 +153,11 @@ review.
 - =:redraw= distinguishes completed updates from renderers that can
   defer a paint. A deferred renderer reports any outstanding redraw.
 
+[[file:../lisp/terminal/screen/emacsvox-terminal-capture.el][Capture]] reads the full grid without choosing a pane. When movement,
+completion or deletion needs the current pane before a key is sent,
+[[file:../lisp/terminal/input/emacsvox-terminal-editing.el][editing]] selects it from a fresh capture. This leaves the display
+retained for review intact.
+
 Check the evidence for each capture before interpreting the layout.
 When the screen type, redraw completion or input protection is unknown,
 keep the visible rows for explicit review. The same rule applies when

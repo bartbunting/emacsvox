@@ -36,6 +36,8 @@
 
 (require 'emacsvox-terminal-activity)
 (require 'emacsvox-terminal-results)
+(require 'emacsvox-terminal-capture)
+(require 'emacsvox-terminal-layout)
 (eval-when-compile (require 'cl-lib))
 
 (defvar emacsvox-character-echo)
@@ -59,6 +61,12 @@ number of characters seen from the group so far.")
 
 (defvar-local emacsvox-terminal--input-row-anchor nil
   "Marker at the start of the prompt row on the scrolling main screen.")
+
+(defun emacsvox-terminal--capture-view ()
+  "Return the active view for input without replacing retained review data."
+  (when-let* ((raw (emacsvox-terminal--capture-screen))
+              ((not (plist-get raw :review-only))))
+    (plist-get (emacsvox-terminal--layout-views raw) :active)))
 
 (defun emacsvox-terminal--alternate-editing-p ()
   "Whether this session's Terminal profile follows alternate-screen edits."

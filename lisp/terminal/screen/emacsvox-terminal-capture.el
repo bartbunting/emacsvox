@@ -34,7 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-session)
-(require 'emacsvox-terminal-layout)
+(require 'emacsvox-terminal-snapshot)
 (eval-when-compile (require 'cl-lib))
 
 (defconst emacsvox-terminal--face-attributes
@@ -391,12 +391,6 @@ an artificial blank row for review before it draws anything."
   (emacsvox-terminal--publish-views
    (plist-put (copy-sequence emacsvox-terminal--screen-snapshot) property value)
    emacsvox-terminal--outer-screen))
-
-(defun emacsvox-terminal--capture-view ()
-  "Return the current active view without replacing retained review data."
-  (when-let* ((raw (emacsvox-terminal--capture-screen))
-              ((not (plist-get raw :review-only))))
-    (plist-get (emacsvox-terminal--layout-views raw) :active)))
 
 (defvar-local emacsvox-terminal--review-buffer nil
   "Read-only buffer holding this terminal's explicitly frozen screen review.")

@@ -634,7 +634,7 @@ terminal/mux/emacsvox-terminal-windows.elc: terminal/mux/emacsvox-terminal-layou
 terminal/mux/emacsvox-terminal-navigation.elc: terminal/mux/emacsvox-terminal-windows.elc \
 terminal/mux/emacsvox-terminal-multiplexers.elc
 terminal/screen/emacsvox-terminal-capture.elc: terminal/core/emacsvox-terminal-session.elc \
-terminal/mux/emacsvox-terminal-layout.elc
+terminal/screen/emacsvox-terminal-snapshot.elc
 terminal/core/emacsvox-terminal-clock.elc: terminal/core/emacsvox-terminal-session.elc
 terminal/speech/emacsvox-terminal-reasons.elc: terminal/interaction/emacsvox-terminal-catalogue.elc \
 terminal/mux/emacsvox-terminal-multiplexers.elc
@@ -717,7 +717,8 @@ terminal/interaction/emacsvox-terminal-activity.elc: terminal/output/emacsvox-te
 terminal/speech/emacsvox-terminal-presentation.elc terminal/core/emacsvox-terminal-lifecycle.elc \
 terminal/interaction/emacsvox-terminal-registry.elc
 terminal/input/emacsvox-terminal-editing.elc: terminal/interaction/emacsvox-terminal-activity.elc \
-terminal/output/emacsvox-terminal-results.elc
+terminal/output/emacsvox-terminal-results.elc terminal/screen/emacsvox-terminal-capture.elc \
+terminal/mux/emacsvox-terminal-layout.elc
 terminal/input/emacsvox-terminal-motion.elc: terminal/input/emacsvox-terminal-editing.elc \
 terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-menu.elc \
 terminal/screen/emacsvox-terminal-comparison.elc terminal/mux/emacsvox-terminal-area.elc \
