@@ -322,6 +322,7 @@ terminal/output/emacsvox-terminal-progress.elc \
 terminal/output/emacsvox-terminal-lines.elc \
 terminal/output/emacsvox-terminal-partial.elc \
 terminal/output/emacsvox-terminal-frontier.elc \
+terminal/output/emacsvox-terminal-result-history.elc \
 terminal/output/emacsvox-terminal-results.elc \
 terminal/output/emacsvox-terminal-redraw.elc \
 terminal/output/emacsvox-terminal-render.elc \
@@ -707,8 +708,10 @@ terminal/speech/emacsvox-terminal-feedback.elc terminal/screen/emacsvox-terminal
 terminal/interaction/emacsvox-terminal-action.elc terminal/output/emacsvox-terminal-shell.elc \
 terminal/input/emacsvox-terminal-paste.elc terminal/output/emacsvox-terminal-marked-prompt.elc \
 terminal/output/emacsvox-terminal-progress.elc
+terminal/output/emacsvox-terminal-result-history.elc: terminal/screen/emacsvox-terminal-snapshot.elc
 terminal/output/emacsvox-terminal-results.elc: terminal/output/emacsvox-terminal-frontier.elc \
-terminal/output/emacsvox-terminal-reply.elc terminal/mux/emacsvox-terminal-shell-identity.elc
+terminal/output/emacsvox-terminal-reply.elc terminal/mux/emacsvox-terminal-shell-identity.elc \
+terminal/output/emacsvox-terminal-result-history.elc
 terminal/output/emacsvox-terminal-redraw.elc: terminal/output/emacsvox-terminal-frontier.elc
 terminal/output/emacsvox-terminal-render.elc: terminal/screen/emacsvox-terminal-capture.elc \
 terminal/output/emacsvox-terminal-redraw.elc \

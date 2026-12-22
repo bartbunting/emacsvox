@@ -121,15 +121,6 @@ Keep plain percentages, completion messages and questions audible."
                            omitted (if (= omitted 1) "line" "lines")))
     text))
 
-(defun emacsvox-terminal--sanitize-output-row (row)
-  "Return ROW with untrusted C0 controls and DEL replaced by spaces."
-  (apply
-   #'string
-   (mapcar
-    (lambda (character)
-      (if (or (< character 32) (= character 127)) ?\s character))
-    (string-to-list (substring-no-properties row)))))
-
 (defvar emacsvox-aural-module-fragment-registry)
 (defvar emacsvox-aural-source-transform-function)
 (declare-function emacsvox-aural-register-module-fragment "emacsvox-aural-schemes"

@@ -1,4 +1,4 @@
-;;; emacsvox-terminal-results.el --- Retain recent shell output for review  -*- lexical-binding: t; -*-
+;;; emacsvox-terminal-results.el --- Collect shell replies for review  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Emacsvox contributors
 ;; SPDX-License-Identifier: GPL-2.0-or-later
@@ -26,42 +26,21 @@
 
 ;;; Commentary:
 ;;
-;; Keep results by shell and pane independently of speech.  The scrolling
-;; display can supply rows that have left the screen.  In a multiplexer
-;; compare only the identified pane and record gaps between redraws.
-;; Only an outstanding request needs a comparison with the input row.
+;; Attribute replies to the right shell and omit command echoes and answers.
+;; Collect scrolled text on the main display and compare only the identified
+;; pane inside a multiplexer.  A request acquires its history record once
+;; the command is confirmed.  Only the request holds live buffer markers.
 
 ;;; Code:
 
 (require 'emacsvox-terminal-frontier)
 (require 'emacsvox-terminal-reply)
 (require 'emacsvox-terminal-shell-identity)
-(require 'ring)
+(require 'emacsvox-terminal-result-history)
 (eval-when-compile (require 'cl-lib))
 
-(defconst emacsvox-terminal--result-limit 20
-  "Number of recent results held across all panes of one terminal.")
-
-(defconst emacsvox-terminal--result-line-limit 1000
-  "Maximum lines retained per command, including gaps.")
-
-(defconst emacsvox-terminal--result-character-limit 64000
-  "Maximum characters retained per command, including line breaks.")
-
-(cl-defstruct (emacsvox-terminal--result (:constructor emacsvox-terminal--make-result) (:copier nil))
-  "One shell result.  A nil row marks a gap in the observed output.
-SCOPE-ID is main or an identity shared by replies to the same shell.
-ADDRESS records where the command ran even if that shell moves later.
-When a prompt shares the final line, JOINED pairs the character
-count on the last display row with the prompt itself."
-  scope-id address (lines (make-ring emacsvox-terminal--result-line-limit))
-  (size 0) truncated joined)
-
-(defvar-local emacsvox-terminal--result-history nil
-  "Recent results in this terminal, newest first.")
-
 (defvar-local emacsvox-terminal--result-pending nil
-  "Evidence for collecting more rows in the newest result.")
+  "Shell, confirmed record and live evidence for the current command.")
 
 (defvar-local emacsvox-terminal--result-resident nil
   "Last shell with a result at an uninterrupted pane address.")
@@ -75,12 +54,9 @@ count on the last display row with the prompt itself."
 
 (defun emacsvox-terminal--previous-shell (screen address)
   "Recover a shell at ADDRESS from SCREEN and the retained results."
-  (let (locations)
-    (dolist (result emacsvox-terminal--result-history)
-      (when-let* ((place (emacsvox-terminal--result-address result)))
-        (push (cons place (emacsvox-terminal--result-scope-id result)) locations)))
-    (when locations
-      (emacsvox-terminal--identify-shell address screen emacsvox-terminal--outer-screen locations emacsvox-terminal--result-resident))))
+  (when-let* ((locations (emacsvox-terminal--history-locations)))
+    (emacsvox-terminal--identify-shell
+     address screen emacsvox-terminal--outer-screen locations emacsvox-terminal--result-resident)))
 
 (defun emacsvox-terminal--result-owner (screen address)
   "Look up the history at ADDRESS from the visible shell in SCREEN."
@@ -96,33 +72,11 @@ count on the last display row with the prompt itself."
 Rows are in display order.  No pending input or buffer markers leave here."
   (when-let* ((screen emacsvox-terminal--screen-snapshot)
               (scope (emacsvox-terminal--result-owner screen (emacsvox-terminal--result-scope screen))))
-    (cl-loop for result in emacsvox-terminal--result-history
-             when (eq scope (emacsvox-terminal--result-scope-id result))
-             collect (list :rows (nreverse (ring-elements (emacsvox-terminal--result-lines result)))
-                           :truncated (emacsvox-terminal--result-truncated result)
-                           :running (and emacsvox-terminal--result-pending
-                                         (not (plist-get emacsvox-terminal--result-pending :unconfirmed))
-                                         (eq result (car emacsvox-terminal--result-history))))
-             into views
-             until (and latest views)
-             finally return views)))
+    (emacsvox-terminal--history-views scope (emacsvox-terminal--active-result) latest)))
 
-(defun emacsvox-terminal--append-result-row (line)
-  "Add a redacted LINE or a gap to the current result, keeping its recent end."
-  (let* ((result (car emacsvox-terminal--result-history))
-         (rows (emacsvox-terminal--result-lines result))
-         (limit emacsvox-terminal--result-character-limit))
-    (when (or line (ring-empty-p rows) (ring-ref rows 0))
-      (when (>= (length line) limit)
-        (setf (emacsvox-terminal--result-truncated result) t)
-        (setq line (substring line (- 1 limit))))
-      (let ((size (1+ (length line))))
-        (while (or (= (ring-length rows) emacsvox-terminal--result-line-limit)
-                   (> (+ (emacsvox-terminal--result-size result) size) limit))
-          (setf (emacsvox-terminal--result-truncated result) t)
-          (cl-decf (emacsvox-terminal--result-size result) (1+ (length (ring-remove rows)))))
-        (cl-incf (emacsvox-terminal--result-size result) size)
-        (ring-insert rows (and line (emacsvox-terminal--sanitize-output-row line)))))))
+(defun emacsvox-terminal--active-result ()
+  "Return the record for a confirmed command still receiving output."
+  (plist-get emacsvox-terminal--result-pending :record))
 
 (defun emacsvox-terminal--result-input ()
   "Reserve the next echoed row for input to a running command.
@@ -141,32 +95,27 @@ Remember only the question as shown before the first answer key."
       (progn
         (setf (plist-get emacsvox-terminal--result-pending :answer) nil)
         (when (and (stringp answer) (string-prefix-p answer line))
-          (emacsvox-terminal--append-result-row answer)))
-    (emacsvox-terminal--append-result-row line)))
-
-(defun emacsvox-terminal--record-result (scope)
-  "Give a confirmed command in SCOPE one place in the bounded history."
-  (let ((address (unless (eq scope 'main) (emacsvox-terminal--shell-id-address scope))))
-    (push (emacsvox-terminal--make-result :scope-id scope :address address) emacsvox-terminal--result-history))
-  (when (> (length emacsvox-terminal--result-history) emacsvox-terminal--result-limit)
-    (setcdr (nthcdr (1- emacsvox-terminal--result-limit) emacsvox-terminal--result-history) nil)))
+          (emacsvox-terminal--history-append (emacsvox-terminal--active-result) answer)))
+    (emacsvox-terminal--history-append (emacsvox-terminal--active-result) line)))
 
 (defun emacsvox-terminal--confirm-result ()
-  "Accept a delayed command echo before collecting its first reply."
-  (when-let* ((scope (plist-get emacsvox-terminal--result-pending :unconfirmed)))
-    (setf (plist-get emacsvox-terminal--result-pending :unconfirmed) nil)
-    (emacsvox-terminal--record-result scope)))
+  "Allocate one record when a command is confirmed, even for a delayed echo."
+  (when-let* ((request emacsvox-terminal--result-pending)
+              ((not (plist-get request :record)))
+              (scope (plist-get request :scope)))
+    (setf (plist-get request :record)
+          (emacsvox-terminal--history-start
+           scope (unless (eq scope 'main) (emacsvox-terminal--shell-id-address scope))))))
 
 (defun emacsvox-terminal--finish-result (&optional interrupted screen)
   "Release the comparison, marking INTERRUPTED output or remembering SCREEN."
   (when emacsvox-terminal--result-pending
     (when screen (emacsvox-terminal--confirm-result))
-    (unless (plist-get emacsvox-terminal--result-pending :unconfirmed)
-      (when interrupted (emacsvox-terminal--append-result-row nil))
+    (when-let* ((result (emacsvox-terminal--active-result)))
+      (when interrupted (emacsvox-terminal--history-append result nil))
       ;; A switch can interrupt a command.  Only the last screen from
       ;; which we collected output can identify the shell on return.
-      (when-let* ((result (car emacsvox-terminal--result-history))
-                  (scope (emacsvox-terminal--result-scope-id result))
+      (when-let* ((scope (plist-get emacsvox-terminal--result-pending :scope))
                   ((not (eq scope 'main)))
                   (previous (plist-get emacsvox-terminal--result-pending :screen))
                   (display (or screen (and (plist-get previous :running-prompt) previous))))
@@ -179,16 +128,15 @@ Remember only the question as shown before the first answer key."
 (defun emacsvox-terminal--forget-results ()
   "Forget shell output and unfinished comparisons when the session resets."
   (emacsvox-terminal--finish-result)
-  (setq emacsvox-terminal--result-history nil emacsvox-terminal--result-resident nil))
+  (setq emacsvox-terminal--result-resident nil)
+  (emacsvox-terminal--history-reset))
 
 (defun emacsvox-terminal--leave-result-panes ()
   "Release pane results on detach or loss of the display.
 Another session can reuse the same numbers."
   (emacsvox-terminal--finish-result t)
-  (setq emacsvox-terminal--result-resident nil
-        emacsvox-terminal--result-history
-        (seq-filter (lambda (result) (eq 'main (emacsvox-terminal--result-scope-id result)))
-                    emacsvox-terminal--result-history)))
+  (setq emacsvox-terminal--result-resident nil)
+  (emacsvox-terminal--history-reset t))
 
 (defun emacsvox-terminal--result-row-start (screen)
   "Locate the start of the cursor row on the main display in SCREEN."
@@ -248,7 +196,7 @@ the returned function only after confirming the exact prefix deletion."
       position)
      ((and (eql marker (point-min)) (< marker limit)
            (not (emacsvox-terminal--property :replaces-rows)))
-      (emacsvox-terminal--append-result-row nil)
+      (emacsvox-terminal--history-append (emacsvox-terminal--active-result) nil)
       (setf (plist-get emacsvox-terminal--result-pending :skip) t)
       marker))))
 
@@ -256,15 +204,13 @@ the returned function only after confirming the exact prefix deletion."
   "Return the prompt end and prompt sharing this shell's last reply in SCREEN.
 Compare only the end visible on this row, even when the prompt wraps.
 AT-END requires the cursor just after the prompt and no following draft."
-  (when-let* (((cl-some #'emacsvox-terminal--result-joined emacsvox-terminal--result-history))
+  (when-let* (((emacsvox-terminal--history-has-joins-p))
               (row (plist-get screen :cursor-row))
               (line (emacsvox-terminal--shell-command-line screen row))
               (scope (emacsvox-terminal--result-owner screen (emacsvox-terminal--result-scope screen)))
-              (last (cl-find scope emacsvox-terminal--result-history :key #'emacsvox-terminal--result-scope-id))
-              (joined (emacsvox-terminal--result-joined last))
-              (lines (emacsvox-terminal--result-lines last))
-              ((not (ring-empty-p lines)))
-              (tail (ring-ref lines 0))
+              (match (emacsvox-terminal--history-joined-tail scope))
+              (joined (car match))
+              (tail (cdr match))
               (end (car joined))
               (prompt (cdr joined))
               ((<= 1 end (+ (length tail) (length prompt))))
@@ -300,16 +246,16 @@ UNPAINTED allows unseen input.  JOINED identifies a prompt after output."
     (setq emacsvox-terminal--result-resident (unless (eq scope 'main) scope))
     (when emacsvox-terminal--result-resident (setf (emacsvox-terminal--shell-id-address scope) address))
     (setq emacsvox-terminal--result-pending
-          (list :prompt prompt :serial (plist-get screen :prompt-result-serial)
+          (list :scope scope :record nil
+                :prompt prompt :serial (plist-get screen :prompt-result-serial)
                 :clear-prompt clear :alternate-screen (plist-get screen :alternate-screen)
                 :width (car (plist-get screen :size))
                 :screen (unless (eq scope 'main) screen) :command-row nil :skip t))
     ;; A rapid Return at an unchanged prompt can be input to a
     ;; multiplexer control that has not appeared yet.  Wait for evidence
     ;; before evicting a real command or attributing a gap to the shell.
-    (if (and emacsvox-terminal--result-resident (emacsvox-terminal--alternate-prompt screen))
-        (setf (plist-get emacsvox-terminal--result-pending :unconfirmed) scope)
-      (emacsvox-terminal--record-result scope))
+    (unless (and emacsvox-terminal--result-resident (emacsvox-terminal--alternate-prompt screen))
+      (emacsvox-terminal--confirm-result))
     (when (eq scope 'main) (emacsvox-terminal--set-result-anchor start))))
 
 (defun emacsvox-terminal--result-ready (screen)
@@ -337,7 +283,7 @@ An empty string means that the prompt occupies a row of its own."
            (start (max from (- end (* 2 limit)))))
       ;; Bound work on a large repaint before inspecting individual cells.
       (when (> start from)
-        (setf (emacsvox-terminal--result-truncated (car emacsvox-terminal--result-history)) t)
+        (emacsvox-terminal--history-truncate (emacsvox-terminal--active-result))
         (setq start (save-excursion
                       (goto-char start)
                       (or (search-forward "\n" (1- end) t) start))))
@@ -372,7 +318,7 @@ straddle a wrap.  Leave the unfinished line alone until it matches."
                        (when (string-suffix-p prompt full)
                          (string-remove-suffix prompt full))))))
         (when (and text (> from begin))
-          (setf (emacsvox-terminal--result-truncated (car emacsvox-terminal--result-history)) t))
+          (emacsvox-terminal--history-truncate (emacsvox-terminal--active-result)))
         text))))
 
 (defun emacsvox-terminal--main-result (screen ready)
@@ -403,9 +349,10 @@ straddle a wrap.  Leave the unfinished line alone until it matches."
               (when (and ready emacsvox-terminal--last-prompt (not (plist-get request :answer))
                          (> end limit) (not (string-search "\n" emacsvox-terminal--last-prompt)))
                 (let ((row (car (emacsvox-terminal--display-content limit end nil))))
-                  (setf (emacsvox-terminal--result-joined (car emacsvox-terminal--result-history))
-                        (cons (+ (length row) (length emacsvox-terminal--last-prompt))
-                              emacsvox-terminal--last-prompt)))))
+                  (emacsvox-terminal--history-join
+                   (emacsvox-terminal--active-result)
+                   (+ (length row) (length emacsvox-terminal--last-prompt))
+                   emacsvox-terminal--last-prompt))))
              ((< end limit)
               (setq ready (emacsvox-terminal--wrapped-result screen end limit ready))))
             (emacsvox-terminal--set-result-anchor end)))))))
@@ -455,11 +402,11 @@ scroll and mark the break.  Never take later input as part of the reply."
       (emacsvox-terminal--finish-result t))
      ((not span) (emacsvox-terminal--check-repainted-result request screen area ready))
      ((eq source 'waiting) nil)
-     ((and gap (or mixed (plist-get request :unconfirmed)))
+     ((and gap (or mixed (not (plist-get request :record))))
       (emacsvox-terminal--finish-result t))
      (t
       (emacsvox-terminal--confirm-result)
-      (when gap (emacsvox-terminal--append-result-row nil))
+      (when gap (emacsvox-terminal--history-append (emacsvox-terminal--active-result) nil))
       (mapc #'emacsvox-terminal--result-line (plist-get span :rows))
       (if mixed (emacsvox-terminal--finish-result t screen)
         ;; Keep only the row number of a confirmed echo.  A scroll or
@@ -485,8 +432,7 @@ layout classification so ordinary repaints need no extra pane scan."
                                   (emacsvox-terminal--result-scope screen))))))
     (setq emacsvox-terminal--result-resident nil))
   (when emacsvox-terminal--result-pending
-    (let ((scope (or (plist-get emacsvox-terminal--result-pending :unconfirmed)
-                     (emacsvox-terminal--result-scope-id (car emacsvox-terminal--result-history)))))
+    (let ((scope (plist-get emacsvox-terminal--result-pending :scope)))
       (cond
        ((or (if (eq scope 'main)
                 (not (eq scope (emacsvox-terminal--result-scope screen)))
@@ -509,18 +455,18 @@ layout classification so ordinary repaints need no extra pane scan."
             (unless (string-empty-p done)
               (unless (plist-get emacsvox-terminal--result-pending :answer)
                 (let ((line (emacsvox-terminal--shell-command-line screen (plist-get screen :cursor-row))))
-                  (setf (emacsvox-terminal--result-joined (car emacsvox-terminal--result-history))
-                        (cons (length line) (plist-get emacsvox-terminal--result-pending :prompt)))))
+                  (emacsvox-terminal--history-join
+                   (emacsvox-terminal--active-result) (length line)
+                   (plist-get emacsvox-terminal--result-pending :prompt))))
               (emacsvox-terminal--result-line done))
-            (prog1 (emacsvox-terminal--result-joined (car emacsvox-terminal--result-history))
+            (prog1 (emacsvox-terminal--result-joined (emacsvox-terminal--active-result))
               (emacsvox-terminal--finish-result nil screen)))))))))
 
 (defun emacsvox-terminal--refresh-interrupted-shell (before screen)
   "Follow the shell in BEFORE after a cancelled draft adds a row to SCREEN.
 Verify the old history and the return to the same pane before renewing
 its fingerprints.  The cancelled input never becomes a command result."
-  (when-let* ((emacsvox-terminal--result-history)
-              ((not emacsvox-terminal--result-pending))
+  (when-let* (((not emacsvox-terminal--result-pending))
               (expected (plist-get before :interrupt-prompt))
               ((equal expected (emacsvox-terminal--alternate-prompt screen)))
               ((equal expected (emacsvox-terminal--redrawn-prompt before screen)))

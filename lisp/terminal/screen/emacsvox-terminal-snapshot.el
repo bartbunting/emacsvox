@@ -108,6 +108,15 @@ history each decide how to present a limit."
           (memq 'concealed (plist-get (caddr run) :traits))))
    (plist-get snapshot :styles)))
 
+(defun emacsvox-terminal--sanitize-output-row (row)
+  "Return ROW with untrusted C0 controls and DEL replaced by spaces."
+  (apply
+   #'string
+   (mapcar
+    (lambda (character)
+      (if (or (< character 32) (= character 127)) ?\s character))
+    (string-to-list (substring-no-properties row)))))
+
 (defun emacsvox-terminal--column-index (row column)
   "Return the character boundary at display COLUMN in ROW.
 Keep combining marks with their base.  Refuse cuts through a wide cell."

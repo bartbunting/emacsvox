@@ -488,6 +488,19 @@
                 (featurep 'emacsvox-eat) (featurep 'emacsvox-ghostel))
         (error "Explanation loaded a review buffer or adapter")))))
 
+(ert-deftest emacsvox-terminal-history-without-collection ()
+  "Retain and browse replies without a renderer, live collection or feedback."
+  (with-temp-buffer
+    (unless (zerop (emacsvox-terminal-test--isolated
+                    "emacsvox-terminal-result-history-tests" "--eval"
+                    "(when (or (featurep 'emacsvox-terminal-results)
+                               (featurep 'emacsvox-terminal-shell-identity)
+                               (featurep 'emacsvox-terminal-output)
+                               (featurep 'emacsvox-preamble))
+                       (error \"History loaded live collection or feedback\"))"
+                    "-f" "ert-run-tests-batch-and-exit"))
+      (ert-fail (buffer-string)))))
+
 (ert-deftest emacsvox-terminal-review-display-without-speech ()
   "Render and navigate a frozen screen independently of live interaction."
   (with-temp-buffer
