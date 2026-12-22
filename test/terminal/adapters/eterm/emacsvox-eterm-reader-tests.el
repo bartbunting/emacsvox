@@ -413,6 +413,23 @@
                (when (eq position 'end) (should (equal input "recent draft")))))
            '(:sent "")))))
 
+(ert-deftest emacsvox-eterm-line-mode-indent-at-prompt ()
+  "Never let indentation turn whitespace from the prompt into input."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "host$ " '(:wait 200)
+         (lambda ()
+           (term-line-mode)
+           (let ((start (point)) (indent-line-function #'tab-to-tab-stop))
+             (execute-kbd-macro (kbd "TAB"))
+             (should (> (point) start))
+             (should (= start (emacsvox-eterm--cursor)))
+             (should (equal (buffer-substring-no-properties (point-min) start) "host$ "))
+             (delete-region start (point))
+             (insert "echo hello")
+             (term-send-input)))
+         '(:sent "echo hello\n"))))
+
 (ert-deftest emacsvox-eterm-line-mode-completion ()
   "Send raw Tab to the shell and complete only local input above a status row."
   (let ((term-mode-map (make-sparse-keymap)))

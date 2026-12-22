@@ -44,14 +44,10 @@
        emacsvox-terminal--active-process
        (eq (get-buffer-process (current-buffer)) emacsvox-terminal--active-process)))
 
-(defun emacsvox-eterm--try-completion ()
-  "Offer shell completion only within nonblank editable Term input."
-  (when-let* (((emacsvox-eterm--input-ready-p))
-              ((emacsvox-terminal--foreground-p))
-              (start (emacsvox-eterm--draft-start))
-              (end (emacsvox-eterm--draft-end))
-              ((<= (point-min) start (point) end (point-max)))
-              ((save-excursion (skip-chars-backward " \t\n" start) (> (point) start))))
+(defun emacsvox-eterm--try-completion (start end)
+  "Offer shell completion for a nonblank draft from START to END."
+  (when (and (emacsvox-eterm--input-ready-p) (emacsvox-terminal--foreground-p)
+             (save-excursion (skip-chars-backward " \t\n" start) (> (point) start)))
     (unless (memq #'comint-completion-at-point completion-at-point-functions)
       (shell-completion-vars))
     (let ((tick (buffer-chars-modified-tick))
@@ -64,11 +60,21 @@
   "Try shell completion on the editable line, then fall back to indentation.
 A prefix argument or an active region requests indentation directly."
   (interactive)
-  (or (and (not (or current-prefix-arg (use-region-p) buffer-read-only))
-           (emacsvox-eterm--try-completion))
-      ;; Avoid trying completion a second time on a miss.
-      (let ((tab-always-indent (if (eq tab-always-indent 'complete) t tab-always-indent)))
-        (call-interactively #'indent-for-tab-command))))
+  (let* ((start (emacsvox-eterm--draft-start))
+         (end (emacsvox-eterm--draft-end))
+         (draft (and start (<= (point-min) start (point) end (point-max)))))
+    (unless (and draft (not (or current-prefix-arg (use-region-p) buffer-read-only))
+                 (emacsvox-eterm--try-completion start end))
+      ;; Emacs widens before calling the indentation function. Narrow
+      ;; inside it so it cannot replace whitespace in the prompt.
+      (let* ((tab-always-indent (if (eq tab-always-indent 'complete) t tab-always-indent))
+             (indent indent-line-function)
+             (indent-line-function
+              (if (or (not draft) (eq indent 'indent-to-left-margin)) indent
+                (lambda ()
+                  (with-restriction start (emacsvox-eterm--draft-end)
+                    (let ((indent-line-function indent)) (funcall indent)))))))
+        (call-interactively #'indent-for-tab-command)))))
 
 (defun emacsvox-eterm--raw-key-p ()
   "Recognise commands that forward the current event to Term."
