@@ -18,7 +18,7 @@
                     ((symbol-function 'emacsvox-terminal--following-live-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-terminal--screen-quiesced)
-                     (lambda (diff snapshot)
+                     (lambda (diff snapshot _burst)
                        (push (list diff snapshot) delivered))))
             (eat-term-resize eat-terminal 40 6)
             (eat-term-process-output eat-terminal "prompt")

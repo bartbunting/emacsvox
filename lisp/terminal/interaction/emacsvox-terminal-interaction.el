@@ -152,8 +152,8 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
         (progn
           (setq emacsvox-terminal--profile-suspended nil)
           (emacsvox-terminal--profile-call :interpret event 1 old))
-      (emacsvox-terminal--record-navigation-intent
-       (emacsvox-terminal--navigation-direction event) (emacsvox-terminal--input-navigation-unit event 1) old))
+      (let ((intent (emacsvox-terminal--key-intent event 1)))
+        (emacsvox-terminal--record-navigation-intent (nth 1 intent) (nth 2 intent) old)))
     old))
 
 (defun emacsvox-terminal--track-mux-command (request now)
@@ -179,7 +179,8 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
                         emacsvox-terminal--outer-screen now)))
       (setq emacsvox-terminal--mux-prefix (plist-get route :prefix))
       (when-let* ((key (plist-get route :forward)))
-        (emacsvox-terminal--mux-control-key (plist-get route :control) key (emacsvox-terminal--raw-input-action key) count))
+        (emacsvox-terminal--mux-control-key (plist-get route :control) key
+                                             (car (emacsvox-terminal--key-intent key count)) count))
       (when-let* ((request (plist-get route :request)))
         (emacsvox-terminal--track-mux-command request now))
       t)))

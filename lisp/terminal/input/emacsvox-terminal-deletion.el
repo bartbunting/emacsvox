@@ -262,11 +262,14 @@ padding and a known outer status row.  Require other rows to match."
 
 (defun emacsvox-terminal--deletion-response (intent snapshot)
   "Resolve INTENT against SNAPSHOT, falling through on an unconfirmed edit."
-  (let ((text (emacsvox-terminal--observed-deleted-text intent snapshot)))
-    (emacsvox-terminal--cancel-deletion)
-    (cond
-     (text (list 'removed 'deletion (cons text intent)))
-     ((emacsvox-terminal--deletion-cue-allowed-p intent) '(deletion-cue deletion)))))
+  (when (and (emacsvox-terminal--deletion-intent-current-p intent)
+             (plist-get intent :transported)
+             (not (emacsvox-terminal--status-refresh-p (plist-get intent :screen) snapshot)))
+    (let ((text (emacsvox-terminal--observed-deleted-text intent snapshot)))
+      (emacsvox-terminal--cancel-deletion)
+      (cond
+       (text (list 'removed 'deletion (cons text intent)))
+       ((emacsvox-terminal--deletion-cue-allowed-p intent) '(deletion-cue deletion))))))
 
 (provide 'emacsvox-terminal-deletion)
 ;;; emacsvox-terminal-deletion.el ends here

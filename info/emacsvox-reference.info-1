@@ -766,6 +766,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-gnu-screen-windows:: Follow GNU Screen windows and regions.
 * emacsvox-terminal-input:: Associate delivered keys with terminal feedback.
 * emacsvox-terminal-interaction:: Coordinate terminal interactions.
+* emacsvox-terminal-keys:: Interpret terminal input events.
 * emacsvox-terminal-layout:: Identify terminal panes and regions.
 * emacsvox-terminal-lifecycle:: Follow applications across terminal redraws.
 * emacsvox-terminal-lines:: Account for completed terminal lines.

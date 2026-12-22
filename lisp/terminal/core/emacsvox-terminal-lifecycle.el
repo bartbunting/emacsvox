@@ -170,17 +170,17 @@ A resize can hide the heading or footer before NEW is complete.
 A direct control can recover its shell prompt. A numbered window
 can only confirm that the same selection was already announced.
 The next key clears any unused hint."
-  (when (and (eq (plist-get old :alternate-screen) (plist-get new :alternate-screen))
-             (equal (plist-get old :generation) (plist-get new :generation))
-             (not (or (plist-get area :layout) (plist-get old :layout)
-                      (plist-get new :mux-control) (plist-get new :activity)
-                      (plist-get new :reader-hint) (plist-get new :reader-field))))
+  (unless (or (plist-get area :layout) (plist-get old :layout)
+              (plist-get new :mux-control) (plist-get new :activity)
+              (plist-get new :reader-hint) (plist-get new :reader-field))
     (let* ((hint (plist-get old :reader-hint))
+           (deadline (emacsvox-terminal--redraw-deadline
+                      old new now timeout (plist-get hint :deadline)))
            (source (plist-get prior :area))
            (window (or (plist-get source :window) (plist-get hint :window)))
            (visible (plist-get area :window)))
       (cond
-       ((and visible (not (equal visible window))) nil)
+       ((or (not deadline) (and visible (not (equal visible window)))) nil)
        ((and (not (equal (plist-get old :size) (plist-get new :size)))
              (or (plist-get prior :direct)
                  (and (plist-get prior :selection-id)
@@ -190,9 +190,8 @@ The next key clears any unused hint."
               :parent (when-let* (((plist-get prior :direct))
                                   (prompt (plist-get (plist-get prior :parent) :prompt)))
                         (list :prompt prompt))
-              :deadline (+ now timeout)))
-       ((and (plist-get hint :control)
-             (plist-get hint :deadline) (< now (plist-get hint :deadline))) hint)))))
+              :deadline deadline))
+       ((and (plist-get hint :control) (plist-get hint :deadline)) hint)))))
 
 (defun emacsvox-terminal--control-history (old new prior action now timeout)
   "Find which facts from OLD can help recognise a control in NEW.

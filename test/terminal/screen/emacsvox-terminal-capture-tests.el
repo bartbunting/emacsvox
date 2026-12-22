@@ -40,6 +40,33 @@
                        (plist-put (copy-sequence emacsvox-eat--adapter) :capabilities bad)))
         (should (emacsvox-terminal--attached-p emacsvox-eat--adapter))))))
 
+(ert-deftest emacsvox-eat-adapter-rejects-invalid-operations ()
+  "Catch a bad callback before a key or redraw can reach it."
+  (with-temp-buffer
+    (emacsvox-terminal--attach emacsvox-eat--adapter)
+    (dolist (bad '((:name "  ") (:cursor identity) (:wrap point)
+                   (:paste-bounds t) (:face-trait point) (:before-submit identity)
+                   (:protected-p missing-callback) (:redraw-pending identity)
+                   (:replaces-rows sometimes) (:plain-face "plain") (:captuer ignore)))
+      (ert-info ((prin1-to-string bad))
+        (should-error (emacsvox-terminal--attach
+                       (apply #'plist-put (copy-sequence emacsvox-eat--adapter) bad)))
+        (should (emacsvox-terminal--attached-p emacsvox-eat--adapter))))
+    (dolist (extra '((:cursor point) (:capabilities nil) (:display-end)))
+      (should-error (emacsvox-terminal--attach (append emacsvox-eat--adapter extra)))
+      (should (emacsvox-terminal--attached-p emacsvox-eat--adapter)))))
+
+(ert-deftest emacsvox-eat-adapter-validates-without-sampling ()
+  "Allow optional or rest arguments without running the callbacks at attach."
+  (with-temp-buffer
+    (let ((adapter (copy-sequence emacsvox-eat--adapter)) sampled)
+      (setq adapter (plist-put adapter :wrap (lambda (_pos &optional _width) (setq sampled t)))
+            adapter (plist-put adapter :capture (lambda (&rest _) (setq sampled t)))
+            adapter (plist-put adapter :protected-p nil))
+      (emacsvox-terminal--attach adapter)
+      (should (emacsvox-terminal--attached-p adapter))
+      (should-not sampled))))
+
 (ert-deftest emacsvox-eat-screen-snapshot-uses-public-visible-state ()
   "A screen snapshot captures visible text, cursor, style, and metadata."
   (with-temp-buffer

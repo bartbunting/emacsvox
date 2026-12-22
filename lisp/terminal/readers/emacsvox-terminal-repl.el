@@ -246,9 +246,12 @@ Another partial paint cannot extend the deadline or repeat an answer."
               ((emacsvox-terminal--same-area-p (plist-get context :area) area))
               (row (plist-get new :cursor-row))
               ((<= (plist-get area :top) row (1- (plist-get area :bottom))))
+              ;; A delivered quit can return from a pager on another grid.
+              ;; Only an unfinished field repaint must stay on its own grid.
               ((or (not (plist-get context :repaint-until))
-                   (and (< now (plist-get context :repaint-until))
-                        (eql row (plist-get old :cursor-row)))))
+                   (and (eql row (plist-get old :cursor-row))
+                        (emacsvox-terminal--redraw-deadline
+                         old new now timeout (plist-get context :repaint-until)))))
               (line (emacsvox-terminal--repl-visible-line new row (not action)))
               (column (plist-get new :cursor-column)))
     (let* ((operation (plist-get action :operation))
@@ -263,9 +266,10 @@ Another partial paint cannot extend the deadline or repeat an answer."
        ((and (not action) same
              (eql row (plist-get old :cursor-row))
              (or (not visible) (< column (string-width prefix))))
-        (list :reader-field
-              (plist-put (emacsvox-terminal--repl-field context field) :repaint-until
-                         (or (plist-get context :repaint-until) (+ now timeout)))))
+        (when-let* ((deadline (or (plist-get context :repaint-until)
+                                  (emacsvox-terminal--redraw-deadline old new now timeout))))
+          (list :reader-field
+                (plist-put (emacsvox-terminal--repl-field context field) :repaint-until deadline))))
        ((not visible) nil)
        ((and advanced (equal line caller) (= column (string-width caller)))
         (list :reader-field (list :kind 'repl :exit t :prefix caller

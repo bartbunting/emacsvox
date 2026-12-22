@@ -19,6 +19,7 @@
 (require 'emacsvox-terminal-observer-tests)
 (require 'emacsvox-terminal-reader-tests)
 (require 'emacsvox-eat-adapter-tests)
+(require 'emacsvox-terminal-keys-tests)
 (require 'emacsvox-terminal-input-tests)
 (require 'emacsvox-terminal-editing-tests)
 (require 'emacsvox-terminal-completion-tests)

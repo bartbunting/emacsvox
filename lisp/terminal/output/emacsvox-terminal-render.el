@@ -44,6 +44,24 @@
   (not (or emacsvox-terminal--interaction-interrupted emacsvox-terminal--secure-input-active-p
            emacsvox-terminal--submitted-paste emacsvox-terminal--paste-echo)))
 
+(defun emacsvox-terminal--ordinary-evidence (diff snapshot eligible)
+  "Return (OUTPUT STATUS METER) for DIFF at SNAPSHOT.
+Only look for progress when ELIGIBLE.  Remove a confirmed meter
+from the end of the reply without losing earlier completed rows."
+  (let* ((fresh (not (or emacsvox-terminal--interrupted-row (plist-get diff :prompt-output))))
+         (status (and fresh (emacsvox-terminal--status-row diff snapshot)))
+         (meter (and eligible fresh (emacsvox-terminal--running-eligible-p)
+                     (not (emacsvox-terminal--protected-row-p))
+                     (emacsvox-terminal--shell-progress diff (emacsvox-terminal--uncovered-view snapshot) status)))
+         (output (plist-get diff :collected-output)))
+    (when (and meter output (not (plist-get snapshot :alternate-screen))
+               (eql (plist-get meter :row) (plist-get snapshot :cursor-row)))
+      (let ((tail (nth (plist-get meter :row) (plist-get snapshot :rows))))
+        (cond ((equal output tail) (setq output nil))
+              ((string-suffix-p (concat "\n" tail) output)
+               (setq output (string-remove-suffix (concat "\n" tail) output))))))
+    (list output status meter)))
+
 (defun emacsvox-terminal--capture-unfinished-output (begin cursor limit alternate)
   "Cache the row at CURSOR between BEGIN and LIMIT outside the ALTERNATE grid."
   (emacsvox-terminal--clear-unfinished-output)

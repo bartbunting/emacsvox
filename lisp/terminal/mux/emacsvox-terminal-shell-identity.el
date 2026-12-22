@@ -35,6 +35,27 @@
 (require 'emacsvox-terminal-prompt)
 (eval-when-compile (require 'cl-lib))
 
+(defvar-local emacsvox-terminal--unzoomed-location nil
+  "Last pane geometry before zoom, without terminal text or window titles.")
+
+(defun emacsvox-terminal--shell-location (view outer)
+  "Identify the active shell in VIEW using its enclosing windows in OUTER.
+GNU Screen can show one window in several regions.  In tmux, each pane
+of a window can have a different shell.  A zoomed pane needs evidence
+of its original position in the same window."
+  (when-let* (((plist-get view :cursor-row))
+              ((or (not outer) (plist-get outer :cursor-row)))
+              (path (emacsvox-terminal--window-locations view outer)))
+    (when (seq-some (lambda (entry) (eq 'zoomed (nth 3 entry))) path)
+      (setq path (when (equal (mapcar #'car path) (mapcar #'car emacsvox-terminal--unzoomed-location))
+                   emacsvox-terminal--unzoomed-location)))
+    (when (seq-every-p (lambda (entry) (emacsvox-terminal--identified-window-p (car entry))) path)
+      (mapcar (lambda (entry)
+                (let ((id (car entry)) (window (nth 1 entry)) (bounds (nth 2 entry)))
+                  (if (or (eq 'screen (car id)) (equal bounds window)) id
+                    (cons id bounds))))
+              path))))
+
 (cl-defstruct (emacsvox-terminal--shell-id (:constructor emacsvox-terminal--make-shell-id) (:copier nil))
   "A shell's last known address and evidence from its most recent reply.
 JOINED holds the length and fingerprint of a reply ending on the prompt row."

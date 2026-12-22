@@ -40,6 +40,15 @@
 (defconst emacsvox-terminal--maximum-metadata-characters 256
   "Maximum characters retained from one terminal metadata value.")
 
+(defun emacsvox-terminal--redraw-deadline (old new now timeout &optional previous)
+  "Allow TIMEOUT from NOW for a partial redraw of OLD in NEW.
+Return the original PREVIOUS deadline on subsequent paints.  Reaching
+that deadline or changing the process or grid ends recovery.  Each
+reader still checks the identity of its own window and content."
+  (and (equal (plist-get old :generation) (plist-get new :generation))
+       (eq (plist-get old :alternate-screen) (plist-get new :alternate-screen))
+       (if previous (and (< now previous) previous) (+ now timeout))))
+
 (defun emacsvox-terminal--screen-kind (view)
   "Return `main', `alternate' or `unknown' from the evidence in VIEW.
 Only a known grid and an explicit nil flag establish the main screen."

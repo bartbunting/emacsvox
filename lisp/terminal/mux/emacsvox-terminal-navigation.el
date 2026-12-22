@@ -35,6 +35,53 @@
 
 (eval-when-compile (require 'cl-lib))
 
+(declare-function tts-char-to-speech "tts-speak" (char))
+(declare-function ems-canonicalize-key-description "emacsvox-advice-help" (desc))
+
+(defun emacsvox-terminal--mux-key-name (key)
+  "Name a printed KEY with the ordinary Emacsvox key reader."
+  (cond ((fboundp 'ems-canonicalize-key-description) (ems-canonicalize-key-description key))
+        ((and (length= key 1) (fboundp 'tts-char-to-speech))
+         (string-trim (tts-char-to-speech (aref key 0))))
+        (t key)))
+
+(defun emacsvox-terminal--region-name (window bounds tool)
+  "Name the pane or region at BOUNDS within WINDOW for TOOL."
+  (pcase-let ((`(,top ,left ,bottom ,right) window)
+              (`(,y ,x ,end ,edge) bounds))
+    (string-join
+     (delq nil (list (cond ((and (= top y) (= end bottom)) nil)
+                           ((= top y) "top") ((= end bottom) "bottom") (t "middle"))
+                     (cond ((and (= left x) (= edge right)) nil)
+                           ((= left x) "left") ((= edge right) "right") (t "centre"))
+                     (if (eq tool 'tmux) "pane" "region")))
+     " ")))
+
+(defun emacsvox-terminal--named-regions (location)
+  "Label a copy of the visible regions of LOCATION for speech.
+The ordinal counts matching labels in display order.  It is independent
+of the indices assigned by the multiplexer."
+  (let ((window (nth 1 location))
+        (tool (caar location))
+        (regions (mapcar #'copy-sequence (nth 5 location)))
+        (groups (make-hash-table :test #'equal)))
+    (dolist (region regions)
+      (push region (gethash (emacsvox-terminal--region-name window (car region) tool) groups)))
+    (maphash
+     (lambda (name group)
+       (cl-loop with count = (length group) for region in group for i downfrom count
+                do (push (if (= count 1) name (format "%s %d of %d" name i count))
+                         (cdr region))))
+     groups)
+    regions))
+
+(defun emacsvox-terminal--focused-region-name (location)
+  "Name the active region of LOCATION, qualifying duplicate positions."
+  (let ((bounds (nth 2 location)))
+    (or (and (nth 5 location)
+             (cadr (assoc bounds (emacsvox-terminal--named-regions location))))
+        (emacsvox-terminal--region-name (nth 1 location) bounds (caar location)))))
+
 (defun emacsvox-terminal--row-range-label (start end)
   "Return a human one-based row label for zero-based START through END."
   (if (= start end)
@@ -80,7 +127,7 @@
                      (when (equal bounds focus) ", selected")
                      (when details (emacsvox-terminal--layout-coordinates bounds row column))
                      ".")))
-         regions " ")))))))
+         (emacsvox-terminal--named-regions location) " ")))))))
 
 (defun emacsvox-terminal--blank-location (screen control)
   "Return the location of a confirmed empty region in SCREEN for CONTROL."
@@ -192,9 +239,9 @@ rectangles without moving focus.  A zoom changes the view of the same pane."
 Return the presentation reason, text, cue and an optional `window'
 marker for a numbered destination.  Pane moves omit the marker."
   (when-let* ((move (emacsvox-terminal--window-transition before after)))
-    (pcase-let* ((`(,kind ,from (,id ,window ,bounds ,dividers ,title ,regions)) move)
-                 (region (or (cadr (assoc bounds regions))
-                             (emacsvox-terminal--region-name window bounds (car id))))
+    (pcase-let* ((`(,kind ,from ,to) move)
+                 (`(,id ,window ,bounds ,dividers ,title . ,_) to)
+                 (region (emacsvox-terminal--focused-region-name to))
                  (text
                   (pcase kind
                     ('window

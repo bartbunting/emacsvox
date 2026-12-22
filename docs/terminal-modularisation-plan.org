@@ -35,7 +35,8 @@ multiplexers, profile choices and Vim.
 The [[file:evidence/terminal-modularisation.org::*Sharing the checks for new output][shell reply comparison]] covers moving between panes and sharing
 evidence between automatic speech and command review.
 The [[file:evidence/terminal-modularisation.org::*Checking a speech decision][priority and replay checks]] follow one interaction through both
-adapters. Listening is still open.
+adapters. The [[file:evidence/terminal-modularisation.org::*Collecting evidence after choosing the reader][comparison across three adapters]] checks the effect of
+deferring work until a reader needs it. Listening is still open.
 
 The design below records the starting point, intended boundaries and
 migration checks. The [[*State ownership inventory][state inventory]] lists the resulting owners.
@@ -51,8 +52,9 @@ key bindings and Lisp callers continue to work.
 Under =lisp/terminal/=, start with the responsibility you need.
 
 - For a key the terminal never receives, check the relevant package
-  in =adapters/=. For the resulting edit, completion or paste, see
-  =input/=. See [[*Attaching a terminal][attaching a terminal]] for the operations each adapter supplies.
+  in =adapters/=. The [[file:../lisp/terminal/input/emacsvox-terminal-keys.el][key reader]] classifies the event and repeat count.
+  The other =input/= libraries follow the resulting edit, completion
+  or paste. See [[*Attaching a terminal][attaching a terminal]] for the operations each adapter supplies.
 - For the foreground buffer, process, timers and lifetime of an
   interaction, see =core/=. The [[file:../lisp/terminal/core/emacsvox-terminal-session.el][session]] provides the adapter interface.
   The [[file:../lisp/terminal/core/emacsvox-terminal-transition.el][transition library]] decides what survives a change of context.
@@ -119,8 +121,10 @@ the readers so they can use the same evidence for a live or frozen
 screen.
 
 Declare the evidence an adapter can supply in =:capabilities=. Missing
-entries mean unknown. The [[file:../lisp/terminal/core/emacsvox-terminal-session.el][session]] checks declarations and any required
-callbacks before replacing an adapter. The [[file:../lisp/terminal/screen/emacsvox-terminal-capture.el][capture]] keeps the declaration
+entries mean unknown. The [[file:../lisp/terminal/core/emacsvox-terminal-session.el][session]] rejects duplicate or unknown fields,
+missing required operations and callbacks that cannot accept the
+declared arguments. It checks optional callbacks too, before replacing
+a working adapter or sampling the display. The [[file:../lisp/terminal/screen/emacsvox-terminal-capture.el][capture]] keeps the declaration
 with the visible rows so that changing buffers cannot alter a frozen
 review.
 
@@ -176,7 +180,9 @@ decisions independent of the emulator's redraw hooks.
 For behaviour common to both terminals, add one interaction to the
 [[file:../test/terminal/emacsvox-terminal-scenarios.el][shared scenarios]] and register it in =emacsvox-terminal-test--define-suite=.
 Pass the same display updates, keys, expected speech, cues and outgoing
-bytes to each driver. Run the [[file:../test/terminal/adapters/eat/emacsvox-eat-adapter-tests.el][EAT tests]] with =make integration-test=.
+bytes to each driver. While editing, use the [[file:../test/README.org::*Terminal readers and adapters][focused source tests]]
+to run the affected scenarios. Once they pass, run the [[file:../test/terminal/adapters/eat/emacsvox-eat-adapter-tests.el][EAT tests]]
+with =make integration-test=.
 To compare compiled adapters, run [[file:evidence/terminal-modularisation.org::*Vterm with the shared collector][make terminal-test]] with a local
 Ghostel or Vterm package, or both. It runs each emulator in a separate
 Emacs. With Ghostel it also [[file:../test/terminal/emacsvox-terminal-coexistence.el][opens both terminals together]] in each
@@ -465,10 +471,12 @@ end its wait and handle the replacement on the same update.
 ** 5. Choose and present the feedback
 
 First decide whether a position change, editor, live terminal or
-review owns the update. For a live terminal, try each candidate in
-the order in =emacsvox-terminal--screen-priority=. Stop at the first
-claim, including a quiet one. Probing a later reader could consume
-its pending input. The [[file:../test/terminal/core/emacsvox-terminal-priority-tests.el][priority tests]] exercise these choices without
+review owns the update. A pane move needs the destination. Scrollback
+review still needs the focus change. For a live terminal, try each
+candidate in =emacsvox-terminal--screen-priority= order. Stop at the first
+claim, including a quiet one. Check a multiplexer exit only during a
+screen transition. Leave a pending deletion untouched when a reader
+claims the redraw. The [[file:../test/terminal/core/emacsvox-terminal-priority-tests.el][priority tests]] exercise these choices without
 an emulator. Pair them with a replay when a redraw or timer matters.
 
 The [[file:../lisp/terminal/interaction/emacsvox-terminal-decision.el][decision code]] chooses a response kind, a fixed reason and any
@@ -505,10 +513,12 @@ Capture these with the redacted display for ~C-e q r~. Frozen review
 must remain stable after the application changes. Never send the key
 again or rerun live recognition to reconstruct a frozen result.
 
-The [[file:../lisp/terminal/mux/emacsvox-terminal-layout.el][layout library]] can describe a full layout or return the visible
-rows of a known pane. A blank pane has an empty row list. Covered or
-uncertain panes have no description. The [[file:../lisp/terminal/output/emacsvox-terminal-output.el][output library]] applies the
-review limits. An adapter can use both without installing EAT commands.
+The [[file:../lisp/terminal/mux/emacsvox-terminal-layout.el][layout library]] identifies rectangles, window identities and titles.
+[[file:../lisp/terminal/mux/emacsvox-terminal-navigation.el][Navigation]] labels a copy of the regions for speech. It can describe the
+full layout or return the visible rows of a known pane. A blank pane
+has an empty row list. Covered or uncertain panes have no description.
+The [[file:../lisp/terminal/output/emacsvox-terminal-output.el][output library]] applies the review limits. An adapter can use these
+libraries without installing EAT commands.
 
 Retain fixed reasons for waiting, suppression, cancellation and
 selection. Keep commands, filenames, titles, screen text and pasted
@@ -820,7 +830,8 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   and =pending-follow-live-p=. Clock owns the timer slots and
   validates each callback against its slot and origin.
 - *Interaction* owns =profile-suspended= (formerly =vim-suspended=),
-  =mux-request= and =mux-prefix=. Action owns =interaction-interrupted=
+  =mux-request=, =mux-prefix= and the last unzoomed location used by
+  shell identity. Action owns =interaction-interrupted=
   and pending reader actions. Session owns =secure-input-active-p=.
 - *Editor* asks Clock to arm or cancel the active profile's expiry and
   optional quiet check. Each profile holds its own input evidence.
@@ -860,7 +871,10 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   and confirms reader-specific results. A recognised control still
   owns input when speech is off.
 - *Lifecycle* keeps no buffer state. It returns the caller, the start
-  of a continuous selection and any evidence for a return. If a
+  of a continuous selection and any evidence for a return. Controls,
+  pagers and interpreter fields share a [[file:../lisp/terminal/screen/emacsvox-terminal-snapshot.el][redraw deadline]]. Further
+  partial paints cannot extend it or carry a hint to another process
+  or grid. A delivered quit can still return from a pager to psql. If a
   resize hides the footer, a short-lived =:reader-hint=
   can identify the control on redraw. In a numbered window, check
   the window and selection before suppressing a repeated reading.

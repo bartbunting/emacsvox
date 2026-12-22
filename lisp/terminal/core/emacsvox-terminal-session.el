@@ -35,6 +35,20 @@
 
 (defvar emacsvox-eat-autospeak)
 
+(defconst emacsvox-terminal--adapter-operations
+  '((:owns-buffer 0) (:live 0) (:cursor 0) (:cursor-end 1)
+    (:following 0) (:alternate 0) (:capture 0) (:wrap 2)
+    (:redraw-pending 0 optional) (:protected-p 0 optional)
+    (:display-end 0 optional) (:draft-start 0 optional)
+    (:paste-bounds 0 optional) (:before-submit 0 optional)
+    (:face-trait 1 optional))
+  "Terminal operations and the number of arguments supplied by the reader.
+An optional operation can still be required by a declared capability.")
+
+(defconst emacsvox-terminal--adapter-properties
+  '(:name :capabilities :plain-face :replaces-rows)
+  "Adapter data read without calling an operation.")
+
 (defconst emacsvox-terminal--capability-values
   '((:cursor-visibility reported)
     (:alternate-screen reported tracked)
@@ -84,13 +98,39 @@ renderer face for speech.  Captured styles keep their original names.")
                  (not (functionp (plist-get adapter (caddr pair)))))
         (error "Missing terminal operation %s" (caddr pair))))))
 
+(defun emacsvox-terminal--check-operations (adapter)
+  "Check ADAPTER's fields and callback signatures without sampling the display."
+  (unless (plistp adapter) (error "Invalid terminal adapter"))
+  (let ((fields adapter) seen)
+    (while fields
+      (let ((key (car fields)))
+        (unless (or (memq key emacsvox-terminal--adapter-properties)
+                    (assq key emacsvox-terminal--adapter-operations))
+          (error "Unknown terminal adapter field %S" key))
+        (when (memq key seen) (error "Duplicate terminal adapter field %S" key))
+        (push key seen)
+        (setq fields (cddr fields)))))
+  (unless (and (stringp (plist-get adapter :name))
+               (not (string-blank-p (plist-get adapter :name))))
+    (error "Missing terminal adapter name"))
+  (unless (booleanp (plist-get adapter :replaces-rows))
+    (error "Invalid terminal :replaces-rows flag"))
+  (unless (symbolp (plist-get adapter :plain-face))
+    (error "Invalid terminal :plain-face"))
+  (dolist (spec emacsvox-terminal--adapter-operations)
+    (let* ((key (car spec)) (count (cadr spec)) (fn (plist-get adapter key)))
+      (when (or fn (not (caddr spec)))
+        (unless (functionp fn)
+          (error "Invalid %s terminal operation %s" (plist-get adapter :name) key))
+        (let ((arity (func-arity fn)))
+          (unless (and (<= (car arity) count)
+                       (or (eq (cdr arity) 'many) (<= count (cdr arity))))
+            (error "%s terminal operation %s must accept %d arguments"
+                   (plist-get adapter :name) key count)))))))
+
 (defun emacsvox-terminal--attach (adapter)
   "Check ADAPTER once before attaching it to the current buffer."
-  (unless (stringp (plist-get adapter :name))
-    (error "Missing terminal adapter name"))
-  (dolist (key '(:owns-buffer :live :cursor :cursor-end :following :alternate :capture :wrap))
-    (unless (functionp (plist-get adapter key))
-      (error "Missing %s terminal operation %s" (plist-get adapter :name) key)))
+  (emacsvox-terminal--check-operations adapter)
   (emacsvox-terminal--check-capabilities adapter)
   (setq-local emacsvox-terminal--adapter adapter))
 

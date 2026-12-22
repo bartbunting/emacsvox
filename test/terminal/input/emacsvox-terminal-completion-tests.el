@@ -163,7 +163,7 @@
                     (eq (plist-get navigation :direction) 'down))
                    '(:kind highlight :text "Two")))
                 ((symbol-function 'emacsvox-terminal--screen-quiesced)
-                 (lambda (diff _snapshot) (setq delivered-diff diff))))
+                 (lambda (diff _snapshot _burst) (setq delivered-diff diff))))
         (emacsvox-terminal--finish-quiescence (current-buffer) 5 8))
       (should
        (equal

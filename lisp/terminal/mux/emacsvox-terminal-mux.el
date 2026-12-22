@@ -52,6 +52,11 @@
   "Return the next state of CONTROL, request label and any wait after EVENT."
   (emacsvox-terminal--mux-call (plist-get control :tool) :action control event))
 
+(defun emacsvox-terminal--mux-prefix-current-p (prefix generation path)
+  "Check that PREFIX still addresses the same windows in GENERATION and PATH."
+  (and (equal (car prefix) generation)
+       (equal (cdr prefix) (seq-take path (length (cdr prefix))))))
+
 (defun emacsvox-terminal--mux-claim-prefix (tool available start generation)
   "Address the first TOOL in AVAILABLE at or below START in GENERATION."
   (when-let* (((< start (length available)))

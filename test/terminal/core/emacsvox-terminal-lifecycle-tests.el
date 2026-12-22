@@ -167,6 +167,18 @@
     (should (eq 'waiting (plist-get (emacsvox-terminal--selection-outcome action before) :outcome)))
     (should-not (emacsvox-terminal--selection-outcome action after))))
 
+(ert-deftest emacsvox-eat-lifecycle-repeated-redraws ()
+  "Recovery cannot cross the original deadline, process or grid."
+  (let* ((old '(:generation 1 :alternate-screen t :size (80 . 34)))
+         (new '(:generation 1 :alternate-screen t :size (80 . 32)))
+         (until (emacsvox-terminal--redraw-deadline old new 10 1)))
+    (should (= until 11))
+    (should (= until (emacsvox-terminal--redraw-deadline new old 10.8 1 until)))
+    (should-not (emacsvox-terminal--redraw-deadline new old 11 1 until))
+    (dolist (other '((:generation 2 :alternate-screen t)
+                     (:generation 1 :alternate-screen nil)))
+      (should-not (emacsvox-terminal--redraw-deadline new other 10.5 1 until)))))
+
 (ert-deftest emacsvox-eat-lifecycle-resize-stays-on-same-screen ()
   "A main screen resize can retain a prompt, but entering another screen cannot."
   (let* ((full (plist-put (emacsvox-eat-lifecycle-test--view 8) :alternate-screen nil))

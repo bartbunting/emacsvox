@@ -101,7 +101,8 @@ of the visible reading order and can start above zero."
 (defun emacsvox-terminal--tmux-numbers (screen location)
   "Describe the numbers painted on SCREEN over the panes of LOCATION."
   (when-let* ((bounds (nth 2 location))
-              (regions (or (nth 5 location) (and (equal (nth 1 location) bounds) (list (list bounds)))))
+              (regions (or (emacsvox-terminal--named-regions location)
+                           (and (equal (nth 1 location) bounds) (list (list bounds)))))
               (starts (emacsvox-terminal--row-start-offsets (plist-get screen :text)))
               (cells (emacsvox-terminal--style-cells screen)))
     (catch 'incomplete
@@ -151,7 +152,7 @@ a delivered REQUEST or an existing overlay in PRIOR can identify one."
            (result (if numbers (emacsvox-terminal--tmux-numbers raw location)
                      (emacsvox-terminal--tmux-clock raw (nth 2 location)))))
       (when (or result (not prior))
-        ;; Retain bounds and region labels without the window title.
+        ;; Retain only geometry for the next paint of the overlay.
         (unless prior (setf (nth 4 location) nil))
         (append (list :kind kind :geometry location :unconfirmed (not result))
                 (cond ((not result) (list :text (if numbers "Pane numbers requested" "Clock requested")))
@@ -195,15 +196,14 @@ Report only the position confirmed by VIEW in OUTER relative to ORIGIN."
 
 (defun emacsvox-terminal--tmux-destination (location session)
   "Name the active window at LOCATION, including its SESSION when needed."
-  (pcase-let ((`((tmux ,name ,number) ,window ,bounds ,dividers ,title ,regions) location))
+  (pcase-let ((`((tmux ,name ,number) ,window ,bounds ,dividers ,title . ,_) location))
     (list 'tmux-position
           (string-join
            (delq nil (list (when session (concat "Session " name))
                            (concat (if session "window " "Window ") number) title
                            (cond ((eq dividers 'zoomed) "zoomed")
                                  ((not (equal window bounds))
-                                  (or (cadr (assoc bounds regions))
-                                      (emacsvox-terminal--region-name window bounds 'tmux)))))) ", ")
+                                  (emacsvox-terminal--focused-region-name location))))) ", ")
           'select-object 'window)))
 
 (defun emacsvox-terminal--tmux-position-cue (action)

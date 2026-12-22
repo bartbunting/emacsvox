@@ -33,16 +33,6 @@
 (require 'emacsvox-terminal-area)
 (eval-when-compile (require 'cl-lib))
 
-(declare-function tts-char-to-speech "tts-speak" (char))
-(declare-function ems-canonicalize-key-description "emacsvox-advice-help" (desc))
-
-(defun emacsvox-terminal--mux-key-name (key)
-  "Name a printed KEY with the ordinary Emacsvox key reader."
-  (cond ((fboundp 'ems-canonicalize-key-description) (ems-canonicalize-key-description key))
-        ((and (length= key 1) (fboundp 'tts-char-to-speech))
-         (string-trim (tts-char-to-speech (aref key 0))))
-        (t key)))
-
 (defun emacsvox-terminal--pane-screen (screen layer &optional purpose)
   "Extract the rows, styles and relative cursor in LAYER of SCREEN.
 Bounds are half open and measured in terminal cells.  Trailing padding
@@ -567,23 +557,8 @@ split spans the smaller rectangle on the next pass."
         (setq row (1+ end))))
     (nreverse regions)))
 
-(defun emacsvox-terminal--label-regions (regions window tool)
-  "Label fresh REGIONS of WINDOW for TOOL, numbering repeated positions.
-The ordinal counts matching labels in display order.  It is independent
-of the indices assigned by the multiplexer."
-  (let ((groups (make-hash-table :test #'equal)))
-    (dolist (region regions)
-      (push region (gethash (emacsvox-terminal--region-name window (car region) tool) groups)))
-    (maphash
-     (lambda (name group)
-       (cl-loop with count = (length group) for region in group for i downfrom count
-                do (push (if (= count 1) name (format "%s %d of %d" name i count))
-                         (cdr region))))
-     groups)
-    regions))
-
 (defun emacsvox-terminal--visible-regions (screen area id window bounds)
-  "List visible rectangles and position labels in display order in WINDOW.
+  "List rectangles in display order in WINDOW, without spoken labels.
 Include separate region identities and titles for GNU Screen.  Require
 the same focused BOUNDS and ID as automatic feedback in AREA of SCREEN."
   (catch 'uncertain
@@ -596,12 +571,13 @@ the same focused BOUNDS and ID as automatic feedback in AREA of SCREEN."
                                              (and (= (car a) (car b)) (< (cadr a) (cadr b))))))))))
       (when-let* ((focus (assoc bounds regions))
                   ((or (null (cdr focus)) (equal id (cadr focus)))))
-        (emacsvox-terminal--label-regions regions window (car id))))))
+        regions))))
 
 (defun emacsvox-terminal--window-locations (view outer &optional titles)
   "Return active windows from OUTER down to VIEW, in outside-in order.
 Each entry gives identity, usable window, focused bounds, tmux divider
-counts or `zoomed', optional title and visible regions.  Request TITLES
+counts or `zoomed', optional title and visible regions.  Each region
+holds bounds followed by any GNU Screen identity and title.  Request TITLES
 only at presentation time for tmux pane labels and the active window
 title.  Use `layout' to include other GNU Screen captions in review.
 Several cuts through a T-shaped tmux split belong to one window."
@@ -645,35 +621,9 @@ Several cuts through a T-shaped tmux split belong to one window."
             (setq screen next)))))
     (nreverse locations)))
 
-(defvar-local emacsvox-terminal--unzoomed-location nil
-  "Last pane geometry before zoom, without terminal text or window titles.")
-
-(defun emacsvox-terminal--shell-location (view outer)
-  "Identify the active shell in VIEW using its enclosing windows in OUTER.
-GNU Screen can show one window in several regions.  In tmux, each pane
-of a window can have a different shell.  A zoomed pane needs evidence
-of its original position in the same window."
-  (when-let* (((plist-get view :cursor-row))
-              ((or (not outer) (plist-get outer :cursor-row)))
-              (path (emacsvox-terminal--window-locations view outer)))
-    (when (seq-some (lambda (entry) (eq 'zoomed (nth 3 entry))) path)
-      (setq path (when (equal (mapcar #'car path) (mapcar #'car emacsvox-terminal--unzoomed-location))
-                   emacsvox-terminal--unzoomed-location)))
-    (when (seq-every-p (lambda (entry) (emacsvox-terminal--identified-window-p (car entry))) path)
-      (mapcar (lambda (entry)
-                (let ((id (car entry)) (window (nth 1 entry)) (bounds (nth 2 entry)))
-                  (if (or (eq 'screen (car id)) (equal bounds window)) id
-                    (cons id bounds))))
-              path))))
-
 (defun emacsvox-terminal--mux-path (context)
   "Return the path from the outermost window to CONTEXT's local origin."
   (append (plist-get context :parents) (plist-get context :origin)))
-
-(defun emacsvox-terminal--mux-prefix-current-p (prefix generation path)
-  "Check that PREFIX still addresses the same windows in GENERATION and PATH."
-  (and (equal (car prefix) generation)
-       (equal (cdr prefix) (seq-take path (length (cdr prefix))))))
 
 (defun emacsvox-terminal--mux-inside (raw parents)
   "Return the local display inside PARENTS if RAW still confirms every cut.
@@ -691,18 +641,6 @@ enclosing pane.  Compare the path again before extracting any text."
           (dolist (property '(:layout :mux-control :tmux-notice :screen-empty-captions :outer-bottom))
             (setq raw (plist-put raw property nil)))))
       raw)))
-
-(defun emacsvox-terminal--region-name (window bounds tool)
-  "Name the pane or region at BOUNDS within WINDOW for TOOL."
-  (pcase-let ((`(,top ,left ,bottom ,right) window)
-              (`(,y ,x ,end ,edge) bounds))
-    (string-join
-     (delq nil (list (cond ((and (= top y) (= end bottom)) nil)
-                           ((= top y) "top") ((= end bottom) "bottom") (t "middle"))
-                     (cond ((and (= left x) (= edge right)) nil)
-                           ((= left x) "left") ((= edge right) "right") (t "centre"))
-                     (if (eq tool 'tmux) "pane" "region")))
-     " ")))
 
 (provide 'emacsvox-terminal-layout)
 ;;; emacsvox-terminal-layout.el ends here

@@ -1492,9 +1492,8 @@ functions from 24 libraries. The priority rules call none. The
 terminal code grew from 82 libraries and 24,187 lines to 95 libraries
 and 25,265 lines, including headers and comments. The two new
 buffer-local names belong to the recording and its timer.
-The next useful simplification is to reduce how much evidence the
-coordinator must collect for one decision. Moving more functions
-to separate files alone would leave those dependencies in place.
+The [[*Collecting evidence after choosing the reader][next comparison]] checks how much evidence the coordinator needs
+for one decision.
 
 On Emacs 31.0.90, record the sequence of decisions, speech requests,
 edit and character feedback, cue requests and sends to the application
@@ -1815,6 +1814,58 @@ build. Profiling found time spent searching this growing queue.
 The test helper now cancels its timer after each synthetic update.
 Neither build left a prompt timer behind in the repeated check.
 No live EAT processing changed in this correction.
+
+* Collecting evidence after choosing the reader
+
+The [[file:../../lisp/terminal/interaction/emacsvox-terminal-decision.el][decision coordinator]] now calls 59 functions in 25 other terminal
+libraries, down from 66 in 26. A move between panes skips comparisons
+with the old selection. Scrollback still retains the new focus for
+review. Only a screen transition can ask about a multiplexer exit.
+A reader that claims a redraw quietly stops the search before a
+deletion can consume the same change.
+
+The [[file:../../lisp/terminal/input/emacsvox-terminal-keys.el][key reader]] classifies actions and motion without loading an
+emulator. Pagers, interpreter fields and controls use the same limit
+on partial redraws. A completed quit can still return from =less=
+to psql on another grid. Layout detection leaves the rectangles
+available for repeated review. Navigation numbers matching positions
+in display order. The [[file:../../test/terminal/emacsvox-terminal-boundary-tests.el][boundary tests]] also check calls against the
+operations accepted when an adapter attaches.
+
+Fresh Emacs 31.0.90 sessions ran the compiled code before and after
+these changes. Each synthetic replay matched the same test and
+occurrence on =88df48377=. The comparison included the order of
+decisions, their reasons and interruptions, and the text, occasion
+and icon for each terminal submission.
+
+| Adapter | Replays | Decisions | Speech requests |
+|---------+---------+-----------+-----------------|
+| EAT | 1,189 | 9,987 | 3,910 |
+| Ghostel | 161 | 1,099 | 783 |
+| Vterm experiment | 151 | 1,033 | 730 |
+
+The [[*A pager after a height change][graphical height change]] also gave the same page and line requests
+in all six cases. These checks stop before audio playback.
+
+** Time to test an edit
+
+With the same pager source marked newer in two copies of a current
+build, both incremental targets compiled the same 24 modules. On this
+machine with Emacs 31.0.90, =make bytecode= took 40.1 seconds and
+=make bytecode-dev= took 4.1 seconds, including autoload generation
+and the independent preflight. These timings cover one edit. See the
+[[file:../../test/README.org::*Terminal readers and adapters][terminal tests]] for the source-only loop.
+
+Sharing a compiler for every file changed the result. An optimisation
+declaration in Agent Shell disabled checks in later readers. Loading
+Ido changed a binding in MPlayer. A loaded keymap added bindings to
+the Aural Help mode's generated documentation. The [[file:../../test/emacsvox-native-bytecode-tests.el][build tests]] cover
+the per-file compiler settings and the modules that need a fresh Emacs.
+
+The development build can batch 233 of the current 479 modules.
+On Emacs 30.2 and 31.0.90 all 96 terminal modules matched the comparison
+builds byte for byte. Differences elsewhere were limited to checkout
+paths, generated symbol numbers and file offsets.
 
 * What remains
 

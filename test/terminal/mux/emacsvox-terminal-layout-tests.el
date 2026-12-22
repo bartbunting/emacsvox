@@ -6,6 +6,21 @@
 
 (require 'emacsvox-eat-test-support)
 
+(ert-deftest emacsvox-eat-layout-reusable-geometry ()
+  "Review and movement can label the same rectangles without changing them."
+  (let* ((screen '(:rows ("one" "───" "two" "───" "tri" "───" "end")))
+         (id '(tmux "test" "0"))
+         (window '(0 0 7 3))
+         (focus '(4 0 5 3))
+         (regions (emacsvox-terminal--visible-regions screen nil id window focus))
+         (location (list id window focus '(3 . 0) nil regions))
+         (origin (list id window '(0 0 1 3) '(3 . 0) nil nil)))
+    (should (string-search "Middle pane 1 of 2. Middle pane 2 of 2, selected."
+                           (emacsvox-terminal--layout-window location nil 0 0)))
+    (should (equal (cadr (emacsvox-terminal--window-change (list origin) (list location) nil))
+                   "Middle pane 2 of 2"))
+    (should (equal regions '(((0 0 1 3)) ((2 0 3 3)) ((4 0 5 3)) ((6 0 7 3)))))))
+
 (ert-deftest emacsvox-eat-screen-highlighted-table-row ()
   "Two aligned measurement columns identify a highlighted table row."
   (dolist (number '("     17" "1234567"))

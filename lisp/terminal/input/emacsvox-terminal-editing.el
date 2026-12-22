@@ -33,6 +33,7 @@
 
 ;;; Code:
 
+(require 'emacsvox-terminal-keys)
 (require 'emacsvox-terminal-activity)
 (require 'emacsvox-terminal-results)
 (eval-when-compile (require 'cl-lib))
@@ -72,80 +73,6 @@ number of characters seen from the group so far.")
        (or (eq emacsvox-terminal--alternate-screen-editing t)
            (plist-get (plist-get emacsvox-terminal--screen-snapshot :activity) :field)
            (emacsvox-terminal--shell-editing-row-p emacsvox-terminal--screen-snapshot))))
-
-(defun emacsvox-terminal--tab-event-p (event)
-  "Return non-nil when EVENT is a Tab key event."
-  (and event
-       (or (eq event 9)
-           (memq (event-basic-type event) '(9 tab)))))
-
-(defun emacsvox-terminal--navigation-direction (event)
-  "Return a normalized terminal navigation direction for EVENT."
-  (when event
-    ;; Parse modifiers first: a fresh symbol has no cached basic type yet.
-    (let* ((modifiers (event-modifiers event))
-           (basic (event-basic-type event)))
-      (or
-       (and (or (memq 'meta modifiers)
-                (and (memq 'control modifiers)
-                     (memq basic '(left right))))
-            (pcase basic
-              ((or ?b 'left) 'backward)
-              ((or ?f 'right) 'forward)))
-       (pcase event
-         (16 'up)
-         (14 'down)
-         (2 'left)
-         (6 'right)
-         (9 'forward))
-       (pcase basic
-         ((or 'up 'prior) 'up)
-         ((or 'down 'next) 'down)
-         ((or 'left 'home) 'left)
-         ((or 'right 'end) 'right)
-         ('tab 'forward)
-         ((or 'backtab 'iso-lefttab) 'backward))))))
-
-(defun emacsvox-terminal--navigation-unit (event)
-  "Return `word' when EVENT conventionally moves by a terminal word."
-  (when event
-    (let* ((modifiers (event-modifiers event))
-           (basic (event-basic-type event)))
-      (when (or (and (memq 'meta modifiers)
-                     (memq basic '(?b ?f left right)))
-                (and (memq 'control modifiers)
-                     (memq basic '(left right))))
-        'word))))
-
-(defun emacsvox-terminal--input-navigation-unit (event count)
-  "Classify COUNT copies of EVENT for the navigation reader."
-  (cond ((and (memq event '(up down)) (equal count 1)) 'arrow)
-        ((memq event '(?\C-p ?\C-n)) 'history)
-        (t (emacsvox-terminal--navigation-unit event))))
-
-(defconst emacsvox-terminal--deletion-actions
-  '(backspace delete kill backward-kill delete-or-eof)
-  "Actions that may cause a visible deletion.")
-
-(defun emacsvox-terminal--raw-input-action (event)
-  "Return the submit or deletion action represented by EVENT."
-  (when event
-    (let* ((modifiers (event-modifiers event))
-           (basic (event-basic-type event)))
-      (cond
-       ((or (memq event '(10 13))
-            (memq basic '(linefeed return)))
-        'submit)
-       ((eq event ?\C-d) 'delete-or-eof)
-       ((or (memq event '(?\C-w ?\C-u))
-            (and (memq 'meta modifiers) (memq basic '(127 backspace))))
-        'backward-kill)
-       ((or (eq event 127) (eq basic 'backspace)) 'backspace)
-       ((memq basic '(delete deletechar)) 'delete)
-       ((or (eq event 11)
-            (and (memq 'control modifiers) (eq basic ?k))
-            (and (memq 'meta modifiers) (eq basic ?d)))
-        'kill)))))
 
 (defun emacsvox-terminal--raw-input-feedback-eligible-p ()
   "Return non-nil when raw input feedback is safe and useful."
@@ -383,6 +310,24 @@ the same check on review, before a repaint and when settling a burst."
         (emacsvox-terminal--diagnose-output 'retained 'movement-unconfirmed))
       nil)))
 
+(defun emacsvox-terminal--settled-navigation (baseline snapshot diff navigation)
+  "Add confirmed NAVIGATION from BASELINE to SNAPSHOT to DIFF."
+  (when (and (emacsvox-terminal--check-navigation navigation)
+             (not (plist-get navigation :ambiguous)))
+    (when (emacsvox-terminal--alternate-editing-p)
+      (setq diff (plist-put diff :alternate-editing t))
+      (when (emacsvox-terminal--status-refresh-p baseline snapshot 'allow-motion)
+        (setq diff (plist-put diff :status-refresh t)))
+      (when-let* (((not emacsvox-terminal--alternate-multiline-input-p))
+                  (start (emacsvox-terminal--alternate-history-start baseline snapshot navigation)))
+        (setq diff (plist-put diff :history-start start))))
+    (when-let* ((focus
+                 (emacsvox-terminal--likely-focus-change
+                  baseline snapshot diff navigation)))
+      (setq diff (plist-put diff :likely-focus focus)))
+    (setq diff (plist-put diff :navigation navigation)))
+  diff)
+
 (defun emacsvox-terminal--current-navigation-intent ()
   "Return current terminal navigation intent, clearing it when stale."
   (setq emacsvox-terminal--recent-navigation-intent
@@ -473,11 +418,10 @@ the same check on review, before a repaint and when settling a burst."
   (secure-hash 'sha256 (concat digest (number-to-string char))))
 
 (defun emacsvox-terminal--record-input (event)
-  "Record one non-completion terminal input EVENT for correlated feedback."
+  "Track EVENT for echo after the caller excludes edits and submissions."
   (let* ((basic (and event (event-basic-type event)))
          (recordable-p
           (and
-           (not (emacsvox-terminal--raw-input-action event))
            ;; C-h is terminal erase on some peers and cursor movement on
            ;; others.  Either way, adjacent screen text is not typed echo.
            (not (eq event 8))

@@ -85,6 +85,36 @@
                (when (cdr libraries) (ert-fail (list name 'written-in libraries))))
              writes)))
 
+(defun emacsvox-terminal-boundary--session-table (forms name)
+  "Read the literal table NAME from FORMS without loading a session."
+  (or (cl-loop for (library kind symbol value) in forms
+               when (and (eq library 'emacsvox-terminal-session)
+                         (eq kind 'defconst) (eq symbol name) (eq (car-safe value) 'quote))
+               return (cadr value))
+      (ert-fail (list 'missing-session-table name))))
+
+(ert-deftest emacsvox-terminal-adapter-call-sites ()
+  "Check operation names and argument counts even for absent optional hooks."
+  (let* ((forms (emacsvox-terminal-boundary--forms))
+         (operations (emacsvox-terminal-boundary--session-table forms 'emacsvox-terminal--adapter-operations))
+         (properties (emacsvox-terminal-boundary--session-table forms 'emacsvox-terminal--adapter-properties))
+         (evidence (emacsvox-terminal-boundary--session-table forms 'emacsvox-terminal--capability-values)))
+    (dolist (item forms)
+      (emacsvox-terminal-boundary--walk
+       (cdr item)
+       (lambda (form)
+         (let ((key (car-safe (cdr form))))
+           (pcase (car form)
+             ('emacsvox-terminal--call
+              (unless (equal (length (cddr form)) (cadr (assq key operations)))
+                (ert-fail (list (car item) 'invalid-operation form))))
+             ('emacsvox-terminal--property
+              (unless (or (eq (caddr item) 'emacsvox-terminal--call) (memq key properties))
+                (ert-fail (list (car item) 'invalid-property key))))
+             ('emacsvox-terminal--capability
+              (unless (assq key evidence)
+                (ert-fail (list (car item) 'invalid-capability key)))))))))))
+
 (ert-deftest emacsvox-terminal-shared-code-uses-the-adapter ()
   "Require a common library name and access to emulators through the adapter."
   (let ((adapters (emacsvox-terminal-boundary--adapters)))
@@ -427,6 +457,9 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
         (emacsvox-terminal-boundary--walk
          (cdr item)
          (lambda (form)
+           (when (and (eq library 'emacsvox-terminal-layout)
+                      (memq (car form) '(defvar-local tts-char-to-speech ems-canonicalize-key-description)))
+             (ert-fail (list library 'uses-session-or-speech (car form))))
            (when (and (or control (memq library observers) (memq library readers)
                           (eq (gethash library routes) 'emacsvox-terminal-mux)
                           (memq library '(emacsvox-terminal-priority emacsvox-terminal-replay
@@ -481,6 +514,11 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
     ;; The precedence rules must also work on a saved sequence of facts.
     (should (memq 'emacsvox-terminal-priority (gethash 'emacsvox-terminal-decision edges)))
     (should-not (gethash 'emacsvox-terminal-priority edges))
+    (should-not (gethash 'emacsvox-terminal-keys edges))
+    ;; Geometry must be usable without navigation or the active shell.
+    (dolist (target (gethash 'emacsvox-terminal-layout edges))
+      (unless (memq target '(emacsvox-terminal-area emacsvox-terminal-snapshot))
+        (ert-fail (list 'emacsvox-terminal-layout 'depends-on target))))
     (dolist (target (gethash 'emacsvox-terminal-replay edges))
       (unless (memq target '(emacsvox-terminal-priority emacsvox-terminal-reasons))
         (ert-fail (list 'emacsvox-terminal-replay 'depends-on target))))
@@ -554,6 +592,10 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
 (ert-deftest emacsvox-eat-standalone-replay ()
   "Replay decisions without the application readers, clock or speech."
   (emacsvox-terminal-boundary--standalone "replay"))
+
+(ert-deftest emacsvox-eat-standalone-keys ()
+  "Interpret terminal events without an editor, adapter or speech."
+  (emacsvox-terminal-boundary--standalone "keys"))
 
 (ert-deftest emacsvox-eat-standalone-priority ()
   "Resolve competing results with no terminal or speech server."

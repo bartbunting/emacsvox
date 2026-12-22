@@ -359,30 +359,6 @@ the simulated clock by that many seconds."
         (emacsvox--advice-eat-self-input-before 1 ?\t))
       (should-not emacsvox-terminal--recent-input))))
 
-(ert-deftest emacsvox-eat-raw-input-actions-normalize-without-content ()
-  "Return and deletion events normalize without retaining their raw event."
-  (dolist (event '(10 13 linefeed return))
-    (should (eq (emacsvox-terminal--raw-input-action event) 'submit)))
-  (dolist (event '(127 backspace C-backspace))
-    (should (eq (emacsvox-terminal--raw-input-action event) 'backspace)))
-  (dolist (event '(?\C-w ?\C-u ?\M-\d M-backspace))
-    (should (eq (emacsvox-terminal--raw-input-action event) 'backward-kill)))
-  (should (eq (emacsvox-terminal--raw-input-action ?\C-d) 'delete-or-eof))
-  (dolist (event '(delete deletechar C-delete M-deletechar))
-    (should (eq (emacsvox-terminal--raw-input-action event) 'delete)))
-  (dolist (event `(11 ,(aref (kbd "C-k") 0) ,(aref (kbd "M-d") 0)))
-    (should (eq (emacsvox-terminal--raw-input-action event) 'kill)))
-  (dolist (event '(nil 8 tab escape ?x))
-    (should-not (emacsvox-terminal--raw-input-action event))))
-
-(ert-deftest emacsvox-eat-raw-input-parses-fresh-key-symbols ()
-  "Raw input actions do not depend on a previously parsed key event."
-  (dolist (case '(("return" . submit) ("C-backspace" . backspace)
-                  ("M-deletechar" . delete) ("tab" . nil)))
-    (ert-info ((car case))
-      (should (eq (emacsvox-terminal--raw-input-action (make-symbol (car case)))
-                  (cdr case))))))
-
 (ert-deftest emacsvox-eat-raw-deletion-cannot-speak-adjacent-screen-text ()
   "A deletion key clears the legacy character-correlation path."
   (with-temp-buffer
@@ -888,47 +864,6 @@ With QUOTE, use the semi-character quoted input command."
       (when (and terminal (eat-term-live-p terminal))
         (let ((inhibit-read-only t)) (eat-term-delete terminal)))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
-
-(ert-deftest emacsvox-eat-tab-detection-accepts-raw-and-symbolic-events ()
-  "Control-character normalization does not disguise a raw Tab as `i'."
-  (should (emacsvox-terminal--tab-event-p 9))
-  (should (emacsvox-terminal--tab-event-p 'tab))
-  (should-not (emacsvox-terminal--tab-event-p ?i)))
-
-(ert-deftest emacsvox-eat-navigation-events-have-content-free-directions ()
-  "Terminal navigation keys normalize without retaining typed content."
-  (dolist
-      (case
-       '((up . up) (prior . up) (16 . up)
-         (down . down) (next . down) (14 . down)
-         (left . left) (home . left) (2 . left)
-         (right . right) (end . right) (6 . right)
-         (9 . forward) (tab . forward)
-         (backtab . backward) (iso-lefttab . backward)))
-    (should
-     (eq (emacsvox-terminal--navigation-direction (car case)) (cdr case))))
-  (dolist
-      (case
-       `((,(aref (kbd "M-b") 0) backward word)
-         (,(aref (kbd "M-f") 0) forward word)
-         (,(aref (kbd "M-<left>") 0) backward word)
-         (,(aref (kbd "C-<right>") 0) forward word)))
-    (should (eq (emacsvox-terminal--navigation-direction (car case)) (cadr case)))
-    (should (eq (emacsvox-terminal--navigation-unit (car case)) (caddr case))))
-  (should-not (emacsvox-terminal--navigation-direction ?j))
-  (should-not (emacsvox-terminal--navigation-direction 'return)))
-
-(ert-deftest emacsvox-eat-navigation-parses-fresh-key-symbols ()
-  "Navigation works before Emacs has cached a symbolic event's modifiers."
-  (dolist (case '(("up" up nil) ("tab" forward nil)
-                  ("backtab" backward nil) ("iso-lefttab" backward nil)
-                  ("M-left" backward word) ("C-right" forward word)))
-    (ert-info ((car case))
-      ;; Uninterned symbols have no event parsing cache, even in GUI builds.
-      (should (eq (emacsvox-terminal--navigation-direction (make-symbol (car case)))
-                  (cadr case)))
-      (should (eq (emacsvox-terminal--navigation-unit (make-symbol (car case)))
-                  (caddr case))))))
 
 (ert-deftest emacsvox-eat-meta-word-navigation-speaks-rendered-span ()
   "Meta-word motion is navigation and speaks its exact rendered span."

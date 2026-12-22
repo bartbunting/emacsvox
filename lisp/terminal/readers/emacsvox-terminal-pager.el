@@ -171,7 +171,8 @@ carry a pending key to the new size."
                 ((plist-get new :alternate-screen))
                 ((not (or (plist-get area :search) (plist-get area :notice))))
                 ((or (plist-get area :direct) (plist-get area :window)))
-                ((or (not pending) (< now (plist-get pending :deadline))))
+                (deadline (emacsvox-terminal--redraw-deadline
+                           old new now timeout (plist-get pending :deadline)))
                 (current (emacsvox-terminal--application-area new (plist-get area :direct)))
                 ((or (not (plist-get current :window))
                      (emacsvox-terminal--same-window-p area current)))
@@ -186,7 +187,7 @@ carry a pending key to the new size."
           (list :activity (emacsvox-terminal--pager-context current)))
          ((or matches (emacsvox-terminal--pager-bottom-rows-p old new))
           (list :reader-hint (or pending (list :kind 'pager :area area :start start
-                                               :deadline (+ now timeout))))))))))
+                                               :deadline deadline)))))))))
 
 (defun emacsvox-terminal--visible-pager (old new area)
   "Check the current pager prompt in NEW against AREA from OLD."

@@ -103,11 +103,12 @@ Start at the current input row before sending anything to the program."
     (tts-stop)))
 
 (defun emacsvox-terminal--prepare-input (count event)
-  "Prepare the active reader for COUNT copies of terminal EVENT."
-  (let* ((tab-p (emacsvox-terminal--tab-event-p event))
-         (direction (emacsvox-terminal--navigation-direction event))
-         (unit (emacsvox-terminal--input-navigation-unit event count))
-         (action (emacsvox-terminal--raw-input-action event))
+  "Prepare the active reader for COUNT copies of EVENT and return its action."
+  (let* ((intent (emacsvox-terminal--key-intent event count))
+         (action (car intent))
+         (direction (nth 1 intent))
+         (unit (nth 2 intent))
+         (tab-p (nth 3 intent))
          (alternate-screen-p
           (plist-get emacsvox-terminal--screen-snapshot :alternate-screen))
          reply-key opening plan)
@@ -206,7 +207,8 @@ Start at the current input row before sending anything to the program."
       (emacsvox-terminal--cancel-completion)
       (when (and (eq event ?\C-c) (= (or count 1) 1) (not emacsvox-terminal--mux-prefix))
         (emacsvox-terminal--remember-draft-interrupt))
-      (emacsvox-terminal--record-input event)))))
+      (emacsvox-terminal--record-input event)))
+    action))
 
 (defun emacsvox-terminal--deliver-input (count event send)
   "Call SEND once and commit COUNT copies of EVENT only after delivery.
@@ -237,12 +239,11 @@ Keep the terminal's encoder, return value and error handling intact."
 
 (defun emacsvox-terminal--track-input (count event send)
   "Track COUNT copies of EVENT around SEND on an identified screen."
-  (let* ((action (emacsvox-terminal--raw-input-action event))
-         emacsvox-terminal--prepared-input serial completed result)
+  (let (action emacsvox-terminal--prepared-input serial completed result)
     (unwind-protect
         (progn
           (let ((emacsvox-terminal--preparing-input t))
-            (emacsvox-terminal--prepare-input count event))
+            (setq action (emacsvox-terminal--prepare-input count event)))
           (setq serial (emacsvox-terminal--begin-deletion action count emacsvox-terminal--mux-prefix)
                 result (funcall send)
                 completed t))
