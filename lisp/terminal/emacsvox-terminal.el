@@ -88,13 +88,17 @@ on a comparison with a different frame or speech endpoint."
   "Capture a display and return whether it can be compared with the last one."
   (if (emacsvox-terminal--protected-row-p)
       ;; Never retain or classify a partially echoed password.
-      (progn (emacsvox-terminal--cancel-quiescence) nil)
+      (progn
+        (when emacsvox-terminal--recording (emacsvox-terminal--take-recording))
+        (emacsvox-terminal--cancel-quiescence)
+        nil)
     (when-let* ((raw (emacsvox-terminal--capture-redraw)))
       (cond
        ((or (plist-get raw :review-only)
             (plist-get emacsvox-terminal--screen-snapshot :review-only))
         ;; Never follow an old pane across a gap.  The first reliable
         ;; paint starts a new comparison without replaying the gap.
+        (when emacsvox-terminal--recording (emacsvox-terminal--record-event 'redraw 'gap))
         (emacsvox-terminal--leave-result-panes)
         (emacsvox-terminal--discard-display-feedback 'screen)
         (if-let* ((reason (plist-get raw :review-only)))
@@ -123,6 +127,7 @@ on a comparison with a different frame or speech endpoint."
                            (emacsvox-terminal--resume-notice-motion prior before new outer))
                       snapshot))
              (boundary (emacsvox-terminal--classify-redraw old before new outer)))
+        (when emacsvox-terminal--recording (emacsvox-terminal--record-event 'redraw boundary))
         (if (and (eq boundary 'inactive) (emacsvox-terminal--automatic-eligible-p))
             (emacsvox-terminal--publish-views snapshot outer)
           (emacsvox-terminal--apply-redraw old before new outer boundary changed-origin))

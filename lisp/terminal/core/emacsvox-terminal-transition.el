@@ -91,6 +91,8 @@ change also invalidates comparisons with the old display."
                     boundary response (emacsvox-terminal--pending-report)
                     (emacsvox-terminal--automatic-feedback-pending-p))))
          (expired (emacsvox-terminal--interruption-expiry boundary response)))
+    (when (and emacsvox-terminal--recording (memq boundary '(focus origin)))
+      (emacsvox-terminal--take-recording))
     (dolist (group expired)
       (pcase group
         ('report (emacsvox-terminal--cancel-program))
@@ -249,13 +251,18 @@ A screen of uncertain origin leaves an existing frozen review intact."
   (emacsvox-terminal--forget-interaction (eq boundary 'process))
   (emacsvox-terminal--reset-display-input boundary))
 
+(defun emacsvox-terminal--forget-session-reviews ()
+  "Forget reviews and diagnostics at a process or protected input boundary."
+  (when emacsvox-terminal--recording (emacsvox-terminal--take-recording))
+  (emacsvox-terminal--forget-results)
+  (emacsvox-terminal--kill-review-buffer))
+
 (defun emacsvox-terminal--clear-sensitive-screen-state (&optional protected reset)
   "Forget display content, remaining in PROTECTED input when requested.
 A process RESET also releases content-free records such as bell timing."
   (emacsvox-terminal--discard-display-feedback (if reset 'process 'protected))
   (emacsvox-terminal--release-origin)
-  (emacsvox-terminal--forget-results)
-  (emacsvox-terminal--kill-review-buffer)
+  (emacsvox-terminal--forget-session-reviews)
   (emacsvox-terminal--publish-views nil nil)
   (emacsvox-terminal--reset-display-scope protected))
 

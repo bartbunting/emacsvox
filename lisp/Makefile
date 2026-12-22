@@ -293,6 +293,7 @@ terminal/interaction/emacsvox-terminal-catalogue.elc \
 terminal/speech/emacsvox-terminal-reasons.elc \
 terminal/interaction/emacsvox-terminal-priority.elc \
 terminal/interaction/emacsvox-terminal-replay.elc \
+terminal/core/emacsvox-terminal-recording.elc \
 terminal/interaction/emacsvox-terminal-action.elc \
 terminal/output/emacsvox-terminal-output.elc \
 terminal/output/emacsvox-terminal-question.elc \
@@ -603,6 +604,8 @@ terminal/speech/emacsvox-terminal-reasons.elc: terminal/interaction/emacsvox-ter
 terminal/mux/emacsvox-terminal-multiplexers.elc
 terminal/interaction/emacsvox-terminal-replay.elc: terminal/interaction/emacsvox-terminal-priority.elc \
 terminal/speech/emacsvox-terminal-reasons.elc
+terminal/core/emacsvox-terminal-recording.elc: terminal/core/emacsvox-terminal-clock.elc \
+terminal/interaction/emacsvox-terminal-replay.elc
 terminal/interaction/emacsvox-terminal-action.elc: terminal/core/emacsvox-terminal-clock.elc
 terminal/output/emacsvox-terminal-output.elc: terminal/screen/emacsvox-terminal-snapshot.elc
 terminal/output/emacsvox-terminal-question.elc: terminal/output/emacsvox-terminal-output.elc \
@@ -623,7 +626,7 @@ terminal/screen/emacsvox-terminal-focus.elc: terminal/output/emacsvox-terminal-p
 terminal/screen/emacsvox-terminal-comparison.elc terminal/output/emacsvox-terminal-output.elc \
 terminal/mux/emacsvox-terminal-layout.elc
 terminal/speech/emacsvox-terminal-feedback.elc: terminal/screen/emacsvox-terminal-capture.elc \
-terminal/screen/emacsvox-terminal-focus.elc
+terminal/screen/emacsvox-terminal-focus.elc terminal/core/emacsvox-terminal-recording.elc
 terminal/output/emacsvox-terminal-marked-prompt.elc: terminal/screen/emacsvox-terminal-capture.elc \
 terminal/output/emacsvox-terminal-output.elc
 terminal/input/emacsvox-terminal-paste.elc: terminal/screen/emacsvox-terminal-capture.elc

@@ -39,6 +39,7 @@
 (require 'emacsvox-terminal-output-tests)
 (require 'emacsvox-terminal-render-tests)
 (require 'emacsvox-terminal-results-tests)
+(require 'emacsvox-terminal-recording-tests)
 (require 'emacsvox-terminal-review-tests)
 (require 'emacsvox-terminal-result-review-tests)
 (require 'emacsvox-terminal-scheduler-tests)

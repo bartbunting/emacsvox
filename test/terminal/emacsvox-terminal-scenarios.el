@@ -727,6 +727,66 @@ identify a field after the first letters or a whole line were sent."
           "\r\nfresh\r\n" (:wait 200) (:speech "fresh")
           (:wait 1000) (:speech)))))))
 
+(defun emacsvox-terminal-test--recording (replay)
+  "Time one confirmed move with REPLAY, including a redraw during delivery."
+  (dolist (layout '(tmux screen))
+    (dolist (during '(nil t))
+      (ert-info ((format "Layout %s, during send %s" layout during))
+        (let* ((gnu (eq layout 'screen))
+               (keys (if gnu "\C-a\t" "\C-bo"))
+               (split (concat "\e[?1049hhost$ \e[5;1H"
+                              (if gnu (format "\e[7m%-40s\e[m" "   0 shell") (make-string 40 ?─))
+                              "\e[6;1Hsecret$ \e[10;1H"
+                              (if gnu (format "\e[7m%-40s\e[m" "   1 private") "[lab] 0:private*")
+                              "\e[1;7H"))
+               (destination "\e[6;9H"))
+          (funcall
+           replay 40 10
+           (append
+            (emacsvox-terminal-test--enter layout)
+            (list split '(:wait 150) '(:speech "Terminal application screen entered")
+                  #'emacsvox-terminal--arm-recording
+                  (list :key (aref keys 0)) '(:wait 700))
+            (if during
+                (list (list :key (aref keys 1) destination))
+              (list (list :key (aref keys 1)) '(:wait 15) destination))
+            (list
+             '(:wait 200)
+             (list :speech (if gnu "Window 1, private, bottom region" "Bottom pane, private"))
+             (list :sent keys)
+             (lambda ()
+               (let* ((recording (emacsvox-terminal--take-recording))
+                      (events (plist-get recording :events))
+                      (kinds (mapcar #'cadr events))
+                      (checks (mapcar (lambda (item) (emacsvox-terminal--replay-check (cdr item))) events)))
+                 (should (eq 'command (car kinds)))
+                 (should (equal during (< (cl-position 'redraw kinds) (cl-position 'sent kinds))))
+                 (should (memq 'submission kinds))
+                 (should (memq 'match checks))
+                 (should-not (memq 'mismatch checks))
+                 (should (< (caar (last events)) 201))
+                 (should-not (string-match-p "private\\|secret" (prin1-to-string recording)))
+                 (should-not emacsvox-terminal--recording-timer)))
+             '(:sent "")))))))))
+
+(defun emacsvox-terminal-test--recording-boundaries (replay)
+  "Use REPLAY to stop before a second key, focus loss or password entry."
+  (let (first)
+    (funcall replay 48 7
+             (list "lab$ " '(:wait 120) '(:speech "lab$ ")
+                   #'emacsvox-terminal--arm-recording '(:key ?x) "x" '(:wait 110)
+                   (lambda () (setq first (copy-tree (plist-get emacsvox-terminal--recording :events))))
+                   '(:key ?y) "y" '(:wait 110) '(:sent "xy")
+                   (lambda ()
+                     (should first)
+                     (should (equal first (plist-get emacsvox-terminal--recording :events))))
+                   '(:away "\r\nbackground\r\n") '(:wait 200)
+                   (lambda () (should-not emacsvox-terminal--recording))
+                   #'emacsvox-terminal--arm-recording '(:password "hidden") '(:sent "hidden\r")
+                   (lambda ()
+                     (should-not emacsvox-terminal--recording)
+                     (should-not emacsvox-terminal--recording-timer))))))
+
 (defun emacsvox-terminal-test--protected-input (replay)
   "Use REPLAY to keep a delayed echo out of automatic speech and progress."
   (funcall replay 48 7
@@ -822,6 +882,8 @@ identify a field after the first letters or a whole line were sent."
       emacsvox-terminal-test--paste
       emacsvox-terminal-test--protected-input
       emacsvox-terminal-test--question-and-progress
+      emacsvox-terminal-test--recording
+      emacsvox-terminal-test--recording-boundaries
       emacsvox-terminal-test--results
       emacsvox-terminal-test--results-after-gap
       emacsvox-terminal-test--results-mixed

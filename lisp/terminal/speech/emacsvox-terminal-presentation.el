@@ -86,6 +86,8 @@ OPERATION and additional PROPERTIES are optional."
   "Submit terminal CONTENT with semantic and delivery metadata.
 FACTS, OCCASION, and compatibility ICON describe presentation.  Optional
 DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
+  (when (and emacsvox-terminal--recording (not (eq occasion 'inspection)))
+    (emacsvox-terminal--record-event 'submission))
   (apply
    #'emacsvox-aural-submit content
    (append

@@ -95,6 +95,8 @@ Keep every completed line, including lines above a changing meter."
                          ((not eligible) 'burst-ineligible)
                          (t emacsvox-eat-verbosity)))
            (owner (emacsvox-terminal--ordinary-owner diff output status meter policy)))
+      (when emacsvox-terminal--recording
+        (emacsvox-terminal--record-event 'output owner diff output status meter policy))
       (cons meter
             (pcase owner
               ('status (list 'status 'status status))
@@ -168,11 +170,25 @@ Only AUTOMATIC speech at normal or higher detail can read the reply."
           (list 'command nil (cons text nil))
         '(silent)))))
 
+(defun emacsvox-terminal--probe-screen (probe)
+  "Try PROBE in priority order, recording only the categories actually tried."
+  (if (not emacsvox-terminal--recording)
+      (emacsvox-terminal--first-screen-response probe)
+    (let (tried claim)
+      (prog1
+          (emacsvox-terminal--first-screen-response
+           (lambda (kind)
+             (push kind tried)
+             (when-let* ((answer (funcall probe kind)))
+               (setq claim kind)
+               answer)))
+        (emacsvox-terminal--record-event 'probes (nreverse tried) claim)))))
+
 (defun emacsvox-terminal--screen-response (diff snapshot)
   "Check only the candidates needed to resolve DIFF at SNAPSHOT."
   (let ((automatic (and emacsvox-eat-autospeak emacsvox-terminal--automatic-feedback-allowed-p))
         (progress (eq (emacsvox-terminal--pending-report) 'progress)))
-    (emacsvox-terminal--first-screen-response
+    (emacsvox-terminal--probe-screen
      (lambda (candidate)
        (pcase candidate
          ('transition
@@ -247,6 +263,8 @@ An activity can own a launch but yield an ordinary reply on the same redraw."
            (with-reply (eq priority 'both))
            (reply (unless (eq priority 'reader)
                     (emacsvox-terminal--settled-reply (emacsvox-terminal--uncovered-view snapshot)))))
+      (when emacsvox-terminal--recording
+        (emacsvox-terminal--record-event 'reply priority result))
       (when reply
         (setq prompt (or prompt (car reply)))
         (when-let* ((output (emacsvox-terminal--command-output
@@ -367,8 +385,10 @@ recorded live position instead of consulting the deleted cursor."
              (profile (when (emacsvox-terminal--profile-reader)
                         (if (and alternate-screen-transitions
                                  (plist-get (emacsvox-terminal--profile-evidence) :resuming))
-                            'resuming 'active))))
-        (pcase (emacsvox-terminal--update-owner burst live profile)
+                            'resuming 'active)))
+             (owner (emacsvox-terminal--update-owner burst live profile)))
+        (when emacsvox-terminal--recording (emacsvox-terminal--record-event 'owner owner burst live profile))
+        (pcase owner
           ('position
            (emacsvox-terminal--deliver-response
             (emacsvox-terminal--position-response window-origin profile-origin snapshot diff mux-request))

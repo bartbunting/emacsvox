@@ -209,9 +209,20 @@ Start at the current input row before sending anything to the program."
 (defun emacsvox-terminal--deliver-input (count event send)
   "Call SEND once and commit COUNT copies of EVENT only after delivery.
 Keep the terminal's encoder, return value and error handling intact."
-  (if (plist-get emacsvox-terminal--screen-snapshot :review-only)
-      (funcall send)
-    (emacsvox-terminal--track-input count event send)))
+  (when emacsvox-terminal--recording
+    (cond
+     ((or (emacsvox-terminal--protected-row-p)
+          (eq (emacsvox-terminal--observation-hold) 'protected-input))
+      (emacsvox-terminal--take-recording))
+     ((emacsvox-terminal--begin-recorded-input emacsvox-terminal--mux-prefix)
+      (let ((forward send))
+        (setq send (lambda () (emacsvox-terminal--record-send forward)))))))
+  (prog1
+      (if (plist-get emacsvox-terminal--screen-snapshot :review-only)
+          (funcall send)
+        (emacsvox-terminal--track-input count event send))
+    (when (and emacsvox-terminal--recording emacsvox-terminal--mux-prefix)
+      (emacsvox-terminal--record-prefix))))
 
 (defun emacsvox-terminal--deliver-line (input send)
   "Observe a line that SEND submits with Return, without retaining INPUT."
