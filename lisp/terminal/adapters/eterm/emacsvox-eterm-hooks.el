@@ -197,6 +197,9 @@ filter returns.  Adjust BEFORE only for an observed prefix deletion."
   ;; A start file can deliver output before the exec hook runs.
   (unless (eq process emacsvox-terminal--active-process) (emacsvox-eterm--start))
   (let ((generation emacsvox-terminal--generation)
+        ;; This marker advances through the program's write and stops
+        ;; before any local draft that Term set aside.
+        (limit (and (term-in-line-mode) (copy-marker (process-mark process) t)))
         (before (condition-case nil
                     (progn
                       (emacsvox-eterm--observe-controls output)
@@ -207,8 +210,11 @@ filter returns.  Adjust BEFORE only for an observed prefix deletion."
           (when (and before (= generation emacsvox-terminal--generation)
                      (eq process emacsvox-terminal--active-process))
             (condition-case nil
-                (emacsvox-eterm--end-render before)
+                (progn
+                  (when limit (emacsvox-eterm--remember-lower-grid limit))
+                  (emacsvox-eterm--end-render before))
               (error (emacsvox-eterm--observation-failed)))))
+      (when limit (set-marker limit nil))
       (when before (set-marker (plist-get before :anchor) nil)))))
 
 (defun emacsvox--advice-term-emulate-terminal-around (original process output)

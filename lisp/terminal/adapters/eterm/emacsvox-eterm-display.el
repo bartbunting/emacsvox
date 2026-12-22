@@ -50,8 +50,18 @@
 (defvar-local emacsvox-eterm--requested-alternate nil
   "Whether the program requested the alternate screen.")
 
+(defvar-local emacsvox-eterm--lower-grid nil
+  "Complete terminal rows set aside below the editable input line.")
+
+(defun emacsvox-eterm--forget-lower-grid (&rest _)
+  "Drop the saved rows when the grid changes or an edit touches them."
+  (when emacsvox-eterm--lower-grid
+    (delete-overlay emacsvox-eterm--lower-grid)
+    (setq emacsvox-eterm--lower-grid nil)))
+
 (defun emacsvox-eterm--reset-display (&optional late)
   "Start tracking a new Term display, or attach LATE to an existing one."
+  (emacsvox-eterm--forget-lower-grid)
   (setq emacsvox-eterm--visibility (if late :unknown :box)
         emacsvox-eterm--requested-alternate (and (term-using-alternate-sub-buffer) t)))
 
@@ -113,7 +123,7 @@ parameter marker before calling the ANSI handler.  Keep no output bytes."
 (defun emacsvox-eterm--cursor-end (cursor)
   "Count the last displayed cell when CURSOR is waiting to wrap."
   (if (and term-do-line-wrapping (< cursor (point-max))
-           (= cursor (emacsvox-eterm--cursor)))
+           (eql cursor (emacsvox-eterm--cursor)))
       (1+ cursor) cursor))
 
 (defun emacsvox-eterm--alternate-p ()
@@ -121,9 +131,62 @@ parameter marker before calling the ANSI handler.  Keep no output bytes."
   (and (term-using-alternate-sub-buffer) t))
 
 (defun emacsvox-eterm--draft-start ()
-  "Return the start of local line input, excluding dedicated pointer review."
-  (and (not (bound-and-true-p emacsvox-eterm-review-p))
-       (term-in-line-mode) (emacsvox-eterm--cursor)))
+  "Return the start of local line input even during pointer review."
+  (and (term-in-line-mode) (emacsvox-eterm--cursor)))
+
+(defun emacsvox-eterm--remember-lower-grid (limit)
+  "Track complete rows below the cursor when the program drew through LIMIT.
+Term leaves everything after the process mark out of a line-mode write.
+A status row can move down with the draft or be drawn again above it.
+Keep only a verified set of rows through the bottom of this display."
+  (when-let* ((cursor (emacsvox-eterm--cursor))
+              ((<= term-home-marker cursor limit))
+              ((emacsvox-eterm--alternate-p)))
+    (save-excursion
+      (save-restriction
+        (narrow-to-region term-home-marker limit)
+        (goto-char cursor)
+        (let ((start (pos-eol)) (row (line-number-at-pos)))
+          (when (and (< row term-height) (< start limit)
+                     (zerop (forward-line (- term-height row)))
+                     (= (line-number-at-pos) term-height))
+            (emacsvox-eterm--forget-lower-grid)
+            (let ((tail (make-overlay start (pos-eol) nil t)))
+              (overlay-put tail 'size (cons term-width term-height))
+              (overlay-put tail 'modification-hooks '(emacsvox-eterm--forget-lower-grid))
+              (setq emacsvox-eterm--lower-grid tail))))))))
+
+(defun emacsvox-eterm--enter-line (&rest _)
+  "Remember visible lower rows before the first local edit."
+  (when (and (emacsvox-terminal--attached-p emacsvox-eterm--adapter)
+             (term-in-char-mode))
+    (emacsvox-eterm--remember-lower-grid (point-max))))
+
+(defun emacsvox-eterm--with-lower-grid (view)
+  "Complete VIEW with the visible part of the saved rows, omitting the draft."
+  (when-let* ((tail emacsvox-eterm--lower-grid)
+              ((term-in-line-mode))
+              ((eq t (plist-get view :alternate-screen)))
+              ((equal (overlay-get tail 'size) (plist-get view :size)))
+              (end (overlay-end tail))
+              (remaining (- term-height (plist-get view :cursor-row) 1))
+              ((> remaining 0)))
+    (save-excursion
+      (goto-char end)
+      (when (and (zerop (forward-line (- 1 remaining)))
+                 (> (point) (overlay-start tail))
+                 (eq (char-before) ?\n))
+        (let* ((content (emacsvox-terminal--display-content (1- (point)) end nil))
+               (prefix (plist-get view :text))
+               (offset (length prefix))
+               (text (concat prefix (car content))))
+          (dolist (run (cadr content))
+            (cl-incf (car run) offset)
+            (cl-incf (cadr run) offset))
+          (setf (plist-get view :styles) (append (plist-get view :styles) (cadr content))
+                (plist-get view :text) text
+                (plist-get view :rows) (emacsvox-terminal--split-screen-rows text))))))
+  view)
 
 (defun emacsvox-eterm--display-end ()
   "Exclude a line-mode draft from the process display."
@@ -196,11 +259,12 @@ Leave automatic interpretation suspended until the grids agree again."
               (end (emacsvox-eterm--row-end cursor last))
               ((<= start cursor end)))
     (let ((alternate (emacsvox-eterm--alternate-p)))
-      (emacsvox-terminal--snapshot
-       start end cursor (emacsvox-terminal--cursor-coordinates cursor start end)
-       (cons term-width term-height) emacsvox-eterm--visibility
-       (if (eq alternate emacsvox-eterm--requested-alternate) alternate :unknown)
-       nil nil (and term-do-line-wrapping t)))))
+      (emacsvox-eterm--with-lower-grid
+       (emacsvox-terminal--snapshot
+        start end cursor (emacsvox-terminal--cursor-coordinates cursor start end)
+        (cons term-width term-height) emacsvox-eterm--visibility
+        (if (eq alternate emacsvox-eterm--requested-alternate) alternate :unknown)
+        nil nil (and term-do-line-wrapping t))))))
 
 (defconst emacsvox-eterm--adapter
   '(:name "Term" :owns-buffer emacsvox-eterm--owns-buffer-p :live emacsvox-eterm--cursor
@@ -216,6 +280,8 @@ Leave automatic interpretation suspended until the grids agree again."
 
 (advice-add 'term--handle-colors-list :after #'emacsvox-eterm--mark-concealment)
 (advice-add 'term-move-to-column :before #'emacsvox-eterm--mark-wrap)
+(advice-add 'term-line-mode :before #'emacsvox-eterm--enter-line)
+(advice-add 'term-char-mode :after #'emacsvox-eterm--forget-lower-grid)
 
 (provide 'emacsvox-eterm-display)
 ;;; emacsvox-eterm-display.el ends here

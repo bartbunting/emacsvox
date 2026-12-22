@@ -362,5 +362,46 @@
          (lambda () (execute-kbd-macro (kbd "C-c C-k")) (should (term-in-char-mode)))
          '(:speech "Character input mode") '(:icons button) '(:sent ""))))
 
+(ert-deftest emacsvox-eterm-switch-with-draft ()
+  "Character mode sends the draft.  Only Return starts a command result."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "host$ " '(:wait 200) '(:speech "host$ ")
+         (lambda () (term-line-mode) (insert "echo draft") (term-char-mode))
+         '(:sent "echo draft") "echo draft" '(:wait 180) '(:speech)
+         (lambda () (should-not (emacsvox-terminal--result-views)))
+         '(:key 13) '(:sent "\r") "\r\ndraft\r\nhost$ " '(:wait 200)
+         '(:speech "draft\nhost$ ")
+         (lambda ()
+           (should (equal '("draft") (plist-get (car (emacsvox-terminal--result-views)) :rows)))))))
+
+(ert-deftest emacsvox-eterm-line-mode-status ()
+  "Read the latest status below local input and keep a reply with its pane."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "lab$ tmux" '(:wait 200) '(:key 13) '(:sent "\r")
+         "\e7\e[47h\e[6;1H[0] 0:shell*\e[Hhost$ " '(:wait 180)
+         (lambda ()
+           (term-line-mode)
+           (insert "echo line")
+           (should (equal '("host$ " "" "" "" "" "[0] 0:shell*")
+                          (plist-get (emacsvox-terminal--capture-screen) :rows)))
+           (term-send-input))
+         '(:sent "echo line\n") "echo line\r\nline\r\nhost$ " '(:wait 250)
+         (lambda ()
+           (should (equal '("line") (plist-get (car (emacsvox-terminal--result-views)) :rows)))
+           (insert "private draft"))
+         "\e[6;1H[0] 1:work**\e[3;7H" '(:wait 210)
+         (lambda ()
+           (should (equal '("host$ echo line" "line" "host$ " "" "" "[0] 1:work**")
+                          (plist-get (emacsvox-terminal--capture-screen) :rows)))
+           (should (string-search "private draft" (buffer-string)))
+           ;; Editing the rendered tail makes it unsafe to reuse.
+           (save-excursion
+             (goto-char term-home-marker)
+             (search-forward "work")
+             (insert "local edit"))
+           (should-not (string-search "local edit" (prin1-to-string (emacsvox-terminal--capture-screen))))))))
+
 (provide 'emacsvox-eterm-reader-tests)
 ;;; emacsvox-eterm-reader-tests.el ends here

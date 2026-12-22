@@ -80,7 +80,12 @@
     (let* ((sender term-input-sender)
            (term-input-sender
             (lambda (process input)
-              (emacsvox-terminal--deliver-line input (lambda () (funcall sender process input))))))
+              (if (term-in-line-mode)
+                  (emacsvox-terminal--deliver-line input (lambda () (funcall sender process input)))
+                ;; Switching back to character mode transfers the draft
+                ;; without a newline.  Suppress its echo until Return.
+                (emacsvox-terminal--prepare-paste input)
+                (funcall sender process input)))))
       (funcall original))))
 
 (advice-add 'term-send-raw-string :around #'emacsvox-eterm--send-raw)
