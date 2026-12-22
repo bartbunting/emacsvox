@@ -274,11 +274,16 @@ feedback, pane moves and screen transitions to their usual readers."
              emacsvox-terminal--automatic-feedback-allowed-p emacsvox-eat-autospeak
              (not (plist-get burst :input)) (not (plist-get burst :mux))
              (not (plist-get burst :transitions)) (not (plist-get burst :window-origin)))
-    (if-let* ((rows (emacsvox-terminal--region-changes
-                     (plist-get burst :region-baseline) (emacsvox-terminal--retained-display)))
-              (content (emacsvox-terminal--bounded-output rows)))
-        (list 'command 'region-output (cons content t))
-      '(retained region-filtered))))
+    (let ((screen (emacsvox-terminal--retained-display)))
+      (cond
+       ((eq emacsvox-eat-verbosity 'terse) '(retained terse))
+       ((and (plist-get screen :alternate-screen) (not emacsvox-terminal--alternate-screen-output))
+        '(retained alternate-output-off))
+       (t
+        (if-let* ((rows (emacsvox-terminal--region-changes (plist-get burst :region-baseline) screen))
+                  (content (emacsvox-terminal--bounded-output rows)))
+            (list 'command 'region-output (cons content t))
+          '(retained region-filtered)))))))
 
 (defun emacsvox-terminal--settle-terminal (burst diff)
   "Resolve a live terminal BURST and its rendered DIFF.

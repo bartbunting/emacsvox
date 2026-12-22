@@ -349,6 +349,30 @@ Use LAYOUTS to check a subset of the displays."
                        (funcall draw "new last") '(:wait 200) '(:speech "new")
                        (funcall draw "new same") '(:wait 200) '(:speech) '(:sent "")))))))
 
+(defun emacsvox-terminal-test--region-preferences (replay)
+  "Use REPLAY to distinguish manual region reading from automatic output."
+  (emacsvox-terminal-test--shell
+   replay
+   (lambda (status)
+     (list (lambda ()
+             (emacsvox-terminal--record-region 1 '(2 . 1) '(4 . 1))
+             (emacsvox-terminal-set-focus-region 1))
+           '(:speech "Focus region 1") '(:key ?x) "x" '(:wait 120) '(:speech ?x)
+           '(:key 13) '(:sent "x\r")
+           (lambda () (setq-local emacsvox-eat-verbosity 'terse))
+           "\r\nA one\r\n" '(:wait 250) '(:speech)
+           (lambda ()
+             (emacsvox-terminal-speak-region 1)
+             (setq-local emacsvox-eat-verbosity 'normal
+                         emacsvox-terminal--alternate-screen-output nil))
+           '(:speech "one")
+           "\e[2;3Htwo\e[3;1H" '(:wait 250) (if status '(:speech) '(:speech "two"))
+           (lambda ()
+             (emacsvox-terminal-speak-region 1)
+             (setq-local emacsvox-terminal--alternate-screen-output 'automatic))
+           '(:speech "two")
+           "\e[2;3Hsix\e[3;1H" '(:wait 250) '(:speech "six") '(:sent "")))))
+
 (defun emacsvox-terminal-test--region-and-input (replay)
   "Use REPLAY to keep editing, completion and review outside a filter."
   (emacsvox-terminal-test--shell
@@ -1149,6 +1173,7 @@ identify a field after the first letters or a whole line were sent."
       emacsvox-terminal-test--region-monitoring
       emacsvox-terminal-test--region-resume
       emacsvox-terminal-test--region-across-panes
+      emacsvox-terminal-test--region-preferences
       emacsvox-terminal-test--region-and-input
       emacsvox-terminal-test--region-during-output
       emacsvox-terminal-test--review-and-output
