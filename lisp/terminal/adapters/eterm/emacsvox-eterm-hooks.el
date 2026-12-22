@@ -38,6 +38,7 @@
 
 (defvar term-home-marker)
 (defvar term-pending-delete-marker)
+(defvar term-buffer-maximum-size)
 (defvar term-width)
 (defvar term-height)
 (defvar emacsvox-eterm-pointer)
@@ -165,6 +166,32 @@ program can echo the line.  Start at the mark preceding that copy."
    'eterm-output-observation :decision 'discarded :reason 'observation-error
    :generation emacsvox-terminal--generation :terminal-id emacsvox-terminal--id))
 
+(defun emacsvox-eterm--write (original process output before)
+  "Observe scrollback trimming while ORIGINAL renders PROCESS's OUTPUT.
+Term removes complete lines from the start of the buffer before the
+filter returns.  Adjust BEFORE only for an observed prefix deletion."
+  (if (not (and before (> term-buffer-maximum-size 0)))
+      (funcall original process output)
+    (let* ((buffer (current-buffer))
+           (trimmed 0) pending resume
+           (before-change-functions
+            (cons (lambda (start end)
+                    (when (and (< start end) (eq buffer (current-buffer)) (= start (point-min)))
+                      (setq pending (- end start)
+                            resume (emacsvox-terminal--prepare-result-trim end))))
+                  before-change-functions))
+           (after-change-functions
+            (cons (lambda (start end old)
+                    (when (and pending (eq buffer (current-buffer)))
+                      (when (and (= start end (point-min)) (= pending old))
+                        (cl-incf trimmed old)
+                        (when resume (funcall resume)))
+                      (setq pending nil resume nil)))
+                  after-change-functions)))
+      (prog1 (funcall original process output)
+        (when (> trimmed 0)
+          (emacsvox-terminal--trim-append before trimmed))))))
+
 (defun emacsvox-eterm--render (original process output)
   "Observe OUTPUT in PROCESS's buffer around one call to ORIGINAL."
   ;; A start file can deliver output before the exec hook runs.
@@ -176,7 +203,7 @@ program can echo the line.  Start at the mark preceding that copy."
                       (emacsvox-eterm--begin-render))
                   (error (emacsvox-eterm--observation-failed) nil))))
     (unwind-protect
-        (prog1 (funcall original process output)
+        (prog1 (emacsvox-eterm--write original process output before)
           (when (and before (= generation emacsvox-terminal--generation)
                      (eq process emacsvox-terminal--active-process))
             (condition-case nil

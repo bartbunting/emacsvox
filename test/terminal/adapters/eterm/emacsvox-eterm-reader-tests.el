@@ -324,7 +324,33 @@
            (should-not (string-search "fgh" (emacsvox-aural-source-substring
                                              (point-min) (point-max))))
            (should-not (string-search "fgh" (prin1-to-string
-                                             (emacsvox-terminal--retained-display))))))))
+                                             (emacsvox-terminal--retained-display)))))
+         "\r\nWelcome\r\n" '(:wait 200) '(:speech "Welcome")
+         "next\r\n" '(:wait 200) '(:speech "next"))))
+
+(ert-deftest emacsvox-eterm-output-after-scrollback-trims ()
+  "Follow new rows through repeated trims and ignore an earlier repaint."
+  (emacsvox-eterm-test--replay
+   16 3
+   (list (lambda () (setq-local term-buffer-maximum-size 3))
+         "1\r\n2\r\n3\r\n" '(:wait 200) '(:speech "1\n2\n3")
+         "4\r\n" '(:wait 200) '(:speech "4")
+         "5-" '(:wait 5) "ok\r\n6\r\n" '(:wait 200) '(:speech "5-ok\n6")
+         "\e[1;1Hredraw\e[K\e[3;1H" '(:wait 250) '(:speech)
+         "done\r\n" '(:wait 250) '(:speech "done"))))
+
+(ert-deftest emacsvox-eterm-result-after-scrollback-trim ()
+  "Review the reply only if its boundary survived the whole write."
+  (dolist (rewrite '(nil t))
+    (emacsvox-eterm-test--replay
+     16 4
+     (list (lambda () (setq-local term-buffer-maximum-size 3))
+           "1\r\n2\r\n3\r\nhost$ task" '(:wait 150) '(:key 13) '(:sent "\r")
+           (concat (when rewrite "\e[3;1HX\e[4;11H") "\r\nanswer\r\nhost$ ") '(:wait 300)
+           (lambda ()
+             (let ((view (car (emacsvox-terminal--result-views))))
+               (should-not (plist-get view :running))
+               (should (equal (if rewrite '(nil) '("answer")) (plist-get view :rows)))))))))
 
 (provide 'emacsvox-eterm-reader-tests)
 ;;; emacsvox-eterm-reader-tests.el ends here

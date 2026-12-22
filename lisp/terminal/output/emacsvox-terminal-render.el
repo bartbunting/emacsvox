@@ -222,6 +222,27 @@ comparison after the write.  Release the returned anchor on every exit."
     (list :display display :cursor cursor :size size :alternate alternate
           :anchor (copy-marker cursor) :tail tail :collect collect :progress progress)))
 
+(defun emacsvox-terminal--trim-append (before count)
+  "Adjust positions in BEFORE after removing COUNT leading characters.
+Require the saved row boundary to have moved by exactly that amount.
+Markers already follow a scrollback trim.  Only integer positions from
+the start of this write need translating."
+  (when (and (> count 0)
+             (= (plist-get before :cursor) (+ count (plist-get before :anchor))))
+    (cl-decf (plist-get before :cursor) count)
+    (let* ((progress (plist-get before :progress))
+           (rows (plist-get progress :rows))
+           (tail (plist-get before :tail)))
+      (when-let* ((start (plist-get progress :start)))
+        (setf (plist-get progress :start)
+              (and (>= (- start count) (point-min)) (- start count))))
+      (when rows
+        (cl-decf (car rows) count)
+        (when (cdr rows) (cl-decf (cdr rows) count)))
+      (when (consp tail)
+        (cl-decf (car tail) count)
+        (cl-decf (cdr tail) count)))))
+
 (defun emacsvox-terminal--observe-append (before begin display cursor end size alternate)
   "Compare BEFORE with the new grid and collect completed rows.
 BEGIN and END bound the buffer.  DISPLAY, CURSOR, SIZE and ALTERNATE

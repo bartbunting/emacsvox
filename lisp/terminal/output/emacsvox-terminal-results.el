@@ -206,6 +206,27 @@ Another session can reuse the same numbers."
     (set-marker marker position)
     (setf (plist-get emacsvox-terminal--result-pending :boundary) (emacsvox-terminal--capture-boundary marker))))
 
+(defun emacsvox-terminal--prepare-result-trim (end)
+  "Prepare to preserve a result boundary across deletion up to END.
+Check the old context before the deletion.  Capture only the surviving
+part of that context and let the normal reader verify it again.  Call
+the returned function only after confirming the exact prefix deletion."
+  (when-let* ((request emacsvox-terminal--result-pending)
+              (saved (plist-get request :boundary))
+              (marker (emacsvox-terminal--boundary-marker saved))
+              (position (marker-position marker))
+              ((<= end position))
+              ((emacsvox-terminal--verified-boundary saved position (point-max))))
+    (let ((next (save-restriction
+                  (narrow-to-region end (point-max))
+                  (emacsvox-terminal--capture-boundary marker))))
+      (cl-decf (emacsvox-terminal--boundary-position next) (- end (point-min)))
+      (lambda ()
+        (when (and (eq request emacsvox-terminal--result-pending)
+                   (eq saved (plist-get request :boundary))
+                   (eql (marker-position marker) (emacsvox-terminal--boundary-position next)))
+          (setf (plist-get request :boundary) next))))))
+
 (defun emacsvox-terminal--result-anchor (limit)
   "Find the last confirmed boundary before LIMIT, allowing a repaint."
   (let* ((request emacsvox-terminal--result-pending)
