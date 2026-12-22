@@ -1,7 +1,7 @@
 @c Auto-generated, do not hand-edit.
 @c Generator Emacs: GNU Emacs 31.0.90
 @c Manifest: lisp/Makefile OBJECTS via documentation-modules.
-@c Modules: 492 loaded; 0 intentionally omitted.
+@c Modules: 493 loaded; 0 intentionally omitted.
 @c Loaded: aural/emacsvox-aural-compatibility-voice.elc aural/emacsvox-aural-compiler.elc aural/emacsvox-aural-concrete.elc aural/emacsvox-aural-description.elc aural/emacsvox-aural-explanation.elc
 @c Loaded: aural/emacsvox-aural-history.elc aural/emacsvox-aural-inspection.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-profile-service.elc
 @c Loaded: aural/emacsvox-aural-provider-markdown.elc aural/emacsvox-aural-provider-notmuch.elc aural/emacsvox-aural-provider-org-srs.elc aural/emacsvox-aural-provider-org.elc aural/emacsvox-aural-provider-workflows.elc
@@ -86,21 +86,21 @@
 @c Loaded: terminal/readers/editors/emacsvox-terminal-vim.elc terminal/readers/emacsvox-terminal-dialogue.elc terminal/readers/emacsvox-terminal-finder.elc terminal/readers/emacsvox-terminal-git-patch.elc terminal/readers/emacsvox-terminal-midnight-commander-dialogue.elc
 @c Loaded: terminal/readers/emacsvox-terminal-midnight-commander.elc terminal/readers/emacsvox-terminal-mixer.elc terminal/readers/emacsvox-terminal-pager.elc terminal/readers/emacsvox-terminal-process-viewer.elc terminal/readers/emacsvox-terminal-repl.elc
 @c Loaded: terminal/review/emacsvox-terminal-explanation.elc terminal/review/emacsvox-terminal-layout-review.elc terminal/review/emacsvox-terminal-result-review.elc terminal/review/emacsvox-terminal-review-mode.elc terminal/review/emacsvox-terminal-review.elc
-@c Loaded: terminal/screen/emacsvox-terminal-capture.elc terminal/screen/emacsvox-terminal-comparison.elc terminal/screen/emacsvox-terminal-coverage.elc terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-menu.elc
-@c Loaded: terminal/screen/emacsvox-terminal-movement.elc terminal/screen/emacsvox-terminal-snapshot.elc terminal/speech/emacsvox-terminal-completion-feedback.elc terminal/speech/emacsvox-terminal-deletion-feedback.elc terminal/speech/emacsvox-terminal-delivery.elc
-@c Loaded: terminal/speech/emacsvox-terminal-echo.elc terminal/speech/emacsvox-terminal-feedback.elc terminal/speech/emacsvox-terminal-presentation.elc terminal/speech/emacsvox-terminal-reasons.elc terminal/speech/emacsvox-terminal-submission.elc
-@c Loaded: ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc ui/emacsvox-aural-feature-fragments.elc ui/emacsvox-aural-feedback-details.elc
-@c Loaded: ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc ui/emacsvox-aural-profiles.elc ui/emacsvox-aural-recent-feedback.elc
-@c Loaded: ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc ui/emacsvox-aural-voice-bulk.elc ui/emacsvox-aural-voice-context.elc
-@c Loaded: ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc ui/emacsvox-aural-voice-palettes.elc ui/emacsvox-aural-voice-workbench-apply.elc
-@c Loaded: ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc ui/emacsvox-aural-voice-workbench-views.elc ui/emacsvox-aural-voice-workbench.elc
-@c Loaded: ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc ui/emacsvox-interaction.elc ui/emacsvox-line-cues.elc
-@c Loaded: ui/emacsvox-mail-quote-settings.elc ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc ui/emacsvox-output-settings.elc ui/emacsvox-reading-settings.elc
-@c Loaded: ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc ui/emacsvox-sound-library.elc
-@c Loaded: ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc ui/emacsvox-voice-languages.elc
-@c Loaded: ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc ui/omnivox-library.elc
-@c Loaded: ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc voices/emacsvox-aural-voice-editing.elc
-@c Loaded: voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
+@c Loaded: terminal/screen/emacsvox-terminal-capture.elc terminal/screen/emacsvox-terminal-comparison.elc terminal/screen/emacsvox-terminal-completion-change.elc terminal/screen/emacsvox-terminal-coverage.elc terminal/screen/emacsvox-terminal-focus.elc
+@c Loaded: terminal/screen/emacsvox-terminal-menu.elc terminal/screen/emacsvox-terminal-movement.elc terminal/screen/emacsvox-terminal-snapshot.elc terminal/speech/emacsvox-terminal-completion-feedback.elc terminal/speech/emacsvox-terminal-deletion-feedback.elc
+@c Loaded: terminal/speech/emacsvox-terminal-delivery.elc terminal/speech/emacsvox-terminal-echo.elc terminal/speech/emacsvox-terminal-feedback.elc terminal/speech/emacsvox-terminal-presentation.elc terminal/speech/emacsvox-terminal-reasons.elc
+@c Loaded: terminal/speech/emacsvox-terminal-submission.elc ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc ui/emacsvox-aural-feature-fragments.elc
+@c Loaded: ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc ui/emacsvox-aural-profiles.elc
+@c Loaded: ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc ui/emacsvox-aural-voice-bulk.elc
+@c Loaded: ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc ui/emacsvox-aural-voice-palettes.elc
+@c Loaded: ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc ui/emacsvox-aural-voice-workbench-views.elc
+@c Loaded: ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc ui/emacsvox-interaction.elc
+@c Loaded: ui/emacsvox-line-cues.elc ui/emacsvox-mail-quote-settings.elc ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc ui/emacsvox-output-settings.elc
+@c Loaded: ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc
+@c Loaded: ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc
+@c Loaded: ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc
+@c Loaded: ui/omnivox-library.elc ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc
+@c Loaded: voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
 @c Omitted: none.
 @node Emacsvox Commands And Options
 
@@ -432,6 +432,7 @@ This chapter documents a total of 1797 commands and 282 options.
 * emacsvox-terminal-commands:: Control automatic terminal speech.
 * emacsvox-terminal-comparison:: Compare terminal snapshots.
 * emacsvox-terminal-completion:: Track terminal completions.
+* emacsvox-terminal-completion-change:: Recognise terminal completions.
 * emacsvox-terminal-completion-feedback:: Terminal completion feedback.
 * emacsvox-terminal-coverage:: Identify content left behind by a terminal control.
 * emacsvox-terminal-decision:: Choose feedback for settled terminal changes.
@@ -24385,6 +24386,12 @@ Compare rows, scrolling, styles and text in two redacted snapshots.
 
 Use the prompt that owned Tab to distinguish an inline extension from
 a list.  Keep the deadline and repeated candidate list in the same place.
+
+@node emacsvox-terminal-completion-change
+@section emacsvox-terminal-completion-change
+
+Compare the public rows around a shell prompt.  Distinguish an inline
+expansion from a candidate list or help rows after scrolling and wrapping.
 
 @node emacsvox-terminal-completion-feedback
 @section emacsvox-terminal-completion-feedback

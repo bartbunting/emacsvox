@@ -745,6 +745,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-commands:: Control automatic terminal speech.
 * emacsvox-terminal-comparison:: Compare terminal snapshots.
 * emacsvox-terminal-completion:: Track terminal completions.
+* emacsvox-terminal-completion-change:: Recognise terminal completions.
 * emacsvox-terminal-completion-feedback:: Terminal completion feedback.
 * emacsvox-terminal-coverage:: Identify content left behind by a terminal control.
 * emacsvox-terminal-decision:: Choose feedback for settled terminal changes.

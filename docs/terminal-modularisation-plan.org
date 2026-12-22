@@ -67,6 +67,9 @@ Under =lisp/terminal/=, start with the responsibility you need.
   [[file:../lisp/terminal/screen/emacsvox-terminal-focus.el][Focus detection]] compares highlights and cursor positions. The [[file:../lisp/terminal/screen/emacsvox-terminal-menu.el][menu reader]]
   recognises a question and its selected choice. The [[file:../lisp/terminal/screen/emacsvox-terminal-movement.el][movement reader]]
   finds the destination of an arrow, a word motion or a history key.
+  [[file:../lisp/terminal/screen/emacsvox-terminal-completion-change.el][Completion recognition]] compares the prompt and surrounding rows
+  before and after Tab. A prompt can wrap, and scrolling can hide
+  the start of a list.
 - For the active window, pane or control in tmux or GNU Screen, see
   =mux/=. The [[file:../lisp/terminal/mux/emacsvox-terminal-area.el][area reader]] identifies the status row and active window.
   The [[file:../lisp/terminal/mux/emacsvox-terminal-layout.el][layout reader]] follows the cursor into a pane. The [[file:../lisp/terminal/mux/emacsvox-terminal-windows.el][window reader]]

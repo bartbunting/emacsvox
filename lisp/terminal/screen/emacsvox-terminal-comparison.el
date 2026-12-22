@@ -248,5 +248,49 @@ Snapshots from different terminal generations are intentionally not compared."
      :changes changes
      :unchanged (null changes))))
 
+(defun emacsvox-terminal--complete-output-rows (diff snapshot)
+  "Return conservative complete output rows represented by DIFF and SNAPSHOT.
+Only newly inserted main-screen rows before the terminal cursor qualify."
+  (when (and (plist-get diff :text-changed)
+             (not (plist-get diff :size-changed))
+             (not (plist-get diff :alternate-screen-changed))
+             (not (plist-get snapshot :alternate-screen)))
+    (when-let* ((change (plist-get diff :row-change))
+                (cursor-row (plist-get snapshot :cursor-row)))
+      (let* ((old-rows (plist-get diff :old-rows))
+             (new-rows (plist-get diff :new-rows))
+             (changed-old-rows (plist-get change :old-rows))
+             (changed-new-rows (plist-get change :new-rows))
+             (overlap
+              (and old-rows new-rows
+                   (emacsvox-terminal--suffix-prefix-row-overlap
+                    old-rows new-rows)))
+             (start
+              (cond
+               ((null changed-old-rows)
+                (plist-get change :start))
+               ;; Some terminals append output by replacing one trailing
+               ;; empty placeholder.  Its match with a leading empty screen
+               ;; row is not useful evidence of scrolling.
+               ((and
+                 (= (length changed-old-rows) 1)
+                 (> (length changed-new-rows) 1)
+                 (string-empty-p (car changed-old-rows)))
+                (plist-get change :start))
+               ;; A final echoed input character and the command output can
+               ;; arrive in the same burst.  Skip only that continued row.
+               ((and
+                 (plist-get diff :user-input)
+                 (= (length changed-old-rows) 1)
+                 (> (length changed-new-rows) 1)
+                 (not (string-empty-p (car changed-old-rows)))
+                 (string-prefix-p
+                  (car changed-old-rows) (car changed-new-rows)))
+                (1+ (plist-get change :start)))
+               ((and overlap (> overlap 0)) overlap)))
+             (end (and start (min cursor-row (length new-rows)))))
+        (when (and start end (> end start))
+          (emacsvox-terminal--list-slice new-rows start end))))))
+
 (provide 'emacsvox-terminal-comparison)
 ;;; emacsvox-terminal-comparison.el ends here

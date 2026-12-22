@@ -310,6 +310,7 @@ terminal/readers/emacsvox-terminal-pager.elc \
 terminal/output/emacsvox-terminal-reply.elc \
 terminal/output/emacsvox-terminal-shell.elc \
 terminal/screen/emacsvox-terminal-focus.elc \
+terminal/screen/emacsvox-terminal-completion-change.elc \
 terminal/screen/emacsvox-terminal-menu.elc \
 terminal/screen/emacsvox-terminal-movement.elc \
 terminal/mux/emacsvox-terminal-mux-copy.elc \
@@ -668,6 +669,9 @@ terminal/output/emacsvox-terminal-prompt.elc terminal/output/emacsvox-terminal-o
 terminal/output/emacsvox-terminal-shell.elc: terminal/output/emacsvox-terminal-reply.elc \
 terminal/output/emacsvox-terminal-question.elc
 terminal/screen/emacsvox-terminal-focus.elc: terminal/output/emacsvox-terminal-output.elc
+terminal/screen/emacsvox-terminal-completion-change.elc: terminal/screen/emacsvox-terminal-comparison.elc \
+terminal/screen/emacsvox-terminal-focus.elc terminal/output/emacsvox-terminal-output.elc \
+terminal/output/emacsvox-terminal-prompt.elc
 terminal/screen/emacsvox-terminal-menu.elc: terminal/screen/emacsvox-terminal-focus.elc
 terminal/screen/emacsvox-terminal-movement.elc: terminal/screen/emacsvox-terminal-focus.elc \
 terminal/output/emacsvox-terminal-output.elc terminal/output/emacsvox-terminal-prompt.elc \
@@ -681,7 +685,7 @@ terminal/input/emacsvox-terminal-paste.elc: terminal/screen/emacsvox-terminal-ca
 terminal/output/emacsvox-terminal-progress.elc: terminal/screen/emacsvox-terminal-capture.elc \
 terminal/output/emacsvox-terminal-output.elc
 terminal/output/emacsvox-terminal-lines.elc: terminal/output/emacsvox-terminal-output.elc \
-terminal/output/emacsvox-terminal-progress.elc terminal/screen/emacsvox-terminal-comparison.elc
+terminal/output/emacsvox-terminal-progress.elc
 terminal/output/emacsvox-terminal-partial.elc: terminal/output/emacsvox-terminal-lines.elc \
 terminal/screen/emacsvox-terminal-capture.elc terminal/output/emacsvox-terminal-marked-prompt.elc
 terminal/output/emacsvox-terminal-frontier.elc: terminal/output/emacsvox-terminal-partial.elc \
@@ -734,7 +738,7 @@ terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-me
 terminal/screen/emacsvox-terminal-comparison.elc terminal/mux/emacsvox-terminal-area.elc \
 terminal/output/emacsvox-terminal-prompt.elc
 terminal/input/emacsvox-terminal-completion.elc: terminal/input/emacsvox-terminal-editing.elc \
-terminal/input/emacsvox-terminal-motion.elc terminal/screen/emacsvox-terminal-focus.elc \
+terminal/input/emacsvox-terminal-motion.elc terminal/screen/emacsvox-terminal-completion-change.elc \
 terminal/speech/emacsvox-terminal-presentation.elc
 terminal/input/emacsvox-terminal-deletion.elc: terminal/input/emacsvox-terminal-keys.elc \
 terminal/input/emacsvox-terminal-editing.elc

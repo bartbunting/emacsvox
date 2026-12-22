@@ -168,6 +168,39 @@
                       "-l" "emacsvox-preamble" "--eval" (prin1-to-string form)))
         (ert-fail (buffer-string))))))
 
+(ert-deftest emacsvox-terminal-completion-from-saved-screens ()
+  "Distinguish expansions, lists and unrelated output using only saved rows."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((load-prefer-newer t))
+      (require 'emacsvox-terminal-completion-change)
+      (cl-labels ((screen (text &optional alternate)
+                    (let ((rows (split-string text "\n")))
+                      (list :generation 1 :size '(40 . 6) :rows rows :text text
+                            :alternate-screen alternate :cursor-type :block
+                            :cursor-row (1- (length rows))
+                            :cursor-offset (length text) :cursor-column (length (car (last rows)))))))
+        (let* ((before (screen "$ git pu"))
+               (after (screen "$ git pu\npull    push\n$ git pu"))
+               (list-change (emacsvox-terminal--completion-output-change before after)))
+          (unless (and (equal (plist-get list-change :items) '("pull" "push"))
+                       (not (emacsvox-terminal--inline-completion-change before after))
+                       (not (emacsvox-terminal--completion-output-change before (screen "unrelated")))
+                       (equal "pull" (plist-get (emacsvox-terminal--inline-completion-change
+                                                 before (screen "$ git pull ")) :text)))
+            (error "Expected one result at the original prompt")))
+        (let ((old (screen "host$ cd ~/sr" t)))
+          (unless (and (equal "src/" (plist-get (emacsvox-terminal--alternate-inline-completion-change
+                                                 old (screen "host$ cd ~/src/" t)) :text))
+                       (not (emacsvox-terminal--alternate-inline-completion-change
+                             old (screen "host$ cd ~/sr\nother row" t)))
+                       (not (emacsvox-terminal--alternate-inline-completion-change
+                             old (plist-put (screen "host$ cd ~/src/" t) :cursor-type :unknown))))
+            (error "An alternate screen completion must extend the same row"))))
+      (dolist (library '(emacsvox-terminal-session emacsvox-terminal-clock
+                         emacsvox-terminal-completion emacsvox-terminal-completion-feedback
+                         emacsvox-terminal-presentation emacsvox-terminal-submission))
+        (when (featurep library) (error "Completion recognition loaded %s" library))))))
+
 (ert-deftest emacsvox-terminal-completion-feedback-without-tracker ()
   "Use one count for automatic speech, live review and a frozen list."
   (emacsvox-terminal-boundary--check-entry
@@ -696,7 +729,8 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
          (readers (remq 'emacsvox-terminal-editor libraries))
          (observers '(emacsvox-terminal-marked-prompt emacsvox-terminal-paste emacsvox-terminal-progress))
          (classifiers '(emacsvox-terminal-focus emacsvox-terminal-menu
-                        emacsvox-terminal-movement emacsvox-terminal-mux-copy))
+                        emacsvox-terminal-movement emacsvox-terminal-mux-copy
+                        emacsvox-terminal-completion-change))
          (geometry '(emacsvox-terminal-area emacsvox-terminal-layout emacsvox-terminal-windows))
          (owners (make-hash-table :test #'eq))
          (routes (make-hash-table :test #'eq))
@@ -802,7 +836,8 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                                    emacsvox-terminal-comparison
                                    emacsvox-terminal-prompt emacsvox-terminal-area))
                     (and (eq target 'emacsvox-terminal-focus)
-                         (memq library '(emacsvox-terminal-menu emacsvox-terminal-movement))))
+                         (memq library '(emacsvox-terminal-menu emacsvox-terminal-movement
+                                         emacsvox-terminal-completion-change))))
           (ert-fail (list library 'depends-on target)))))
     ;; Unread output and program reports can arrive without a redraw.
     ;; Neither may settle a display or select the foreground response.
