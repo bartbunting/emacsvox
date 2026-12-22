@@ -11518,6 +11518,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
            (alist-get :init-finished agent-shell--state) t
            (alist-get :id (alist-get :session agent-shell--state)) "test-session")
      (setq-local comint-last-output-start (copy-marker (point)))
+     (setq-local comint-input-ring (make-ring comint-input-ring-size))
      (setq-local shell-maker--config
                  (agent-shell--make-shell-maker-config :prompt "Test> "))
      (setq-local comint-prompt-regexp "^Test> ")
