@@ -1,12 +1,10 @@
 ;;; emacsvox-terminal-regions.el --- Numbered areas of a terminal display  -*- lexical-binding: t; -*-
 
-;; Copyright (C) 1995 -- 2024, T. V. Raman
-;; Copyright (c) 1994, 1995 by Digital Equipment Corporation.
+;; Copyright (C) 2026 Bart Bunting
 ;; Copyright (C) 2026 Emacsvox contributors
-;; All Rights Reserved.
 ;; SPDX-License-Identifier: GPL-2.0-or-later
 
-;; Author: T. V. Raman <tv.raman.tv@gmail.com>
+;; Author: Bart Bunting <bart@ursys.com.au>
 ;; Maintainer: Emacsvox contributors
 ;; Keywords: Emacsvox, Audio Desktop, terminals
 ;; URL: https://github.com/bartbunting/emacsvox

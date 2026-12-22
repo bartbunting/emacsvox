@@ -1,11 +1,10 @@
 ;;; emacsvox-table-reader.el --- Shared logical table reading  -*- lexical-binding: t; -*-
 
-;; Copyright (C) 2025, T. V. Raman
+;; Copyright (C) 2026 Bart Bunting
 ;; Copyright (C) 2026 Emacsvox contributors
-;; All Rights Reserved.
 ;; SPDX-License-Identifier: GPL-2.0-or-later
 
-;; Author: T. V. Raman <tv.raman.tv@gmail.com>
+;; Author: Bart Bunting <bart@ursys.com.au>
 ;; Maintainer: Emacsvox contributors
 ;; Keywords: Emacsvox,  Audio Desktop tables
 ;; URL: https://github.com/bartbunting/emacsvox

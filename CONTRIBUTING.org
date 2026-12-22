@@ -28,5 +28,12 @@ library structure.  Use the current project URL and an explicit SPDX licence
 identifier.  Only =lisp/emacsvox.el= carries the Emacsvox release =Version= and
 =Package-Requires= headers.
 
+For a new library, name the author and copyright holder of the new code.
+The historical notices in =lisp/.skeleton.el= apply to the template.
+For original work by Bart Bunting, see the header in
+=lisp/speech/omnivox-control-codec.el=.  When extracting existing code,
+check the source history and keep its authors and copyright notices,
+including the Emacspeak credits on inherited code.
+
 Run =make headers-check= after changing a maintained Lisp header.  Ordinary
 Lisp build and test requirements in =AGENTS.md= continue to apply.
