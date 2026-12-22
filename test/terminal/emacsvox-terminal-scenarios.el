@@ -728,11 +728,12 @@ identify a field after the first letters or a whole line were sent."
           (:wait 1000) (:speech)))))))
 
 (defun emacsvox-terminal-test--recording (replay)
-  "Time one confirmed move with REPLAY, including a redraw during delivery."
+  "Time a move with REPLAY, from a redraw during delivery to a late paint."
   (dolist (layout '(tmux screen))
-    (dolist (during '(nil t))
-      (ert-info ((format "Layout %s, during send %s" layout during))
-        (let* ((gnu (eq layout 'screen))
+    (dolist (delay '(nil 15 84 180))
+      (ert-info ((format "Layout %s, delay %s" layout delay))
+        (let* ((during (null delay))
+               (gnu (eq layout 'screen))
                (keys (if gnu "\C-a\t" "\C-bo"))
                (split (concat "\e[?1049hhost$ \e[5;1H"
                               (if gnu (format "\e[7m%-40s\e[m" "   0 shell") (make-string 40 ?─))
@@ -749,7 +750,7 @@ identify a field after the first letters or a whole line were sent."
                   (list :key (aref keys 0)) '(:wait 700))
             (if during
                 (list (list :key (aref keys 1) destination))
-              (list (list :key (aref keys 1)) '(:wait 15) destination))
+              (list (list :key (aref keys 1)) (list :wait delay) '(:speech) destination))
             (list
              '(:wait 200)
              (list :speech (if gnu "Window 1, private, bottom region" "Bottom pane, private"))
@@ -764,7 +765,7 @@ identify a field after the first letters or a whole line were sent."
                  (should (memq 'submission kinds))
                  (should (memq 'match checks))
                  (should-not (memq 'mismatch checks))
-                 (should (< (caar (last events)) 201))
+                 (should (< (caar (last events)) (+ (or delay 0) 110)))
                  (should-not (string-match-p "private\\|secret" (prin1-to-string recording)))
                  (should-not emacsvox-terminal--recording-timer)))
              '(:sent "")))))))))

@@ -184,7 +184,8 @@ TERMINAL-EXITING-P selects the last recorded live position."
                           deadline-delay))
                     (min (max 0.0 (- emacsvox-terminal--quiescence-delay stable)) deadline-delay)))
          (wait-until (emacsvox-terminal--mux-wait-until
-                      emacsvox-terminal--mux-request emacsvox-terminal--update-serial emacsvox-terminal--screen-snapshot)))
+                      emacsvox-terminal--mux-request emacsvox-terminal--update-serial
+                      emacsvox-terminal--screen-snapshot emacsvox-terminal--outer-screen)))
     (when (and wait-until emacsvox-terminal--pending-window-origin
                (null emacsvox-terminal--pending-alternate-screen-transitions))
       (setq delay (max delay (- wait-until (float-time)))))

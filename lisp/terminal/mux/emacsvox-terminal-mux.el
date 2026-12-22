@@ -114,10 +114,26 @@ appear.  Retain the destination and deadline without the typed text."
                       (emacsvox-terminal--window-locations screen outer))))
     (plist-put (copy-sequence hint) :await-field (if (eq action 'submit) 'submitted 'typing))))
 
-(defun emacsvox-terminal--mux-wait-until (request serial screen)
-  "Return the hold time if REQUEST still awaits a reply at SERIAL in SCREEN."
+(defun emacsvox-terminal--mux-expects-move-p (request)
+  "Whether REQUEST normally produces a new window or pane position.
+A pane or region move in an undivided window can be answered immediately."
+  (pcase (plist-get request :command)
+    ((or 'window 'create 'split 'break 'session) t)
+    ((or 'cycle 'pane 'focus)
+     (let ((location (car (plist-get request :origin))))
+       (not (equal (nth 1 location) (nth 2 location)))))))
+
+(defun emacsvox-terminal--mux-wait-until (request serial screen &optional outer)
+  "Return the hold time if REQUEST still awaits a reply at SERIAL in SCREEN.
+Use OUTER for the location of a pane that can repaint before a move."
   (when (and (plist-get request :wait-until)
              (or (equal serial (plist-get request :serial))
+                 (and (emacsvox-terminal--mux-expects-move-p request)
+                      (not (or (plist-get screen :mux-control)
+                               (emacsvox-terminal--mux-notice-key screen :motion-notice)
+                               (emacsvox-terminal--mux-notice-key screen :status-notice)))
+                      (equal (emacsvox-terminal--mux-path request)
+                             (emacsvox-terminal--window-locations screen outer)))
                  ;; A timed key can outlive an intervening redraw.
                  (and (memq (plist-get request :key)
                             (emacsvox-terminal--mux-option (plist-get request :tool) :timed-keys))

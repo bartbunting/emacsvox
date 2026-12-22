@@ -159,8 +159,9 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
 (defun emacsvox-terminal--track-mux-command (request now)
   "Assign REQUEST to this update and allow time for a redraw from NOW."
   (let ((wait (plist-get request :wait-until)))
-    ;; A new shell can take longer to start than a typical redraw.
-    (when (eq (plist-get request :command) 'create)
+    ;; The first redraw of a new position can arrive after the quiet
+    ;; interval. A confirmed move or notice ends the wait early.
+    (when (emacsvox-terminal--mux-expects-move-p request)
       (setq wait (max (or wait 0) (+ now emacsvox-terminal--quiescence-maximum-delay))))
     (setq emacsvox-terminal--mux-request
           (append (plist-put request :wait-until wait)

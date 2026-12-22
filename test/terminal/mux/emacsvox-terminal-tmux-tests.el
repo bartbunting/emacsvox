@@ -160,6 +160,23 @@
                (_ '(:wait 10)))
              '(:wait 140) '(:speech) '(:icons) '(:sent "\C-bx"))))))
 
+(ert-deftest emacsvox-eat-tmux-delayed-position ()
+  "Keep the original window through a late reply and bound the wait for silence."
+  (let ((split (emacsvox-eat-test--pane 'tmux-h '("host$ ") "other")))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" split) '(:wait 120) '(:speech)
+           '(:key ?\C-b) '(:key ?n) '(:wait 145) '(:speech)
+           "\e[2J\e[Hhost$ \e[12;1H[0] 1:build*\e[1;7H"
+           '(:wait 100) '(:speech "Window 1, build")
+           '(:key ?\C-b) '(:key ?p) '(:wait 95) '(:speech)
+           split '(:wait 100) '(:speech "Window 0, bash, top pane")
+           '(:key ?\C-b) '(:key ?o) '(:wait 15) "\e[1;7H" '(:wait 100) '(:speech)
+           "\e[7;7H" '(:wait 100) '(:speech "Bottom pane, bash")
+           '(:key ?\C-b) '(:key ?o) '(:wait 120) '(:speech)
+           '(:wait 160) '(:speech "Next pane requested")
+           '(:wait 500) '(:speech) '(:sent "\C-bn\C-bp\C-bo\C-bo")))))
+
 (ert-deftest emacsvox-eat-tmux-single-pane ()
   "Cycling a zoomed pane cannot establish the total number of panes."
   (dolist (profile '(terminal vim))
