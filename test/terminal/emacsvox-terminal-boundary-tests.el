@@ -422,7 +422,8 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
          (lambda (form)
            (when (and (or (memq library observers) (memq library readers)
                           (eq (gethash library routes) 'emacsvox-terminal-mux)
-                          (memq library '(emacsvox-terminal-lifecycle emacsvox-terminal-reply
+                              (memq library '(emacsvox-terminal-priority
+                                              emacsvox-terminal-lifecycle emacsvox-terminal-reply
                                           emacsvox-terminal-mux
                                           emacsvox-terminal-multiplexers)))
                       (or (memq (car form) '(run-at-time run-with-timer run-with-idle-timer))
@@ -460,6 +461,9 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                                    emacsvox-terminal-output emacsvox-terminal-prompt
                                    emacsvox-terminal-question emacsvox-terminal-reply)))
           (ert-fail (list reader 'depends-on target)))))
+    ;; The precedence rules must also work on a saved sequence of facts.
+    (should (memq 'emacsvox-terminal-priority (gethash 'emacsvox-terminal-decision edges)))
+    (should-not (gethash 'emacsvox-terminal-priority edges))
     ;; Speech and review compare the same shell evidence.  The comparison
     ;; cannot call either consumer or start another observation.
     (dolist (consumer '(emacsvox-terminal-shell emacsvox-terminal-results))
@@ -520,6 +524,10 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
 (ert-deftest emacsvox-eat-standalone-lifecycle ()
   "Exercise transitions with no terminal, speech server or live clock."
   (emacsvox-terminal-boundary--standalone "lifecycle"))
+
+(ert-deftest emacsvox-eat-standalone-priority ()
+  "Resolve competing results with no terminal or speech server."
+  (emacsvox-terminal-boundary--standalone "priority"))
 
 (ert-deftest emacsvox-eat-standalone-observers ()
   "Track rendered cells without the collector or a running terminal."
