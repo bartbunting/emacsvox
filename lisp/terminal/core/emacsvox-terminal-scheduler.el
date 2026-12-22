@@ -63,6 +63,9 @@
 (defvar-local emacsvox-terminal--quiescence-started-at nil
   "Time at which the current bounded terminal update burst began.")
 
+(defconst emacsvox-terminal--shell-step-delay 0.02
+  "Seconds to allow a second paint after a single confirmed shell arrow.")
+
 (defun emacsvox-terminal--output-input-boundary (&optional submit insert)
   "Start an input transaction, identifying a SUBMIT or INSERT when known."
   ;; A status refresh can leave the last decision relevant. A new
@@ -157,6 +160,43 @@ TERMINAL-EXITING-P selects the last recorded live position."
                        ((not terminal-exiting-p)))
              (emacsvox-terminal--settled-meter reading))))))))
 
+(defun emacsvox-terminal--shell-step-ready-p ()
+  "Whether the entire redraw still confirms one isolated shell arrow.
+An emulator may report the same cursor twice for one paint."
+  (and emacsvox-terminal--pending-navigation-intent
+       (not emacsvox-terminal--recent-navigation-intent)
+       emacsvox-terminal--pending-automatic-p emacsvox-terminal--pending-follow-live-p
+       (equal (plist-get emacsvox-terminal--pending-screen-diff :changes) '(cursor))
+       (not (or emacsvox-terminal--pending-window-origin
+                emacsvox-terminal--pending-alternate-screen-transitions emacsvox-terminal--pending-profile-origin
+                emacsvox-terminal--mux-request emacsvox-terminal--activity-action
+                emacsvox-terminal--alternate-submission emacsvox-terminal--pending-prompt
+                emacsvox-terminal--program-timer emacsvox-terminal--completion-snapshot
+                emacsvox-terminal--deletion-intent (emacsvox-terminal--output-pending-p)
+                (emacsvox-terminal--paste-input-p) (emacsvox-terminal--protected-row-p)))
+       (emacsvox-terminal--single-shell-step-p
+        emacsvox-terminal--pending-navigation-intent
+        emacsvox-terminal--pending-screen-baseline emacsvox-terminal--screen-snapshot)
+       (or (not (plist-get emacsvox-terminal--screen-snapshot :alternate-screen))
+           (emacsvox-terminal--alternate-editing-p))))
+
+(defun emacsvox-terminal--arm-quiescence (delay)
+  "Wait DELAY seconds before settling the current screen."
+  (emacsvox-terminal--arm
+   'emacsvox-terminal--quiescence-timer delay #'emacsvox-terminal--cancel-quiescence
+   #'emacsvox-terminal--finish-quiescence (current-buffer)
+   emacsvox-terminal--generation emacsvox-terminal--update-serial))
+
+(defun emacsvox-terminal--confirm-shell-step (serial series due)
+  "Settle SERIAL early only if no new input has started since SERIES.
+A second key can arrive before its redraw.  In that case keep the
+ordinary deadline DUE so the two movements can still be grouped."
+  (when (= serial emacsvox-terminal--update-serial)
+    (let ((remaining (- due (float-time))))
+      (if (and (/= series emacsvox-terminal--output-series) (> remaining 0))
+          (emacsvox-terminal--arm-quiescence remaining)
+        (emacsvox-terminal--finish-quiescence (current-buffer) emacsvox-terminal--generation serial)))))
+
 (defun emacsvox-terminal--schedule-quiescence ()
   "Restart the timer for the current selected terminal update burst."
   (let* ((now (float-time))
@@ -175,8 +215,13 @@ TERMINAL-EXITING-P selects the last recorded live position."
     (when (and wait-until emacsvox-terminal--pending-window-origin
                (null emacsvox-terminal--pending-alternate-screen-transitions))
       (setq delay (max delay (- wait-until (float-time)))))
-    (emacsvox-terminal--arm 'emacsvox-terminal--quiescence-timer delay #'emacsvox-terminal--cancel-quiescence
-                            #'emacsvox-terminal--finish-quiescence (current-buffer) emacsvox-terminal--generation emacsvox-terminal--update-serial)))
+    (if (and (not since) (> delay emacsvox-terminal--shell-step-delay)
+             (emacsvox-terminal--shell-step-ready-p))
+        (emacsvox-terminal--arm
+         'emacsvox-terminal--quiescence-timer emacsvox-terminal--shell-step-delay
+         #'emacsvox-terminal--cancel-quiescence #'emacsvox-terminal--confirm-shell-step
+         emacsvox-terminal--update-serial emacsvox-terminal--output-series (+ now delay))
+      (emacsvox-terminal--arm-quiescence delay))))
 
 (defun emacsvox-terminal--withdraw-burst-feedback ()
   "Keep requested input feedback after automatic output loses eligibility."

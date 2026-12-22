@@ -1774,8 +1774,42 @@ shows median milliseconds with the 95th percentile in parentheses.
 | tmux | 9.9 (10.6) | 9.9 (11.1) | 70.1 (70.6) | 70.4 (71.2) |
 | GNU Screen | 9.7 (10.3) | 10.0 (11.0) | 70.1 (71.0) | 70.1 (71.1) |
 
-The median changed by at most 0.3 ms. Left waits for the 60 ms
-quiet interval. Typing can speak as soon as EAT confirms the edit.
+The median changed by at most 0.3 ms. In both builds Left waited for
+the 60 ms quiet interval. Typing could speak as soon as EAT confirmed
+the edit.
+
+** Left and Right in a shell draft
+
+The [[file:../../lisp/terminal/core/emacsvox-terminal-scheduler.el][scheduler]] now waits 20 ms when one plain arrow moves the cursor
+one cell within a known shell input. The text, style, grid and prompt
+must stay the same. A second report of the same cursor can confirm
+the move again. A text change or a second arrow restores the ordinary
+60 ms wait. The [[file:../../test/terminal/emacsvox-terminal-scenarios.el][shared tests]] cover a second arrow before the first
+redraw and a second arrow whose own redraw is delayed.
+
+In a fresh graphical Emacs 31.0.90, type the lowercase alphabet
+at the Bash prompt. Press Left 17 times and Right 15 times. Wait
+for each request and allow another 50 ms before continuing. Measure
+from dispatch of the key macro to entry to the speech submission
+function. Use the [[*Repeating the shell checks][private shell setup]] with EAT 0.9.4 or Ghostel
+0.69.0. The four runs used =e1e73f534=, the revised scheduler twice,
+then the original build. All 768 keys requested the expected character
+exactly once. No audio played.
+
+Each entry gives the median and 95th percentile in milliseconds for
+64 keys per layout or 192 across all three, including the first movement.
+
+| Shell      |   EAT before |   EAT after | Ghostel before | Ghostel after |
+|------------+--------------+-------------+----------------+---------------|
+| Direct     | 71.7 (125.5) | 31.1 (69.1) |    62.2 (93.6) |   22.1 (51.7) |
+| tmux       | 71.3 (104.5) | 31.8 (70.2) |    62.5 (63.8) |   23.2 (65.3) |
+| GNU Screen | 72.9 (129.4) | 32.7 (86.5) |    63.3 (66.4) |   23.4 (59.1) |
+| All three  | 71.9 (119.5) | 31.9 (76.1) |    62.6 (71.4) |   23.0 (59.1) |
+
+In a separate check, Right at the end of the draft gave “newline”
+in direct Ghostel. Its display includes the separator before the next
+blank row. At a recognised shell prompt that separator now gives
+“End of terminal row” in all six layouts.
 
 ** Display and replay cost
 
@@ -1861,6 +1895,11 @@ and icon for each terminal submission.
 
 The [[*A pager after a height change][graphical height change]] also gave the same page and line requests
 in all six cases. These checks stop before audio playback.
+
+After separating the timers and shortening the wait for one shell
+arrow, a second comparison used =e1e73f534= as the baseline. All
+1,503 shared replays matched, including the order and content of
+12,134 decisions and 5,431 speech requests.
 
 ** Time to test an edit
 

@@ -77,7 +77,7 @@ Return (ACTION DIRECTION UNIT TAB).  A plain character has no intent."
                 ((or 'right 'end) 'right)
                 ('tab 'forward)
                 ((or 'backtab 'iso-lefttab) 'backward))))
-         (unit (cond ((and (memq event '(up down)) (equal count 1)) 'arrow)
+         (unit (cond ((and (memq event '(up down left right)) (equal count 1)) 'arrow)
                      ((memq event '(?\C-p ?\C-n)) 'history)
                      (word 'word))))
     (when (or action direction tab)

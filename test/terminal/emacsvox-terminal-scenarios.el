@@ -539,6 +539,36 @@ Repainting a question must neither repeat the cue nor answer it."
        (:key down) "\rhost$ cd src/\e[K" (:wait 100) (:speech "cd src/")
        (:sent "cd sr\t\e[A\e[B")))))
 
+(defun emacsvox-terminal-test--shell-arrows (replay)
+  "Read one confirmed step promptly.  Wait for a compound redraw to finish."
+  (emacsvox-terminal-test--shell
+   replay
+   (lambda (status)
+     `((:key ?a) (:key ?b) (:key ?c) "abc" (:wait 100) (:speech "abc")
+       (:key left) "\b" (:wait 35) (:speech "c")
+       (:key left) "\b" (:wait 35) (:speech "b")
+       (:key right) "\e[1;9H" (:wait 35) (:speech "c")
+       ;; A second paint changes the destination before the quiet check.
+       (:key left) "\b" (:wait 10) (:speech) "z\b"
+       ;; In a multiplexer a changed field no longer confirms an arrow.
+       (:wait 35) (:speech) (:wait 45) ,(if status '(:speech) '(:speech "z"))
+       ;; Two quick arrows still describe just the final position.
+       (:key right) "\e[1;9H" (:wait 10) (:key right) "\e[1;10H"
+       (:wait 35) (:speech) (:wait 45) (:speech "End of terminal row")
+       (:sent "abc\e[D\e[D\e[C\e[D\e[C\e[C")
+       ;; A second key can arrive before either the second or first paint.
+       (:key left) "\b" (:wait 10) (:key left) (:wait 25) (:speech)
+       "\b" (:wait 35) (:speech) (:wait 45) (:speech "z")
+       (:key right) (:wait 5) (:key right) "\e[1;9H" (:wait 25) (:speech)
+       "\e[1;10H" (:wait 35) (:speech) (:wait 45) (:speech "End of terminal row")
+       (:sent "\e[D\e[D\e[C\e[C")
+       ;; A further Right at the margin may cause no redraw.  Keep the
+       ;; original 60 ms deadline for the move that reached the end.
+       (:key left) "\b" (:wait 35) (:speech "c")
+       (:key right) "\e[1;10H" (:wait 10) (:key right)
+       (:wait 25) (:speech) (:wait 30) (:speech "End of terminal row")
+       (:sent "\e[D\e[C\e[C")))))
+
 (defun emacsvox-terminal-test--pager (replay)
   "Use REPLAY to read the opening page, one new line and the next page."
   (emacsvox-terminal-test--command
@@ -943,6 +973,7 @@ identify a field after the first letters or a whole line were sent."
       emacsvox-terminal-test--results-while-paused
       emacsvox-terminal-test--results-wrapped
       emacsvox-terminal-test--review-and-output
+      emacsvox-terminal-test--shell-arrows
       emacsvox-terminal-test--stop-and-output
       emacsvox-terminal-test--top
       emacsvox-terminal-test--top-in-a-pane

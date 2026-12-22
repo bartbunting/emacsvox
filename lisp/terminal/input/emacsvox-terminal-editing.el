@@ -340,8 +340,11 @@ the same check on review, before a repaint and when settling a burst."
     (if (and
          (eq (plist-get emacsvox-terminal--pending-navigation-intent :direction)
              (plist-get intent :direction))
-         (eq (plist-get emacsvox-terminal--pending-navigation-intent :unit)
-             (plist-get intent :unit)))
+         ;; Left and C-b, or Right and C-f, still form one movement.
+         ;; The arrow distinction only shortens the wait for a single key.
+         (or (memq (plist-get intent :direction) '(left right))
+             (eq (plist-get emacsvox-terminal--pending-navigation-intent :unit)
+                 (plist-get intent :unit))))
         (progn
           (setq emacsvox-terminal--pending-navigation-intent
                 (plist-put
@@ -368,6 +371,12 @@ the same check on review, before a repaint and when settling a burst."
          (screen
           (or view emacsvox-terminal--screen-snapshot
               (ignore-errors (emacsvox-terminal--capture-view)))))
+    ;; Two keys before the first paint need the same wait as a repeated
+    ;; arrow.  Keep the direction but drop the single-arrow distinction.
+    (when (and (eq unit 'arrow) (memq direction '(left right))
+               emacsvox-terminal--recent-navigation-intent
+               (<= now (plist-get emacsvox-terminal--recent-navigation-intent :deadline)))
+      (setq unit nil))
     (setq emacsvox-terminal--recent-input nil
           emacsvox-terminal--recent-navigation-intent
           (list

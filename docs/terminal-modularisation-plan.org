@@ -594,7 +594,10 @@ still belongs to the same terminal and speech destination. Screen
 updates, unread output and program reports have independent timers.
 Preserve the ordinary 60 ms quiet interval and 250 ms burst limit,
 early collection in small panes and the separate waits for multiplexer
-replies. Keep the existing 750 ms
+replies. A single Left or Right arrow can settle after 20 ms when
+only the cursor moved one cell within a known shell input. A second
+arrow or a change to the text restores the ordinary wait. Both paths
+use the same priority and cancellation rules. Keep the existing 750 ms
 navigation, two-second launch or completion and three-second editor
 association limits where they apply. Measure before changing them.
 

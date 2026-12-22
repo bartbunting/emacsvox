@@ -319,6 +319,27 @@ DIFF and content-free NAVIGATION provide causal evidence."
               (plist-get new-region :column-start)
               signature text))))))))
 
+(defun emacsvox-terminal--single-shell-step-p (navigation old new)
+  "Whether NAVIGATION moved one cell within a known shell input from OLD to NEW.
+The caller has already checked that only the cursor moved.  Require
+the original edit boundary and agreement between cells and characters."
+  (when-let* (((eq (plist-get navigation :unit) 'arrow))
+              ((eql (plist-get navigation :count) 1))
+              (step (pcase (plist-get navigation :direction) ('left -1) ('right 1)))
+              ((not (or (plist-get navigation :ambiguous) (plist-get navigation :cursor-past-margin)
+                        (plist-get new :cursor-past-margin) (plist-get new :reader-field)
+                        (plist-get new :mux-control))))
+              (row (plist-get navigation :input-start-row))
+              (column (plist-get navigation :cursor-column))
+              (offset (plist-get navigation :cursor-offset))
+              (start (plist-get navigation :input-row-offset)))
+    (and (eql row (plist-get navigation :cursor-row))
+         (eql row (plist-get old :cursor-row)) (eql row (plist-get new :cursor-row))
+         (eql column (plist-get old :cursor-column)) (eql (+ column step) (plist-get new :cursor-column))
+         (eql offset (plist-get old :cursor-offset)) (eql (+ offset step) (plist-get new :cursor-offset))
+         (equal (plist-get old :layout) (plist-get new :layout))
+         (eql start (emacsvox-terminal--shell-input-start new)))))
+
 (defun emacsvox-terminal--alternate-horizontal-p (navigation diff snapshot)
   "Whether NAVIGATION is a verified horizontal edit movement on SNAPSHOT.
 Ignore Tab, a selection change or a text redraw in DIFF."

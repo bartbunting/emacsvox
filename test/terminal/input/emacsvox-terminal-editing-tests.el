@@ -890,6 +890,18 @@ With QUOTE, use the semi-character quoted input command."
       (emacsvox-terminal--main-screen-navigation-text backward snapshot)
       "status"))))
 
+(ert-deftest emacsvox-eat-navigation-groups-horizontal-arrows-and-control-keys ()
+  "Use the normal quiet interval and speak the final destination once."
+  (emacsvox-eat-test--replay
+   48 7
+   '("host$ " (:wait 100) (:speech "host$ ")
+     (:key ?a) (:key ?b) (:key ?c) "abc" (:wait 100) (:speech "abc")
+     (:key left) "\b" (:wait 10) (:key ?\C-b) "\b"
+     (:wait 40) (:speech) (:wait 45) (:speech "b")
+     (:key ?\C-f) "\e[C" (:wait 10) (:key right) "\e[C"
+     (:wait 40) (:speech) (:wait 45) (:speech "End of terminal row")
+     (:sent "abc\e[D\C-b\C-f\e[C"))))
+
 (ert-deftest emacsvox-eat-navigation-distinguishes-the-last-cell-from-row-end ()
   "The logical cursor can move while EAT keeps it on the last visible cell."
   (let ((prefix (concat (make-string 76 ?x) " ")))

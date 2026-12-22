@@ -26,8 +26,8 @@
   "Distinguish single arrows, history, words and Tab completion."
   (dolist (case '((up up arrow) (prior up) (16 up history)
                   (down down arrow) (next down) (14 down history)
-                  (left left) (home left) (2 left)
-                  (right right) (end right) (6 right)
+                  (left left arrow) (home left) (2 left)
+                  (right right arrow) (end right) (6 right)
                   (9 forward nil t) (tab forward nil t)
                   (backtab backward) (iso-lefttab backward)
                   (?\M-b backward word) (?\M-f forward word)
@@ -35,7 +35,8 @@
     (ert-info ((format "Event %S" (car case)))
       (should (equal (emacsvox-terminal--key-intent (car case) 1)
                      (list nil (cadr case) (nth 2 case) (nth 3 case))))))
-  (should (equal (emacsvox-terminal--key-intent 'up 2) '(nil up nil nil))))
+  (dolist (key '(up down left right))
+    (should (equal (emacsvox-terminal--key-intent key 2) (list nil key nil nil)))))
 
 (ert-deftest emacsvox-eat-keys-fresh-symbols ()
   "Interpret a symbol before Emacs has cached its modifiers."
