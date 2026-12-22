@@ -429,7 +429,8 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
          (lambda (form)
            (when (and (or control (memq library observers) (memq library readers)
                           (eq (gethash library routes) 'emacsvox-terminal-mux)
-                          (memq library '(emacsvox-terminal-priority
+                          (memq library '(emacsvox-terminal-priority emacsvox-terminal-replay
+                                          emacsvox-terminal-reasons
                                           emacsvox-terminal-lifecycle emacsvox-terminal-reply
                                           emacsvox-terminal-mux
                                           emacsvox-terminal-multiplexers)))
@@ -480,6 +481,9 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
     ;; The precedence rules must also work on a saved sequence of facts.
     (should (memq 'emacsvox-terminal-priority (gethash 'emacsvox-terminal-decision edges)))
     (should-not (gethash 'emacsvox-terminal-priority edges))
+    (dolist (target (gethash 'emacsvox-terminal-replay edges))
+      (unless (memq target '(emacsvox-terminal-priority emacsvox-terminal-reasons))
+        (ert-fail (list 'emacsvox-terminal-replay 'depends-on target))))
     ;; Speech and review compare the same shell evidence.  The comparison
     ;; cannot call either consumer or start another observation.
     (dolist (consumer '(emacsvox-terminal-shell emacsvox-terminal-results))
@@ -546,6 +550,10 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
 (ert-deftest emacsvox-eat-standalone-lifecycle ()
   "Exercise transitions with no terminal, speech server or live clock."
   (emacsvox-terminal-boundary--standalone "lifecycle"))
+
+(ert-deftest emacsvox-eat-standalone-replay ()
+  "Replay decisions without the application readers, clock or speech."
+  (emacsvox-terminal-boundary--standalone "replay"))
 
 (ert-deftest emacsvox-eat-standalone-priority ()
   "Resolve competing results with no terminal or speech server."

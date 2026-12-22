@@ -144,6 +144,11 @@ An :entry question takes precedence over the :opening description.
 :input-keys selects which extra physical keys the terminal may forward.
 All readers can supply :describe for review without a live terminal.")
 
+(defun emacsvox-terminal--reader-explanation (reason)
+  "Return a reader's fixed explanation of REASON after the view has changed."
+  (seq-some (lambda (reader) (alist-get reason (plist-get (cdr reader) :explanations)))
+            emacsvox-terminal--readers))
+
 (defun emacsvox-terminal--profile-choices ()
   "Return (VALUE KEY NAME EFFECT) for each selectable terminal profile.
 Keep the shell and automatic choices available independently of the

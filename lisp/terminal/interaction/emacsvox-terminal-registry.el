@@ -101,11 +101,6 @@
   "Return the reader's short name for ACTIVITY."
   (or (plist-get activity :label) (emacsvox-terminal--reader-property activity :label)))
 
-(defun emacsvox-terminal--reader-explanation (reason)
-  "Return a reader's fixed explanation of REASON after the view has changed."
-  (seq-some (lambda (reader) (alist-get reason (plist-get (cdr reader) :explanations)))
-            emacsvox-terminal--readers))
-
 (defun emacsvox-terminal--expired-reason-p (reason)
   "Whether REASON explains an action that expired, even after a fallback."
   (or (eq reason 'activity-unconfirmed)

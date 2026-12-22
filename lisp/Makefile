@@ -289,6 +289,10 @@ terminal/mux/emacsvox-terminal-navigation.elc \
 terminal/core/emacsvox-terminal-session.elc \
 terminal/screen/emacsvox-terminal-capture.elc \
 terminal/core/emacsvox-terminal-clock.elc \
+terminal/interaction/emacsvox-terminal-catalogue.elc \
+terminal/speech/emacsvox-terminal-reasons.elc \
+terminal/interaction/emacsvox-terminal-priority.elc \
+terminal/interaction/emacsvox-terminal-replay.elc \
 terminal/interaction/emacsvox-terminal-action.elc \
 terminal/output/emacsvox-terminal-output.elc \
 terminal/output/emacsvox-terminal-question.elc \
@@ -321,7 +325,6 @@ terminal/readers/emacsvox-terminal-git-patch.elc \
 terminal/output/emacsvox-terminal-program.elc \
 terminal/speech/emacsvox-terminal-presentation.elc \
 terminal/readers/emacsvox-terminal-repl.elc \
-terminal/interaction/emacsvox-terminal-catalogue.elc \
 terminal/interaction/emacsvox-terminal-registry.elc \
 terminal/interaction/emacsvox-terminal-activity.elc \
 terminal/input/emacsvox-terminal-editing.elc \
@@ -351,7 +354,6 @@ terminal/readers/editors/emacsvox-terminal-vim.elc \
 terminal/readers/editors/emacsvox-terminal-editor.elc \
 terminal/interaction/emacsvox-terminal-interaction.elc \
 terminal/speech/emacsvox-terminal-delivery.elc \
-terminal/interaction/emacsvox-terminal-priority.elc \
 terminal/interaction/emacsvox-terminal-decision.elc \
 terminal/core/emacsvox-terminal-scheduler.elc \
 terminal/core/emacsvox-terminal-transition.elc \
@@ -597,6 +599,10 @@ terminal/mux/emacsvox-terminal-multiplexers.elc
 terminal/screen/emacsvox-terminal-capture.elc: terminal/core/emacsvox-terminal-session.elc \
 terminal/mux/emacsvox-terminal-layout.elc
 terminal/core/emacsvox-terminal-clock.elc: terminal/core/emacsvox-terminal-session.elc
+terminal/speech/emacsvox-terminal-reasons.elc: terminal/interaction/emacsvox-terminal-catalogue.elc \
+terminal/mux/emacsvox-terminal-multiplexers.elc
+terminal/interaction/emacsvox-terminal-replay.elc: terminal/interaction/emacsvox-terminal-priority.elc \
+terminal/speech/emacsvox-terminal-reasons.elc
 terminal/interaction/emacsvox-terminal-action.elc: terminal/core/emacsvox-terminal-clock.elc
 terminal/output/emacsvox-terminal-output.elc: terminal/screen/emacsvox-terminal-snapshot.elc
 terminal/output/emacsvox-terminal-question.elc: terminal/output/emacsvox-terminal-output.elc \
@@ -751,7 +757,7 @@ terminal/core/emacsvox-terminal-transition.elc
 terminal/input/emacsvox-terminal-input.elc: terminal/emacsvox-terminal-commands.elc
 terminal/core/emacsvox-terminal-process.elc: terminal/emacsvox-terminal-commands.elc
 terminal/review/emacsvox-terminal-explanation.elc: terminal/core/emacsvox-terminal-scheduler.elc \
-terminal/emacsvox-terminal-settings.elc
+terminal/emacsvox-terminal-settings.elc terminal/speech/emacsvox-terminal-reasons.elc
 terminal/review/emacsvox-terminal-review.elc: terminal/emacsvox-terminal-commands.elc \
 terminal/review/emacsvox-terminal-explanation.elc
 terminal/review/emacsvox-terminal-review-mode.elc: terminal/review/emacsvox-terminal-review.elc
