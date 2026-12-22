@@ -31,7 +31,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-terminal-review-mode)
+(require 'emacsvox-terminal-review)
 (require 'emacsvox-terminal-results)
 (eval-when-compile (require 'cl-lib))
 
@@ -98,11 +98,14 @@
 
 (defun emacsvox-terminal-review--move-result (step)
   "Move STEP results and speak the first line, leaving point at either limit."
-  (let ((index (+ (emacsvox-terminal-review--result-index) step)))
+  (let ((destination (emacsvox-terminal--review-destination
+                      (+ (emacsvox-terminal-review--result-index) step)
+                      (length emacsvox-terminal-review--entries))))
     (emacsvox-terminal--submit
-     (cond ((< index 0) "Oldest result")
-           ((>= index (length emacsvox-terminal-review--entries)) "Newest result")
-           (t (emacsvox-terminal-review--goto-result index)))
+     (pcase (cdr destination)
+       (:first "Oldest result")
+       (:last "Newest result")
+       (_ (emacsvox-terminal-review--goto-result (car destination))))
      (emacsvox-terminal--review-facts 'output-navigation) 'inspection
      nil 'replaceable emacsvox-terminal-review--navigation-delivery-key)))
 

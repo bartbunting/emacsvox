@@ -35,6 +35,7 @@
 (require 'emacsvox-terminal-completion)
 (require 'emacsvox-terminal-completion-feedback)
 (require 'emacsvox-terminal-explanation)
+(require 'emacsvox-terminal-review-display)
 (require 'emacsvox-terminal-layout-review)
 
 (defvar-local emacsvox-terminal-review--terminal-name nil
@@ -43,20 +44,11 @@
 (defvar-local emacsvox-terminal-review--source-buffer nil
   "Live terminal buffer from which this frozen review was explicitly copied.")
 
-(defvar-local emacsvox-terminal-review--snapshot nil
-  "Immutable terminal screen copied for this review buffer.")
-
 (defvar-local emacsvox-terminal-review--active-area nil
   "Bounded active area speech copied when this review was opened.")
 
 (defvar-local emacsvox-terminal-review--explanation nil
   "Content-free decision explanation captured with this frozen review.")
-
-(defvar-local emacsvox-terminal-review--completion nil
-  "Immutable completion/help presentation copied for this review buffer.")
-
-(defvar-local emacsvox-terminal-review--focus nil
-  "Immutable conservative focus inference copied for this review buffer.")
 
 (defvar-local emacsvox-terminal-review--status nil
   "Immutable terminal status copied for this review buffer.")
@@ -69,6 +61,23 @@
 
 (defvar-local emacsvox-terminal-review--metadata nil
   "Immutable sanitized terminal metadata change copied for this review buffer.")
+
+(defvar-local emacsvox-terminal-review--navigation-delivery-key nil
+  "Replacement key used to interrupt stale frozen-row announcements.")
+
+(defun emacsvox-terminal-review--attach (source key)
+  "Connect the review to SOURCE and use KEY for its movement announcements."
+  (setq-local emacsvox-terminal-review--source-buffer source
+              emacsvox-terminal-review--navigation-delivery-key key))
+
+(defun emacsvox-terminal-review--forget-source ()
+  "Clear the source terminal's reference when this review buffer is killed."
+  (let ((source emacsvox-terminal-review--source-buffer)
+        (review (current-buffer)))
+    (setq emacsvox-terminal-review--source-buffer nil)
+    (when (buffer-live-p source)
+      (with-current-buffer source
+        (emacsvox-terminal--kill-review-buffer review)))))
 
 (defun emacsvox-terminal--ensure-review-context (&optional inspect keep-stream)
   "Check for a reviewable terminal and give inspection priority.

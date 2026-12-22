@@ -32,7 +32,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-regions)
-(require 'emacsvox-terminal-review-mode)
+(require 'emacsvox-terminal-review)
 
 (defun emacsvox-terminal--region-display ()
   "Return the full redacted screen for the current terminal or review."

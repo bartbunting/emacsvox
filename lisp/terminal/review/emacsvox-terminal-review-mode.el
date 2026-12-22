@@ -34,173 +34,29 @@
 (require 'emacsvox-terminal-review)
 (require 'emacsvox-terminal-completion)
 
-(defvar-local emacsvox-terminal-review--view 'screen
-  "Kind of frozen content currently rendered in this review buffer.")
-
-(defvar-local emacsvox-terminal-review--navigation-delivery-key nil
-  "Replacement key used to interrupt stale frozen-row announcements.")
-
-(defun emacsvox-terminal-review--attach (source key)
-  "Connect the review to SOURCE and use KEY for its movement announcements."
-  (setq-local emacsvox-terminal-review--source-buffer source
-              emacsvox-terminal-review--navigation-delivery-key key))
-
-(defun emacsvox-terminal-review--forget-source ()
-  "Clear the source terminal's reference when this review buffer is killed."
-  (let ((source emacsvox-terminal-review--source-buffer)
-        (review (current-buffer)))
-    (setq emacsvox-terminal-review--source-buffer nil)
-    (when (buffer-live-p source)
-      (with-current-buffer source
-        (emacsvox-terminal--kill-review-buffer review)))))
-
-(defun emacsvox-terminal-review--copy-data (value)
-  "Return a deep mutable-container and string copy of data-only VALUE."
-  (cond
-   ((stringp value) (copy-sequence value))
-   ((consp value)
-    ;; Style lists can contain one entry per cell.  Recurse only into
-    ;; nested data and preserve dotted tails such as the screen size.
-    (let (items)
-      (while (consp value)
-        (push (emacsvox-terminal-review--copy-data (car value)) items)
-        (setq value (cdr value)))
-      (nconc (nreverse items) (emacsvox-terminal-review--copy-data value))))
-   ((vectorp value)
-    (apply
-     #'vector
-     (mapcar #'emacsvox-terminal-review--copy-data (append value nil))))
-   (t value)))
-
-(defun emacsvox-terminal-review--normalized-face-property (normalized)
-  "Return an Emacs face property reconstructed from NORMALIZED face data."
-  (when normalized
-    (let ((faces (copy-sequence (plist-get normalized :faces)))
-          attributes)
-      (dolist (entry (plist-get normalized :attributes))
-        (setq attributes
-              (append attributes (list (car entry) (cdr entry)))))
-      (cond
-       ((and faces attributes) (append faces (list attributes)))
-       ((cdr faces) faces)
-       ((car faces) (car faces))
-       (attributes attributes)))))
-
-(defun emacsvox-terminal-review--apply-styles ()
-  "Apply normalized frozen screen styles to the current review buffer."
-  (let* ((snapshot emacsvox-terminal-review--snapshot)
-         (text-length (length (or (plist-get snapshot :text) "")))
-         (origin (point-min)))
-    (dolist (run (plist-get snapshot :styles))
-      (let* ((start (+ origin (max 0 (car run))))
-             (end (+ origin (min text-length (cadr run))))
-             (style (caddr run))
-             (face
-              (emacsvox-terminal-review--normalized-face-property
-               (plist-get style :face)))
-             (mouse-face
-              (emacsvox-terminal-review--normalized-face-property
-               (plist-get style :mouse-face)))
-             properties)
-        (when face (setq properties (append properties (list 'face face))))
-        (when mouse-face
-          (setq properties
-                (append properties (list 'mouse-face mouse-face))))
-        (when-let* ((traits (plist-get style :traits)))
-          (setq properties
-                (append
-                 properties
-                 (list 'emacsvox-eat-style-traits
-                       (copy-sequence traits)))))
-        (when (and properties (< start end))
-          (add-text-properties start end properties))))))
-
-(defun emacsvox-terminal-review--rows (&optional view)
-  "Return frozen rows for VIEW, defaulting to the current review view."
-  (pcase (or view emacsvox-terminal-review--view)
-    ('completion (plist-get emacsvox-terminal-review--completion :rows))
-    (_ (plist-get emacsvox-terminal-review--snapshot :rows))))
-
-(defun emacsvox-terminal-review--render (view)
-  "Render immutable terminal VIEW in the current read-only review buffer."
-  (let ((rows (emacsvox-terminal-review--rows view))
-        (cursor-row
-         (and (eq view 'screen)
-              (plist-get emacsvox-terminal-review--snapshot :cursor-row)))
-        (focus-start
-         (and (eq view 'screen)
-              (plist-get emacsvox-terminal-review--focus :row-start)))
-        (focus-end
-         (and (eq view 'screen)
-              (plist-get emacsvox-terminal-review--focus :row-end)))
-        (inhibit-read-only t)
-        (inhibit-modification-hooks t))
-    (setq emacsvox-terminal-review--view view)
-    (erase-buffer)
-    (cl-loop
-     for row in rows
-     for index from 0
-     do
-     (let ((start (point)))
-       (insert (emacsvox-terminal--sanitize-output-row row) "\n")
-       (add-text-properties
-        start (point)
-        (append
-         (list 'emacsvox-eat-review-row index
-               'emacsvox-eat-review-view view
-               'rear-nonsticky t)
-         (when (and (integerp cursor-row) (= index cursor-row))
-           '(emacsvox-eat-review-cursor t))
-         (when (and (integerp focus-start) (integerp focus-end)
-                    (<= focus-start index focus-end))
-           (list 'emacsvox-eat-review-focus
-                 emacsvox-terminal-review--focus))))))
-    (when (eq view 'screen) (emacsvox-terminal-review--apply-styles))
-    (goto-char (point-min))
-    (set-buffer-modified-p nil)))
-
-(defun emacsvox-terminal-review--row-position ()
-  "Keep the end of the buffer on the last retained row's newline."
-  (if (and (eobp) (not (bobp))) (1- (point)) (point)))
-
-(defun emacsvox-terminal-review--row-at-point ()
-  "Return the zero-based frozen row represented at point, or nil."
-  (get-text-property (emacsvox-terminal-review--row-position) 'emacsvox-eat-review-row))
-
-(defun emacsvox-terminal-review--goto-row (row)
-  "Move point to frozen zero-based ROW in the current rendered view."
-  (let ((count (length (emacsvox-terminal-review--rows))))
-    (when (> count 0)
-      (goto-char (point-min))
-      (forward-line (max 0 (min row (1- count))))
-      (emacsvox-terminal-review--row-at-point))))
-
 (defun emacsvox-terminal-review--row-label (row)
-  "Describe the position of zero-based ROW at point in the frozen view."
-  (let ((count (length (emacsvox-terminal-review--rows)))
-        (start (line-beginning-position)))
-    (if (eq emacsvox-terminal-review--view 'completion)
-        (format "Completion row %d of %d" (1+ row) count)
+  "Describe the position of ROW in the frozen view."
+  (let ((number (1+ (plist-get row :index)))
+        (count (plist-get row :count)))
+    (if (eq (plist-get row :view) 'completion)
+        (format "Completion row %d of %d" number count)
       (concat
-       (format "Terminal row %d of %d" (1+ row) count)
-       (when (get-text-property start 'emacsvox-eat-review-cursor)
-         ", captured cursor")
-       (when-let* ((focus (get-text-property start 'emacsvox-eat-review-focus)))
+       (format "Terminal row %d of %d" number count)
+       (when (plist-get row :cursor) ", captured cursor")
+       (when-let* ((focus (plist-get row :focus)))
          (format ", likely focus, %s confidence"
                  (or (plist-get focus :confidence) 'unknown)))))))
 
 (defun emacsvox-terminal-review--current-line-description (&optional text-only)
-  "Return the styled frozen row at point, omitting its position for TEXT-ONLY."
-  (save-excursion
-    (goto-char (emacsvox-terminal-review--row-position))
-    (when-let* ((row (emacsvox-terminal-review--row-at-point)))
-      (let ((text (buffer-substring (line-beginning-position) (line-end-position)))
-            (label (unless text-only (emacsvox-terminal-review--row-label row))))
-        (if (string-blank-p text)
-            (if label (concat label " is blank")
-              (propertize "Blank" 'emacsvox-aural-facts
-                          (list :line-condition (if (string-empty-p text) 'empty 'whitespace-only))))
-          (concat (when label (concat label ": ")) (emacsvox-terminal--speech-row text)))))))
+  "Describe the styled frozen row, omitting its position for TEXT-ONLY."
+  (when-let* ((row (emacsvox-terminal-review--current-row)))
+    (let ((text (plist-get row :text))
+          (label (unless text-only (emacsvox-terminal-review--row-label row))))
+      (if (string-blank-p text)
+          (if label (concat label " is blank")
+            (propertize "Blank" 'emacsvox-aural-facts
+                        (list :line-condition (if (string-empty-p text) 'empty 'whitespace-only))))
+        (concat (when label (concat label ": ")) (emacsvox-terminal--speech-row text))))))
 
 (defun emacsvox-eat-review-speak-current-line
     (&optional introduction replaceable-p)
@@ -227,17 +83,14 @@ review because only the newly reached row remains useful."
 
 (defun emacsvox-terminal-review--move (delta)
   "Move by DELTA frozen rows and speak the destination."
-  (let* ((rows (emacsvox-terminal-review--rows))
-         (count (length rows))
-         (current (or (emacsvox-terminal-review--row-at-point) 0))
-         (requested (+ current delta))
-         (target (max 0 (min requested (1- count))))
-         introduction)
-    (unless (> count 0) (user-error "This frozen view contains no rows"))
-    (when (< requested 0) (setq introduction "First retained row. "))
-    (when (>= requested count) (setq introduction "Last retained row. "))
-    (emacsvox-terminal-review--goto-row target)
-    (emacsvox-eat-review-speak-current-line introduction t)))
+  (let* ((current (or (emacsvox-terminal-review--row-at-point) 0))
+         (destination (emacsvox-terminal-review--goto-row (+ current delta))))
+    (unless destination (user-error "This frozen view contains no rows"))
+    (emacsvox-eat-review-speak-current-line
+     (pcase (cdr destination)
+       (:first "First retained row. ")
+       (:last "Last retained row. "))
+     t)))
 
 (defun emacsvox-eat-review-next-line (&optional count)
   "Move forward COUNT frozen terminal rows and speak the destination."
@@ -311,21 +164,6 @@ review because only the newly reached row remains useful."
      "No likely terminal focus was frozen for this review"
      'output-navigation)))
 
-(defun emacsvox-terminal-review--styled-regions ()
-  "Return nonblank selection-like regions from the frozen screen."
-  (seq-filter
-   (lambda (region)
-     (emacsvox-terminal--bounded-focus-text (plist-get region :text)))
-   (emacsvox-terminal--highlight-regions emacsvox-terminal-review--snapshot)))
-
-(defun emacsvox-terminal-review--styled-region-at-offset (regions offset)
-  "Return the member of REGIONS containing frozen screen OFFSET."
-  (seq-find
-   (lambda (region)
-     (<= (plist-get region :start) offset
-         (1- (plist-get region :end))))
-   regions))
-
 (defun emacsvox-terminal-review--speak-styled-region (region regions)
   "Speak selection-like REGION and its position among REGIONS."
   (let* ((origin (point-min))
@@ -353,34 +191,13 @@ review because only the newly reached row remains useful."
   "Move to and speak a frozen selection-like region in DIRECTION."
   (unless (derived-mode-p 'emacsvox-eat-review-mode)
     (user-error "Open a frozen terminal review first"))
-  (unless (eq emacsvox-terminal-review--view 'screen)
-    (emacsvox-terminal-review--render 'screen))
-  (let* ((regions (emacsvox-terminal-review--styled-regions))
-         (offset (- (point) (point-min)))
-         (current
-          (emacsvox-terminal-review--styled-region-at-offset regions offset))
-         (anchor (if current (plist-get current :start) offset))
-         (region
-          (if (eq direction 'next)
-              (seq-find
-               (lambda (candidate)
-                 (if current
-                     (> (plist-get candidate :start) anchor)
-                   (>= (plist-get candidate :start) anchor)))
-               regions)
-            (seq-find
-             (lambda (candidate)
-               (< (plist-get candidate :start) anchor))
-             (reverse regions)))))
-    (if region
-        (progn
-          (goto-char (+ (point-min) (plist-get region :start)))
-          (emacsvox-terminal-review--speak-styled-region region regions))
-      (emacsvox-terminal--submit-review
-       (if (eq direction 'next)
-           "No later selection-like styled region is frozen"
-         "No earlier selection-like styled region is frozen")
-       'output-navigation))))
+  (if-let* ((selection (emacsvox-terminal-review--select-styled-region direction)))
+      (emacsvox-terminal-review--speak-styled-region (car selection) (cdr selection))
+    (emacsvox-terminal--submit-review
+     (if (eq direction 'next)
+         "No later selection-like styled region is frozen"
+       "No earlier selection-like styled region is frozen")
+     'output-navigation)))
 
 (defun emacsvox-eat-review-next-styled-region ()
   "Move to and speak the next frozen selection-like styled region."
@@ -471,17 +288,6 @@ without sending terminal input; and q kills the content-bearing review buffer."
   (setq-local truncate-lines t)
   (buffer-disable-undo)
   (add-hook 'kill-buffer-hook #'emacsvox-terminal-review--forget-source nil t))
-
-(defun emacsvox-terminal--freeze-focus (screen focus)
-  "Translate the copied FOCUS in SCREEN into full terminal coordinates."
-  (let ((copy (emacsvox-terminal-review--copy-data focus)))
-    (when copy
-      (dolist (layer (plist-get screen :layout))
-        (dolist (key '(:row-start :row-end :column-start :column-end))
-          (when (integerp (plist-get copy key))
-            (cl-incf (plist-get copy key)
-                     (nth (if (memq key '(:row-start :row-end)) 2 3) layer))))))
-    copy))
 
 (defun emacsvox-eat-review-screen ()
   "Open a read-only review copied from the retained terminal screen.

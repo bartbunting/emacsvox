@@ -36,6 +36,7 @@
 (require 'emacsvox-terminal-process)
 (require 'emacsvox-terminal-input)
 (require 'emacsvox-terminal-echo)
+(require 'emacsvox-terminal-review-mode)
 (require 'emacsvox-terminal-result-review)
 (require 'emacsvox-terminal-region-commands)
 

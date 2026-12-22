@@ -95,20 +95,21 @@ A partial move reaches the last available destination."
       ;; A repaint can leave an independent marker above the new grid.
       (when (< emacsvox-eterm-pointer (point-min))
         (set-marker emacsvox-eterm-pointer (point-min)))
-      (let ((start (point)))
-        (pcase unit
-          ('line
-           (forward-line count)
-           (beginning-of-line))
-          ('char (goto-char (+ start count)))
-          ('word (forward-word count)))
-        (if (and (not (zerop count))
-                 (if (eq unit 'line)
-                     (<= (line-beginning-position) start (line-end-position))
-                   (= start (point))))
-            (if (< count 0) :first :last)
-          (set-marker emacsvox-eterm-pointer (point))
-          nil)))))
+      (let* ((start (point))
+             (limit
+              (if (eq unit 'line)
+                  (let* ((row (1- (line-number-at-pos)))
+                         (destination (emacsvox-terminal--review-destination
+                                       (+ row count) (line-number-at-pos (point-max)))))
+                    (forward-line (- (car destination) row))
+                    (and (= row (car destination)) (cdr destination)))
+                (pcase unit
+                  ('char (goto-char (+ start count)))
+                  ('word (forward-word count)))
+                (and (/= count 0) (= start (point))
+                     (if (< count 0) :first :last)))))
+        (unless limit (set-marker emacsvox-eterm-pointer (point)))
+        limit))))
 
 (defun emacsvox-eterm--find-text (text direction)
   "Move the pointer to visible TEXT in DIRECTION, returning nil on failure."

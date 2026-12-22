@@ -65,6 +65,16 @@ Adapters without visibility information use nil or `:unknown'.  Such
 a cursor confirms neither a visible input field nor a hidden menu."
   (not (memq (plist-get view :cursor-type) '(nil :unknown :invisible))))
 
+(defun emacsvox-terminal--review-destination (index count)
+  "Return (POSITION . LIMIT) for zero-based INDEX among COUNT items.
+LIMIT is :first or :last when movement would pass that end.  Return
+nil for an empty view.  A live pointer, frozen screen and command
+history each decide how to present a limit."
+  (when (> count 0)
+    (cond ((< index 0) (cons 0 :first))
+          ((>= index count) (cons (1- count) :last))
+          (t (cons index nil)))))
+
 (defun emacsvox-terminal--split-screen-rows (text)
   "Split terminal TEXT into rows while preserving empty rows."
   (let ((start 0)

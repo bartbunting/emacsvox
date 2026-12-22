@@ -488,12 +488,26 @@
                 (featurep 'emacsvox-eat) (featurep 'emacsvox-ghostel))
         (error "Explanation loaded a review buffer or adapter")))))
 
+(ert-deftest emacsvox-terminal-review-display-without-speech ()
+  "Render and navigate a frozen screen independently of live interaction."
+  (with-temp-buffer
+    (unless (zerop (emacsvox-terminal-test--isolated
+                    "emacsvox-terminal-review-display-tests" "--eval"
+                    "(when (or (featurep 'emacsvox-terminal-review-mode)
+                               (featurep 'emacsvox-terminal-capture)
+                               (featurep 'emacsvox-terminal-submission)
+                               (featurep 'emacsvox-preamble))
+                       (error \"Frozen display loaded live feedback\"))"
+                    "-f" "ert-run-tests-batch-and-exit"))
+      (ert-fail (buffer-string)))))
+
 (ert-deftest emacsvox-terminal-eterm-display-without-speech ()
   "Exercise Term's renderer and display adapter without loading speech."
   (with-temp-buffer
     (unless (zerop (emacsvox-terminal-test--isolated
                     "emacsvox-eterm-display-tests" "--eval"
-                    "(when (or (featurep 'emacsvox-eterm) (featurep 'emacsvox-terminal))
+                    "(when (or (featurep 'emacsvox-eterm-review) (featurep 'emacsvox-eterm)
+                               (featurep 'emacsvox-terminal))
                        (error \"Display capture loaded terminal feedback\"))"
                     "-f" "ert-run-tests-batch-and-exit"))
       (ert-fail (buffer-string)))))
