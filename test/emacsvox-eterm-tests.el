@@ -26,7 +26,12 @@
       (cl-letf (((symbol-function 'emacsvox-keymap) emacsvox-keymap)
                 ((symbol-function 'emacsvox-eterm-prefix-command)
                  emacsvox-eterm-keymap))
-        (dotimes (_ 2) (emacsvox-eterm-setup-raw-keys))
+        (let ((recovery (if (equal prefix "C-e") (kbd "C-e") "e")))
+          (define-key emacsvox-keymap recovery #'move-end-of-line)
+          (dotimes (_ 2) (emacsvox-eterm-setup-raw-keys))
+          (should (eq (lookup-key emacsvox-keymap recovery) 'move-end-of-line)))
+        (should (eq (lookup-key term-raw-map (vconcat emacsvox-prefix (kbd "C-c")))
+                    'emacsvox-selective-display))
         (should
          (eq (lookup-key term-raw-map
                          (if (equal prefix "C-e")

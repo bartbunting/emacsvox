@@ -150,9 +150,13 @@
 Useful when eterm is in review mode.")
 
 (defun emacsvox-eterm-setup-raw-keys ()
-  "Setup emacsvox keys for raw terminal mode."
+  "Keep Term's raw input shortcuts local to its character map."
   (when term-raw-map
-    (define-key term-raw-map emacsvox-prefix 'emacsvox-keymap)
+    ;; A mode change restores end-of-line on the global speech prefix.
+    ;; Inherit that map so the repeated key can still reach the child.
+    (let ((map (make-sparse-keymap)))
+      (set-keymap-parent map emacsvox-keymap)
+      (define-key term-raw-map emacsvox-prefix map))
     (emacsvox-keymap--bind-recovery
      term-raw-map 'emacsvox-eterm-maybe-send-raw t)
     (define-key term-raw-map emacsvox-eterm-prefix

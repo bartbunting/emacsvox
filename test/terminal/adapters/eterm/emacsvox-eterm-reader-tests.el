@@ -458,5 +458,26 @@
                (should-not (plist-get view :review-only))))
            '(:sent "")))))
 
+(ert-deftest emacsvox-eterm-review-keeps-raw-prefix-local ()
+  "Opening either review must not exchange Term and global recovery keys."
+  (emacsvox-eterm-test--replay
+   48 7
+   (list "host$ task" '(:wait 150) '(:key 13) '(:sent "\r")
+         "\r\nhello\r\nhost$ " '(:wait 250)
+         (lambda ()
+           (let ((source (current-buffer)))
+             (execute-kbd-macro (kbd "C-c C-u C-e q o"))
+             (should (derived-mode-p 'emacsvox-terminal-output-review-mode))
+             (should (string-search "hello" (buffer-string)))
+             (execute-kbd-macro (kbd "q"))
+             (should (eq (current-buffer) source))
+             (execute-kbd-macro (kbd "C-e C-e"))
+             (execute-kbd-macro (kbd "C-e q r"))
+             (should (derived-mode-p 'emacsvox-eat-review-mode))
+             (execute-kbd-macro (kbd "q"))
+             (should (eq (current-buffer) source))
+             (execute-kbd-macro (kbd "C-e C-e"))))
+         '(:sent "\C-e\C-e"))))
+
 (provide 'emacsvox-eterm-reader-tests)
 ;;; emacsvox-eterm-reader-tests.el ends here
