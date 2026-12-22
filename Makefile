@@ -279,9 +279,11 @@ bytecode-dev: check-emacs config-etc
 	$(MAKE) -C lisp EMACS="$(EMACS)" batch-dev
 	$(MAKE) EMACS="$(EMACS)" bytecode-check
 
+# A literal $(MAKE) runs the whole recipe even under -n. Run this
+# read-only query without the parent build's force or jobserver flags.
 bytecode-check: check-emacs
 	@set -eu; \
-		if ! $(MAKE) -C lisp EMACS="$(EMACS)" --question all; then \
+		if ! MAKEFLAGS= "$(MAKE_COMMAND)" --no-print-directory -C lisp EMACS="$(EMACS)" --question all; then \
 			echo "Emacsvox byte-code is missing or stale; run make bytecode." >&2; \
 			exit 1; \
 		fi; \

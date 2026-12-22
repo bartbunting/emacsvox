@@ -33,6 +33,17 @@
         (should (zerop status)))
       (should (string-match-p "emacsvox-auto-generate-autoloads" (buffer-string))))))
 
+(ert-deftest emacsvox-build-dev-preview-defers-preflight ()
+  "Show the build and preflight without checking unbuilt files."
+  (skip-unless (executable-find "make"))
+  (with-temp-buffer
+    (should (zerop (call-process "make" nil t nil "--no-print-directory" "-Bn" "-C"
+                                 emacsvox-native-tests-root "EMACS=false" "bytecode-dev")))
+    (goto-char (point-min))
+    (should (search-forward "emacsvox-bytecode-incremental" nil t))
+    (should (search-forward "--question all" nil t))
+    (should (search-forward "emacsvox-paths--check-bytecode" nil t))))
+
 (ert-deftest emacsvox-native-build-matches-canonical-make-inventory ()
   (let ((native (mapcar (lambda (path) (concat (file-relative-name path (expand-file-name "lisp" emacsvox-native-tests-root)) "c"))
                         (emacsvox-native-bytecode-plan emacsvox-native-tests-root)))
@@ -136,6 +147,16 @@
                 (let ((status (call-process "make" nil t nil "-C" directory
                                             "--question" "all")))
                   (should (memq status '(0 1)))
+                  (should (eq (zerop status) (nth 3 case)))))
+              ;; The top-level preflight must still reject stale inputs
+              ;; after a forced build, even when the Emacs checks succeed.
+              (with-temp-buffer
+                (let ((status (call-process
+                               "make" nil t nil "-B" "-C" root "-f"
+                               (expand-file-name "Makefile" emacsvox-native-tests-root)
+                               (concat "OMNIVOX_RELEASE_DIR=" emacsvox-native-tests-root
+                                       "servers/omnivox-release")
+                               "EMACS=true" "bytecode-check")))
                   (should (eq (zerop status) (nth 3 case))))))))
       (delete-directory root t))))
 
