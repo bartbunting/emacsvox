@@ -108,14 +108,14 @@ withdraw just the pending report so later output can still follow."
 (defun emacsvox-terminal--review-state-value (terminal-variable review-variable)
   "Return retained TERMINAL-VARIABLE or frozen REVIEW-VARIABLE for review."
   (cond
-   ((derived-mode-p 'emacsvox-eat-review-mode)
+   ((derived-mode-p 'emacsvox-terminal-review-mode)
     (symbol-value review-variable))
    ((emacsvox-terminal--buffer-p)
     (emacsvox-terminal--ensure-review-context)
     (symbol-value terminal-variable))
    (t (user-error "Open a supported terminal or its frozen review"))))
 
-(defun emacsvox-eat-speak-prompt ()
+(defun emacsvox-terminal-speak-prompt ()
   "Read the most recently identified shell prompt.
 This explicit command works regardless of autospeak or prompt preference."
   (interactive)
@@ -131,12 +131,12 @@ This explicit command works regardless of autospeak or prompt preference."
   "Describe the current task or the last status on the live display."
   (or (emacsvox-terminal--program-review) emacsvox-terminal--last-status-text))
 
-(defun emacsvox-eat-speak-retained-status ()
+(defun emacsvox-terminal-speak-retained-status ()
   "Read the current program report or the last retained terminal status.
 In Ghostel this includes any message the program sent with its report.
 In frozen review read the status captured with that screen."
   (interactive)
-  (if-let* ((status (if (derived-mode-p 'emacsvox-eat-review-mode)
+  (if-let* ((status (if (derived-mode-p 'emacsvox-terminal-review-mode)
                         emacsvox-terminal-review--status
                       (emacsvox-terminal--ensure-review-context
                        #'emacsvox-terminal--review-status
@@ -155,10 +155,10 @@ In frozen review read the status captured with that screen."
               (rows (emacsvox-terminal--profile-call :selection view)))
     (mapcar (or (plist-get (emacsvox-terminal--profile-reader) :selection-row) #'identity) rows)))
 
-(defun emacsvox-eat-speak-vim-selection ()
+(defun emacsvox-terminal-speak-vim-selection ()
   "Read the visible Vim selection in this terminal or frozen review."
   (interactive)
-  (let* ((rows (if (derived-mode-p 'emacsvox-eat-review-mode) emacsvox-terminal-review--selection
+  (let* ((rows (if (derived-mode-p 'emacsvox-terminal-review-mode) emacsvox-terminal-review--selection
                  (emacsvox-terminal--ensure-review-context)
                  (emacsvox-terminal--profile-selection)))
          (text (and rows (emacsvox-terminal--bounded-review-output rows))))
@@ -186,7 +186,7 @@ In frozen review read the status captured with that screen."
        lines))
     (nreverse lines)))
 
-(defun emacsvox-eat-speak-retained-metadata ()
+(defun emacsvox-terminal-speak-retained-metadata ()
   "Speak the latest retained or explicitly frozen title/directory change."
   (interactive)
   (let* ((metadata
@@ -249,12 +249,12 @@ An unresolved split must never widen the request to a whole terminal."
               "Active area is blank")
         uncertain)))))
 
-(defun emacsvox-eat-speak-active-area ()
+(defun emacsvox-terminal-speak-active-area ()
   "Read the current terminal pane, document, editor window or selected control.
 Exclude recognised status bars and previews.  If the bounds are uncertain,
 use row or frozen screen review.  In frozen review read the captured area."
   (interactive)
-  (let ((text (if (derived-mode-p 'emacsvox-eat-review-mode)
+  (let ((text (if (derived-mode-p 'emacsvox-terminal-review-mode)
                   emacsvox-terminal-review--active-area
                 (emacsvox-terminal--ensure-review-context #'emacsvox-terminal--active-review-text))))
     (emacsvox-terminal--submit-review (or text "No active area was captured") 'output-navigation)))
@@ -277,7 +277,7 @@ When starting, FORMATTER can supply the review text on inspection."
     (emacsvox-terminal--arm-recording formatter)
     "Recording one terminal interaction. Repeat with prefix to inspect"))
 
-(defun emacsvox-eat-explain-speech (&optional record)
+(defun emacsvox-terminal-explain-speech (&optional record)
   "Explain this terminal profile, active layout, interaction and last decision.
 Include recognised window numbers and positions.  Omit window names
 and application text.  A result selected for speech can still be
@@ -291,20 +291,20 @@ Inspection forgets the record and sends no input to the terminal."
   (emacsvox-terminal--submit-review
    (cond
     (record (emacsvox-terminal--review-recording))
-    ((derived-mode-p 'emacsvox-eat-review-mode)
+    ((derived-mode-p 'emacsvox-terminal-review-mode)
      (or emacsvox-terminal-review--explanation "No terminal decision was captured"))
     (t
      (emacsvox-terminal--ensure-review-context)
      (emacsvox-terminal--explain-view)))
    'output-navigation))
 
-(defun emacsvox-eat-describe-layout (&optional details)
+(defun emacsvox-terminal-describe-layout (&optional details)
   "Describe visible tmux panes or GNU Screen regions in Term, EAT or Ghostel.
 Identify the selected region, visible window numbers and names, and
 tmux zoom.  With prefix argument DETAILS, include one-based terminal
 rows and columns.  In frozen review describe the captured screen."
   (interactive "P")
-  (let ((screen (if (derived-mode-p 'emacsvox-eat-review-mode)
+  (let ((screen (if (derived-mode-p 'emacsvox-terminal-review-mode)
                     emacsvox-terminal-review--snapshot
                   (emacsvox-terminal--ensure-review-context)
                   (emacsvox-terminal--retained-display))))
@@ -314,7 +314,7 @@ rows and columns.  In frozen review describe the captured screen."
              screen details (or emacsvox-terminal-review--terminal-name (emacsvox-terminal--name)))))
      'output-navigation)))
 
-(defun emacsvox-eat-speak-current-row ()
+(defun emacsvox-terminal-speak-current-row ()
   "Speak the terminal cursor row from the latest retained screen snapshot."
   (interactive)
   (emacsvox-terminal--ensure-review-context)
@@ -342,7 +342,7 @@ rows and columns.  In frozen review describe the captured screen."
           (emacsvox-terminal--submit-review
            (emacsvox-terminal-review--row-description data) 'output-navigation)))))))
 
-(defun emacsvox-eat-speak-last-change ()
+(defun emacsvox-terminal-speak-last-change ()
   "Speak the most recent quiesced terminal change from retained state."
   (interactive)
   (emacsvox-terminal--ensure-review-context)
@@ -357,7 +357,7 @@ rows and columns.  In frozen review describe the captured screen."
     (emacsvox-terminal--submit-review
      "No terminal screen change is retained" 'output-navigation)))
 
-(defun emacsvox-eat-speak-likely-focus ()
+(defun emacsvox-terminal-speak-likely-focus ()
   "Speak the latest conservative terminal focus inference for review."
   (interactive)
   (emacsvox-terminal--ensure-review-context)
@@ -383,7 +383,7 @@ rows and columns.  In frozen review describe the captured screen."
     (emacsvox-terminal--submit-review
      "No likely terminal focus is retained" 'output-navigation)))
 
-(defun emacsvox-eat-speak-completion-output ()
+(defun emacsvox-terminal-speak-completion-output ()
   "Speak the latest retained terminal candidate or help-row presentation."
   (interactive)
   (emacsvox-terminal--ensure-review-context)
@@ -396,7 +396,7 @@ rows and columns.  In frozen review describe the captured screen."
     (emacsvox-terminal--submit-review
      "No terminal completion output is retained" 'completion)))
 
-(defun emacsvox-eat-speak-visible-screen ()
+(defun emacsvox-terminal-speak-visible-screen ()
   "Speak a bounded frozen copy of the latest retained terminal screen."
   (interactive)
   (emacsvox-terminal--ensure-review-context)
@@ -421,6 +421,20 @@ rows and columns.  In frozen review describe the captured screen."
          'output-navigation))
     (emacsvox-terminal--submit-review
      "No terminal screen snapshot is available" 'output-navigation)))
+
+;; Keep existing bindings and command remappings working in every terminal.
+(defalias 'emacsvox-eat-speak-prompt #'emacsvox-terminal-speak-prompt)
+(defalias 'emacsvox-eat-speak-retained-status #'emacsvox-terminal-speak-retained-status)
+(defalias 'emacsvox-eat-speak-vim-selection #'emacsvox-terminal-speak-vim-selection)
+(defalias 'emacsvox-eat-speak-retained-metadata #'emacsvox-terminal-speak-retained-metadata)
+(defalias 'emacsvox-eat-speak-active-area #'emacsvox-terminal-speak-active-area)
+(defalias 'emacsvox-eat-explain-speech #'emacsvox-terminal-explain-speech)
+(defalias 'emacsvox-eat-describe-layout #'emacsvox-terminal-describe-layout)
+(defalias 'emacsvox-eat-speak-current-row #'emacsvox-terminal-speak-current-row)
+(defalias 'emacsvox-eat-speak-last-change #'emacsvox-terminal-speak-last-change)
+(defalias 'emacsvox-eat-speak-likely-focus #'emacsvox-terminal-speak-likely-focus)
+(defalias 'emacsvox-eat-speak-completion-output #'emacsvox-terminal-speak-completion-output)
+(defalias 'emacsvox-eat-speak-visible-screen #'emacsvox-terminal-speak-visible-screen)
 
 (provide 'emacsvox-terminal-review)
 ;;; emacsvox-terminal-review.el ends here

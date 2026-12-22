@@ -360,7 +360,7 @@ Use \\[emacsvox-toggle-eterm-autospeak] to change a running session.")
   "Toggle automatic feedback in this Term buffer.
 With PREFIX, also use the new value for future Term buffers."
   (interactive "P")
-  (let ((enabled (emacsvox-eat-toggle-autospeak)))
+  (let ((enabled (emacsvox-terminal-toggle-autospeak)))
     (when prefix (setq-default emacsvox-eterm-autospeak enabled))
     enabled))
 

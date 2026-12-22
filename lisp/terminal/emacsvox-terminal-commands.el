@@ -34,7 +34,7 @@
 (require 'emacsvox-terminal-settings)
 (require 'emacsvox-terminal-transition)
 
-(declare-function emacsvox-settings-integrations--eat-choose
+(declare-function emacsvox-settings-integrations--terminal-choose
                   "emacsvox-settings-integrations" (kind &optional context))
 
 (defvar emacsvox-terminal-review--source-buffer)
@@ -49,7 +49,7 @@
   "Return the source controlled by the current terminal or review buffer."
   (cond
    ((emacsvox-terminal--buffer-p) (current-buffer))
-   ((derived-mode-p 'emacsvox-eat-review-mode)
+   ((derived-mode-p 'emacsvox-terminal-review-mode)
     (if (and (buffer-live-p emacsvox-terminal-review--source-buffer)
              (with-current-buffer emacsvox-terminal-review--source-buffer
                (emacsvox-terminal--buffer-p)))
@@ -57,7 +57,7 @@
       (user-error "The source terminal is no longer available")))
    (t (user-error "Open a supported terminal or its frozen review"))))
 
-(defun emacsvox-eat-toggle-interpretation-pause ()
+(defun emacsvox-terminal-toggle-interpretation-pause ()
   "Pause or resume automatic speech for the current terminal session.
 Pause terminal output, application feedback and raw key echo.  Keys
 still reach the terminal.  Explicit review remains available.  Resume
@@ -88,7 +88,7 @@ An adapter with an existing OPTION can register it during setup."
     (set (make-local-variable emacsvox-terminal--autospeak-option) enabled))
   (setq-local emacsvox-terminal-autospeak enabled))
 
-(defun emacsvox-eat-toggle-autospeak (&optional argument)
+(defun emacsvox-terminal-toggle-autospeak (&optional argument)
   "Toggle automatic foreground feedback for this terminal.
 With positive prefix ARGUMENT enable it; with zero or negative prefix disable
 it.  Speech already sent may finish.  Explicit reading and input feedback
@@ -153,7 +153,7 @@ Use `automatic', t or nil for automatic, on or off."
      'state-change 'button)
     enabled))
 
-(defun emacsvox-eat-toggle-alternate-screen-editing (&optional argument)
+(defun emacsvox-terminal-toggle-alternate-screen-editing (&optional argument)
   "Override automatic alternate-screen editing for this terminal session.
 Automatic follows recognised tmux and GNU Screen shells, finder fields
 and visible dialogue fields.  At a shell prompt, Up and Down read the
@@ -166,7 +166,7 @@ to return to Automatic.  Frozen review controls its source terminal."
   (interactive "P")
   (emacsvox-terminal--toggle-alternate 'editing argument))
 
-(defun emacsvox-eat-toggle-alternate-screen-output (&optional argument)
+(defun emacsvox-terminal-toggle-alternate-screen-output (&optional argument)
   "Override automatic alternate-screen output for this terminal session.
 Automatic follows recognised tmux and GNU Screen windows.  On also
 permits other layouts and enables sending an empty Return at a confirmed
@@ -182,7 +182,7 @@ to return to Automatic.  Frozen review controls its source terminal."
   (interactive "P")
   (emacsvox-terminal--toggle-alternate 'output argument))
 
-(defun emacsvox-eat-toggle-background-monitoring (&optional argument)
+(defun emacsvox-terminal-toggle-background-monitoring (&optional argument)
   "Toggle content-free background-output monitoring for this terminal.
 With positive prefix ARGUMENT, enable monitoring; with zero or a negative
 prefix, disable it.  The command also works from its frozen review buffer."
@@ -214,7 +214,7 @@ prefix, disable it.  The command also works from its frozen review buffer."
       "directory changes are spoken"))
     (_ "Terminal verbosity normal; bounded output and status are spoken")))
 
-(defun emacsvox-eat-cycle-verbosity ()
+(defun emacsvox-terminal-cycle-verbosity ()
   "Cycle terse, normal, and verbose policy for this terminal.
 The command also works from the terminal's frozen review buffer."
   (interactive)
@@ -234,7 +234,7 @@ The command also works from the terminal's frozen review buffer."
      'state-change 'button)
     verbosity))
 
-(defun emacsvox-eat-select-application-profile ()
+(defun emacsvox-terminal-select-application-profile ()
   "Choose Automatic, Terminal, Vim or Nano speech for this terminal.
 Automatic follows the active pane.  The editor profiles read movement,
 edits and visible prompts in local or remote sessions.  A manual choice
@@ -243,7 +243,16 @@ and press Return to apply."
   (interactive)
   (let ((terminal (emacsvox-terminal--control-buffer)))
     (require 'emacsvox-settings-integrations)
-    (emacsvox-settings-integrations--eat-choose 'profile (list :source terminal))))
+    (emacsvox-settings-integrations--terminal-choose 'profile (list :source terminal))))
+
+;; Keep existing bindings and command remappings working in every terminal.
+(defalias 'emacsvox-eat-toggle-interpretation-pause #'emacsvox-terminal-toggle-interpretation-pause)
+(defalias 'emacsvox-eat-toggle-autospeak #'emacsvox-terminal-toggle-autospeak)
+(defalias 'emacsvox-eat-toggle-alternate-screen-editing #'emacsvox-terminal-toggle-alternate-screen-editing)
+(defalias 'emacsvox-eat-toggle-alternate-screen-output #'emacsvox-terminal-toggle-alternate-screen-output)
+(defalias 'emacsvox-eat-toggle-background-monitoring #'emacsvox-terminal-toggle-background-monitoring)
+(defalias 'emacsvox-eat-cycle-verbosity #'emacsvox-terminal-cycle-verbosity)
+(defalias 'emacsvox-eat-select-application-profile #'emacsvox-terminal-select-application-profile)
 
 (provide 'emacsvox-terminal-commands)
 ;;; emacsvox-terminal-commands.el ends here

@@ -100,12 +100,9 @@
         (when mouse-face
           (setq properties
                 (append properties (list 'mouse-face mouse-face))))
-        (when-let* ((traits (plist-get style :traits)))
-          (setq properties
-                (append
-                 properties
-                 (list 'emacsvox-eat-style-traits
-                       (copy-sequence traits)))))
+        (when-let* ((traits (copy-sequence (plist-get style :traits))))
+          (setq properties (append properties (list 'emacsvox-terminal-style-traits traits
+                                                    'emacsvox-eat-style-traits traits))))
         (when (and properties (< start end))
           (add-text-properties start end properties))))))
 
@@ -137,18 +134,21 @@
      do
      (let ((start (point)))
        (insert (emacsvox-terminal--sanitize-output-row row) "\n")
+       ;; Keep the old properties readable by existing review extensions.
        (add-text-properties
         start (point)
         (append
-         (list 'emacsvox-eat-review-row index
+         (list 'emacsvox-terminal-review-row index
+               'emacsvox-terminal-review-view view
+               'emacsvox-eat-review-row index
                'emacsvox-eat-review-view view
                'rear-nonsticky t)
          (when (and (integerp cursor-row) (= index cursor-row))
-           '(emacsvox-eat-review-cursor t))
+           '(emacsvox-terminal-review-cursor t emacsvox-eat-review-cursor t))
          (when (and (integerp focus-start) (integerp focus-end)
                     (<= focus-start index focus-end))
-           (list 'emacsvox-eat-review-focus
-                 emacsvox-terminal-review--focus))))))
+           (list 'emacsvox-terminal-review-focus emacsvox-terminal-review--focus
+                 'emacsvox-eat-review-focus emacsvox-terminal-review--focus))))))
     (when (eq view 'screen) (emacsvox-terminal-review--apply-styles))
     (goto-char (point-min))
     (set-buffer-modified-p nil)))
@@ -159,7 +159,7 @@
 
 (defun emacsvox-terminal-review--row-at-point ()
   "Return the zero-based frozen row represented at point, or nil."
-  (get-text-property (emacsvox-terminal-review--row-position) 'emacsvox-eat-review-row))
+  (get-text-property (emacsvox-terminal-review--row-position) 'emacsvox-terminal-review-row))
 
 (defun emacsvox-terminal-review--goto-row (row)
   "Go to zero-based ROW and return the destination and any limit."
@@ -177,8 +177,8 @@
       (let ((start (pos-bol)))
         (list :index row :count (length (emacsvox-terminal-review--rows))
               :view emacsvox-terminal-review--view
-              :cursor (get-text-property start 'emacsvox-eat-review-cursor)
-              :focus (get-text-property start 'emacsvox-eat-review-focus)
+              :cursor (get-text-property start 'emacsvox-terminal-review-cursor)
+              :focus (get-text-property start 'emacsvox-terminal-review-focus)
               :text (buffer-substring start (pos-eol)))))))
 
 (defun emacsvox-terminal-review--styled-regions ()

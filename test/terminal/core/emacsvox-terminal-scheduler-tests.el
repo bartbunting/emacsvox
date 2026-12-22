@@ -752,31 +752,33 @@
                        emacsvox-aural--pending-deliveries)))))
 
 (ert-deftest emacsvox-eat-autospeak-dispatch-preserves-other-modes ()
-  "The shared C-e C-q command selects EAT only when EAT owns the terminal."
+  "C-e C-q changes terminal speech only when the adapter owns the buffer."
   (require 'emacsvox-comint)
   (let (called)
-    (cl-letf (((symbol-function 'emacsvox-eat-toggle-autospeak)
-               (lambda (&optional _) (interactive) (setq called 'eat)))
+    (cl-letf (((symbol-function 'emacsvox-terminal--submit) #'ignore)
               ((symbol-function 'emacsvox-toggle-comint-autospeak)
                (lambda (&optional _) (interactive) (setq called 'comint)))
               ((symbol-function 'voice-setup-toggle-silence-personality)
                (lambda () (interactive) (setq called 'silence))))
-      (dolist (case '((eat-mode . eat) (shell-mode . comint)
+      (dolist (case '((eat-mode . nil) (shell-mode . comint)
                       (vterm-mode . comint) (eshell-mode . silence)
                       (fundamental-mode . silence)))
         (with-temp-buffer
-          (setq major-mode (car case))
+          (setq major-mode (car case) called nil)
+          (setq-local emacsvox-eat-autospeak t)
           (when (eq major-mode 'eat-mode)
             (emacsvox-terminal--attach emacsvox-eat--adapter))
           (emacsvox-toggle-inaudible-or-comint-autospeak)
+          (should (eq emacsvox-terminal-autospeak (not (eq major-mode 'eat-mode))))
           (should (eq called (cdr case)))))
       (with-temp-buffer
         (let ((major-mode 'eshell-mode)
               (eat-terminal (eat-term-make (current-buffer) (point-min))))
           (unwind-protect
               (progn (emacsvox-terminal--attach emacsvox-eat--adapter)
+                     (setq-local emacsvox-terminal-autospeak t)
                      (emacsvox-toggle-inaudible-or-comint-autospeak)
-                     (should (eq called 'eat)))
+                     (should-not emacsvox-eat-autospeak))
             (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-autospeak-discards-a-burst-across-focus-or-toggle ()

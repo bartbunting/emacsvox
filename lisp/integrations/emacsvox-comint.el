@@ -94,7 +94,7 @@ Interactive PREFIX arg means toggle  global default value. "
              (if prefix "" " locally")))))
 
 (declare-function emacsvox-terminal--buffer-p "emacsvox-terminal-session" ())
-(declare-function emacsvox-eat-toggle-autospeak "emacsvox-terminal-commands" (&optional argument))
+(declare-function emacsvox-terminal-toggle-autospeak "emacsvox-terminal-commands" (&optional argument))
 
 ;;;###autoload
 (defun emacsvox-toggle-inaudible-or-comint-autospeak ()
@@ -105,7 +105,7 @@ Elsewhere toggle the silence personality at point."
   (cond
    ((and (fboundp 'emacsvox-terminal--buffer-p)
          (emacsvox-terminal--buffer-p))
-    (funcall-interactively #'emacsvox-eat-toggle-autospeak))
+    (funcall-interactively #'emacsvox-terminal-toggle-autospeak))
    ((or (derived-mode-p 'comint-mode)
         (eq 'vterm-mode major-mode))
     (funcall-interactively #'emacsvox-toggle-comint-autospeak))

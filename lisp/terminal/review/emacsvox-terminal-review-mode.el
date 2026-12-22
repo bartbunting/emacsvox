@@ -34,13 +34,13 @@
 (require 'emacsvox-terminal-review)
 (require 'emacsvox-terminal-completion)
 
-(defun emacsvox-eat-review-speak-current-line
+(defun emacsvox-terminal-review-speak-current-line
     (&optional introduction replaceable-p)
   "Speak the current frozen terminal row after optional INTRODUCTION.
 When REPLACEABLE-P is non-nil, interrupt an older row announcement from this
 review because only the newly reached row remains useful."
   (interactive)
-  (unless (derived-mode-p 'emacsvox-eat-review-mode)
+  (unless (derived-mode-p 'emacsvox-terminal-review-mode)
     (user-error "Open a frozen terminal review first"))
   (if-let* ((row (emacsvox-terminal-review--current-row)))
       (emacsvox-terminal--submit-review
@@ -55,55 +55,55 @@ review because only the newly reached row remains useful."
   (let* ((current (or (emacsvox-terminal-review--row-at-point) 0))
          (destination (emacsvox-terminal-review--goto-row (+ current delta))))
     (unless destination (user-error "This frozen view contains no rows"))
-    (emacsvox-eat-review-speak-current-line
+    (emacsvox-terminal-review-speak-current-line
      (pcase (cdr destination)
        (:first "First retained row. ")
        (:last "Last retained row. "))
      t)))
 
-(defun emacsvox-eat-review-next-line (&optional count)
+(defun emacsvox-terminal-review-next-line (&optional count)
   "Move forward COUNT frozen terminal rows and speak the destination."
   (interactive "p")
   (emacsvox-terminal-review--move (or count 1)))
 
-(defun emacsvox-eat-review-previous-line (&optional count)
+(defun emacsvox-terminal-review-previous-line (&optional count)
   "Move backward COUNT frozen terminal rows and speak the destination."
   (interactive "p")
   (emacsvox-terminal-review--move (- (or count 1))))
 
-(defun emacsvox-eat-review-show-screen ()
+(defun emacsvox-terminal-review-show-screen ()
   "Render the frozen terminal screen and move to its captured cursor row."
   (interactive)
-  (unless (derived-mode-p 'emacsvox-eat-review-mode)
+  (unless (derived-mode-p 'emacsvox-terminal-review-mode)
     (user-error "Open a frozen terminal review first"))
   (emacsvox-terminal-review--render 'screen)
   (emacsvox-terminal-review--goto-row
    (or (plist-get emacsvox-terminal-review--snapshot :cursor-row) 0))
-  (emacsvox-eat-review-speak-current-line "Frozen screen view. "))
+  (emacsvox-terminal-review-speak-current-line "Frozen screen view. "))
 
 (defun emacsvox-terminal-review--completion-heading ()
   "Return a count description for the frozen completion presentation."
   (emacsvox-terminal--completion-count-text emacsvox-terminal-review--completion 'frozen))
 
-(defun emacsvox-eat-review-show-completion ()
+(defun emacsvox-terminal-review-show-completion ()
   "Render and speak the frozen terminal candidate or help-row presentation."
   (interactive)
-  (unless (derived-mode-p 'emacsvox-eat-review-mode)
+  (unless (derived-mode-p 'emacsvox-terminal-review-mode)
     (user-error "Open a frozen terminal review first"))
   (if (emacsvox-terminal-review--rows 'completion)
       (progn
         (emacsvox-terminal-review--render 'completion)
         (emacsvox-terminal-review--goto-row 0)
-        (emacsvox-eat-review-speak-current-line
+        (emacsvox-terminal-review-speak-current-line
          (emacsvox-terminal-review--completion-heading)))
     (emacsvox-terminal--submit-review
      "No terminal completion output was frozen for this review"
      'completion)))
 
-(defun emacsvox-eat-review-goto-cursor ()
+(defun emacsvox-terminal-review-goto-cursor ()
   "Return to the frozen screen's captured terminal cursor row."
   (interactive)
-  (unless (derived-mode-p 'emacsvox-eat-review-mode)
+  (unless (derived-mode-p 'emacsvox-terminal-review-mode)
     (user-error "Open a frozen terminal review first"))
   (if-let* ((row (plist-get emacsvox-terminal-review--snapshot :cursor-row))
             ((integerp row)))
@@ -111,14 +111,14 @@ review because only the newly reached row remains useful."
         (unless (eq emacsvox-terminal-review--view 'screen)
           (emacsvox-terminal-review--render 'screen))
         (emacsvox-terminal-review--goto-row row)
-        (emacsvox-eat-review-speak-current-line "Captured cursor. "))
+        (emacsvox-terminal-review-speak-current-line "Captured cursor. "))
     (emacsvox-terminal--submit-review
      "The frozen terminal screen has no cursor row" 'output-navigation)))
 
-(defun emacsvox-eat-review-goto-focus ()
+(defun emacsvox-terminal-review-goto-focus ()
   "Move to the frozen conservative focus row and speak it."
   (interactive)
-  (unless (derived-mode-p 'emacsvox-eat-review-mode)
+  (unless (derived-mode-p 'emacsvox-terminal-review-mode)
     (user-error "Open a frozen terminal review first"))
   (if-let* ((focus emacsvox-terminal-review--focus)
             (row (plist-get focus :row-start))
@@ -128,7 +128,7 @@ review because only the newly reached row remains useful."
         (unless (eq emacsvox-terminal-review--view 'screen)
           (emacsvox-terminal-review--render 'screen))
         (emacsvox-terminal-review--goto-row row)
-        (emacsvox-eat-review-speak-current-line "Likely focus. "))
+        (emacsvox-terminal-review-speak-current-line "Likely focus. "))
     (emacsvox-terminal--submit-review
      "No likely terminal focus was frozen for this review"
      'output-navigation)))
@@ -145,7 +145,7 @@ review because only the newly reached row remains useful."
 
 (defun emacsvox-terminal-review--move-styled-region (direction)
   "Move to and speak a frozen selection-like region in DIRECTION."
-  (unless (derived-mode-p 'emacsvox-eat-review-mode)
+  (unless (derived-mode-p 'emacsvox-terminal-review-mode)
     (user-error "Open a frozen terminal review first"))
   (if-let* ((selection (emacsvox-terminal-review--select-styled-region direction)))
       (emacsvox-terminal-review--speak-styled-region (car selection) (cdr selection))
@@ -155,20 +155,20 @@ review because only the newly reached row remains useful."
        "No earlier selection-like styled region is frozen")
      'output-navigation)))
 
-(defun emacsvox-eat-review-next-styled-region ()
+(defun emacsvox-terminal-review-next-styled-region ()
   "Move to and speak the next frozen selection-like styled region."
   (interactive)
   (emacsvox-terminal-review--move-styled-region 'next))
 
-(defun emacsvox-eat-review-previous-styled-region ()
+(defun emacsvox-terminal-review-previous-styled-region ()
   "Move to and speak the previous frozen selection-like styled region."
   (interactive)
   (emacsvox-terminal-review--move-styled-region 'previous))
 
-(defun emacsvox-eat-review-speak-view ()
+(defun emacsvox-terminal-review-speak-view ()
   "Speak a bounded overview of the current immutable review view."
   (interactive)
-  (unless (derived-mode-p 'emacsvox-eat-review-mode)
+  (unless (derived-mode-p 'emacsvox-terminal-review-mode)
     (user-error "Open a frozen terminal review first"))
   (if-let* ((content
              (emacsvox-terminal--bounded-review-output
@@ -185,10 +185,10 @@ review because only the newly reached row remains useful."
     (emacsvox-terminal--submit-review
      "This frozen review view is blank" 'output-navigation)))
 
-(defun emacsvox-eat-review-quit ()
+(defun emacsvox-terminal-review-quit ()
   "Kill the content-bearing frozen terminal review and restore its prior window."
   (interactive)
-  (unless (derived-mode-p 'emacsvox-eat-review-mode)
+  (unless (derived-mode-p 'emacsvox-terminal-review-mode)
     (user-error "Open a frozen terminal review first"))
   (emacsvox-terminal--submit
    "Frozen screen review closed"
@@ -196,7 +196,14 @@ review because only the newly reached row remains useful."
    'state-change 'close-object 'urgent)
   (quit-window t))
 
-(defvar emacsvox-eat-review-mode-map
+;; Keep hooks installed before the review mode loads.  Both names
+;; use the same keymap, so existing overrides apply in every adapter.
+(defvaralias 'emacsvox-eat-review-mode-hook 'emacsvox-terminal-review-mode-hook)
+(defvaralias 'emacsvox-eat-review-mode-map 'emacsvox-terminal-review-mode-map)
+(defvaralias 'emacsvox-eat-review-mode-abbrev-table 'emacsvox-terminal-review-mode-abbrev-table)
+(defvaralias 'emacsvox-eat-review-mode-syntax-table 'emacsvox-terminal-review-mode-syntax-table)
+
+(defvar emacsvox-terminal-review-mode-map
   (let ((map (make-sparse-keymap)))
     (set-keymap-parent map special-mode-map)
     (dolist
@@ -228,24 +235,30 @@ review because only the newly reached row remains useful."
     map)
   "Keymap for immutable terminal screen review buffers.")
 
-(define-derived-mode emacsvox-eat-review-mode special-mode "EAT-Review"
+(define-derived-mode emacsvox-terminal-review-mode special-mode "Terminal Review"
   "Review a frozen screen without sending input to Term, EAT or Ghostel.
 
-The buffer is an explicit immutable copy.  n and p move by terminal row; SPC,
-RET, or period speaks the current row; C returns to the captured cursor; h
-moves to a retained likely focus; [ and ] move among selection-like styled
-regions without treating them as focus; x reads the captured Vim selection.
-c shows retained completion/help output; s returns to screen rows;
-a speaks the bounded current view; t and i
-speak frozen status and metadata; v and m control source-terminal feedback
-without sending terminal input; and q kills the content-bearing review buffer."
+Use n and p to move by row.  Press SPC, RET or period to read the row.
+C returns to the captured cursor and h moves to the likely focus.
+Use [ and ] to visit styled regions and x to read a Vim selection.
+
+Press c for completion or help output and s for the screen.  Press a
+to read the current view within the speech limit.  Use t for status
+and i for metadata.  Press v to change the source terminal's detail
+level or m to toggle background monitoring.  Press q to kill the copy."
   (setq-local emacsvox-aural-module 'eat
               emacsvox-aural-source-transform-function #'emacsvox-terminal--speech-text)
   (setq-local truncate-lines t)
   (buffer-disable-undo)
   (add-hook 'kill-buffer-hook #'emacsvox-terminal-review--forget-source nil t))
 
-(defun emacsvox-eat-review-screen ()
+(defalias 'emacsvox-eat-review-mode #'emacsvox-terminal-review-mode)
+;; Give the old name an explicit parent so checking either name with
+;; derived-mode-p does not follow the alias back to the new mode.
+(derived-mode-set-parent 'emacsvox-eat-review-mode 'special-mode)
+(derived-mode-add-parents 'emacsvox-terminal-review-mode '(emacsvox-eat-review-mode))
+
+(defun emacsvox-terminal-review-screen ()
   "Open a read-only review copied from the retained terminal screen.
 The command never captures mutable live terminal-buffer text."
   (interactive)
@@ -277,7 +290,7 @@ The command never captures mutable live terminal-buffer text."
             (emacsvox-terminal--delivery-key 'review-navigation))
            (buffer (emacsvox-terminal--review-buffer-for-source)))
       (with-current-buffer buffer
-        (emacsvox-eat-review-mode)
+        (emacsvox-terminal-review-mode)
         (emacsvox-terminal-review--attach source navigation-delivery-key)
         (setq-local emacsvox-terminal-review--terminal-name name
                     mode-name (concat name "-Review")
@@ -303,6 +316,20 @@ The command never captures mutable live terminal-buffer text."
        (emacsvox-terminal--facts 'command-interaction 'operation-started)
        'state-change 'open-object 'urgent)
       buffer)))
+
+;; Keep existing bindings and command remappings working in every terminal.
+(defalias 'emacsvox-eat-review-speak-current-line #'emacsvox-terminal-review-speak-current-line)
+(defalias 'emacsvox-eat-review-next-line #'emacsvox-terminal-review-next-line)
+(defalias 'emacsvox-eat-review-previous-line #'emacsvox-terminal-review-previous-line)
+(defalias 'emacsvox-eat-review-show-screen #'emacsvox-terminal-review-show-screen)
+(defalias 'emacsvox-eat-review-show-completion #'emacsvox-terminal-review-show-completion)
+(defalias 'emacsvox-eat-review-goto-cursor #'emacsvox-terminal-review-goto-cursor)
+(defalias 'emacsvox-eat-review-goto-focus #'emacsvox-terminal-review-goto-focus)
+(defalias 'emacsvox-eat-review-next-styled-region #'emacsvox-terminal-review-next-styled-region)
+(defalias 'emacsvox-eat-review-previous-styled-region #'emacsvox-terminal-review-previous-styled-region)
+(defalias 'emacsvox-eat-review-speak-view #'emacsvox-terminal-review-speak-view)
+(defalias 'emacsvox-eat-review-quit #'emacsvox-terminal-review-quit)
+(defalias 'emacsvox-eat-review-screen #'emacsvox-terminal-review-screen)
 
 (provide 'emacsvox-terminal-review-mode)
 ;;; emacsvox-terminal-review-mode.el ends here

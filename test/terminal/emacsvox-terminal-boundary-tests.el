@@ -604,6 +604,29 @@
    "emacsvox-eterm-display-tests"
    '(emacsvox-eterm-review emacsvox-eterm emacsvox-terminal)))
 
+(ert-deftest emacsvox-terminal-review-compatibility ()
+  "Keep earlier hooks, key remappings and mode checks in the shared review."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((load-prefer-newer t) (visits 0))
+      (add-hook 'emacsvox-eat-review-mode-hook (lambda () (setq visits (1+ visits))))
+      (require 'emacsvox-terminal)
+      (unless (and (eq emacsvox-eat-review-map emacsvox-terminal-review-map)
+                   (eq emacsvox-eat-review-mode-map emacsvox-terminal-review-mode-map)
+                   (eq (indirect-function (lookup-key emacsvox-terminal-review-map (kbd "r")))
+                       (indirect-function 'emacsvox-terminal-review-screen)))
+        (error "The two command names lead to different reviews"))
+      (dolist (command '(emacsvox-eat-review-mode emacsvox-terminal-review-mode))
+        (with-temp-buffer
+          (funcall command)
+          (unless (and (derived-mode-p 'emacsvox-terminal-review-mode)
+                       (derived-mode-p 'emacsvox-eat-review-mode)
+                       (derived-mode-p 'special-mode))
+            (error "Missing review mode identity"))
+          (local-set-key [remap emacsvox-eat-review-next-line] #'ignore)
+          (unless (eq (key-binding (kbd "n")) 'ignore)
+            (error "Lost a review key remapping"))))
+      (unless (= visits 2) (error "The review hook ran %s times" visits)))))
+
 (ert-deftest emacsvox-terminal-adapters-load-independently ()
   "Load the engine and each adapter without the other adapters or packages."
   (let* ((adapters (emacsvox-terminal-boundary--adapters))
@@ -617,6 +640,8 @@
          `(let ((load-prefer-newer t))
             (require ',entry)
             (unless (and (featurep 'emacsvox-terminal)
+                         (commandp 'emacsvox-terminal-review-screen)
+                         (commandp 'emacsvox-terminal-toggle-autospeak)
                          (commandp 'emacsvox-eat-review-screen)
                          (commandp 'emacsvox-eat-toggle-autospeak))
               (error "Shared terminal commands missing"))

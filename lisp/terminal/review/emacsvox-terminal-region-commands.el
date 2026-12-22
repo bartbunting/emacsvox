@@ -36,7 +36,7 @@
 
 (defun emacsvox-terminal--region-display ()
   "Return the full redacted screen for the current terminal or review."
-  (let ((frozen (derived-mode-p 'emacsvox-eat-review-mode)))
+  (let ((frozen (derived-mode-p 'emacsvox-terminal-review-mode)))
     (when (and frozen (not (eq emacsvox-terminal-review--view 'screen)))
       (user-error "Press s to show the frozen terminal screen first"))
     (with-current-buffer (emacsvox-terminal--control-buffer)
@@ -55,7 +55,7 @@
 
 (defun emacsvox-terminal--read-region-definition ()
   "Read a number, two screen positions and two edge choices."
-  (let* ((corners (when (and (derived-mode-p 'emacsvox-eat-review-mode)
+  (let* ((corners (when (and (derived-mode-p 'emacsvox-terminal-review-mode)
                              (eq emacsvox-terminal-review--view 'screen)
                              (use-region-p))
                     (append (emacsvox-terminal--marked-cell (mark))

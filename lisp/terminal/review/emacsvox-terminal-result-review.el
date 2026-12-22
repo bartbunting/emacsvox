@@ -155,7 +155,7 @@ C-s and C-r.  C-e q o reads the result at point.  Type q to return."
             (emacsvox-terminal-review--render-results results))))
     ;; Displaying another temporary buffer here would replace the
     ;; frozen screen's return window.  Keep its quit history intact.
-    (if (and (derived-mode-p 'emacsvox-eat-review-mode)
+    (if (and (derived-mode-p 'emacsvox-terminal-review-mode)
              (eq (current-buffer) (window-buffer))
              (not (window-dedicated-p)))
         (progn
@@ -179,7 +179,7 @@ screen review use the results saved with that screen."
   (if (derived-mode-p 'emacsvox-terminal-output-review-mode)
       (emacsvox-terminal-review--speak-result
        (cdr (aref emacsvox-terminal-review--entries (emacsvox-terminal-review--result-index))))
-    (let* ((frozen (derived-mode-p 'emacsvox-eat-review-mode))
+    (let* ((frozen (derived-mode-p 'emacsvox-terminal-review-mode))
            (source (if frozen emacsvox-terminal-review--source-buffer (current-buffer)))
            (results (if frozen emacsvox-terminal-review--results
                       (emacsvox-terminal--ensure-review-context

@@ -844,8 +844,11 @@
           (should (equal (buffer-substring-no-properties (point-min) (point-max))
                          "Menu\nSelected\n"))
           (should (= (emacsvox-terminal-review--row-at-point) 1))
+          (should (= (get-text-property (point) 'emacsvox-eat-review-row) 1))
+          (should (eq (get-text-property (point) 'emacsvox-terminal-review-view) 'screen))
           (should (get-text-property (point) 'emacsvox-eat-review-cursor))
           (should (get-text-property (point) 'emacsvox-eat-review-focus))
+          (should (equal (get-text-property (point-min) 'emacsvox-terminal-style-traits) '(bold)))
           (should (eq (get-text-property (point-min) 'face) 'eat-term-bold))
           (should
            (equal (get-text-property (point-min) 'emacsvox-eat-style-traits)

@@ -95,7 +95,7 @@ A nil group denotes a focused menu with buffer-only controls.")
     (let ((kind
            (cond ((derived-mode-p 'agent-shell-mode 'agent-shell-viewport-view-mode
                            'agent-shell-viewport-edit-mode) 'agent)
-          ((or (derived-mode-p 'emacsvox-eat-review-mode)
+          ((or (derived-mode-p 'emacsvox-terminal-review-mode)
                (and (fboundp 'emacsvox-terminal--buffer-p)
                     (emacsvox-terminal--buffer-p))) 'eat)
           ((derived-mode-p 'comint-mode) 'comint)
@@ -178,7 +178,7 @@ A nil group denotes a focused menu with buffer-only controls.")
   (interactive)
   (let ((command (pcase (emacsvox-settings-integrations--kind)
                    ('agent 'emacsvox-agent-shell-select-speech-level)
-                   ('eat 'emacsvox-eat-toggle-autospeak)
+                   ('eat 'emacsvox-terminal-toggle-autospeak)
                    ('comint 'emacsvox-toggle-comint-autospeak))))
     (unless (and command (fboundp command))
       (user-error "The source integration's speech control is unavailable"))
@@ -280,11 +280,11 @@ A nil group denotes a focused menu with buffer-only controls.")
 (defun emacsvox-settings-integrations--eat-autospeak ()
   "Turn automatic speech on or off for this terminal while it is selected."
   (interactive)
-  (emacsvox-settings-integrations--eat-call 'emacsvox-eat-toggle-autospeak))
+  (emacsvox-settings-integrations--eat-call 'emacsvox-terminal-toggle-autospeak))
 (defun emacsvox-settings-integrations--eat-monitor ()
   "Turn background output cues and unread counts on or off for this terminal."
   (interactive)
-  (emacsvox-settings-integrations--eat-call 'emacsvox-eat-toggle-background-monitoring))
+  (emacsvox-settings-integrations--eat-call 'emacsvox-terminal-toggle-background-monitoring))
 (defun emacsvox-settings-integrations--eat-editing ()
   "Choose typing, deletion, movement and Tab feedback in the Terminal profile.
 Automatic follows shells, finder queries and visible dialogue fields
@@ -294,7 +294,7 @@ permits verified edits in other layouts.  Direct applications and
 output are independent.
 Each process starts on Automatic.  Save defaults leaves this choice out."
   (interactive)
-  (emacsvox-settings-integrations--eat-choose 'editing))
+  (emacsvox-settings-integrations--terminal-choose 'editing))
 (defun emacsvox-settings-integrations--eat-output ()
   "Choose shell replies, pages, controls and Git staging questions.
 Automatic follows recognised tmux and GNU Screen windows in the
@@ -307,7 +307,7 @@ Direct applications, including whiptail and dialog, still use foreground
 speech at normal or verbose detail.  Each process starts on Automatic.
 Save defaults omits this choice."
   (interactive)
-  (emacsvox-settings-integrations--eat-choose 'output))
+  (emacsvox-settings-integrations--terminal-choose 'output))
 (defconst emacsvox-settings-integrations--eat-choices
   '((profile emacsvox-terminal--profile-choice "Application profile"
              emacsvox-settings-integrations--eat-profile)
@@ -375,7 +375,7 @@ Save defaults omits this choice."
             (when (and selected (eq (car spec) 'profile) (eq (car choice) 'automatic))
               (concat ", using " (emacsvox-settings-integrations--eat-reader source)))
             (when selected ", selected"))))
-(defun emacsvox-settings-integrations--eat-choose (kind &optional context)
+(defun emacsvox-settings-integrations--terminal-choose (kind &optional context)
   "Open KIND's choices for CONTEXT or the terminal in the current menu."
   (let* ((context (copy-sequence (or context (emacsvox-aural-menu--context))))
          (spec (emacsvox-settings-integrations--eat-spec kind))
@@ -400,11 +400,11 @@ Save defaults omits this choice."
 (defun emacsvox-settings-integrations--eat-profile ()
   "Choose speech for the application running in this terminal, including over SSH."
   (interactive)
-  (emacsvox-settings-integrations--eat-choose 'profile))
+  (emacsvox-settings-integrations--terminal-choose 'profile))
 (defun emacsvox-settings-integrations--eat-detail ()
   "Choose how much automatic terminal output to hear."
   (interactive)
-  (emacsvox-settings-integrations--eat-choose 'detail))
+  (emacsvox-settings-integrations--terminal-choose 'detail))
 (defun emacsvox-settings-integrations--eat-running ()
   "Choose how to read new lines while a command runs in this terminal.
 Use foreground speech at normal or verbose detail.  Recognised tmux
@@ -412,7 +412,7 @@ and GNU Screen windows also need alternate-screen output.  Even All
 lines has a safety limit on large bursts.  Progress feedback controls
 percentages separately.  Save defaults includes this choice."
   (interactive)
-  (emacsvox-settings-integrations--eat-choose 'running))
+  (emacsvox-settings-integrations--terminal-choose 'running))
 (defun emacsvox-settings-integrations--eat-progress ()
   "Choose how often to hear percentages in this terminal.
 Use foreground speech at normal or verbose detail.  In tmux and GNU
@@ -421,14 +421,14 @@ least 1.5 seconds between updates.  Periodic uses the interval under i.
 Off leaves C-e q t, questions and results available.  Save defaults
 includes this choice and the interval."
   (interactive)
-  (emacsvox-settings-integrations--eat-choose 'progress))
+  (emacsvox-settings-integrations--terminal-choose 'progress))
 (defun emacsvox-settings-integrations--eat-interval ()
   "Choose the minimum time between updates in Periodic mode.
 This interval affects only this terminal until you save defaults.
 The first positive reading can speak immediately.  Later updates
 give the latest changed percentage.  Choose Periodic under g to use it."
   (interactive)
-  (emacsvox-settings-integrations--eat-choose 'interval))
+  (emacsvox-settings-integrations--terminal-choose 'interval))
 (defun emacsvox-settings-integrations--eat-prompt ()
   "Choose a cue, text or silence for ready prompts in this terminal.
 With foreground speech on, this covers shell integration, the prompt
@@ -436,7 +436,7 @@ after clear and recognised Python and psql prompts.  Read prompt can
 speak the database name.  Inside tmux and GNU Screen, enable output
 on alternate screens to hear these prompts."
   (interactive)
-  (emacsvox-settings-integrations--eat-choose 'prompt))
+  (emacsvox-settings-integrations--terminal-choose 'prompt))
 (defun emacsvox-settings-integrations--eat-choice-back ()
   "Return without changing the terminal choice."
   (interactive)
