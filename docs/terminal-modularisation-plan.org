@@ -38,14 +38,18 @@ The [[file:evidence/terminal-modularisation.org::*Checking a speech decision][pr
 adapters. The [[file:evidence/terminal-modularisation.org::*Collecting evidence after choosing the reader][comparison across three adapters]] checks the effect of
 deferring work until a reader needs it. Listening is still open.
 
+[[file:evidence/terminal-modularisation.org::*Emacs Term with the shared reader][Emacs Term]] also uses these readers. Term, EAT and Ghostel can
+monitor numbered rectangles on the screen. Only Term has a movable
+review pointer in its live buffer.
+
 The design below records the starting point, intended boundaries and
 migration checks. The [[*State ownership inventory][state inventory]] lists the resulting owners.
 
 * Finding a terminal library
 
-Load [[file:../lisp/terminal/adapters/eat/emacsvox-eat.el][emacsvox-eat]] or [[file:../lisp/terminal/adapters/ghostel/emacsvox-ghostel.el][emacsvox-ghostel]] for the relevant package.
-Both attach to [[file:../lisp/terminal/emacsvox-terminal.el][emacsvox-terminal]]. Loading that library alone gives you
-the shared code without activating an emulator. The [[file:../lisp/terminal/emacsvox-terminal-settings.el][settings]] and
+Load [[file:../lisp/integrations/emacsvox-eterm.el][emacsvox-eterm]] for the built-in Term, [[file:../lisp/terminal/adapters/eat/emacsvox-eat.el][emacsvox-eat]] for EAT or
+[[file:../lisp/terminal/adapters/ghostel/emacsvox-ghostel.el][emacsvox-ghostel]] for Ghostel. Each attaches to [[file:../lisp/terminal/emacsvox-terminal.el][emacsvox-terminal]].
+Loading that library alone activates no emulator. The [[file:../lisp/terminal/emacsvox-terminal-settings.el][settings]] and
 [[file:../lisp/terminal/emacsvox-terminal-commands.el][commands]] keep the existing public names so that saved options,
 key bindings and Lisp callers continue to work.
 
@@ -107,11 +111,15 @@ Under =lisp/terminal/=, start with the responsibility you need.
   or after focus leaves and returns.
   For a request to inspect that result, see =review/=. The [[file:../lisp/terminal/review/emacsvox-terminal-review-mode.el][frozen view]]
   keeps the screen, active area and [[file:../lisp/terminal/review/emacsvox-terminal-explanation.el][explanation]] from the same update.
+  [[file:../lisp/terminal/review/emacsvox-terminal-region-commands.el][Region commands]] translate a mark and point or a pair of typed
+  coordinates. [[file:../lisp/terminal/screen/emacsvox-terminal-regions.el][Screen regions]] read the redacted grid in display
+  columns and compare watched cells. Use the full grid even in a
+  split window so an explicit selection can cross pane boundaries.
 
 Tests mirror these directories under =test/terminal/=. Start with
 [[*Adding a reader][adding a reader]] to extend the application list. The Vterm adapter
-there is an experiment. Normal Vterm and Term integrations stay in
-=lisp/integrations/=.
+there is an experiment. Normal Vterm speech and Term's live pointer
+stay in =lisp/integrations/=.
 
 * Attaching a terminal
 
@@ -142,11 +150,18 @@ announcing the exit. For an event pipe, supply the child's status and
 code. A closed pipe alone cannot prove success. Use
 =emacsvox-terminal--cancel-process= to detach silently on teardown.
 
-The [[file:../lisp/terminal/adapters/eat/emacsvox-eat-display.el][EAT]] and [[file:../lisp/terminal/adapters/ghostel/emacsvox-ghostel-display.el][Ghostel]] display adapters report the cursor position, whether
+The [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm-display.el][Term]], [[file:../lisp/terminal/adapters/eat/emacsvox-eat-display.el][EAT]] and [[file:../lisp/terminal/adapters/ghostel/emacsvox-ghostel-display.el][Ghostel]] display adapters report the cursor position, whether
 the selected window follows it, the active grid and which lines wrap.
 Interpret package face names here. Pass rows and their attributes to
-the readers so they can use the same evidence for a live or frozen
-screen.
+the readers so they can use the same evidence for live and frozen
+review.
+
+For Term, the [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm-hooks.el][process hooks]] bracket =term-emulate-terminal=. Sample
+the process mark independently of the live review pointer and any
+unsent draft. The [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm-input.el][input adapter]] observes raw sends and
+submitted lines. Keep cursor visibility, grid requests and wrapping
+in the display adapter. A second call to =term-mode= during =ansi-term=
+can restore those requests only for the same child.
 
 Declare the evidence an adapter can supply in =:capabilities=. Missing
 entries mean unknown. The [[file:../lisp/terminal/core/emacsvox-terminal-session.el][session]] rejects duplicate or unknown fields,
@@ -162,9 +177,10 @@ review.
   known transitions in a controlled replay. Only an explicit negative
   flag with that evidence identifies the main screen.
 - =:concealment= describes how a terminal represents concealed cells.
-  EAT uses matching colours. The tested Ghostel and Vterm modules can
-  expose those cells as ordinary text. This limitation cannot identify
-  particular characters to remove from review.
+  EAT uses matching colours. Term also marks the current concealment
+  attribute and any delayed protected echo. The tested Ghostel and
+  Vterm modules can expose concealed cells as ordinary text. This
+  limitation cannot identify particular characters to remove from review.
 - =:protected-input= covers explicit protected sends or a handler that
   also reports when it owns input. This is separate from concealment.
 - =:redraw= distinguishes completed updates from renderers that can
@@ -212,17 +228,17 @@ can still be compared. The [[file:../lisp/terminal/interaction/emacsvox-terminal
 input to the reader before the new display is published. Keep these
 decisions independent of the emulator's redraw hooks.
 
-For behaviour common to both terminals, add one interaction to the
+For behaviour common to multiple terminals, add one interaction to the
 [[file:../test/terminal/emacsvox-terminal-scenarios.el][shared scenarios]] and register it in =emacsvox-terminal-test--define-suite=.
 Pass the same display updates, keys, expected speech, cues and outgoing
-bytes to each driver. While editing, use the [[file:../test/README.org::*Terminal readers and adapters][focused source tests]]
-to run the affected scenarios. Once they pass, run the [[file:../test/terminal/adapters/eat/emacsvox-eat-adapter-tests.el][EAT tests]]
-with =make integration-test=.
-To compare compiled adapters, run [[file:evidence/terminal-modularisation.org::*Vterm with the shared collector][make terminal-test]] with a local
-Ghostel or Vterm package, or both. It runs each emulator in a separate
-Emacs. With Ghostel it also [[file:../test/terminal/emacsvox-terminal-coexistence.el][opens both terminals together]] in each
-startup order. The replays simulate layouts. Use real tmux and GNU
-Screen sessions to check timing, key bindings and focus.
+bytes to each driver. While editing, use the [[file:../test/README.org::*Terminal readers and adapters][focused source tests]].
+Include =ADAPTER=eterm= for Term. Use =make integration-test= for
+the pinned EAT tests.
+
+With current byte-code, =make terminal-test= runs Term and EAT and
+accepts local Ghostel and Vterm packages. It starts each emulator in
+a fresh Emacs and tests [[file:../test/terminal/emacsvox-terminal-coexistence.el][each supported pair]] in both startup orders.
+Use =make terminal-shell-test= for real Bash, tmux and GNU Screen.
 
 * Adding a reader
 
@@ -779,9 +795,10 @@ using existing result types should require at most a reader, one
 dispatch entry, build registration and tests.
 
 Repeat the [[file:evidence/eat-tmux-commands.org::*Reusing the reader in other terminals][Vterm and Emacs Term experiment]] with EAT unloaded.
-Vterm matched 33 of 33 cases. Term matched 20. The other 13 involved
-menus and choosers with unreliable cursor visibility. The experiment
-bypassed key bindings, timers and speech. When cursor evidence is
+In that first trial Vterm matched 33 of 33 cases. Term matched 20.
+The other 13 involved menus and choosers with unreliable cursor
+visibility. The experiment bypassed key bindings, timers and speech.
+The [[file:evidence/terminal-modularisation.org::*Emacs Term with the shared reader][Term adapter]] now tracks cursor visibility. When evidence is
 missing, leave the chooser for review and guard against a false zoom
 announcement. Only extract a shared =emacsvox-terminal-*=
 helper when two adapters can use it without loading each other.
@@ -866,6 +883,10 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   after layout and control resolution. Use =retained-view= for the
   active pane or control and =retained-display= for the full grid.
   Both exclude the empty comparison grid used during startup.
+- *Regions* owns =region-table=, =focus-region= and =filter-region=.
+  The scheduler retains the full display at the start of a burst.
+  A filter selects changes. A focus chooses what to read in full.
+  Term's older window commands use the same buffer-local definitions.
 - *Scheduler* owns =pending-window-origin=, =pending-screen-baseline=,
   =pending-screen-diff=, =quiescence-started-at=, =pending-automatic-p=
   and =pending-follow-live-p=. Clock owns the timer slots and the

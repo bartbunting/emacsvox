@@ -2064,6 +2064,46 @@ per edit, the median for review went from 2.26 to 2.33 seconds and
 for pane detection from 2.52 to 2.44 seconds. The trial excluded
 cache generation. Neither edit showed a consistent saving.
 
+* Emacs Term with the shared reader
+
+The [[*Other terminals][first Term experiment]] supplied cursor positions without reliable
+visibility. The [[file:../../lisp/terminal/adapters/eterm/emacsvox-eterm-display.el][display adapter]] now follows show and hide requests
+through Term's parser, including a request split between writes.
+It compares the requested screen with the grid Term actually uses.
+A mismatch, or unknown cursor visibility on an application screen,
+leaves that display available for review. The [[file:../../test/terminal/adapters/eterm/emacsvox-eterm-display-tests.el][display tests]] run
+without the speech interface.
+
+Both =term= and =ansi-term= start the same emulator. The two calls
+to =term-mode= during =ansi-term= can reset buffer-local information
+after the child starts. Keep the same process's cursor and screen
+requests through that reset. A new child starts its own comparison.
+The [[file:../../test/terminal/adapters/eterm/emacsvox-eterm-reader-tests.el][Term tests]] cover mode changes, a draft above existing screen rows,
+scrollback trimming, exact-width wraps and delayed password echoes.
+Term can keep a wrapped echo in its buffer. The adapter marks it for
+redaction through the first hard line break.
+
+The [[file:../../lisp/integrations/emacsvox-eterm.el][Term integration]] keeps the live review pointer and its mark.
+The [[file:../../lisp/terminal/screen/emacsvox-terminal-regions.el][region model]] uses a full redacted display. Focus determines what
+to read. The filter determines which changes count. Both use the
+same coordinates in live and frozen review, regardless of the active
+pane. The [[file:../../test/terminal/emacsvox-terminal-pty.el][shell tests]] mark a field on a frozen screen and enter the
+other field by coordinates. They verify speech before and after the
+return to the live terminal, silence on an unrelated change and a
+reading of the focus when the filter changes. They copy the updated
+field and check the next command with monitoring off.
+
+A change to an earlier field can break the sequence of completed
+output lines. In a pane, the [[file:../../lisp/terminal/output/emacsvox-terminal-results.el][reply collector]] can still recognise the
+original command above the fields and the exact prompt returning
+on the waiting row. Review marks a gap instead of treating repainted
+fields as new output. This check cannot restart automatic speech
+cancelled by moving to another buffer.
+
+Run the [[file:../../test/README.org::*Terminal readers and adapters][terminal tests]] with =ADAPTER=eterm= for the built-in emulator.
+The graphical checks use Bash directly, in tmux and in GNU Screen.
+They capture speech requests. Listening is still open.
+
 * What remains
 
 - Start with the [[*Short listening check in WSL][short listening check]]. For broader coverage, use
@@ -2091,5 +2131,6 @@ cache generation. Neither edit showed a consistent saving.
   boundary. It still needs evidence from Vterm for the active grid,
   concealed cells, input protection and recovery after an unknown
   control before the shared reader can run in an ordinary session.
-  Emacs Term still needs evidence of cursor visibility in choosers.
-  Neither experiment enables multiplexer commands in those terminals.
+- In [[*Emacs Term with the shared reader][Term]], listen to the transition between character and line input,
+  navigation with ~C-t~ and a region selected from frozen review.
+  Check that moving the pointer leaves the program cursor in place.

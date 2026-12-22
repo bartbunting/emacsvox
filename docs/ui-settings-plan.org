@@ -190,7 +190,7 @@ checks cover the change; listening acceptance remains separate and deferred.
 
 * Discovery gaps and design decisions
 
-The current [[file:../lisp/ui/emacsvox-settings-integrations.el][integration catalogue]] covers Shell/comint, Agent Shell, EAT,
+The current [[file:../lisp/ui/emacsvox-settings-integrations.el][integration catalogue]] covers Shell/comint, Agent Shell, Term, EAT,
 Ghostel, Org, Markdown, Info, Notmuch, Vertico and EWW. Vertico opens
 its Customize group from the loaded integrations list. Before adding
 controls, identify an existing command and its owner, scope and persistence.
