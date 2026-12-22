@@ -206,7 +206,7 @@ terminal-source-test: check-emacs
 # Compare Term and EAT with any supplied native packages.
 terminal-test: bytecode-check
 	@set -e; for terminal in eterm $(if $(GHOSTEL_DIR),ghostel) $(if $(VTERM_DIR),vterm) eat \
-	  $(if $(GHOSTEL_DIR),eat-ghostel ghostel-eat); do \
+	  eat-eterm eterm-eat $(if $(GHOSTEL_DIR),eat-ghostel ghostel-eat eterm-ghostel ghostel-eterm); do \
 	  EMACSVOX_TEST_TERMINAL="$$terminal" EMACSVOX_TEST_DEPS_DIR="$(TEST_DEPS_DIR)" \
 	  GHOSTEL_DIR="$(GHOSTEL_DIR)" VTERM_DIR="$(VTERM_DIR)" \
 	  "$(EMACS)" -Q --batch -l test/run-terminal-tests.el; \

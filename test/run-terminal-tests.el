@@ -4,7 +4,7 @@
 
 ;;; Commentary:
 
-;; Run each emulator alone, then EAT and Ghostel together in both orders.
+;; Run each emulator alone, then each supported pair in both orders.
 ;; Built-in Term needs only the selected Emacs and the project files.
 ;; Use pinned EAT and Compat with a supplied Ghostel or Vterm installation.
 ;; The regular graphical integration gate covers EAT's frame tests.
@@ -34,7 +34,7 @@
     ("ghostel"
      (require 'emacsvox-ghostel-native)
      (message "Ghostel native version %s" (ghostel--module-version)))
-    ((or "eat-ghostel" "ghostel-eat")
+    ((or "eat-ghostel" "ghostel-eat" "eterm-eat" "eat-eterm" "eterm-ghostel" "ghostel-eterm")
      (require 'emacsvox-terminal-coexistence)
      (emacsvox-terminal-test--prepare-pair (split-string terminal "-")))
     ("vterm"
@@ -98,8 +98,12 @@ SOURCE selects one adapter and permits a focused ERT regexp."
                        "--directory" deps))
           (error "Integration dependencies failed verification\n%s" (buffer-string))))
       (setq package-user-dir deps package-directory-list nil)
-      (dolist (dir (append '("compat" "cond-let") (mapcar #'cdr packages)))
-        (add-to-list 'load-path (expand-file-name dir deps))))
+      (dolist (dir '("compat" "cond-let"))
+        (add-to-list 'load-path (expand-file-name dir deps)))
+      ;; Keep the built-in Lisp directory at its normal load-path priority.
+      (dolist (entry packages)
+        (unless (equal (car entry) "eterm")
+          (add-to-list 'load-path (cdr entry)))))
     (setenv "EMACSVOX_EAT_TEST_LOAD" (if source "source" "compiled"))
     (when-let* ((directory (cdr (assoc "ghostel" packages))))
       (setq ghostel-module-auto-install nil ghostel-module-directory directory))

@@ -4,8 +4,8 @@
 
 ;;; Commentary:
 
-;; The optional native runner starts a fresh Emacs in each order.  Load
-;; the second package with a live display and pending speech in the first.
+;; The terminal runner starts a fresh Emacs for each pair and order.  Load
+;; the second buffer with a live display and pending speech in the first.
 ;; Use actual mode hooks and renderers with synthetic output and no shell.
 
 ;;; Code:
@@ -16,17 +16,22 @@
 
 (defvar emacsvox-terminal-test--pair nil)
 
+(defun emacsvox-terminal-test--package-feature (adapter)
+  "Return the Emacs package that loads ADAPTER."
+  (if (eq adapter 'eterm) 'term adapter))
+
 (defun emacsvox-terminal-test--prepare-pair (order)
   "Register both package adapters and load the first package in ORDER."
   (setq emacsvox-terminal-test--pair (mapcar #'intern order))
-  (dolist (name order)
-    (emacsvox-package-setup (or (assoc name emacsvox-packages-to-prepare)
-                                (error "Missing terminal registration for %s" name))))
-  (require (car emacsvox-terminal-test--pair)))
+  (dolist (adapter emacsvox-terminal-test--pair)
+    (let ((name (symbol-name (emacsvox-terminal-test--package-feature adapter))))
+      (emacsvox-package-setup (or (assoc name emacsvox-packages-to-prepare)
+                                  (error "Missing terminal registration for %s" name)))))
+  (require (emacsvox-terminal-test--package-feature (car emacsvox-terminal-test--pair))))
 
 (defun emacsvox-terminal-test--open (package buffer)
   "Open PACKAGE in BUFFER using its own display and mode hooks."
-  (require package)
+  (require (emacsvox-terminal-test--package-feature package))
   (switch-to-buffer buffer)
   (pcase package
     ('eat
@@ -35,13 +40,28 @@
                  eat-terminal (eat-term-make buffer (point-min)))
      (eat-semi-char-mode)
      (eat-term-resize eat-terminal 40 8))
+    ('eterm
+     (term-mode)
+     (let ((process (make-pipe-process :name "term-replay" :buffer buffer
+                                       :noquery t :coding 'no-conversion)))
+       (set-marker (process-mark process) (point))
+       (term-char-mode)
+       (term-reset-size 8 40)
+       (run-hooks 'term-exec-hook))
+     (should (eq (key-binding (kbd "C-t .")) 'emacsvox-eterm-pointer-to-cursor))
+     (should (= 1 (cl-count #'emacsvox-eterm--start term-exec-hook))))
     ('ghostel (ghostel-make-terminal buffer :size '(40 . 8) :send #'ignore)))
-  (let* ((setup (if (eq package 'eat) 'emacsvox-eat-mode-setup 'emacsvox-ghostel--setup))
+  (let* ((setup (pcase-exhaustive package
+                  ('eat 'emacsvox-eat-mode-setup)
+                  ('eterm 'emacsvox-eterm--setup)
+                  ('ghostel 'emacsvox-ghostel--setup)))
          (path (symbol-file setup 'defun))
          (dir (expand-file-name (format "terminal/adapters/%s/" package)
                                 emacsvox-terminal-test--lisp)))
     (should (and path (file-in-directory-p path dir) (string-suffix-p ".elc" path))))
-  (should (equal (emacsvox-terminal--name) (if (eq package 'eat) "EAT" "Ghostel")))
+  (should (equal (emacsvox-terminal--name)
+                 (pcase-exhaustive package ('eat "EAT") ('eterm "Term") ('ghostel "Ghostel"))))
+  (should (eq (key-binding (kbd "C-e q g d")) 'emacsvox-terminal-define-region))
   (should (eq (key-binding (kbd "C-e q w")) 'emacsvox-eat-describe-layout))
   (should (eq (key-binding (kbd "C-e q o")) 'emacsvox-terminal-review-output))
   (setq-local emacsvox-eat-prompt-feedback 'text))
@@ -53,6 +73,11 @@
      ;; The queue also moves point to follow the live cursor.
      (setq eat--pending-output-chunks (list text))
      (eat--process-output-queue (current-buffer)))
+    ('term-mode
+     ;; Use the alternate-screen sequence specified by eterm-color.
+     (term-emulate-terminal
+      (get-buffer-process (current-buffer))
+      (encode-coding-string (string-replace "\e[?1049h" "\e7\e[47h" text) 'utf-8 t)))
     ('ghostel-mode
      (ghostel-write-output (encode-coding-string text 'utf-8))
      (ghostel--redraw-now (current-buffer)))
@@ -85,8 +110,14 @@
       (unwind-protect
           (progn
             (emacsvox-terminal-test--open first editor)
-            (should-not (featurep second))
-            (should-not (featurep (intern (format "emacsvox-%s" second))))
+            (if (and (eq first 'eat) (eq second 'eterm) (featurep 'term))
+                ;; EAT 0.9.4 requires term.el for its colour faces.  The
+                ;; registered Term adapter loads but must leave EAT alone.
+                (progn
+                  (should (featurep 'emacsvox-eterm))
+                  (should-not (local-variable-p 'emacsvox-eterm-pointer)))
+              (should-not (featurep (emacsvox-terminal-test--package-feature second)))
+              (should-not (featurep (intern (format "emacsvox-%s" second)))))
             (emacsvox-terminal-test--replay
              (list
               "old$ "
@@ -123,6 +154,11 @@
               '(:wait 1000) '(:speech)
               ;; Freeze both views before replay teardown clears the snapshots.
               (lambda ()
+                ;; Number 1 refers to different cells in the two terminals.
+                (emacsvox-terminal--record-region 1 '(0 . 1) '(4 . 1))
+                (with-current-buffer shell
+                  (should-error (emacsvox-terminal--region 1) :type 'user-error)
+                  (emacsvox-terminal--record-region 1 '(0 . 0) '(3 . 0)))
                 (setq editor-view (emacsvox-terminal-test--freeze editor)
                       shell-view (emacsvox-terminal-test--freeze shell))
                 (pcase-dolist (`(,review ,package ,grid)
@@ -133,7 +169,9 @@
                            (evidence (plist-get view :capabilities)))
                       (should (eq (emacsvox-terminal--screen-kind view) grid))
                       (should (eq (plist-get evidence :concealment)
-                                  (if (eq package 'eat) 'colours 'unavailable))))))
+                                  (if (eq package 'ghostel) 'unavailable 'colours)))
+                      (should (equal (emacsvox-terminal--read-region-rows 1)
+                                     (if (eq grid 'main) '("lab$") '("Alpha")))))))
                 (should-not
                  (equal (buffer-local-value 'emacsvox-terminal-review--navigation-delivery-key editor-view)
                         (buffer-local-value 'emacsvox-terminal-review--navigation-delivery-key shell-view)))
@@ -142,8 +180,10 @@
                   (should-not (string-search "lab$" (buffer-string))))
                 (emacsvox-terminal-test--select editor)))
              #'emacsvox-terminal-test--paint nil nil nil)
-            (should (= 1 (cl-count #'emacsvox-eat-mode-setup eat-mode-hook)))
-            (should (= 1 (cl-count #'emacsvox-ghostel--setup ghostel-mode-hook)))
+            (when (memq 'eat emacsvox-terminal-test--pair)
+              (should (= 1 (cl-count #'emacsvox-eat-mode-setup eat-mode-hook))))
+            (when (memq 'ghostel emacsvox-terminal-test--pair)
+              (should (= 1 (cl-count #'emacsvox-ghostel--setup ghostel-mode-hook))))
             (should (= 1 (cl-count (symbol-file 'emacsvox-terminal--setup 'defun)
                                    load-history :key #'car :test #'equal)))
             ;; Clearing the editor's state must leave the shell review usable.
@@ -156,6 +196,7 @@
             (with-current-buffer buffer
               (pcase major-mode
                 ('eat-mode (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))
+                ('term-mode (when-let* ((process (get-buffer-process buffer))) (delete-process process)))
                 ('ghostel-mode (ghostel-end-terminal))))
             (kill-buffer buffer)))))))
 
