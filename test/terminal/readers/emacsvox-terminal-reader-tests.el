@@ -8,6 +8,7 @@
 (require 'emacsvox-terminal-output)
 (require 'emacsvox-terminal-pager)
 (require 'emacsvox-terminal-mux)
+(require 'emacsvox-terminal-layout-review)
 (require 'emacsvox-terminal-finder)
 (require 'emacsvox-terminal-mixer)
 (require 'emacsvox-terminal-process-viewer)

@@ -31,7 +31,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-terminal-layout)
+(require 'emacsvox-terminal-area)
 (require 'emacsvox-terminal-coverage)
 (require 'emacsvox-terminal-prompt)
 

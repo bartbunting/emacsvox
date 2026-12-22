@@ -770,6 +770,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-interaction:: Coordinate terminal interactions.
 * emacsvox-terminal-keys:: Interpret terminal input events.
 * emacsvox-terminal-layout:: Identify terminal panes and regions.
+* emacsvox-terminal-layout-review:: Describe a retained terminal layout.
 * emacsvox-terminal-lifecycle:: Follow applications across terminal redraws.
 * emacsvox-terminal-lines:: Account for completed terminal lines.
 * emacsvox-terminal-marked-prompt:: Track shell prompt marks.
@@ -828,6 +829,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-vim-edit:: Interpret Vim edits and Visual selections.
 * emacsvox-terminal-vim-motion:: Track Vim words, folds, search and movement.
 * emacsvox-terminal-vim-window:: Identify Vim windows and destinations.
+* emacsvox-terminal-windows:: Trace windows and visible regions.
 * emacsvox-tetris:: Tetris.
 * emacsvox-texinfo:: Speech enable texinfo.
 * emacsvox-text-tree:: Recognize text trees for speech.

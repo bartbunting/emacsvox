@@ -36,6 +36,7 @@
 (require 'emacsvox-terminal-scheduler)
 (require 'emacsvox-terminal-settings)
 (require 'emacsvox-terminal-reasons)
+(require 'emacsvox-terminal-layout-review)
 
 (defun emacsvox-terminal--explain-interruption (detail reason)
   "Explain what happened to the pending work in DETAIL alongside REASON."

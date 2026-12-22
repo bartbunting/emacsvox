@@ -64,7 +64,9 @@ Under =lisp/terminal/=, start with the responsibility you need.
   recognises a question and its selected choice. The [[file:../lisp/terminal/screen/emacsvox-terminal-movement.el][movement reader]]
   finds the destination of an arrow, a word motion or a history key.
 - For the active window, pane or control in tmux or GNU Screen, see
-  =mux/=. The [[file:../lisp/terminal/mux/emacsvox-terminal-layout.el][layout]] identifies the panes. [[file:../lisp/terminal/mux/emacsvox-terminal-navigation.el][Navigation]] describes a move.
+  =mux/=. The [[file:../lisp/terminal/mux/emacsvox-terminal-area.el][area reader]] identifies the status row and active window.
+  The [[file:../lisp/terminal/mux/emacsvox-terminal-layout.el][layout reader]] follows the cursor into a pane. The [[file:../lisp/terminal/mux/emacsvox-terminal-windows.el][window reader]]
+  traces the enclosing windows. [[file:../lisp/terminal/mux/emacsvox-terminal-navigation.el][Navigation]] describes a move.
   [[file:../lisp/terminal/mux/emacsvox-terminal-shell-identity.el][Shell identity]] checks which earlier replies belong to the active shell.
   Start at the [[file:../lisp/terminal/mux/emacsvox-terminal-tmux.el][tmux]] or [[file:../lisp/terminal/mux/emacsvox-terminal-gnu-screen.el][GNU Screen]] dispatcher for a prefix command.
   Each interprets its own commands. Both use the [[file:../lisp/terminal/mux/emacsvox-terminal-mux-copy.el][copy reader]] to find
@@ -329,7 +331,7 @@ it gives a decision one owner or removes a dependency in both directions.
 - Core coordinates the terminal process. Activity calls the reader
   and applies the result once. Lifecycle compares the supplied views
   and times to decide which facts can survive a change. It can use
-  screen, layout and prompt helpers. Keep the clock, terminal, reader
+  screen, area and prompt helpers. Keep the clock, terminal, reader
   table and speech calls outside it. Keep editor interpreters unloaded
   until their profiles are active.
 - Readers depend on display and comparison helpers. They must be
@@ -522,10 +524,11 @@ Capture these with the redacted display for ~C-e q r~. Frozen review
 must remain stable after the application changes. Never send the key
 again or rerun live recognition to reconstruct a frozen result.
 
-The [[file:../lisp/terminal/mux/emacsvox-terminal-layout.el][layout library]] identifies rectangles, window identities and titles.
-[[file:../lisp/terminal/mux/emacsvox-terminal-navigation.el][Navigation]] labels a copy of the regions for speech. It can describe the
-full layout or return the visible rows of a known pane. A blank pane
-has an empty row list. Covered or uncertain panes have no description.
+The [[file:../lisp/terminal/mux/emacsvox-terminal-windows.el][window reader]] can include titles and neighbouring regions on request.
+[[file:../lisp/terminal/mux/emacsvox-terminal-navigation.el][Navigation]] labels a copy of the regions so that moving to a pane and
+reviewing it use the same name. [[file:../lisp/terminal/review/emacsvox-terminal-layout-review.el][Layout review]] describes the full
+layout or returns the visible rows of a known pane. A blank pane has
+an empty row list. Covered or uncertain panes have no description.
 The [[file:../lisp/terminal/output/emacsvox-terminal-output.el][output library]] applies the review limits. An adapter can use these
 libraries without installing EAT commands.
 

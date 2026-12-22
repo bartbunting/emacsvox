@@ -1,7 +1,7 @@
 @c Auto-generated, do not hand-edit.
 @c Generator Emacs: GNU Emacs 31.0.90
 @c Manifest: lisp/Makefile OBJECTS via documentation-modules.
-@c Modules: 486 loaded; 0 intentionally omitted.
+@c Modules: 488 loaded; 0 intentionally omitted.
 @c Loaded: aural/emacsvox-aural-compatibility-voice.elc aural/emacsvox-aural-compiler.elc aural/emacsvox-aural-concrete.elc aural/emacsvox-aural-description.elc aural/emacsvox-aural-explanation.elc
 @c Loaded: aural/emacsvox-aural-history.elc aural/emacsvox-aural-inspection.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-profile-service.elc
 @c Loaded: aural/emacsvox-aural-provider-markdown.elc aural/emacsvox-aural-provider-notmuch.elc aural/emacsvox-aural-provider-org-srs.elc aural/emacsvox-aural-provider-org.elc aural/emacsvox-aural-provider-workflows.elc
@@ -78,28 +78,28 @@
 @c Loaded: terminal/mux/emacsvox-terminal-gnu-screen-pages.elc terminal/mux/emacsvox-terminal-gnu-screen-status.elc terminal/mux/emacsvox-terminal-gnu-screen-windows.elc terminal/mux/emacsvox-terminal-gnu-screen.elc terminal/mux/emacsvox-terminal-layout.elc
 @c Loaded: terminal/mux/emacsvox-terminal-multiplexers.elc terminal/mux/emacsvox-terminal-mux-copy.elc terminal/mux/emacsvox-terminal-mux.elc terminal/mux/emacsvox-terminal-navigation.elc terminal/mux/emacsvox-terminal-shell-identity.elc
 @c Loaded: terminal/mux/emacsvox-terminal-tmux-chooser.elc terminal/mux/emacsvox-terminal-tmux-copy.elc terminal/mux/emacsvox-terminal-tmux-fields.elc terminal/mux/emacsvox-terminal-tmux-windows.elc terminal/mux/emacsvox-terminal-tmux.elc
-@c Loaded: terminal/output/emacsvox-terminal-frontier.elc terminal/output/emacsvox-terminal-lines.elc terminal/output/emacsvox-terminal-marked-prompt.elc terminal/output/emacsvox-terminal-output.elc terminal/output/emacsvox-terminal-partial.elc
-@c Loaded: terminal/output/emacsvox-terminal-program.elc terminal/output/emacsvox-terminal-progress.elc terminal/output/emacsvox-terminal-prompt.elc terminal/output/emacsvox-terminal-question.elc terminal/output/emacsvox-terminal-redraw.elc
-@c Loaded: terminal/output/emacsvox-terminal-render.elc terminal/output/emacsvox-terminal-reply.elc terminal/output/emacsvox-terminal-results.elc terminal/output/emacsvox-terminal-shell.elc terminal/readers/editors/emacsvox-terminal-editor-text.elc
-@c Loaded: terminal/readers/editors/emacsvox-terminal-editor.elc terminal/readers/editors/emacsvox-terminal-nano-display.elc terminal/readers/editors/emacsvox-terminal-nano.elc terminal/readers/editors/emacsvox-terminal-vim-command.elc terminal/readers/editors/emacsvox-terminal-vim-display.elc
-@c Loaded: terminal/readers/editors/emacsvox-terminal-vim-edit.elc terminal/readers/editors/emacsvox-terminal-vim-motion.elc terminal/readers/editors/emacsvox-terminal-vim-window.elc terminal/readers/editors/emacsvox-terminal-vim.elc terminal/readers/emacsvox-terminal-dialogue.elc
-@c Loaded: terminal/readers/emacsvox-terminal-finder.elc terminal/readers/emacsvox-terminal-git-patch.elc terminal/readers/emacsvox-terminal-midnight-commander-dialogue.elc terminal/readers/emacsvox-terminal-midnight-commander.elc terminal/readers/emacsvox-terminal-mixer.elc
-@c Loaded: terminal/readers/emacsvox-terminal-pager.elc terminal/readers/emacsvox-terminal-process-viewer.elc terminal/readers/emacsvox-terminal-repl.elc terminal/review/emacsvox-terminal-explanation.elc terminal/review/emacsvox-terminal-result-review.elc
-@c Loaded: terminal/review/emacsvox-terminal-review-mode.elc terminal/review/emacsvox-terminal-review.elc terminal/screen/emacsvox-terminal-capture.elc terminal/screen/emacsvox-terminal-comparison.elc terminal/screen/emacsvox-terminal-coverage.elc
-@c Loaded: terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-menu.elc terminal/screen/emacsvox-terminal-movement.elc terminal/screen/emacsvox-terminal-snapshot.elc terminal/speech/emacsvox-terminal-delivery.elc
-@c Loaded: terminal/speech/emacsvox-terminal-echo.elc terminal/speech/emacsvox-terminal-feedback.elc terminal/speech/emacsvox-terminal-presentation.elc terminal/speech/emacsvox-terminal-reasons.elc ui/emacsvox-aural-change-feedback.elc
-@c Loaded: ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc ui/emacsvox-aural-feature-fragments.elc ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc
-@c Loaded: ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc ui/emacsvox-aural-profiles.elc ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc
-@c Loaded: ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc ui/emacsvox-aural-voice-bulk.elc ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc
-@c Loaded: ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc ui/emacsvox-aural-voice-palettes.elc ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc
-@c Loaded: ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc ui/emacsvox-aural-voice-workbench-views.elc ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc
-@c Loaded: ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc ui/emacsvox-interaction.elc ui/emacsvox-line-cues.elc ui/emacsvox-mail-quote-settings.elc
-@c Loaded: ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc ui/emacsvox-output-settings.elc ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc
-@c Loaded: ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc
-@c Loaded: ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc
-@c Loaded: ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc ui/omnivox-library.elc ui/omnivox-output-devices.elc
-@c Loaded: ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc
-@c Loaded: voices/voice-defs.elc
+@c Loaded: terminal/mux/emacsvox-terminal-windows.elc terminal/output/emacsvox-terminal-frontier.elc terminal/output/emacsvox-terminal-lines.elc terminal/output/emacsvox-terminal-marked-prompt.elc terminal/output/emacsvox-terminal-output.elc
+@c Loaded: terminal/output/emacsvox-terminal-partial.elc terminal/output/emacsvox-terminal-program.elc terminal/output/emacsvox-terminal-progress.elc terminal/output/emacsvox-terminal-prompt.elc terminal/output/emacsvox-terminal-question.elc
+@c Loaded: terminal/output/emacsvox-terminal-redraw.elc terminal/output/emacsvox-terminal-render.elc terminal/output/emacsvox-terminal-reply.elc terminal/output/emacsvox-terminal-results.elc terminal/output/emacsvox-terminal-shell.elc
+@c Loaded: terminal/readers/editors/emacsvox-terminal-editor-text.elc terminal/readers/editors/emacsvox-terminal-editor.elc terminal/readers/editors/emacsvox-terminal-nano-display.elc terminal/readers/editors/emacsvox-terminal-nano.elc terminal/readers/editors/emacsvox-terminal-vim-command.elc
+@c Loaded: terminal/readers/editors/emacsvox-terminal-vim-display.elc terminal/readers/editors/emacsvox-terminal-vim-edit.elc terminal/readers/editors/emacsvox-terminal-vim-motion.elc terminal/readers/editors/emacsvox-terminal-vim-window.elc terminal/readers/editors/emacsvox-terminal-vim.elc
+@c Loaded: terminal/readers/emacsvox-terminal-dialogue.elc terminal/readers/emacsvox-terminal-finder.elc terminal/readers/emacsvox-terminal-git-patch.elc terminal/readers/emacsvox-terminal-midnight-commander-dialogue.elc terminal/readers/emacsvox-terminal-midnight-commander.elc
+@c Loaded: terminal/readers/emacsvox-terminal-mixer.elc terminal/readers/emacsvox-terminal-pager.elc terminal/readers/emacsvox-terminal-process-viewer.elc terminal/readers/emacsvox-terminal-repl.elc terminal/review/emacsvox-terminal-explanation.elc
+@c Loaded: terminal/review/emacsvox-terminal-layout-review.elc terminal/review/emacsvox-terminal-result-review.elc terminal/review/emacsvox-terminal-review-mode.elc terminal/review/emacsvox-terminal-review.elc terminal/screen/emacsvox-terminal-capture.elc
+@c Loaded: terminal/screen/emacsvox-terminal-comparison.elc terminal/screen/emacsvox-terminal-coverage.elc terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-menu.elc terminal/screen/emacsvox-terminal-movement.elc
+@c Loaded: terminal/screen/emacsvox-terminal-snapshot.elc terminal/speech/emacsvox-terminal-delivery.elc terminal/speech/emacsvox-terminal-echo.elc terminal/speech/emacsvox-terminal-feedback.elc terminal/speech/emacsvox-terminal-presentation.elc
+@c Loaded: terminal/speech/emacsvox-terminal-reasons.elc ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc ui/emacsvox-aural-feature-fragments.elc
+@c Loaded: ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc ui/emacsvox-aural-profiles.elc
+@c Loaded: ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc ui/emacsvox-aural-voice-bulk.elc
+@c Loaded: ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc ui/emacsvox-aural-voice-palettes.elc
+@c Loaded: ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc ui/emacsvox-aural-voice-workbench-views.elc
+@c Loaded: ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc ui/emacsvox-interaction.elc
+@c Loaded: ui/emacsvox-line-cues.elc ui/emacsvox-mail-quote-settings.elc ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc ui/emacsvox-output-settings.elc
+@c Loaded: ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc
+@c Loaded: ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc
+@c Loaded: ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc
+@c Loaded: ui/omnivox-library.elc ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc
+@c Loaded: voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
 @c Omitted: none.
 @node Emacsvox Commands And Options
 
@@ -456,6 +456,7 @@ This chapter documents a total of 1797 commands and 282 options.
 * emacsvox-terminal-interaction:: Coordinate terminal interactions.
 * emacsvox-terminal-keys:: Interpret terminal input events.
 * emacsvox-terminal-layout:: Identify terminal panes and regions.
+* emacsvox-terminal-layout-review:: Describe a retained terminal layout.
 * emacsvox-terminal-lifecycle:: Follow applications across terminal redraws.
 * emacsvox-terminal-lines:: Account for completed terminal lines.
 * emacsvox-terminal-marked-prompt:: Track shell prompt marks.
@@ -514,6 +515,7 @@ This chapter documents a total of 1797 commands and 282 options.
 * emacsvox-terminal-vim-edit:: Interpret Vim edits and Visual selections.
 * emacsvox-terminal-vim-motion:: Track Vim words, folds, search and movement.
 * emacsvox-terminal-vim-window:: Identify Vim windows and destinations.
+* emacsvox-terminal-windows:: Trace windows and visible regions.
 * emacsvox-tetris:: Tetris.
 * emacsvox-texinfo:: Speech enable texinfo.
 * emacsvox-text-tree:: Recognize text trees for speech.
@@ -6818,6 +6820,7 @@ Save the named voice without selecting its palette.
 Read the current labelled field using the ordinary navigation voice.
 @end format
 @end deffn
+
 @subsubsection emacsvox-aural-voice-editor-stop
 @deffn {Command} emacsvox-aural-voice-editor-stop
 @findex emacsvox-aural-voice-editor-stop
@@ -15227,6 +15230,7 @@ Play book stream
 (fn RSS-URL)
 @end format
 @end deffn
+
 @subsubsection emacsvox-librivox-search-by-author
 @deffn {Command} emacsvox-librivox-search-by-author  (author &optional offset)
 @findex emacsvox-librivox-search-by-author
@@ -24567,8 +24571,14 @@ Keep only the action and motion facts when handing off an event.
 @anchor{emacsvox-eat-layout}
 See also @ref{emacsvox-terminal-area}, @ref{emacsvox-terminal-coverage}, @ref{emacsvox-terminal-navigation}.
 
-Locate the active view inside a multiplexer.  Keep the outer views
-for layout review and commands that target a different layer.
+Follow the cursor through confirmed dividers and captions.  Keep the
+original grid so other readers can inspect the enclosing windows.
+
+@node emacsvox-terminal-layout-review
+@section emacsvox-terminal-layout-review
+
+Describe the whole layout or just the selected pane from a saved
+screen.  Use the original coordinates when reporting nested panes.
 
 @node emacsvox-terminal-lifecycle
 @section emacsvox-terminal-lifecycle
@@ -24684,8 +24694,8 @@ Explicit review also works from a retained snapshot.
 @node emacsvox-terminal-navigation
 @section emacsvox-terminal-navigation
 
-Compare the origin and destination of a move.  Describe the visible
-windows, panes and regions on request, with optional coordinates.
+Compare the origin and destination of a move.  Use the same region
+names for movement feedback and explicit layout review.
 
 @node emacsvox-terminal-output
 @section emacsvox-terminal-output
@@ -25585,6 +25595,12 @@ coordinator decides whether a reply to an earlier query is still due.
 
 Compare cursors and labels for window, tab, buffer and quickfix
 navigation. Keep enough tab history for a monochrome display.
+
+@node emacsvox-terminal-windows
+@section emacsvox-terminal-windows
+
+Follow the selected path through nested windows.  Collect titles and
+neighbouring regions only when a caller requests them.
 
 @node emacsvox-tetris
 @section emacsvox-tetris

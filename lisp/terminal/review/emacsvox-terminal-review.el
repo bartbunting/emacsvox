@@ -35,6 +35,7 @@
 
 (require 'emacsvox-terminal-commands)
 (require 'emacsvox-terminal-explanation)
+(require 'emacsvox-terminal-layout-review)
 
 (defvar-local emacsvox-terminal-review--terminal-name nil
   "Name of the terminal at the time the review was opened.")

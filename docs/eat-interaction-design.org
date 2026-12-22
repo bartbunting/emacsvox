@@ -190,8 +190,9 @@ the same place needs a highlighted prompt filling that row. Exclude
 the divider and everything to its right in both cases.
 
 A confirmed switch ends the old interaction even if both windows show
-identical prompts. Compare window numbers and bounds from the outside
-in. Announce the first level that changed once the cursor and dividers
+identical prompts. The [[file:../lisp/terminal/mux/emacsvox-terminal-windows.el][window reader]] traces window numbers and bounds
+from the outside in. [[file:../lisp/terminal/mux/emacsvox-terminal-navigation.el][Navigation]] and [[file:../lisp/terminal/review/emacsvox-terminal-layout-review.el][layout review]] use this same path.
+Announce the first level that changed once the cursor and dividers
 settle. Give the pane or region position. For a move within a tmux
 window, follow the position with the window name. Distinguish repeated
 positions in display order. Announce a split when a new divider cuts

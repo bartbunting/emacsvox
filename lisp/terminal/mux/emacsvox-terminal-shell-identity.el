@@ -31,7 +31,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-terminal-layout)
+(require 'emacsvox-terminal-windows)
 (require 'emacsvox-terminal-prompt)
 (eval-when-compile (require 'cl-lib))
 

@@ -199,6 +199,29 @@ titles on the same inverse row.  Its vertical border can be a space."
                                     (emacsvox-terminal--caption-at screen line (aref starts row))))
                              (emacsvox-terminal--tmux-window line))))))
 
+(defun emacsvox-terminal--identified-window-p (id)
+  "Whether ID identifies an active window, even when the title changes."
+  (pcase id
+    (`(tmux ,_ ,(pred stringp)) t)
+    (`(screen ,(pred stringp)) t)))
+
+(defun emacsvox-terminal--alternate-feedback-p (policy area)
+  "Whether POLICY allows speech inside the active terminal AREA.
+Automatic needs a window identity.  A partial clock, a hidden status
+line or a box drawn in a document cannot enable speech on its own."
+  (and (not (memq (caar (plist-get area :layout)) '(uncertain multiplexer)))
+       (or (eq policy t)
+           (and (eq policy 'automatic)
+                (or (emacsvox-terminal--identified-window-p (plist-get area :window))
+                    (seq-some (lambda (layer) (emacsvox-terminal--identified-window-p (cadr layer)))
+                              (plist-get area :layout)))))))
+
+(defun emacsvox-terminal--display-policy-p (policy screen)
+  "Check POLICY against the status row and enclosing panes in SCREEN."
+  (emacsvox-terminal--alternate-feedback-p
+   policy (and (plist-get screen :alternate-screen) (plist-get screen :size)
+               (emacsvox-terminal--application-area screen))))
+
 (defun emacsvox-terminal--same-window-p (before after)
   "Check the window in AFTER against any known identity in BEFORE."
   (and (equal (plist-get before :layout) (plist-get after :layout))

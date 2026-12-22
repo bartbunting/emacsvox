@@ -37,7 +37,7 @@
 (require 'emacsvox-terminal-output)
 (require 'emacsvox-terminal-prompt)
 (require 'emacsvox-terminal-comparison)
-(require 'emacsvox-terminal-layout)
+(require 'emacsvox-terminal-area)
 
 (eval-when-compile (require 'cl-lib))
 

@@ -156,6 +156,33 @@
                       "-l" "emacsvox-preamble" "--eval" (prin1-to-string form)))
         (ert-fail (buffer-string))))))
 
+(ert-deftest emacsvox-terminal-layout-from-saved-rows ()
+  "Find the active pane, trace its window and review it without a live session."
+  (emacsvox-terminal-boundary--check-entry
+   '(let* ((load-prefer-newer t)
+           (rows (list "upper" (make-string 16 ?─) "lower" "[lab] 0:work*"))
+           (text (string-join rows "\n"))
+           (raw (list :rows rows :text text :size '(16 . 4) :alternate-screen t
+                      :cursor-row 2 :cursor-column 0 :cursor-offset (string-search "lower" text))))
+      (require 'emacsvox-terminal-layout)
+      (let ((active (plist-get (emacsvox-terminal--layout-views raw) :active)))
+        (unless (equal (plist-get active :rows) '("lower"))
+          (error "Expected only the focused pane"))
+        (when (featurep 'emacsvox-terminal-windows)
+          (error "Pane selection loaded window enumeration"))
+        (require 'emacsvox-terminal-windows)
+        (unless (equal (caar (emacsvox-terminal--window-locations active raw)) '(tmux "lab" "0"))
+          (error "Lost the enclosing tmux window"))
+        (require 'emacsvox-terminal-navigation)
+        (when (featurep 'emacsvox-terminal-layout-review)
+          (error "Navigation loaded layout review"))
+        (require 'emacsvox-terminal-layout-review)
+        (unless (equal (emacsvox-terminal--layout-description raw nil)
+                       "tmux window 0, work. 2 panes. Top pane. Bottom pane, selected.")
+          (error "Review lost the original two-pane layout"))
+        (when (or (featurep 'emacsvox-terminal-session) (featurep 'emacsvox-terminal-mux))
+          (error "Saved rows required a session or a command dispatcher"))))))
+
 (ert-deftest emacsvox-terminal-explanation-before-attachment ()
   "Explain the configured policy before any adapter or review buffer exists."
   (emacsvox-terminal-boundary--check-entry
@@ -443,6 +470,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
          (observers '(emacsvox-terminal-marked-prompt emacsvox-terminal-paste emacsvox-terminal-progress))
          (classifiers '(emacsvox-terminal-focus emacsvox-terminal-menu
                         emacsvox-terminal-movement emacsvox-terminal-mux-copy))
+         (geometry '(emacsvox-terminal-area emacsvox-terminal-layout emacsvox-terminal-windows))
          (owners (make-hash-table :test #'eq))
          (routes (make-hash-table :test #'eq))
          (edges (make-hash-table :test #'eq))
@@ -459,10 +487,11 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
         (emacsvox-terminal-boundary--walk
          (cdr item)
          (lambda (form)
-           (when (and (eq library 'emacsvox-terminal-layout)
+           (when (and (memq library geometry)
                       (memq (car form) '(defvar-local tts-char-to-speech ems-canonicalize-key-description)))
              (ert-fail (list library 'uses-session-or-speech (car form))))
            (when (and (or control (memq library observers) (memq library readers) (memq library classifiers)
+                          (memq library geometry) (eq library 'emacsvox-terminal-layout-review)
                           (eq (gethash library routes) 'emacsvox-terminal-mux)
                           (memq library '(emacsvox-terminal-priority emacsvox-terminal-replay
                                           emacsvox-terminal-reasons
@@ -499,7 +528,8 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                             (not (and (eq target 'emacsvox-terminal-mux-copy)
                                       (memq library '(emacsvox-terminal-tmux-copy
                                                       emacsvox-terminal-gnu-screen-copy))))
-                            (not (memq target '(emacsvox-terminal-navigation emacsvox-terminal-layout
+                            (not (memq target '(emacsvox-terminal-navigation emacsvox-terminal-windows
+                                                emacsvox-terminal-layout
                                                 emacsvox-terminal-area emacsvox-terminal-snapshot
                                                 emacsvox-terminal-focus emacsvox-terminal-output
                                                 emacsvox-terminal-comparison))))
@@ -536,7 +566,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
     (dolist (library classifiers)
       (dolist (target (gethash library edges))
         (unless (or (memq target '(emacsvox-terminal-snapshot emacsvox-terminal-output
-                                   emacsvox-terminal-comparison emacsvox-terminal-layout
+                                   emacsvox-terminal-comparison
                                    emacsvox-terminal-prompt emacsvox-terminal-area))
                     (and (eq target 'emacsvox-terminal-focus)
                          (memq library '(emacsvox-terminal-menu emacsvox-terminal-movement))))
@@ -550,10 +580,20 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
         (should-not (memq 'emacsvox-terminal-decision targets))))
     (should (memq 'emacsvox-terminal-background (gethash 'emacsvox-terminal-program-timing edges)))
     (should-not (memq 'emacsvox-terminal-background (gethash 'emacsvox-terminal-scheduler edges)))
-    ;; Geometry must be usable without navigation or the active shell.
-    (dolist (target (gethash 'emacsvox-terminal-layout edges))
-      (unless (memq target '(emacsvox-terminal-area emacsvox-terminal-snapshot))
-        (ert-fail (list 'emacsvox-terminal-layout 'depends-on target))))
+    ;; Only explicit review should need the layout descriptions.  Each
+    ;; geometry library can use the screen and the preceding layers.
+    (let ((available '(emacsvox-terminal-snapshot)))
+      (dolist (library geometry)
+        (dolist (target (gethash library edges))
+          (unless (memq target available)
+            (ert-fail (list library 'depends-on target))))
+        (push library available)))
+    (maphash (lambda (library targets)
+               (when (and (memq 'emacsvox-terminal-layout-review targets)
+                          (not (memq library '(emacsvox-terminal-explanation emacsvox-terminal-review
+                                               emacsvox-terminal-review-mode))))
+                 (ert-fail (list library 'loads-layout-review))))
+             edges)
     (dolist (target (gethash 'emacsvox-terminal-replay edges))
       (unless (memq target '(emacsvox-terminal-priority emacsvox-terminal-reasons))
         (ert-fail (list 'emacsvox-terminal-replay 'depends-on target))))
@@ -564,7 +604,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
     (dolist (target (gethash 'emacsvox-terminal-reply edges))
       (unless (memq target '(emacsvox-terminal-snapshot emacsvox-terminal-comparison
                              emacsvox-terminal-coverage emacsvox-terminal-area
-                             emacsvox-terminal-layout emacsvox-terminal-output
+                             emacsvox-terminal-output
                              emacsvox-terminal-prompt))
         (ert-fail (list 'emacsvox-terminal-reply 'depends-on target))))
     ;; Each observer accepts buffer positions and returns evidence.
@@ -586,7 +626,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
     ;; a timer or consult the coordinator, even through a declared function.
     (dolist (target (gethash 'emacsvox-terminal-lifecycle edges))
       (unless (memq target '(emacsvox-terminal-snapshot emacsvox-terminal-area
-                             emacsvox-terminal-coverage emacsvox-terminal-layout emacsvox-terminal-prompt))
+                             emacsvox-terminal-coverage emacsvox-terminal-prompt))
         (ert-fail (list 'emacsvox-terminal-lifecycle 'depends-on target))))
     (cl-labels ((visit (library path)
                   (when (memq library path)

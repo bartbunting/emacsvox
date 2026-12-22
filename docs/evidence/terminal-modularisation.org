@@ -908,7 +908,7 @@ it found without moving the collector's marker. The ownership check
 now includes direct calls to =set-marker=. It cannot detect every
 change through an alias.
 
-The [[file:../../lisp/terminal/mux/emacsvox-terminal-navigation.el][navigation library]] describes the selected pane and the whole layout
+The [[file:../../lisp/terminal/review/emacsvox-terminal-layout-review.el][layout review library]] describes the selected pane and the whole layout
 from display data. The [[file:../../lisp/terminal/output/emacsvox-terminal-output.el][output library]] applies the limits for explicit
 review. The [[file:../../test/terminal/readers/emacsvox-terminal-reader-tests.el][standalone examples]] distinguish blank, covered and uncertain
 panes. A known pane excludes adjacent content and the status bar.
