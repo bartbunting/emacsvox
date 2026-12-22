@@ -98,7 +98,7 @@ Restore CONTROLS only when they came from this process."
               emacsvox-aural-source-transform-function #'emacsvox-terminal--speech-text)
   (emacsvox-terminal--setup emacsvox-eterm--adapter)
   (emacsvox-terminal--set-autospeak
-   (and emacsvox-eterm-autospeak emacsvox-eat-autospeak) 'emacsvox-eterm-autospeak)
+   (and emacsvox-eterm-autospeak emacsvox-terminal-autospeak) 'emacsvox-eterm-autospeak)
   (add-hook 'term-exec-hook #'emacsvox-eterm--start nil t)
   (emacsvox-eterm--start t controls))
 

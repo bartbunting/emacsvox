@@ -36,7 +36,7 @@
 
 (require 'emacsvox-terminal-scheduler)
 (eval-when-compile (require 'cl-lib))
-(defvar emacsvox-eat-autospeak)
+(defvar emacsvox-terminal-autospeak)
 
 (defvar-local emacsvox-terminal--feedback-origin nil
   "Frame and speech attachment that began the current interaction.")
@@ -136,7 +136,7 @@ baseline.  The same buffer may still be selected in the other frame."
      ((not live)
       (emacsvox-terminal--discard-stale-focus)
       (emacsvox-terminal--interrupt-interaction 'focus))
-     ((or (not emacsvox-eat-autospeak) emacsvox-terminal--interpretation-paused)
+     ((or (not emacsvox-terminal-autospeak) emacsvox-terminal--interpretation-paused)
       (emacsvox-terminal--discard-automatic-feedback))
      ((not emacsvox-terminal--output-frontier)
       (emacsvox-terminal--resume-at-grid-end)))))

@@ -34,7 +34,7 @@
 
 (require 'emacsvox-terminal-clock)
 (require 'emacsvox-terminal-comparison)
-(defvar emacsvox-eat-monitor-background-output)
+(defvar emacsvox-terminal-monitor-background-output)
 
 (defconst emacsvox-terminal--background-cue-minimum-interval 5.0
   "Minimum seconds between cues for one monitored background terminal.")
@@ -93,7 +93,7 @@
 (defun emacsvox-terminal--monitor-background-output (change notify &optional old new)
   "Monitor a request for attention or a text CHANGE from OLD to NEW.
 NOTIFY receives only the symbol `cue' or a positive unread count."
-  (when (and emacsvox-eat-monitor-background-output
+  (when (and emacsvox-terminal-monitor-background-output
              (or (eq change 'attention)
                  (and (eq change 'text)
                       (emacsvox-terminal--background-output-change-p old new))))
@@ -109,7 +109,7 @@ NOTIFY receives only the symbol `cue' or a positive unread count."
 
 (defun emacsvox-terminal--report-background-output (notify)
   "Include any pending burst and call NOTIFY once on a safe return."
-  (when emacsvox-eat-monitor-background-output
+  (when emacsvox-terminal-monitor-background-output
     (emacsvox-terminal--commit-background-output-burst)
     (when (and (not emacsvox-terminal--secure-input-active-p)
                (emacsvox-terminal--selected-buffer-p)
@@ -119,7 +119,7 @@ NOTIFY receives only the symbol `cue' or a positive unread count."
 
 (defun emacsvox-terminal--finish-background-output-burst (notify)
   "Count a settled burst and ask NOTIFY for a cue or the return report."
-  (when (and emacsvox-eat-monitor-background-output
+  (when (and emacsvox-terminal-monitor-background-output
              emacsvox-terminal--background-output-pending-p)
     (if (emacsvox-terminal--selected-buffer-p)
         (emacsvox-terminal--report-background-output notify)

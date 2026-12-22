@@ -225,7 +225,7 @@ A reader can supply DIFF to add a focus discovered after the screen change."
     (emacsvox-terminal--retain-focus (plist-get diff :likely-focus)))
   (emacsvox-terminal--retain-metadata-change diff snapshot)
   (cond
-   ((not (eq emacsvox-eat-application-profile 'terminal)) nil)
+   ((not (eq emacsvox-terminal-application-profile 'terminal)) nil)
    ((plist-get diff :prompt-status-changed)
     (setq emacsvox-terminal--last-status-text
           (emacsvox-terminal--prompt-status-text

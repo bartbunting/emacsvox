@@ -37,7 +37,7 @@
 (require 'emacsvox-speak-presentation)
 (eval-when-compile (require 'cl-lib))
 (autoload 'emacsvox-speak--percentage-description "emacsvox-speak-status")
-(defvar emacsvox-eat-verbosity)
+(defvar emacsvox-terminal-verbosity)
 
 (defun emacsvox-terminal--editor-text (content)
   "Apply character names and indentation to marked fragments of CONTENT.
@@ -160,7 +160,7 @@ REPEAT permits an explicit return to the last spoken line."
   (pcase-dolist (`(,kind ,_reason ,value . ,details) (plist-get result :results))
     (pcase kind
       ('output
-       (unless (eq emacsvox-eat-verbosity 'terse)
+       (unless (eq emacsvox-terminal-verbosity 'terse)
          (emacsvox-terminal--submit value (emacsvox-terminal--facts 'command-output 'command-output-received) 'continuous)))
       ('file-boundary (emacsvox-terminal--editor-present-boundary value (car details)))
       ('echo (emacsvox-terminal--editor-present-echo value (car details)))
@@ -215,14 +215,14 @@ A later key can extend the original timer.  Only rearm it when it fires."
   "Schedule a check if READER can confirm this command without a redraw."
   (when-let* ((plan-fn (plist-get reader :quiet-plan))
               (plan (funcall plan-fn))
-              (profile emacsvox-eat-application-profile))
+              (profile emacsvox-terminal-application-profile))
     (emacsvox-terminal--arm
      'emacsvox-terminal--editor-quiet-timer (plist-get plan :delay)
      (lambda ()
        (emacsvox-terminal--cancel-editor-checks)
        (funcall (plist-get reader :cancel)))
      (lambda ()
-       (when (eq profile emacsvox-eat-application-profile)
+       (when (eq profile emacsvox-terminal-application-profile)
          (emacsvox-terminal--editor-quiet-response reader (plist-get plan :keys) (plist-get plan :result)))))))
 
 (defun emacsvox-terminal--editor-call (reader operation args)

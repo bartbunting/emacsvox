@@ -70,7 +70,7 @@
   (when (and emacsvox-terminal--pending-start process)
     (let ((start emacsvox-terminal--pending-start))
       (setq emacsvox-terminal--active-process process emacsvox-terminal--pending-start nil)
-      (when (and (not (eq start 'quiet)) emacsvox-eat-autospeak
+      (when (and (not (eq start 'quiet)) emacsvox-terminal-autospeak
                  (emacsvox-terminal--foreground-p))
         (emacsvox-terminal--submit
          (if (eq start 'restart) "Terminal process restarted"
@@ -107,7 +107,7 @@ An ordinary Emacs child supplies its own status and signal number."
           (emacsvox-terminal--flush-quiescence-before-exit)
         (when (= generation emacsvox-terminal--generation)
           (emacsvox-terminal--cancel-process)
-          (when (and emacsvox-eat-autospeak (emacsvox-terminal--foreground-p))
+          (when (and emacsvox-terminal-autospeak (emacsvox-terminal--foreground-p))
             (let ((outcome (or result (emacsvox-terminal--process-result process))))
               (emacsvox-terminal--present-process-exit
                (or subject "Terminal process") (car outcome) (cdr outcome)))))))))

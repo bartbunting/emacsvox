@@ -1423,9 +1423,9 @@
           (execute-kbd-macro (kbd "w")))
         (should (equal emacsvox-settings-integrations--eat-options
                        (mapcar #'car (reverse saved))))
-        (should (eq 'earcon (alist-get 'emacsvox-eat-prompt-feedback saved)))
-        (should (eq 'periodic (alist-get 'emacsvox-eat-progress-feedback saved)))
-        (should (= 2 (alist-get 'emacsvox-eat-progress-interval saved)))))))
+        (should (eq 'earcon (alist-get 'emacsvox-terminal-prompt-feedback saved)))
+        (should (eq 'periodic (alist-get 'emacsvox-terminal-progress-feedback saved)))
+        (should (= 2 (alist-get 'emacsvox-terminal-progress-interval saved)))))))
 
 (ert-deftest emacsvox-settings-integrations-eat-save-is-explicit ()
   "Only Save persists the terminal's defaults, retaining other local overrides."

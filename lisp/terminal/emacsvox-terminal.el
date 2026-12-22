@@ -51,7 +51,7 @@ Other commands can interrupt speech internally while sending a key."
 OLD and BEFORE are the previous active and outer views.  BOUNDARY
 classifies the pane change.  A CHANGED-ORIGIN prevents speech based
 on a comparison with a different frame or speech endpoint."
-  (let* ((profile (or emacsvox-terminal--pending-profile-origin emacsvox-eat-application-profile))
+  (let* ((profile (or emacsvox-terminal--pending-profile-origin emacsvox-terminal-application-profile))
          (destination (emacsvox-terminal--prepare-destination old before new outer boundary))
          (baseline (plist-get destination :baseline))
          (navigation (emacsvox-terminal--prepare-profile

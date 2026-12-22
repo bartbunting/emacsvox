@@ -36,7 +36,7 @@
 
 (eval-when-compile (require 'cl-lib))
 
-(defvar emacsvox-eat-running-output)
+(defvar emacsvox-terminal-running-output)
 
 (cl-defstruct (emacsvox-terminal--lines (:constructor emacsvox-terminal--make-lines) (:copier nil))
   "Redacted rows in reverse order and the limits for one speech burst.
@@ -86,7 +86,7 @@ The meter may finish rendering in a later chunk of the same burst."
     (when (and cut (not truncated)
                (emacsvox-terminal--confirmed-meter-cut-p text cut (emacsvox-terminal--lines-rows lines)))
       (setq text (substring text 0 cut) cut nil))
-    (when (and (eq emacsvox-eat-running-output 'latest) (not (string-blank-p text)))
+    (when (and (eq emacsvox-terminal-running-output 'latest) (not (string-blank-p text)))
       (setf (emacsvox-terminal--lines-latest lines)
             (cond (truncated (concat text " … output truncated"))
                   (cut (cons text cut))

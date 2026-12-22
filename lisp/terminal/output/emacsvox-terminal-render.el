@@ -36,7 +36,7 @@
 (require 'emacsvox-terminal-redraw)
 (require 'emacsvox-terminal-frontier)
 
-(defvar emacsvox-eat-running-output)
+(defvar emacsvox-terminal-running-output)
 
 (defun emacsvox-terminal--running-eligible-p ()
   "Whether a shell can speak completed rows before its final prompt."
@@ -106,7 +106,7 @@ An unfinished row or a marked prompt keeps its explanation in Latest mode."
   (let* ((observed emacsvox-terminal--output-observed-p)
          (completed (emacsvox-terminal--completed-count))
          (preview (emacsvox-terminal--unfinished-text))
-         (latest (and (eq emacsvox-eat-running-output 'latest)
+         (latest (and (eq emacsvox-terminal-running-output 'latest)
                       (not (or preview emacsvox-terminal--pending-prompt))
                       (emacsvox-terminal--latest-completed-row)))
          (marked (and emacsvox-terminal--prompt-ranges t))

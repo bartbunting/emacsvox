@@ -31,7 +31,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-snapshot)
-(defvar emacsvox-eat-running-output)
+(defvar emacsvox-terminal-running-output)
 
 (defconst emacsvox-terminal--maximum-output-lines 8
   "Maximum terminal output rows spoken in one automatic presentation.")
@@ -49,7 +49,7 @@
   "Return the collection LIMIT for one burst of ordinary output.
 In ordered mode, allow up to 32 times the normal volume.  A fast
 producer must never create an unbounded queue in the process filter."
-  (if (eq emacsvox-eat-running-output 'all) (* 32 limit) limit))
+  (if (eq emacsvox-terminal-running-output 'all) (* 32 limit) limit))
 
 (defun emacsvox-terminal--question-ending-p (text)
   "Whether TEXT ends with a question or field followed by an answer space."
@@ -187,7 +187,7 @@ Explicit character inspection continues to name the original characters."
 When WIDTH is known, exclude right padding on full-width display
 rows from the speech budget.  Keep the original rows for review."
   (let* ((lines (seq-remove #'emacsvox-terminal--progress-bar-p rows))
-         (latest (and running (eq emacsvox-eat-running-output 'latest)))
+         (latest (and running (eq emacsvox-terminal-running-output 'latest)))
          (emacsvox-terminal--maximum-output-lines
           (emacsvox-terminal--burst-limit emacsvox-terminal--maximum-output-lines))
          (emacsvox-terminal--maximum-output-characters

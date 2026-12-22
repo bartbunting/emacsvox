@@ -31,7 +31,7 @@
 
 ;;; Code:
 
-(defvar emacsvox-eat-autospeak)
+(defvar emacsvox-terminal-autospeak)
 
 (defconst emacsvox-terminal--adapter-operations
   '((:owns-buffer 0) (:live 0) (:cursor 0) (:cursor-end 1)
@@ -207,7 +207,9 @@ Protection takes precedence even when the renderer also owes a paint."
 (defvar-local emacsvox-terminal--alternate-screen-output 'automatic
   "Policy for alternate output, automatic, t to opt in, or nil to opt out.")
 
-(defvar-local emacsvox-eat-application-profile 'terminal
+(defvaralias 'emacsvox-eat-application-profile 'emacsvox-terminal-application-profile)
+
+(defvar-local emacsvox-terminal-application-profile 'terminal
   "Reader handling the current terminal input, `terminal', `vim' or `nano'.")
 
 (defvar-local emacsvox-terminal--interpretation-paused nil
@@ -262,7 +264,7 @@ On displays reporting unknown focus, selected-window ownership suffices."
 (defun emacsvox-terminal--render-eligible-p ()
   "Whether foreground rendering can contribute to automatic speech.
 The cursor may still be moving while the terminal is painting the grid."
-  (and emacsvox-eat-autospeak (emacsvox-terminal--active-foreground-p)))
+  (and emacsvox-terminal-autospeak (emacsvox-terminal--active-foreground-p)))
 
 (defun emacsvox-terminal--feedback-scope ()
   "Classify one foreground redraw, asking the adapter for its position once.
@@ -271,13 +273,13 @@ live cursor.  Automatic also permits new output.  Return nil when paused
 or out of focus."
   (when (emacsvox-terminal--active-foreground-p)
     (cond ((not (emacsvox-terminal--following-live-p)) 'review)
-          (emacsvox-eat-autospeak 'automatic)
+          (emacsvox-terminal-autospeak 'automatic)
           (t 'input))))
 
 (defun emacsvox-terminal--automatic-eligible-p ()
   "Return non-nil when new automatic terminal feedback is eligible."
   ;; Skip the adapter query when only automatic output is of interest.
-  (and emacsvox-eat-autospeak (eq (emacsvox-terminal--feedback-scope) 'automatic)))
+  (and emacsvox-terminal-autospeak (eq (emacsvox-terminal--feedback-scope) 'automatic)))
 
 (defun emacsvox-terminal--reset-display-scope (protected)
   "End any exit observation and enter or leave PROTECTED input.

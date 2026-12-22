@@ -65,7 +65,7 @@
 
 (defun emacsvox-terminal--profile-reader (&optional profile)
   "Return operations for PROFILE, defaulting to the active input profile."
-  (let ((kind (or profile emacsvox-eat-application-profile)))
+  (let ((kind (or profile emacsvox-terminal-application-profile)))
     (unless (eq kind 'terminal)
       (let ((options (cdr (assq kind emacsvox-terminal--readers))))
         (and (plist-get options :profile) options)))))

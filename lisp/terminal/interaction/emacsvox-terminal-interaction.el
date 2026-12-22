@@ -122,7 +122,7 @@ AFTER-INPUT is the pending burst's marker for prior input."
   "Add a reader change since PREVIOUS to the position in CHANGE on SCREEN.
 Keep titles intact.  Avoid repeating a title that already names the reader."
   (let* ((text (cadr change))
-         (label (when (and previous (not (eq previous emacsvox-eat-application-profile))
+         (label (when (and previous (not (eq previous emacsvox-terminal-application-profile))
                            (emacsvox-terminal--mux-position-p (car change)))
                   (cond ((plist-get (emacsvox-terminal--profile-reader) :name))
                         ((plist-get (plist-get screen :reader-field) :label))
@@ -147,7 +147,7 @@ Keep titles intact.  Avoid repeating a title that already names the reader."
   "Check SCREEN and PROMPT for a return to the shell.
 During a Terminal OVERRIDE ask the reader that detected the launch."
   (when-let* ((profile (if override (plist-get emacsvox-terminal--profile-caller :profile)
-                         emacsvox-eat-application-profile))
+                         emacsvox-terminal-application-profile))
               (check (plist-get (emacsvox-terminal--profile-reader profile) :return)))
     (funcall check screen prompt (float-time) emacsvox-terminal--profile-caller override)))
 
@@ -177,7 +177,7 @@ During a Terminal OVERRIDE ask the reader that detected the launch."
 
 (defun emacsvox-terminal--activate-profile (profile)
   "Give PROFILE the next input without carrying keys between readers."
-  (unless (and (eq profile emacsvox-eat-application-profile) (not emacsvox-terminal--profile-suspended))
+  (unless (and (eq profile emacsvox-terminal-application-profile) (not emacsvox-terminal--profile-suspended))
     (emacsvox-terminal--profile-call :reset)
     ;; Recognising the editor completes the launch.  Interrupting it
     ;; instead would suppress the first announcement.
@@ -186,12 +186,12 @@ During a Terminal OVERRIDE ask the reader that detected the launch."
     (emacsvox-terminal--cancel-terminal-action)
     (emacsvox-terminal--reset-feedback 'profile)
     (setq emacsvox-terminal--profile-suspended nil
-          emacsvox-eat-application-profile profile)))
+          emacsvox-terminal-application-profile profile)))
 
 (defun emacsvox-terminal--set-application-profile (choice)
   "Apply CHOICE here and return a visible prompt that needs an answer."
   (when (and (emacsvox-terminal--profile-reader) (not emacsvox-terminal--profile-caller))
-    (setq emacsvox-terminal--profile-caller (list :profile emacsvox-eat-application-profile)))
+    (setq emacsvox-terminal--profile-caller (list :profile emacsvox-terminal-application-profile)))
   (unless (and (eq choice 'automatic) (eq emacsvox-terminal--profile-choice 'automatic))
     (setq emacsvox-terminal--profile-choice choice
           emacsvox-terminal--pending-profile-origin nil)
@@ -224,7 +224,7 @@ A control in PRIOR could have covered the ruler.  A manual choice
 survives a zoom in its own pane."
   (when (and emacsvox-terminal--profile-suspended (not (plist-get new :mux-control))
              (or prior
-                 (and (eq emacsvox-terminal--profile-choice emacsvox-eat-application-profile) (emacsvox-terminal--window-locations new outer))
+                 (and (eq emacsvox-terminal--profile-choice emacsvox-terminal-application-profile) (emacsvox-terminal--window-locations new outer))
                  (emacsvox-terminal--profile-call :visible new)))
     (setq emacsvox-terminal--profile-suspended nil)
     t))
@@ -245,7 +245,7 @@ An editor can exit even when its terminal is in the background."
   "Cancel outstanding input when NEW loses the caption identified in OLD.
 Keep resize recovery evidence.  A control in PRIOR or NEW can hide a
 caption without covering the program permanently."
-  (when (and (eq emacsvox-eat-application-profile 'terminal)
+  (when (and (eq emacsvox-terminal-application-profile 'terminal)
              (or emacsvox-terminal--alternate-submission (emacsvox-terminal--completion-pending-p)
                  emacsvox-terminal--activity-action
                  emacsvox-terminal--deletion-intent emacsvox-terminal--pending-navigation-intent
@@ -284,7 +284,7 @@ from the previous display, even when the comparison starts afresh."
              (emacsvox-terminal--discard-obscured-input old new prior navigation))
     (setq navigation nil))
   (setq navigation (emacsvox-terminal--navigation-for-update old new navigation))
-  (when (eq emacsvox-eat-application-profile 'terminal)
+  (when (eq emacsvox-terminal-application-profile 'terminal)
     (setq new (emacsvox-terminal--observe-activity old new (emacsvox-terminal--automatic-eligible-p)))
     (when-let* ((question (emacsvox-terminal--continue-question
                            old new emacsvox-terminal--alternate-submission)))
@@ -305,7 +305,7 @@ from the previous display, even when the comparison starts afresh."
 
 (defun emacsvox-terminal--remember-profile-change (previous origin)
   "Remember PREVIOUS for a change of reader or move from ORIGIN."
-  (when (and (not (eq previous emacsvox-eat-application-profile))
+  (when (and (not (eq previous emacsvox-terminal-application-profile))
              (or (emacsvox-terminal--profile-reader) origin)
              (emacsvox-terminal--automatic-eligible-p))
     (setq emacsvox-terminal--pending-profile-origin previous)))
@@ -321,7 +321,7 @@ from the previous display, even when the comparison starts afresh."
   (setq emacsvox-terminal--unzoomed-location nil
         emacsvox-terminal--profile-caller nil)
   (when reset
-    (setq emacsvox-eat-application-profile 'terminal
+    (setq emacsvox-terminal-application-profile 'terminal
           emacsvox-terminal--profile-choice 'automatic
           emacsvox-terminal--profile-suspended nil)))
 

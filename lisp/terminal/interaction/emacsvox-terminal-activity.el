@@ -36,7 +36,7 @@
 (require 'emacsvox-terminal-registry)
 (eval-when-compile (require 'cl-lib))
 
-(defvar emacsvox-eat-verbosity)
+(defvar emacsvox-terminal-verbosity)
 
 (defconst emacsvox-terminal--activity-view-timeout 3.0
   "Maximum association in seconds for a full application view repaint.")
@@ -59,7 +59,7 @@
 (defun emacsvox-terminal--reader-context (screen)
   "Return the active profile or retained activity on SCREEN for explicit review."
   (or (and (emacsvox-terminal--profile-reader)
-           (list :kind emacsvox-eat-application-profile))
+           (list :kind emacsvox-terminal-application-profile))
       (emacsvox-terminal--current-activity screen)
       (and (plist-get screen :size) (plist-get screen :alternate-screen)
            (emacsvox-terminal--reader-first :recover screen))))
@@ -209,7 +209,7 @@ Release the input field when a child takes over or the caller exits."
   "Whether ACTIVITY may present automatic results in this terminal."
   (and (or (plist-get activity :direct)
            (emacsvox-terminal--alternate-feedback-p emacsvox-terminal--alternate-screen-output (plist-get activity :area)))
-       (not (eq emacsvox-eat-verbosity 'terse))))
+       (not (eq emacsvox-terminal-verbosity 'terse))))
 
 (defun emacsvox-terminal--selection-since (screen)
   "Return the start of a stable selection awaiting feedback in SCREEN."

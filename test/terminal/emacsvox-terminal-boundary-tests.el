@@ -369,7 +369,7 @@
       (when (featurep 'emacsvox-terminal-presentation)
         (error "Monitoring loaded terminal speech"))
       (with-temp-buffer
-        (setq-local emacsvox-eat-monitor-background-output t)
+        (setq-local emacsvox-terminal-monitor-background-output t)
         (let ((notify (lambda (notice) (push notice notices))))
           (emacsvox-terminal--monitor-background-output 'attention notify)
           (let ((timer emacsvox-terminal--background-output-timer))
@@ -472,6 +472,50 @@
       (dolist (library '(emacsvox-terminal-interaction emacsvox-terminal-scheduler
                          emacsvox-terminal-layout-review emacsvox-terminal-input))
         (when (featurep library) (error "Command tracking or echo loaded %s" library))))))
+
+(ert-deftest emacsvox-terminal-settings-before-attachment ()
+  "Load saved defaults in either order and share each terminal's local overrides."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((load-prefer-newer t))
+      ;; The init file can load Custom before it loads any terminal.
+      (custom-set-variables '(emacsvox-eat-autospeak nil)
+                            '(emacsvox-eat-verbosity 'verbose nil nil "Keep detail")
+                            '(emacsvox-terminal-progress-interval 30))
+      (setq emacsvox-eat-prompt-feedback 'silent)
+      (require 'emacsvox-terminal-settings)
+      (unless (and (not emacsvox-terminal-autospeak)
+                   (eq emacsvox-terminal-verbosity 'verbose)
+                   (eq emacsvox-terminal-prompt-feedback 'silent)
+                   (= emacsvox-eat-progress-interval 30)
+                   (equal (get 'emacsvox-terminal-verbosity 'saved-variable-comment) "Keep detail")
+                   (not (get 'emacsvox-eat-verbosity 'saved-value)))
+        (error "Lost or duplicated a saved terminal setting"))
+      (custom-set-variables '(emacsvox-eat-running-output 'latest))
+      (with-temp-buffer
+        (setq emacsvox-eat-autospeak t emacsvox-terminal-running-output 'all)
+        (unless (and emacsvox-terminal-autospeak (eq emacsvox-eat-running-output 'all)
+                     (let ((emacsvox-eat-verbosity 'terse)) (eq emacsvox-terminal-verbosity 'terse)))
+          (error "Terminal preferences do not share a local binding")))
+      (unless (and (not emacsvox-eat-autospeak) (eq emacsvox-terminal-running-output 'latest)
+                   (eq emacsvox-eat-verbosity 'verbose) (not (featurep 'emacsvox-eat)))
+        (error "Local changes leaked to other terminals"))
+      (let* ((custom-file (make-temp-file "terminal-settings-" nil ".el"))
+             (user-init-file custom-file))
+        (unwind-protect
+            (progn
+              (customize-set-variable 'emacsvox-eat-verbosity 'normal)
+              (unless (get 'emacsvox-terminal-verbosity 'customized-value)
+                (error "Custom did not record the new detail level"))
+              (customize-save-variable 'emacsvox-eat-verbosity 'terse)
+              (set-default 'emacsvox-terminal-verbosity 'normal)
+              (load custom-file nil t)
+              (unless (eq emacsvox-terminal-verbosity 'terse)
+                (error "A stale setting overrode the last save"))
+              (with-temp-buffer
+                (insert-file-contents custom-file)
+                (when (search-forward "emacsvox-eat-verbosity" nil t)
+                  (error "Custom saved a second terminal preference"))))
+          (delete-file custom-file))))))
 
 (ert-deftest emacsvox-terminal-explanation-before-attachment ()
   "Explain the configured policy before any adapter or review buffer exists."

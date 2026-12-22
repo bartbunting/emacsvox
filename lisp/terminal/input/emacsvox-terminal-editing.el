@@ -68,7 +68,7 @@ number of characters seen from the group so far.")
 
 (defun emacsvox-terminal--alternate-editing-p ()
   "Whether this session's Terminal profile follows alternate-screen edits."
-  (and (eq emacsvox-eat-application-profile 'terminal)
+  (and (eq emacsvox-terminal-application-profile 'terminal)
        (emacsvox-terminal--display-policy-p emacsvox-terminal--alternate-screen-editing emacsvox-terminal--screen-snapshot)
        (or (eq emacsvox-terminal--alternate-screen-editing t)
            (plist-get (plist-get emacsvox-terminal--screen-snapshot :activity) :field)
@@ -188,7 +188,7 @@ JOINED identifies a prompt sharing the last reply's final line."
   "Watch for a fresh shell prompt after interrupting a visible input row.
 The draft was never submitted.  It cannot launch a reader or start a result."
   (when-let* ((screen (emacsvox-terminal--uncovered-view emacsvox-terminal--screen-snapshot))
-              ((eq emacsvox-eat-application-profile 'terminal))
+              ((eq emacsvox-terminal-application-profile 'terminal))
               ((not (or emacsvox-terminal--secure-input-active-p emacsvox-terminal--alternate-multiline-input-p
                         (emacsvox-terminal--paste-input-p) (plist-get screen :reader-field)
                         (plist-get screen :reply-question))))
@@ -214,14 +214,14 @@ The draft was never submitted.  It cannot launch a reader or start a result."
 (defun emacsvox-terminal--remember-alternate-submit (&optional unpainted)
   "Remember eligible alternate replies and commands that replace the display.
 UNPAINTED means typing preceded Return on a paused, unchanged display."
-  (when (and (eq emacsvox-eat-application-profile 'terminal)
+  (when (and (eq emacsvox-terminal-application-profile 'terminal)
              (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)
              (not (emacsvox-terminal--display-policy-p emacsvox-terminal--alternate-screen-output emacsvox-terminal--screen-snapshot))
              (not (plist-get (plist-get emacsvox-terminal--screen-snapshot :activity) :direct))
              (emacsvox-terminal--automatic-eligible-p))
     (emacsvox-terminal--diagnose-output 'retained 'alternate-output-off))
   (when (and (not emacsvox-terminal--alternate-multiline-input-p)
-             (eq emacsvox-eat-application-profile 'terminal)
+             (eq emacsvox-terminal-application-profile 'terminal)
              (not (plist-get emacsvox-terminal--screen-snapshot :activity))
              (not (emacsvox-terminal--protected-row-p))
              (not emacsvox-terminal--secure-input-active-p))

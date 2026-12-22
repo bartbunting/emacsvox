@@ -86,7 +86,7 @@ An adapter with an existing OPTION can register it during setup."
   (when option (setq emacsvox-terminal--autospeak-option option))
   (when emacsvox-terminal--autospeak-option
     (set (make-local-variable emacsvox-terminal--autospeak-option) enabled))
-  (setq-local emacsvox-eat-autospeak enabled))
+  (setq-local emacsvox-terminal-autospeak enabled))
 
 (defun emacsvox-eat-toggle-autospeak (&optional argument)
   "Toggle automatic foreground feedback for this terminal.
@@ -98,7 +98,7 @@ remain available.  This also works from the terminal's frozen review buffer."
     (with-current-buffer terminal
       (emacsvox-terminal--discard-automatic-feedback)
       (setq enabled (if argument (> (prefix-numeric-value argument) 0)
-                      (not emacsvox-eat-autospeak)))
+                      (not emacsvox-terminal-autospeak)))
       (emacsvox-terminal--set-autospeak enabled))
     (emacsvox-terminal--submit
      (format "Terminal automatic feedback %s" (if enabled "enabled" "disabled"))
@@ -111,11 +111,11 @@ remain available.  This also works from the terminal's frozen review buffer."
 Drop a pending percentage if its timing changed.  A question or
 result still needs to be heard."
   (let ((option (pcase-exhaustive kind
-                  ('progress 'emacsvox-eat-progress-feedback)
-                  ('interval 'emacsvox-eat-progress-interval))))
+                  ('progress 'emacsvox-terminal-progress-feedback)
+                  ('interval 'emacsvox-terminal-progress-interval))))
     (unless (equal value (symbol-value option))
       (when (and (eq (plist-get emacsvox-terminal--program :state) 'working)
-                 (or (eq kind 'progress) (eq emacsvox-eat-progress-feedback 'periodic)))
+                 (or (eq kind 'progress) (eq emacsvox-terminal-progress-feedback 'periodic)))
         (emacsvox-terminal--cancel-program))
       (set (make-local-variable option) value))))
 
@@ -193,9 +193,9 @@ prefix, disable it.  The command also works from its frozen review buffer."
       (setq enabled-p
             (if argument
                 (> (prefix-numeric-value argument) 0)
-              (not emacsvox-eat-monitor-background-output)))
+              (not emacsvox-terminal-monitor-background-output)))
       (emacsvox-terminal--clear-background-monitor-state)
-      (setq-local emacsvox-eat-monitor-background-output enabled-p))
+      (setq-local emacsvox-terminal-monitor-background-output enabled-p))
     (emacsvox-terminal--submit
      (format "Background terminal monitoring %s"
              (if enabled-p "enabled" "disabled"))
@@ -222,12 +222,12 @@ The command also works from the terminal's frozen review buffer."
         verbosity)
     (with-current-buffer terminal
       (setq-local
-       emacsvox-eat-verbosity
-       (pcase emacsvox-eat-verbosity
+       emacsvox-terminal-verbosity
+       (pcase emacsvox-terminal-verbosity
          ('terse 'normal)
          ('normal 'verbose)
          (_ 'terse)))
-      (setq verbosity emacsvox-eat-verbosity))
+      (setq verbosity emacsvox-terminal-verbosity))
     (emacsvox-terminal--submit
      (emacsvox-terminal--verbosity-description verbosity)
      (emacsvox-terminal--facts 'command-interaction 'state-changed)

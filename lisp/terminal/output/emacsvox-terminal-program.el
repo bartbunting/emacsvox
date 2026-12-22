@@ -35,8 +35,8 @@
 (require 'emacsvox-terminal-clock)
 (require 'emacsvox-terminal-output)
 
-(defvar emacsvox-eat-progress-feedback)
-(defvar emacsvox-eat-progress-interval)
+(defvar emacsvox-terminal-progress-feedback)
+(defvar emacsvox-terminal-progress-interval)
 
 (defconst emacsvox-terminal--status-minimum-interval 1.5
   "Minimum seconds between ordinary status or milestone updates.")
@@ -242,7 +242,7 @@ The end of a progress display is independent of the command's result."
   "Whether the current reading has advanced enough to be worth hearing."
   (when-let* ((percent (plist-get emacsvox-terminal--program :progress)))
     (let ((last (or emacsvox-terminal--program-announced 0)))
-      (pcase emacsvox-eat-progress-feedback
+      (pcase emacsvox-terminal-progress-feedback
         ('off nil)
         ((or 'periodic 'detailed) (and (> percent 0) (/= last percent)))
         (_ (or (>= (- percent last) emacsvox-terminal--progress-step)
@@ -250,8 +250,8 @@ The end of a progress display is independent of the command's result."
 
 (defun emacsvox-terminal--progress-delay (now)
   "Return the remaining delay at NOW since this task's last spoken update."
-  (let ((interval (pcase emacsvox-eat-progress-feedback
-                    ('periodic emacsvox-eat-progress-interval)
+  (let ((interval (pcase emacsvox-terminal-progress-feedback
+                    ('periodic emacsvox-terminal-progress-interval)
                     ('detailed 0.5)
                     (_ emacsvox-terminal--status-minimum-interval))))
     (if-let* ((last (plist-get emacsvox-terminal--program :spoken-at)))

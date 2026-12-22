@@ -36,8 +36,8 @@
 (eval-when-compile (require 'cl-lib))
 
 ;; The entry point supplies user preferences.
-(defvar emacsvox-eat-verbosity)
-(defvar emacsvox-eat-running-output)
+(defvar emacsvox-terminal-verbosity)
+(defvar emacsvox-terminal-running-output)
 (defconst emacsvox-terminal--bell-minimum-interval 0.5
   "Minimum seconds between spoken bells from one terminal.")
 
@@ -196,7 +196,7 @@ Use the question cue when the field also explains a program alert."
   (let* ((state (plist-get emacsvox-terminal--program :state))
          (final (memq state '(done error cancelled))))
     (when (or (memq state '(blocked error cancelled))
-              (and (not (eq emacsvox-eat-verbosity 'terse))
+              (and (not (eq emacsvox-terminal-verbosity 'terse))
                    (or (eq state 'done) (emacsvox-terminal--progress-due-p))))
       (when (eq state 'working)
         (setq emacsvox-terminal--last-status-spoken-at (float-time)))
@@ -242,7 +242,7 @@ terminal verbosity after observed command activity."
          (emacsvox-terminal--facts 'command-interaction 'operation-failed)
          'notification 'warn-user))
        ((and (eq new 'success)
-             (eq emacsvox-eat-verbosity 'verbose)
+             (eq emacsvox-terminal-verbosity 'verbose)
              (or (plist-get diff :command-completed)
                  (memq old '(running failure))))
         (emacsvox-terminal--submit
@@ -271,7 +271,7 @@ terminal verbosity after observed command activity."
 
 (defun emacsvox-terminal--present-metadata-change (diff snapshot)
   "Present verbose terminal metadata changed in DIFF at SNAPSHOT when due."
-  (when (eq emacsvox-eat-verbosity 'verbose)
+  (when (eq emacsvox-terminal-verbosity 'verbose)
     (when-let* ((lines (emacsvox-terminal--metadata-lines diff snapshot)))
       (let ((now (float-time)))
         (when (or (null emacsvox-terminal--last-metadata-spoken-at)
@@ -323,7 +323,7 @@ SNAPSHOT supplies the final state when DIFF was not produced by the observer."
   (let ((facts (emacsvox-terminal--facts 'command-output 'command-output-received)))
     (cond
      ((string-empty-p content) nil)
-     ((and running (eq emacsvox-eat-running-output 'latest))
+     ((and running (eq emacsvox-terminal-running-output 'latest))
       (let ((now (float-time)))
         (if (and (eql (car emacsvox-terminal--last-running-update) emacsvox-terminal--output-series)
                  (< (- now (cdr emacsvox-terminal--last-running-update)) emacsvox-terminal--status-minimum-interval))
@@ -331,7 +331,7 @@ SNAPSHOT supplies the final state when DIFF was not produced by the observer."
           (setq emacsvox-terminal--last-running-update (cons emacsvox-terminal--output-series now))
           (emacsvox-terminal--submit content facts 'continuous nil 'replaceable
                                  (emacsvox-terminal--delivery-key 'running-output)))))
-     ((eq emacsvox-eat-running-output 'all)
+     ((eq emacsvox-terminal-running-output 'all)
       (dolist (group (emacsvox-terminal--ordered-groups content))
         (unless (string-blank-p group)
           (emacsvox-terminal--submit group facts 'continuous))))

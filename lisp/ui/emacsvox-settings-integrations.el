@@ -75,7 +75,7 @@ settings.  Changes retain the scope shown by each control."
 (defconst emacsvox-settings-integrations--catalogue
   '((comint "Shell/comint" comint emacsvox-comint nil)
     (agent "Agent Shell" agent-shell emacsvox-agent-shell emacsvox-agent-shell)
-    (eat "Term, EAT and Ghostel terminals" (term eat ghostel) emacsvox-terminal-commands emacsvox-eat)
+    (eat "Term, EAT and Ghostel terminals" (term eat ghostel) emacsvox-terminal-commands emacsvox-terminal)
     (org "Org tables" org emacsvox-org emacsvox-org)
     (markdown "Markdown reading" markdown-mode emacsvox-markdown emacsvox)
     (info "Info reading" info emacsvox-info emacsvox-info)
@@ -233,9 +233,9 @@ A nil group denotes a focused menu with buffer-only controls.")
                    :scope (emacsvox-aural-menu--context)))
 
 (defconst emacsvox-settings-integrations--eat-options
-  '(emacsvox-eat-autospeak emacsvox-eat-monitor-background-output
-    emacsvox-eat-prompt-feedback emacsvox-eat-verbosity emacsvox-eat-running-output
-    emacsvox-eat-progress-feedback emacsvox-eat-progress-interval)
+  '(emacsvox-terminal-autospeak emacsvox-terminal-monitor-background-output
+    emacsvox-terminal-prompt-feedback emacsvox-terminal-verbosity emacsvox-terminal-running-output
+    emacsvox-terminal-progress-feedback emacsvox-terminal-progress-interval)
   "Options saved for Term, EAT and Ghostel by the terminal menu's Save action.")
 (defun emacsvox-settings-integrations--eat-source ()
   "Return the source terminal of the captured buffer or frozen review."
@@ -321,27 +321,27 @@ Save defaults omits this choice."
             (automatic "Automatic, follow recognised tmux and Screen windows")
             (t "On, also allow other layouts and empty Return at a shell prompt")
             (nil "Off, keep direct applications and manual review"))
-    (prompt emacsvox-eat-prompt-feedback "Prompt feedback"
+    (prompt emacsvox-terminal-prompt-feedback "Prompt feedback"
             emacsvox-settings-integrations--eat-prompt
             (earcon "Ready cue") (text "Read prompt") (silent "Silent"))
-    (running emacsvox-eat-running-output "Running output"
+    (running emacsvox-terminal-running-output "Running output"
              emacsvox-settings-integrations--eat-running
              (groups "Short groups, read up to eight new lines at a time")
              (latest "Latest line, give occasional updates without a backlog")
              (all "All lines in order, speech can fall behind"))
-    (progress emacsvox-eat-progress-feedback "Progress feedback"
+    (progress emacsvox-terminal-progress-feedback "Progress feedback"
               emacsvox-settings-integrations--eat-progress
               (off "Off, use C-e q t to check progress")
               (milestones "Milestones, read advances of ten points and the final step to 100")
               (periodic "Periodic, read changes at the interval you choose")
               (detailed "Detailed, read changes up to twice a second"))
-    (interval emacsvox-eat-progress-interval "Periodic interval"
+    (interval emacsvox-terminal-progress-interval "Periodic interval"
               emacsvox-settings-integrations--eat-interval
               (2 "2 seconds, frequent updates in Periodic mode")
               (5 "5 seconds, the default in Periodic mode")
               (10 "10 seconds, fewer updates in Periodic mode")
               (30 "30 seconds, occasional updates in Periodic mode"))
-    (detail emacsvox-eat-verbosity "Automatic feedback detail"
+    (detail emacsvox-terminal-verbosity "Automatic feedback detail"
             emacsvox-settings-integrations--eat-detail
             (terse "Terse: retain routine output for review")
             (normal "Normal: bounded output and status")
@@ -510,7 +510,7 @@ stay local.  Term also honours its own autospeak default."
   "Open shared terminal options in Customize and return here."
   (interactive)
   (require 'emacsvox-terminal-commands)
-  (emacsvox-settings--custom 'emacsvox-eat 'emacsvox-settings-integrations--eat-custom))
+  (emacsvox-settings--custom 'emacsvox-terminal 'emacsvox-settings-integrations--eat-custom))
 (defun emacsvox-settings-integrations--eat-back ()
   "Return from terminal settings to the originating menu entry."
   (interactive)
@@ -522,31 +522,31 @@ stay local.  Term also honours its own autospeak default."
   "Control the captured terminal and save defaults on request."
   ["Term, EAT and Ghostel, captured terminal, local changes"
    ("s" (lambda () (emacsvox-settings-integrations--eat-label
-                    'emacsvox-eat-autospeak "Automatic foreground speech"))
+                    'emacsvox-terminal-autospeak "Automatic foreground speech"))
     emacsvox-settings-integrations--eat-autospeak
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient t)
    ("b" (lambda () (emacsvox-settings-integrations--eat-label
-                    'emacsvox-eat-monitor-background-output "Background cues and unread count"))
+                    'emacsvox-terminal-monitor-background-output "Background cues and unread count"))
     emacsvox-settings-integrations--eat-monitor
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient t)
    ("p" (lambda () (emacsvox-settings-integrations--eat-label
-                    'emacsvox-eat-prompt-feedback "Prompt feedback"))
+                    'emacsvox-terminal-prompt-feedback "Prompt feedback"))
     emacsvox-settings-integrations--eat-prompt
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("d" (lambda () (emacsvox-settings-integrations--eat-label
-                    'emacsvox-eat-verbosity "Automatic feedback detail"))
+                    'emacsvox-terminal-verbosity "Automatic feedback detail"))
     emacsvox-settings-integrations--eat-detail
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("r" (lambda () (emacsvox-settings-integrations--eat-label
-                    'emacsvox-eat-running-output "Running output"))
+                    'emacsvox-terminal-running-output "Running output"))
     emacsvox-settings-integrations--eat-running
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("g" (lambda () (emacsvox-settings-integrations--eat-label
-                    'emacsvox-eat-progress-feedback "Progress feedback"))
+                    'emacsvox-terminal-progress-feedback "Progress feedback"))
     emacsvox-settings-integrations--eat-progress
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("i" (lambda () (emacsvox-settings-integrations--eat-label
-                    'emacsvox-eat-progress-interval "Periodic interval"))
+                    'emacsvox-terminal-progress-interval "Periodic interval"))
     emacsvox-settings-integrations--eat-interval
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("a" (lambda () (emacsvox-settings-integrations--eat-label

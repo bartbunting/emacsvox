@@ -315,7 +315,7 @@ Moving to the input area can send a newline.  Require a matching earlier
 prompt or a recognisable shell prompt and corroborating tmux status."
   ;; A speech policy must never authorise sending a blank answer.
   (and (eq emacsvox-terminal--alternate-screen-output t)
-       (eq emacsvox-eat-application-profile 'terminal)
+       (eq emacsvox-terminal-application-profile 'terminal)
        (bound-and-true-p eat--line-mode)
        (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)
        (not (plist-get emacsvox-terminal--screen-snapshot :reader-field))

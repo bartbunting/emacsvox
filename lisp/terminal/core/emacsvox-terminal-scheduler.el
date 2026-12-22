@@ -37,7 +37,7 @@
 (require 'emacsvox-terminal-movement)
 (require 'emacsvox-terminal-program-timing)
 (eval-when-compile (require 'cl-lib))
-(defvar emacsvox-eat-autospeak)
+(defvar emacsvox-terminal-autospeak)
 
 (defvar-local emacsvox-terminal--pending-window-origin nil
   "Window identities and bounds before a move, without titles or contents.")
@@ -84,7 +84,7 @@
 (defun emacsvox-terminal--mux-await-result (origin)
   "Settle a request from ORIGIN even when the multiplexer sends no redraw.
 Preserve any real screen change already waiting for feedback."
-  (when (and emacsvox-eat-autospeak emacsvox-terminal--alternate-screen-output origin
+  (when (and emacsvox-terminal-autospeak emacsvox-terminal--alternate-screen-output origin
              (or (null emacsvox-terminal--pending-screen-baseline)
                  (plist-get emacsvox-terminal--pending-screen-baseline :mux-pending)))
     (setq emacsvox-terminal--pending-window-origin origin

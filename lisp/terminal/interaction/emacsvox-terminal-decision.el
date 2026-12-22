@@ -42,21 +42,21 @@
 (require 'emacsvox-terminal-comparison)
 (require 'emacsvox-terminal-regions)
 (eval-when-compile (require 'cl-lib))
-(defvar emacsvox-eat-autospeak)
-(defvar emacsvox-eat-verbosity)
-(defvar emacsvox-eat-prompt-feedback)
+(defvar emacsvox-terminal-autospeak)
+(defvar emacsvox-terminal-verbosity)
+(defvar emacsvox-terminal-prompt-feedback)
 
 (defun emacsvox-terminal--response-policy (burst)
   "Combine BURST's eligibility with this terminal's current settings.
 A single screen without a pending burst uses the current settings alone."
   (emacsvox-terminal--feedback-policy
-   emacsvox-eat-autospeak (or (null burst) (plist-get burst :automatic))
-   emacsvox-eat-verbosity))
+   emacsvox-terminal-autospeak (or (null burst) (plist-get burst :automatic))
+   emacsvox-terminal-verbosity))
 
 (defun emacsvox-terminal--finish-deferred-entry ()
   "Recheck eligibility after a launch expires without an opening result.
 Keep the recorded expiry reason when reporting the screen transition."
-  (when (and (eq emacsvox-eat-application-profile 'terminal)
+  (when (and (eq emacsvox-terminal-application-profile 'terminal)
              (not emacsvox-terminal--secure-input-active-p)
              (not emacsvox-terminal--interaction-interrupted)
              (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)
@@ -113,7 +113,7 @@ Keep every completed line, including lines above a changing meter."
 
 (defun emacsvox-terminal--prompt-response (text)
   "Choose the ready announcement for TEXT once, including explicit silence."
-  (pcase emacsvox-eat-prompt-feedback
+  (pcase emacsvox-terminal-prompt-feedback
     ('silent '(retained prompt-silent))
     ('text (unless (string-empty-p text) (list 'prompt 'prompt-text text)))
     ('earcon '(prompt prompt-cue))))

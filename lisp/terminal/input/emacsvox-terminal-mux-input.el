@@ -150,7 +150,7 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
                                    (plist-get profile :motions)
                                  '(?\C-p ?\C-n))))))
     (setq emacsvox-terminal--mux-request
-          (list :motion event :profile emacsvox-eat-application-profile
+          (list :motion event :profile emacsvox-terminal-application-profile
                 :tool (plist-get prior :tool) :parents (plist-get prior :parents)
                 :deadline (+ (float-time) emacsvox-terminal--navigation-timeout)))))
 
@@ -159,7 +159,7 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
 Leave a pending key alone while its destination is still obscured."
   (when-let* ((request (emacsvox-terminal--mux-current-request))
               (event (plist-get request :motion))
-              ((eq (plist-get request :profile) emacsvox-eat-application-profile))
+              ((eq (plist-get request :profile) emacsvox-terminal-application-profile))
               ((emacsvox-terminal--mux-input-ready-p 1))
               (old (emacsvox-terminal--mux-resume-motion prior before new outer))
               ((or (not (emacsvox-terminal--profile-reader))

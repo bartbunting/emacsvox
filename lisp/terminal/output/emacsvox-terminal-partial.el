@@ -36,7 +36,7 @@
 (require 'emacsvox-terminal-capture)
 (require 'emacsvox-terminal-marked-prompt)
 
-(defvar emacsvox-eat-running-output)
+(defvar emacsvox-terminal-running-output)
 
 (defvar-local emacsvox-terminal--output-partial nil
   "Redacted (TEXT . TRUNCATED) through the last soft break.")
@@ -66,7 +66,7 @@ PREVIEW its own budget until the unfinished row is identified."
          (prefix (car emacsvox-terminal--output-partial))
          (clipped (cdr emacsvox-terminal--output-partial))
          (room (max 0 (- (emacsvox-terminal--line-room
-                          (or preview (eq emacsvox-eat-running-output 'latest)))
+                          (or preview (eq emacsvox-terminal-running-output 'latest)))
                          (length prefix)))))
     (when (or pieces (emacsvox-terminal--partial-output-p)
               ;; Count a real blank line, even though it contains no pieces.

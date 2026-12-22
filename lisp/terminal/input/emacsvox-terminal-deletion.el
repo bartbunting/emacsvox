@@ -86,7 +86,7 @@ Return its serial, or nil during a multiplexer PREFIX or unsafe input."
   (when (and (memq action emacsvox-terminal--deletion-actions)
              (not (plist-get emacsvox-terminal--screen-snapshot :activity))
              (not (or prefix (plist-get emacsvox-terminal--screen-snapshot :mux-control)))
-             (eq emacsvox-eat-application-profile 'terminal)
+             (eq emacsvox-terminal-application-profile 'terminal)
              (emacsvox-terminal--raw-input-feedback-eligible-p))
     (when-let* ((screen (ignore-errors (emacsvox-terminal--capture-view))))
       (let* ((now (float-time))

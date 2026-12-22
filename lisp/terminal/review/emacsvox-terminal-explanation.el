@@ -233,7 +233,7 @@ session names and application text."
                     editing-window-unconfirmed alternate-editing-off))
             (emacsvox-terminal--decision-description reason))
            (interruption (emacsvox-terminal--explain-interruption interruption reason))
-           ((not emacsvox-eat-autospeak) (emacsvox-terminal--decision-description 'autospeak-off))
+           ((not emacsvox-terminal-autospeak) (emacsvox-terminal--decision-description 'autospeak-off))
            ;; A failed opening can leave no application identity. Explain
            ;; the expired action before considering the fallback policy.
            ((emacsvox-terminal--expired-reason-p reason)
@@ -247,7 +247,7 @@ session names and application text."
             (if (eq emacsvox-terminal--alternate-screen-output 'automatic)
                 "Automatic output needs a recognised window"
               (emacsvox-terminal--decision-description 'alternate-output-off)))
-           ((and (eq emacsvox-eat-verbosity 'terse) (not profile)
+           ((and (eq emacsvox-terminal-verbosity 'terse) (not profile)
                  (not (memq reason '(prompt-cue prompt-text prompt-silent)))
                  (not (emacsvox-terminal--mux-position-p reason 'include-notices)))
             (emacsvox-terminal--decision-description 'terse))
