@@ -108,6 +108,18 @@ sender itself, so only the outer call starts a delivery."
       (emacsvox-terminal--deliver-line input (lambda () (funcall original input)))
     (funcall original input)))
 
+(defun emacsvox-ghostel--line-complete (original)
+  "Let Emacs report the field that ORIGINAL completes in the editable draft."
+  (if (and emacsvox-ghostel--active (eq ghostel--input-mode 'line)
+           (emacsvox-terminal--foreground-p)
+           (not (or (emacsvox-ghostel--protected-p) (emacsvox-terminal--protected-row-p)))
+           (ems-interactive-p 'ghostel-line-mode-complete-at-point))
+      ;; Ghostel narrows to the draft and calls completion-at-point itself.
+      ;; Let the active completion interface own the one announcement.
+      (let ((ems--interactive-fn-name 'completion-at-point))
+        (funcall original))
+    (funcall original)))
+
 (defun emacsvox-ghostel--line-delete (original)
   "Read the character ORIGINAL removes from the draft with Control-D.
 At the end of the draft Ghostel handles EOF or a boundary error."
@@ -164,6 +176,7 @@ At the end of the draft Ghostel handles EOF or a boundary error."
   (advice-add 'ghostel--prompt-password :after #'emacsvox-ghostel--after-password)
   (advice-add 'ghostel--paste-text :around #'emacsvox-ghostel--paste)
   (advice-add 'ghostel-line-mode-send-input :around #'emacsvox-ghostel--line-send)
+  (advice-add 'ghostel-line-mode-complete-at-point :around #'emacsvox-ghostel--line-complete)
   (advice-add 'ghostel-line-mode-delete-char-or-eof :around #'emacsvox-ghostel--line-delete)
   (advice-add 'ghostel-semi-char-mode :after #'emacsvox-ghostel--semi-char-feedback)
   (dolist (command '(ghostel-line-mode-history-previous ghostel-line-mode-history-next))

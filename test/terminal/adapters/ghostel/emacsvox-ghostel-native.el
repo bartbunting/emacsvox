@@ -139,6 +139,40 @@
      (:key ?\t) "dex " (:wait 120) (:speech "texindex")
      (:wait 1200) (:speech) (:sent "\t"))))
 
+(ert-deftest emacsvox-ghostel-native-line-mode-completion ()
+  "Read one completed draft field without sending it to the shell."
+  (require 'emacsvox-advice-completion)
+  (require 'emacsvox-speak-completion)
+  (let* ((advice #'emacsvox--advice-completion-at-point-around)
+         (installed (advice-member-p advice 'completion-at-point)))
+    (unwind-protect
+        (progn
+          (unless installed (advice-add 'completion-at-point :around advice))
+          (emacsvox-ghostel-test--replay
+           48 6
+           (list "work$ " '(:wait 100) '(:speech "work$ ")
+                 (lambda ()
+                   (execute-kbd-macro (kbd "C-c C-l"))
+                   (setq-local ghostel-line-mode-use-bash-completion nil
+                               ghostel-line-mode-completion-at-point-functions
+                               (list (lambda () (list (- (point) 5) (point) '("texindex")))))
+                   (insert "echo ")
+                   (dolist (action '(programmatic protected tab))
+                     (insert "texin")
+                     (let ((ghostel--password-mode-p (eq action 'protected)) spoken)
+                       (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                                  (lambda (text &rest args)
+                                    (when (eq (plist-get args :module) 'completion)
+                                      (push text spoken)))))
+                         (if (eq action 'programmatic)
+                             (ghostel-line-mode-complete-at-point)
+                           (execute-kbd-macro (kbd "TAB"))))
+                       (should (equal (ghostel--line-mode-input-text) "echo texindex"))
+                       (should (equal spoken (and (eq action 'tab) '("texindex")))))
+                     (delete-char -8)))
+                 '(:wait 150) '(:speech) '(:sent ""))))
+      (unless installed (advice-remove 'completion-at-point advice)))))
+
 (ert-deftest emacsvox-ghostel-native-line-mode-repaint ()
   "A status rewrite in line mode must not replay the start of scrollback."
   (emacsvox-ghostel-test--replay
