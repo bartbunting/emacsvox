@@ -251,12 +251,33 @@ On displays reporting unknown focus, selected-window ownership suffices."
   (and (emacsvox-terminal--selected-buffer-p)
        (emacsvox-terminal--call :following)))
 
+(defun emacsvox-terminal--live-foreground-p ()
+  "Whether a key belongs to the focused live terminal, even with output off."
+  (and (emacsvox-terminal--foreground-p) (emacsvox-terminal--following-live-p)))
+
+(defun emacsvox-terminal--active-foreground-p ()
+  "Whether to interpret a foreground redraw, including one during review."
+  (and (not emacsvox-terminal--interpretation-paused) (emacsvox-terminal--foreground-p)))
+
+(defun emacsvox-terminal--render-eligible-p ()
+  "Whether foreground rendering can contribute to automatic speech.
+The cursor may still be moving while the terminal is painting the grid."
+  (and emacsvox-eat-autospeak (emacsvox-terminal--active-foreground-p)))
+
+(defun emacsvox-terminal--feedback-scope ()
+  "Classify one foreground redraw, asking the adapter for its position once.
+Review keeps the change.  Input permits requested key feedback at the
+live cursor.  Automatic also permits new output.  Return nil when paused
+or out of focus."
+  (when (emacsvox-terminal--active-foreground-p)
+    (cond ((not (emacsvox-terminal--following-live-p)) 'review)
+          (emacsvox-eat-autospeak 'automatic)
+          (t 'input))))
+
 (defun emacsvox-terminal--automatic-eligible-p ()
   "Return non-nil when new automatic terminal feedback is eligible."
-  (and emacsvox-eat-autospeak
-       (not emacsvox-terminal--interpretation-paused)
-       (emacsvox-terminal--foreground-p)
-       (emacsvox-terminal--following-live-p)))
+  ;; Skip the adapter query when only automatic output is of interest.
+  (and emacsvox-eat-autospeak (eq (emacsvox-terminal--feedback-scope) 'automatic)))
 
 (defun emacsvox-terminal--reset-display-scope (protected)
   "End any exit observation and enter or leave PROTECTED input.
@@ -272,7 +293,7 @@ point.  A later chunk can also move the cursor back onto a review point."
              (processp emacsvox-terminal--active-process)
              (memq (process-status emacsvox-terminal--active-process) '(exit signal)))
     (setq emacsvox-terminal--exit-follow-window
-          (if (and (emacsvox-terminal--foreground-p) (emacsvox-terminal--following-live-p))
+          (if (emacsvox-terminal--live-foreground-p)
               (selected-window)
             'review))))
 

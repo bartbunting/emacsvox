@@ -236,7 +236,7 @@ The surrounding list and preview may have changed independently."
                      (and emacsvox-terminal--alternate-screen-editing
                           (eq (plist-get before :kind) (plist-get after :kind)))
                    (or (plist-get after :direct) (emacsvox-terminal--alternate-editing-p))))
-                ((emacsvox-terminal--foreground-p)) ((emacsvox-terminal--following-live-p))
+                ((emacsvox-terminal--live-foreground-p))
                 (a (plist-get before :field)) (b (plist-get after :field))
                 (left (plist-get before :point)) (right (plist-get after :point)))
       (cond

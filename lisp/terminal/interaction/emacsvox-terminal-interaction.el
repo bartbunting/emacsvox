@@ -237,7 +237,7 @@ An editor can exit even when its terminal is in the background."
     (emacsvox-terminal--leave-application)
     (setq navigation nil))
   (when (and (emacsvox-terminal--profile-reader)
-             (not (and (emacsvox-terminal--foreground-p) (emacsvox-terminal--following-live-p))))
+             (not (emacsvox-terminal--live-foreground-p)))
     (emacsvox-terminal--profile-call :reset))
   navigation)
 

@@ -6,6 +6,29 @@
 
 (require 'emacsvox-eat-test-support)
 
+(ert-deftest emacsvox-terminal-burst-keeps-one-live-position ()
+  "One redraw cannot be live for output and in scrollback for input."
+  (with-temp-buffer
+    (let ((positions '(t nil t))
+          (emacsvox-eat-autospeak t)
+          (screen '(:generation 1)))
+      (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p) #'always)
+                ((symbol-function 'emacsvox-terminal--following-live-p)
+                 (lambda () (pop positions)))
+                ((symbol-function 'emacsvox-terminal--screen-diff)
+                 (lambda (&rest _) '(:text-changed t)))
+                ((symbol-function 'emacsvox-terminal--schedule-quiescence) #'ignore))
+        (emacsvox-terminal--aggregate-screen screen screen nil nil nil nil)
+        (should emacsvox-terminal--pending-automatic-p)
+        (should emacsvox-terminal--pending-follow-live-p)
+        (emacsvox-terminal--aggregate-screen screen screen nil nil nil nil)
+        (should-not emacsvox-terminal--pending-automatic-p)
+        (should-not emacsvox-terminal--pending-follow-live-p)
+        ;; Returning to the live cursor cannot revive the interrupted burst.
+        (emacsvox-terminal--aggregate-screen screen screen nil nil nil nil)
+        (should-not emacsvox-terminal--pending-automatic-p)
+        (should-not emacsvox-terminal--pending-follow-live-p)))))
+
 (ert-deftest emacsvox-eat-screen-observer-coalesces-an-update-burst ()
   "Successive chunks produce one aggregate diff after quiescence."
   (with-temp-buffer

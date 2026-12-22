@@ -44,7 +44,6 @@
 
 (eval-when-compile (require 'cl-lib))
 
-(defvar emacsvox-eat-autospeak)
 
 (defvar-local emacsvox-terminal--output-frontier nil
   "Owned marker at the first unfinished rendered output row.")
@@ -253,11 +252,6 @@ INSERT means more input may extend the last pasted row."
   "Drop paste evidence and exclude any delayed PROTECTED input through wraps."
   (emacsvox-terminal--reset-paste)
   (setq emacsvox-terminal--output-skip-row-p (and protected 'protected)))
-
-(defun emacsvox-terminal--render-eligible-p ()
-  "Whether foreground rendering can contribute to automatic speech."
-  (and emacsvox-eat-autospeak (not emacsvox-terminal--interpretation-paused)
-       (emacsvox-terminal--foreground-p)))
 
 (defun emacsvox-terminal--observe-shell-mark (command)
   "Apply a parsed shell prompt COMMAND to the current input boundary."

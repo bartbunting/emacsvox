@@ -35,14 +35,13 @@
 (require 'emacsvox-terminal-background)
 (require 'emacsvox-terminal-presentation)
 (require 'emacsvox-terminal-question)
-(defvar emacsvox-eat-autospeak)
 
 (defun emacsvox-terminal--program-eligible-p (&optional collecting)
   "Check focus, output policy and input protection for a live report.
 While COLLECTING, a program may report before the first cursor is
 painted.  Require a real live position when the timer fires."
   (and (or (emacsvox-terminal--automatic-eligible-p)
-           (and collecting emacsvox-eat-autospeak (emacsvox-terminal--foreground-p)
+           (and collecting (emacsvox-terminal--render-eligible-p)
                 (not (emacsvox-terminal--cursor))))
        (not (or emacsvox-terminal--secure-input-active-p (emacsvox-terminal--paste-input-p)))
        (or emacsvox-terminal--alternate-screen-output (not (emacsvox-terminal--alternate-p)))))

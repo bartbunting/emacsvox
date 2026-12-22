@@ -202,7 +202,7 @@ A later key can extend the original timer.  Only rearm it when it fires."
 (defun emacsvox-terminal--editor-quiet-response (reader keys result)
   "Ask READER whether delivered KEYS prove RESULT without a redraw."
   (when (and (not emacsvox-terminal--secure-input-active-p)
-             (emacsvox-terminal--foreground-p) (emacsvox-terminal--following-live-p))
+             (emacsvox-terminal--live-foreground-p))
     (when-let* ((screen emacsvox-terminal--screen-snapshot)
                 (now (float-time))
                 (answer (funcall (plist-get reader :quiet-result) keys result screen now)))

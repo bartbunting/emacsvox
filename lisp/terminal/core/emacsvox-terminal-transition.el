@@ -128,8 +128,7 @@ baseline.  The same buffer may still be selected in the other frame."
 
 (defun emacsvox-terminal--check-foreground ()
   "Discard automatic feedback when this terminal loses eligibility."
-  (let ((live (and (emacsvox-terminal--foreground-p)
-                   (emacsvox-terminal--following-live-p))))
+  (let ((live (emacsvox-terminal--live-foreground-p)))
     (when live (emacsvox-terminal--check-origin))
     ;; Requested input feedback can outlive autospeak, but belongs only to
     ;; the live terminal where the key was pressed.

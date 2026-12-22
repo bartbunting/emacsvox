@@ -255,36 +255,36 @@ ordinary deadline DUE so the two movements can still be grouped."
   "Queue the change to ALTERNATE for the current burst."
   (push (not (null alternate)) emacsvox-terminal--pending-alternate-screen-transitions))
 
+(defun emacsvox-terminal--extend-burst (scope old display)
+  "Merge SCOPE into a burst starting at OLD with the full DISPLAY.
+All redraws must permit the same feedback.  Returning to the live
+cursor cannot revive an earlier part of the burst."
+  (let ((live (not (eq scope 'review)))
+        (automatic (eq scope 'automatic)))
+    (if emacsvox-terminal--pending-screen-baseline
+        (setq emacsvox-terminal--pending-follow-live-p
+              (and live emacsvox-terminal--pending-follow-live-p)
+              emacsvox-terminal--pending-automatic-p
+              (and automatic emacsvox-terminal--pending-automatic-p))
+      (setq emacsvox-terminal--pending-screen-baseline old
+            emacsvox-terminal--pending-region-baseline
+            (and (emacsvox-terminal--monitoring-regions-p) display)
+            emacsvox-terminal--pending-automatic-p automatic
+            emacsvox-terminal--pending-follow-live-p live
+            emacsvox-terminal--quiescence-started-at (float-time)))))
+
 (defun emacsvox-terminal--aggregate-screen (old new navigation profile-input repeat display)
   "Merge OLD to NEW and pending NAVIGATION into the current burst.
 PROFILE-INPUT associates an edit with a profile.  REPEAT requests a
 result even when the last key left the visible cells unchanged.
 DISPLAY is the previous full screen before isolating a pane."
-  (if (or emacsvox-terminal--interpretation-paused
-          (not (emacsvox-terminal--foreground-p))
-          (null old)
-          (not
-           (equal
-            (plist-get old :generation)
-            (plist-get new :generation))))
-      (progn
-        (emacsvox-terminal--discard-stale-focus)
-        (emacsvox-terminal--cancel-quiescence))
-    (if emacsvox-terminal--pending-screen-baseline
-        (setq emacsvox-terminal--pending-follow-live-p
-              (and emacsvox-terminal--pending-follow-live-p
-                   (emacsvox-terminal--following-live-p))
-              emacsvox-terminal--pending-automatic-p
-              (and emacsvox-terminal--pending-automatic-p
-                   (emacsvox-terminal--automatic-eligible-p)))
-      (setq emacsvox-terminal--pending-screen-baseline old
-            emacsvox-terminal--pending-region-baseline
-            (and (emacsvox-terminal--monitoring-regions-p) display)
-            emacsvox-terminal--pending-automatic-p
-            (emacsvox-terminal--automatic-eligible-p)
-            emacsvox-terminal--pending-follow-live-p
-            (emacsvox-terminal--following-live-p)
-            emacsvox-terminal--quiescence-started-at (float-time)))
+  (if-let* ((old)
+            ((equal (plist-get old :generation) (plist-get new :generation)))
+            (scope (emacsvox-terminal--feedback-scope)))
+      (emacsvox-terminal--extend-burst scope old display)
+    (emacsvox-terminal--discard-stale-focus)
+    (emacsvox-terminal--cancel-quiescence))
+  (when emacsvox-terminal--pending-screen-baseline
     (setq emacsvox-terminal--pending-user-input-p
           (or emacsvox-terminal--pending-user-input-p
               ;; Paste and delayed echoes can resemble status updates

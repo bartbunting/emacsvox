@@ -391,7 +391,7 @@ recorded live position instead of consulting the deleted cursor."
          (user-input-p (plist-get burst :input))
          (terminal-exiting-p (plist-get burst :exiting))
          (emacsvox-terminal--automatic-feedback-allowed-p (plist-get burst :automatic)))
-    (when (and diff (not emacsvox-terminal--interpretation-paused) (emacsvox-terminal--foreground-p))
+    (when (and diff (emacsvox-terminal--active-foreground-p))
       (setq diff (plist-put diff :user-input (not (null user-input-p))))
       (setq diff (append (cdr rendered) diff))
       (when alternate-screen-transitions
