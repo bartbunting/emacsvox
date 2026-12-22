@@ -304,6 +304,41 @@ The fixture supplies the caller.  It need not guess the running program."
            (lambda () (should-not (plist-get emacsvox-terminal--screen-snapshot :reader-field)))
            '(:sent "\r")))))
 
+(ert-deftest emacsvox-eat-interpreter-abandoned-repaint ()
+  "A partial cursor move cannot authorise a submission or revive stale input."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (dolist (reason '(expired changed-row changed-prompt concealed))
+      (ert-info ((format "%s in %s" reason status))
+        (emacsvox-eat-test--interpreter
+         status "python3"
+         (append
+          (list "\r\n>>> " '(:wait 120) '(:speech "Python")
+                "\r" '(:wait 100)
+                (lambda ()
+                  (should-not (emacsvox-terminal--repl-open emacsvox-terminal--screen-snapshot nil))
+                  (should-not (emacsvox-terminal--repl-key emacsvox-terminal--screen-snapshot ?\C-c nil nil 1))))
+          (pcase reason
+            ('expired '((:wait 500) "\e[2;2H" (:wait 200) "\e[2;5H"))
+            ('changed-row '("\e[3;1H>>> "))
+            ('changed-prompt '("... " "\r>>> "))
+            ('concealed '("\e[8m>>> \e[0m" "\r>>> ")))
+          (list '(:wait 100)
+                (lambda ()
+                  (should-not (plist-get emacsvox-terminal--screen-snapshot :reader-field)))
+                '(:sent "\r"))))))))
+
+(ert-deftest emacsvox-eat-interpreter-repaint-in-another-window ()
+  "The same prefix and row in a different window cannot revive a field."
+  (emacsvox-eat-test--interpreter
+   "[0] 0:work*" "python3"
+   (list "\r\n>>> " '(:wait 120) '(:speech "Python")
+         "\r" '(:wait 10)
+         "\e[2J\e[8;1H[0] 0:work- 1:test*\e[2;1H>>> " '(:wait 310)
+         '(:speech "Window 1, test")
+         (lambda () (should-not (plist-get emacsvox-terminal--screen-snapshot :reader-field)))
+         '(:sent "\r"))
+   8))
+
 (ert-deftest emacsvox-eat-interpreter-late-echo ()
   "An echo arriving after Return can confirm a simple launch in the same area."
   (dolist (status '(nil "[0] 0:work*" "0 work"))

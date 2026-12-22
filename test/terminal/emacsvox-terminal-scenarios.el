@@ -602,6 +602,26 @@ Repainting a question must neither repeat the cue nor answer it."
                                       (emacsvox-terminal--explain-view))))
            "\e[Hupdated preview\e[6;3H" '(:wait 1100) '(:speech) '(:sent "\e[A")))))
 
+(defun emacsvox-terminal-test--interpreter-repaint (replay)
+  "Keep a confirmed prompt through a partial echo, without repeating it."
+  (pcase-dolist (`(,command ,prompt ,more ,name)
+                 '(("python3 -q" ">>> " "... " "Python")
+                   ("psql lab" "lab=> " "lab-> " "psql, lab")))
+    (emacsvox-terminal-test--command
+     replay command
+     (lambda (_status)
+       (list (concat "\r\n" prompt) '(:wait 120) (list :speech name)
+             (lambda () (setq-local emacsvox-character-echo nil emacsvox-word-echo nil))
+             ;; Screen can return to column zero in the middle of an echo.
+             '(:key ?x) "x\r" '(:wait 10) '(:key ?y)
+             (concat prompt "xy") '(:wait 120) '(:speech)
+             '(:key 13) (concat "\r\n" more) '(:wait 120) '(:speech "Continuation")
+             ;; A separate redraw can hide the cursor while painting a field.
+             "\e[?25l" '(:wait 100) '(:speech)
+             "\e[?25h" '(:wait 100) '(:speech)
+             '(:key 13) (concat "\r\n5\r\n" prompt) '(:wait 120) (list :speech "5" name)
+             '(:sent "xy\r\r"))))))
+
 (defun emacsvox-terminal-test--editor-switch (replay)
   "Use REPLAY to move from the shell through Vim and Nano and back."
   (let ((shell "\e[2J\e[9;1H[lab] 0:work* 1:vi 2:edit\e[Hhost$ ")
@@ -897,6 +917,7 @@ identify a field after the first letters or a whole line were sent."
       emacsvox-terminal-test--finder-after-output
       emacsvox-terminal-test--finder-preview
       emacsvox-terminal-test--focus-return
+      emacsvox-terminal-test--interpreter-repaint
       emacsvox-terminal-test--interrupted-redraw
       emacsvox-terminal-test--joined-prompt-feedback
       emacsvox-terminal-test--nested

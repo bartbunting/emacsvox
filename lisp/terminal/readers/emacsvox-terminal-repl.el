@@ -101,18 +101,24 @@ A nil READY denotes a request for another line."
     (list :kind 'repl :language language :caller caller :direct direct
           :area (emacsvox-terminal--application-area screen direct))))
 
+(defun emacsvox-terminal--repl-input-field (screen)
+  "Return a confirmed interpreter field accepting input on SCREEN."
+  (when-let* ((field (plist-get screen :reader-field))
+              ((eq (plist-get field :kind) 'repl))
+              ((not (or (plist-get field :exit) (plist-get field :repaint-until)))))
+    field))
+
 (defun emacsvox-terminal--repl-open (screen input)
   "Suggest an interpreter launch or another line of INPUT from SCREEN."
-  (let ((field (plist-get screen :reader-field)))
-    (if (and (eq (plist-get field :kind) 'repl) (not (plist-get field :exit)))
-        (let ((target (emacsvox-terminal--repl-connection-target field screen)))
-          (when target
-            (setq field (plist-put (copy-sequence field) :target target)))
-          (emacsvox-terminal--repl-plan screen field 'submit))
-      (when-let* ((language (emacsvox-terminal--repl-command input))
-                  (prompt (emacsvox-terminal--alternate-prompt screen input))
-                  ((emacsvox-terminal--repl-visible-line screen (plist-get screen :cursor-row))))
-        (emacsvox-terminal--repl-plan screen (emacsvox-terminal--repl-context language prompt screen) 'start)))))
+  (if-let* ((field (emacsvox-terminal--repl-input-field screen)))
+      (let ((target (emacsvox-terminal--repl-connection-target field screen)))
+        (when target
+          (setq field (plist-put (copy-sequence field) :target target)))
+        (emacsvox-terminal--repl-plan screen field 'submit))
+    (when-let* ((language (emacsvox-terminal--repl-command input))
+                (prompt (emacsvox-terminal--alternate-prompt screen input))
+                ((emacsvox-terminal--repl-visible-line screen (plist-get screen :cursor-row))))
+      (emacsvox-terminal--repl-plan screen (emacsvox-terminal--repl-context language prompt screen) 'start))))
 
 (defun emacsvox-terminal--repl-echo-language (origin screen area caller)
   "Check the whole command from ORIGIN after CALLER in AREA of SCREEN."
@@ -135,10 +141,8 @@ A nil READY denotes a request for another line."
   "Check EVENT, ACTION and COUNT for an interrupt or end of input on SCREEN.
 Treat Control-D as a possible exit only at an empty field."
   (when-let* (((eql count 1))
-              (field (plist-get screen :reader-field))
-              ((eq (plist-get field :kind) 'repl))
+              (field (emacsvox-terminal--repl-input-field screen))
               (prefix (plist-get field :prefix))
-              ((not (plist-get field :exit)))
               ((or (eq event ?\C-c)
                    (and (eq action 'delete-or-eof)
                         (equal prefix (emacsvox-terminal--repl-visible-line screen (plist-get screen :cursor-row)))))))
@@ -162,9 +166,11 @@ Compare the field in OLD and NEW.  Retain no answer or question text."
                 :caller (plist-get context :caller) :database (plist-get context :database)
                 :question boundary))))
 
-(defun emacsvox-terminal--repl-visible-line (screen row)
-  "Return the input line at ROW of SCREEN only if all its cells are visible."
-  (when-let* (((emacsvox-terminal--visible-cursor-p screen))
+(defun emacsvox-terminal--repl-visible-line (screen row &optional repaint)
+  "Return the line at ROW of SCREEN only if all its cells are visible.
+During REPAINT the cursor itself can temporarily be hidden."
+  (when-let* (((or (emacsvox-terminal--visible-cursor-p screen)
+                   (and repaint (eq (plist-get screen :cursor-type) :invisible))))
               ((not (or (plist-get screen :cursor-past-margin) (plist-get screen :mux-control))))
               (line (emacsvox-terminal--shell-command-line screen row))
               ((or (null (plist-get screen :styles))
@@ -229,8 +235,10 @@ explain a new prompt at the scrolling edge."
         (not (equal (emacsvox-terminal--reply-history origin top row)
                     (emacsvox-terminal--reply-history screen top row))))))))
 
-(defun emacsvox-terminal--repl-observe (old new action _now _timeout)
-  "Recognise the active field in NEW after OLD or a delivered ACTION."
+(defun emacsvox-terminal--repl-observe (old new action now timeout)
+  "Recognise the active field in NEW after OLD or a delivered ACTION.
+Allow TIMEOUT from NOW for the cursor to return to the same field.
+Another partial paint cannot extend the deadline or repeat an answer."
   (when-let* ((context (or (plist-get action :before) (plist-get old :reader-field)))
               ((not (plist-get context :exit)))
               ((eq (not (plist-get new :alternate-screen)) (plist-get context :direct)))
@@ -238,15 +246,27 @@ explain a new prompt at the scrolling edge."
               ((emacsvox-terminal--same-area-p (plist-get context :area) area))
               (row (plist-get new :cursor-row))
               ((<= (plist-get area :top) row (1- (plist-get area :bottom))))
-              (line (emacsvox-terminal--repl-visible-line new row))
+              ((or (not (plist-get context :repaint-until))
+                   (and (< now (plist-get context :repaint-until))
+                        (eql row (plist-get old :cursor-row)))))
+              (line (emacsvox-terminal--repl-visible-line new row (not action)))
               (column (plist-get new :cursor-column)))
     (let* ((operation (plist-get action :operation))
            (advanced (emacsvox-terminal--repl-advanced-p action new area row))
            (caller (plist-get context :caller))
            (field (emacsvox-terminal--repl-prefix context line))
            (prefix (car field))
+           (same (and prefix (not advanced) (equal prefix (plist-get context :prefix))))
+           (visible (emacsvox-terminal--visible-cursor-p new))
            (ready (cadr field)))
       (cond
+       ((and (not action) same
+             (eql row (plist-get old :cursor-row))
+             (or (not visible) (< column (string-width prefix))))
+        (list :reader-field
+              (plist-put (emacsvox-terminal--repl-field context field) :repaint-until
+                         (or (plist-get context :repaint-until) (+ now timeout)))))
+       ((not visible) nil)
        ((and advanced (equal line caller) (= column (string-width caller)))
         (list :reader-field (list :kind 'repl :exit t :prefix caller
                                   :answer (list 'prompt 'ready caller))))
@@ -254,7 +274,7 @@ explain a new prompt at the scrolling edge."
              (or (and advanced (or ready (not (eq operation 'start)))
                       (= column (string-width line))
                       (string-blank-p (substring line (length prefix))))
-                 (and (not advanced) (equal prefix (plist-get context :prefix)))))
+                 same))
         (list :reader-field (emacsvox-terminal--repl-field context field advanced)))
        ((or (eq operation 'submit) (plist-get context :question))
         (emacsvox-terminal--repl-question context old new row))))))
