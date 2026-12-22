@@ -15473,9 +15473,8 @@ from there. To find a module@comma{} start with the part of Emacsvox it serves.
 @item
 @code{ui/} contains settings menus and editors.
 @item
-@code{integrations/} adapts packages for speech. It includes Vterm and
-the built-in Term entry point@comma{} @code{emacsvox-eterm.el}@comma{} which keeps
-Term's live review pointer and register commands.
+@code{integrations/} adapts packages for speech@comma{} including Comint@comma{}
+Eshell and Vterm.
 @item
 @code{terminal/} provides the shared readers@comma{} numbered screen regions
 and speech controls for Term@comma{} EAT and Ghostel.
@@ -15483,6 +15482,8 @@ and speech controls for Term@comma{} EAT and Ghostel.
 
 In @code{lisp/terminal/}@comma{} start with @code{adapters/eterm/}@comma{} @code{adapters/eat/} or
 @code{adapters/ghostel/} for process hooks@comma{} display access and key delivery.
+Term's entry point@comma{} @code{emacsvox-eterm.el}@comma{} lives alongside its live
+review pointer and register commands in @code{adapters/eterm/}.
 For a program running inside a terminal@comma{} start with @code{readers/} or@comma{}
 for Vim and Nano@comma{} @code{readers/editors/}. The @code{mux/} libraries identify
 the active pane and interpret tmux and GNU Screen controls. Tests
@@ -16267,10 +16268,10 @@ because optional packages can change how later files compile.
 The Aural Help mode also gets a fresh compiler so a previously
 loaded keymap cannot change its generated documentation.
 
-The terminal readers and adapters share one Emacs. This includes
-the built-in Term entry point@comma{} @code{lisp/integrations/emacsvox-eterm.el}.
-Keeping it in the batch lets an edit to a shared reader rebuild
-Term@comma{} EAT and Ghostel without starting one compiler per dependency.
+The readers and adapters under @code{lisp/terminal/} share one Emacs.
+For example@comma{} editing a shared reader can rebuild the affected parts
+of Term@comma{} EAT and Ghostel in one compiler. Keep each entry point
+beside its adapter so the build can group their dependencies.
 
 Use @code{make bytecode} for a separate compiler per module. This can help
 you investigate compiler warnings that depend on which libraries

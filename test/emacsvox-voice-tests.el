@@ -730,9 +730,9 @@
   (dolist (entry
            '(("integrations/emacsvox-calendar.el"
               emacsvox-calendar-mark-personality voice-bolden)
-             ("integrations/emacsvox-eterm.el"
+             ("terminal/adapters/eterm/emacsvox-eterm.el"
               emacsvox-eterm-highlight-personality voice-bolden)
-             ("integrations/emacsvox-eterm.el"
+             ("terminal/adapters/eterm/emacsvox-eterm.el"
               emacsvox-eterm-bold-personality voice-bolden)
              ("integrations/emacsvox-eudc.el"
               emacsvox-eudc-attribute-value-personality voice-animate)

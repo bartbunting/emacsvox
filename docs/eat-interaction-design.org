@@ -1078,7 +1078,7 @@ In a pager, check the body as well as the prompt because successive pages
 can have identical prompts.
 
 Section 10 of [[https://raw.githubusercontent.com/torvalds/linux/master/Documentation/admin-guide/spkguide.txt][Speakup's guide]] describes tracking a cursor, a highlight or
-a window of interest. Emacsvox already has related [[file:../lisp/integrations/emacsvox-eterm.el][Term focus and filter windows]].
+a window of interest. Emacsvox already has related [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm.el][Term focus and filter windows]].
 Borrow the distinction. Recalculate bounds after a resize to avoid
 reading a saved rectangle that now covers another pane.
 

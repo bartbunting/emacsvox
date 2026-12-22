@@ -174,11 +174,9 @@
       (goto-char (point-min))
       (should (search-forward (concat "batch-byte-compile " file) nil t))
       (should (search-forward "emacsvox-bytecode-incremental" nil t)))
-    ;; Neither the isolated build nor the startup check should visit
-    ;; Term through its integration entry point or its dependencies.
-    (dolist (path '("terminal/" "integrations/emacsvox-eterm.el"))
-      (goto-char (point-min))
-      (should-not (search-forward (concat "batch-byte-compile " path) nil t)))))
+    ;; All three entry points belong to the shared compiler batch.
+    (goto-char (point-min))
+    (should-not (search-forward "batch-byte-compile terminal/" nil t))))
 
 (ert-deftest emacsvox-build-dev-shares-startup-for-terminal-edits ()
   "Generate autoloads once and isolate the compiler for mixed changes."

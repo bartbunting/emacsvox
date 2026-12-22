@@ -173,10 +173,10 @@ because optional packages can change how later files compile.
 The Aural Help mode also gets a fresh compiler so a previously
 loaded keymap cannot change its generated documentation.
 
-The terminal readers and adapters share one Emacs. This includes
-the built-in Term entry point, =lisp/integrations/emacsvox-eterm.el=.
-Keeping it in the batch lets an edit to a shared reader rebuild
-Term, EAT and Ghostel without starting one compiler per dependency.
+The readers and adapters under =lisp/terminal/= share one Emacs.
+For example, editing a shared reader can rebuild the affected parts
+of Term, EAT and Ghostel in one compiler. Keep each entry point
+beside its adapter so the build can group their dependencies.
 
 Use =make bytecode= for a separate compiler per module. This can help
 you investigate compiler warnings that depend on which libraries

@@ -47,7 +47,7 @@ migration checks. The [[*State ownership inventory][state inventory]] lists the 
 
 * Finding a terminal library
 
-Load [[file:../lisp/integrations/emacsvox-eterm.el][emacsvox-eterm]] for the built-in Term, [[file:../lisp/terminal/adapters/eat/emacsvox-eat.el][emacsvox-eat]] for EAT or
+Load [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm.el][emacsvox-eterm]] for the built-in Term, [[file:../lisp/terminal/adapters/eat/emacsvox-eat.el][emacsvox-eat]] for EAT or
 [[file:../lisp/terminal/adapters/ghostel/emacsvox-ghostel.el][emacsvox-ghostel]] for Ghostel. Each attaches to [[file:../lisp/terminal/emacsvox-terminal.el][emacsvox-terminal]].
 Loading that library alone activates no emulator. The [[file:../lisp/terminal/emacsvox-terminal-settings.el][settings]] and
 [[file:../lisp/terminal/emacsvox-terminal-commands.el][commands]] keep the existing public names so that saved options,

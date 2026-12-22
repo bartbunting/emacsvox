@@ -399,6 +399,7 @@ terminal/adapters/eterm/emacsvox-eterm-pointer.elc \
 terminal/adapters/eterm/emacsvox-eterm-review.elc \
 terminal/adapters/eterm/emacsvox-eterm-hooks.elc \
 terminal/adapters/eterm/emacsvox-eterm-input.elc \
+terminal/adapters/eterm/emacsvox-eterm.elc \
 terminal/adapters/ghostel/emacsvox-ghostel-display.elc \
 terminal/adapters/ghostel/emacsvox-ghostel-input.elc \
 terminal/adapters/ghostel/emacsvox-ghostel.elc \
@@ -423,7 +424,6 @@ integrations/emacsvox-erc.elc \
 integrations/emacsvox-eshell.elc \
 integrations/emacsvox-ess.elc \
 integrations/emacsvox-etable.elc \
-integrations/emacsvox-eterm.elc \
 integrations/emacsvox-eudc.elc \
 integrations/emacsvox-evil.elc \
 integrations/emacsvox-eww.elc \
@@ -591,9 +591,7 @@ all: $(OBJECTS)
 
 # The autoload generator loads Transient and can change generated symbol
 # names in menu byte-code. Share its Emacs only for terminal edits.
-# The built-in Term entry point lives in integrations/ but depends on
-# the reader. Isolating it would also compile each reader file separately.
-NONTERMINAL_OBJECTS = $(filter-out terminal/% integrations/emacsvox-eterm.elc,$(OBJECTS))
+NONTERMINAL_OBJECTS = $(filter-out terminal/%,$(OBJECTS))
 nonterminal: $(NONTERMINAL_OBJECTS)
 
 batch-dev:
@@ -889,7 +887,7 @@ terminal/review/emacsvox-terminal-review.elc terminal/output/emacsvox-terminal-f
 terminal/adapters/eterm/emacsvox-eterm-hooks.elc: terminal/emacsvox-terminal.elc \
 terminal/adapters/eterm/emacsvox-eterm-pointer.elc
 terminal/adapters/eterm/emacsvox-eterm-input.elc: terminal/adapters/eterm/emacsvox-eterm-hooks.elc
-integrations/emacsvox-eterm.elc: terminal/adapters/eterm/emacsvox-eterm-input.elc \
+terminal/adapters/eterm/emacsvox-eterm.elc: terminal/adapters/eterm/emacsvox-eterm-input.elc \
 terminal/adapters/eterm/emacsvox-eterm-review.elc
 terminal/adapters/ghostel/emacsvox-ghostel-display.elc: terminal/output/emacsvox-terminal-render.elc \
 terminal/output/emacsvox-terminal-program.elc

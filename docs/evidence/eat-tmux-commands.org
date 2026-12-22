@@ -187,7 +187,7 @@ key bindings, scheduling and speech delivery.
   copy of Vterm 20260914.1641 against system libvterm 0.3.3. It used
   the rendered cursor and observed the alternate-screen transition
   in the process output for this specific application.
-- *Emacs Term.* The [[file:../../lisp/integrations/emacsvox-eterm.el][Eterm integration]] uses Emacs Term. The test used
+- *Emacs Term.* The [[file:../../lisp/terminal/adapters/eterm/emacsvox-eterm.el][Eterm integration]] uses Emacs Term. The test used
   its home marker, process mark and alternate sub-buffer. Twenty results
   matched. The other 13 involved menus and choosers. With =eterm-color=
   the cursor still appeared visible. Opening a chooser could look like

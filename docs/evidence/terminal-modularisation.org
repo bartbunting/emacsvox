@@ -2005,6 +2005,8 @@ groups the entry point with the reader. With Emacs 31.0.90, the
 byte for byte. In separate trials, editing the entry point rebuilt one
 file, editing Term input rebuilt two, and editing completion detection
 rebuilt 23. Each trial used one package initialisation and one batch.
+The entry point now lives with the adapter in =terminal/adapters/eterm/=,
+so the build can group all three adapters by directory.
 
 *** Movement and typing feedback
 
@@ -2092,7 +2094,8 @@ scrollback trimming, exact-width wraps and delayed password echoes.
 Term can keep a wrapped echo in its buffer. The adapter marks it for
 redaction through the first hard line break.
 
-The [[file:../../lisp/integrations/emacsvox-eterm.el][Term integration]] keeps the live review pointer and its mark.
+The [[file:../../lisp/terminal/adapters/eterm/emacsvox-eterm.el][Term entry point]] binds the commands that move the [[file:../../lisp/terminal/adapters/eterm/emacsvox-eterm-pointer.el][live review pointer]]
+and set its mark.
 The [[file:../../lisp/terminal/screen/emacsvox-terminal-regions.el][region model]] uses a full redacted display. Focus determines what
 to read. The filter determines which changes count. Both use the
 same coordinates in live and frozen review, regardless of the active

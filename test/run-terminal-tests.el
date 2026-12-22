@@ -114,8 +114,6 @@ SOURCE selects one adapter and permits a focused ERT regexp."
     (require 'emacsvox-terminal-test-paths)
     (when (and source (member terminal '("eterm" "vterm")))
       (emacsvox-terminal-test--load-engine terminal))
-    (when (and source (equal terminal "eterm"))
-      (load (expand-file-name "lisp/integrations/emacsvox-eterm.el" root) nil t t))
     (if (not shell-home)
         (emacsvox-terminal-test--load terminal)
       (require 'emacsvox-terminal-pty)
@@ -129,24 +127,20 @@ SOURCE selects one adapter and permits a focused ERT regexp."
            (excluded (length (ert-select-tests graphical t))))
       (unless (string-suffix-p (if source ".el" ".elc") library)
         (error "Unexpected terminal library for this test mode: %s" library))
-      (when (equal terminal "eterm")
-        (unless (string-suffix-p (if source ".el" ".elc")
-                                 (emacsvox-terminal-test--check-load
-                                  'emacsvox-eterm-setup-keys (expand-file-name "lisp/integrations/" root)))
-          (error "Unexpected load path for Term review")))
       (when (or source (equal terminal "eterm"))
-        (let* ((driver (pcase terminal
-                         ("eat" 'emacsvox-eat-mode-setup)
-                         ("eterm" 'emacsvox-eterm--setup)
-                         ("ghostel" 'emacsvox-ghostel--setup)
-                         ("vterm" 'emacsvox-vterm-test--capture)))
-               (directory (expand-file-name
-                           (format "%s/terminal/adapters/%s/"
-                                   (if (equal terminal "vterm") "test" "lisp") terminal)
-                           root)))
-          (unless (string-suffix-p (if source ".el" ".elc")
-                                   (emacsvox-terminal-test--check-load driver directory))
-            (error "Unexpected load path for %s" driver))))
+        (let ((drivers (pcase terminal
+                         ("eat" '(emacsvox-eat-mode-setup))
+                         ("eterm" '(emacsvox-eterm-setup-keys emacsvox-eterm--setup))
+                         ("ghostel" '(emacsvox-ghostel--setup))
+                         ("vterm" '(emacsvox-vterm-test--capture))))
+              (directory (expand-file-name
+                          (format "%s/terminal/adapters/%s/"
+                                  (if (equal terminal "vterm") "test" "lisp") terminal)
+                          root)))
+          (dolist (driver drivers)
+            (unless (string-suffix-p (if source ".el" ".elc")
+                                     (emacsvox-terminal-test--check-load driver directory))
+              (error "Unexpected load path for %s" driver)))))
       (when (> excluded 0)
         (message "%d frame tests belong to make graphical-integration-test" excluded))
       (let ((stats (ert-run-tests-batch
