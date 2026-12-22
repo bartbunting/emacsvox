@@ -245,17 +245,41 @@ use row or frozen screen review.  In frozen review read the captured area."
                 (emacsvox-terminal--ensure-review-context #'emacsvox-terminal--active-review-text))))
     (emacsvox-terminal--submit-review (or text "No active area was captured") 'output-navigation)))
 
-(defun emacsvox-eat-explain-speech ()
+(defun emacsvox-terminal--review-recording ()
+  "Start or inspect the next interaction in this live terminal."
+  (unless (and (emacsvox-terminal--buffer-p) (emacsvox-terminal--live-p)
+               (emacsvox-terminal--following-live-p))
+    (user-error "Follow a live EAT or Ghostel terminal to record an interaction"))
+  (when (or (emacsvox-terminal--protected-row-p)
+            (eq (emacsvox-terminal--observation-hold) 'protected-input))
+    (emacsvox-terminal--take-recording)
+    (user-error "Recording is unavailable during protected input"))
+  (if emacsvox-terminal--recording
+      (emacsvox-terminal--explain-recording
+       (emacsvox-terminal--inspect-recording #'emacsvox-terminal--ensure-review-context))
+    (emacsvox-terminal--ensure-review-context)
+    (emacsvox-terminal--arm-recording)
+    "Recording one terminal interaction. Repeat with prefix to inspect"))
+
+(defun emacsvox-eat-explain-speech (&optional record)
   "Explain this terminal profile, active layout, interaction and last decision.
 Include recognised window numbers and positions.  Omit window names
 and application text.  A result selected for speech can still be
-interrupted before playback.  In frozen review use the captured decision."
-  (interactive)
+interrupted before playback.  In frozen review use the captured decision.
+
+With prefix argument RECORD, arm one interaction in a live terminal.
+Repeat with a prefix within a minute to hear the timing and replay the
+priority checks.  Keep only timing and decision categories in memory.
+Inspection forgets the record and sends no input to the terminal."
+  (interactive "P")
   (emacsvox-terminal--submit-review
-   (if (derived-mode-p 'emacsvox-eat-review-mode)
-       (or emacsvox-terminal-review--explanation "No terminal decision was captured")
+   (cond
+    (record (emacsvox-terminal--review-recording))
+    ((derived-mode-p 'emacsvox-eat-review-mode)
+     (or emacsvox-terminal-review--explanation "No terminal decision was captured"))
+    (t
      (emacsvox-terminal--ensure-review-context)
-     (emacsvox-terminal--explain-view))
+     (emacsvox-terminal--explain-view)))
    'output-navigation))
 
 (defun emacsvox-eat-describe-layout (&optional details)

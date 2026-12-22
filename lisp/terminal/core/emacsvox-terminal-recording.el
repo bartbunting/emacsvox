@@ -57,21 +57,33 @@
   (emacsvox-terminal--arm 'emacsvox-terminal--recording-timer 60 nil #'emacsvox-terminal--take-recording)
   (setq emacsvox-terminal--recording (list :phase 'armed)))
 
+(defun emacsvox-terminal--inspect-recording (review)
+  "Let REVIEW resolve a still pending action before closing its record.
+With no redraw, review itself can discover that a movement expired.
+Do not reopen an interaction already closed by a later input."
+  (when (eq (plist-get emacsvox-terminal--recording :phase) 'following)
+    (setf (plist-get emacsvox-terminal--recording :phase) 'inspecting))
+  (let (result)
+    (unwind-protect (funcall review)
+      (setq result (emacsvox-terminal--take-recording)))
+    result))
+
 (defun emacsvox-terminal--record-event (kind &rest facts)
   "Keep approved facts about KIND only during the recorded interaction.
 FACTS never enter the buffer-local record directly.  Bound both the time
 for a reply and the number of events on a rapidly refreshing screen."
-  (when (eq (plist-get emacsvox-terminal--recording :phase) 'following)
-    (let ((elapsed (- (float-time) (plist-get emacsvox-terminal--recording :start))))
-      (cond
-       ((or (< elapsed 0) (> elapsed 4))
-        (setf (plist-get emacsvox-terminal--recording :phase) 'finished))
-       ((zerop (plist-get emacsvox-terminal--recording :room))
-        (setf (plist-get emacsvox-terminal--recording :phase) 'full))
-       (t
-        (when-let* ((event (apply #'emacsvox-terminal--decision-event kind facts)))
-          (push (cons (round (* elapsed 1000)) event) (plist-get emacsvox-terminal--recording :events))
-          (cl-decf (plist-get emacsvox-terminal--recording :room))))))))
+  (let ((phase (plist-get emacsvox-terminal--recording :phase)))
+    (when (or (eq phase 'following) (and (eq phase 'inspecting) (eq kind 'decision)))
+      (let ((elapsed (- (float-time) (plist-get emacsvox-terminal--recording :start))))
+        (cond
+         ((or (< elapsed 0) (and (eq phase 'following) (> elapsed 4)))
+          (setf (plist-get emacsvox-terminal--recording :phase) 'finished))
+         ((zerop (plist-get emacsvox-terminal--recording :room))
+          (setf (plist-get emacsvox-terminal--recording :phase) 'full))
+         (t
+          (when-let* ((event (apply #'emacsvox-terminal--decision-event kind facts)))
+            (push (cons (round (* elapsed 1000)) event) (plist-get emacsvox-terminal--recording :events))
+            (cl-decf (plist-get emacsvox-terminal--recording :room)))))))))
 
 (defun emacsvox-terminal--begin-recorded-input (prefix)
   "Start timing a delivery or end capture before unrelated input.

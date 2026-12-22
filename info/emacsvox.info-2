@@ -4546,8 +4546,11 @@ semi-character mode.
    • To *note check your position in tmux or GNU Screen:
      (emacsvox)Terminal Multiplexers., press ‘C-e q w’.
    • To *note adjust speech: (emacsvox)EAT Feedback Preferences., press
-     ‘C-e S’.  To investigate a silent action, press ‘C-e q e’ before
-     sending another key.
+     ‘C-e S’.
+   • To *note investigate a silent action: (emacsvox)EAT Screen Review.,
+     press ‘C-e q e’ before sending another key.  If it happens
+     intermittently, you can also record one interaction with ‘C-u C-e q
+     e’.
 
    In these examples, the shell, router or other program handles input
 and completion.  In line mode you edit a draft in Emacs first.  Emacsvox
@@ -4981,6 +4984,8 @@ after you review a row.
      Describe visible panes or regions and say which is selected.
 ‘C-e q e’
      Explain what Emacsvox recognised and why it spoke or stayed quiet.
+     With a prefix argument, record one interaction or inspect the
+     recording.
 ‘C-e q d’
      Describe the last change Emacsvox recognised.
 ‘C-e q h’
@@ -5036,11 +5041,11 @@ exclude dividers, captions and status bars.  In character mode, ‘C-u’
 goes to the terminal.  Press ‘C-e q r’ first, use ‘C-u C-e q w’ in the
 frozen copy, then press ‘q’ to return.
 
-   To investigate a silent action, press ‘C-e q e’ before sending
-another key to the terminal.  You hear the profile, layout, activity and
-last speech decision when available.  For a recognised window you hear
-its number and your position in a split.  The explanation omits window
-names and application text.
+   After a silent action, press ‘C-e q e’ before sending another key to
+the terminal.  You hear the profile, layout, activity and last speech
+decision when available.  For a recognised window you hear its number
+and your position in a split.  The explanation omits window names and
+application text.
 
    After ‘clear’ you can check which prompt feedback Emacsvox chose.
 After ‘<TAB>’ you might hear that alternate editing is off or that
@@ -5056,6 +5061,39 @@ switching panes, resizing the terminal or moving focus cancelled pending
 feedback.  If a question took priority over a percentage, press ‘C-e q
 b’ to hear the question again.  A result selected for speech can still
 be interrupted before you hear it.
+
+   If the problem comes and goes, you can check the timing of one
+interaction.  Try this in a live terminal in semi-character mode.  From
+character mode press ‘M-<RET>’ first, since ‘C-u’ there goes to the
+program.
+
+  1. Press ‘C-u C-e q e’.  Listen for “Recording one terminal
+     interaction”.
+  2. Send the key you want to check.  In a split ‘tmux’ window, for
+     example, press ‘C-b o’.  Emacsvox treats a recognised multiplexer
+     prefix and the following key as one action.  To check a shell
+     command such as ‘clear’, type it before you start recording and
+     press ‘<RET>’ at this step.
+  3. Give the program time to respond, then press ‘C-u C-e q e’ again
+     within a minute of starting.  You hear when Emacsvox first saw a
+     screen update, what it decided and, when available, when it
+     requested speech.  The times start at the last key of the action.
+     Inspecting too early can cancel pending feedback.
+
+   “Replay matched” means Emacsvox ran the same priority checks on the
+recorded facts and got the same answers.  It sends no keys and repeats
+no application text.  “No redraw recorded” means Emacsvox saw no screen
+update for that action.  There may have been no priority decision to
+replay.  A speech request alone cannot tell you whether the sound
+played.
+
+   Pressing ‘C-u C-e q e’ again before you send a key cancels recording.
+Emacsvox watches for up to four seconds or until you send another key.
+It keeps up to 64 events in memory.  The recording contains only timing
+and decision categories.  It excludes keys, screen text and spoken text.
+Inspection clears it, as do loss of focus, protected input, a terminal
+restart and the one-minute limit.  Your usual speech logging settings
+still apply to what you hear.
 
    If you hear “Display unavailable”, ‘C-e q l’ and ‘C-e q r’ use the
 last complete screen.  A question on that screen may already have
@@ -5614,80 +5652,3 @@ the selected buffer name.  Moving to another buffer also reads the first
 visible preview line when it matches that name.  Use ‘q’ to leave.
 Pressing ‘<RET>’ pastes the choice.  ‘C-b ]’ pastes the most recent
 buffer directly.  Pasting can run commands in the shell.
-
-
-File: emacsvox.info,  Node: GNU Screen Controls,  Prev: tmux Controls,  Up: Terminal Multiplexers
-
-12.6.3 Use GNU Screen prompts, lists and help
----------------------------------------------
-
-Use semi-character or character mode with a numbered caption, foreground
-speech on and output set to Automatic or On.  The examples use Screen’s
-usual prefix, ‘C-a’.  Release it before the next key.
-
-   Press ‘C-a "’ (double quote) to choose a window.  You hear its number
-and name.  Press Up or Down to move, or ‘/’ to search the list.  Press
-‘m’ to change the order.  Listen for the window now highlighted, then
-press ‘<RET>’ to select it.  To cancel a search or leave the list, send
-‘C-g’.  In EAT semi-character mode press ‘C-q C-g’.  Use ‘C-a w’ for a
-quick list without opening the chooser.
-
-   To rename the current window, press ‘C-a A’.  You hear “Window title”
-and the existing name.  Edit it and press ‘<RET>’ to hear the new name
-from the caption.  You can cancel as in the window list.  Use ‘C-a '’
-(apostrophe) to enter a window number and ‘C-a :’ for a Screen command.
-
-   With ‘C-a k’, Screen asks whether to kill the current window.
-Capital ‘K’ in the window list asks about the highlighted window.  Press
-‘C-e q b’ to repeat the question.  Press lowercase ‘n’ to cancel.
-Answering ‘y’ can end the program in that window.  If you hear that the
-region is too narrow, check the screen before typing.  Screen may have
-returned to the program without asking the question.
-
-   To detach, press ‘C-a d’ (lowercase d).  Take care with ‘C-a D’.
-Screen can show just “D” for the power detach question.  You hear a
-warning because confirming can log you out.  Use ‘n’ to cancel.
-
-   Press ‘C-a ?’ for help.  You hear the page number when visible and
-the keys for advancing or closing help.  The arrows do not move through
-the bindings.  Choose how to read them.
-
-   • Press ‘C-e q b’ to hear the commands and keys on this page.
-   • Press ‘C-e q r’ to browse a frozen copy in the same Emacs window.
-     You start at the top of the help page.  Use ‘n’ and ‘p’ to move by
-     row, then ‘q’ to return to Screen.
-
-   Back in Screen, press ‘<SPC>’ for the next page or ‘<RET>’ to close
-help.  On the last page, either key closes help.  For the manual, use
-‘M-x man <RET> screen <RET>’ in semi-character mode or run ‘man screen’
-at the shell.
-
-   Press ‘C-a [’ (left bracket) to enter copy mode.  You can now browse
-output from earlier in this Screen window.  Use Up and Down to hear a
-line, Left and Right for a character, or ‘b’, ‘w’ and ‘e’ for a word.
-
-   To find earlier output, press ‘C-r’ and type part of a line.  Screen
-searches backwards as you type.  This is incremental search.  Use ‘C-s’
-to search forwards.  Typing follows your echo settings.  Press ‘C-r’
-again for the previous match or ‘C-s’ for the next one.  You hear the
-matching line or a warning if the search fails.
-
-   Press Escape to keep the match.  After a short pause, you hear the
-line.  To return to your starting position, send ‘C-g’.  In EAT
-semi-character mode press ‘C-q C-g’.  Both actions leave you in copy
-mode.  If you prefer to enter the whole search first, press ‘/’ to
-search forwards or ‘?’ to search backwards, type the text and press
-‘<RET>’.
-
-   Press ‘<SPC>’ to set the first mark.  Move to the other end and
-listen for a cue when the highlighting changes at the cursor.  Press
-‘<SPC>’ again to copy.  You hear the character count when Screen reports
-it.  The confirmation omits the copied text.  Press ‘q’ to leave without
-copying.  ‘C-a ]’ (right bracket) pastes Screen’s buffer into the
-program.  Pasting can run commands in a shell.
-
-   If you hear “Redisplay requested” after ‘C-a l’ or a similar
-acknowledgement, the terminal sent the keys and Emacsvox could not
-confirm the result.  Screen can repeat a message without changing the
-display.  Check the result with ‘C-e q b’ or ‘C-e q r’ before repeating
-a command.

@@ -80,7 +80,7 @@ These adapter decisions establish neither successful transport nor playback."
     (setq emacsvox-terminal--last-decision
           (if interruption (cons reason interruption) reason)))
   (when emacsvox-terminal--recording
-    (emacsvox-terminal--record-event 'decision decision reason))
+    (emacsvox-terminal--record-event 'decision decision reason interruption))
   (emacsvox-aural-diagnostic-log-event
    'eat-output-decision :decision decision :reason reason
    :terminal-id emacsvox-terminal--id

@@ -14,6 +14,83 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: GNU Screen Controls,  Prev: tmux Controls,  Up: Terminal Multiplexers
+
+12.6.3 Use GNU Screen prompts, lists and help
+---------------------------------------------
+
+Use semi-character or character mode with a numbered caption, foreground
+speech on and output set to Automatic or On.  The examples use Screen’s
+usual prefix, ‘C-a’.  Release it before the next key.
+
+   Press ‘C-a "’ (double quote) to choose a window.  You hear its number
+and name.  Press Up or Down to move, or ‘/’ to search the list.  Press
+‘m’ to change the order.  Listen for the window now highlighted, then
+press ‘<RET>’ to select it.  To cancel a search or leave the list, send
+‘C-g’.  In EAT semi-character mode press ‘C-q C-g’.  Use ‘C-a w’ for a
+quick list without opening the chooser.
+
+   To rename the current window, press ‘C-a A’.  You hear “Window title”
+and the existing name.  Edit it and press ‘<RET>’ to hear the new name
+from the caption.  You can cancel as in the window list.  Use ‘C-a '’
+(apostrophe) to enter a window number and ‘C-a :’ for a Screen command.
+
+   With ‘C-a k’, Screen asks whether to kill the current window.
+Capital ‘K’ in the window list asks about the highlighted window.  Press
+‘C-e q b’ to repeat the question.  Press lowercase ‘n’ to cancel.
+Answering ‘y’ can end the program in that window.  If you hear that the
+region is too narrow, check the screen before typing.  Screen may have
+returned to the program without asking the question.
+
+   To detach, press ‘C-a d’ (lowercase d).  Take care with ‘C-a D’.
+Screen can show just “D” for the power detach question.  You hear a
+warning because confirming can log you out.  Use ‘n’ to cancel.
+
+   Press ‘C-a ?’ for help.  You hear the page number when visible and
+the keys for advancing or closing help.  The arrows do not move through
+the bindings.  Choose how to read them.
+
+   • Press ‘C-e q b’ to hear the commands and keys on this page.
+   • Press ‘C-e q r’ to browse a frozen copy in the same Emacs window.
+     You start at the top of the help page.  Use ‘n’ and ‘p’ to move by
+     row, then ‘q’ to return to Screen.
+
+   Back in Screen, press ‘<SPC>’ for the next page or ‘<RET>’ to close
+help.  On the last page, either key closes help.  For the manual, use
+‘M-x man <RET> screen <RET>’ in semi-character mode or run ‘man screen’
+at the shell.
+
+   Press ‘C-a [’ (left bracket) to enter copy mode.  You can now browse
+output from earlier in this Screen window.  Use Up and Down to hear a
+line, Left and Right for a character, or ‘b’, ‘w’ and ‘e’ for a word.
+
+   To find earlier output, press ‘C-r’ and type part of a line.  Screen
+searches backwards as you type.  This is incremental search.  Use ‘C-s’
+to search forwards.  Typing follows your echo settings.  Press ‘C-r’
+again for the previous match or ‘C-s’ for the next one.  You hear the
+matching line or a warning if the search fails.
+
+   Press Escape to keep the match.  After a short pause, you hear the
+line.  To return to your starting position, send ‘C-g’.  In EAT
+semi-character mode press ‘C-q C-g’.  Both actions leave you in copy
+mode.  If you prefer to enter the whole search first, press ‘/’ to
+search forwards or ‘?’ to search backwards, type the text and press
+‘<RET>’.
+
+   Press ‘<SPC>’ to set the first mark.  Move to the other end and
+listen for a cue when the highlighting changes at the cursor.  Press
+‘<SPC>’ again to copy.  You hear the character count when Screen reports
+it.  The confirmation omits the copied text.  Press ‘q’ to leave without
+copying.  ‘C-a ]’ (right bracket) pastes Screen’s buffer into the
+program.  Pasting can run commands in a shell.
+
+   If you hear “Redisplay requested” after ‘C-a l’ or a similar
+acknowledgement, the terminal sent the keys and Emacsvox could not
+confirm the result.  Screen can repeat a message without changing the
+display.  Check the result with ‘C-e q b’ or ‘C-e q r’ before repeating
+a command.
+
+
 File: emacsvox.info,  Node: EAT Full-screen Applications,  Next: Nano in EAT,  Prev: Terminal Multiplexers,  Up: Terminal Speech
 
 12.7 Full-screen Applications And Limitations

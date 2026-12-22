@@ -72,13 +72,20 @@ arguments needed to run the same rule again."
        (list kind (seq-filter (lambda (probe) (memq probe emacsvox-terminal--screen-priority)) tried)
              (and (memq claim emacsvox-terminal--screen-priority) claim))))
     ('decision
-     (let ((action (car facts)) (reason (cadr facts)))
+     (let ((action (car facts)) (reason (cadr facts)) (detail (nth 2 facts)))
        (list kind (and (memq action '(presentation-selected discarded waiting retained)) action)
-             (and (symbolp reason) (emacsvox-terminal--decision-description reason t) reason))))
+             (and (symbolp reason) (emacsvox-terminal--decision-description reason t) reason)
+             (when (and (eq reason 'interrupted)
+                        (memq (car-safe detail) '(stop review status resize origin focus pane question)))
+               (cons (car detail)
+                     (and (memq (cdr detail) '(progress report output page scroll application
+                                                       completion navigation deletion window entry
+                                                       editor launch reply))
+                          (cdr detail)))))))
     ('redraw
      (let ((change (car facts)))
        (list kind (and (memq change '(enter leave inactive obscured gap)) change))))
-    ((or 'input 'sending 'sent 'prefix 'command 'failed 'submission 'paused 'interrupted)
+    ((or 'input 'sending 'sent 'prefix 'command 'failed 'submission 'paused)
      (list kind))))
 
 (defun emacsvox-terminal--replay-check (event)

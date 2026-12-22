@@ -35,7 +35,9 @@
   "An unexpected kind, reason or value can never become a label or input."
   (dolist (reason (list "Private" (make-symbol "Private") ?x '("Private") (current-buffer)))
     (should-not (emacsvox-terminal--decision-event reason "Private"))
-    (should (equal '(decision nil nil) (emacsvox-terminal--decision-event 'decision reason reason)))
+    (should (equal '(decision nil nil nil) (emacsvox-terminal--decision-event 'decision reason reason)))
+    (should (equal '(decision discarded interrupted (review))
+                   (emacsvox-terminal--decision-event 'decision 'discarded 'interrupted (cons 'review reason))))
     (should (equal '(redraw nil) (emacsvox-terminal--decision-event 'redraw reason)))
     (should (equal '(probes (reader) nil)
                    (emacsvox-terminal--decision-event 'probes (list reason 'reader) reason))))

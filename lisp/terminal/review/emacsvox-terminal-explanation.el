@@ -66,6 +66,84 @@
          ((or 'launch 'reply) "a pending command response")
          (_ "pending input feedback"))))))
 
+(defun emacsvox-terminal--recorded-redraw (events)
+  "Time the first redraw in EVENTS relative to input delivery."
+  (let ((sending nil))
+    (catch 'redraw
+      (dolist (event events)
+        (pcase (cadr event)
+          ('sending (setq sending t))
+          ('sent (setq sending nil))
+          ('redraw
+           (throw 'redraw
+                  (concat
+                   (pcase (nth 2 event)
+                     ('gap "Incomplete redraw")
+                     ('obscured "Window obscured")
+                     ('inactive "Inactive pane refreshed")
+                     (_ "Redraw"))
+                   (if sending " during delivery" (format " at %d milliseconds" (car event))))))))
+      "No redraw recorded")))
+
+(defun emacsvox-terminal--recorded-result (events)
+  "Explain a decision in EVENTS using only the fixed reason catalogue."
+  (let (decision quiet first last (requests 0) waiting owner claim)
+    (dolist (event events)
+      (pcase (cadr event)
+        ('owner (setq owner (nth 2 event)))
+        ('probes (setq claim (nth 3 event)))
+        ('submission
+         (setq first (or first (car event)) last (car event)
+               requests (1+ requests)))
+        ('decision
+         (cond
+          ((eq (nth 2 event) 'waiting) (setq waiting t))
+          ;; A later routine refresh must not hide the actual result.
+          ((eq (nth 3 event) 'no-ordinary-output) (setq quiet (nth 3 event)))
+          ((nth 3 event) (setq decision event))))))
+    (let ((reason (and decision (emacsvox-terminal--decision-description (nth 3 decision) t))))
+      (cond
+       ((nth 4 decision) (emacsvox-terminal--explain-interruption (nth 4 decision) (nth 3 decision)))
+       (first
+        (concat (when reason (concat reason ". "))
+                (if (= requests 1)
+                    (format "Speech requested at %d milliseconds" first)
+                  (format "%d speech requests, first at %d milliseconds, last at %d milliseconds"
+                          requests first last))))
+       ((eq (nth 3 decision) 'movement-unconfirmed) reason)
+       (reason (format "%s at %d milliseconds" reason (car decision)))
+       (waiting "Waiting for a result")
+       (quiet (emacsvox-terminal--decision-description quiet))
+       ((eq claim 'reader) "Application handled the update without a recorded speech decision")
+       ((eq claim 'question) "Question kept for review")
+       ((eq claim 'focus) "Focus change kept for review")
+       ((eq claim 'transition) "Screen change kept for review")
+       ((eq owner 'profile) "Editor handled the update without a recorded speech decision")
+       ((eq owner 'position) "Window change without a confirmed result")
+       (t "No speech decision recorded")))))
+
+(defun emacsvox-terminal--explain-recording (recording)
+  "Replay recorded priorities and report the result of RECORDING once."
+  (let* ((events (plist-get recording :events))
+         (kinds (mapcar #'cadr events))
+         (checks (mapcar (lambda (event) (emacsvox-terminal--replay-check (cdr event))) events)))
+    (cond
+     ((null events) "Recording cancelled. No terminal input recorded")
+     ((memq 'prefix kinds) "Multiplexer prefix recognised. No following command recorded")
+     ((memq 'failed kinds) "Terminal input failed during delivery")
+     (t
+      (string-join
+       (delq nil
+             (list (when (memq 'command kinds) "Multiplexer command")
+                   (when (memq 'paused kinds) "Terminal speech paused")
+                   (emacsvox-terminal--recorded-redraw events)
+                   (emacsvox-terminal--recorded-result events)
+                   (cond ((memq 'mismatch checks) "Replay found a different priority decision")
+                         ((memq 'match checks) "Replay matched")
+                         (t "No priority decision to replay"))
+                   (when (eq (plist-get recording :phase) 'full) "Recording limit reached")))
+       ". ")))))
+
 (defun emacsvox-terminal--explain-view ()
   "Explain why reading stopped or describe the latest speech decision."
   (pcase (or (and (emacsvox-terminal--protected-row-p) 'protected-input)

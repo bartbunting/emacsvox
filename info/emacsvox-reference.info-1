@@ -759,6 +759,11 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-frontier:: Track the terminal output boundary.
 * emacsvox-terminal-git-patch:: Read Git staging decisions.
 * emacsvox-terminal-gnu-screen:: Follow GNU Screen controls.
+* emacsvox-terminal-gnu-screen-copy:: Read GNU Screen copy mode.
+* emacsvox-terminal-gnu-screen-display:: Read GNU Screen fields and highlights.
+* emacsvox-terminal-gnu-screen-pages:: Read GNU Screen pages and choosers.
+* emacsvox-terminal-gnu-screen-status:: Interpret GNU Screen status messages.
+* emacsvox-terminal-gnu-screen-windows:: Follow GNU Screen windows and regions.
 * emacsvox-terminal-input:: Associate delivered keys with terminal feedback.
 * emacsvox-terminal-interaction:: Coordinate terminal interactions.
 * emacsvox-terminal-layout:: Identify terminal panes and regions.
@@ -778,16 +783,20 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-partial:: Assemble wrapped and unfinished terminal rows.
 * emacsvox-terminal-paste:: Recognise multiline input in rendered terminal cells.
 * emacsvox-terminal-presentation:: Terminal status and output presentation.
+* emacsvox-terminal-priority:: Choose which terminal response takes priority.
 * emacsvox-terminal-process:: Own terminal process generations.
 * emacsvox-terminal-process-viewer:: Read top and htop process tables.
 * emacsvox-terminal-program:: Interpret reported terminal program status.
 * emacsvox-terminal-progress:: Recognise progress in rendered terminal rows.
 * emacsvox-terminal-prompt:: Recognise visible terminal prompts.
 * emacsvox-terminal-question:: Terminal questions and answer boundaries.
+* emacsvox-terminal-reasons:: Explain fixed terminal speech decisions.
+* emacsvox-terminal-recording:: Record one terminal interaction on request.
 * emacsvox-terminal-redraw:: Recover output after terminal repaints.
 * emacsvox-terminal-registry:: Register terminal readers and editor profiles.
 * emacsvox-terminal-render:: Collect output across appends and repaints.
 * emacsvox-terminal-repl:: Interactive Python and psql.
+* emacsvox-terminal-replay:: Replay terminal priorities without application text.
 * emacsvox-terminal-reply:: Identify visible shell replies.
 * emacsvox-terminal-result-review:: Read and browse shell replies.
 * emacsvox-terminal-results:: Retain recent shell output for review.
@@ -800,6 +809,10 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-shell-identity:: Match shells across layout changes.
 * emacsvox-terminal-snapshot:: Read terminal snapshot cells.
 * emacsvox-terminal-tmux:: Follow tmux controls.
+* emacsvox-terminal-tmux-chooser:: Read tmux choosers and menus.
+* emacsvox-terminal-tmux-copy:: Read tmux copy mode and scrollable views.
+* emacsvox-terminal-tmux-fields:: Read tmux questions and editable fields.
+* emacsvox-terminal-tmux-windows:: Recognise tmux pane and window changes.
 * emacsvox-terminal-transition:: Handle changes of terminal context.
 * emacsvox-terminal-vim:: Interpret Vim commands and display changes.
 * emacsvox-terminal-vim-command:: Recognise Vim commands and completions.

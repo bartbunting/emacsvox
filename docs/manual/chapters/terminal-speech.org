@@ -32,8 +32,10 @@ You can review the result without sending another key to the program.
 - To [[info:emacsvox#EAT Screen Review][inspect the screen]], press ~C-e q l~ for the cursor row or
   ~C-e q b~ for the active area. Use ~C-e q r~ to freeze a copy.
 - To [[info:emacsvox#Terminal Multiplexers][check your position in tmux or GNU Screen]], press ~C-e q w~.
-- To [[info:emacsvox#EAT Feedback Preferences][adjust speech]], press ~C-e S~. To investigate a silent action,
-  press ~C-e q e~ before sending another key.
+- To [[info:emacsvox#EAT Feedback Preferences][adjust speech]], press ~C-e S~.
+- To [[info:emacsvox#EAT Screen Review][investigate a silent action]], press ~C-e q e~ before sending
+  another key. If it happens intermittently, you can also record
+  one interaction with ~C-u C-e q e~.
 
 In these examples, the shell, router or other program handles input
 and completion. In line mode you edit a draft in Emacs first.
@@ -463,6 +465,7 @@ check [[info:emacsvox#Terminal Multiplexer Settings][editing on alternate screen
 #+kindex: C-u C-e q o (browse command output)
 #+kindex: C-e q w (terminal)
 #+kindex: C-e q e (terminal)
+#+kindex: C-u C-e q e (record a terminal interaction)
 #+kindex: C-e q z (terminal)
 #+findex: emacsvox-eat-speak-last-change
 #+findex: emacsvox-eat-speak-likely-focus
@@ -489,7 +492,9 @@ read its next lines after you review a row.
 - C-e q o :: Read the latest shell reply. With a prefix argument,
   browse recent replies for this shell.
 - C-e q w :: Describe visible panes or regions and say which is selected.
-- C-e q e :: Explain what Emacsvox recognised and why it spoke or stayed quiet.
+- C-e q e :: Explain what Emacsvox recognised and why it spoke or
+  stayed quiet. With a prefix argument, record one interaction or
+  inspect the recording.
 - C-e q d :: Describe the last change Emacsvox recognised.
 - C-e q h :: Hear where Emacsvox thinks the focus is and how certain it is.
 - C-e q c :: Speak retained completion candidates or help rows.
@@ -531,7 +536,9 @@ exclude dividers, captions and status bars. In character mode, ~C-u~
 goes to the terminal. Press ~C-e q r~ first, use ~C-u C-e q w~ in
 the frozen copy, then press ~q~ to return.
 
-To investigate a silent action, press ~C-e q e~ before sending another
+#+cindex: terminal speech, investigating silence
+
+After a silent action, press ~C-e q e~ before sending another
 key to the terminal. You hear the profile, layout, activity and last
 speech decision when available. For a recognised window you hear its
 number and your position in a split. The explanation omits window
@@ -551,6 +558,38 @@ switching panes, resizing the terminal or moving focus cancelled
 pending feedback. If a question took priority over a percentage,
 press ~C-e q b~ to hear the question again. A result selected for
 speech can still be interrupted before you hear it.
+
+If the problem comes and goes, you can check the timing of one
+interaction. Try this in a live terminal in semi-character mode.
+From character mode press ~M-RET~ first, since ~C-u~ there goes to
+the program.
+
+1. Press ~C-u C-e q e~. Listen for “Recording one terminal interaction”.
+2. Send the key you want to check. In a split =tmux= window, for
+   example, press ~C-b o~. Emacsvox treats a recognised multiplexer
+   prefix and the following key as one action. To check a shell
+   command such as =clear=, type it before you start recording
+   and press ~RET~ at this step.
+3. Give the program time to respond, then press ~C-u C-e q e~ again
+   within a minute of starting. You hear when Emacsvox first saw
+   a screen update, what it decided and, when available, when
+   it requested speech. The times start at the last key of the
+   action. Inspecting too early can cancel pending feedback.
+
+“Replay matched” means Emacsvox ran the same priority checks on
+the recorded facts and got the same answers. It sends no keys
+and repeats no application text. “No redraw recorded” means
+Emacsvox saw no screen update for that action. There may have
+been no priority decision to replay. A speech request alone
+cannot tell you whether the sound played.
+
+Pressing ~C-u C-e q e~ again before you send a key cancels recording.
+Emacsvox watches for up to four seconds or until you send another
+key. It keeps up to 64 events in memory. The recording contains
+only timing and decision categories. It excludes keys, screen text
+and spoken text. Inspection clears it, as do loss of focus, protected
+input, a terminal restart and the one-minute limit. Your usual
+speech logging settings still apply to what you hear.
 
 If you hear “Display unavailable”, ~C-e q l~ and ~C-e q r~ use the
 last complete screen. A question on that screen may already have
