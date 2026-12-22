@@ -39,15 +39,11 @@
 ;; The entry point supplies user preferences.
 (defvar emacsvox-eat-verbosity)
 (defvar emacsvox-eat-running-output)
-(defvar emacsvox-eat-monitor-background-output)
 (defconst emacsvox-terminal--bell-minimum-interval 0.5
   "Minimum seconds between spoken bells from one terminal.")
 
 (defconst emacsvox-terminal--metadata-minimum-interval 1.0
   "Minimum seconds between automatic terminal metadata announcements.")
-
-(defconst emacsvox-terminal--background-cue-minimum-interval 5.0
-  "Minimum seconds between cues for one monitored background terminal.")
 
 (defvar-local emacsvox-terminal--last-status-spoken-at 0.0
   "Time at which automatic terminal status speech was most recently submitted.")
@@ -57,12 +53,6 @@
 
 (defvar-local emacsvox-terminal--last-metadata-spoken-at nil
   "Time at which terminal metadata was most recently announced automatically.")
-
-(defvar-local emacsvox-terminal--unread-output-count 0
-  "Number of quiesced background-output bursts not yet acknowledged.")
-
-(defvar-local emacsvox-terminal--last-background-cue-at nil
-  "Time at which monitored background output most recently played a cue.")
 
 (defvar-local emacsvox-terminal--last-focus-presentation-identity nil
   "Identity of the most recently spoken terminal focus object.")
@@ -415,41 +405,18 @@ SNAPSHOT supplies the final state when DIFF was not produced by the observer."
      'state-change
      (if entered-p 'open-object 'close-object))))
 
-(defun emacsvox-terminal--acknowledge-background-output ()
-  "Release the unread count and the previous background cue."
-  (setq emacsvox-terminal--unread-output-count 0
-        emacsvox-terminal--last-background-cue-at nil))
-
-(defun emacsvox-terminal--count-background-burst ()
-  "Count one unread burst, retaining no terminal content."
-  (setq emacsvox-terminal--unread-output-count (min most-positive-fixnum (1+ emacsvox-terminal--unread-output-count))))
-
-(defun emacsvox-terminal--cue-background-output ()
-  "Play a bounded content-free cue for monitored background output."
-  (let ((now (float-time)))
-    (when (and (not (active-minibuffer-window))
-               (or (null emacsvox-terminal--last-background-cue-at)
-                   (>= (- now emacsvox-terminal--last-background-cue-at)
-                       emacsvox-terminal--background-cue-minimum-interval)))
-      (setq emacsvox-terminal--last-background-cue-at now)
+(defun emacsvox-terminal--present-background-output (notice)
+  "Play the background cue or read the unread burst count in NOTICE."
+  (if (eq notice 'cue)
       (condition-case nil
           (emacsvox-icon 'more)
-        (error nil)))))
-
-(defun emacsvox-terminal--present-unread-output-count ()
-  "Report and acknowledge this selected terminal's unread output count."
-  (when (and emacsvox-eat-monitor-background-output
-             (not emacsvox-terminal--secure-input-active-p)
-             (emacsvox-terminal--selected-buffer-p)
-             (> emacsvox-terminal--unread-output-count 0))
-    (let ((count emacsvox-terminal--unread-output-count))
-      (emacsvox-terminal--submit
-       (if (= count 1)
-           "One unread terminal output burst"
-         (format "%d unread terminal output bursts" count))
-       (emacsvox-terminal--facts 'command-interaction 'object-changed)
-       'notification)
-      (emacsvox-terminal--acknowledge-background-output))))
+        (error nil))
+    (emacsvox-terminal--submit
+     (if (= notice 1)
+         "One unread terminal output burst"
+       (format "%d unread terminal output bursts" notice))
+     (emacsvox-terminal--facts 'command-interaction 'object-changed)
+     'notification)))
 
 (defun emacsvox-terminal--present-command-output (content running)
   "Present ordinary CONTENT, throttling only sampled RUNNING updates."

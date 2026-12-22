@@ -29,20 +29,26 @@
 ;;; Commentary:
 
 ;; Text changes and requests for attention share one timer per terminal.
-;; Keep only the start time and identity of the pending burst.  Include
-;; it in the unread count if selection returns before the timer fires.
+;; Include a pending burst in the unread count if selection returns
+;; before the timer fires.  Report only a cue request or a count.
 
 ;;; Code:
 
-(require 'emacsvox-terminal-presentation)
-(eval-when-compile (require 'cl-lib))
+(require 'emacsvox-terminal-clock)
+(require 'emacsvox-terminal-comparison)
 (defvar emacsvox-eat-monitor-background-output)
+
+(defconst emacsvox-terminal--background-cue-minimum-interval 5.0
+  "Minimum seconds between cues for one monitored background terminal.")
+
+(defvar-local emacsvox-terminal--unread-output-count 0
+  "Number of settled background bursts awaiting acknowledgement.")
+
+(defvar-local emacsvox-terminal--last-background-cue-at nil
+  "Time of the last cue request for this terminal.")
 
 (defvar-local emacsvox-terminal--background-output-started-at nil
   "Time at which the pending monitored background-output burst began.")
-
-(defvar-local emacsvox-terminal--background-output-serial 0
-  "Monotonic serial number for monitored background-output updates.")
 
 (defvar-local emacsvox-terminal--background-output-pending-p nil
   "Non-nil when a monitored background text change awaits quiescence.")
@@ -52,6 +58,11 @@
   (emacsvox-terminal--disarm 'emacsvox-terminal--background-output-timer)
   (setq emacsvox-terminal--background-output-started-at nil
         emacsvox-terminal--background-output-pending-p nil))
+
+(defun emacsvox-terminal--acknowledge-background-output ()
+  "Release the unread count and the previous background cue."
+  (setq emacsvox-terminal--unread-output-count 0
+        emacsvox-terminal--last-background-cue-at nil))
 
 (defun emacsvox-terminal--clear-background-monitor-state ()
   "Forget pending and unread monitored background-output state."
@@ -66,56 +77,62 @@
            (plist-get diff :text-changed)
            (not (plist-get diff :size-changed))))))
 
-(defun emacsvox-terminal--schedule-background-output-burst ()
-  "Coalesce a monitored text change or a program requesting attention."
+(defun emacsvox-terminal--schedule-background-output-burst (notify)
+  "Group changes until the first burst deadline and report through NOTIFY."
   (let* ((now (float-time))
          (start (or emacsvox-terminal--background-output-started-at now))
          (delay (min emacsvox-terminal--quiescence-delay
                      (emacsvox-terminal--burst-remaining now start))))
     (setq emacsvox-terminal--background-output-started-at start
           emacsvox-terminal--background-output-pending-p t)
-    (cl-incf emacsvox-terminal--background-output-serial)
+    ;; Clock checks the buffer, generation and exact timer before calling
+    ;; either function.  A lost speech destination can still accrue a count.
     (emacsvox-terminal--arm
      'emacsvox-terminal--background-output-timer delay
      #'emacsvox-terminal--commit-background-output-burst
-     #'emacsvox-terminal--finish-background-output-burst
-     (current-buffer) emacsvox-terminal--generation emacsvox-terminal--background-output-serial)))
+     #'emacsvox-terminal--finish-background-output-burst notify)))
 
-(defun emacsvox-terminal--monitor-background-output (change &optional old new)
-  "Monitor a request for attention or a text CHANGE from OLD to NEW."
+(defun emacsvox-terminal--monitor-background-output (change notify &optional old new)
+  "Monitor a request for attention or a text CHANGE from OLD to NEW.
+NOTIFY receives only the symbol `cue' or a positive unread count."
   (when (and emacsvox-eat-monitor-background-output
              (or (eq change 'attention)
                  (and (eq change 'text)
                       (emacsvox-terminal--background-output-change-p old new))))
-    (emacsvox-terminal--schedule-background-output-burst)))
+    (emacsvox-terminal--schedule-background-output-burst notify)))
 
 (defun emacsvox-terminal--commit-background-output-burst ()
   "Commit one pending background-output burst to the unread count."
   (when emacsvox-terminal--background-output-pending-p
     (emacsvox-terminal--cancel-background-output-burst)
-    (emacsvox-terminal--count-background-burst)
+    (setq emacsvox-terminal--unread-output-count
+          (min most-positive-fixnum (1+ emacsvox-terminal--unread-output-count)))
     t))
 
-(defun emacsvox-terminal--finish-background-output-burst
-    (buffer generation serial)
-  "Finish BUFFER's monitored background burst GENERATION and SERIAL."
-  (when (buffer-live-p buffer)
-    (with-current-buffer buffer
-      (when (and emacsvox-eat-monitor-background-output
-                 emacsvox-terminal--background-output-timer
-                 emacsvox-terminal--background-output-pending-p
-                 (= generation emacsvox-terminal--generation)
-                 (= serial emacsvox-terminal--background-output-serial))
-        (emacsvox-terminal--commit-background-output-burst)
-        (if (emacsvox-terminal--selected-buffer-p)
-            (emacsvox-terminal--present-unread-output-count)
-          (emacsvox-terminal--cue-background-output))))))
-
-(defun emacsvox-terminal--report-background-output ()
-  "Include the last pending burst when returning to this terminal."
+(defun emacsvox-terminal--report-background-output (notify)
+  "Include any pending burst and call NOTIFY once on a safe return."
   (when emacsvox-eat-monitor-background-output
     (emacsvox-terminal--commit-background-output-burst)
-    (emacsvox-terminal--present-unread-output-count)))
+    (when (and (not emacsvox-terminal--secure-input-active-p)
+               (emacsvox-terminal--selected-buffer-p)
+               (> emacsvox-terminal--unread-output-count 0))
+      (funcall notify emacsvox-terminal--unread-output-count)
+      (emacsvox-terminal--acknowledge-background-output))))
+
+(defun emacsvox-terminal--finish-background-output-burst (notify)
+  "Count a settled burst and ask NOTIFY for a cue or the return report."
+  (when (and emacsvox-eat-monitor-background-output
+             emacsvox-terminal--background-output-pending-p)
+    (if (emacsvox-terminal--selected-buffer-p)
+        (emacsvox-terminal--report-background-output notify)
+      (emacsvox-terminal--commit-background-output-burst)
+      (let ((now (float-time)))
+        (when (and (not (active-minibuffer-window))
+                   (or (null emacsvox-terminal--last-background-cue-at)
+                       (>= (- now emacsvox-terminal--last-background-cue-at)
+                           emacsvox-terminal--background-cue-minimum-interval)))
+          (setq emacsvox-terminal--last-background-cue-at now)
+          (funcall notify 'cue))))))
 
 (provide 'emacsvox-terminal-background)
 ;;; emacsvox-terminal-background.el ends here

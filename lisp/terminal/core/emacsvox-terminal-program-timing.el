@@ -35,6 +35,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-background)
+(require 'emacsvox-terminal-presentation)
 (require 'emacsvox-terminal-question)
 (defvar emacsvox-eat-autospeak)
 
@@ -80,7 +81,7 @@ QUIET updates a restored session without announcing earlier activity."
    ((not change) nil)
    ((not (emacsvox-terminal--selected-buffer-p))
     (emacsvox-terminal--cancel-program)
-    (emacsvox-terminal--monitor-background-output change))
+    (emacsvox-terminal--monitor-background-output change #'emacsvox-terminal--present-background-output))
    ((not (emacsvox-terminal--program-eligible-p 'collecting))
     (emacsvox-terminal--cancel-program))
    ((and (eq change 'progress) (not (emacsvox-terminal--progress-due-p)))

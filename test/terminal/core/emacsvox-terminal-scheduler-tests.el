@@ -256,7 +256,8 @@
                 ((symbol-function 'emacsvox-terminal--submit)
                  (lambda (text &rest _) (push text speech))))
         (emacsvox-terminal--monitor-background-output
-         'text (emacsvox-eat-test--screen "before" 20 3) (emacsvox-eat-test--screen "after" 20 3))
+         'text #'emacsvox-terminal--present-background-output
+         (emacsvox-eat-test--screen "before" 20 3) (emacsvox-eat-test--screen "after" 20 3))
         (setq now 100.23)
         (emacsvox-terminal--program-update 1 '(:state blocked :kind permission))
         (should (= (length calls) 2))
@@ -264,10 +265,10 @@
         (should-not emacsvox-terminal--program-timer)
         (should-not emacsvox-terminal--quiescence-timer)
         (setq selected t)
-        (emacsvox-terminal--report-background-output)
+        (emacsvox-terminal--report-background-output #'emacsvox-terminal--present-background-output)
         ;; Both timer callbacks can arrive after selection has returned.
         (dolist (call calls) (apply (cadr call) (nth 2 call)))
-        (emacsvox-terminal--report-background-output)
+        (emacsvox-terminal--report-background-output #'emacsvox-terminal--present-background-output)
         (should (equal speech '("One unread terminal output burst")))))))
 
 (ert-deftest emacsvox-eat-screen-observer-is-chunk-boundary-independent ()
@@ -901,8 +902,8 @@
       (redisplay t)
       (with-current-buffer terminal
         (emacsvox-eat-test--deliver-queued-output "private background output\r\n")
-        (emacsvox-terminal--finish-background-output-burst
-         terminal emacsvox-terminal--generation emacsvox-terminal--background-output-serial))
+        (let ((timer emacsvox-terminal--background-output-timer))
+          (apply (timer--function timer) (timer--args timer))))
       (should-not speech)
       (switch-to-buffer terminal)
       (redisplay t)

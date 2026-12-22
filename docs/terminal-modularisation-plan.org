@@ -853,9 +853,11 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   =pending-screen-diff=, =quiescence-started-at=, =pending-automatic-p=
   and =pending-follow-live-p=. Clock owns the timer slots and the
   shared calculation of time left in a burst.
-- [[file:../lisp/terminal/core/emacsvox-terminal-background.el][Background monitoring]] owns the pending burst, start time and serial.
-  A program requesting attention joins any pending text changes.
-  Returning to the terminal counts the last burst before reporting it.
+- [[file:../lisp/terminal/core/emacsvox-terminal-background.el][Background monitoring]] owns the pending burst, start time, unread
+  count and cue interval. Clock rejects a superseded timer. A program
+  requesting attention joins any pending text changes. Returning
+  counts the last burst before reporting it. Only a cue request or
+  an unread count reaches the presenter.
 - [[file:../lisp/terminal/core/emacsvox-terminal-program-timing.el][Program timing]] schedules direct reports and settled meter readings.
   Repeated progress updates keep their deadline. A report can wait
   once for a pending question to supply its own wording.
@@ -926,8 +928,8 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   64 events from one interaction. Discard the record on inspection,
   focus loss, protected input, process replacement or expiry.
 - *Presentation* owns =last-focus-presentation-identity=,
-  =last-bell-spoken-at=, =last-status-spoken-at=, =last-metadata-spoken-at=,
-  =last-running-update=, =last-background-cue-at= and =unread-output-count=.
+  =last-bell-spoken-at=, =last-status-spoken-at=, =last-metadata-spoken-at=
+  and =last-running-update=.
 
 To repeat the inspection, read the top-level forms in the terminal libraries.
 Index =defvar-local= and =defcustom= names and the functions defined by

@@ -129,10 +129,16 @@
         (when (and (not (eq library 'emacsvox-terminal-session))
                    (memq 'emacsvox-terminal--adapter symbols))
           (ert-fail (list library name 'reads-adapter-directly)))
-        (unless (eq library 'emacsvox-terminal-mux-input)
-          (dolist (slot '(emacsvox-terminal--mux-prefix emacsvox-terminal--mux-request))
-            (when (memq slot symbols)
-              (ert-fail (list library name 'bypasses-mux-input slot)))))
+        (dolist (owner '((emacsvox-terminal-mux-input
+                          emacsvox-terminal--mux-prefix emacsvox-terminal--mux-request)
+                         (emacsvox-terminal-background
+                          emacsvox-terminal--unread-output-count emacsvox-terminal--last-background-cue-at
+                          emacsvox-terminal--background-output-started-at
+                          emacsvox-terminal--background-output-pending-p)))
+          (unless (eq library (car owner))
+            (dolist (slot (cdr owner))
+              (when (memq slot symbols)
+                (ert-fail (list library name 'bypasses (car owner) slot))))))
         (when (or (not adapter)
                   (and (symbolp name)
                        (string-prefix-p "emacsvox-terminal--" (symbol-name name))))
@@ -159,6 +165,34 @@
                       "-Q" "--batch" "-L" emacsvox-terminal-test--lisp
                       "-l" "emacsvox-preamble" "--eval" (prin1-to-string form)))
         (ert-fail (buffer-string))))))
+
+(ert-deftest emacsvox-terminal-background-without-presentation ()
+  "Count bursts and acknowledge a return without a renderer or speech server."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((load-prefer-newer t) notices)
+      (require 'emacsvox-terminal-background)
+      (when (featurep 'emacsvox-terminal-presentation)
+        (error "Monitoring loaded terminal speech"))
+      (with-temp-buffer
+        (setq-local emacsvox-eat-monitor-background-output t)
+        (let ((notify (lambda (notice) (push notice notices))))
+          (emacsvox-terminal--monitor-background-output 'attention notify)
+          (let ((timer emacsvox-terminal--background-output-timer))
+            (apply (timer--function timer) (timer--args timer)))
+          ;; An expired speech destination still counts its burst silently.
+          (emacsvox-terminal--monitor-background-output 'attention notify)
+          (let ((timer emacsvox-terminal--background-output-timer))
+            (cl-letf (((symbol-function 'emacsvox-terminal--origin-current-p) #'ignore))
+              (apply (timer--function timer) (timer--args timer))))
+          (emacsvox-terminal--monitor-background-output 'attention notify)
+          (switch-to-buffer (current-buffer))
+          (setq-local emacsvox-terminal--secure-input-active-p t)
+          (emacsvox-terminal--report-background-output notify)
+          (unless (equal notices '(cue)) (error "Reported during protected input"))
+          (setq emacsvox-terminal--secure-input-active-p nil)
+          (emacsvox-terminal--report-background-output notify)
+          (emacsvox-terminal--report-background-output notify)
+          (unless (equal notices '(3 cue)) (error "Expected one cue and one count")))))))
 
 (ert-deftest emacsvox-terminal-capture-before-layout ()
   "Capture all rows before input selects a pane, preserving the retained grid."
@@ -563,6 +597,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                           (and (memq (car form) '(current-time float-time)) (null (cdr form)))))
              (ert-fail (list library 'uses-live-clock (car form))))
            (when (and (memq library '(emacsvox-terminal-decision emacsvox-terminal-editing
+                                      emacsvox-terminal-background
                                       emacsvox-terminal-motion emacsvox-terminal-mux-input
                                       emacsvox-terminal-interaction))
                       (symbolp (car form))
@@ -641,6 +676,10 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
         (should-not (memq 'emacsvox-terminal-scheduler targets))
         (should-not (memq 'emacsvox-terminal-decision targets))))
     (should (memq 'emacsvox-terminal-background (gethash 'emacsvox-terminal-program-timing edges)))
+    (dolist (target (gethash 'emacsvox-terminal-background edges))
+      (unless (memq target '(emacsvox-terminal-clock emacsvox-terminal-comparison
+                             emacsvox-terminal-session))
+        (ert-fail (list 'emacsvox-terminal-background 'depends-on target))))
     (should-not (memq 'emacsvox-terminal-background (gethash 'emacsvox-terminal-scheduler edges)))
     ;; Only explicit review should need the layout descriptions.  Each
     ;; geometry library can use the screen and the preceding layers.

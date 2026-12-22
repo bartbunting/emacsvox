@@ -140,7 +140,7 @@ on a comparison with a different frame or speech endpoint."
   (if (and (window-live-p window)
            (eq window (selected-window))
            (emacsvox-terminal--selected-buffer-p))
-      (emacsvox-terminal--report-background-output)
+      (emacsvox-terminal--report-background-output #'emacsvox-terminal--present-background-output)
     (emacsvox-terminal--check-foreground)))
 
 (defun emacsvox-terminal--bell ()
@@ -211,7 +211,8 @@ use the same protected text, including when inspecting scrollback."
       (emacsvox-terminal--clear-sensitive-screen-state t)
     (let ((selected-p (emacsvox-terminal--selected-buffer-p))
           (old emacsvox-terminal--screen-snapshot))
-      (when selected-p (emacsvox-terminal--report-background-output))
+      (when selected-p
+        (emacsvox-terminal--report-background-output #'emacsvox-terminal--present-background-output))
       (let ((comparable (emacsvox-terminal--observe-screen)))
         (cond
          ((not selected-p)
@@ -219,7 +220,8 @@ use the same protected text, including when inspecting scrollback."
           (emacsvox-terminal--cancel-deletion)
           (emacsvox-terminal--take-input-echo)
           (when comparable
-            (emacsvox-terminal--monitor-background-output 'text old emacsvox-terminal--screen-snapshot)))
+            (emacsvox-terminal--monitor-background-output
+             'text #'emacsvox-terminal--present-background-output old emacsvox-terminal--screen-snapshot)))
          (comparable
           (let ((emacsvox-show-point t)
                 (cursor (emacsvox-terminal--cursor)))
