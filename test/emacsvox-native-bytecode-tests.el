@@ -166,7 +166,7 @@
   (with-temp-buffer
     (should (zerop (call-process "make" nil t nil "--no-print-directory" "-Bn" "-C"
                                  (expand-file-name "lisp" emacsvox-native-tests-root)
-                                 "batch-incremental")))
+                                 "batch-incremental" "nonterminal")))
     ;; Loading Ido in another integration changes the binding of ido-case-fold
     ;; while compiling MPlayer.  Its code must be independent of build order.
     ;; An already loaded Help map also adds bindings to its generated docstring.
@@ -174,8 +174,11 @@
       (goto-char (point-min))
       (should (search-forward (concat "batch-byte-compile " file) nil t))
       (should (search-forward "emacsvox-bytecode-incremental" nil t)))
-    (goto-char (point-min))
-    (should-not (search-forward "batch-byte-compile terminal/" nil t))))
+    ;; Neither the isolated build nor the startup check should visit
+    ;; Term through its integration entry point or its dependencies.
+    (dolist (path '("terminal/" "integrations/emacsvox-eterm.el"))
+      (goto-char (point-min))
+      (should-not (search-forward (concat "batch-byte-compile " path) nil t)))))
 
 (ert-deftest emacsvox-build-dev-shares-startup-for-terminal-edits ()
   "Generate autoloads once and isolate the compiler for mixed changes."

@@ -1997,6 +1997,15 @@ On Emacs 30.2 and 31.0.90 all 96 terminal modules matched the comparison
 builds byte for byte. Differences elsewhere were limited to checkout
 paths, generated symbol numbers and file offsets.
 
+After Term joined the shared reader, its entry point still lived in
+=integrations/=. Compiling it separately pulled 98 terminal files out
+of the batch in a forced build preview. The development build now
+groups the entry point with the reader. With Emacs 31.0.90, the
+115 terminal modules and Term entry point matched the ordinary build
+byte for byte. In separate trials, editing the entry point rebuilt one
+file, editing Term input rebuilt two, and editing completion detection
+rebuilt 23. Each trial used one package initialisation and one batch.
+
 *** Movement and typing feedback
 
 Both comparisons used five pairs of =make bytecode-dev= runs per

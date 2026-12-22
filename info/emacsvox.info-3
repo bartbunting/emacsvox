@@ -4768,13 +4768,16 @@ in a fresh Emacs without rebuilding the checkout.
 See ‘test/README.org’ for other adapters and graphical checks.
 
    Once ordinary Lisp edits settle, run ‘make bytecode-dev’.  It
-compiles changed modules and their declared dependants.  Files under
-‘lisp/integrations/’ and their prerequisites get separate compilers
-because optional packages can change how later files compile.  The Aural
-Help mode also gets a fresh compiler so a previously loaded keymap
-cannot change its generated documentation.  The remaining files,
-including terminal readers and adapters, share one Emacs.  This saves
-repeated startup when many modules depend on the same change.
+compiles changed modules and their declared dependants.  Most files
+under ‘lisp/integrations/’ and their prerequisites get separate
+compilers because optional packages can change how later files compile.
+The Aural Help mode also gets a fresh compiler so a previously loaded
+keymap cannot change its generated documentation.
+
+   The terminal readers and adapters share one Emacs.  This includes the
+built-in Term entry point, ‘lisp/integrations/emacsvox-eterm.el’.
+Keeping it in the batch lets an edit to a shared reader rebuild Term,
+EAT and Ghostel without starting one compiler per dependency.
 
    Use ‘make bytecode’ for a separate compiler per module.  This can
 help you investigate compiler warnings that depend on which libraries

@@ -585,7 +585,10 @@ all: $(OBJECTS)
 
 # The autoload generator loads Transient and can change generated symbol
 # names in menu byte-code. Share its Emacs only for terminal edits.
-nonterminal: $(filter-out terminal/%,$(OBJECTS))
+# The built-in Term entry point lives in integrations/ but depends on
+# the reader. Isolating it would also compile each reader file separately.
+NONTERMINAL_OBJECTS = $(filter-out terminal/% integrations/emacsvox-eterm.elc,$(OBJECTS))
+nonterminal: $(NONTERMINAL_OBJECTS)
 
 batch-dev:
 	@if $(MAKE) --question nonterminal; then \
@@ -597,9 +600,9 @@ batch-dev:
 	fi
 
 # Optional packages can install macros or special variables while compiling.
-# Give integrations and their prerequisites the ordinary per-file rule first.
+# Compile other integrations and their prerequisites one file at a time.
 # A preloaded Help keymap also changes the generated Aural mode docstring.
-batch-incremental: $(filter integrations/%,$(OBJECTS)) ui/emacsvox-aural-ui.elc
+batch-incremental: $(filter integrations/%,$(NONTERMINAL_OBJECTS)) ui/emacsvox-aural-ui.elc
 	@$(EMACS) $(BATCH) $(PREAMBLE) \
 		$(if $(filter yes,$(BATCH_CONFIGURE)),$(GENERATE_AUTOLOADS)) \
 		$(LOADDEFS) -l ../utils/emacsvox-native-bytecode.el \
