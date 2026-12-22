@@ -420,7 +420,7 @@ useful in understanding how emacsvox works with a given package; thus,
 when learning to use the Emacs Web Browser (EWW), read the *Note
 (emacs)EWW:: documentation, then *Note emacsvox-eww::.
 
-   This chapter documents a total of 1797 commands and 282 options.
+   This chapter documents a total of 1804 commands and 282 options.
 
 * Menu:
 
@@ -579,6 +579,9 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-ess:: Speech-enable ESS.
 * emacsvox-etable:: Speech enable table.el.
 * emacsvox-eterm:: Speech enable eterm.
+* emacsvox-eterm-display:: Capture Emacs Term screens.
+* emacsvox-eterm-hooks:: Observe Emacs Term processes.
+* emacsvox-eterm-input:: Observe Emacs Term input.
 * emacsvox-eudc:: Speech enable  LDAP.
 * emacsvox-evil:: Speech-enable EVIL.
 * emacsvox-eww:: Speech-enable EWW Browser.
@@ -806,6 +809,8 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-reasons:: Explain fixed terminal speech decisions.
 * emacsvox-terminal-recording:: Record one terminal interaction on request.
 * emacsvox-terminal-redraw:: Recover output after terminal repaints.
+* emacsvox-terminal-region-commands:: Review numbered screen regions.
+* emacsvox-terminal-regions:: Numbered areas of a terminal display.
 * emacsvox-terminal-registry:: Register terminal readers and editor profiles.
 * emacsvox-terminal-render:: Collect output across appends and repaints.
 * emacsvox-terminal-repl:: Interactive Python and psql.
@@ -8531,7 +8536,8 @@ comint == command interaction.  Advice comint and friends to speak.
  -- Command: emacsvox-toggle-inaudible-or-comint-autospeak
      ‘C-e C-q’
 
-     Toggle foreground speech in EAT and Ghostel or autospeak in Comint and Vterm.
+     Toggle foreground speech in Term, EAT and Ghostel.
+     In Comint and Vterm, toggle autospeak.
      Elsewhere toggle the silence personality at point.
 
 2.110.1.4 emacsvox-zoxide

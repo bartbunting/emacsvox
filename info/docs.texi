@@ -1,7 +1,7 @@
 @c Auto-generated, do not hand-edit.
 @c Generator Emacs: GNU Emacs 31.0.90
 @c Manifest: lisp/Makefile OBJECTS via documentation-modules.
-@c Modules: 493 loaded; 0 intentionally omitted.
+@c Modules: 498 loaded; 0 intentionally omitted.
 @c Loaded: aural/emacsvox-aural-compatibility-voice.elc aural/emacsvox-aural-compiler.elc aural/emacsvox-aural-concrete.elc aural/emacsvox-aural-description.elc aural/emacsvox-aural-explanation.elc
 @c Loaded: aural/emacsvox-aural-history.elc aural/emacsvox-aural-inspection.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-profile-service.elc
 @c Loaded: aural/emacsvox-aural-provider-markdown.elc aural/emacsvox-aural-provider-notmuch.elc aural/emacsvox-aural-provider-org-srs.elc aural/emacsvox-aural-provider-org.elc aural/emacsvox-aural-provider-workflows.elc
@@ -68,26 +68,27 @@
 @c Loaded: speech/omnivox-remote.elc speech/omnivox-voices.elc speech/outloud-voices.elc speech/pip.elc speech/plain-voices.elc
 @c Loaded: speech/swiftmac-voices.elc speech/tts-lifecycle.elc speech/tts-queue-state.elc speech/tts-speak.elc speech/tts-voice-api.elc
 @c Loaded: speech/voice-setup.elc terminal/adapters/eat/emacsvox-eat-display.elc terminal/adapters/eat/emacsvox-eat-hooks.elc terminal/adapters/eat/emacsvox-eat-input.elc terminal/adapters/eat/emacsvox-eat-installation.elc
-@c Loaded: terminal/adapters/eat/emacsvox-eat-render.elc terminal/adapters/eat/emacsvox-eat.elc terminal/adapters/ghostel/emacsvox-ghostel-display.elc terminal/adapters/ghostel/emacsvox-ghostel-input.elc terminal/adapters/ghostel/emacsvox-ghostel.elc
-@c Loaded: terminal/core/emacsvox-terminal-background.elc terminal/core/emacsvox-terminal-clock.elc terminal/core/emacsvox-terminal-lifecycle.elc terminal/core/emacsvox-terminal-process.elc terminal/core/emacsvox-terminal-program-timing.elc
-@c Loaded: terminal/core/emacsvox-terminal-recording.elc terminal/core/emacsvox-terminal-scheduler.elc terminal/core/emacsvox-terminal-session.elc terminal/core/emacsvox-terminal-transition.elc terminal/emacsvox-terminal-commands.elc
-@c Loaded: terminal/emacsvox-terminal-settings.elc terminal/emacsvox-terminal.elc terminal/input/emacsvox-terminal-completion.elc terminal/input/emacsvox-terminal-deletion.elc terminal/input/emacsvox-terminal-editing.elc
-@c Loaded: terminal/input/emacsvox-terminal-input.elc terminal/input/emacsvox-terminal-keys.elc terminal/input/emacsvox-terminal-motion.elc terminal/input/emacsvox-terminal-mux-input.elc terminal/input/emacsvox-terminal-paste.elc
-@c Loaded: terminal/interaction/emacsvox-terminal-action.elc terminal/interaction/emacsvox-terminal-activity.elc terminal/interaction/emacsvox-terminal-catalogue.elc terminal/interaction/emacsvox-terminal-decision.elc terminal/interaction/emacsvox-terminal-interaction.elc
-@c Loaded: terminal/interaction/emacsvox-terminal-priority.elc terminal/interaction/emacsvox-terminal-registry.elc terminal/interaction/emacsvox-terminal-replay.elc terminal/mux/emacsvox-terminal-area.elc terminal/mux/emacsvox-terminal-gnu-screen-copy.elc
-@c Loaded: terminal/mux/emacsvox-terminal-gnu-screen-display.elc terminal/mux/emacsvox-terminal-gnu-screen-pages.elc terminal/mux/emacsvox-terminal-gnu-screen-status.elc terminal/mux/emacsvox-terminal-gnu-screen-windows.elc terminal/mux/emacsvox-terminal-gnu-screen.elc
-@c Loaded: terminal/mux/emacsvox-terminal-layout.elc terminal/mux/emacsvox-terminal-multiplexers.elc terminal/mux/emacsvox-terminal-mux-copy.elc terminal/mux/emacsvox-terminal-mux.elc terminal/mux/emacsvox-terminal-navigation.elc
-@c Loaded: terminal/mux/emacsvox-terminal-shell-identity.elc terminal/mux/emacsvox-terminal-tmux-chooser.elc terminal/mux/emacsvox-terminal-tmux-copy.elc terminal/mux/emacsvox-terminal-tmux-fields.elc terminal/mux/emacsvox-terminal-tmux-windows.elc
-@c Loaded: terminal/mux/emacsvox-terminal-tmux.elc terminal/mux/emacsvox-terminal-windows.elc terminal/output/emacsvox-terminal-frontier.elc terminal/output/emacsvox-terminal-lines.elc terminal/output/emacsvox-terminal-marked-prompt.elc
-@c Loaded: terminal/output/emacsvox-terminal-output.elc terminal/output/emacsvox-terminal-partial.elc terminal/output/emacsvox-terminal-program.elc terminal/output/emacsvox-terminal-progress.elc terminal/output/emacsvox-terminal-prompt.elc
-@c Loaded: terminal/output/emacsvox-terminal-question.elc terminal/output/emacsvox-terminal-redraw.elc terminal/output/emacsvox-terminal-render.elc terminal/output/emacsvox-terminal-reply.elc terminal/output/emacsvox-terminal-results.elc
-@c Loaded: terminal/output/emacsvox-terminal-shell.elc terminal/readers/editors/emacsvox-terminal-editor-text.elc terminal/readers/editors/emacsvox-terminal-editor.elc terminal/readers/editors/emacsvox-terminal-nano-display.elc terminal/readers/editors/emacsvox-terminal-nano.elc
-@c Loaded: terminal/readers/editors/emacsvox-terminal-vim-command.elc terminal/readers/editors/emacsvox-terminal-vim-display.elc terminal/readers/editors/emacsvox-terminal-vim-edit.elc terminal/readers/editors/emacsvox-terminal-vim-motion.elc terminal/readers/editors/emacsvox-terminal-vim-window.elc
-@c Loaded: terminal/readers/editors/emacsvox-terminal-vim.elc terminal/readers/emacsvox-terminal-dialogue.elc terminal/readers/emacsvox-terminal-finder.elc terminal/readers/emacsvox-terminal-git-patch.elc terminal/readers/emacsvox-terminal-midnight-commander-dialogue.elc
-@c Loaded: terminal/readers/emacsvox-terminal-midnight-commander.elc terminal/readers/emacsvox-terminal-mixer.elc terminal/readers/emacsvox-terminal-pager.elc terminal/readers/emacsvox-terminal-process-viewer.elc terminal/readers/emacsvox-terminal-repl.elc
-@c Loaded: terminal/review/emacsvox-terminal-explanation.elc terminal/review/emacsvox-terminal-layout-review.elc terminal/review/emacsvox-terminal-result-review.elc terminal/review/emacsvox-terminal-review-mode.elc terminal/review/emacsvox-terminal-review.elc
-@c Loaded: terminal/screen/emacsvox-terminal-capture.elc terminal/screen/emacsvox-terminal-comparison.elc terminal/screen/emacsvox-terminal-completion-change.elc terminal/screen/emacsvox-terminal-coverage.elc terminal/screen/emacsvox-terminal-focus.elc
-@c Loaded: terminal/screen/emacsvox-terminal-menu.elc terminal/screen/emacsvox-terminal-movement.elc terminal/screen/emacsvox-terminal-snapshot.elc terminal/speech/emacsvox-terminal-completion-feedback.elc terminal/speech/emacsvox-terminal-deletion-feedback.elc
+@c Loaded: terminal/adapters/eat/emacsvox-eat-render.elc terminal/adapters/eat/emacsvox-eat.elc terminal/adapters/eterm/emacsvox-eterm-display.elc terminal/adapters/eterm/emacsvox-eterm-hooks.elc terminal/adapters/eterm/emacsvox-eterm-input.elc
+@c Loaded: terminal/adapters/ghostel/emacsvox-ghostel-display.elc terminal/adapters/ghostel/emacsvox-ghostel-input.elc terminal/adapters/ghostel/emacsvox-ghostel.elc terminal/core/emacsvox-terminal-background.elc terminal/core/emacsvox-terminal-clock.elc
+@c Loaded: terminal/core/emacsvox-terminal-lifecycle.elc terminal/core/emacsvox-terminal-process.elc terminal/core/emacsvox-terminal-program-timing.elc terminal/core/emacsvox-terminal-recording.elc terminal/core/emacsvox-terminal-scheduler.elc
+@c Loaded: terminal/core/emacsvox-terminal-session.elc terminal/core/emacsvox-terminal-transition.elc terminal/emacsvox-terminal-commands.elc terminal/emacsvox-terminal-settings.elc terminal/emacsvox-terminal.elc
+@c Loaded: terminal/input/emacsvox-terminal-completion.elc terminal/input/emacsvox-terminal-deletion.elc terminal/input/emacsvox-terminal-editing.elc terminal/input/emacsvox-terminal-input.elc terminal/input/emacsvox-terminal-keys.elc
+@c Loaded: terminal/input/emacsvox-terminal-motion.elc terminal/input/emacsvox-terminal-mux-input.elc terminal/input/emacsvox-terminal-paste.elc terminal/interaction/emacsvox-terminal-action.elc terminal/interaction/emacsvox-terminal-activity.elc
+@c Loaded: terminal/interaction/emacsvox-terminal-catalogue.elc terminal/interaction/emacsvox-terminal-decision.elc terminal/interaction/emacsvox-terminal-interaction.elc terminal/interaction/emacsvox-terminal-priority.elc terminal/interaction/emacsvox-terminal-registry.elc
+@c Loaded: terminal/interaction/emacsvox-terminal-replay.elc terminal/mux/emacsvox-terminal-area.elc terminal/mux/emacsvox-terminal-gnu-screen-copy.elc terminal/mux/emacsvox-terminal-gnu-screen-display.elc terminal/mux/emacsvox-terminal-gnu-screen-pages.elc
+@c Loaded: terminal/mux/emacsvox-terminal-gnu-screen-status.elc terminal/mux/emacsvox-terminal-gnu-screen-windows.elc terminal/mux/emacsvox-terminal-gnu-screen.elc terminal/mux/emacsvox-terminal-layout.elc terminal/mux/emacsvox-terminal-multiplexers.elc
+@c Loaded: terminal/mux/emacsvox-terminal-mux-copy.elc terminal/mux/emacsvox-terminal-mux.elc terminal/mux/emacsvox-terminal-navigation.elc terminal/mux/emacsvox-terminal-shell-identity.elc terminal/mux/emacsvox-terminal-tmux-chooser.elc
+@c Loaded: terminal/mux/emacsvox-terminal-tmux-copy.elc terminal/mux/emacsvox-terminal-tmux-fields.elc terminal/mux/emacsvox-terminal-tmux-windows.elc terminal/mux/emacsvox-terminal-tmux.elc terminal/mux/emacsvox-terminal-windows.elc
+@c Loaded: terminal/output/emacsvox-terminal-frontier.elc terminal/output/emacsvox-terminal-lines.elc terminal/output/emacsvox-terminal-marked-prompt.elc terminal/output/emacsvox-terminal-output.elc terminal/output/emacsvox-terminal-partial.elc
+@c Loaded: terminal/output/emacsvox-terminal-program.elc terminal/output/emacsvox-terminal-progress.elc terminal/output/emacsvox-terminal-prompt.elc terminal/output/emacsvox-terminal-question.elc terminal/output/emacsvox-terminal-redraw.elc
+@c Loaded: terminal/output/emacsvox-terminal-render.elc terminal/output/emacsvox-terminal-reply.elc terminal/output/emacsvox-terminal-results.elc terminal/output/emacsvox-terminal-shell.elc terminal/readers/editors/emacsvox-terminal-editor-text.elc
+@c Loaded: terminal/readers/editors/emacsvox-terminal-editor.elc terminal/readers/editors/emacsvox-terminal-nano-display.elc terminal/readers/editors/emacsvox-terminal-nano.elc terminal/readers/editors/emacsvox-terminal-vim-command.elc terminal/readers/editors/emacsvox-terminal-vim-display.elc
+@c Loaded: terminal/readers/editors/emacsvox-terminal-vim-edit.elc terminal/readers/editors/emacsvox-terminal-vim-motion.elc terminal/readers/editors/emacsvox-terminal-vim-window.elc terminal/readers/editors/emacsvox-terminal-vim.elc terminal/readers/emacsvox-terminal-dialogue.elc
+@c Loaded: terminal/readers/emacsvox-terminal-finder.elc terminal/readers/emacsvox-terminal-git-patch.elc terminal/readers/emacsvox-terminal-midnight-commander-dialogue.elc terminal/readers/emacsvox-terminal-midnight-commander.elc terminal/readers/emacsvox-terminal-mixer.elc
+@c Loaded: terminal/readers/emacsvox-terminal-pager.elc terminal/readers/emacsvox-terminal-process-viewer.elc terminal/readers/emacsvox-terminal-repl.elc terminal/review/emacsvox-terminal-explanation.elc terminal/review/emacsvox-terminal-layout-review.elc
+@c Loaded: terminal/review/emacsvox-terminal-region-commands.elc terminal/review/emacsvox-terminal-result-review.elc terminal/review/emacsvox-terminal-review-mode.elc terminal/review/emacsvox-terminal-review.elc terminal/screen/emacsvox-terminal-capture.elc
+@c Loaded: terminal/screen/emacsvox-terminal-comparison.elc terminal/screen/emacsvox-terminal-completion-change.elc terminal/screen/emacsvox-terminal-coverage.elc terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-menu.elc
+@c Loaded: terminal/screen/emacsvox-terminal-movement.elc terminal/screen/emacsvox-terminal-regions.elc terminal/screen/emacsvox-terminal-snapshot.elc terminal/speech/emacsvox-terminal-completion-feedback.elc terminal/speech/emacsvox-terminal-deletion-feedback.elc
 @c Loaded: terminal/speech/emacsvox-terminal-delivery.elc terminal/speech/emacsvox-terminal-echo.elc terminal/speech/emacsvox-terminal-feedback.elc terminal/speech/emacsvox-terminal-presentation.elc terminal/speech/emacsvox-terminal-reasons.elc
 @c Loaded: terminal/speech/emacsvox-terminal-submission.elc ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc ui/emacsvox-aural-feature-fragments.elc
 @c Loaded: ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc ui/emacsvox-aural-profiles.elc
@@ -108,7 +109,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1797 commands and 282 options.
+This chapter documents a total of 1804 commands and 282 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -266,6 +267,9 @@ This chapter documents a total of 1797 commands and 282 options.
 * emacsvox-ess:: Speech-enable ESS.
 * emacsvox-etable:: Speech enable table.el.
 * emacsvox-eterm:: Speech enable eterm.
+* emacsvox-eterm-display:: Capture Emacs Term screens.
+* emacsvox-eterm-hooks:: Observe Emacs Term processes.
+* emacsvox-eterm-input:: Observe Emacs Term input.
 * emacsvox-eudc:: Speech enable  LDAP.
 * emacsvox-evil:: Speech-enable EVIL.
 * emacsvox-eww:: Speech-enable EWW Browser.
@@ -493,6 +497,8 @@ This chapter documents a total of 1797 commands and 282 options.
 * emacsvox-terminal-reasons:: Explain fixed terminal speech decisions.
 * emacsvox-terminal-recording:: Record one terminal interaction on request.
 * emacsvox-terminal-redraw:: Recover output after terminal repaints.
+* emacsvox-terminal-region-commands:: Review numbered screen regions.
+* emacsvox-terminal-regions:: Numbered areas of a terminal display.
 * emacsvox-terminal-registry:: Register terminal readers and editor profiles.
 * emacsvox-terminal-render:: Collect output across appends and repaints.
 * emacsvox-terminal-repl:: Interactive Python and psql.
@@ -9476,7 +9482,8 @@ Interactive PREFIX toggles the global default and applies it locally.
 @findex emacsvox-toggle-inaudible-or-comint-autospeak
 
 @format
-Toggle foreground speech in EAT and Ghostel or autospeak in Comint and Vterm.
+Toggle foreground speech in Term, EAT and Ghostel.
+In Comint and Vterm, toggle autospeak.
 Elsewhere toggle the silence personality at point.
 @end format
 @end deffn
@@ -11539,12 +11546,8 @@ Speak current cell.
 @node emacsvox-eterm
 @section emacsvox-eterm
 
-This module makes eterm talk.
-Eterm is the new terminal emulator for Emacs.
-Use of emacsvox with eterm really needs an info page.
-At present, the only documentation is the source level documentation.
-This module uses Control-t as an additional prefix key to allow the user
-To move around the terminal and have different parts spoken.
+Emacs Term uses the shared terminal reader for application output.
+The C-t prefix controls the live review pointer and Term commands.
 
 @subsection Emacsvox-Eterm Commands
 
@@ -11553,10 +11556,7 @@ To move around the terminal and have different parts spoken.
 @findex emacsvox-eterm-copy-region-to-register
 
 @format
-Copy text from terminal to an Emacs REGISTER.
-This copies  region delimited by the emacsvox eterm marker
-set by command M-x emacsvox-eterm-set-marker and the
-emacsvox eterm pointer to a register.
+Copy visible text between the Term mark and live pointer to REGISTER.
 
 (fn REGISTER)
 @end format
@@ -11567,11 +11567,7 @@ emacsvox eterm pointer to a register.
 @findex emacsvox-eterm-define-window
 
 @format
-Prompt for a window ID.
-The window is then define to be
-the rectangle delimited by point and eterm mark.  This is to
-be used when emacsvox is set to review mode inside an
-eterm.
+Define region ID between the Term review mark and live pointer.
 
 (fn ID)
 @end format
@@ -11582,8 +11578,7 @@ eterm.
 @findex emacsvox-eterm-describe-window
 
 @format
-Describe an eterm  window.
-Description indicates eterm window coordinates and whether it is stretchable
+Describe the bounds and monitoring settings of terminal region ID.
 
 (fn ID)
 @end format
@@ -11605,10 +11600,7 @@ Move emacsvox eterm pointer to a specified LINE.
 @findex emacsvox-eterm-kill-ring-save-region
 
 @format
-Copy text from terminal to kill ring.
-This copies  region delimited by the emacsvox eterm marker
-set by command M-x emacsvox-eterm-set-marker and the
-emacsvox eterm pointer.
+Copy visible text between the Term mark and live pointer to the kill ring.
 @end format
 @end deffn
 
@@ -11730,9 +11722,7 @@ Move the pointer to the right edge.
 @findex emacsvox-eterm-pointer-to-next-color-change
 
 @format
-Move the eterm pointer to the next color change.
-This allows you to move between highlighted regions of the screen.
-Optional argument COUNT specifies how many changes to skip.
+Move the live pointer forward by COUNT changes in highlighting.
 
 (fn &optional COUNT)
 @end format
@@ -11743,9 +11733,7 @@ Optional argument COUNT specifies how many changes to skip.
 @findex emacsvox-eterm-pointer-to-previous-color-change
 
 @format
-Move the eterm pointer to the next color change.
-This allows you to move between highlighted regions of the screen.
-Optional argument COUNT specifies how many changes to skip.
+Move the live pointer back by COUNT changes in highlighting.
 
 (fn &optional COUNT)
 @end format
@@ -11804,13 +11792,7 @@ Search forward on the terminal.
 @findex emacsvox-eterm-set-filter-window
 
 @format
-Prompt for the id of a predefined window,
-and set the ‘filter’ window to it.
-Non-nil interactive prefix arg ‘unsets’ the filter window;
-this is equivalent to having the entire terminal as the filter window (this is
-what eterm starts up with).
-Setting the filter window results in emacsvox  only monitoring screen
-activity within the filter window.
+Choose a region to watch.  A prefix argument FLAG clears the filter.
 
 (fn FLAG)
 @end format
@@ -11821,13 +11803,7 @@ activity within the filter window.
 @findex emacsvox-eterm-set-focus-window
 
 @format
-Prompt for the id of a predefined window,
-and set the ‘focus’ window to it.
-Non-nil interactive prefix arg ‘unsets’ the focus window;
-this is equivalent to having the entire terminal as the focus window (this is
-what eterm starts up with).
-Setting the focus window results in emacsvox  monitoring screen
-and speaking that window upon seeing screen activity.
+Choose a region to read.  A prefix argument FLAG clears the focus.
 
 (fn FLAG)
 @end format
@@ -11849,7 +11825,7 @@ to by the emacsvox eterm pointer.
 @findex emacsvox-eterm-speak-cursor
 
 @format
-Speak cursor position.
+Speak the position of the program cursor.
 @end format
 @end deffn
 
@@ -11897,7 +11873,7 @@ Speak the word  the pointer is on.
 @findex emacsvox-eterm-speak-predefined-window
 
 @format
-Speak a predefined eterm window between 1 and 10.
+Read the terminal region selected with a digit from 0 to 9.
 @end format
 @end deffn
 
@@ -11919,8 +11895,7 @@ the Emacsvox pointer to be spoken.
 @findex emacsvox-eterm-speak-window
 
 @format
-Speak an eterm window.
-Argument ID specifies the window.
+Read terminal region ID.
 
 (fn ID)
 @end format
@@ -11931,7 +11906,7 @@ Argument ID specifies the window.
 @findex emacsvox-eterm-toggle-filter-window
 
 @format
-Toggle active state of filter window.
+Clear the filter or watch region 1.
 @end format
 @end deffn
 
@@ -11940,7 +11915,7 @@ Toggle active state of filter window.
 @findex emacsvox-eterm-toggle-focus-window
 
 @format
-Toggle active state of focus window.
+Clear the focus or focus on region 1.
 @end format
 @end deffn
 
@@ -11962,9 +11937,8 @@ there is terminal activity.
 @findex emacsvox-eterm-toggle-review
 
 @format
-Toggle state of eterm review.
-In review mode, you can move around the terminal and listen to the contents
-without sending input to the terminal itself.
+Toggle live pointer review in Term character mode.
+Use the review keys without a prefix.  Press q to resume ordinary input.
 @end format
 @end deffn
 
@@ -11973,7 +11947,7 @@ without sending input to the terminal itself.
 @findex emacsvox-eterm-yank-window
 
 @format
-Yank contents of  an eterm window at point.
+Insert the visible text of terminal region ID at point.
 
 (fn ID)
 @end format
@@ -11984,13 +11958,32 @@ Yank contents of  an eterm window at point.
 @findex emacsvox-toggle-eterm-autospeak
 
 @format
-Toggle state of eterm autospeak.
-When eterm autospeak is turned on and the terminal is in line
-mode, all output to the terminal is automatically spoken.
-Interactive prefix arg means toggle the global default value, and
-then set the current local value to the result.
+Toggle automatic feedback in this Term buffer.
+With PREFIX, also use the new value for future Term buffers.
+
+(fn &optional PREFIX)
 @end format
 @end deffn
+
+@node emacsvox-eterm-display
+@section emacsvox-eterm-display
+
+Term renders synchronously in its process buffer.  Its process mark
+follows the application even when point is in scrollback or a draft.
+Two pieces of terminal state can disappear in the rendering.  Keep
+the cursor visibility request and mark concealed faces at their source.
+
+@node emacsvox-eterm-hooks
+@section emacsvox-eterm-hooks
+
+Observe Term's process buffer at its own redraw boundary.  The
+terminal reader owns collection, speech, input privacy and timers.
+
+@node emacsvox-eterm-input
+@section emacsvox-eterm-input
+
+Term encodes keys in character mode and passes a complete draft to
+its chosen sender in line mode.  Observe each at the point of dispatch.
 
 @node emacsvox-eudc
 @section emacsvox-eudc
@@ -24855,6 +24848,159 @@ A full redraw can displace a live marker. Check its earlier context
 before recovering it, then scan a bounded number of new rows. Let the
 shared output boundary exclude input and advance through complete lines.
 
+@node emacsvox-terminal-region-commands
+@section emacsvox-terminal-region-commands
+
+Definitions belong to the terminal.  Read cells from the display
+under review, so a live redraw cannot change a frozen selection.
+
+@subsection Emacsvox-Terminal-Region-Commands Commands
+
+@subsubsection emacsvox-terminal-copy-region
+@deffn {Command} emacsvox-terminal-copy-region  (id)
+@table @kbd
+@item C-e q g c
+@kindex C-e q g c
+@end table
+
+@findex emacsvox-terminal-copy-region
+
+@format
+Copy the visible text of terminal region ID to the kill ring.
+Keep row breaks and indentation.  Omit trailing spaces and concealed text.
+
+(fn ID)
+@end format
+@end deffn
+
+@subsubsection emacsvox-terminal-define-region
+@deffn {Command} emacsvox-terminal-define-region  (id row column last-row last-column &optional right left)
+@table @kbd
+@item C-e q g d
+@kindex C-e q g d
+@end table
+
+@findex emacsvox-terminal-define-region
+
+@format
+Define terminal region ID in the current terminal buffer.
+Use one-based ROW and COLUMN through LAST-ROW and LAST-COLUMN,
+including both corner cells.  RIGHT and LEFT extend the region to
+the corresponding screen edges, even after resizing.  In frozen
+screen review, an active mark and point supply the two corners.
+
+(fn ID ROW COLUMN LAST-ROW LAST-COLUMN &optional RIGHT LEFT)
+@end format
+@end deffn
+
+@subsubsection emacsvox-terminal-describe-region
+@deffn {Command} emacsvox-terminal-describe-region  (id)
+@table @kbd
+@item C-e q g i
+@kindex C-e q g i
+@end table
+
+@findex emacsvox-terminal-describe-region
+
+@format
+Speak the bounds, focus and filter settings for terminal region ID.
+
+(fn ID)
+@end format
+@end deffn
+
+@subsubsection emacsvox-terminal-set-filter-region
+@deffn {Command} emacsvox-terminal-set-filter-region  (id)
+@table @kbd
+@item C-e q g t
+@kindex C-e q g t
+@end table
+
+@findex emacsvox-terminal-set-filter-region
+
+@format
+Limit automatic output to changed rows inside region ID in this terminal.
+With a focus region, changes here trigger reading the focus region.
+Use zero or a prefix argument to clear the filter.
+
+(fn ID)
+@end format
+@end deffn
+
+@subsubsection emacsvox-terminal-set-focus-region
+@deffn {Command} emacsvox-terminal-set-focus-region  (id)
+@table @kbd
+@item C-e q g f
+@kindex C-e q g f
+@end table
+
+@findex emacsvox-terminal-set-focus-region
+
+@format
+Read region ID in full when its text changes in this terminal.
+If a filter is active, changes in the filter trigger reading instead.
+Use zero or a prefix argument to clear the focus.
+
+(fn ID)
+@end format
+@end deffn
+
+@subsubsection emacsvox-terminal-speak-region
+@deffn {Command} emacsvox-terminal-speak-region  (id)
+@table @kbd
+@item C-e q g 9
+@kindex C-e q g 9
+@item C-e q g 8
+@kindex C-e q g 8
+@item C-e q g 7
+@kindex C-e q g 7
+@item C-e q g 6
+@kindex C-e q g 6
+@item C-e q g 5
+@kindex C-e q g 5
+@item C-e q g 4
+@kindex C-e q g 4
+@item C-e q g 3
+@kindex C-e q g 3
+@item C-e q g 2
+@kindex C-e q g 2
+@item C-e q g 1
+@kindex C-e q g 1
+@item C-e q g s
+@kindex C-e q g s
+@end table
+
+@findex emacsvox-terminal-speak-region
+
+@format
+Read numbered region ID from the live or frozen terminal screen.
+The number keys 1 through 9 select a region directly.
+
+(fn ID)
+@end format
+@end deffn
+
+@subsubsection emacsvox-terminal-stop-region-monitoring
+@deffn {Command} emacsvox-terminal-stop-region-monitoring
+@table @kbd
+@item C-e q g 0
+@kindex C-e q g 0
+@end table
+
+@findex emacsvox-terminal-stop-region-monitoring
+
+@format
+Clear the focus and filter in this terminal.  Keep all region definitions.
+@end format
+@end deffn
+
+@node emacsvox-terminal-regions
+@section emacsvox-terminal-regions
+
+Regions describe physical cells on a redacted display.  Store only
+coordinates and edge choices in the terminal buffer.  A frozen review
+can apply the same definition to its own copy of the screen.
+
 @node emacsvox-terminal-registry
 @section emacsvox-terminal-registry
 
@@ -25002,7 +25148,7 @@ The review mode supplies the frozen values when it creates a buffer.
 @findex emacsvox-eat-describe-layout
 
 @format
-Describe visible tmux panes or GNU Screen regions in EAT or Ghostel.
+Describe visible tmux panes or GNU Screen regions in Term, EAT or Ghostel.
 Identify the selected region, visible window numbers and names, and
 tmux zoom.  With prefix argument DETAILS, include one-based terminal
 rows and columns.  In frozen review describe the captured screen.
@@ -25211,7 +25357,7 @@ Move to the frozen conservative focus row and speak it.
 @findex emacsvox-eat-review-mode
 
 @format
-Review a frozen screen without sending input to EAT or Ghostel.
+Review a frozen screen without sending input to Term, EAT or Ghostel.
 
 The buffer is an explicit immutable copy.  n and p move by terminal row; SPC,
 RET, or period speaks the current row; C returns to the captured cursor; h
@@ -25426,7 +25572,7 @@ nil
 
 @defvar {User Option} emacsvox-eat-progress-feedback
 @verbatim
-How often to read progress in this EAT or Ghostel terminal.
+How often to read progress in this terminal.
 With foreground speech at normal or verbose detail, ‘milestones’
 reads advances of ten percentage points and a final step to 100.
 Updates are at least 1.5 seconds apart.  ‘periodic’ reads changed
@@ -25500,7 +25646,7 @@ groups
 
 @defvar {User Option} emacsvox-eat-verbosity
 @verbatim
-Amount of automatic feedback in EAT and Ghostel.
+Amount of automatic feedback in Term, EAT and Ghostel.
 At ‘terse’, retain routine output and metadata for review but do not speak
 them automatically.  ‘normal’ speaks bounded command output and status, while
 ‘verbose’ additionally announces bounded terminal title and directory changes
