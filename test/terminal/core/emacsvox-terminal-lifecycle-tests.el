@@ -21,7 +21,8 @@
           (should-not (memq 'burst expired))))
       (dolist (response (list (emacsvox-terminal--pending-response caller pane 'completion t)
                               (emacsvox-terminal--pending-response '(:operation move) pane nil nil)
-                              (emacsvox-terminal--pending-response (append '(:entry t) caller) pane nil t)
+                              (emacsvox-terminal--pending-response
+                               (append '(:on-entry-timeout ignore) caller) pane nil t)
                               (emacsvox-terminal--pending-response nil '(:rows ("PRIVATE")) nil nil)))
         (let ((expired (emacsvox-terminal--interruption-expiry boundary response)))
           (should (memq 'input expired))

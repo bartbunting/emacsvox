@@ -277,7 +277,7 @@ from the previous display, even when the comparison starts afresh."
   ;; also expires when its display closes before drawing a layout.
   (when (and (eq (plist-get emacsvox-terminal--activity-action :operation) 'launch)
              (or (eq boundary 'enter)
-                 (and (plist-get emacsvox-terminal--activity-action :entry)
+                 (and (emacsvox-terminal--entry-deferred-p emacsvox-terminal--activity-action)
                       (not (plist-get new :alternate-screen)))))
     (emacsvox-terminal--cancel-activity-action))
   (setq new (emacsvox-terminal--track-activity old new))

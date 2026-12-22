@@ -36,6 +36,7 @@
 (require 'emacsvox-terminal-editing)
 (require 'emacsvox-terminal-motion)
 (require 'emacsvox-terminal-focus)
+(require 'emacsvox-terminal-presentation)
 (eval-when-compile (require 'cl-lib))
 
 (defvar-local emacsvox-terminal--completion-snapshot nil

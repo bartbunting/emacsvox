@@ -156,7 +156,7 @@ The first layout can arrive in the opening burst or after a blank
 screen has deferred its announcement to the launch action.  In the
 latter case return the announcement to the burst before the reader
 releases that action."
-  (let* ((deferred (and (plist-get emacsvox-terminal--activity-action :entry)
+  (let* ((deferred (and (emacsvox-terminal--entry-deferred-p emacsvox-terminal--activity-action)
                         (eq (plist-get emacsvox-terminal--activity-action :operation) 'launch)))
          (opening (or deferred
                       (and (car emacsvox-terminal--pending-alternate-screen-transitions)

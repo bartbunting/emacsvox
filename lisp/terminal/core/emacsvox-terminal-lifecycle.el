@@ -47,6 +47,10 @@ but can keep the time of the last bell."
     ('protected '(decision focus change metadata))
     ('process '(decision focus change metadata bell))))
 
+(defun emacsvox-terminal--entry-deferred-p (action)
+  "Whether ACTION is holding back a screen entry announcement."
+  (not (null (plist-get action :on-entry-timeout))))
+
 (defun emacsvox-terminal--pending-response (action submission input after-input)
   "Identify the outstanding request before Stop or review.
 ACTION describes an application and SUBMISSION marks a shell reply.
@@ -56,7 +60,7 @@ Return only a category, without retaining screen or command text."
   (cond
    (input input)
    ((and action (not (eq (plist-get action :operation) 'launch))) 'application)
-   ((plist-get action :entry) 'entry)
+   ((emacsvox-terminal--entry-deferred-p action) 'entry)
    ((and action (not (plist-get action :streaming))) 'launch)
    ((plist-get submission :interrupt-prompt) 'prompt)
    ((plist-get submission :running-prompt) 'running)

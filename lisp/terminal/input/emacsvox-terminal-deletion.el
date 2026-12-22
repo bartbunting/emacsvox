@@ -35,6 +35,7 @@
 
 (require 'emacsvox-terminal-keys)
 (require 'emacsvox-terminal-editing)
+(require 'emacsvox-terminal-presentation)
 (eval-when-compile (require 'cl-lib))
 
 (defvar-local emacsvox-terminal--deletion-intent nil

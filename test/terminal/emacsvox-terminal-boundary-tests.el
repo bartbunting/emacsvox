@@ -166,6 +166,23 @@
                       "-l" "emacsvox-preamble" "--eval" (prin1-to-string form)))
         (ert-fail (buffer-string))))))
 
+(ert-deftest emacsvox-terminal-activity-without-presentation ()
+  "Release a deferred entry once at the original deadline, without speech."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((load-prefer-newer t) (expired 0))
+      (require 'emacsvox-terminal-activity)
+      (with-temp-buffer
+        (emacsvox-terminal--start-reader-plan '(:operation launch :timeout completion))
+        (let ((timer emacsvox-terminal--activity-timer))
+          (emacsvox-terminal--defer-activity-entry
+           emacsvox-terminal--activity-action (lambda () (setq expired (1+ expired))))
+          (dotimes (_ 2) (apply (timer--function timer) (timer--args timer)))
+          (unless (and (= expired 1) (null emacsvox-terminal--activity-action))
+            (error "A deferred entry must end with its action"))))
+      (dolist (library '(emacsvox-terminal-presentation emacsvox-terminal-delivery
+                         emacsvox-terminal-decision))
+        (when (featurep library) (error "Activity tracking loaded %s" library))))))
+
 (ert-deftest emacsvox-terminal-background-without-presentation ()
   "Count bursts and acknowledge a return without a renderer or speech server."
   (emacsvox-terminal-boundary--check-entry
@@ -597,7 +614,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                           (and (memq (car form) '(current-time float-time)) (null (cdr form)))))
              (ert-fail (list library 'uses-live-clock (car form))))
            (when (and (memq library '(emacsvox-terminal-decision emacsvox-terminal-editing
-                                      emacsvox-terminal-background
+                                      emacsvox-terminal-background emacsvox-terminal-activity
                                       emacsvox-terminal-motion emacsvox-terminal-mux-input
                                       emacsvox-terminal-interaction))
                       (symbolp (car form))

@@ -47,6 +47,16 @@
 (defvar emacsvox-terminal--automatic-feedback-allowed-p t
   "Dynamically bound eligibility of automatic feedback in a finished burst.")
 
+(defun emacsvox-terminal--finish-deferred-entry ()
+  "Recheck eligibility after a launch expires without an opening result.
+Keep the recorded expiry reason when reporting the screen transition."
+  (when (and (eq emacsvox-eat-application-profile 'terminal)
+             (not emacsvox-terminal--secure-input-active-p)
+             (not emacsvox-terminal--interaction-interrupted)
+             (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)
+             (emacsvox-terminal--automatic-eligible-p))
+    (emacsvox-terminal--deliver-response '(transition nil (t)))))
+
 (defun emacsvox-terminal--prefer-opening-result-p (states diff snapshot)
   "Let an opening result in DIFF and SNAPSHOT explain a single entry in STATES.
 If a direct application is still drawing, its existing action owns the
@@ -61,7 +71,7 @@ orientation cue until confirmation, cancellation or the original timeout."
              (or (eq (plist-get action :operation) 'open)
                  (and (eq (plist-get action :operation) 'launch)
                       (string-blank-p (or (plist-get snapshot :text) "")))))
-        (emacsvox-terminal--record-action-evidence action '(:entry t)))))))
+        (emacsvox-terminal--defer-activity-entry action #'emacsvox-terminal--finish-deferred-entry))))))
 
 (defun emacsvox-terminal--shell-question (diff snapshot)
   "Confirm the unanswered field in DIFF and SNAPSHOT before speaking.

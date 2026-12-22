@@ -31,7 +31,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-render)
-(require 'emacsvox-terminal-presentation)
+(require 'emacsvox-terminal-program)
 (require 'emacsvox-terminal-lifecycle)
 (require 'emacsvox-terminal-registry)
 (eval-when-compile (require 'cl-lib))
@@ -76,20 +76,17 @@
           :expiry (unless (eq operation 'launch) 'activity-unconfirmed))
     evidence)))
 
-(defun emacsvox-terminal--unconfirmed-entry (action)
-  "Announce the screen once if ACTION expires before a confirmed result."
-  (when (and (plist-get action :entry)
-             (eq emacsvox-eat-application-profile 'terminal)
-             (not emacsvox-terminal--secure-input-active-p) (not emacsvox-terminal--interaction-interrupted)
-             (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)
-             (emacsvox-terminal--automatic-eligible-p))
-    (emacsvox-terminal--present-alternate-screen-transitions '(t))))
+(defun emacsvox-terminal--defer-activity-entry (action on-timeout)
+  "Call ON-TIMEOUT if ACTION expires before its first result arrives.
+The launch keeps its original timer.  Cancellation drops the callback."
+  (emacsvox-terminal--record-action-evidence action (list :on-entry-timeout on-timeout)))
 
 (defun emacsvox-terminal--activity-expired (action)
-  "Retain the reason for expiring ACTION and finish a deferred entry."
+  "Retain the expiry reason for ACTION and release any deferred entry."
   (when-let* ((reason (plist-get action :expiry)))
     (emacsvox-terminal--diagnose-output 'retained reason))
-  (emacsvox-terminal--unconfirmed-entry action))
+  (when-let* ((on-entry-timeout (plist-get action :on-entry-timeout)))
+    (funcall on-entry-timeout)))
 
 (defun emacsvox-terminal--start-reader-plan (plan)
   "Arm a reader PLAN after successful input."
@@ -306,22 +303,23 @@ Keep its caller and original deadline in case a control opens next."
           (funcall method old new activity operation))
         (plist-get old :covered-rows))))
 
-(defun emacsvox-terminal--open-control (activity entry previous-id)
-  "Wait for a first result from ACTIVITY after possible screen ENTRY.
+(defun emacsvox-terminal--open-control (activity on-entry-timeout previous-id)
+  "Wait for ACTIVITY, keeping ON-ENTRY-TIMEOUT from a pending launch.
 PREVIOUS-ID can suppress a repeated reading when review closes."
   (when (and (not (or emacsvox-terminal--interaction-interrupted
                       (emacsvox-terminal--paste-input-p)))
              (emacsvox-terminal--activity-output-p activity))
-    (emacsvox-terminal--begin-activity-action activity 'open :entry entry :previous-selection previous-id)))
+    (emacsvox-terminal--begin-activity-action
+     activity 'open :on-entry-timeout on-entry-timeout :previous-selection previous-id)))
 
 (defun emacsvox-terminal--apply-control-transition (screen change)
   "Apply CHANGE once and return SCREEN with its recognised control."
   (let ((activity (plist-get change :activity))
-        (entry (plist-get emacsvox-terminal--activity-action :entry)))
+        (on-entry-timeout (plist-get emacsvox-terminal--activity-action :on-entry-timeout)))
     (when activity (emacsvox-terminal--cancel-submission))
     (when (plist-get change :cancel) (emacsvox-terminal--cancel-activity-action))
     (when (plist-get change :open)
-      (emacsvox-terminal--open-control activity entry (plist-get change :previous-selection)))
+      (emacsvox-terminal--open-control activity on-entry-timeout (plist-get change :previous-selection)))
     (when-let* ((hint (plist-get change :hint)))
       (setq screen (plist-put screen :reader-hint hint)))
     (cond

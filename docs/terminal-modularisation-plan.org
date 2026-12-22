@@ -906,7 +906,9 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   *Registry* resolves callbacks. *Activity* attaches the reader's field
   to the active view, applies the decision to open or cancel an action
   and confirms reader-specific results. A recognised control still
-  owns input when speech is off.
+  owns input when speech is off. If a launch delays a screen entry,
+  the action signals its expiry to the [[file:../lisp/terminal/interaction/emacsvox-terminal-decision.el][decision code]]. It checks
+  eligibility again and sends the transition through normal delivery.
 - *Lifecycle* keeps no buffer state. It returns the caller, the start
   of a continuous selection and any evidence for a return. Controls,
   pagers and interpreter fields share a [[file:../lisp/terminal/screen/emacsvox-terminal-snapshot.el][redraw deadline]]. Further

@@ -36,6 +36,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-interaction)
+(require 'emacsvox-terminal-presentation)
 
 (defun emacsvox-terminal--deliver-position (value)
   "Present the destination or character and optional cue in VALUE."
