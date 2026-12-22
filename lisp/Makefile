@@ -818,7 +818,8 @@ terminal/speech/emacsvox-terminal-deletion-feedback.elc
 terminal/interaction/emacsvox-terminal-decision.elc: terminal/speech/emacsvox-terminal-delivery.elc \
 terminal/interaction/emacsvox-terminal-priority.elc terminal/screen/emacsvox-terminal-menu.elc \
 terminal/screen/emacsvox-terminal-movement.elc terminal/input/emacsvox-terminal-completion.elc \
-terminal/screen/emacsvox-terminal-completion-change.elc terminal/screen/emacsvox-terminal-comparison.elc
+terminal/screen/emacsvox-terminal-completion-change.elc terminal/screen/emacsvox-terminal-comparison.elc \
+terminal/screen/emacsvox-terminal-regions.elc
 terminal/core/emacsvox-terminal-background.elc: terminal/core/emacsvox-terminal-clock.elc \
 terminal/screen/emacsvox-terminal-comparison.elc
 terminal/core/emacsvox-terminal-program-timing.elc: terminal/core/emacsvox-terminal-background.elc \

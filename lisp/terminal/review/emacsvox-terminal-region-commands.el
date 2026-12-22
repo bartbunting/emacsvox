@@ -107,7 +107,10 @@ screen review, an active mark and point supply the two corners."
       (user-error "Choose rows 1 to %d and columns 1 to %d" (cdr size) (car size)))
     (with-current-buffer (emacsvox-terminal--control-buffer)
       (emacsvox-terminal--record-region id (cons (1- column) (1- row))
-                                        (cons (1- last-column) (1- last-row)) right left)))
+                                        (cons (1- last-column) (1- last-row)) right left)
+      (when (or (eql id emacsvox-terminal--focus-region)
+                (eql id emacsvox-terminal--filter-region))
+        (emacsvox-terminal--discard-automatic-feedback))))
   (emacsvox-terminal-describe-region id))
 
 (defun emacsvox-terminal--read-region-rows (id)
@@ -139,12 +142,52 @@ Keep row breaks and indentation.  Omit trailing spaces and concealed text."
     (kill-new (string-join rows "\n"))
     (emacsvox-terminal--submit-review (format "Copied region %d" id) 'output-navigation)))
 
+(defun emacsvox-terminal--configure-region (kind id)
+  "Change the source terminal's KIND of monitoring to ID."
+  (let ((choice
+         (with-current-buffer (emacsvox-terminal--control-buffer)
+           (prog1
+               (if (eq kind 'both)
+                   (progn
+                     (emacsvox-terminal--set-region-watch 'focus nil)
+                     (emacsvox-terminal--set-region-watch 'filter nil))
+                 (emacsvox-terminal--set-region-watch kind id))
+             (emacsvox-terminal--discard-automatic-feedback)))))
+    (emacsvox-terminal--submit
+     (if (eq kind 'both) "Region monitoring off"
+       (let ((label (if (eq kind 'focus) "Focus" "Filter")))
+         (if choice (format "%s region %d" label choice) (concat label " off"))))
+     (emacsvox-terminal--facts 'command-interaction 'state-changed)
+     'state-change 'button)))
+
+(defun emacsvox-terminal-set-focus-region (id)
+  "Read region ID in full when its text changes in this terminal.
+If a filter is active, changes in the filter trigger reading instead.
+Use zero or a prefix argument to clear the focus."
+  (interactive (list (if current-prefix-arg 0 (read-number "Focus region, 0 for none: "))))
+  (emacsvox-terminal--configure-region 'focus id))
+
+(defun emacsvox-terminal-set-filter-region (id)
+  "Limit automatic output to changed rows inside region ID in this terminal.
+With a focus region, changes here trigger reading the focus region.
+Use zero or a prefix argument to clear the filter."
+  (interactive (list (if current-prefix-arg 0 (read-number "Filter region, 0 for none: "))))
+  (emacsvox-terminal--configure-region 'filter id))
+
+(defun emacsvox-terminal-stop-region-monitoring ()
+  "Clear the focus and filter in this terminal.  Keep all region definitions."
+  (interactive)
+  (emacsvox-terminal--configure-region 'both nil))
+
 (defvar emacsvox-terminal-region-map
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd "d") #'emacsvox-terminal-define-region)
     (define-key map (kbd "s") #'emacsvox-terminal-speak-region)
     (define-key map (kbd "i") #'emacsvox-terminal-describe-region)
     (define-key map (kbd "c") #'emacsvox-terminal-copy-region)
+    (define-key map (kbd "f") #'emacsvox-terminal-set-focus-region)
+    (define-key map (kbd "t") #'emacsvox-terminal-set-filter-region)
+    (define-key map (kbd "0") #'emacsvox-terminal-stop-region-monitoring)
     (cl-loop for key from ?1 to ?9 do
              (define-key map (vector key) #'emacsvox-terminal-speak-region))
     map)

@@ -42,6 +42,7 @@
 (require 'emacsvox-terminal-completion)
 (require 'emacsvox-terminal-completion-change)
 (require 'emacsvox-terminal-comparison)
+(require 'emacsvox-terminal-regions)
 (eval-when-compile (require 'cl-lib))
 (defvar emacsvox-eat-autospeak)
 (defvar emacsvox-eat-verbosity)
@@ -265,6 +266,20 @@ Keep pending input from BURST out of the change retained for review."
     (unless progress (emacsvox-terminal--check-meter (plist-get snapshot :rows)))
     progress))
 
+(defun emacsvox-terminal--region-response (burst)
+  "Select a region response for automatic output in BURST.
+Use the full display, even for a change in another pane.  Leave key
+feedback, pane moves and screen transitions to their usual readers."
+  (when (and (emacsvox-terminal--monitoring-regions-p)
+             emacsvox-terminal--automatic-feedback-allowed-p emacsvox-eat-autospeak
+             (not (plist-get burst :input)) (not (plist-get burst :mux))
+             (not (plist-get burst :transitions)) (not (plist-get burst :window-origin)))
+    (if-let* ((rows (emacsvox-terminal--region-changes
+                     (plist-get burst :region-baseline) (emacsvox-terminal--retained-display)))
+              (content (emacsvox-terminal--bounded-output rows)))
+        (list 'command 'region-output (cons content t))
+      '(retained region-filtered))))
+
 (defun emacsvox-terminal--settle-terminal (burst diff)
   "Resolve a live terminal BURST and its rendered DIFF.
 An activity can own a launch but yield an ordinary reply on the same redraw."
@@ -296,12 +311,19 @@ An activity can own a launch but yield an ordinary reply on the same redraw."
           (setq prompt (emacsvox-terminal--remaining-prompt prompt result)
                 snapshot (emacsvox-terminal--accept-reader-view snapshot result)
                 diff (plist-put diff :reader result)))))
-    (prog1 (emacsvox-terminal--screen-quiesced diff snapshot burst)
-      ;; A pane can return its last progress row with the prompt.  Keep the
-      ;; reading until the output reader has excluded that row from speech.
-      (when prompt (emacsvox-terminal--returned-to-shell))
-      (when (and prompt emacsvox-eat-autospeak emacsvox-terminal--automatic-feedback-allowed-p)
-        (emacsvox-terminal--deliver-response (emacsvox-terminal--prompt-response prompt))))))
+    (let ((region (emacsvox-terminal--region-response burst)))
+      (prog1
+          (if region
+              (progn
+                (emacsvox-terminal--retain-screen-change diff snapshot)
+                (emacsvox-terminal--deliver-response region)
+                nil)
+            (emacsvox-terminal--screen-quiesced diff snapshot burst))
+        ;; A pane can return its last progress row with the prompt.  Keep the
+        ;; reading until the output reader has excluded that row from speech.
+        (when prompt (emacsvox-terminal--returned-to-shell))
+        (when (and (not region) prompt emacsvox-eat-autospeak emacsvox-terminal--automatic-feedback-allowed-p)
+          (emacsvox-terminal--deliver-response (emacsvox-terminal--prompt-response prompt)))))))
 
 (defun emacsvox-terminal--position-response (window-origin profile-origin snapshot diff mux-request)
   "Orient the listener in SNAPSHOT after a move from WINDOW-ORIGIN.

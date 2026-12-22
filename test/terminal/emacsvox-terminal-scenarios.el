@@ -281,6 +281,88 @@ Use LAYOUTS to check a subset of the displays."
                    '(:speech "Region 2. Row 1, column 3 to row 2, column 5" "red\nsky")
                    '(:sent "")))))
 
+(defun emacsvox-terminal-test--region-monitoring (replay)
+  "Use REPLAY to monitor status rows while the cursor stays at the prompt."
+  (funcall replay 32 6
+           (list "A one\r\nB sky\r\nhost$ " '(:wait 200)
+                 (lambda ()
+                   (emacsvox-terminal-define-region 1 1 3 1 5)
+                   (emacsvox-terminal-define-region 2 2 3 2 5)
+                   (emacsvox-terminal-set-filter-region 1))
+                 '(:speech "A one\nB sky\nhost$ "
+                           "Region 1. Row 1, column 3 to row 1, column 5"
+                           "Region 2. Row 2, column 3 to row 2, column 5" "Filter region 1")
+                 "\e[2;3Hsea\e[3;7H" '(:wait 300) '(:speech)
+                 "\e[2;3Hsky\e[1;3Htwo more\e[3;7H" '(:wait 300) '(:speech "two")
+                 "\e[1;6H tail\e[3;7H" '(:wait 300) '(:speech)
+                 (lambda () (emacsvox-terminal-set-focus-region 2)) '(:speech "Focus region 2")
+                 "\e[2;3Hsea\e[3;7H" '(:wait 200) '(:speech)
+                 "\e[1;3Hsix\e[3;7H" '(:wait 200) '(:speech "sea")
+                 "\e[1;3Hone" '(:wait 10) "\e[1;3Hsix\e[3;7H" '(:wait 300) '(:speech)
+                 (lambda () (emacsvox-terminal-set-filter-region 0)) '(:speech "Filter off")
+                 "\e[1;3Hten\e[3;7H" '(:wait 300) '(:speech)
+                 "\e[2;3Hsun\e[3;7H" '(:wait 300) '(:speech "sun")
+                 (lambda ()
+                   (execute-kbd-macro (kbd "C-e q g 0"))
+                   (execute-kbd-macro (kbd "C-e q g 1")))
+                 '(:speech "Region monitoring off" "ten")
+                 '(:key ?\r) '(:sent "\r") "\r\nfresh\r\n" '(:wait 300) '(:speech "fresh"))))
+
+(defun emacsvox-terminal-test--region-across-panes (replay)
+  "Use REPLAY to monitor a field in a pane without the cursor."
+  (dolist (layout '(tmux-h screen-h tmux-v screen-v))
+    (ert-info ((symbol-name layout))
+      (let* ((vertical (memq layout '(tmux-v screen-v)))
+             (row (if vertical 1 7)) (column (if vertical 22 1))
+             (draw (lambda (text)
+                     (emacsvox-terminal-test--pane layout '("host$ ") (list text)))))
+        (funcall replay 41 (if vertical 6 12)
+                 (list (lambda () (setq-local emacsvox-eat-autospeak nil))
+                       (concat "\e[?1049h" (funcall draw "old next")) '(:wait 200)
+                       (lambda ()
+                         (setq-local emacsvox-eat-autospeak t)
+                         (emacsvox-terminal--record-region 1 (cons (1- column) (1- row))
+                                                           (cons (+ column 1) (1- row)))
+                         (emacsvox-terminal-set-filter-region 1))
+                       '(:speech "Filter region 1")
+                       (funcall draw "old tail") '(:wait 200) '(:speech)
+                       (funcall draw "new last") '(:wait 200) '(:speech "new")
+                       (funcall draw "new same") '(:wait 200) '(:speech) '(:sent "")))))))
+
+(defun emacsvox-terminal-test--region-and-input (replay)
+  "Use REPLAY to keep editing, completion and review outside a filter."
+  (emacsvox-terminal-test--shell
+   replay
+   (lambda (_status)
+     (list (lambda ()
+             (emacsvox-terminal--record-region 1 '(0 . 2) '(7 . 2))
+             (emacsvox-terminal-set-filter-region 1))
+           '(:speech "Filter region 1")
+           '(:key ?s) '(:key ?r) "sr" '(:wait 120) '(:speech "sr")
+           '(:key ?\t) "c/" '(:wait 120) '(:speech "src/")
+           '(:key up) "\rhost$ echo previous\e[K" '(:wait 120) '(:speech "echo previous")
+           '(:sent "sr\t\e[A")))))
+
+(defun emacsvox-terminal-test--region-during-output (replay)
+  "Use REPLAY to limit a submitted command's reply without changing review."
+  (funcall replay 48 7
+           (list "host$ task" '(:wait 200) '(:speech "host$ task")
+                 (lambda ()
+                   (emacsvox-terminal--record-region 1 '(2 . 1) '(5 . 1))
+                   (emacsvox-terminal-set-filter-region 1))
+                 '(:speech "Filter region 1") '(:key 13) '(:sent "\r")
+                 "\r\nA done tail\r\nignored\r\nhost$ " '(:wait 200) '(:speech "done")
+                 #'emacsvox-terminal-review-output '(:speech "A done tail\nignored")
+                 "\e[2;3Hwait\e[4;7H" '(:wait 10)
+                 #'emacsvox-eat-toggle-interpretation-pause '(:wait 200)
+                 '(:speech "Terminal speech paused")
+                 "\e[2;3Hidle\e[4;7H" '(:wait 200) '(:speech)
+                 #'emacsvox-eat-toggle-interpretation-pause '(:wait 200)
+                 '(:speech "Terminal speech resumed")
+                 "\e[2;3Hopen\e[4;7H" '(:wait 200) '(:speech "open")
+                 (lambda () (setq-local emacsvox-eat-autospeak nil))
+                 "\e[2;3Hshut\e[4;7H" '(:wait 200) '(:speech))))
+
 (defun emacsvox-terminal-test--review-and-output (replay)
   "Use REPLAY to inspect a running command without losing its next lines."
   (emacsvox-terminal-test--command
@@ -1030,6 +1112,10 @@ identify a field after the first letters or a whole line were sent."
       emacsvox-terminal-test--results-while-paused
       emacsvox-terminal-test--results-wrapped
       emacsvox-terminal-test--region-review
+      emacsvox-terminal-test--region-monitoring
+      emacsvox-terminal-test--region-across-panes
+      emacsvox-terminal-test--region-and-input
+      emacsvox-terminal-test--region-during-output
       emacsvox-terminal-test--review-and-output
       emacsvox-terminal-test--shell-arrows
       emacsvox-terminal-test--stop-and-output

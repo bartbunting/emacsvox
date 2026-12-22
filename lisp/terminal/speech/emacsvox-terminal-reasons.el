@@ -69,6 +69,8 @@ With KNOWN-ONLY, return nil for an unregistered reason."
     ('screen-transition "Screen change selected for speech")
     ((app emacsvox-terminal--mux-explanation (and explanation (pred stringp))) explanation)
     ((or 'collected-output 'screen-output) "Output selected for speech")
+    ('region-output "Reading the selected region")
+    ('region-filtered "No text to read in the monitored region")
     ('no-ordinary-output "No completed output to read")
     ('running-output-throttled "Latest line mode is spacing out updates")
     ('continuity-unproven "Could not separate new output from existing text")

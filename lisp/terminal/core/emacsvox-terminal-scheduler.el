@@ -47,6 +47,9 @@
 (defvar-local emacsvox-terminal--pending-screen-baseline nil
   "Screen snapshot at the beginning of the current update burst.")
 
+(defvar-local emacsvox-terminal--pending-region-baseline nil
+  "Full display at the beginning of a monitored burst, including other panes.")
+
 (defvar-local emacsvox-terminal--pending-screen-diff nil
   "Aggregate screen diff waiting for the terminal to become quiescent.")
 
@@ -99,6 +102,7 @@ Preserve any real screen change already waiting for feedback."
   "Release one screen burst without affecting later input or collected output."
   (emacsvox-terminal--disarm 'emacsvox-terminal--quiescence-timer)
   (setq emacsvox-terminal--pending-screen-baseline nil
+        emacsvox-terminal--pending-region-baseline nil
         emacsvox-terminal--pending-screen-diff nil
         emacsvox-terminal--pending-alternate-screen-transitions nil
         emacsvox-terminal--pending-window-origin nil
@@ -128,6 +132,7 @@ Preserve any real screen change already waiting for feedback."
   (prog1
       (list :rendered (emacsvox-terminal--take-rendered-output emacsvox-terminal--screen-snapshot)
             :baseline emacsvox-terminal--pending-screen-baseline
+            :region-baseline emacsvox-terminal--pending-region-baseline
             :diff emacsvox-terminal--pending-screen-diff
             :snapshot emacsvox-terminal--screen-snapshot
             :window-origin emacsvox-terminal--pending-window-origin
@@ -252,10 +257,11 @@ ordinary deadline DUE so the two movements can still be grouped."
   "Queue the change to ALTERNATE for the current burst."
   (push (not (null alternate)) emacsvox-terminal--pending-alternate-screen-transitions))
 
-(defun emacsvox-terminal--aggregate-screen (old new navigation profile-input repeat)
+(defun emacsvox-terminal--aggregate-screen (old new navigation profile-input repeat display)
   "Merge OLD to NEW and pending NAVIGATION into the current burst.
 PROFILE-INPUT associates an edit with a profile.  REPEAT requests a
-result even when the last key left the visible cells unchanged."
+result even when the last key left the visible cells unchanged.
+DISPLAY is the previous full screen before isolating a pane."
   (if (or emacsvox-terminal--interpretation-paused
           (not (emacsvox-terminal--foreground-p))
           (null old)
@@ -274,6 +280,8 @@ result even when the last key left the visible cells unchanged."
               (and emacsvox-terminal--pending-automatic-p
                    (emacsvox-terminal--automatic-eligible-p)))
       (setq emacsvox-terminal--pending-screen-baseline old
+            emacsvox-terminal--pending-region-baseline
+            (and (emacsvox-terminal--monitoring-regions-p) display)
             emacsvox-terminal--pending-automatic-p
             (emacsvox-terminal--automatic-eligible-p)
             emacsvox-terminal--pending-follow-live-p
@@ -296,6 +304,10 @@ result even when the last key left the visible cells unchanged."
           (emacsvox-terminal--screen-diff
            emacsvox-terminal--pending-screen-baseline new))
     (if (and (plist-get emacsvox-terminal--pending-screen-diff :unchanged)
+             ;; A monitored region can lie outside the active pane.
+             (not (and emacsvox-terminal--pending-region-baseline
+                       (not (equal (plist-get emacsvox-terminal--pending-region-baseline :rows)
+                                   (plist-get (emacsvox-terminal--retained-display) :rows)))))
              ;; In line mode a second clear can repaint the same prompt.
              (not (plist-get emacsvox-terminal--alternate-submission :clear-prompt))
              ;; A yank or explicit redraw can leave every cell unchanged.

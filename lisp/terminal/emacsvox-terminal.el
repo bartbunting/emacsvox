@@ -73,8 +73,9 @@ on a comparison with a different frame or speech endpoint."
         (emacsvox-terminal--check-alternate-display baseline view))
       (let* ((motion (emacsvox-terminal--record-transition baseline view (cdr update)))
              (evidence (emacsvox-terminal--profile-evidence)))
-        (emacsvox-terminal--aggregate-screen (unless changed-origin baseline) view motion
-                             (plist-get evidence :input) (plist-get evidence :unchanged))))))
+        (emacsvox-terminal--aggregate-screen
+         (unless changed-origin baseline) view motion
+         (plist-get evidence :input) (plist-get evidence :unchanged) (or before old))))))
 
 (defun emacsvox-terminal--capture-views (raw snapshot before)
   "Locate the active and outer displays in RAW following SNAPSHOT and BEFORE."
@@ -131,7 +132,8 @@ on a comparison with a different frame or speech endpoint."
                       snapshot))
              (boundary (emacsvox-terminal--classify-redraw old before new outer)))
         (when emacsvox-terminal--recording (emacsvox-terminal--record-event 'redraw boundary))
-        (if (and (eq boundary 'inactive) (emacsvox-terminal--automatic-eligible-p))
+        (if (and (eq boundary 'inactive) (emacsvox-terminal--automatic-eligible-p)
+                 (not (emacsvox-terminal--monitoring-regions-p)))
             (emacsvox-terminal--publish-views snapshot outer)
           (emacsvox-terminal--apply-redraw old before new outer boundary changed-origin))
         t))))
