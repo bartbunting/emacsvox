@@ -441,6 +441,8 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
          ;; Only the shared editor presenter schedules follow-up checks.
          (readers (remq 'emacsvox-terminal-editor libraries))
          (observers '(emacsvox-terminal-marked-prompt emacsvox-terminal-paste emacsvox-terminal-progress))
+         (classifiers '(emacsvox-terminal-focus emacsvox-terminal-menu
+                        emacsvox-terminal-movement emacsvox-terminal-mux-copy))
          (owners (make-hash-table :test #'eq))
          (routes (make-hash-table :test #'eq))
          (edges (make-hash-table :test #'eq))
@@ -460,7 +462,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
            (when (and (eq library 'emacsvox-terminal-layout)
                       (memq (car form) '(defvar-local tts-char-to-speech ems-canonicalize-key-description)))
              (ert-fail (list library 'uses-session-or-speech (car form))))
-           (when (and (or control (memq library observers) (memq library readers)
+           (when (and (or control (memq library observers) (memq library readers) (memq library classifiers)
                           (eq (gethash library routes) 'emacsvox-terminal-mux)
                           (memq library '(emacsvox-terminal-priority emacsvox-terminal-replay
                                           emacsvox-terminal-reasons
@@ -490,6 +492,9 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                  (when (and owner (not (memq owner (list control library))))
                    (ert-fail (list library 'bypasses owner 'to-call target)))
                  (when (and control (not (eq control owner))
+                            (not (and (eq target 'emacsvox-terminal-mux-copy)
+                                      (memq library '(emacsvox-terminal-tmux-copy
+                                                      emacsvox-terminal-gnu-screen-copy))))
                             (not (memq target '(emacsvox-terminal-navigation emacsvox-terminal-layout
                                                 emacsvox-terminal-area emacsvox-terminal-snapshot
                                                 emacsvox-terminal-focus emacsvox-terminal-output
@@ -515,6 +520,16 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
     (should (memq 'emacsvox-terminal-priority (gethash 'emacsvox-terminal-decision edges)))
     (should-not (gethash 'emacsvox-terminal-priority edges))
     (should-not (gethash 'emacsvox-terminal-keys edges))
+    ;; Screen evidence is sufficient to interpret these changes.  Shared
+    ;; focus detection must also work without the specialised readers.
+    (dolist (library classifiers)
+      (dolist (target (gethash library edges))
+        (unless (or (memq target '(emacsvox-terminal-snapshot emacsvox-terminal-output
+                                   emacsvox-terminal-comparison emacsvox-terminal-layout
+                                   emacsvox-terminal-prompt emacsvox-terminal-area))
+                    (and (eq target 'emacsvox-terminal-focus)
+                         (memq library '(emacsvox-terminal-menu emacsvox-terminal-movement))))
+          (ert-fail (list library 'depends-on target)))))
     ;; Unread output and program reports can arrive without a redraw.
     ;; Neither may settle a display or select the foreground response.
     (dolist (library '(emacsvox-terminal-background emacsvox-terminal-program-timing))
@@ -593,6 +608,10 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
 (ert-deftest emacsvox-eat-standalone-controls ()
   "Read multiplexer controls without the dispatcher or the terminal."
   (emacsvox-terminal-boundary--standalone "controls"))
+
+(ert-deftest emacsvox-eat-standalone-movement ()
+  "Interpret menu and cursor changes without a session or a speech server."
+  (emacsvox-terminal-boundary--standalone "movement"))
 
 (ert-deftest emacsvox-eat-standalone-lifecycle ()
   "Exercise transitions with no terminal, speech server or live clock."

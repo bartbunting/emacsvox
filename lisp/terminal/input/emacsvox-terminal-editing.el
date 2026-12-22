@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-keys)
+(require 'emacsvox-terminal-menu)
 (require 'emacsvox-terminal-activity)
 (require 'emacsvox-terminal-results)
 (eval-when-compile (require 'cl-lib))
@@ -324,7 +325,9 @@ the same check on review, before a repaint and when settling a burst."
     (when-let* ((focus
                  (emacsvox-terminal--likely-focus-change
                   baseline snapshot diff navigation)))
-      (setq diff (plist-put diff :likely-focus focus)))
+      (setf (plist-get focus :screen-serial) emacsvox-terminal--update-serial
+            (plist-get focus :observed-at) (float-time)
+            (plist-get diff :likely-focus) focus))
     (setq diff (plist-put diff :navigation navigation)))
   diff)
 

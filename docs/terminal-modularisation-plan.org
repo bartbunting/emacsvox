@@ -59,11 +59,15 @@ Under =lisp/terminal/=, start with the responsibility you need.
   interaction, see =core/=. The [[file:../lisp/terminal/core/emacsvox-terminal-session.el][session]] provides the adapter interface.
   The [[file:../lisp/terminal/core/emacsvox-terminal-transition.el][transition library]] decides what survives a change of context.
 - For visible rows, selection, styles and changes, see =screen/=.
-  For the active window, pane or control in tmux or GNU Screen, see
+  [[file:../lisp/terminal/screen/emacsvox-terminal-focus.el][Focus detection]] compares highlights and cursor positions. The [[file:../lisp/terminal/screen/emacsvox-terminal-menu.el][menu reader]]
+  recognises a question and its selected choice. The [[file:../lisp/terminal/screen/emacsvox-terminal-movement.el][movement reader]]
+  finds the destination of an arrow, a word motion or a history key.
+- For the active window, pane or control in tmux or GNU Screen, see
   =mux/=. The [[file:../lisp/terminal/mux/emacsvox-terminal-layout.el][layout]] identifies the panes. [[file:../lisp/terminal/mux/emacsvox-terminal-navigation.el][Navigation]] describes a move.
   [[file:../lisp/terminal/mux/emacsvox-terminal-shell-identity.el][Shell identity]] checks which earlier replies belong to the active shell.
   Start at the [[file:../lisp/terminal/mux/emacsvox-terminal-tmux.el][tmux]] or [[file:../lisp/terminal/mux/emacsvox-terminal-gnu-screen.el][GNU Screen]] dispatcher for a prefix command.
-  Each calls its own helpers for windows, copy mode and controls.
+  Each interprets its own commands. Both use the [[file:../lisp/terminal/mux/emacsvox-terminal-mux-copy.el][copy reader]] to find
+  the word or character reached and check for a changed selection.
   For example, change the rename prompt in [[file:../lisp/terminal/mux/emacsvox-terminal-tmux-fields.el][tmux fields]] and the help
   page in [[file:../lisp/terminal/mux/emacsvox-terminal-gnu-screen-pages.el][Screen pages]].
 - For a prompt, question, progress update or new shell output, see
@@ -327,9 +331,9 @@ it gives a decision one owner or removes a dependency in both directions.
   testable without installing advice, loading the terminal package
   or starting speech. If two readers need the same operation, such
   as comparing rows, extract it below both.
-- Keep dependencies one way. For example, presentation can use
+- Keep dependencies one way. For example, a reader can use
   =emacsvox-terminal-focus= to find highlighted regions. Focus returns
-  evidence without calling presentation to speak the selection.
+  evidence without calling the reader or speaking the selection.
 
 Check the actual calls as well as =require= and Make prerequisites.
 A forward declaration can hide a dependency from both inventories.

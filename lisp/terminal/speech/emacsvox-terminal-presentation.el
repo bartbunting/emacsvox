@@ -32,7 +32,6 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-render)
-(require 'emacsvox-terminal-focus)
 (require 'emacsvox-terminal-program)
 (require 'emacsvox-terminal-lifecycle)
 (eval-when-compile (require 'cl-lib))

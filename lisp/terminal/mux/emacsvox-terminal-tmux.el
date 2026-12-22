@@ -33,7 +33,6 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-navigation)
-(require 'emacsvox-terminal-focus)
 (require 'emacsvox-terminal-tmux-windows)
 (require 'emacsvox-terminal-tmux-copy)
 (require 'emacsvox-terminal-tmux-fields)

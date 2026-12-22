@@ -756,7 +756,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-explanation:: Explain a terminal speech decision.
 * emacsvox-terminal-feedback:: Retain terminal results for review.
 * emacsvox-terminal-finder:: Read the current finder selection.
-* emacsvox-terminal-focus:: Terminal focus and navigation feedback.
+* emacsvox-terminal-focus:: Terminal cursor and highlight detection.
 * emacsvox-terminal-frontier:: Track the terminal output boundary.
 * emacsvox-terminal-git-patch:: Read Git staging decisions.
 * emacsvox-terminal-gnu-screen:: Follow GNU Screen controls.
@@ -772,11 +772,14 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-lifecycle:: Follow applications across terminal redraws.
 * emacsvox-terminal-lines:: Account for completed terminal lines.
 * emacsvox-terminal-marked-prompt:: Track shell prompt marks.
+* emacsvox-terminal-menu:: Rendered questions and menu choices.
 * emacsvox-terminal-midnight-commander:: Read Midnight Commander.
 * emacsvox-terminal-midnight-commander-dialogue:: Read Midnight Commander controls.
 * emacsvox-terminal-mixer:: Read the selected mixer control.
+* emacsvox-terminal-movement:: Terminal cursor and scroll feedback.
 * emacsvox-terminal-multiplexers:: Terminal multiplexer readers.
 * emacsvox-terminal-mux:: Resolve nested terminal controls.
+* emacsvox-terminal-mux-copy:: Copy mode destinations and selection cues.
 * emacsvox-terminal-nano:: Interpret GNU nano input and visible results.
 * emacsvox-terminal-nano-display:: Recognise visible GNU nano screens.
 * emacsvox-terminal-navigation:: Describe terminal window and pane changes.

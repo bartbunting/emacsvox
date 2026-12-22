@@ -31,7 +31,6 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-navigation)
-(require 'emacsvox-terminal-focus)
 (require 'emacsvox-terminal-gnu-screen-display)
 (require 'emacsvox-terminal-gnu-screen-pages)
 (require 'emacsvox-terminal-gnu-screen-copy)

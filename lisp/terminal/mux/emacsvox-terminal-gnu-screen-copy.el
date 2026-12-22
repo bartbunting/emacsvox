@@ -31,7 +31,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-navigation)
-(require 'emacsvox-terminal-focus)
+(require 'emacsvox-terminal-mux-copy)
 (require 'emacsvox-terminal-gnu-screen-display)
 (eval-when-compile (require 'cl-lib))
 

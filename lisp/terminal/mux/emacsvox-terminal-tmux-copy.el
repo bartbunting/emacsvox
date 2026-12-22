@@ -32,6 +32,7 @@
 
 (require 'emacsvox-terminal-navigation)
 (require 'emacsvox-terminal-focus)
+(require 'emacsvox-terminal-mux-copy)
 (eval-when-compile (require 'cl-lib))
 
 (defconst emacsvox-terminal--tmux-scroll-views

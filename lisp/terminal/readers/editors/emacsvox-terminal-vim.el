@@ -31,6 +31,7 @@
 
 ;;; Code:
 
+(require 'emacsvox-terminal-prompt)
 (require 'emacsvox-terminal-vim-command)
 (require 'emacsvox-terminal-vim-motion)
 (require 'emacsvox-terminal-vim-edit)

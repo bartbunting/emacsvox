@@ -32,6 +32,7 @@
 
 (require 'emacsvox-terminal-vim-command)
 (require 'emacsvox-terminal-vim-motion)
+(require 'emacsvox-terminal-comparison)
 (eval-when-compile (require 'cl-lib))
 
 (defvar-local emacsvox-terminal--vim-anchor nil

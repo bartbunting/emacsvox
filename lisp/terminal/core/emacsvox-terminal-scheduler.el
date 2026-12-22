@@ -35,6 +35,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-decision)
+(require 'emacsvox-terminal-movement)
 (require 'emacsvox-terminal-program-timing)
 (eval-when-compile (require 'cl-lib))
 (defvar emacsvox-eat-autospeak)

@@ -36,6 +36,7 @@
 
 (require 'emacsvox-terminal-partial)
 (require 'emacsvox-terminal-feedback)
+(require 'emacsvox-terminal-menu)
 (require 'emacsvox-terminal-action)
 (require 'emacsvox-terminal-shell)
 (require 'emacsvox-terminal-paste)

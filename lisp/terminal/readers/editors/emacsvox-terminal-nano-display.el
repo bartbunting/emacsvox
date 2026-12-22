@@ -33,6 +33,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-editor-text)
+(require 'emacsvox-terminal-area)
 (require 'emacsvox-terminal-focus)
 (eval-when-compile (require 'cl-lib))
 

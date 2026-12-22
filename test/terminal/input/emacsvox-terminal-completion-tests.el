@@ -169,10 +169,11 @@
        (equal
         (plist-get (plist-get delivered-diff :navigation) :direction)
         'down))
-      (should
-       (equal
-        (plist-get delivered-diff :likely-focus)
-        '(:kind highlight :text "Two")))
+      (let ((focus (plist-get delivered-diff :likely-focus)))
+        (should (eq (plist-get focus :kind) 'highlight))
+        (should (equal (plist-get focus :text) "Two"))
+        (should (= (plist-get focus :screen-serial) 8))
+        (should (numberp (plist-get focus :observed-at))))
       (should-not emacsvox-terminal--pending-navigation-intent)
       (should-not emacsvox-terminal--quiescence-timer))))
 

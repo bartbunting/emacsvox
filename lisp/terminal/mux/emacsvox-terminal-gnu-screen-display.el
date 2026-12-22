@@ -31,7 +31,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-navigation)
-(require 'emacsvox-terminal-focus)
+(require 'emacsvox-terminal-output)
 
 (defun emacsvox-terminal--gnu-screen-highlight (screen row from to)
   "Check the visible character range FROM to TO of ROW in SCREEN."

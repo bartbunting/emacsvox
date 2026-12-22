@@ -304,6 +304,9 @@ terminal/readers/emacsvox-terminal-pager.elc \
 terminal/output/emacsvox-terminal-reply.elc \
 terminal/output/emacsvox-terminal-shell.elc \
 terminal/screen/emacsvox-terminal-focus.elc \
+terminal/screen/emacsvox-terminal-menu.elc \
+terminal/screen/emacsvox-terminal-movement.elc \
+terminal/mux/emacsvox-terminal-mux-copy.elc \
 terminal/speech/emacsvox-terminal-feedback.elc \
 terminal/output/emacsvox-terminal-marked-prompt.elc \
 terminal/input/emacsvox-terminal-paste.elc \
@@ -633,8 +636,12 @@ terminal/output/emacsvox-terminal-prompt.elc terminal/output/emacsvox-terminal-o
 terminal/output/emacsvox-terminal-shell.elc: terminal/output/emacsvox-terminal-reply.elc \
 terminal/output/emacsvox-terminal-question.elc
 terminal/screen/emacsvox-terminal-focus.elc: terminal/output/emacsvox-terminal-prompt.elc \
-terminal/screen/emacsvox-terminal-comparison.elc terminal/output/emacsvox-terminal-output.elc \
-terminal/mux/emacsvox-terminal-layout.elc
+terminal/output/emacsvox-terminal-output.elc terminal/mux/emacsvox-terminal-area.elc
+terminal/screen/emacsvox-terminal-menu.elc: terminal/screen/emacsvox-terminal-focus.elc
+terminal/screen/emacsvox-terminal-movement.elc: terminal/screen/emacsvox-terminal-focus.elc \
+terminal/output/emacsvox-terminal-output.elc terminal/output/emacsvox-terminal-prompt.elc \
+terminal/screen/emacsvox-terminal-comparison.elc terminal/mux/emacsvox-terminal-layout.elc
+terminal/mux/emacsvox-terminal-mux-copy.elc: terminal/output/emacsvox-terminal-output.elc
 terminal/speech/emacsvox-terminal-feedback.elc: terminal/screen/emacsvox-terminal-capture.elc \
 terminal/screen/emacsvox-terminal-focus.elc terminal/core/emacsvox-terminal-recording.elc
 terminal/output/emacsvox-terminal-marked-prompt.elc: terminal/screen/emacsvox-terminal-capture.elc \
@@ -647,9 +654,10 @@ terminal/output/emacsvox-terminal-progress.elc terminal/screen/emacsvox-terminal
 terminal/output/emacsvox-terminal-partial.elc: terminal/output/emacsvox-terminal-lines.elc \
 terminal/screen/emacsvox-terminal-capture.elc terminal/output/emacsvox-terminal-marked-prompt.elc
 terminal/output/emacsvox-terminal-frontier.elc: terminal/output/emacsvox-terminal-partial.elc \
-terminal/speech/emacsvox-terminal-feedback.elc terminal/interaction/emacsvox-terminal-action.elc \
-terminal/output/emacsvox-terminal-shell.elc terminal/input/emacsvox-terminal-paste.elc \
-terminal/output/emacsvox-terminal-marked-prompt.elc terminal/output/emacsvox-terminal-progress.elc
+terminal/speech/emacsvox-terminal-feedback.elc terminal/screen/emacsvox-terminal-menu.elc \
+terminal/interaction/emacsvox-terminal-action.elc terminal/output/emacsvox-terminal-shell.elc \
+terminal/input/emacsvox-terminal-paste.elc terminal/output/emacsvox-terminal-marked-prompt.elc \
+terminal/output/emacsvox-terminal-progress.elc
 terminal/output/emacsvox-terminal-results.elc: terminal/output/emacsvox-terminal-frontier.elc \
 terminal/output/emacsvox-terminal-reply.elc terminal/mux/emacsvox-terminal-shell-identity.elc
 terminal/output/emacsvox-terminal-redraw.elc: terminal/output/emacsvox-terminal-frontier.elc
@@ -673,8 +681,7 @@ terminal/screen/emacsvox-terminal-coverage.elc
 terminal/output/emacsvox-terminal-program.elc: terminal/core/emacsvox-terminal-clock.elc \
 terminal/output/emacsvox-terminal-output.elc
 terminal/speech/emacsvox-terminal-presentation.elc: terminal/output/emacsvox-terminal-render.elc \
-terminal/screen/emacsvox-terminal-focus.elc terminal/output/emacsvox-terminal-program.elc \
-terminal/core/emacsvox-terminal-lifecycle.elc
+terminal/output/emacsvox-terminal-program.elc terminal/core/emacsvox-terminal-lifecycle.elc
 terminal/readers/emacsvox-terminal-repl.elc: terminal/output/emacsvox-terminal-prompt.elc \
 terminal/output/emacsvox-terminal-question.elc terminal/output/emacsvox-terminal-reply.elc
 terminal/interaction/emacsvox-terminal-registry.elc: terminal/interaction/emacsvox-terminal-catalogue.elc \
@@ -688,70 +695,61 @@ terminal/interaction/emacsvox-terminal-activity.elc: terminal/output/emacsvox-te
 terminal/speech/emacsvox-terminal-presentation.elc terminal/core/emacsvox-terminal-lifecycle.elc \
 terminal/interaction/emacsvox-terminal-registry.elc
 terminal/input/emacsvox-terminal-editing.elc: terminal/input/emacsvox-terminal-keys.elc \
-terminal/interaction/emacsvox-terminal-activity.elc \
+terminal/screen/emacsvox-terminal-menu.elc terminal/interaction/emacsvox-terminal-activity.elc \
 terminal/output/emacsvox-terminal-results.elc
-terminal/input/emacsvox-terminal-completion.elc: terminal/input/emacsvox-terminal-editing.elc
+terminal/input/emacsvox-terminal-completion.elc: terminal/input/emacsvox-terminal-editing.elc \
+terminal/screen/emacsvox-terminal-focus.elc
 terminal/input/emacsvox-terminal-deletion.elc: terminal/input/emacsvox-terminal-editing.elc
 terminal/mux/emacsvox-terminal-tmux-windows.elc: terminal/mux/emacsvox-terminal-navigation.elc \
-terminal/screen/emacsvox-terminal-focus.elc
+terminal/screen/emacsvox-terminal-comparison.elc
 terminal/mux/emacsvox-terminal-tmux-copy.elc: terminal/mux/emacsvox-terminal-navigation.elc \
-terminal/screen/emacsvox-terminal-focus.elc
+terminal/screen/emacsvox-terminal-focus.elc terminal/mux/emacsvox-terminal-mux-copy.elc
 terminal/mux/emacsvox-terminal-tmux-fields.elc: terminal/mux/emacsvox-terminal-navigation.elc \
-terminal/screen/emacsvox-terminal-focus.elc \
-terminal/mux/emacsvox-terminal-tmux-windows.elc \
+terminal/output/emacsvox-terminal-output.elc terminal/mux/emacsvox-terminal-tmux-windows.elc \
 terminal/mux/emacsvox-terminal-tmux-copy.elc
 terminal/mux/emacsvox-terminal-tmux-chooser.elc: terminal/mux/emacsvox-terminal-navigation.elc \
-terminal/screen/emacsvox-terminal-focus.elc \
-terminal/mux/emacsvox-terminal-tmux-windows.elc
+terminal/output/emacsvox-terminal-output.elc terminal/mux/emacsvox-terminal-tmux-windows.elc
 terminal/mux/emacsvox-terminal-tmux.elc: terminal/mux/emacsvox-terminal-navigation.elc \
-terminal/screen/emacsvox-terminal-focus.elc \
-terminal/mux/emacsvox-terminal-tmux-windows.elc \
-terminal/mux/emacsvox-terminal-tmux-copy.elc \
-terminal/mux/emacsvox-terminal-tmux-fields.elc \
-terminal/mux/emacsvox-terminal-tmux-chooser.elc
+terminal/mux/emacsvox-terminal-tmux-windows.elc terminal/mux/emacsvox-terminal-tmux-copy.elc \
+terminal/mux/emacsvox-terminal-tmux-fields.elc terminal/mux/emacsvox-terminal-tmux-chooser.elc
 terminal/mux/emacsvox-terminal-gnu-screen-display.elc: terminal/mux/emacsvox-terminal-navigation.elc \
-terminal/screen/emacsvox-terminal-focus.elc
+terminal/output/emacsvox-terminal-output.elc
 terminal/mux/emacsvox-terminal-gnu-screen-pages.elc: terminal/mux/emacsvox-terminal-navigation.elc \
-terminal/screen/emacsvox-terminal-focus.elc \
 terminal/mux/emacsvox-terminal-gnu-screen-display.elc
 terminal/mux/emacsvox-terminal-gnu-screen-copy.elc: terminal/mux/emacsvox-terminal-navigation.elc \
-terminal/screen/emacsvox-terminal-focus.elc \
-terminal/mux/emacsvox-terminal-gnu-screen-display.elc
+terminal/mux/emacsvox-terminal-mux-copy.elc terminal/mux/emacsvox-terminal-gnu-screen-display.elc
 terminal/mux/emacsvox-terminal-gnu-screen-windows.elc: terminal/mux/emacsvox-terminal-navigation.elc \
-terminal/screen/emacsvox-terminal-focus.elc \
 terminal/mux/emacsvox-terminal-gnu-screen-display.elc
 terminal/mux/emacsvox-terminal-gnu-screen-status.elc: terminal/mux/emacsvox-terminal-navigation.elc \
-terminal/screen/emacsvox-terminal-focus.elc \
-terminal/mux/emacsvox-terminal-gnu-screen-display.elc \
-terminal/mux/emacsvox-terminal-gnu-screen-copy.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-display.elc terminal/mux/emacsvox-terminal-gnu-screen-copy.elc \
 terminal/mux/emacsvox-terminal-gnu-screen-windows.elc
 terminal/mux/emacsvox-terminal-gnu-screen.elc: terminal/mux/emacsvox-terminal-navigation.elc \
-terminal/screen/emacsvox-terminal-focus.elc \
-terminal/mux/emacsvox-terminal-gnu-screen-display.elc \
-terminal/mux/emacsvox-terminal-gnu-screen-pages.elc \
-terminal/mux/emacsvox-terminal-gnu-screen-copy.elc \
-terminal/mux/emacsvox-terminal-gnu-screen-windows.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-display.elc terminal/mux/emacsvox-terminal-gnu-screen-pages.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-copy.elc terminal/mux/emacsvox-terminal-gnu-screen-windows.elc \
 terminal/mux/emacsvox-terminal-gnu-screen-status.elc
 terminal/mux/emacsvox-terminal-mux.elc: terminal/mux/emacsvox-terminal-multiplexers.elc \
 terminal/mux/emacsvox-terminal-tmux.elc \
 terminal/mux/emacsvox-terminal-gnu-screen.elc
 terminal/readers/editors/emacsvox-terminal-editor-text.elc: terminal/output/emacsvox-terminal-output.elc
 terminal/readers/editors/emacsvox-terminal-nano-display.elc: \
-terminal/readers/editors/emacsvox-terminal-editor-text.elc terminal/screen/emacsvox-terminal-focus.elc
+terminal/readers/editors/emacsvox-terminal-editor-text.elc terminal/mux/emacsvox-terminal-area.elc \
+terminal/screen/emacsvox-terminal-focus.elc
 terminal/readers/editors/emacsvox-terminal-nano.elc: \
-terminal/readers/editors/emacsvox-terminal-nano-display.elc terminal/output/emacsvox-terminal-prompt.elc
-terminal/readers/editors/emacsvox-terminal-vim-display.elc: terminal/screen/emacsvox-terminal-focus.elc \
-terminal/readers/editors/emacsvox-terminal-editor-text.elc
+terminal/readers/editors/emacsvox-terminal-nano-display.elc terminal/output/emacsvox-terminal-prompt.elc \
+terminal/screen/emacsvox-terminal-comparison.elc
+terminal/readers/editors/emacsvox-terminal-vim-display.elc: terminal/mux/emacsvox-terminal-area.elc \
+terminal/screen/emacsvox-terminal-focus.elc terminal/readers/editors/emacsvox-terminal-editor-text.elc
 terminal/readers/editors/emacsvox-terminal-vim-command.elc: \
 terminal/readers/editors/emacsvox-terminal-vim-display.elc
 terminal/readers/editors/emacsvox-terminal-vim-motion.elc: \
 terminal/readers/editors/emacsvox-terminal-vim-command.elc
 terminal/readers/editors/emacsvox-terminal-vim-edit.elc: \
 terminal/readers/editors/emacsvox-terminal-vim-command.elc \
-terminal/readers/editors/emacsvox-terminal-vim-motion.elc
+terminal/readers/editors/emacsvox-terminal-vim-motion.elc \
+terminal/screen/emacsvox-terminal-comparison.elc
 terminal/readers/editors/emacsvox-terminal-vim-window.elc: \
 terminal/readers/editors/emacsvox-terminal-vim-command.elc
-terminal/readers/editors/emacsvox-terminal-vim.elc: \
+terminal/readers/editors/emacsvox-terminal-vim.elc: terminal/output/emacsvox-terminal-prompt.elc \
 terminal/readers/editors/emacsvox-terminal-vim-command.elc \
 terminal/readers/editors/emacsvox-terminal-vim-motion.elc \
 terminal/readers/editors/emacsvox-terminal-vim-edit.elc \
@@ -763,12 +761,13 @@ terminal/interaction/emacsvox-terminal-activity.elc terminal/input/emacsvox-term
 terminal/input/emacsvox-terminal-deletion.elc
 terminal/speech/emacsvox-terminal-delivery.elc: terminal/interaction/emacsvox-terminal-interaction.elc
 terminal/interaction/emacsvox-terminal-decision.elc: terminal/speech/emacsvox-terminal-delivery.elc \
-terminal/interaction/emacsvox-terminal-priority.elc
+terminal/interaction/emacsvox-terminal-priority.elc terminal/screen/emacsvox-terminal-menu.elc \
+terminal/screen/emacsvox-terminal-movement.elc
 terminal/core/emacsvox-terminal-background.elc: terminal/speech/emacsvox-terminal-presentation.elc
 terminal/core/emacsvox-terminal-program-timing.elc: terminal/core/emacsvox-terminal-background.elc \
 terminal/output/emacsvox-terminal-question.elc
 terminal/core/emacsvox-terminal-scheduler.elc: terminal/interaction/emacsvox-terminal-decision.elc \
-terminal/core/emacsvox-terminal-program-timing.elc
+terminal/screen/emacsvox-terminal-movement.elc terminal/core/emacsvox-terminal-program-timing.elc
 terminal/core/emacsvox-terminal-transition.elc: terminal/core/emacsvox-terminal-scheduler.elc
 terminal/emacsvox-terminal-commands.elc: terminal/emacsvox-terminal-settings.elc \
 terminal/core/emacsvox-terminal-transition.elc

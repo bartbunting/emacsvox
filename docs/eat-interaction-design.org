@@ -83,7 +83,7 @@ The screen alone cannot identify what you are doing.
 
 In the original prototype, [[file:../lisp/terminal/adapters/eat/emacsvox-eat-input.el][input handling]] looked for a direct =less= command.
 [[file:../lisp/terminal/readers/emacsvox-terminal-pager.el][Page recognition]] checked the command again and expected a status bar when
-the previous display was already alternate. [[file:../lisp/terminal/screen/emacsvox-terminal-focus.el][Arrow handling]] independently
+the previous display was already alternate. [[file:../lisp/terminal/screen/emacsvox-terminal-movement.el][Arrow handling]] independently
 expected the pager prompt on the last terminal row. [[file:../lisp/terminal/emacsvox-terminal.el][Core]] remembered the
 pager and arranged for the first page to follow the screen announcement.
 
@@ -306,7 +306,7 @@ See the [[file:evidence/eat-screen-commands.org][Screen command checks]] for the
 
 Each program identifies its copy view and interprets its own movement,
 marking and search keys. Keep the cursor in the original pane or region
-after an opening message disappears. Give the [[file:../lisp/terminal/screen/emacsvox-terminal-focus.el][shared movement reader]]
+after an opening message disappears. Give the [[file:../lisp/terminal/mux/emacsvox-terminal-mux-copy.el][shared copy reader]]
 the visible line, column and unit to read. A forward word in Emacs
 ends after the word. A vi end motion lands on its final character.
 Use the standard character reader for a single character.

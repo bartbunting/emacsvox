@@ -37,6 +37,8 @@
 
 (require 'emacsvox-terminal-delivery)
 (require 'emacsvox-terminal-priority)
+(require 'emacsvox-terminal-menu)
+(require 'emacsvox-terminal-movement)
 (eval-when-compile (require 'cl-lib))
 (defvar emacsvox-eat-autospeak)
 (defvar emacsvox-eat-verbosity)
@@ -201,7 +203,8 @@ Only AUTOMATIC speech at normal or higher detail can read the reply."
                 (list 'focus 'focus focus)
               '(silent))))
          ('scroll
-          (when-let* ((row (emacsvox-terminal--arrow-scroll-row diff snapshot)))
+          (when-let* ((row (emacsvox-terminal--arrow-scroll-row
+                            diff snapshot emacsvox-terminal--alternate-screen-output)))
             (list 'scroll 'scroll row)))
          ('movement
           (when-let* ((text (emacsvox-terminal--main-screen-navigation-text diff snapshot)))

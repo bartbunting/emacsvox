@@ -33,6 +33,7 @@
 
 (require 'emacsvox-terminal-nano-display)
 (require 'emacsvox-terminal-prompt)
+(require 'emacsvox-terminal-comparison)
 (eval-when-compile (require 'cl-lib))
 
 (defvar-local emacsvox-terminal--nano-input nil

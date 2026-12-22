@@ -31,7 +31,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-navigation)
-(require 'emacsvox-terminal-focus)
+(require 'emacsvox-terminal-output)
 (require 'emacsvox-terminal-tmux-windows)
 (eval-when-compile (require 'cl-lib))
 
