@@ -239,6 +239,48 @@ Use LAYOUTS to check a subset of the displays."
                    (should-not emacsvox-terminal--result-history))
                  '(:sent "\rsample 42%\r"))))
 
+(defun emacsvox-terminal-test--region-review (replay)
+  "Use REPLAY to read and copy cells without touching terminal input."
+  (let ((kill-ring nil) (kill-ring-yank-pointer nil) (interprogram-cut-function nil)
+        (interprogram-paste-function nil) review)
+    (funcall replay 32 3
+             (list (lambda () (setq-local emacsvox-eat-autospeak nil))
+                   "A red tail\r\nB sky end\r\nhost$ " '(:wait 200) '(:speech)
+                   (lambda ()
+                     (should (eq (key-binding (kbd "C-e q g d")) 'emacsvox-terminal-define-region))
+                     (should-error (emacsvox-terminal-define-region 1 1 0 2 5) :type 'user-error)
+                     (emacsvox-terminal-define-region 1 2 5 1 3)
+                     (execute-kbd-macro (kbd "C-e q g 1")))
+                   '(:speech "Region 1. Row 1, column 3 to row 2, column 5" "red\nsky")
+                   (lambda ()
+                     (setq review (save-window-excursion (emacsvox-eat-review-screen))))
+                   "\e[1;3Hnew\e[3;7H" '(:wait 200)
+                   (lambda ()
+                     (with-current-buffer review
+                       (should (eq (key-binding (kbd "C-e q g c")) 'emacsvox-terminal-copy-region))
+                       (emacsvox-terminal-copy-region 1)
+                       (should (equal (car kill-ring) "red\nsky"))
+                       (emacsvox-terminal-speak-region 1))
+                     (emacsvox-terminal-speak-region 1))
+                   '(:speech "Frozen screen review opened. Terminal row 3 of 3, captured cursor: host$ "
+                             "Copied region 1" "red\nsky" "new\nsky")
+                   (lambda ()
+                     (with-current-buffer review
+                       (let ((transient-mark-mode t))
+                         (goto-char (+ 2 (point-min)))
+                         (push-mark nil t t)
+                         (forward-line 1)
+                         (forward-char 4)
+                         (cl-letf (((symbol-function 'read-number) (lambda (&rest _) 2))
+                                   ((symbol-function 'y-or-n-p) (lambda (&rest _) nil)))
+                           (call-interactively #'emacsvox-terminal-define-region)))
+                       (emacsvox-terminal-speak-region 2))
+                     (let ((emacsvox-terminal--secure-input-active-p t))
+                       (should-error (emacsvox-terminal-copy-region 1) :type 'user-error))
+                     (should (equal (car kill-ring) "red\nsky")))
+                   '(:speech "Region 2. Row 1, column 3 to row 2, column 5" "red\nsky")
+                   '(:sent "")))))
+
 (defun emacsvox-terminal-test--review-and-output (replay)
   "Use REPLAY to inspect a running command without losing its next lines."
   (emacsvox-terminal-test--command
@@ -987,6 +1029,7 @@ identify a field after the first letters or a whole line were sent."
       emacsvox-terminal-test--results-protected
       emacsvox-terminal-test--results-while-paused
       emacsvox-terminal-test--results-wrapped
+      emacsvox-terminal-test--region-review
       emacsvox-terminal-test--review-and-output
       emacsvox-terminal-test--shell-arrows
       emacsvox-terminal-test--stop-and-output

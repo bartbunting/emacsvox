@@ -383,6 +383,7 @@ terminal/review/emacsvox-terminal-layout-review.elc \
 terminal/review/emacsvox-terminal-explanation.elc \
 terminal/review/emacsvox-terminal-review.elc \
 terminal/review/emacsvox-terminal-review-mode.elc \
+terminal/review/emacsvox-terminal-region-commands.elc \
 terminal/review/emacsvox-terminal-result-review.elc \
 terminal/emacsvox-terminal.elc \
 terminal/adapters/eat/emacsvox-eat-hooks.elc \
@@ -842,10 +843,13 @@ terminal/input/emacsvox-terminal-completion.elc terminal/speech/emacsvox-termina
 terminal/review/emacsvox-terminal-explanation.elc terminal/review/emacsvox-terminal-layout-review.elc
 terminal/review/emacsvox-terminal-review-mode.elc: terminal/review/emacsvox-terminal-review.elc \
 terminal/input/emacsvox-terminal-completion.elc
+terminal/review/emacsvox-terminal-region-commands.elc: terminal/review/emacsvox-terminal-review-mode.elc \
+terminal/screen/emacsvox-terminal-regions.elc
 terminal/review/emacsvox-terminal-result-review.elc: terminal/review/emacsvox-terminal-review-mode.elc \
 terminal/output/emacsvox-terminal-results.elc
 terminal/emacsvox-terminal.elc: terminal/core/emacsvox-terminal-process.elc \
 terminal/input/emacsvox-terminal-input.elc terminal/speech/emacsvox-terminal-echo.elc \
+terminal/review/emacsvox-terminal-region-commands.elc \
 terminal/review/emacsvox-terminal-result-review.elc terminal/readers/editors/emacsvox-terminal-editor.elc
 terminal/adapters/eat/emacsvox-eat-hooks.elc: terminal/emacsvox-terminal.elc \
 terminal/adapters/eat/emacsvox-eat-display.elc
