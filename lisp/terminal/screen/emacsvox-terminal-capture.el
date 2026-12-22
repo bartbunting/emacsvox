@@ -159,6 +159,9 @@
           (get-char-property position 'help-echo))))
     (let ((traits
            (emacsvox-terminal--style-traits face mouse-face interactive-p)))
+      ;; Some terminals leave a wrapped private echo in the buffer.
+      (when (get-char-property position 'emacsvox-terminal--concealed)
+        (cl-pushnew 'concealed traits))
       (when (or face mouse-face interactive-p traits)
         (append
          (when face (list :face face))

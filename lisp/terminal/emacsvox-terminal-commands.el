@@ -79,6 +79,17 @@ terminal."
      'state-change 'button)
     paused))
 
+(defvar-local emacsvox-terminal--autospeak-option nil
+  "Earlier buffer-local option to keep in step with automatic feedback.")
+
+(defun emacsvox-terminal--set-autospeak (enabled &optional option)
+  "Set automatic feedback to ENABLED in this buffer.
+An adapter with an existing OPTION can register it during setup."
+  (when option (setq emacsvox-terminal--autospeak-option option))
+  (when emacsvox-terminal--autospeak-option
+    (set (make-local-variable emacsvox-terminal--autospeak-option) enabled))
+  (setq-local emacsvox-eat-autospeak enabled))
+
 (defun emacsvox-eat-toggle-autospeak (&optional argument)
   "Toggle automatic foreground feedback for this terminal.
 With positive prefix ARGUMENT enable it; with zero or negative prefix disable
@@ -88,10 +99,9 @@ remain available.  This also works from the terminal's frozen review buffer."
   (let ((terminal (emacsvox-terminal--control-buffer)) enabled)
     (with-current-buffer terminal
       (emacsvox-terminal--discard-automatic-feedback)
-      (setq-local emacsvox-eat-autospeak
-                  (if argument (> (prefix-numeric-value argument) 0)
-                    (not emacsvox-eat-autospeak)))
-      (setq enabled emacsvox-eat-autospeak))
+      (setq enabled (if argument (> (prefix-numeric-value argument) 0)
+                      (not emacsvox-eat-autospeak)))
+      (emacsvox-terminal--set-autospeak enabled))
     (emacsvox-terminal--submit
      (format "Terminal automatic feedback %s" (if enabled "enabled" "disabled"))
      (emacsvox-terminal--facts 'command-interaction 'state-changed)

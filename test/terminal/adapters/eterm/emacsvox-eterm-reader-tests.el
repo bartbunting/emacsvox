@@ -1,0 +1,245 @@
+;;; emacsvox-eterm-reader-tests.el --- Read Emacs Term with the shared engine  -*- lexical-binding: t; -*-
+;; Copyright (C) 2026 Emacsvox contributors
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;;; Code:
+
+(require 'emacsvox-eterm)
+(require 'emacsvox-terminal-test-support)
+
+(defun emacsvox-eterm-test--replay (width height steps)
+  "Render STEPS through Term's filter on a WIDTH by HEIGHT display."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (term-mode)
+      (let ((process (make-pipe-process :name "eterm-replay" :buffer (current-buffer)
+                                        :noquery t :coding 'no-conversion))
+            (send (symbol-function 'process-send-string))
+            (term-scroll-snap-to-bottom nil)
+            (emacsvox-speak-messages nil)
+            sent)
+        (unwind-protect
+            (progn
+              (set-marker (process-mark process) (point))
+              (term-char-mode)
+              (term-reset-size height width)
+              (run-hooks 'term-exec-hook)
+              (cl-letf (((symbol-function 'process-send-string)
+                         (lambda (child text)
+                           (if (eq child process) (push (copy-sequence text) sent)
+                             (funcall send child text))))
+                        ((symbol-function 'emacsvox-eterm--observation-failed)
+                         (lambda () (ert-fail "Term observation failed"))))
+                (emacsvox-terminal-test--replay
+                 steps (lambda (text)
+                         (term-emulate-terminal process (encode-coding-string text 'utf-8 t)))
+                 (lambda (event) (execute-kbd-macro (vector event)))
+                 (lambda (text) (term-send-string process text))
+                 (lambda () (prog1 (apply #'concat (reverse sent)) (setq sent nil)))
+                 (lambda (cols rows) (term-reset-size rows cols))
+                 (lambda (text) (term-send-invisible text process)))))
+          (delete-process process))))))
+
+(ert-deftest emacsvox-eterm-live-and-shared-regions ()
+  "Read a region through either prefix and monitor it without sending keys."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "A one\r\nB sky\r\nhost$ " '(:wait 200) '(:speech "A one\nB sky\nhost$ ")
+         (lambda ()
+           (let ((cursor (point)))
+             (set-marker emacsvox-eterm-pointer (+ 2 (point-min)))
+             (execute-kbd-macro (kbd "C-t m"))
+             (set-marker emacsvox-eterm-pointer (+ 4 (point-min)))
+             (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) nil)))
+               (emacsvox-eterm-define-window 1))
+             (should (= cursor (point))))
+           (execute-kbd-macro (kbd "C-e q g 1"))
+           (emacsvox-terminal-define-region 2 2 3 2 5)
+           (execute-kbd-macro (kbd "C-t 2"))
+           (execute-kbd-macro (kbd "C-t A"))
+           (emacsvox-terminal-set-focus-region 2)
+           (should (eql 1 emacsvox-eterm-filter-window))
+           (should (eql 2 emacsvox-eterm-focus-window)))
+         '(:speech "Region 1. Row 1, column 3 to row 1, column 5" "one"
+                   "Region 2. Row 2, column 3 to row 2, column 5" "sky"
+                   "Filter region 1" "Focus region 2")
+         "\e[2;3Hsea\e[3;7H" '(:wait 200) '(:speech)
+         "\e[1;3Htwo\e[3;7H" '(:wait 200) '(:speech "sea")
+         (lambda ()
+           (emacsvox-eterm-set-focus-window t)
+           (emacsvox-eterm-set-filter-window t)
+           (should-not (emacsvox-terminal--monitoring-regions-p)))
+         '(:speech "Focus off" "Filter off") '(:sent ""))))
+
+(ert-deftest emacsvox-eterm-concealed-copies ()
+  "Remove hidden cells from speech, review and both kinds of copy."
+  (let ((kill-ring nil) (kill-ring-yank-pointer nil) (register-alist nil)
+        (interprogram-cut-function nil) (interprogram-paste-function nil))
+    (emacsvox-eterm-test--replay
+     32 6
+     (list "a\e[8msam" '(:wait 10) "ple\e[0m b" '(:wait 210) '(:speech "a       b")
+           (lambda ()
+             (should-not (string-search "sample" (prin1-to-string (emacsvox-terminal--retained-display))))
+             (emacsvox-eterm-record-window 1 '(0 . 0) '(8 . 0))
+             (emacsvox-terminal-copy-region 1)
+             (should (equal (car kill-ring) "a       b"))
+             (set-marker emacsvox-eterm-marker (point-min))
+             (set-marker emacsvox-eterm-pointer (point-max))
+             (emacsvox-eterm-copy-region-to-register ?a)
+             (emacsvox-eterm-kill-ring-save-region)
+             (should (equal (get-register ?a) "a       b"))
+             (should (equal (car kill-ring) "a       b"))
+             (execute-kbd-macro (kbd "C-t 1")))
+           '(:speech "Copied region 1" "a       b") '(:sent "")))))
+
+(ert-deftest emacsvox-eterm-line-output-preserves-the-draft ()
+  "Read the incoming line exactly once, leaving local input in place."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "host$ " '(:wait 200) '(:speech "host$ ")
+         (lambda () (term-line-mode) (insert "draft"))
+         "\r\nnew " '(:wait 5) "line\r\n" '(:wait 240) '(:speech "new line")
+         (lambda ()
+           (should (string-suffix-p "draft" (buffer-string)))
+           (should-not (string-search "draft" (plist-get (emacsvox-terminal--retained-display) :text))))
+         '(:sent ""))))
+
+(ert-deftest emacsvox-eterm-backspace-does-not-erase-a-cell ()
+  "A terminal backspace moves the cursor but does not delete the cell."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "host$ ab" '(:wait 200) '(:speech "host$ ab")
+         (lambda ()
+           (let ((last-command-event 'backspace))
+             (term-emulate-terminal (get-buffer-process (current-buffer)) "\b"))
+           (should (equal (buffer-string) "host$ ab"))
+           (should (= (char-after) ?b)))
+         '(:wait 240) '(:speech) '(:sent ""))))
+
+(ert-deftest emacsvox-eterm-private-send-hides-delayed-echo ()
+  "Do not expose a delayed private response through review or live copy."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "Login> " '(:wait 200) '(:speech "Login> ")
+         '(:password "sample 42%") '(:sent "sample 42%\n")
+         "sample " '(:wait 200) '(:speech)
+         (lambda ()
+           (should-not (emacsvox-terminal--retained-display))
+           (should-error (emacsvox-eterm--marked-text) :type 'user-error))
+         "42%\r\n\r\nWelcome\r\nhost$ " '(:wait 240) '(:speech "Welcome\nhost$ ")
+         (lambda ()
+           (let ((screen (emacsvox-terminal--retained-display)))
+             (should (string-search "Welcome" (plist-get screen :text)))
+             (should-not (string-search "sample" (prin1-to-string screen)))
+             (should-not (emacsvox-terminal--result-views))))
+         '(:sent ""))))
+
+(ert-deftest emacsvox-eterm-live-pointer-and-autospeak ()
+  "Keep live review stationary and resume at the current cursor on request."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "host$ " '(:wait 200) '(:speech "host$ ")
+         (lambda ()
+           (execute-kbd-macro (kbd "C-t q"))
+           (should emacsvox-eterm-review-p)
+           (should (eq (key-binding "l") 'emacsvox-eterm-speak-pointer-line))
+           (set-marker emacsvox-eterm-pointer (point-min)))
+         "\r\nquiet\r\n" '(:wait 200) '(:speech)
+         (lambda ()
+           (should (= (point-min) emacsvox-eterm-pointer))
+           (execute-kbd-macro "q")
+           (should-not emacsvox-eterm-review-p)
+           (setq emacsvox-eterm-pointer-mode nil))
+         "new\r\n" '(:wait 200) '(:speech "new")
+         (lambda ()
+           (should (= (emacsvox-eterm--cursor) emacsvox-eterm-pointer))
+           (execute-kbd-macro (kbd "C-t C-q"))
+           (should-not emacsvox-eterm-autospeak)
+           (should-not emacsvox-eat-autospeak))
+         '(:speech "Terminal automatic feedback disabled")
+         "muted\r\n" '(:wait 200) '(:speech)
+         (lambda () (execute-kbd-macro (kbd "C-t C-q")))
+         "fresh\r\n" '(:wait 200) '(:speech "Terminal automatic feedback enabled" "fresh")
+         '(:sent ""))))
+
+(ert-deftest emacsvox-eterm-autospeak-default-is-local-to-term ()
+  "Keep both toggles in step without changing other adapters' defaults."
+  (let ((term-default (default-value 'emacsvox-eterm-autospeak))
+        (shared-default (default-value 'emacsvox-eat-autospeak)))
+    (unwind-protect
+        (progn
+          (emacsvox-eterm-test--replay
+           32 6
+           (list (lambda ()
+                   (emacsvox-eat-toggle-autospeak 0)
+                   (should-not emacsvox-eterm-autospeak)
+                   (emacsvox-eat-toggle-autospeak 1)
+                   (should emacsvox-eterm-autospeak)
+                   (emacsvox-toggle-eterm-autospeak t)
+                   (should-not (default-value 'emacsvox-eterm-autospeak))
+                   (should (eq shared-default (default-value 'emacsvox-eat-autospeak))))))
+          (emacsvox-eterm-test--replay 32 6 '("silent$ " (:wait 200) (:speech))))
+      (setq-default emacsvox-eterm-autospeak term-default))))
+
+(ert-deftest emacsvox-eterm-private-input-wraps-and-scrolls ()
+  "Never copy or retain a private echo across physical line boundaries."
+  (dolist (width '(11 16 32))
+    (ert-info ((format "Width %d" width))
+      (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil))
+        (emacsvox-eterm-test--replay
+         width 3
+         (list "Login> " '(:wait 200) '(:speech "Login> ")
+               '(:password "abcdefghi123456789") '(:sent "abcdefghi123456789\n")
+               "abcde" '(:wait 200) "fghi123456789" '(:wait 200) '(:speech)
+               (lambda ()
+                 (should-not (emacsvox-terminal--retained-display))
+                 (should-not (string-search "abc" (emacsvox-aural-source-substring
+                                                   (point-min) (point-max)))))
+               "\r\nWelcome\r\n" '(:wait 200) '(:speech "Welcome")
+               "next\r\n" '(:wait 200) '(:speech "next")
+               (lambda ()
+                 (let ((view (emacsvox-terminal--retained-display)))
+                   (should-not (string-search "789" (prin1-to-string view)))
+                   (should (string-search "Welcome" (plist-get view :text))))
+                 (set-marker emacsvox-eterm-marker (point-min))
+                 (set-marker emacsvox-eterm-pointer (point-max))
+                 (emacsvox-eterm-kill-ring-save-region)
+                 (should (string-match-p "Welcome\nnext" (car kill-ring)))
+                 (should-not (string-match-p "abc\\|fgh\\|123\\|789" (car (split-string (car kill-ring) "Welcome")))))))))))
+
+(ert-deftest emacsvox-eterm-private-input-without-echo ()
+  "A non-echoed private send must leave the reply audible."
+  (emacsvox-eterm-test--replay
+   24 6
+   (list "Login> " '(:wait 200) '(:speech "Login> ")
+         '(:password "sample") '(:sent "sample\n")
+         "\r\nWelcome\r\n" '(:wait 200) '(:speech "Welcome")
+         "next\r\n" '(:wait 200) '(:speech "next"))))
+
+(ert-deftest emacsvox-eterm-live-review-preserves-character-redraws ()
+  "Term must not treat rows below the cursor as a local draft during review."
+  (emacsvox-eterm-test--replay
+   25 6
+   (list (lambda () (setq-local emacsvox-eat-autospeak nil))
+         "old text\r\nmore data\r\nhost$ \e[1;1H" '(:wait 180)
+         (lambda ()
+           (execute-kbd-macro (kbd "C-t q"))
+           (should (term-in-char-mode))
+           (should (eq (key-binding (kbd "C-e q r")) 'emacsvox-eat-review-screen)))
+         "\e[2;1Hsome more\e[1;1H" '(:wait 220)
+         (lambda ()
+           (should (equal '("old text" "some more" "host$ ")
+                          (plist-get (emacsvox-terminal--retained-display) :rows)))
+           (execute-kbd-macro "q")
+           (should-not emacsvox-eterm-review-p)
+           (should (eq (key-binding "q") 'term-send-raw))
+           (execute-kbd-macro (kbd "C-t q"))
+           (term-line-mode)
+           (should-not emacsvox-eterm-review-p)
+           (should (term-in-line-mode)))
+         '(:sent ""))))
+
+(provide 'emacsvox-eterm-reader-tests)
+;;; emacsvox-eterm-reader-tests.el ends here

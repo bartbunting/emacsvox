@@ -391,6 +391,7 @@ terminal/adapters/eat/emacsvox-eat-input.elc \
 terminal/adapters/eat/emacsvox-eat-installation.elc \
 terminal/adapters/eat/emacsvox-eat.elc \
 terminal/adapters/eterm/emacsvox-eterm-display.elc \
+terminal/adapters/eterm/emacsvox-eterm-hooks.elc \
 terminal/adapters/ghostel/emacsvox-ghostel-display.elc \
 terminal/adapters/ghostel/emacsvox-ghostel-input.elc \
 terminal/adapters/ghostel/emacsvox-ghostel.elc \
@@ -860,8 +861,9 @@ terminal/adapters/eat/emacsvox-eat.elc: terminal/adapters/eat/emacsvox-eat-hooks
 terminal/adapters/eat/emacsvox-eat-display.elc terminal/adapters/eat/emacsvox-eat-input.elc \
 terminal/adapters/eat/emacsvox-eat-installation.elc
 terminal/adapters/eterm/emacsvox-eterm-display.elc: terminal/screen/emacsvox-terminal-capture.elc
-integrations/emacsvox-eterm.elc: terminal/emacsvox-terminal.elc \
+terminal/adapters/eterm/emacsvox-eterm-hooks.elc: terminal/emacsvox-terminal.elc \
 terminal/adapters/eterm/emacsvox-eterm-display.elc
+integrations/emacsvox-eterm.elc: terminal/adapters/eterm/emacsvox-eterm-hooks.elc
 terminal/adapters/ghostel/emacsvox-ghostel-display.elc: terminal/output/emacsvox-terminal-render.elc \
 terminal/output/emacsvox-terminal-program.elc
 terminal/adapters/ghostel/emacsvox-ghostel-input.elc: core/emacsvox-advice-editing.elc \

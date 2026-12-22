@@ -27,12 +27,8 @@
 ;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
-;; This module makes eterm talk.
-;; Eterm is the new terminal emulator for Emacs.
-;; Use of emacsvox with eterm really needs an info page.
-;; At present, the only documentation is the source level documentation.
-;; This module uses Control-t as an additional prefix key to allow the user
-;; To move around the terminal and have different parts spoken.
+;; Emacs Term uses the shared terminal reader for application output.
+;; The C-t prefix controls the live review pointer and Term commands.
 
 ;;; Code:
 
@@ -41,12 +37,10 @@
 (defvar buffer-read-only)
 (defvar emacsvox-eterm-keymap)
 (defvar emacsvox-eterm-marker)
-(defvar emacsvox-eterm-maximum-windows)
 (defvar emacsvox-eterm-pointer)
 (defvar emacsvox-eterm-prefix)
 (defvar emacsvox-eterm-raw-prefix)
 (defvar emacsvox-eterm-review-p)
-(defvar emacsvox-eterm-window-table)
 (defvar emacsvox-prefix)
 (defvar eterm-char-mode)
 (defvar term-home-marker)
@@ -57,8 +51,11 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'term)
-(require 'emacsvox-terminal)
-(require 'emacsvox-eterm-display)
+(defvaralias 'emacsvox-eterm-maximum-windows 'emacsvox-terminal--region-count)
+(defvaralias 'emacsvox-eterm-window-table 'emacsvox-terminal--region-table)
+(defvaralias 'emacsvox-eterm-focus-window 'emacsvox-terminal--focus-region)
+(defvaralias 'emacsvox-eterm-filter-window 'emacsvox-terminal--filter-region)
+(require 'emacsvox-eterm-hooks)
 
 ;;;  custom
 
@@ -210,12 +207,11 @@ in a non eterm buffer if executed via C-e C-e"
    (t (beep))))
 
 (defun emacsvox-eterm-speak-cursor ()
-  "Speak cursor position."
+  "Speak the position of the program cursor."
   (interactive)
-  (message
-   "Cursor at Row %s Column %s"
-   (term-current-row)
-   (term-current-column)))
+  (let ((cell (emacsvox-eterm-position-to-coordinates
+               (or (emacsvox-eterm--cursor) (point)))))
+    (message "Cursor at row %d column %d" (cdr cell) (car cell))))
 
 (defun emacsvox-eterm-speak-pointer ()
   "Speak current pointer position."
@@ -274,8 +270,7 @@ Pronounces character phonetically unless  called with a PREFIX arg."
 (defun emacsvox-eterm-pointer-to-cursor ()
   "Move the pointer to the cursor."
   (interactive)
-  
-  (set-marker emacsvox-eterm-pointer (point))
+  (set-marker emacsvox-eterm-pointer (or (emacsvox-eterm--cursor) (point)))
   (when (called-interactively-p 'interactive)
     (emacsvox-icon 'large-movement)
     (emacsvox-eterm-speak-cursor)))
@@ -519,37 +514,47 @@ Optional argument COUNT specifies how many changes to skip."
 terminal. See commands provided by the emacsvox extension to eterm:
 \\{emacsvox-eterm-keymap}
 Each term-mode buffer has a buffer local value of this variable. ")
-(defvar emacsvox-eterm-review-p nil
+(defvar-local emacsvox-eterm-review-p nil
   "T if eterm is in review mode.
 In review mode, you can move around the terminal and listen to parts of it.
 Do not set this variable by hand.
 Use \\[emacsvox-eterm-toggle-review].")
 
+(defvar-local emacsvox-eterm--previous-map nil
+  "Local override and its scope before dedicated Term review.")
+
+(defun emacsvox-eterm--leave-review ()
+  "Release this buffer's review override, restoring its earlier scope."
+  (when emacsvox-eterm-review-p
+    (if (car emacsvox-eterm--previous-map)
+        (setq-local overriding-local-map (cdr emacsvox-eterm--previous-map))
+      (kill-local-variable 'overriding-local-map))
+    (setq emacsvox-eterm--previous-map nil emacsvox-eterm-review-p nil)))
+
 (defun emacsvox-eterm-toggle-review ()
-  "Toggle state of eterm review.
-In review mode, you can move around the terminal and listen to the contents
-without sending input to the terminal itself."
+  "Toggle live pointer review in Term character mode.
+Use the review keys without a prefix.  Press q to resume ordinary input."
   (interactive)
-  (emacsvox-eterm-nuke-cached-info)
-  (setq mode-line-process
-        '("review"))
-  (if eterm-char-mode
-      (cond
-       (emacsvox-eterm-review-p        ;turn it off
-        (message "Returning to terminal character mode ")
-        (setq emacsvox-eterm-review-p nil)
-        (use-local-map term-raw-map))
-       (t                               ; turn it on
-        (message "Entering terminal review mode press  q  to return to normal")
-        (setq emacsvox-eterm-review-p t)
-        (use-local-map emacsvox-eterm-keymap)))
-    (message
-     "Terminal review should be used when eterm is in character mode "))
+  (unless eterm-char-mode
+    (user-error "Switch to Term character mode for live pointer review"))
+  (cond
+   (emacsvox-eterm-review-p
+    (emacsvox-eterm--leave-review)
+    (setq mode-line-process '("char"))
+    (message "Terminal character mode"))
+   (t
+    ;; Term identifies character mode by its local map.  Replacing it
+    ;; would make Term save everything after the cursor as a line draft.
+    (setq emacsvox-eterm--previous-map
+          (cons (local-variable-p 'overriding-local-map) overriding-local-map))
+    (setq-local overriding-local-map emacsvox-eterm-keymap)
+    (setq emacsvox-eterm-review-p t mode-line-process '("review"))
+    (message "Terminal review. Press q to return to character mode")))
   (emacsvox-icon (if emacsvox-eterm-review-p 'on 'off)))
 
 ;;;   Cut and paste while reviewing:
 
-(defvar emacsvox-eterm-marker nil
+(defvar-local emacsvox-eterm-marker nil
   "Marker used by emacsvox to yank when in eterm review mode.")
 
 (defun emacsvox-eterm-set-marker ()
@@ -570,34 +575,29 @@ to by the emacsvox eterm pointer."
                (cdr coordinates)
                (car coordinates)))))
 
-(defun emacsvox-eterm-kill-ring-save-region  ()
-  "Copy text from terminal to kill ring.
-This copies  region delimited by the emacsvox eterm marker
-set by command \\[emacsvox-eterm-set-marker] and the
-emacsvox eterm pointer."
-  (interactive)
-  (kill-ring-save (marker-position emacsvox-eterm-marker)
-                  (marker-position emacsvox-eterm-pointer))
-  (emacsvox-icon 'mark-object)
-  (message "Snarfed %s characters "
-           (abs (- (marker-position emacsvox-eterm-marker)
-                   (marker-position emacsvox-eterm-pointer)))))
+(defun emacsvox-eterm--marked-text ()
+  "Return visible text between the live pointer and Term review mark."
+  (when (or emacsvox-terminal--secure-input-active-p (emacsvox-terminal--protected-row-p))
+    (user-error "Terminal review is unavailable during secure input"))
+  (let ((start (min emacsvox-eterm-marker emacsvox-eterm-pointer))
+        (end (max emacsvox-eterm-marker emacsvox-eterm-pointer)))
+    (car (emacsvox-terminal--display-content start end nil))))
 
-(defun emacsvox-eterm-copy-region-to-register  (register)
-  "Copy text from terminal to an Emacs REGISTER.
-This copies  region delimited by the emacsvox eterm marker
-set by command \\[emacsvox-eterm-set-marker] and the
-emacsvox eterm pointer to a register."
+(defun emacsvox-eterm-kill-ring-save-region ()
+  "Copy visible text between the Term mark and live pointer to the kill ring."
+  (interactive)
+  (let ((text (emacsvox-eterm--marked-text)))
+    (kill-new text)
+    (emacsvox-icon 'mark-object)
+    (message "Copied %d characters" (length text))))
+
+(defun emacsvox-eterm-copy-region-to-register (register)
+  "Copy visible text between the Term mark and live pointer to REGISTER."
   (interactive (list (register-read-with-preview "Copy to register: ")))
-  (copy-to-register register
-                    (marker-position emacsvox-eterm-marker)
-                    (marker-position emacsvox-eterm-pointer)
-                    nil)
-  (emacsvox-icon 'mark-object)
-  (message "Snarfed %s characters to register %c "
-           (abs (- (marker-position emacsvox-eterm-marker)
-                   (marker-position emacsvox-eterm-pointer)))
-           register))
+  (let ((text (emacsvox-eterm--marked-text)))
+    (set-register register text)
+    (emacsvox-icon 'mark-object)
+    (message "Copied %d characters to register %c" (length text) register)))
 
 (defun emacsvox-eterm-paste-register (register)
   "Paste contents of REGISTER at current location.
@@ -612,361 +612,114 @@ sent to the terminal as if it were typed by the user."
      (t (error "Register %c does not contain text"
                register)))))
 
-;;;   Defining and speaking terminal windows:
+;;;   Numbered terminal regions:
 
-;; A window structure is of the form
-;; [column row right-stretch left-stretch ]
+;; Term's public window names use zero-based (column . row) pairs.
+;; The shared commands prompt for one-based row and column numbers.
 
-(defun emacsvox-eterm-make-window (top-left bottom-right
-                                            right-stretch left-stretch)
-  (let ((win (make-vector 4  nil)))
-    (aset win 0 top-left)
-    (aset win 1 bottom-right)
-    (aset win 2 right-stretch)
-    (aset win 3 left-stretch)
-    win))
+(defun emacsvox-eterm-make-window (top-left bottom-right right-stretch left-stretch)
+  (emacsvox-terminal--rectangle top-left bottom-right right-stretch left-stretch))
 
 (defun emacsvox-eterm-window-top-left (w) (aref w 0))
 (defun emacsvox-eterm-window-bottom-right (w) (aref w 1))
 (defun emacsvox-eterm-window-right-stretch (w) (aref w 2))
-(defun emacsvox-eterm-window-left-stretch  (w) (aref w 3))
+(defun emacsvox-eterm-window-left-stretch (w) (aref w 3))
 
-(defun  emacsvox-eterm-coordinate-within-window-p (coordinate id)
-  "Predicate to test if COORDINATE is within window.
-Argument ID specifies the window."
+(defun emacsvox-eterm-coordinate-within-window-p (coordinate id)
+  "Whether COORDINATE is inside region ID, including stretched edges."
   (when (and coordinate id)
-    (let*  ((window  (emacsvox-eterm-get-window id))
-            (row (cdr coordinate))
-            (column (car coordinate))
-            (left-stretch (emacsvox-eterm-window-left-stretch window))
-            (right-stretch (emacsvox-eterm-window-right-stretch window))
-            (top-left-row (cdr
-                           (emacsvox-eterm-window-top-left window)))
-            (top-left-column (car
-                              (emacsvox-eterm-window-top-left window)))
-            (bottom-right-row (cdr
-                               (emacsvox-eterm-window-bottom-right window)))
-            (bottom-right-column
-             (car (emacsvox-eterm-window-bottom-right window))))
-      (not
-       (or  (< row top-left-row)
-            (> row bottom-right-row)
-            (and (not left-stretch) (< column top-left-column))
-            (and (not right-stretch) (> column bottom-right-column)))))))
-
-;; Translate a screen position to a buffer position
+    (let* ((window (emacsvox-eterm-get-window id))
+           (first (emacsvox-eterm-window-top-left window))
+           (last (emacsvox-eterm-window-bottom-right window)))
+      (and (<= (cdr first) (cdr coordinate) (cdr last))
+           (or (emacsvox-eterm-window-left-stretch window)
+               (<= (car first) (car coordinate)))
+           (or (emacsvox-eterm-window-right-stretch window)
+               (<= (car coordinate) (car last)))))))
 
 (defun emacsvox-eterm-coordinates-to-position (coordinates)
-  "Translate screen COORDINATES to buffer position.
-This translate  screen coordinates specified
-as a cons cell (column .  row) to a buffer position in the eterm buffer"
-  
-  (let ((column (car coordinates))
-        (row (cdr coordinates)))
-    (save-excursion
-      (save-restriction
-        (emacsvox-eterm-nuke-cached-info)
-        (narrow-to-region term-home-marker (point-max))
-        (term-goto row column)
-        (emacsvox-eterm-nuke-cached-info)
-        (point)))))
-
-;; Translate buffer position to screen coordinates.
-;; returns a cons cell (column . row)
-(defun emacsvox-eterm-position-to-coordinates (pos)
-  "Translate a buffer POS in the eterm buffer to screen coordinates."
-  
+  "Return the position of COORDINATES without inserting screen padding."
   (save-excursion
-    (save-restriction
-      (narrow-to-region term-home-marker (point-max))
-      (goto-char pos)
-      (emacsvox-eterm-nuke-cached-info)
-      (let ((coordinates
-             (cons
-              (term-current-column)
-              (term-current-row))))
-        (emacsvox-eterm-nuke-cached-info)
-        coordinates))))
+    (goto-char term-home-marker)
+    (forward-line (cdr coordinates))
+    (move-to-column (car coordinates))
+    (point)))
 
-;; return contents of a term window
+(defun emacsvox-eterm-position-to-coordinates (pos)
+  "Translate buffer position POS to a zero-based (column . row) pair."
+  (let ((coordinates (emacsvox-terminal--cursor-coordinates
+                      pos term-home-marker (point-max))))
+    (unless coordinates (user-error "Choose a position on the live screen"))
+    (cons (cdr coordinates) (car coordinates))))
+
 (defun emacsvox-eterm-return-window-contents (eterm-window)
-  "Return  the contents of a window as a string.
-Argument ETERM-WINDOW specifies a predefined eterm window."
-  
-  (let ((start nil)
-        (end nil)
-        (right-stretch (emacsvox-eterm-window-right-stretch eterm-window))
-        (left-stretch (emacsvox-eterm-window-left-stretch eterm-window))
-        (contents nil)
-        (top-left
-         (emacsvox-eterm-window-top-left eterm-window))
-        (bottom-right
-         (emacsvox-eterm-window-bottom-right eterm-window)))
-    (save-excursion
-      (save-restriction
-        (narrow-to-region term-home-marker (point-max))
-        (setq start (emacsvox-eterm-coordinates-to-position top-left)
-              end (emacsvox-eterm-coordinates-to-position bottom-right))
-        (setq contents
-              (cond
-               ((and left-stretch right-stretch) ;; stretchable window
-                (goto-char start)
-                (beginning-of-line)
-                (setq start (point))
-                (goto-char end)
-                (end-of-line)
-                (buffer-substring start (point)))
-               (right-stretch
-                (let  ((lines nil))
-                  (goto-char start)
-                  (while (< start end)
-                    (end-of-line)
-                    (push
-                     (buffer-substring start (point))
-                     lines)
-                    (forward-line 1)
-                    (forward-line 0)
-                    (forward-char (car top-left))
-                    (setq start (point)))
-                  (setq lines (nreverse lines))
-                  (mapconcat 'identity
-                             lines " \n ")))
-               (left-stretch
-                (let  ((lines nil))
-                  (goto-char start)
-                  (forward-line 0)
-                  (setq start (point))
-                  (while (< start end)
-                    (forward-char (car bottom-right))
-                    (push
-                     (buffer-substring start (point))
-                     lines)
-                    (forward-line 1)
-                    (forward-line 0)
+  "Return visible text in ETERM-WINDOW from the retained terminal display."
+  (string-join (emacsvox-terminal--region-rows
+                eterm-window (emacsvox-terminal--region-display)) "\n"))
 
-                    (setq start (point)))
-                  (setq lines (nreverse lines))
-                  (mapconcat 'identity
-                             lines " \n ")))
-               (t (mapconcat 'identity
-                             (extract-rectangle start end)
-                             " \n "))))
-        (emacsvox-eterm-nuke-cached-info)
-        contents))))
-
-(defvar emacsvox-eterm-maximum-windows 20
-  "Variable specifying how many windows can be defined.")
-
-(defvar emacsvox-eterm-window-table
-  (make-vector emacsvox-eterm-maximum-windows  nil)
-  "Vector of window positions.
-A terminal window is recorded by the  positions of its top left
-and bottom right.")
-
-(defun emacsvox-eterm-record-window  (window-id
-                                      top-left bottom-right
-                                      &optional right-stretch left-stretch)
-  "Insert this window definition into the table of terminal windows.
-Argument WINDOW-ID specifies the window.
-Argument TOP-LEFT  specifies top-left of window.
-Argument BOTTOM-RIGHT  specifies bottom right of window.
-Optional argument RIGHT-STRETCH  specifies if the window stretches to the right.
-Optional argument LEFT-STRETCH  specifies if the window stretches to the left."
-  (cl-assert (< window-id emacsvox-eterm-maximum-windows)  t
-             "Your installation of Emacsvox only supports %d windows"
-             emacsvox-eterm-maximum-windows)
-  (aset emacsvox-eterm-window-table window-id
-        (emacsvox-eterm-make-window top-left bottom-right
-                                    right-stretch left-stretch)))
+(defun emacsvox-eterm-record-window
+    (window-id top-left bottom-right &optional right-stretch left-stretch)
+  "Record WINDOW-ID between TOP-LEFT and BOTTOM-RIGHT.
+Extend to the edges named by RIGHT-STRETCH and LEFT-STRETCH."
+  (emacsvox-terminal--record-region
+   window-id top-left bottom-right right-stretch left-stretch))
 
 (defun emacsvox-eterm-get-window (id)
-  "Retrieve a window.
-Argument ID specifies window whose definition is being requested."
-  (cl-assert (<  id emacsvox-eterm-maximum-windows)  t
-             "Your installation of Emacsvox only supports %d windows"
-             emacsvox-eterm-maximum-windows)
-  (or (aref emacsvox-eterm-window-table  id)
-      (error "Window %s is not defined" id)))
+  "Return the definition of terminal region ID."
+  (emacsvox-terminal--region id))
 
 (defun emacsvox-eterm-define-window (id)
-  "Prompt for a window ID.
-The window is then define to be
-the rectangle delimited by point and eterm mark.  This is to
-be used when emacsvox is set to review mode inside an
-eterm."
-
-  (interactive "nDefine window: ")
-  (cl-assert (<  id emacsvox-eterm-maximum-windows)  t
-             "Your installation of Emacsvox only supports %d windows"
-             emacsvox-eterm-maximum-windows)
-  (let  ((top-left
-          (emacsvox-eterm-position-to-coordinates
-           (marker-position emacsvox-eterm-marker)))
-         (bottom-right
-          (emacsvox-eterm-position-to-coordinates (marker-position
-                                                   emacsvox-eterm-pointer)))
-         (right-stretch
-          (y-or-n-p "Should the window stretch to the right as required "))
-         (left-stretch
-          (y-or-n-p "Should the window stretch to the left as required ")))
-    (emacsvox-eterm-record-window  id top-left bottom-right
-                                   right-stretch left-stretch)
-    (message "Defined %s window %s
-with top left at %s %s
-and bottom right at %s %s"
-             (cond
-              ((and left-stretch right-stretch)
-               " stretchable ")
-              (left-stretch " left stretchable")
-              (right-stretch " right stretchable ")
-              (t " "))
-             id (cdr top-left) (car top-left)
-             (cdr bottom-right) (car bottom-right))))
+  "Define region ID between the Term review mark and live pointer."
+  (interactive "nDefine region number: ")
+  (let ((first (emacsvox-eterm-position-to-coordinates emacsvox-eterm-marker))
+        (last (emacsvox-eterm-position-to-coordinates emacsvox-eterm-pointer)))
+    (emacsvox-terminal-define-region
+     id (1+ (cdr first)) (1+ (car first)) (1+ (cdr last)) (1+ (car last))
+     (y-or-n-p "Extend to the right edge? ") (y-or-n-p "Extend to the left edge? "))))
 
 (defun emacsvox-eterm-speak-window (id)
-  "Speak an eterm window.
-Argument ID specifies the window."
-  (interactive "nSpeak window")
-  (cl-assert (<  id emacsvox-eterm-maximum-windows)  t
-             "Your installation of Emacsvox only supports %d windows"
-             emacsvox-eterm-maximum-windows)
-  (save-excursion
-    (save-restriction
-      (narrow-to-region term-home-marker (point-max))
-      (tts-speak
-       (emacsvox-eterm-return-window-contents
-        (emacsvox-eterm-get-window id))))))
+  "Read terminal region ID."
+  (interactive "nRead region number: ")
+  (emacsvox-terminal-speak-region id))
 
 (defun emacsvox-eterm-yank-window (id)
-  "Yank contents of  an eterm window at point."
-  (interactive "nYank contents of window")
-  (cl-assert (<  id emacsvox-eterm-maximum-windows)  t
-             "Your installation of Emacsvox only supports %d windows"
-             emacsvox-eterm-maximum-windows)
-  (insert
-   (save-excursion
-     (save-restriction
-       (narrow-to-region term-home-marker (point-max))
-       (emacsvox-eterm-return-window-contents
-        (emacsvox-eterm-get-window id)))))
+  "Insert the visible text of terminal region ID at point."
+  (interactive "nInsert region number: ")
+  (insert (emacsvox-eterm-return-window-contents (emacsvox-eterm-get-window id)))
   (emacsvox-icon 'yank-object)
-  (message "Yanked contents of window %s at point" id))
+  (message "Inserted region %d" id))
 
-(defun emacsvox-eterm-describe-window  (id)
-  "Describe an eterm  window.
-Description indicates eterm window coordinates and whether it is stretchable"
-  (interactive "nDescribe window: ")
-  (let* ((window (emacsvox-eterm-get-window id))
-         (top-left (emacsvox-eterm-window-top-left window))
-         (bottom-right (emacsvox-eterm-window-bottom-right window))
-         (right-stretch (emacsvox-eterm-window-right-stretch window))
-         (left-stretch (emacsvox-eterm-window-left-stretch window)))
-    (message " %s window %s
-has  top left at %s %s
-and bottom right at %s %s"
-             (cond
-              ((and left-stretch right-stretch)
-               " stretchable ")
-              (left-stretch " left stretchable")
-              (right-stretch " right stretchable ")
-              (t " "))
-             id (cdr top-left) (car top-left)
-             (cdr bottom-right) (car bottom-right))))
-
-(defvar emacsvox-eterm-focus-window nil
-  "Current window that emacsvox eterm focuses on")
-(make-variable-buffer-local 'emacsvox-eterm-filter-window)
+(defun emacsvox-eterm-describe-window (id)
+  "Describe the bounds and monitoring settings of terminal region ID."
+  (interactive "nDescribe region number: ")
+  (emacsvox-terminal-describe-region id))
 
 (defun emacsvox-eterm-set-focus-window (flag)
-  "Prompt for the id of a predefined window,
-and set the `focus' window to it.
-Non-nil interactive prefix arg `unsets' the focus window;
-this is equivalent to having the entire terminal as the focus window (this is
-what eterm starts up with).
-Setting the focus window results in emacsvox  monitoring screen
-and speaking that window upon seeing screen activity."
+  "Choose a region to read.  A prefix argument FLAG clears the focus."
   (interactive "P")
-  
-  (let  ((window-id nil))
-    (cond
-     (flag (setq emacsvox-eterm-focus-window nil)
-           (message "Emacsvox eterm focus set to entire screen "))
-     (t
-      (setq window-id
-            (read-minibuffer  "Specify eterm window to focus on "))
-      (cl-assert (numberp window-id) t
-                 "Please specify a valid window id, a
-non-negative integer ")
-      (cond
-       ((= 0 window-id)
-        (message "Unset focus window.")
-        (setq emacsvox-eterm-focus-window nil))
-       (t
-        (setq emacsvox-eterm-focus-window window-id)
-        (message "Set emacsvox eterm focus window  to %d "
-                 window-id)))))))
-
-(defvar emacsvox-eterm-filter-window nil
-  "Window id used to filter screen activity.")
-
-(make-variable-buffer-local 'emacsvox-eterm-filter-window)
+  (emacsvox-terminal-set-focus-region
+   (if flag 0 (read-number "Focus region, 0 for none: "))))
 
 (defun emacsvox-eterm-set-filter-window (flag)
-  "Prompt for the id of a predefined window,
-and set the `filter' window to it.
-Non-nil interactive prefix arg `unsets' the filter window;
-this is equivalent to having the entire terminal as the filter window (this is
-what eterm starts up with).
-Setting the filter window results in emacsvox  only monitoring screen
-activity within the filter window."
+  "Choose a region to watch.  A prefix argument FLAG clears the filter."
   (interactive "P")
-  
-  (let  ((window-id nil))
-    (cond
-     (flag (setq emacsvox-eterm-filter-window nil)
-           (message "Emacsvox eterm filter set to entire screen "))
-     (t
-      (setq window-id
-            (read-minibuffer  "Specify eterm window to filter on "))
-      (cl-assert (numberp window-id) t
-                 "Please specify a valid window id, a non-negative integer ")
-      (cond
-       ((= 0 window-id)
-        (message "Unset filter window.")
-        (setq emacsvox-eterm-filter-window nil))
-       (t
-        (setq emacsvox-eterm-filter-window window-id)
-        (message "Set emacsvox eterm filter window  to %d " window-id)))))))
+  (emacsvox-terminal-set-filter-region
+   (if flag 0 (read-number "Filter region, 0 for none: "))))
 
 (defun emacsvox-eterm-toggle-focus-window ()
-  "Toggle active state of focus window."
+  "Clear the focus or focus on region 1."
   (interactive)
-  
-  (if emacsvox-eterm-focus-window
-      (setq emacsvox-eterm-focus-window nil)
-    (setq emacsvox-eterm-focus-window 1))
-  (tts-stop)
-  (emacsvox-icon (if emacsvox-eterm-focus-window
-                     'on 'off)))
+  (emacsvox-terminal-set-focus-region (if emacsvox-eterm-focus-window 0 1)))
 
 (defun emacsvox-eterm-toggle-filter-window ()
-  "Toggle active state of filter window."
+  "Clear the filter or watch region 1."
   (interactive)
-  
-  (if emacsvox-eterm-filter-window
-      (setq emacsvox-eterm-filter-window nil)
-    (setq emacsvox-eterm-filter-window 1))
-  (tts-stop)
-  (emacsvox-icon (if emacsvox-eterm-filter-window
-                     'on 'off)))
+  (emacsvox-terminal-set-filter-region (if emacsvox-eterm-filter-window 0 1)))
 
 (defun emacsvox-eterm-speak-predefined-window ()
-  "Speak a predefined eterm window between 1 and 10."
+  "Read the terminal region selected with a digit from 0 to 9."
   (interactive)
-  (emacsvox-eterm-speak-window
-   (condition-case nil
-       (read (format "%c" last-input-event))
-     (error nil))))
+  (emacsvox-eterm-speak-window (- last-input-event ?0)))
 
 ;;;   advice emulator
 
@@ -997,7 +750,10 @@ activity within the filter window."
   (make-local-variable 'emacsvox-eterm-pointer)
   (setq emacsvox-eterm-pointer (copy-marker (point)))
   (make-local-variable 'emacsvox-eterm-marker)
-  (setq emacsvox-eterm-marker (copy-marker (point))))
+  (setq emacsvox-eterm-marker (copy-marker (point)))
+  (setq-local eterm-char-mode (term-in-char-mode)
+              eterm-line-mode (term-in-line-mode))
+  (emacsvox-eterm--setup))
 
 (advice-add
  'term-mode :after #'emacsvox--advice-term-mode-after
@@ -1009,31 +765,25 @@ activity within the filter window."
 (defvar emacsvox-eterm-column nil
   "Record the column last spoken")
 
-(defvar emacsvox-eterm-marker nil
-  "Mark set in an eterm buffer. Used to cut and paste from the terminal.")
+(defvar-local emacsvox-eterm-autospeak t
+  "Allow automatic speech in new Term buffers.
+Use \\[emacsvox-toggle-eterm-autospeak] to change a running session.")
 
-(defvar emacsvox-eterm-autospeak t
-  "Tells if eterm output is automatically spoken when in line mode.
-Use emacsvox-toggle-eterm-autospeak bound to
-\\[emacsvox-toggle-eterm-autospeak] to set this.")
+(defun emacsvox-toggle-eterm-autospeak (&optional prefix)
+  "Toggle automatic feedback in this Term buffer.
+With PREFIX, also use the new value for future Term buffers."
+  (interactive "P")
+  (let ((enabled (emacsvox-eat-toggle-autospeak)))
+    (when prefix (setq-default emacsvox-eterm-autospeak enabled))
+    enabled))
 
-(make-variable-buffer-local 'emacsvox-eterm-autospeak)
-
-(ems-generate-switcher 'emacsvox-toggle-eterm-autospeak
-                       'emacsvox-eterm-autospeak
-                       "Toggle state of eterm autospeak.
-When eterm autospeak is turned on and the terminal is in line
-mode, all output to the terminal is automatically spoken.
-Interactive prefix arg means toggle the global default value, and
-then set the current local value to the result.")
-
-(defvar eterm-line-mode nil
+(defvar-local eterm-line-mode nil
   "T if eterm is in line mode.")
 
-(defvar eterm-char-mode t
+(defvar-local eterm-char-mode t
   "Flag indicating if eterm is in char mode.")
 
-(defvar emacsvox-eterm-pointer-mode t
+(defvar-local emacsvox-eterm-pointer-mode t
   "If T then the emacsvox pointer will not track the terminal cursor.
 Do not set this by hand.
 Use emacsvox-eterm-toggle-pointer-mode bound to
@@ -1044,80 +794,6 @@ Use emacsvox-eterm-toggle-pointer-mode bound to
   (emacsvox-eterm-coordinate-within-window-p
    (cons (term-current-column) (term-current-row))
    window))
-
-(defun emacsvox--advice-term-emulate-terminal-around
-    (original proc str)
-  "Record position, emulate, then speak what happened.\nAlso keep track of terminal highlighting etc.  Feedback is\nlimited to current window If a `current window` is set (see\ncommand emacsvox-eterm-set-filter-window bound to\n\\[emacsvox-eterm-set-filter-window].  How output is spoken\ndepends on whether the terminal is in character or line mode.\n\nWhen in character mode, output is spoken like off a real\nterminal.  When in line mode, behavior resembles that of comint\nmode; i.e. you hear the output if emacsvox-eterm-autospeak is t.\nDo not set this variable by hand: See command\nemacsvox-toggle-eterm-autospeak bound to\n\\[emacsvox-toggle-eterm-autospeak]"
-  (when (process-live-p proc)
-    (let
-        ((emacsvox-eterm-window
-          (get-buffer-window (process-buffer proc)))
-         (emacsvox-eterm-row (term-current-row))
-         (emacsvox-eterm-column (term-current-column))
-         (current-char (preceding-char)) (new-row nil)
-         (new-column nil) (old-point (point))
-         (tts-stop-immediately (not eterm-line-mode))
-         (inhibit-read-only t))
-      (let ((result (funcall original proc str)))
-        (setq new-row (term-current-row) new-column
-              (term-current-column))
-        (when
-            (and emacsvox-eterm-autospeak
-                 (window-live-p emacsvox-eterm-window)
-                 (or (not emacsvox-eterm-focus-window)
-                     (emacsvox-eterm-activity-window
-                      emacsvox-eterm-focus-window)
-                     (emacsvox-eterm-activity-window
-                      emacsvox-eterm-filter-window)))
-          (cond
-           ((and eterm-char-mode emacsvox-eterm-filter-window
-                 (not
-                  (and
-                   (emacsvox-eterm-coordinate-within-window-p
-                    (cons new-column new-row)
-                    emacsvox-eterm-filter-window)
-                   (emacsvox-eterm-coordinate-within-window-p
-                    (cons (term-current-column) (term-current-row))
-                    emacsvox-eterm-filter-window))))
-            nil)
-           ((and eterm-line-mode emacsvox-eterm-autospeak)
-            (setq tts-stop-immediately nil)
-            (condition-case nil
-                (emacsvox-speak-region (1- old-point) (1- (point)))
-              (error nil)))
-           (emacsvox-eterm-focus-window
-            (emacsvox-eterm-speak-window emacsvox-eterm-focus-window))
-           ((and
-             (or (eq last-command-event 127)
-                 (eq last-command-event 'backspace))
-             (= new-row emacsvox-eterm-row)
-             (= -1 (- new-column emacsvox-eterm-column)) current-char)
-            (emacsvox-speak-this-char current-char) (delete-char 1)
-            (emacsvox-speak-edit-operation 'deletion))
-           ((and (= new-row emacsvox-eterm-row)
-                 (= 1 (- new-column emacsvox-eterm-column)))
-            (if (eq 32 last-command-event)
-                (save-excursion
-                  (backward-char 2) (emacsvox-speak-word nil))
-              (emacsvox-speak-this-char (preceding-char))))
-           ((and (= new-row emacsvox-eterm-row)
-                 (= 1 (abs (- new-column emacsvox-eterm-column))))
-            (emacsvox-speak-this-char (following-char)))
-           ((= emacsvox-eterm-row new-row)
-            (if (= 32 (following-char))
-                (save-excursion (forward-char 1) (emacsvox-speak-word))
-              (emacsvox-speak-word)))
-           (t (emacsvox-speak-line)))
-          (when
-              (and (not emacsvox-eterm-pointer-mode)
-                   emacsvox-eterm-pointer)
-            (emacsvox-eterm-pointer-to-cursor)))
-        result))))
-
-(advice-add
- 'term-emulate-terminal :around
- #'emacsvox--advice-term-emulate-terminal-around
- '((name . emacsvox)))
 
 (ems-generate-switcher 'emacsvox-eterm-toggle-pointer-mode
                        'emacsvox-eterm-pointer-mode
@@ -1148,7 +824,7 @@ there is terminal activity.")
 
 (defun emacsvox--advice-term-line-mode-after (&rest _)
   "Announce that you entered line mode. "
-  (make-local-variable 'eterm-line-mode)
+  (emacsvox-eterm--leave-review)
   (setq mode-line-process '("line"))
   (setq eterm-char-mode nil eterm-line-mode t)
   (when (ems-interactive-p 'term-line-mode)
@@ -1160,6 +836,7 @@ there is terminal activity.")
 
 (defun emacsvox--advice-term-char-mode-after (&rest _)
   "Announce you entered character mode. "
+  (emacsvox-eterm--leave-review)
   (setq mode-line-process '("char"))
   (setq eterm-char-mode t eterm-line-mode nil)
   (emacsvox-eterm-setup-raw-keys)
