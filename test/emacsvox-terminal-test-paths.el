@@ -50,7 +50,10 @@
 (defun emacsvox-terminal-test--isolated (suite &rest arguments)
   "Load SUITE in a clean Emacs with only terminal libraries and ARGUMENTS.
 Return the process status and insert its output into the current buffer."
-  (let ((process-environment (copy-sequence process-environment)))
+  (let ((process-environment (copy-sequence process-environment))
+        ;; The standalone runner has the test directories on its load path.
+        ;; It can also run a terminal library directly, such as the catalogue.
+        (path (append emacsvox-terminal-test--source-directories load-path)))
     (setenv "EMACSLOADPATH" nil)
     (setenv "TTS_PROGRAM" (expand-file-name "servers/log-null" emacsvox-terminal-test--root))
     (apply #'call-process
@@ -59,7 +62,7 @@ Return the process status and insert its output into the current buffer."
            (append (mapcan (lambda (dir) (list "-L" dir))
                            emacsvox-terminal-test--source-directories)
                    (list "--eval" "(setq load-prefer-newer t)"
-                         "-l" (or (locate-library (concat suite ".el") t)
+                         "-l" (or (locate-library (concat suite ".el") t path)
                                   (error "Missing test suite %s" suite)))
                    arguments))))
 
