@@ -24384,8 +24384,8 @@ Compare rows, scrolling, styles and text in two redacted snapshots.
 
 @anchor{emacsvox-eat-completion}
 
-Use the prompt that owned Tab to distinguish an inline extension from
-a list.  Keep the deadline and repeated candidate list in the same place.
+Save the screen at Tab until the request ends.  Keep the most
+recent candidate list for review and compare it with the next one.
 
 @node emacsvox-terminal-completion-change
 @section emacsvox-terminal-completion-change

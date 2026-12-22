@@ -2418,8 +2418,8 @@ File: emacsvox-reference.info,  Node: emacsvox-terminal-completion,  Next: emacs
 2.321 emacsvox-terminal-completion
 ==================================
 
-Use the prompt that owned Tab to distinguish an inline extension from a
-list.  Keep the deadline and repeated candidate list in the same place.
+Save the screen at Tab until the request ends.  Keep the most recent
+candidate list for review and compare it with the next one.
 
 
 File: emacsvox-reference.info,  Node: emacsvox-terminal-completion-change,  Next: emacsvox-terminal-completion-feedback,  Prev: emacsvox-terminal-completion,  Up: Emacsvox Commands And Options

@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-review)
+(require 'emacsvox-terminal-completion)
 
 (defvar-local emacsvox-terminal-review--view 'screen
   "Kind of frozen content currently rendered in this review buffer.")
@@ -503,9 +504,7 @@ The command never captures mutable live terminal-buffer text."
            (control (plist-get emacsvox-terminal--screen-snapshot :mux-control))
            (placement (emacsvox-terminal--mux-review-placement control))
            (snapshot (emacsvox-terminal-review--copy-data (emacsvox-terminal--retained-display)))
-           (completion
-            (emacsvox-terminal-review--copy-data
-             emacsvox-terminal--last-completion-output))
+           (completion (emacsvox-terminal-review--copy-data (emacsvox-terminal--retained-completion)))
            (focus (emacsvox-terminal--freeze-focus
                    emacsvox-terminal--screen-snapshot (emacsvox-terminal--retained-focus)))
            (status (emacsvox-terminal-review--copy-data (emacsvox-terminal--review-status)))

@@ -133,6 +133,8 @@
                           emacsvox-terminal--mux-prefix emacsvox-terminal--mux-request)
                          (emacsvox-terminal-feedback
                           emacsvox-terminal--last-likely-focus emacsvox-terminal--last-focus-presentation-identity)
+                         (emacsvox-terminal-completion
+                          emacsvox-terminal--completion-snapshot emacsvox-terminal--last-completion-output)
                          (emacsvox-terminal-background
                           emacsvox-terminal--unread-output-count emacsvox-terminal--last-background-cue-at
                           emacsvox-terminal--background-output-started-at
@@ -181,25 +183,53 @@
                             :cursor-offset (length text) :cursor-column (length (car (last rows)))))))
         (let* ((before (screen "$ git pu"))
                (after (screen "$ git pu\npull    push\n$ git pu"))
-               (list-change (emacsvox-terminal--completion-output-change before after)))
-          (unless (and (equal (plist-get list-change :items) '("pull" "push"))
-                       (not (emacsvox-terminal--inline-completion-change before after))
-                       (not (emacsvox-terminal--completion-output-change before (screen "unrelated")))
-                       (equal "pull" (plist-get (emacsvox-terminal--inline-completion-change
+               (change (emacsvox-terminal--completion-change before after)))
+          (unless (and (equal (plist-get (plist-get change :candidates) :items) '("pull" "push"))
+                       (not (plist-get change :text))
+                       (not (emacsvox-terminal--completion-change before (screen "unrelated")))
+                       (equal "pull" (plist-get (emacsvox-terminal--completion-change
                                                  before (screen "$ git pull ")) :text)))
             (error "Expected one result at the original prompt")))
         (let ((old (screen "host$ cd ~/sr" t)))
-          (unless (and (equal "src/" (plist-get (emacsvox-terminal--alternate-inline-completion-change
+          (unless (and (equal "src/" (plist-get (emacsvox-terminal--completion-change
                                                  old (screen "host$ cd ~/src/" t)) :text))
-                       (not (emacsvox-terminal--alternate-inline-completion-change
+                       (not (emacsvox-terminal--completion-change
                              old (screen "host$ cd ~/sr\nother row" t)))
-                       (not (emacsvox-terminal--alternate-inline-completion-change
-                             old (plist-put (screen "host$ cd ~/src/" t) :cursor-type :unknown))))
+                       (not (emacsvox-terminal--completion-change
+                             old (plist-put (screen "host$ cd ~/src/" t) :cursor-type :unknown)))
+                       (not (emacsvox-terminal--completion-change
+                             old (plist-put (screen "host$ cd ~/src/" t) :generation 2))))
             (error "An alternate screen completion must extend the same row"))))
       (dolist (library '(emacsvox-terminal-session emacsvox-terminal-clock
                          emacsvox-terminal-completion emacsvox-terminal-completion-feedback
                          emacsvox-terminal-presentation emacsvox-terminal-submission))
         (when (featurep library) (error "Completion recognition loaded %s" library))))))
+
+(ert-deftest emacsvox-terminal-completion-tracker-without-screen-or-speech ()
+  "Keep confirmed rows through cancellation, and forget them at a reset."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((load-prefer-newer t))
+      (require 'emacsvox-terminal-completion)
+      (with-temp-buffer
+        (let ((before '(:rows ("router# sh")))
+              (help '(:layout rows :rows ("show  Show status") :row-count 1 :confidence anchored)))
+          (emacsvox-terminal--begin-completion before)
+          (unless (eq before (emacsvox-terminal--current-completion-screen))
+            (error "Lost the screen before Tab"))
+          (emacsvox-terminal--accept-completion-output help)
+          (emacsvox-terminal--begin-completion before)
+          (emacsvox-terminal--cancel-completion)
+          (unless (and (equal help (emacsvox-terminal--retained-completion))
+                       (not (emacsvox-terminal--completion-pending-p)))
+            (error "Cancelling a second Tab lost the confirmed help rows"))
+          (emacsvox-terminal--cancel-completion 'reset)
+          (when (emacsvox-terminal--retained-completion)
+            (error "A reset kept earlier help rows"))))
+      (dolist (library '(emacsvox-terminal-completion-change emacsvox-terminal-completion-feedback
+                         emacsvox-terminal-editing emacsvox-terminal-motion emacsvox-terminal-input
+                         emacsvox-terminal-presentation emacsvox-terminal-submission
+                         emacsvox-terminal-decision emacsvox-terminal-delivery))
+        (when (featurep library) (error "Tracking Tab loaded %s" library))))))
 
 (ert-deftest emacsvox-terminal-completion-feedback-without-tracker ()
   "Use one count for automatic speech, live review and a frozen list."

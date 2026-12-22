@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-commands)
+(require 'emacsvox-terminal-completion)
 (require 'emacsvox-terminal-completion-feedback)
 (require 'emacsvox-terminal-explanation)
 (require 'emacsvox-terminal-layout-review)
@@ -451,7 +452,7 @@ rows and columns.  In frozen review describe the captured screen."
   "Speak the latest retained terminal candidate or help-row presentation."
   (interactive)
   (emacsvox-terminal--ensure-review-context)
-  (if-let* ((completion emacsvox-terminal--last-completion-output))
+  (if-let* ((completion (emacsvox-terminal--retained-completion)))
       (let ((heading (emacsvox-terminal--completion-count-text completion 'review))
             (content (emacsvox-terminal--bounded-review-output (plist-get completion :rows))))
         (emacsvox-terminal--submit-review

@@ -206,7 +206,7 @@
             (let* ((transaction emacsvox-terminal--completion-snapshot)
                    (screen (plist-get transaction :screen)))
               (should (= (plist-get transaction :generation) 6))
-              (should (= (plist-get transaction :serial) 1))
+              (should (eq screen (emacsvox-terminal--current-completion-screen)))
               (should
                (= (- (plist-get transaction :deadline)
                      (plist-get transaction :started-at))
@@ -222,24 +222,20 @@
           (eat-term-delete eat-terminal))))))
 
 (ert-deftest emacsvox-eat-completion-survives-compatible-intermediate-update ()
-  "An unchanged or resized batch before expansion does not consume completion."
+  "Keep the original prompt across a resize and claim its expansion once."
   (with-temp-buffer
-    (let* ((emacsvox-terminal--generation 2)
-           (old (emacsvox-eat-test--screen "$ ~/sr" 30 2))
-           (resized (emacsvox-eat-test--screen "$ ~/sr" 40 2))
-           (new (emacsvox-eat-test--screen "$ ~/src/" 40 2))
-          (emacsvox-terminal--completion-snapshot
-           (list :generation 2 :serial 4
-                 :deadline (+ (float-time) 1) :screen old)))
-      (should-not (emacsvox-terminal--pending-inline-completion old))
-      (should emacsvox-terminal--completion-snapshot)
-      (should-not (emacsvox-terminal--pending-inline-completion resized))
-      (should emacsvox-terminal--completion-snapshot)
-      (should
-       (equal (plist-get
-               (emacsvox-terminal--pending-inline-completion new) :text)
-              "src/"))
-      (should emacsvox-terminal--completion-snapshot))))
+    (let ((emacsvox-terminal--generation 2)
+          (old (emacsvox-eat-test--screen "$ ~/sr" 30 2))
+          (resized (emacsvox-eat-test--screen "$ ~/sr" 40 2))
+          (new (emacsvox-eat-test--screen "$ ~/src/" 40 2)))
+      (emacsvox-terminal--begin-completion old)
+      (should-not (emacsvox-terminal--completion-response old))
+      (should-not (emacsvox-terminal--completion-response resized))
+      (should (eq old (emacsvox-terminal--current-completion-screen)))
+      (should (equal (emacsvox-terminal--completion-response new)
+                     '(inline completion "src/")))
+      (should-not (emacsvox-terminal--completion-pending-p))
+      (should-not (emacsvox-terminal--completion-response new)))))
 
 (ert-deftest emacsvox-eat-inline-completion-is-screen-based-and-path-aware ()
   "Inline labels handle wrapping, quoting, escapes, Unicode, and punctuation."
@@ -259,7 +255,7 @@
     (pcase-let ((`(,old-text ,new-text ,width ,expected) case))
       (let* ((old (emacsvox-eat-test--screen old-text width))
              (new (emacsvox-eat-test--screen new-text width))
-             (result (emacsvox-terminal--inline-completion-change old new)))
+             (result (emacsvox-terminal--completion-change old new)))
         (should (equal (plist-get result :text) expected))
         (should (plist-get (plist-get result :diff) :user-input))))))
 
@@ -272,11 +268,12 @@
          (alternate (copy-tree (emacsvox-eat-test--screen "$ git pull" 30 2)))
          (replacement (emacsvox-eat-test--screen "$ git pull" 30 3)))
     (setf (plist-get alternate :alternate-screen) t)
-    (should-not
-     (emacsvox-terminal--inline-completion-change old candidate-and-expansion))
-    (should-not (emacsvox-terminal--inline-completion-change old shorter))
-    (should-not (emacsvox-terminal--inline-completion-change old alternate))
-    (should-not (emacsvox-terminal--inline-completion-change old replacement))))
+    (let ((change (emacsvox-terminal--completion-change old candidate-and-expansion)))
+      (should (plist-get change :candidates))
+      (should-not (plist-get change :text)))
+    (should-not (emacsvox-terminal--completion-change old shorter))
+    (should-not (emacsvox-terminal--completion-change old alternate))
+    (should-not (emacsvox-terminal--completion-change old replacement))))
 
 (ert-deftest emacsvox-eat-completion-output-preserves-columns-and-help-rows ()
   "Bash columns and router descriptions remain ordered screen rows."
@@ -290,10 +287,10 @@
           ("show      Display system information"
            "shutdown  Halt the device") rows nil)))
     (pcase-let ((`(,old-text ,new-text ,expected ,layout ,items) case))
-      (let ((result
-             (emacsvox-terminal--completion-output-change
-              (emacsvox-eat-test--screen old-text 80)
-              (emacsvox-eat-test--screen new-text 80))))
+      (let* ((change (emacsvox-terminal--completion-change
+                      (emacsvox-eat-test--screen old-text 80)
+                      (emacsvox-eat-test--screen new-text 80)))
+             (result (plist-get change :candidates)))
         (should (equal (plist-get result :rows) expected))
         (should (= (plist-get result :row-count) (length expected)))
         (should (eq (plist-get result :layout) layout))
@@ -303,9 +300,10 @@
 (ert-deftest emacsvox-eat-inline-completion-does-not-reclassify-history ()
   "Unchanged rows above an inline redraw are not completion candidates."
   (let* ((old (emacsvox-eat-test--screen "history\n$ git pul" 80))
-         (new (emacsvox-eat-test--screen "history\n$ git pull " 80)))
-    (should (emacsvox-terminal--inline-completion-change old new))
-    (should-not (emacsvox-terminal--completion-output-change old new))))
+         (new (emacsvox-eat-test--screen "history\n$ git pull " 80))
+         (change (emacsvox-terminal--completion-change old new)))
+    (should (equal (plist-get change :text) "pull"))
+    (should-not (plist-get change :candidates))))
 
 (ert-deftest emacsvox-eat-completion-output-aligns-scroll-and-fails-closed ()
   "Retained history is removed; a lost old anchor is explicitly uncertain."
@@ -318,10 +316,8 @@
          (unanchored
           (emacsvox-eat-test--screen
            "candidate one\ncandidate two\n$ git pu" 80))
-         (scrolled-result
-          (emacsvox-terminal--completion-output-change old scrolled))
-         (unanchored-result
-          (emacsvox-terminal--completion-output-change old unanchored)))
+         (scrolled-result (plist-get (emacsvox-terminal--completion-change old scrolled) :candidates))
+         (unanchored-result (plist-get (emacsvox-terminal--completion-change old unanchored) :candidates)))
     (should (equal (plist-get scrolled-result :rows) '("pull" "push")))
     (should (eq (plist-get scrolled-result :confidence) 'anchored))
     (should
@@ -332,23 +328,21 @@
 (ert-deftest emacsvox-eat-completion-output-waits-for-redrawn-input ()
   "Partial candidate chunks do not end the completion transaction."
   (with-temp-buffer
-    (let* ((emacsvox-terminal--generation 1)
-           (old (emacsvox-eat-test--screen "$ git pu" 80))
-           (partial
-            (emacsvox-eat-test--screen "$ git pu\npull    push" 80))
-           (final
-            (emacsvox-eat-test--screen
-             "$ git pu\npull    push\n$ git pu" 80))
-           (emacsvox-terminal--completion-snapshot
-            (list :generation 1 :serial 1
-                  :deadline (+ (float-time) 1) :screen old)))
-      (should-not (emacsvox-terminal--pending-completion-output partial))
-      (should emacsvox-terminal--completion-snapshot)
-      (should
-       (equal
-        (plist-get (emacsvox-terminal--pending-completion-output final) :rows)
-        '("pull    push")))
-      (should emacsvox-terminal--completion-snapshot))))
+    (let ((emacsvox-terminal--generation 1)
+          (old (emacsvox-eat-test--screen "$ git pu" 80))
+          (partial (emacsvox-eat-test--screen "$ git pu\npull    push" 80))
+          (final (emacsvox-eat-test--screen "$ git pu\npull    push\n$ git pu" 80)))
+      (emacsvox-terminal--begin-completion old)
+      (should-not (emacsvox-terminal--completion-response partial))
+      (should (eq old (emacsvox-terminal--current-completion-screen)))
+      (let ((response (emacsvox-terminal--completion-response final)))
+        (should (eq (car response) 'candidates))
+        (should (equal (plist-get (nth 2 response) :rows) '("pull    push")))
+        (dolist (key '(:old-input :new-input :diff :signature))
+          (should-not (plist-member (nth 2 response) key))
+          (should-not (plist-member (emacsvox-terminal--retained-completion) key))))
+      (should-not (emacsvox-terminal--completion-pending-p))
+      (should-not (emacsvox-terminal--completion-response final)))))
 
 (ert-deftest emacsvox-eat-real-split-candidate-output-waits-for-prompt ()
   "Real EAT candidate chunks classify only after the input is redrawn."
@@ -362,15 +356,12 @@
             (let ((old (emacsvox-terminal--capture-screen)))
               (eat-term-process-output eat-terminal "\r\npull")
               (eat-term-redisplay eat-terminal)
-              (should-not
-               (emacsvox-terminal--completion-output-change
-                old (emacsvox-terminal--capture-screen)))
+              (should-not (emacsvox-terminal--completion-change old (emacsvox-terminal--capture-screen)))
               (eat-term-process-output
                eat-terminal "    push\r\n$ git pu")
               (eat-term-redisplay eat-terminal)
-              (let ((result
-                     (emacsvox-terminal--completion-output-change
-                      old (emacsvox-terminal--capture-screen))))
+              (let* ((change (emacsvox-terminal--completion-change old (emacsvox-terminal--capture-screen)))
+                     (result (plist-get change :candidates)))
                 (should (equal (plist-get result :rows)
                                '("pull    push")))
                 (should (eq (plist-get result :confidence) 'anchored)))))
@@ -678,21 +669,19 @@
            (final
             (emacsvox-eat-test--screen
              "$ git pu\npull    push\n$ git pu" 80))
-           (emacsvox-terminal--completion-snapshot
-            (list :generation 1 :serial 1
-                  :deadline (+ (float-time) 1) :screen old))
            submissions)
+      (emacsvox-terminal--begin-completion old)
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
                  (lambda (&rest arguments) (push arguments submissions))))
         (emacsvox-terminal--screen-quiesced
          (emacsvox-terminal--screen-diff old partial) partial)
         (should-not submissions)
-        (should emacsvox-terminal--completion-snapshot)
+        (should (emacsvox-terminal--completion-pending-p))
         (emacsvox-terminal--screen-quiesced
          (emacsvox-terminal--screen-diff partial final) final))
       (should (= (length submissions) 1))
       (should (equal (caar submissions) "2 candidates\npull\npush"))
-      (should-not emacsvox-terminal--completion-snapshot))))
+      (should-not (emacsvox-terminal--completion-pending-p)))))
 
 (ert-deftest emacsvox-eat-candidate-output-is-semantic-retained-and-singular ()
   "Completion rows replace ordinary output speech and remain reviewable."
@@ -703,10 +692,8 @@
             (emacsvox-eat-test--screen
              "$ git pu\npull    push\n$ git pu" 80))
            (diff (emacsvox-terminal--screen-diff old new))
-           (emacsvox-terminal--completion-snapshot
-            (list :generation 1 :serial 1
-                  :deadline (+ (float-time) 1) :screen old))
            submissions)
+      (emacsvox-terminal--begin-completion old)
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest arguments)
                    (push (list content arguments) submissions))))
@@ -716,13 +703,14 @@
       (should
        (equal (plist-get (cadar submissions) :facts)
               '(:role candidate :events (operation-completed))))
-      (should-not emacsvox-terminal--completion-snapshot)
+      (should-not (emacsvox-terminal--completion-pending-p))
       (should
-       (equal (plist-get emacsvox-terminal--last-completion-output :rows)
+       (equal (plist-get (emacsvox-terminal--retained-completion) :rows)
               '("pull    push")))
       (should
-       (eq (plist-get emacsvox-terminal--last-completion-output :confidence)
+       (eq (plist-get (emacsvox-terminal--retained-completion) :confidence)
            'anchored)))))
+
 
 (ert-deftest emacsvox-eat-completion-presentation-counts-without-inventing-items ()
   "Candidate cells get item counts; descriptive output keeps row counts."
@@ -792,9 +780,8 @@
                  (number-sequence 1 20) "\r\n")
                 "\r\n$ c"))
               (eat-term-redisplay eat-terminal)
-              (let ((result
-                     (emacsvox-terminal--completion-output-change
-                      old (emacsvox-terminal--capture-screen))))
+              (let* ((change (emacsvox-terminal--completion-change old (emacsvox-terminal--capture-screen)))
+                     (result (plist-get change :candidates)))
                 (should (eq (plist-get result :confidence) 'unanchored))
                 (should (= (plist-get result :item-count) 5))
                 (should
@@ -804,27 +791,22 @@
           (eat-term-delete eat-terminal))))))
 
 (ert-deftest emacsvox-eat-repeated-completion-output-is-deduplicated ()
-  "Normalized repeated output announces only the unchanged count."
+  "Reflowed candidates get a short announcement and retain the new rows."
   (with-temp-buffer
-    (let* ((signature
-           (emacsvox-terminal--completion-signature
-             'items '("pull    push   ") '("pull" "push")))
-           (emacsvox-terminal--last-completion-output
-            (list :signature signature))
-           (completion
-            (list :rows '("pull    push") :row-count 1
-                  :items '("pull" "push") :item-count 2 :layout 'items
-                  :confidence 'anchored
-                  :signature
-                  (emacsvox-terminal--completion-signature
-                   'items '("pull" "push") '("pull" "push"))))
-           submission)
-      (should (emacsvox-terminal--completion-repeated-p completion))
-      (setq completion (plist-put completion :repeated t))
+    (let ((emacsvox-terminal--generation 1)
+          (prompt (emacsvox-eat-test--screen "$ git pu" 80))
+          submissions)
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
-                 (lambda (content &rest _) (setq submission content))))
-        (emacsvox-terminal--present-completion-output completion))
-      (should (equal submission "Same 2 candidates")))))
+                 (lambda (content &rest _) (push content submissions))))
+        (dolist (rows '("pull    push   " "pull\npush"))
+          (emacsvox-terminal--begin-completion prompt)
+          (let* ((new (emacsvox-eat-test--screen (concat "$ git pu\n" rows "\n$ git pu") 80))
+                 (response (emacsvox-terminal--completion-response new)))
+            (emacsvox-terminal--present-completion-output (nth 2 response)))))
+      (should (equal (nreverse submissions) '("2 candidates\npull\npush" "Same 2 candidates")))
+      (let ((retained (emacsvox-terminal--retained-completion)))
+        (should (equal (plist-get retained :rows) '("pull" "push")))
+        (should-not (plist-member retained :repeated))))))
 
 (ert-deftest emacsvox-eat-completion-includes-the-last-column ()
   "Read the whole rendered field even when a completion exactly fills a row."
@@ -867,29 +849,32 @@
               (eat-term-redisplay eat-terminal)
               (let* ((new (emacsvox-terminal--capture-screen))
                      (result
-                      (emacsvox-terminal--inline-completion-change old new)))
+                      (emacsvox-terminal--completion-change old new)))
                 (should (equal (plist-get new :rows)
                                '("$ 123~/src" "/")))
                 (should (equal (plist-get result :text) "src/")))))
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
-(ert-deftest emacsvox-eat-completion-timeout-is-generation-and-serial-safe ()
-  "A stale timeout cannot clear a replacement completion transaction."
+(ert-deftest emacsvox-eat-completion-timeout-requires-current-timer-and-generation ()
+  "A late callback cannot expire another Tab, even at the same prompt."
   (with-temp-buffer
     (let ((emacsvox-terminal--generation 3)
-          (emacsvox-terminal--completion-serial 2)
           (emacsvox-terminal--last-decision 'completion-pending)
-          (emacsvox-terminal--completion-snapshot
-           '(:generation 3 :serial 2 :deadline 100.0)))
-      (emacsvox-terminal--expire-completion (current-buffer) 3 1)
-      (should emacsvox-terminal--completion-snapshot)
-      (emacsvox-terminal--expire-completion (current-buffer) 2 2)
-      (should emacsvox-terminal--completion-snapshot)
-      (should (eq 'completion-pending (emacsvox-terminal--decision-reason)))
-      (emacsvox-terminal--expire-completion (current-buffer) 3 2)
+          (screen (emacsvox-eat-test--screen "$ git pu" 80 3)))
+      (emacsvox-terminal--begin-completion screen)
+      (let ((first emacsvox-terminal--completion-timer))
+        (emacsvox-terminal--begin-completion screen)
+        (let ((second emacsvox-terminal--completion-timer))
+          (apply (timer--function first) (timer--args first))
+          (should (eq second emacsvox-terminal--completion-timer))
+          (let ((emacsvox-terminal--generation 4))
+            (apply (timer--function second) (timer--args second)))
+          (should (eq screen (emacsvox-terminal--current-completion-screen)))
+          (should (eq 'completion-pending (emacsvox-terminal--decision-reason)))
+          (apply (timer--function second) (timer--args second))))
       (should (eq 'completion-unconfirmed (emacsvox-terminal--decision-reason)))
-      (should-not emacsvox-terminal--completion-snapshot)
+      (should-not (emacsvox-terminal--completion-pending-p))
       (should-not emacsvox-terminal--completion-timer))))
 
 (ert-deftest emacsvox-eat-completion-deadline-before-timer ()

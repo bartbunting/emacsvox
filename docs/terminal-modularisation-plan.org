@@ -57,6 +57,9 @@ Under =lisp/terminal/=, start with the responsibility you need.
   The [[file:../lisp/terminal/input/emacsvox-terminal-editing.el][draft tracker]] follows pending typing and the start of the shell input.
   The [[file:../lisp/terminal/input/emacsvox-terminal-deletion.el][deletion tracker]] checks the edit at the cursor. Only the removed
   text, key action and count pass to speech after a confirmed edit.
+  The [[file:../lisp/terminal/input/emacsvox-terminal-completion.el][completion tracker]] remembers the prompt where you pressed Tab.
+  It waits for a reply across partial redraws and recognises a
+  repeated list even if the columns have changed.
   [[file:../lisp/terminal/input/emacsvox-terminal-mux-input.el][Multiplexer input]] tracks which window received a prefix and how
   long its command can explain a redraw.
   See [[*Attaching a terminal][attaching a terminal]] for the operations each adapter supplies.
@@ -898,6 +901,11 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
 - *Deletion* owns =deletion-intent= and =deletion-serial=. The tracker
   releases the saved display before reporting an ambiguous edit.
   A possible end of input never warrants a deletion cue on its own.
+- *Completion* owns =completion-snapshot= and =last-completion-output=.
+  Clock ensures that only the latest Tab can expire the request.
+  The tracker releases the saved screen when the request ends.
+  Review keeps the confirmed rows, items, counts, layout and confidence.
+  The repeat flag applies only to automatic speech.
 - *Frontier* owns =output-frontier=, =output-skip-row-p=, =redraw-boundary=
   and =submitted-menu=. *Partial* owns =output-partial= and =unfinished-output=.
   *Lines* owns =pending-lines=, including the counts and latest row.

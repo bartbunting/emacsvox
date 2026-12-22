@@ -35,6 +35,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-decision)
+(require 'emacsvox-terminal-completion)
 (require 'emacsvox-terminal-movement)
 (require 'emacsvox-terminal-program-timing)
 (eval-when-compile (require 'cl-lib))
@@ -172,7 +173,7 @@ An emulator may report the same cursor twice for one paint."
                 emacsvox-terminal--pending-alternate-screen-transitions emacsvox-terminal--pending-profile-origin
                 (emacsvox-terminal--mux-request-pending-p) emacsvox-terminal--activity-action
                 emacsvox-terminal--alternate-submission emacsvox-terminal--pending-prompt
-                emacsvox-terminal--program-timer emacsvox-terminal--completion-snapshot
+                emacsvox-terminal--program-timer (emacsvox-terminal--completion-pending-p)
                 emacsvox-terminal--deletion-intent (emacsvox-terminal--output-pending-p)
                 (emacsvox-terminal--paste-input-p) (emacsvox-terminal--protected-row-p)))
        (emacsvox-terminal--single-shell-step-p
@@ -288,7 +289,7 @@ result even when the last key left the visible cells unchanged."
               profile-input
               navigation
               (emacsvox-terminal--current-deletion-intent)
-              emacsvox-terminal--completion-snapshot))
+              (emacsvox-terminal--completion-pending-p)))
     (when navigation
       (emacsvox-terminal--merge-pending-navigation-intent navigation))
     (setq emacsvox-terminal--pending-screen-diff

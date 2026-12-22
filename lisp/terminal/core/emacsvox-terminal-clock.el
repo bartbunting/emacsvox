@@ -60,7 +60,7 @@ A new burst or a clock that moved back gets the full interval."
   "Pending program report, including updates with no screen redraw.")
 
 (defvar-local emacsvox-terminal--completion-timer nil
-  "Timer that expires `emacsvox-terminal--completion-snapshot'.")
+  "Timer that expires a pending Tab request.")
 
 (defvar-local emacsvox-terminal--deletion-timer nil
   "Timer that resolves an unobserved terminal deletion with a cue.")

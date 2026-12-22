@@ -28,45 +28,30 @@
 
 ;;; Commentary:
 
-;; Use the prompt that owned Tab to distinguish an inline extension from
-;; a list.  Keep the deadline and repeated candidate list in the same place.
+;; Save the screen at Tab until the request ends.  Keep the most
+;; recent candidate list for review and compare it with the next one.
 
 ;;; Code:
 
-(require 'emacsvox-terminal-editing)
-(require 'emacsvox-terminal-motion)
-(require 'emacsvox-terminal-completion-change)
-(require 'emacsvox-terminal-presentation)
-(eval-when-compile (require 'cl-lib))
+(require 'emacsvox-terminal-clock)
+(require 'emacsvox-terminal-feedback)
+(require 'emacsvox-terminal-output)
 
 (defvar-local emacsvox-terminal--completion-snapshot nil
-  "Generation-scoped public screen state captured before terminal Tab input.")
-
-(defvar-local emacsvox-terminal--completion-serial 0
-  "Monotonic identity for terminal completion transactions in this buffer.")
+  "Screen before Tab, its generation and the time limit for the reply.")
 
 (defvar-local emacsvox-terminal--last-completion-output nil
-  "Latest quiesced terminal candidate/help-row presentation.")
+  "Most recent candidate list or help rows retained for review.")
 
-(defun emacsvox-terminal--capture-completion (cursor)
-  "Start a terminal completion transaction at terminal CURSOR."
-  (emacsvox-terminal--cancel-completion)
-  (emacsvox-terminal--cancel-navigation)
-  (setq emacsvox-terminal--completion-serial
-        (1+ emacsvox-terminal--completion-serial))
-  (when-let* ((cursor)
-              (screen (emacsvox-terminal--capture-view)))
-    (let* ((started-at (float-time))
-           (deadline (+ started-at emacsvox-terminal--completion-timeout)))
-      (setq emacsvox-terminal--completion-snapshot
-            (list
-             :generation emacsvox-terminal--generation
-             :serial emacsvox-terminal--completion-serial
-             :started-at started-at
-             :deadline deadline
-             :screen screen))
-      (emacsvox-terminal--arm 'emacsvox-terminal--completion-timer emacsvox-terminal--completion-timeout nil
-            #'emacsvox-terminal--expire-completion (current-buffer) emacsvox-terminal--generation emacsvox-terminal--completion-serial))))
+(defun emacsvox-terminal--begin-completion (screen)
+  "Wait for a reply to Tab at SCREEN."
+  (let ((now (float-time)))
+    (setq emacsvox-terminal--completion-snapshot
+          (list :generation emacsvox-terminal--generation :screen screen
+                :started-at now :deadline (+ now emacsvox-terminal--completion-timeout))))
+  (emacsvox-terminal--arm 'emacsvox-terminal--completion-timer
+                          emacsvox-terminal--completion-timeout nil
+                          #'emacsvox-terminal--completion-deadline))
 
 (defun emacsvox-terminal--cancel-completion (&optional reset)
   "Cancel pending completion and on RESET forget earlier candidate lists."
@@ -80,16 +65,9 @@
   (when (memq (emacsvox-terminal--decision-reason) '(nil completion-pending))
     (emacsvox-terminal--diagnose-output 'retained 'completion-unconfirmed)))
 
-(defun emacsvox-terminal--expire-completion (buffer generation serial)
-  "Expire BUFFER's terminal completion identified by GENERATION and SERIAL."
-  (when (buffer-live-p buffer)
-    (with-current-buffer buffer
-      (when (and emacsvox-terminal--completion-snapshot
-                 (= generation emacsvox-terminal--generation)
-                 (= serial emacsvox-terminal--completion-serial)
-                 (= serial
-                    (plist-get emacsvox-terminal--completion-snapshot :serial)))
-        (emacsvox-terminal--completion-deadline)))))
+(defun emacsvox-terminal--completion-pending-p ()
+  "Check for a pending Tab without resolving its deadline during a redraw."
+  (not (null emacsvox-terminal--completion-snapshot)))
 
 (defun emacsvox-terminal--completion-current-p ()
   "Return non-nil when the terminal completion transaction is current."
@@ -100,42 +78,32 @@
      ((<= (float-time) (plist-get snapshot :deadline)) t)
      (t (emacsvox-terminal--completion-deadline) nil))))
 
-(defun emacsvox-terminal--pending-inline-completion (snapshot)
-  "Return inline completion facts for the pending Tab at SNAPSHOT."
+(defun emacsvox-terminal--current-completion-screen ()
+  "Return the screen before Tab while its reply can still arrive."
   (when (emacsvox-terminal--completion-current-p)
-    (let ((old (plist-get emacsvox-terminal--completion-snapshot :screen)))
-      (if (plist-get old :alternate-screen)
-          (and (emacsvox-terminal--alternate-editing-p)
-               (emacsvox-terminal--alternate-inline-completion-change old snapshot))
-        (emacsvox-terminal--inline-completion-change old snapshot)))))
+    (plist-get emacsvox-terminal--completion-snapshot :screen)))
 
-(defun emacsvox-terminal--completion-repeated-p (completion)
-  "Return non-nil when COMPLETION repeats the retained completion output."
-  (and emacsvox-terminal--last-completion-output
-       (equal (plist-get completion :signature)
-              (plist-get emacsvox-terminal--last-completion-output :signature))))
+(defun emacsvox-terminal--retained-completion ()
+  "Return the latest confirmed list for review."
+  emacsvox-terminal--last-completion-output)
 
-(defun emacsvox-terminal--pending-completion-output (snapshot)
-  "Return candidate/help rows for the pending transaction at SNAPSHOT."
-  (when (emacsvox-terminal--completion-current-p)
-    (emacsvox-terminal--completion-output-change
-     (plist-get emacsvox-terminal--completion-snapshot :screen) snapshot)))
+(defun emacsvox-terminal--completion-signature (completion)
+  "Return normalised items or whole help rows for comparing COMPLETION."
+  (let ((layout (plist-get completion :layout)))
+    (list layout
+          (mapcar (lambda (text)
+                    (string-trim-right (emacsvox-terminal--sanitize-output-row text)))
+                  (plist-get completion (if (eq layout 'items) :items :rows))))))
 
-(defun emacsvox-terminal--completion-response (snapshot)
-  "Resolve an inline extension or candidate list shown in SNAPSHOT.
-Keep a candidate list for a second Tab at this prompt."
-  (let* ((inline (emacsvox-terminal--pending-inline-completion snapshot))
-         (completion (or inline (emacsvox-terminal--pending-completion-output snapshot))))
-    (when completion
-      (emacsvox-terminal--retain-screen-change (plist-get completion :diff) snapshot)
-      (emacsvox-terminal--cancel-completion)
-      (if inline
-          (progn
-            (setq emacsvox-terminal--last-completion-output nil)
-            (list 'inline 'completion (plist-get inline :text)))
-        (setq emacsvox-terminal--last-completion-output
-              (plist-put completion :repeated (emacsvox-terminal--completion-repeated-p completion)))
-        (list 'candidates 'completion emacsvox-terminal--last-completion-output)))))
+(defun emacsvox-terminal--accept-completion-output (completion)
+  "Retain COMPLETION for review and flag repeats for automatic speech only."
+  (emacsvox-terminal--cancel-completion)
+  (let ((repeated (and emacsvox-terminal--last-completion-output
+                       (equal (emacsvox-terminal--completion-signature completion)
+                              (emacsvox-terminal--completion-signature
+                               emacsvox-terminal--last-completion-output)))))
+    (setq emacsvox-terminal--last-completion-output completion)
+    (if repeated `(:repeated t ,@completion) completion)))
 
 (provide 'emacsvox-terminal-completion)
 ;;; emacsvox-terminal-completion.el ends here

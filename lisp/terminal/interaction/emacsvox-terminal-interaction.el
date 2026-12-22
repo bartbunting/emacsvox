@@ -40,6 +40,7 @@
 (require 'emacsvox-terminal-motion)
 (require 'emacsvox-terminal-completion)
 (require 'emacsvox-terminal-deletion)
+(require 'emacsvox-terminal-presentation)
 (eval-when-compile (require 'cl-lib))
 
 (defvar-local emacsvox-terminal--profile-suspended nil
@@ -247,7 +248,7 @@ An editor can exit even when its terminal is in the background."
 Keep resize recovery evidence.  A control in PRIOR or NEW can hide a
 caption without covering the program permanently."
   (when (and (eq emacsvox-eat-application-profile 'terminal)
-             (or emacsvox-terminal--alternate-submission emacsvox-terminal--completion-snapshot
+             (or emacsvox-terminal--alternate-submission (emacsvox-terminal--completion-pending-p)
                  emacsvox-terminal--activity-action
                  emacsvox-terminal--deletion-intent emacsvox-terminal--pending-navigation-intent
                  emacsvox-terminal--input-start-row emacsvox-terminal--recent-input navigation))

@@ -62,21 +62,13 @@ Infer wrapping only from the public screen."
                     (>= (string-width (nth (1- start) rows)) width))
           (setq start (1- start)))
         (list :text (mapconcat #'identity (nthcdr start prefix-rows) "")
-              :start-row start)))))
+              :leading (emacsvox-terminal--list-slice rows 0 start))))))
 
-(defun emacsvox-terminal--completion-leading-rows-compatible-p
-    (old old-input new new-input)
-  "Return non-nil when OLD and NEW added no rows before their cursor inputs."
-  (let* ((old-leading
-          (emacsvox-terminal--list-slice
-           (plist-get old :rows) 0 (plist-get old-input :start-row)))
-         (new-leading
-          (emacsvox-terminal--list-slice
-           (plist-get new :rows) 0 (plist-get new-input :start-row)))
-         (overlap
-          (emacsvox-terminal--suffix-prefix-row-overlap old-leading new-leading)))
-    (or (equal old-leading new-leading)
-        (and (> overlap 0) (<= (length new-leading) overlap)))))
+(defun emacsvox-terminal--completion-leading-rows-compatible-p (old new)
+  "Return non-nil if the rows above the prompt in NEW were visible in OLD."
+  (or (equal old new)
+      (let ((overlap (emacsvox-terminal--suffix-prefix-row-overlap old new)))
+        (and (> overlap 0) (<= (length new) overlap)))))
 
 (defun emacsvox-terminal--escaped-character-p (text index)
   "Return non-nil when the character at TEXT INDEX is backslash-escaped."
@@ -114,42 +106,9 @@ returns nil because recognizing its logical word would require shell grammar."
     (concat (if (zerop (length component)) trimmed component)
             (if directory-p "/" ""))))
 
-(defun emacsvox-terminal--inline-completion-change (old new)
-  "Return conservative inline completion facts between OLD and NEW screens."
-  (when (and old new
-             (equal (plist-get old :generation)
-                    (plist-get new :generation))
-             (not (plist-get old :alternate-screen))
-             (not (plist-get new :alternate-screen)))
-    (let* ((diff (emacsvox-terminal--screen-diff old new))
-           (old-input (emacsvox-terminal--screen-cursor-input old))
-           (new-input (emacsvox-terminal--screen-cursor-input new))
-           (old-prefix (plist-get old-input :text))
-           (new-prefix (plist-get new-input :text))
-           (change
-            (and old-prefix new-prefix
-                 (emacsvox-terminal--sequence-change old-prefix new-prefix))))
-      (when (and change
-                 (> (plist-get change :start) 0)
-                 (>= (length new-prefix) (length old-prefix))
-                 (emacsvox-terminal--completion-leading-rows-compatible-p
-                  old old-input new new-input)
-                 (not (emacsvox-terminal--complete-output-rows diff new)))
-        (let* ((trimmed (string-trim-right new-prefix))
-               (field (emacsvox-terminal--completion-display-field new-prefix))
-               (text
-                (if field
-                    (emacsvox-terminal--completion-label field)
-                  trimmed)))
-          (when (and (stringp text) (not (string-empty-p text)))
-            (list :text text :old old-prefix :new new-prefix
-                  :change change :diff (plist-put diff :user-input t))))))))
-
-(defun emacsvox-terminal--alternate-inline-completion-change (old new)
+(defun emacsvox-terminal--alternate-completion-change (old new)
   "Recognise an extension of the same shell row on alternate screens OLD and NEW."
-  (when-let* (((plist-get old :alternate-screen))
-              ((plist-get new :alternate-screen))
-              ((equal (plist-get old :size) (plist-get new :size)))
+  (when-let* (((equal (plist-get old :size) (plist-get new :size)))
               (row (plist-get old :cursor-row))
               ((eql row (plist-get new :cursor-row)))
               (before (emacsvox-terminal--shell-command-line old row))
@@ -158,8 +117,7 @@ returns nil because recognizing its logical word would require shell grammar."
               ((not (string-blank-p (substring after (length before)))))
               (input (emacsvox-terminal--alternate-shell-input new))
               (field (emacsvox-terminal--completion-display-field input)))
-    (list :text (emacsvox-terminal--completion-label field)
-          :diff (plist-put (emacsvox-terminal--screen-diff old new) :user-input t))))
+    (list :text (emacsvox-terminal--completion-label field))))
 
 (defun emacsvox-terminal--completion-input-compatible-p (old-input new-input)
   "Return non-nil when NEW-INPUT can be a redraw of OLD-INPUT."
@@ -183,96 +141,58 @@ whitespace is treated as descriptive or ambiguous, so the row is not split."
                 items))
       items)))
 
-(defun emacsvox-terminal--completion-items (rows)
-  "Return inferred candidate items from ROWS, or nil for row-oriented output."
-  (let ((nonempty
-         (cl-remove-if
-          (lambda (row) (string-empty-p (string-trim row))) rows))
-        items
-        valid-p)
-    (setq valid-p (not (null nonempty)))
-    (dolist (row nonempty)
-      (if-let* ((row-items (emacsvox-terminal--completion-row-items row)))
-          (setq items (append items row-items))
-        (setq valid-p nil)))
-    (and valid-p items)))
+(defun emacsvox-terminal--completion-candidates (old old-leading new-leading)
+  "Find candidate rows above the redrawn prompt in NEW-LEADING.
+Compare with OLD through its cursor row to account for scrolling.
+If only the history in OLD-LEADING remains, wait for another redraw.
+If the prompt has scrolled away, the visible count is a lower bound."
+  (let* ((through-input (emacsvox-terminal--list-slice
+                         (plist-get old :rows) 0 (1+ (plist-get old :cursor-row))))
+         (overlap (emacsvox-terminal--suffix-prefix-row-overlap through-input new-leading))
+         (rows (cond ((> overlap 0) (nthcdr overlap new-leading))
+                     ((equal old-leading new-leading) nil)
+                     (t new-leading)))
+         (content (cl-remove-if (lambda (row) (string-empty-p (string-trim row))) rows)))
+    (when content
+      (let* ((groups (mapcar #'emacsvox-terminal--completion-row-items content))
+             (items (unless (memq nil groups) (apply #'append groups))))
+        (list :rows (copy-sequence rows) :row-count (length content)
+              :items items :item-count (and items (length items))
+              :layout (if items 'items 'rows)
+              :confidence (if (> overlap 0) 'anchored 'unanchored))))))
 
-(defun emacsvox-terminal--completion-signature (layout rows &optional items)
-  "Return a stable normalized signature for completion LAYOUT, ROWS, and ITEMS."
-  (list
-   layout
-   (mapcar
-    (lambda (text)
-      (string-trim-right (emacsvox-terminal--sanitize-output-row text)))
-    (if (eq layout 'items) items rows))))
+(defun emacsvox-terminal--main-completion-change (old new diff)
+  "Recognise an inline expansion or candidate rows in DIFF between OLD and NEW."
+  (when-let* ((before (emacsvox-terminal--screen-cursor-input old))
+              (after (emacsvox-terminal--screen-cursor-input new))
+              (prefix (plist-get before :text))
+              (input (plist-get after :text))
+              ((emacsvox-terminal--completion-input-compatible-p prefix input)))
+    (let ((old-leading (plist-get before :leading))
+          (new-leading (plist-get after :leading)))
+      (or (when (and (not (equal prefix input))
+                     (emacsvox-terminal--completion-leading-rows-compatible-p old-leading new-leading)
+                     (not (emacsvox-terminal--complete-output-rows diff new)))
+            (let* ((field (emacsvox-terminal--completion-display-field input))
+                   (text (if field (emacsvox-terminal--completion-label field)
+                           (string-trim-right input))))
+              (unless (string-empty-p text) (list :text text))))
+          (when-let* ((output (emacsvox-terminal--completion-candidates old old-leading new-leading)))
+            (list :candidates output))))))
 
-(defun emacsvox-terminal--completion-output-change (old new)
-  "Return candidate/help-row facts between OLD and NEW terminal screens.
-Rows are preserved exactly.  `:confidence' is `anchored' when the old screen
-through its input row remains as a prefix after scroll alignment, and
-`unanchored' when only the redrawn cursor input provides an association."
+(defun emacsvox-terminal--completion-change (old new)
+  "Compare OLD at Tab with NEW and return one confirmed result, or nil.
+The result has inline `:text' or a list of `:candidates'.  Only the
+screen reader needs the accompanying `:diff' to record the change."
   (when (and old new
-             (equal (plist-get old :generation)
-                    (plist-get new :generation))
-             (not (plist-get old :alternate-screen))
-             (not (plist-get new :alternate-screen)))
-    (when-let* ((old-input (emacsvox-terminal--screen-cursor-input old))
-                (new-input (emacsvox-terminal--screen-cursor-input new))
-                ((emacsvox-terminal--completion-input-compatible-p
-                  (plist-get old-input :text) (plist-get new-input :text)))
-                (old-cursor-row (plist-get old :cursor-row))
-                (new-start-row (plist-get new-input :start-row))
-                ((integerp old-cursor-row))
-                ((integerp new-start-row)))
-      (let* ((old-leading
-              (emacsvox-terminal--list-slice
-               (plist-get old :rows) 0
-               (plist-get old-input :start-row)))
-             (old-through-input
-              (emacsvox-terminal--list-slice
-               (plist-get old :rows) 0
-               (min (length (plist-get old :rows))
-                    (1+ old-cursor-row))))
-             (new-leading
-              (emacsvox-terminal--list-slice
-               (plist-get new :rows) 0
-               (min (length (plist-get new :rows)) new-start-row)))
-             (overlap
-              (emacsvox-terminal--suffix-prefix-row-overlap
-               old-through-input new-leading))
-             (rows
-              (cond
-               ((> overlap 0) (nthcdr overlap new-leading))
-               ;; Inline completion can repaint in multiple chunks.  If its
-               ;; input redraw is observed before the inline classifier can
-               ;; settle, unchanged history above the prompt is not candidate
-               ;; output and must not consume the completion transaction.
-               ((equal old-leading new-leading) nil)
-               (t new-leading))))
-        (when (cl-some
-               (lambda (row) (not (string-empty-p (string-trim row))))
-               rows)
-          (let* ((diff (emacsvox-terminal--screen-diff old new))
-                 (retained-rows (copy-sequence rows))
-                 (content-rows
-                  (cl-remove-if
-                   (lambda (row) (string-empty-p (string-trim row)))
-                   retained-rows))
-                 (items (emacsvox-terminal--completion-items retained-rows))
-                 (layout (if items 'items 'rows)))
-            (list
-             :rows retained-rows
-             :row-count (length content-rows)
-             :items items
-             :item-count (and items (length items))
-             :layout layout
-             :signature
-             (emacsvox-terminal--completion-signature
-              layout retained-rows items)
-             :confidence (if (> overlap 0) 'anchored 'unanchored)
-             :old-input (plist-get old-input :text)
-             :new-input (plist-get new-input :text)
-             :diff (plist-put diff :user-input t))))))))
+             (equal (plist-get old :generation) (plist-get new :generation))
+             (eq (plist-get old :alternate-screen) (plist-get new :alternate-screen)))
+    (let* ((diff (emacsvox-terminal--screen-diff old new))
+           (result (if (plist-get old :alternate-screen)
+                       (emacsvox-terminal--alternate-completion-change old new)
+                     (emacsvox-terminal--main-completion-change old new diff))))
+      (when result
+        (plist-put result :diff (plist-put diff :user-input t))))))
 
 (provide 'emacsvox-terminal-completion-change)
 ;;; emacsvox-terminal-completion-change.el ends here

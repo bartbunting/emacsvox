@@ -36,6 +36,17 @@
 (require 'emacsvox-terminal-commands)
 (require 'emacsvox-terminal-keys)
 (require 'emacsvox-terminal-deletion-feedback)
+(require 'emacsvox-terminal-completion)
+(require 'emacsvox-terminal-editing)
+(require 'emacsvox-terminal-motion)
+
+(defun emacsvox-terminal--capture-completion (cursor)
+  "Replace pending input with a Tab request when CURSOR has a visible screen."
+  (emacsvox-terminal--cancel-completion)
+  (emacsvox-terminal--cancel-navigation)
+  (when-let* ((cursor)
+              (screen (emacsvox-terminal--capture-view)))
+    (emacsvox-terminal--begin-completion screen)))
 
 (defun emacsvox-terminal--present-history (content)
   "Read the bounded editable CONTENT selected by terminal history navigation."

@@ -39,6 +39,9 @@
 (require 'emacsvox-terminal-priority)
 (require 'emacsvox-terminal-menu)
 (require 'emacsvox-terminal-movement)
+(require 'emacsvox-terminal-completion)
+(require 'emacsvox-terminal-completion-change)
+(require 'emacsvox-terminal-comparison)
 (eval-when-compile (require 'cl-lib))
 (defvar emacsvox-eat-autospeak)
 (defvar emacsvox-eat-verbosity)
@@ -142,6 +145,17 @@ Keep every completed line, including lines above a changing meter."
               (exit (emacsvox-terminal--mux-exit snapshot request states)))
         (list 'exit 'screen-transition exit)
       (list 'transition 'screen-transition states))))
+
+(defun emacsvox-terminal--completion-response (snapshot)
+  "Resolve Tab at SNAPSHOT against the original prompt across partial redraws."
+  (when-let* ((old (emacsvox-terminal--current-completion-screen))
+              ((or (not (plist-get old :alternate-screen)) (emacsvox-terminal--alternate-editing-p)))
+              (change (emacsvox-terminal--completion-change old snapshot)))
+    (emacsvox-terminal--retain-screen-change (plist-get change :diff) snapshot)
+    (if-let* ((output (plist-get change :candidates)))
+        (list 'candidates 'completion (emacsvox-terminal--accept-completion-output output))
+      (emacsvox-terminal--cancel-completion 'reset)
+      (list 'inline 'completion (plist-get change :text)))))
 
 (defun emacsvox-terminal--question-response (diff snapshot automatic progress)
   "Respond to a question in DIFF at SNAPSHOT, accounting for pending PROGRESS.

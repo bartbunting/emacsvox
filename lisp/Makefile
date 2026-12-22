@@ -737,9 +737,8 @@ terminal/input/emacsvox-terminal-motion.elc: terminal/input/emacsvox-terminal-ed
 terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-menu.elc \
 terminal/screen/emacsvox-terminal-comparison.elc terminal/mux/emacsvox-terminal-area.elc \
 terminal/output/emacsvox-terminal-prompt.elc
-terminal/input/emacsvox-terminal-completion.elc: terminal/input/emacsvox-terminal-editing.elc \
-terminal/input/emacsvox-terminal-motion.elc terminal/screen/emacsvox-terminal-completion-change.elc \
-terminal/speech/emacsvox-terminal-presentation.elc
+terminal/input/emacsvox-terminal-completion.elc: terminal/core/emacsvox-terminal-clock.elc \
+terminal/speech/emacsvox-terminal-feedback.elc terminal/output/emacsvox-terminal-output.elc
 terminal/input/emacsvox-terminal-deletion.elc: terminal/input/emacsvox-terminal-keys.elc \
 terminal/input/emacsvox-terminal-editing.elc
 terminal/mux/emacsvox-terminal-tmux-windows.elc: terminal/mux/emacsvox-terminal-navigation.elc \
@@ -804,7 +803,8 @@ terminal/input/emacsvox-terminal-keys.elc terminal/input/emacsvox-terminal-motio
 terminal/interaction/emacsvox-terminal-interaction.elc: terminal/input/emacsvox-terminal-mux-input.elc \
 terminal/interaction/emacsvox-terminal-activity.elc terminal/input/emacsvox-terminal-keys.elc \
 terminal/input/emacsvox-terminal-editing.elc terminal/input/emacsvox-terminal-motion.elc \
-terminal/input/emacsvox-terminal-completion.elc terminal/input/emacsvox-terminal-deletion.elc
+terminal/input/emacsvox-terminal-completion.elc terminal/input/emacsvox-terminal-deletion.elc \
+terminal/speech/emacsvox-terminal-presentation.elc
 terminal/speech/emacsvox-terminal-echo.elc: terminal/input/emacsvox-terminal-mux-input.elc \
 terminal/speech/emacsvox-terminal-deletion-feedback.elc \
 terminal/input/emacsvox-terminal-editing.elc terminal/input/emacsvox-terminal-keys.elc \
@@ -814,27 +814,32 @@ terminal/speech/emacsvox-terminal-presentation.elc terminal/speech/emacsvox-term
 terminal/speech/emacsvox-terminal-deletion-feedback.elc
 terminal/interaction/emacsvox-terminal-decision.elc: terminal/speech/emacsvox-terminal-delivery.elc \
 terminal/interaction/emacsvox-terminal-priority.elc terminal/screen/emacsvox-terminal-menu.elc \
-terminal/screen/emacsvox-terminal-movement.elc
+terminal/screen/emacsvox-terminal-movement.elc terminal/input/emacsvox-terminal-completion.elc \
+terminal/screen/emacsvox-terminal-completion-change.elc terminal/screen/emacsvox-terminal-comparison.elc
 terminal/core/emacsvox-terminal-background.elc: terminal/core/emacsvox-terminal-clock.elc \
 terminal/screen/emacsvox-terminal-comparison.elc
 terminal/core/emacsvox-terminal-program-timing.elc: terminal/core/emacsvox-terminal-background.elc \
 terminal/speech/emacsvox-terminal-presentation.elc terminal/output/emacsvox-terminal-question.elc
 terminal/core/emacsvox-terminal-scheduler.elc: terminal/interaction/emacsvox-terminal-decision.elc \
+terminal/input/emacsvox-terminal-completion.elc \
 terminal/screen/emacsvox-terminal-movement.elc terminal/core/emacsvox-terminal-program-timing.elc
 terminal/core/emacsvox-terminal-transition.elc: terminal/core/emacsvox-terminal-scheduler.elc
 terminal/emacsvox-terminal-commands.elc: terminal/emacsvox-terminal-settings.elc \
 terminal/core/emacsvox-terminal-transition.elc
 terminal/input/emacsvox-terminal-input.elc: terminal/emacsvox-terminal-commands.elc \
-terminal/input/emacsvox-terminal-keys.elc terminal/speech/emacsvox-terminal-deletion-feedback.elc
+terminal/input/emacsvox-terminal-keys.elc terminal/speech/emacsvox-terminal-deletion-feedback.elc \
+terminal/input/emacsvox-terminal-completion.elc terminal/input/emacsvox-terminal-editing.elc \
+terminal/input/emacsvox-terminal-motion.elc
 terminal/core/emacsvox-terminal-process.elc: terminal/emacsvox-terminal-commands.elc
 terminal/review/emacsvox-terminal-layout-review.elc: terminal/mux/emacsvox-terminal-navigation.elc
 terminal/review/emacsvox-terminal-explanation.elc: terminal/core/emacsvox-terminal-scheduler.elc \
 terminal/emacsvox-terminal-settings.elc terminal/speech/emacsvox-terminal-reasons.elc \
 terminal/review/emacsvox-terminal-layout-review.elc
 terminal/review/emacsvox-terminal-review.elc: terminal/emacsvox-terminal-commands.elc \
-terminal/speech/emacsvox-terminal-completion-feedback.elc \
+terminal/input/emacsvox-terminal-completion.elc terminal/speech/emacsvox-terminal-completion-feedback.elc \
 terminal/review/emacsvox-terminal-explanation.elc terminal/review/emacsvox-terminal-layout-review.elc
-terminal/review/emacsvox-terminal-review-mode.elc: terminal/review/emacsvox-terminal-review.elc
+terminal/review/emacsvox-terminal-review-mode.elc: terminal/review/emacsvox-terminal-review.elc \
+terminal/input/emacsvox-terminal-completion.elc
 terminal/review/emacsvox-terminal-result-review.elc: terminal/review/emacsvox-terminal-review-mode.elc \
 terminal/output/emacsvox-terminal-results.elc
 terminal/emacsvox-terminal.elc: terminal/core/emacsvox-terminal-process.elc \
