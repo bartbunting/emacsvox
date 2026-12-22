@@ -110,8 +110,11 @@
     ;; Keep the capture installed for process exit hooks as well.
     (cl-letf (((symbol-function 'emacsvox-aural-submit)
                (lambda (text &rest args)
-                 (when (and (eq buffer (current-buffer)) (eq (plist-get args :module) 'eat))
-                   (when (string-prefix-p "Window " text)
+                 (when (and (eq (plist-get args :module) 'eat)
+                            (or (eq buffer (current-buffer))
+                                (eq buffer (bound-and-true-p
+                                            emacsvox-terminal-review--source-buffer))))
+                   (when (and (eq buffer (current-buffer)) (string-prefix-p "Window " text))
                      (setq emacsvox-terminal-pty--caption
                            (car (last (plist-get (emacsvox-terminal--retained-display) :rows)))))
                    (let ((cue (car (plist-get args :compatibility-actions))))
@@ -233,9 +236,19 @@
                            (not emacsvox-terminal--quiescence-timer))))
   (let* ((rows (plist-get (emacsvox-terminal--retained-display) :rows))
          (first (1+ (cl-position-if (lambda (row) (string-prefix-p "A one" row)) rows))))
-    (cl-loop for id in '(1 2) for row from first do
-             (execute-kbd-macro
-              (kbd (format "C-e q g d %d RET %d RET 3 RET %d RET 5 RET n n" id row row)))))
+    ;; Mark the first field on a frozen screen and enter coordinates for
+    ;; the second field at the live terminal.
+    (execute-kbd-macro (kbd "C-e q r M-<"))
+    (dotimes (_ (1- first)) (execute-kbd-macro (kbd "n")))
+    (execute-kbd-macro (kbd "C-a C-f C-f C-SPC C-f C-f"))
+    (should (use-region-p))
+    (execute-kbd-macro (kbd "C-e q g d 1 RET n n C-e q g 1"))
+    (should (equal (cadar emacsvox-terminal-pty--events) "one"))
+    (setq emacsvox-terminal-pty--events nil)
+    (execute-kbd-macro (kbd "q C-e q g 1"))
+    (should (equal (cadar emacsvox-terminal-pty--events) "one"))
+    (execute-kbd-macro
+     (kbd (format "C-e q g d 2 RET %d RET 3 RET %d RET 5 RET n n" (1+ first) (1+ first)))))
   (execute-kbd-macro (kbd "C-e q g t 1 RET"))
   (execute-kbd-macro (kbd "C-e q g f 2 RET"))
   (setq emacsvox-terminal-pty--events nil)
