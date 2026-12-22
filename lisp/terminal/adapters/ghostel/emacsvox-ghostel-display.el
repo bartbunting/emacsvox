@@ -138,13 +138,14 @@ interrupt when cancelling a draft.  Neither starts a command."
 Ghostel can also draw a status bar below the input.  Keep those rows
 when the editable region ends before the end of the buffer."
   (cond
+   ((= cursor (point-max)) cursor)
    ((and (eq ghostel--input-mode 'line)
-         ghostel--line-input-start ghostel--line-input-end
+         (bound-and-true-p ghostel--line-input-start)
+         (bound-and-true-p ghostel--line-input-end)
          (= cursor ghostel--line-input-start)
          (= (point-max) ghostel--line-input-end))
     cursor)
-   ((and (< cursor (point-max)) (eq (char-before (point-max)) ?\n))
-    (1- (point-max)))
+   ((eq (char-before (point-max)) ?\n) (1- (point-max)))
    (t (point-max))))
 
 (defun emacsvox-ghostel--capture ()
