@@ -163,8 +163,10 @@ rows, set =:replaces-rows= and call =emacsvox-terminal--observe-redraw=
 before =emacsvox-terminal--update=. Pass the cursor position, width,
 alternate screen state and any shell marks. The [[file:../lisp/terminal/output/emacsvox-terminal-redraw.el][redraw reader]]
 verifies the text before a saved boundary if the marker moved back.
-It releases the boundary when entering an application screen. A later
-repaint in a pane must preserve any pending shell reply.
+When a rewrite changes that text, the reader verifies the end of
+scrollback and resumes at the first changed grid row. It releases
+the boundary when entering an application screen. A later repaint
+in a pane must preserve any pending shell reply.
 
 After a buffer switch, the first key or paste can arrive before
 the emulator paints background output. Let the adapter finish an

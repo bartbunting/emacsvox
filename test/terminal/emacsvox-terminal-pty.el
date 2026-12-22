@@ -123,6 +123,7 @@
             (setq emacsvox-terminal-pty--events nil)
             (pcase-exhaustive scene
               ('arrows (emacsvox-terminal-pty--arrows))
+              ('repaint (emacsvox-terminal-pty--repaint))
               ('pager (emacsvox-terminal-pty--pager layout))
               ('review (emacsvox-terminal-pty--review)
                        (emacsvox-terminal-pty--prompts)
@@ -159,6 +160,31 @@
           (should (equal (mapcar #'car emacsvox-terminal-pty--events)
                          '(navigation inspection navigation))))
       (when (get-buffer name) (kill-buffer name)))))
+
+(defun emacsvox-terminal-pty--repaint ()
+  "Follow a progress row in line mode, then return to semi-character mode."
+  (emacsvox-terminal-pty--command "repaint")
+  (emacsvox-terminal-pty--await
+   'scrollback
+   (lambda () (and (member "Earlier row 120" (plist-get emacsvox-terminal--screen-snapshot :rows))
+                   (not emacsvox-terminal--quiescence-timer))))
+  (execute-kbd-macro (kbd "C-c C-l"))
+  (setq emacsvox-terminal-pty--events nil)
+  (emacsvox-terminal-pty--signal "start")
+  (emacsvox-terminal-pty--hear "10 percent")
+  (emacsvox-terminal-pty--signal "update")
+  (emacsvox-terminal-pty--hear "70 percent")
+  (emacsvox-terminal-pty--signal "finish")
+  ;; Bash can print its prompt in the same burst as the last line.
+  (emacsvox-terminal-pty--await
+   'prompt-after-repaint
+   (lambda () (string-suffix-p "host$ " (cadar emacsvox-terminal-pty--events))))
+  (should (equal (string-join (reverse (mapcar #'cadr emacsvox-terminal-pty--events)) "\n")
+                 "10 percent\n70 percent\nFinished check\nhost$ "))
+  (setq emacsvox-terminal-pty--events nil)
+  (execute-kbd-macro (kbd "C-c C-j"))
+  (should (equal emacsvox-terminal-pty--events
+                 '((state-change "Semi-character input mode" button)))))
 
 (defun emacsvox-terminal-pty--page (height rows)
   "Wait for less to display ROWS above its prompt at terminal HEIGHT."
@@ -455,6 +481,9 @@
 
 (ert-deftest emacsvox-terminal-pty-screen-arrows ()
   (emacsvox-terminal-pty--run 'screen 'arrows))
+
+(ert-deftest emacsvox-terminal-pty-direct-repaint ()
+  (emacsvox-terminal-pty--run 'direct 'repaint))
 
 (ert-deftest emacsvox-terminal-pty-direct-pager ()
   (emacsvox-terminal-pty--run 'direct 'pager))

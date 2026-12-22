@@ -131,6 +131,49 @@
   (should-not (or (featurep 'eat) (featurep 'emacsvox-eat)
                   (featurep 'emacsvox-eat-display))))
 
+(ert-deftest emacsvox-ghostel-native-line-mode-repaint ()
+  "A status rewrite in line mode must not replay the start of scrollback."
+  (emacsvox-ghostel-test--replay
+   48 4
+   (list "old one\r\nold two\r\nold three\r\nold four\r\nold five\r\n"
+         '(:wait 100) '(:speech "old one\nold two\nold three\nold four\nold five")
+         (lambda ()
+           (execute-kbd-macro (kbd "C-c C-l"))
+           (should (eq ghostel--input-mode 'line)))
+         "ready\r\nphase one" '(:wait 100) '(:speech "ready\nphase one")
+         "\r\e[Kphase two" '(:wait 100) '(:speech "phase two")
+         "\r\e[Kdone\r\nnext\r\n" '(:wait 100) '(:speech "done\nnext")
+         "next\r\n" '(:wait 100) '(:speech "next")
+         '(:sent ""))))
+
+(ert-deftest emacsvox-ghostel-native-line-mode-clear-grid ()
+  "A clear can leave scrollback behind while replacing every visible row."
+  (emacsvox-ghostel-test--replay
+   48 4
+   (list "history\r\nmore history\r\none\r\ntwo\r\nthree\r\nfour"
+         '(:wait 100) '(:speech "history\nmore history\none\ntwo\nthree\nfour")
+         (lambda () (execute-kbd-macro (kbd "C-c C-l")) (insert "draft"))
+         "\e[2J\e[Hnew top" '(:wait 100) '(:speech "new top")
+         "\r\e[Kshort" '(:wait 100) '(:speech "short")
+         "\e[H\e[2J\e[3Jfresh output has a different beginning"
+         '(:wait 100) '(:speech "fresh output has a different beginning")
+         (lambda () (should (equal (ghostel--line-mode-input-text) "draft")))
+         '(:sent ""))))
+
+(ert-deftest emacsvox-ghostel-native-line-mode-resume ()
+  "Review padded rows during output and rejoin the draft on a blank row."
+  (emacsvox-ghostel-test--replay
+   48 4
+   (list "first\r\nsecond\r\nthird\r\nfourth\r\nfifth\r\n"
+         '(:wait 100) '(:speech "first\nsecond\nthird\nfourth\nfifth")
+         (lambda () (execute-kbd-macro (kbd "C-c C-l C-p C-p")))
+         "sixth                      \r\nseventh                \r\n"
+         '(:wait 100) '(:speech)
+         (lambda () (execute-kbd-macro (kbd "M->")))
+         "waiting" '(:wait 100) '(:speech "waiting")
+         "\r\e[Kdone\r\n" '(:wait 100) '(:speech "done")
+         '(:sent ""))))
+
 (ert-deftest emacsvox-ghostel-native-semi-char-feedback ()
   "Announce an explicit return to semi-character mode and preserve the draft."
   (emacsvox-ghostel-test--replay

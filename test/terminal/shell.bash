@@ -65,6 +65,16 @@ screen() {
     command screen -S lab -c "$RUN/screenrc"
 }
 
+repaint() {
+    printf 'Earlier row %03d\n' {1..120}
+    wait_for start || return
+    printf 'Progress 10%%'
+    wait_for update || return
+    printf '\rProgress 70%%'
+    wait_for finish || return
+    printf '\rFinished check\n'
+}
+
 build() {
     if [[ $SCENE == switch ]]; then
         printf 'Progress 10%%'

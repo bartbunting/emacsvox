@@ -148,11 +148,13 @@ application readers and review.
   announce an identical prompt after =clear=. A resize can repaint
   an existing prompt without any command. With an Emacs-managed
   process, a mark can arrive just after its cells are painted.
-- Ghostel can replace the whole buffer in line mode. The shared collector
-  checks the saved position against a fingerprint of the preceding
-  characters before resuming. Two identical lines printed in
-  succession are both eligible. An empty draft still has a live row
-  even when Ghostel trims the rows below it.
+- Ghostel can replace the whole buffer in line mode. The collector
+  verifies the characters before the saved position. If a rewritten
+  status row changed those characters, it checks the end of scrollback
+  separately and skips unchanged complete rows on the old grid.
+  Two identical lines printed in succession are both eligible.
+  Returning from review to the live blank row establishes the new
+  starting position before the next output arrives.
 - Automatic feedback follows focus and the live cursor. Deferred
   paints stay pending. Review uses the captured screen. Hidden
   buffers can defer rendering, so background counts describe
@@ -191,10 +193,18 @@ The shell checks covered =clear=, empty Return, history, inline
 completion, command failure, accented and wide characters, bracketed
 paste and a question waiting for a reply. Four lines arriving a
 quarter of a second apart reached speech before the final prompt.
-Switching from line mode to semi-character mode handed a one-line
-draft back to Bash for further editing. After cancellation, Emacsvox
-read the fresh prompt. A command that exited with the same status,
-130, produced a failure warning.
+Pressing ~C-c C-j~ announced semi-character input mode and handed a
+one-line draft back to Bash for further editing. After cancellation,
+Emacsvox read the fresh prompt. A command that exited with the same
+status, 130, produced a failure warning.
+
+On a native grid of 211 columns and 58 rows, 118 of 119 status
+rewrites previously repeated older output. With the separate check
+for scrollback, none did. The draft stayed intact and out of speech.
+The [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-native.el][native tests]] also cover clearing the grid with and without
+scrollback, and returning to a blank row after reviewing padded lines.
+The [[file:../../test/terminal/emacsvox-terminal-pty.el][graphical shell test]] follows two progress values, the final result
+and the prompt in both Ghostel and EAT.
 
 A direct pager and a pager in a split spoke the first page, one
 new row on Return and the next page on Space. Other checks covered

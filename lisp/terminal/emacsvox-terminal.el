@@ -114,6 +114,7 @@ on a comparison with a different frame or speech endpoint."
 
 (defun emacsvox-terminal--observe-redrawn-screen (raw)
   "Record the change to RAW and return non-nil for an observed update."
+  (emacsvox-terminal--remember-redraw-history raw)
   (let* ((changed-origin (emacsvox-terminal--check-origin))
          (before emacsvox-terminal--outer-screen)
          (snapshot emacsvox-terminal--screen-snapshot)

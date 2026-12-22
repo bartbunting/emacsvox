@@ -35,15 +35,54 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-frontier)
+(eval-when-compile (require 'cl-lib))
+
+(defun emacsvox-terminal--resume-at-grid-end ()
+  "Resume from the live end of a settled grid after reviewing scrollback.
+Waiting until the next redraw would count the first new reply as old."
+  (when-let* (((emacsvox-terminal--property :replaces-rows))
+              ((not (or emacsvox-terminal--output-skip-row-p
+                        (emacsvox-terminal--observation-hold)
+                        (emacsvox-terminal--alternate-p))))
+              (screen (emacsvox-terminal--retained-display))
+              ((not (plist-get screen :review-only)))
+              (cursor (emacsvox-terminal--cursor))
+              ((eql cursor (plist-get screen :display-end))))
+    (emacsvox-terminal--anchor cursor)
+    (emacsvox-terminal--remember-boundary)
+    (emacsvox-terminal--remember-redraw-history screen)))
+
+(defun emacsvox-terminal--preserved-rows-end (limit)
+  "Find the end of unchanged complete rows in the previous grid up to LIMIT.
+Ghostel line mode can replace the whole buffer to rewrite one status row.
+That moves markers to the beginning of scrollback and invalidates the
+fingerprint at the old cursor.  Verify scrollback separately in case
+even the first visible row changed.  Stop at the first changed row."
+  (when-let* ((screen (emacsvox-terminal--retained-display))
+              (start (plist-get screen :display-beginning))
+              (rows (plist-get screen :rows))
+              ((<= (point-min) start limit (point-max)))
+              ((or (= start (point-min))
+                   (equal emacsvox-terminal--redraw-history
+                          (emacsvox-terminal--boundary-fingerprint start)))))
+    (cl-loop with end = start
+             for row in rows
+             for newline = (+ end (length row))
+             while (and (< newline limit) (eq (char-after newline) ?\n)
+                        (equal row (buffer-substring-no-properties end newline)))
+             do (setq end (1+ newline))
+             finally return end)))
 
 (defun emacsvox-terminal--restore-boundary (limit)
-  "Recover a displaced marker before LIMIT only if its preceding text matches."
+  "Recover a displaced marker up to LIMIT using the last verified text."
   (when-let* ((saved emacsvox-terminal--redraw-boundary)
               ((eq (emacsvox-terminal--boundary-marker saved) emacsvox-terminal--output-frontier))
               (end (emacsvox-terminal--boundary-position saved))
               ((< emacsvox-terminal--output-frontier end))
-              ((emacsvox-terminal--verified-boundary saved end limit)))
-    (emacsvox-terminal--anchor end)))
+              (resume (or (emacsvox-terminal--verified-boundary saved end limit)
+                          (emacsvox-terminal--preserved-rows-end (min end limit))))
+              ((> resume emacsvox-terminal--output-frontier)))
+    (emacsvox-terminal--anchor resume)))
 
 (defun emacsvox-terminal--skip-marked-input (limit marked-p)
   "Pass over command rows ending by LIMIT where MARKED-P identifies input.

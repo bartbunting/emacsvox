@@ -140,7 +140,9 @@ baseline.  The same buffer may still be selected in the other frame."
       (emacsvox-terminal--discard-stale-focus)
       (emacsvox-terminal--interrupt-interaction 'focus))
      ((or (not emacsvox-eat-autospeak) emacsvox-terminal--interpretation-paused)
-      (emacsvox-terminal--discard-automatic-feedback)))))
+      (emacsvox-terminal--discard-automatic-feedback))
+     ((not emacsvox-terminal--output-frontier)
+      (emacsvox-terminal--resume-at-grid-end)))))
 
 (defun emacsvox-terminal--check-burst-eligibility ()
   "Drop ineligible feedback or resume from the most recent display."

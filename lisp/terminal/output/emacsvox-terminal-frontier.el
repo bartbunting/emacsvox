@@ -58,6 +58,9 @@ Speech and command review can advance independently across the same redraw."
 (defvar-local emacsvox-terminal--redraw-boundary nil
   "Last rendered boundary consumed by automatic feedback.")
 
+(defvar-local emacsvox-terminal--redraw-history nil
+  "Fingerprint immediately before the last visible grid, if it had scrollback.")
+
 (defvar-local emacsvox-terminal--interrupted-row nil
   "Marker at the first cell of a row partly drawn before speech resumed.")
 
@@ -108,6 +111,15 @@ Scrollback trimming can preserve the marker at a different position."
     (setq emacsvox-terminal--redraw-boundary
           (and emacsvox-terminal--output-frontier (> emacsvox-terminal--output-frontier (point-min))
                (emacsvox-terminal--capture-boundary emacsvox-terminal--output-frontier)))))
+
+(defun emacsvox-terminal--remember-redraw-history (screen)
+  "Identify the end of scrollback before SCREEN without keeping its text."
+  (when emacsvox-terminal--redraw-boundary
+    (setq emacsvox-terminal--redraw-history
+          (when-let* ((start (plist-get screen :display-beginning))
+                      ((< (point-min) start))
+                      ((not (plist-get screen :alternate-screen))))
+            (emacsvox-terminal--boundary-fingerprint start)))))
 
 (defun emacsvox-terminal--anchor-input-row (cursor)
   "Exclude input from the start of CURSOR's row even if a repaint moves it."
@@ -300,7 +312,8 @@ With KEEP-PASTE, keep only the evidence needed to exclude an input echo."
   (emacsvox-terminal--cancel-submission)
   (unless keep-paste (emacsvox-terminal--reset-paste))
   (setq emacsvox-terminal--output-frontier nil
-        emacsvox-terminal--redraw-boundary nil)
+        emacsvox-terminal--redraw-boundary nil
+        emacsvox-terminal--redraw-history nil)
   (emacsvox-terminal--forget-wrap))
 
 (defun emacsvox-terminal--discard-rendered-output (reason)
