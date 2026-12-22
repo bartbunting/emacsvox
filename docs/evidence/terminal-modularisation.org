@@ -1934,6 +1934,15 @@ comparison covered 12,286 decisions, 5,540 speech requests, character
 and edit feedback, stops and bytes sent to the terminal. The same
 replays still matched at =950ee20ad= after the [[file:ghostel.org::*Evidence and limits][Ghostel line-mode fixes]].
 
+At =52260e215=, separate libraries select the active pane, describe
+the layout for review and track pending multiplexer commands.
+All 1,530 replays from =8805a3b3f= matched across EAT, Ghostel,
+Vterm and both startup orders of EAT and Ghostel. They covered
+12,353 decisions, 5,571 speech requests, character and edit feedback,
+cues, stops and input sent to each emulator. The [[file:../../test/terminal/emacsvox-terminal-boundary-tests.el][standalone tests]]
+also check that capture works before pane selection loads and that
+sampling the active pane preserves the full grid for review.
+
 ** Time to test an edit
 
 With the same pager source marked newer in two copies of a current
@@ -1986,6 +1995,40 @@ the autoloads both times. Extending the shortcut to other modules
 changed generated symbol numbers in five files on Emacs 31.0.90.
 Make checks that all non-terminal modules are current before sharing
 startup. Mixed edits keep the separate configuration step.
+
+*** Pane detection, review and pending commands
+
+Each row compares =8805a3b3f= with =52260e215= using five pairs of
+=make bytecode-dev= runs on Emacs 31.0.90. Each run started with a
+current build and advanced the timestamp of the source handling
+that task. The order alternated between pairs. Times are medians.
+
+| Edit              | Modules before | Modules after | Before |  After |
+|-------------------+----------------+---------------+--------+--------|
+| Active pane       |             63 |            42 | 2.77 s | 2.67 s |
+| Enclosing windows |             63 |            41 | 2.72 s | 2.73 s |
+| Layout review     |             32 |            11 | 2.39 s | 2.40 s |
+| Pane movement     |             32 |            34 | 2.56 s | 2.57 s |
+| Pending command   |             19 |            20 | 2.47 s | 2.44 s |
+| Profile selection |             19 |            18 | 2.48 s | 2.39 s |
+
+Raw capture no longer loads the layout reader. Changing how review
+describes a pane no longer rebuilds the command readers. Edits to
+shared movement and pending commands still rebuild both adapters.
+The timing ranges overlapped for every edit.
+
+Five further runs per edit timed the compiler stages separately.
+Package initialisation took 1.18 seconds for review and 1.16 seconds
+for pane detection. Generating autoloads took about 0.34 seconds in
+each case. Checking dependencies and compiling the affected modules
+took 0.18 seconds for review and 0.39 seconds for pane detection.
+
+An isolated trial of Emacs's =package-quickstart= used the same
+158 packages in the same load path order. All 106 terminal modules
+and the generated autoloads matched byte for byte. With five pairs
+per edit, the median for review went from 2.26 to 2.33 seconds and
+for pane detection from 2.52 to 2.44 seconds. The trial excluded
+cache generation. Neither edit showed a consistent saving.
 
 * What remains
 
