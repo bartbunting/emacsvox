@@ -10889,9 +10889,14 @@ Press @kbd{C-e q r} to inspect the visible screen and @kbd{q} to return.
 Leaving the multiplexer clears its pane history.
 
 Rapid scrolling@comma{} resizing or switching panes during a command can
-leave gaps. A redraw can also show a second command before Emacsvox
-has seen the end of the first reply. If you hear “Incomplete output”
-in the browser@comma{} look for “Some output was missed” in the text.
+leave gaps. A program can also update a field above the cursor in
+place. If the original command is still visible and the same prompt
+returns on the waiting row@comma{} review can mark the break and finish
+the reply. Use @kbd{C-e q r} to inspect the latest values on screen.
+
+A redraw can show a second command before Emacsvox has seen the end
+of the first reply. If you hear “Incomplete output” in the browser@comma{}
+look for “Some output was missed” in the text.
 For missing lines@comma{} try the terminal's scrollback or use copy mode
 in @ref{tmux Controls,tmux,,emacsvox,} or @ref{GNU Screen Controls,GNU Screen,,emacsvox,}.
 
@@ -10997,7 +11002,9 @@ Hear the coordinates and whether this region is the
 focus or filter.
 @item C-e q g c
 Copy the region to the kill ring. Row breaks and leading
-spaces are kept. Trailing spaces are dropped. Concealed cells are blank.
+spaces are kept. Trailing spaces are dropped. Cells the terminal
+identifies as concealed are blank. Check @ref{Ghostel Privacy,Ghostel's privacy limits,,emacsvox,}
+before reading or copying sensitive text.
 @item C-e q g f
 Choose the focus@comma{} the region to read in full.
 With only a focus@comma{} you hear it when its own text changes.

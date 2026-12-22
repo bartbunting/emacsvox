@@ -692,9 +692,14 @@ Press ~C-e q r~ to inspect the visible screen and ~q~ to return.
 Leaving the multiplexer clears its pane history.
 
 Rapid scrolling, resizing or switching panes during a command can
-leave gaps. A redraw can also show a second command before Emacsvox
-has seen the end of the first reply. If you hear “Incomplete output”
-in the browser, look for “Some output was missed” in the text.
+leave gaps. A program can also update a field above the cursor in
+place. If the original command is still visible and the same prompt
+returns on the waiting row, review can mark the break and finish
+the reply. Use ~C-e q r~ to inspect the latest values on screen.
+
+A redraw can show a second command before Emacsvox has seen the end
+of the first reply. If you hear “Incomplete output” in the browser,
+look for “Some output was missed” in the text.
 For missing lines, try the terminal's scrollback or use copy mode
 in [[info:emacsvox#tmux Controls][tmux]] or [[info:emacsvox#GNU Screen Controls][GNU Screen]].
 
@@ -791,7 +796,9 @@ define it again with the same number if the field moved.
 - C-e q g i :: Hear the coordinates and whether this region is the
   focus or filter.
 - C-e q g c :: Copy the region to the kill ring. Row breaks and leading
-  spaces are kept. Trailing spaces are dropped. Concealed cells are blank.
+  spaces are kept. Trailing spaces are dropped. Cells the terminal
+  identifies as concealed are blank. Check [[info:emacsvox#Ghostel Privacy][Ghostel's privacy limits]]
+  before reading or copying sensitive text.
 - C-e q g f :: Choose the focus, the region to read in full.
   With only a focus, you hear it when its own text changes.
 - C-e q g t :: Choose the filter, the region to watch for a change.
