@@ -1662,6 +1662,18 @@ had already dropped the document when the first rows changed.
 In a separate shell check, ~C-e q o~ still read “hello” after the
 same change in height in both terminals.
 
+When Ghostel keeps the bottom rows intact, the reader now waits
+for the start of the page to return. It checks every row through
+the first two distinct nonblank lines and requires a navigation
+prompt in the same window. Repeated paints leave the original
+deadline in place. The [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-native.el][native Ghostel tests]] also check that the
+old colon cannot restore navigation for a different document.
+
+Repeating the height change in graphical Emacs 31.0.90 gave the
+same speech requests in Ghostel and EAT. The resize was silent.
+Space requested all 33 document rows in a direct session and 32 in
+tmux and GNU Screen. Return requested only the new line in each case.
+
 ** Cost with recording off
 
 The [[*Cost of the six changes][nine earlier comparisons]] ran again on Emacs 31.0.90 using the

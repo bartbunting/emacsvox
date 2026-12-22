@@ -128,6 +128,40 @@
   (should-not (or (featurep 'eat) (featurep 'emacsvox-eat)
                   (featurep 'emacsvox-eat-display))))
 
+(ert-deftest emacsvox-ghostel-native-pager-height-change ()
+  "Resume page and line speech after Ghostel briefly keeps the bottom rows."
+  (emacsvox-terminal-test--command
+   #'emacsvox-ghostel-test--replay "less notes"
+   (lambda (status)
+     (list (concat (unless status "\r\n\e[?1049h")
+                   "\e[Hone\e[K\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\nnotes")
+           '(:wait 100) '(:speech "one\ntwo\nthree\nfour\nfive\nsix")
+           (list :resize 48 (if status 6 5)) "\rnotes" '(:wait 30)
+           "\e[Hone\e[K\r\ntwo\e[K\r\nthree\e[K\r\nfour\e[K\r\n:\e[K"
+           '(:wait 100) '(:speech)
+           (list :resize 48 (if status 8 7)) '(:wait 30)
+           (concat (when status (concat "\e[8;1H" status))
+                   "\e[5;1Hfive\e[K\r\nsix\e[K\r\n:\e[K")
+           '(:wait 100) '(:speech)
+           '(:key ?\s) "\e[Ha\e[K\r\nb\e[K\r\nc\e[K\r\nd\e[K\r\ne\e[K\r\nf\e[K\r\n:"
+           '(:wait 100) '(:speech "a\nb\nc\nd\ne\nf")
+           '(:key ?\r) "\e[Hb\r\nc\r\nd\r\ne\r\nf\r\ng\r\n:"
+           '(:wait 100) '(:speech "g") '(:sent " \r")))))
+
+(ert-deftest emacsvox-ghostel-native-pager-resize-needs-original-start ()
+  "A retained colon and a different document cannot restore navigation."
+  (emacsvox-terminal-test--command
+   #'emacsvox-ghostel-test--replay "less notes"
+   (lambda (status)
+     (list (concat (unless status "\r\n\e[?1049h")
+                   "\e[Hone\e[K\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\n:")
+           '(:wait 100) '(:speech "one\ntwo\nthree\nfour\nfive\nsix")
+           (list :resize 48 (if status 6 5)) '(:wait 30)
+           "\e[Hone\e[K\r\nother\e[K\r\nthree\e[K\r\nfour\e[K\r\n:"
+           '(:wait 100) '(:speech)
+           '(:key ?\s) "\e[Ha\e[K\r\nb\e[K\r\nc\e[K\r\nd\e[K\r\n:"
+           '(:wait 100) '(:speech) '(:sent " ")))))
+
 (ert-deftest emacsvox-ghostel-native-no-password-source ()
   "A confirmed question without a minibuffer gets one content-free cue."
   (dolist (automatic '(t nil))

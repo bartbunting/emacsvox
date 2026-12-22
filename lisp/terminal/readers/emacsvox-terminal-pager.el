@@ -139,42 +139,54 @@ The opening prompt can show FILENAME."
         (plist-put (copy-sequence area) :notice t)
       (emacsvox-terminal--visible-pager old new area))))
 
-(defun emacsvox-terminal--same-document-start-p (old new top bottom)
-  "Check OLD and NEW for two distinct matching lines from TOP before BOTTOM.
-Stop at the first mismatch, including any leading blank lines."
+(defun emacsvox-terminal--pager-start (screen top bottom)
+  "Return rows from TOP through two distinct nonblank lines before BOTTOM.
+Include leading and intervening blanks so a redraw must match the
+original document in SCREEN from its first row."
   (let (first)
-    (cl-loop for a in (nthcdr top (plist-get old :rows))
-             for b in (nthcdr top (plist-get new :rows))
+    (cl-loop for line in (nthcdr top (plist-get screen :rows))
              for row from top below bottom
-             while (equal a b)
-             unless (string-blank-p a) do
-             (cond ((not first) (setq first a))
-                   ((not (equal first a)) (cl-return t))))))
+             unless (string-blank-p line) do
+             (cond ((not first) (setq first line))
+                   ((not (equal first line))
+                    (cl-return (emacsvox-terminal--list-slice
+                                (plist-get screen :rows) top (1+ row))))))))
+
+(defun emacsvox-terminal--pager-bottom-rows-p (old new)
+  "Whether NEW retains the bottom rows of OLD or repeats that same paint."
+  (let* ((before (plist-get old :size))
+         (after (plist-get new :size))
+         (lost (- (cdr before) (cdr after))))
+    (and (>= lost 0) (= (car before) (car after))
+         (equal (nthcdr lost (plist-get old :rows)) (plist-get new :rows)))))
 
 (defun emacsvox-terminal--resize-pager (old new now timeout)
   "Reidentify a pager in NEW after a resize from OLD at NOW within TIMEOUT.
-EAT can report truncated rows before the application redraws its
-prompt.  Carry only the original area and a short deadline through
-those updates.  Never carry a pending key to the new size."
-  (let* ((pending (plist-get (plist-get old :reader-hint) :data))
-         (area (or (car pending) (plist-get (plist-get old :activity) :area))))
-    (when-let* ((area)
-                    ((or pending (not (equal (plist-get old :size) (plist-get new :size)))))
-                    ((plist-get new :alternate-screen))
-                    ((not (or (plist-get area :search) (plist-get area :notice))))
-                    ((or (plist-get area :direct) (plist-get area :window)))
-                    ((or (not pending) (< now (cdr pending))))
-                    (current (emacsvox-terminal--application-area new (plist-get area :direct)))
-                    ((or (not (plist-get current :window))
-                         (emacsvox-terminal--same-window-p area current)))
-                    ((emacsvox-terminal--same-document-start-p
-                      old new (plist-get area :top)
-                      (1- (min (plist-get area :bottom) (plist-get current :bottom))))))
-          (if (and (emacsvox-terminal--same-window-p area current)
-                   (emacsvox-terminal--less-body new current))
-              (list :activity (emacsvox-terminal--pager-context current))
-            (let ((hint (or pending (cons area (+ now timeout)))))
-              (list :reader-hint (list :kind 'pager :data hint)))))))
+EAT can truncate the bottom while Ghostel can drop the first rows.
+Wait for the original document start and a navigation prompt.  Never
+carry a pending key to the new size."
+  (let ((pending (plist-get old :reader-hint)))
+    (when-let* ((area (plist-get (or pending (plist-get old :activity)) :area))
+                ((or pending (not (equal (plist-get old :size) (plist-get new :size)))))
+                ((plist-get new :alternate-screen))
+                ((not (or (plist-get area :search) (plist-get area :notice))))
+                ((or (plist-get area :direct) (plist-get area :window)))
+                ((or (not pending) (< now (plist-get pending :deadline))))
+                (current (emacsvox-terminal--application-area new (plist-get area :direct)))
+                ((or (not (plist-get current :window))
+                     (emacsvox-terminal--same-window-p area current)))
+                (top (plist-get area :top))
+                (bottom (1- (min (plist-get area :bottom) (plist-get current :bottom))))
+                (start (or (plist-get pending :start)
+                           (emacsvox-terminal--pager-start old top bottom))))
+      (let ((matches (equal start (emacsvox-terminal--pager-start new top bottom))))
+        (cond
+         ((and matches (emacsvox-terminal--same-window-p area current)
+               (emacsvox-terminal--less-body new current))
+          (list :activity (emacsvox-terminal--pager-context current)))
+         ((or matches (emacsvox-terminal--pager-bottom-rows-p old new))
+          (list :reader-hint (or pending (list :kind 'pager :area area :start start
+                                               :deadline (+ now timeout))))))))))
 
 (defun emacsvox-terminal--visible-pager (old new area)
   "Check the current pager prompt in NEW against AREA from OLD."
