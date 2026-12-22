@@ -342,6 +342,7 @@ terminal/interaction/emacsvox-terminal-registry.elc \
 terminal/interaction/emacsvox-terminal-activity.elc \
 terminal/input/emacsvox-terminal-keys.elc \
 terminal/input/emacsvox-terminal-editing.elc \
+terminal/input/emacsvox-terminal-draft-completion.elc \
 terminal/input/emacsvox-terminal-motion.elc \
 terminal/input/emacsvox-terminal-completion.elc \
 terminal/input/emacsvox-terminal-deletion.elc \
@@ -847,7 +848,8 @@ terminal/emacsvox-terminal-commands.elc: terminal/emacsvox-terminal-settings.elc
 terminal/core/emacsvox-terminal-transition.elc
 terminal/input/emacsvox-terminal-input.elc: terminal/emacsvox-terminal-commands.elc \
 terminal/input/emacsvox-terminal-keys.elc terminal/speech/emacsvox-terminal-deletion-feedback.elc \
-terminal/input/emacsvox-terminal-completion.elc terminal/input/emacsvox-terminal-editing.elc \
+terminal/input/emacsvox-terminal-draft-completion.elc terminal/input/emacsvox-terminal-completion.elc \
+terminal/input/emacsvox-terminal-editing.elc \
 terminal/input/emacsvox-terminal-motion.elc
 terminal/core/emacsvox-terminal-process.elc: terminal/emacsvox-terminal-commands.elc
 terminal/speech/emacsvox-terminal-review-feedback.elc: terminal/screen/emacsvox-terminal-focus.elc \

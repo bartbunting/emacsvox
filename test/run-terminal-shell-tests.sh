@@ -35,6 +35,7 @@ for adapter in $adapters; do
         TMPDIR="$home" TERM=xterm-256color NO_AT_BRIDGE=1 GDK_BACKEND=x11 \
         TTS_PROGRAM="$PWD/servers/log-null" PULSE_SERVER="unix:$home/no-audio" \
         EMACSVOX_TEST_TERMINAL="$adapter" EMACSVOX_TEST_SHELL_HOME="$home" \
+        CORFU_DIR="${CORFU_DIR:-}" \
         EMACSVOX_TERMINAL_SELECTOR="${EMACSVOX_TERMINAL_SELECTOR:-}" \
         EMACSVOX_TEST_DEPS_DIR="$EMACSVOX_TEST_DEPS_DIR" GHOSTEL_DIR="$GHOSTEL_DIR" \
         timeout --kill-after=5s 90s \

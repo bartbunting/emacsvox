@@ -20,6 +20,7 @@
 
 (defconst emacsvox-ghostel-test--calls
   '((ghostel--line-mode-input-text 0 . 0)
+    (ghostel--line-mode-teardown 0 . 1)
     (ghostel--osc133-marker 2 . 2)
     (ghostel--paste-text 1 . 1)
     (ghostel--prompt-end 1 . 1)
@@ -172,6 +173,29 @@
                      (delete-char -8)))
                  '(:wait 150) '(:speech) '(:sent ""))))
       (unless installed (advice-remove 'completion-at-point advice)))))
+
+(ert-deftest emacsvox-ghostel-native-line-mode-rechecks-only-the-draft ()
+  "A completion interface can ask about the field after Tab returns."
+  (emacsvox-ghostel-test--replay
+   48 6
+   (list "work$ " '(:wait 100) '(:speech "work$ ")
+         (lambda ()
+           (execute-kbd-macro (kbd "C-c C-l"))
+           (insert "texi")
+           (let ((ghostel-line-mode-use-bash-completion nil) seen check)
+             (setq-local ghostel-line-mode-completion-at-point-functions
+                         (list (lambda ()
+                                 (push (buffer-substring-no-properties (point-min) (point-max)) seen)
+                                 (list (point-min) (point) '("texindex" "texinfo"))))
+                         completion-in-region-function
+                         (lambda (&rest _) (setq check completion-in-region-mode-predicate) nil))
+             (execute-kbd-macro (kbd "TAB"))
+             (insert "n")
+             (should (funcall check))
+             (should (equal seen '("texin" "texi")))
+             (goto-char (point-min))
+             (should-not (funcall check))))
+         '(:sent ""))))
 
 (ert-deftest emacsvox-ghostel-native-line-mode-repaint ()
   "A status rewrite in line mode must not replay the start of scrollback."

@@ -1,0 +1,100 @@
+;;; emacsvox-terminal-pty-completion.el --- Tab in real line editors  -*- lexical-binding: t; -*-
+;; Copyright (C) 2026 Bart Bunting
+;; Copyright (C) 2026 Emacsvox contributors
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;;; Commentary:
+
+;; Use private executable names so shell completion works independently
+;; of installed tools.  Supply CORFU_DIR to include the graphical picker.
+
+;;; Code:
+
+(require 'emacsvox-advice-completion)
+(require 'emacsvox-speak-completion)
+(defvar global-corfu-modes)
+
+(defun emacsvox-terminal-pty--line-completion ()
+  "Complete a command, then choose between two commands if Corfu is on."
+  (let ((shell-tab (key-binding (kbd "TAB")))
+        (initial-corfu (bound-and-true-p corfu-mode))
+        (exec-path (cons default-directory exec-path)))
+    (dolist (name '("evx-first" "evx-second"))
+      (write-region "#!/bin/sh\nexit 0\n" nil name nil 'silent)
+      (set-file-modes name #o700))
+    (setenv "PATH" (concat default-directory path-separator (getenv "PATH")))
+    (execute-kbd-macro (kbd "C-c C-l"))
+    (let ((start (point)))
+      (insert "evx-f")
+      (setq emacsvox-terminal-pty--events nil)
+      (execute-kbd-macro (kbd "TAB"))
+      (should (equal (buffer-substring-no-properties start (point)) "evx-first "))
+      (should (equal (mapcar #'cadr emacsvox-terminal-pty--events) '("evx-first ")))
+      (delete-region start (point))
+      (when (bound-and-true-p global-corfu-mode)
+        (let ((return (lookup-key corfu-map [return])))
+          (dolist (key '("<return>" "RET"))
+            (insert "evx-")
+            (setq emacsvox-terminal-pty--events nil)
+            (execute-kbd-macro (kbd (concat "TAB <down> " key)))
+            (should-not completion-in-region-mode)
+            (should (equal (buffer-substring-no-properties start (point)) "evx-second "))
+            (should (member "evx-second, 2 of 2" (mapcar #'cadr emacsvox-terminal-pty--events)))
+            (delete-region start (point)))
+          (should (eq return (lookup-key corfu-map [return])))
+          (insert "evx-")
+          (execute-kbd-macro (kbd "TAB C-c C-j"))
+          (should-not completion-in-region-mode)
+          (should (eq shell-tab (key-binding (kbd "TAB"))))
+          (should (eq initial-corfu corfu-mode)))))))
+
+(defun emacsvox-terminal-pty--check-corfu-preferences ()
+  "Respect a local interface, mode exclusions and explicit Corfu toggles."
+  (with-temp-buffer
+    (rename-buffer "*read-only draft*" t)
+    (let ((buffer-read-only t)) (global-corfu-mode-enable-in-buffer))
+    (cl-flet ((complete () (emacsvox-terminal--complete-draft (lambda () corfu-mode))))
+      (let ((global-corfu-modes nil)) (should-not (complete)))
+      (setq-local completion-in-region-function #'ignore)
+      (should-not (complete))
+      (kill-local-variable 'completion-in-region-function)
+      (dotimes (_ 2)
+        (should (complete))
+        (emacsvox-terminal--finish-draft)
+        (should-not corfu-mode))
+      (should (complete))
+      (corfu-mode 1)
+      (emacsvox-terminal--finish-draft)
+      (should corfu-mode)
+      (corfu-mode -1)
+      (should-not (complete)))))
+
+(defun emacsvox-terminal-pty--test-completion ()
+  "Use the normal interactive speech advice during this test only."
+  (let* ((advice #'emacsvox--advice-completion-at-point-around)
+         (installed (advice-member-p advice 'completion-at-point)))
+    (unwind-protect
+        (progn
+          (unless installed (advice-add 'completion-at-point :around advice))
+          (emacsvox-terminal-pty--run 'direct 'line-completion))
+      (unless installed (advice-remove 'completion-at-point advice)))))
+
+(ert-deftest emacsvox-terminal-pty-direct-line-completion ()
+  (emacsvox-terminal-pty--test-completion))
+
+(unless (string-empty-p (or (getenv "CORFU_DIR") ""))
+  (ert-deftest emacsvox-terminal-pty-direct-line-completion-corfu ()
+    (let* ((directory (expand-file-name (getenv "CORFU_DIR")))
+           (load-path (cons directory load-path)))
+      (require 'corfu)
+      (emacsvox-terminal-test--check-load 'corfu-mode directory)
+      (require 'emacsvox-corfu)
+      (unwind-protect
+          (progn
+            (global-corfu-mode 1)
+            (emacsvox-terminal-pty--check-corfu-preferences)
+            (emacsvox-terminal-pty--test-completion))
+        (global-corfu-mode -1)))))
+
+(provide 'emacsvox-terminal-pty-completion)
+;;; emacsvox-terminal-pty-completion.el ends here

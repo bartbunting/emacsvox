@@ -102,7 +102,9 @@
   "Run SCENE in LAYOUT with a fresh shell and private sockets."
   (let* ((process-environment (copy-sequence process-environment))
          (dir (make-temp-file (expand-file-name "run." (getenv "EMACSVOX_TEST_SHELL_HOME")) t))
-         (buffer (generate-new-buffer " *terminal shell*"))
+         ;; Global Corfu skips buffers whose names start with a space.
+         (buffer (generate-new-buffer (if (eq scene 'line-completion)
+                                          "*terminal draft*" " *terminal shell*")))
          emacsvox-terminal-pty--events emacsvox-terminal-pty--caption process)
     (setenv "RUN" dir)
     (setenv "SCREENDIR" dir)
@@ -110,7 +112,8 @@
     ;; Keep the capture installed for process exit hooks as well.
     (cl-letf (((symbol-function 'emacsvox-aural-submit)
                (lambda (text &rest args)
-                 (when (and (eq (plist-get args :module) 'eat)
+                 (when (and (memq (plist-get args :module)
+                                  (if (eq scene 'line-completion) '(eat completion corfu) '(eat)))
                             (or (eq buffer (current-buffer))
                                 (eq buffer (bound-and-true-p
                                             emacsvox-terminal-review--source-buffer))))
@@ -142,6 +145,7 @@
             (pcase-exhaustive scene
               ('arrows (emacsvox-terminal-pty--arrows))
               ('completion (emacsvox-terminal-pty--completion layout))
+              ('line-completion (emacsvox-terminal-pty--line-completion))
               ('repaint (emacsvox-terminal-pty--repaint))
               ('regions (emacsvox-terminal-pty--regions layout))
               ('settings (emacsvox-terminal-pty--settings))
@@ -667,6 +671,9 @@
 
 (ert-deftest emacsvox-terminal-pty-screen-windows ()
   (emacsvox-terminal-pty--run 'screen 'windows))
+
+(when (equal (getenv "EMACSVOX_TEST_TERMINAL") "ghostel")
+  (require 'emacsvox-terminal-pty-completion))
 
 (provide 'emacsvox-terminal-pty)
 ;;; emacsvox-terminal-pty.el ends here
