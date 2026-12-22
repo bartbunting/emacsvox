@@ -15473,22 +15473,24 @@ from there. To find a module@comma{} start with the part of Emacsvox it serves.
 @item
 @code{ui/} contains settings menus and editors.
 @item
-@code{integrations/} adapts packages for speech@comma{} including Vterm and Term.
+@code{integrations/} adapts packages for speech. It includes Vterm and
+the built-in Term entry point@comma{} @code{emacsvox-eterm.el}@comma{} which keeps
+Term's live review pointer and register commands.
 @item
-@code{terminal/} provides the shared readers and speech controls for
-EAT and Ghostel.
+@code{terminal/} provides the shared readers@comma{} numbered screen regions
+and speech controls for Term@comma{} EAT and Ghostel.
 @end itemize
 
-In @code{lisp/terminal/}@comma{} start with @code{adapters/eat/} or @code{adapters/ghostel/}
-for package hooks@comma{} display access and key delivery. For a program
-running inside either terminal@comma{} start with @code{readers/} or@comma{} for Vim
-and Nano@comma{} @code{readers/editors/}. The @code{mux/} libraries identify the active
-pane and interpret tmux and GNU Screen controls. Tests follow the
-same layout in @code{test/terminal/}.
+In @code{lisp/terminal/}@comma{} start with @code{adapters/eterm/}@comma{} @code{adapters/eat/} or
+@code{adapters/ghostel/} for process hooks@comma{} display access and key delivery.
+For a program running inside a terminal@comma{} start with @code{readers/} or@comma{}
+for Vim and Nano@comma{} @code{readers/editors/}. The @code{mux/} libraries identify
+the active pane and interpret tmux and GNU Screen controls. Tests
+follow the same layout in @code{test/terminal/}.
 
-Shared libraries use the @code{emacsvox-terminal-} prefix. The existing
-commands and options retain their public names@comma{} including those that
-begin with @code{emacsvox-eat-}.
+Shared libraries use the @code{emacsvox-terminal-} prefix. Existing commands
+and options retain their public names@comma{} including those that begin with
+@code{emacsvox-eat-} or @code{emacsvox-eterm-}.
 
 When adding a module@comma{} use its owning directory and update @code{lisp/Makefile}.
 Keep it as the single compilation and dependency inventory. The data-only

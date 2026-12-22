@@ -29,20 +29,22 @@ from there. To find a module, start with the part of Emacsvox it serves.
 - =speech/= connects to speech engines and handles transport.
 - =voices/= defines logical voices.
 - =ui/= contains settings menus and editors.
-- =integrations/= adapts packages for speech, including Vterm and Term.
-- =terminal/= provides the shared readers and speech controls for
-  EAT and Ghostel.
+- =integrations/= adapts packages for speech. It includes Vterm and
+  the built-in Term entry point, =emacsvox-eterm.el=, which keeps
+  Term's live review pointer and register commands.
+- =terminal/= provides the shared readers, numbered screen regions
+  and speech controls for Term, EAT and Ghostel.
 
-In =lisp/terminal/=, start with =adapters/eat/= or =adapters/ghostel/=
-for package hooks, display access and key delivery. For a program
-running inside either terminal, start with =readers/= or, for Vim
-and Nano, =readers/editors/=. The =mux/= libraries identify the active
-pane and interpret tmux and GNU Screen controls. Tests follow the
-same layout in =test/terminal/=.
+In =lisp/terminal/=, start with =adapters/eterm/=, =adapters/eat/= or
+=adapters/ghostel/= for process hooks, display access and key delivery.
+For a program running inside a terminal, start with =readers/= or,
+for Vim and Nano, =readers/editors/=. The =mux/= libraries identify
+the active pane and interpret tmux and GNU Screen controls. Tests
+follow the same layout in =test/terminal/=.
 
-Shared libraries use the =emacsvox-terminal-= prefix. The existing
-commands and options retain their public names, including those that
-begin with =emacsvox-eat-=.
+Shared libraries use the =emacsvox-terminal-= prefix. Existing commands
+and options retain their public names, including those that begin with
+=emacsvox-eat-= or =emacsvox-eterm-=.
 
 When adding a module, use its owning directory and update =lisp/Makefile=.
 Keep it as the single compilation and dependency inventory. The data-only
