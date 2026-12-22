@@ -75,5 +75,11 @@ may recheck the field after COMMAND has restored the full terminal."
   "Release any completion interface enabled temporarily for this draft."
   (run-hooks 'emacsvox-terminal--draft-finish-hook))
 
+(defun emacsvox-terminal--complete-input (start &optional end)
+  "Offer only input from START to END or the end of the buffer to Emacs."
+  (save-restriction
+    (narrow-to-region start (or end (point-max)))
+    (emacsvox-terminal--complete-draft #'completion-at-point)))
+
 (provide 'emacsvox-terminal-draft-completion)
 ;;; emacsvox-terminal-draft-completion.el ends here

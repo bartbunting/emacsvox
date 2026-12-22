@@ -11,6 +11,7 @@
 ;;; Code:
 
 (require 'emacsvox-advice-completion)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-speak-completion)
 (defvar global-corfu-modes)
 

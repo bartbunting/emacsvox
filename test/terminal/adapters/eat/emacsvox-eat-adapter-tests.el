@@ -9,6 +9,31 @@
 
 (emacsvox-terminal-test--define-suite emacsvox-eat-shared #'emacsvox-eat-test--replay)
 
+(ert-deftest emacsvox-eat-line-completion-keeps-draft-private ()
+  "Respect custom Tab and keep the provider outside scrollback and protected input."
+  (let ((eat-line-mode-map (make-sparse-keymap)))
+    (define-key eat-line-mode-map "\t" #'ignore)
+    (emacsvox-eat--install-editor-keys)
+    (should (eq (lookup-key eat-line-mode-map "\t") #'ignore)))
+  (emacsvox-eat-test--replay
+   48 6
+   (list "work$ " '(:wait 100) '(:speech "work$ ")
+         (lambda ()
+           (eat-line-mode)
+           (insert "texin")
+           (let* (seen
+                  (completion-at-point-functions
+                   (list (lambda () (push (buffer-string) seen) nil))))
+             (save-excursion
+               (goto-char (point-min))
+               (execute-kbd-macro (kbd "TAB")))
+             (let ((emacsvox-terminal--secure-input-active-p t))
+               (execute-kbd-macro (kbd "TAB")))
+             (should-not seen)
+             (execute-kbd-macro (kbd "TAB"))
+             (should (equal seen '("texin")))))
+         '(:sent ""))))
+
 (ert-deftest emacsvox-eat-shared-process-exits ()
   "Check the real EAT sentinel, including reuse of the same buffer."
   (skip-unless (and (executable-find "sh") (executable-find "stty")))

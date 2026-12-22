@@ -672,7 +672,7 @@
 (ert-deftest emacsvox-terminal-pty-screen-windows ()
   (emacsvox-terminal-pty--run 'screen 'windows))
 
-(when (equal (getenv "EMACSVOX_TEST_TERMINAL") "ghostel")
+(when (member (getenv "EMACSVOX_TEST_TERMINAL") '("eat" "ghostel"))
   (require 'emacsvox-terminal-pty-completion))
 
 (provide 'emacsvox-terminal-pty)

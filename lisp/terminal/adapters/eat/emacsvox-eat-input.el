@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-hooks)
+(defvar eat--line-mode)
 (defvar eat-terminal)
 (defvar emacsvox-character-echo)
 (defvar emacsvox-word-echo)
@@ -63,6 +64,21 @@
 (defconst emacsvox-eat--prompt-navigation-targets
   '(eat-next-shell-prompt eat-previous-shell-prompt)
   "Public EAT commands that move point between shell prompts.")
+
+(defun emacsvox-eat--complete-line ()
+  "Complete EAT's editable input using the configured Emacs interface."
+  (interactive)
+  (when-let* ((start (emacsvox-eat--draft-start))
+              ((<= (point-min) start (point)))
+              ((emacsvox-terminal--foreground-p))
+              ((not (or emacsvox-terminal--secure-input-active-p
+                        (emacsvox-terminal--protected-row-p))))
+              ((ems-interactive-p 'emacsvox-eat--complete-line)))
+    (emacsvox-terminal--complete-input start)))
+
+(defun emacsvox-eat--finish-draft ()
+  "Release completion when EAT leaves line mode, including automatic switches."
+  (unless eat--line-mode (emacsvox-terminal--finish-draft)))
 
 (defun emacsvox-eat--line-input-content ()
   "Return bounded editable EAT line input, or nil when none is available."
@@ -389,8 +405,11 @@ NO-NEWLINE and edits before the terminal end leave speech running."
   (eat-self-input 1 27))
 
 (defun emacsvox-eat--install-editor-keys ()
-  "Route physical Escape and Control word arrows for profiles that use them.
-Keep existing explicit bindings and leave the ASCII Meta prefix available."
+  "Route default line completion and profile-specific movement keys.
+Keep custom bindings and leave the ASCII Meta prefix available."
+  (when (and (boundp 'eat-line-mode-map)
+             (eq (lookup-key eat-line-mode-map "\t") 'completion-at-point))
+    (define-key eat-line-mode-map "\t" #'emacsvox-eat--complete-line))
   (dolist (symbol '(eat-semi-char-mode-map eat-char-mode-map
                     eat-eshell-semi-char-mode-map eat-eshell-char-mode-map))
     (when-let* ((map (and (boundp symbol) (symbol-value symbol))))
@@ -407,6 +426,7 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
 (defun emacsvox-eat--install-advice ()
   "Install native advice after the optional Eat package loads."
   (emacsvox-eat--install-editor-keys)
+  (add-hook 'eat--line-mode-hook #'emacsvox-eat--finish-draft)
   ;; Earlier EAT versions ignore this event in line mode.
   (when (and (boundp 'eat-line-mode-map)
              (eq (lookup-key eat-line-mode-map [xterm-paste]) 'xterm-paste)
