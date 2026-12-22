@@ -209,6 +209,7 @@ use the same protected text, including when inspecting scrollback."
 
 (defun emacsvox-terminal--update ()
   "Observe one completed redraw and route any feedback to its owner."
+  (emacsvox-terminal--realign-draft-field)
   (if emacsvox-terminal--secure-input-active-p
       (emacsvox-terminal--clear-sensitive-screen-state t)
     (let ((selected-p (emacsvox-terminal--selected-buffer-p))

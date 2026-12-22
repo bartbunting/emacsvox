@@ -32,6 +32,8 @@
 
 ;;; Code:
 
+(require 'emacsvox-terminal-session)
+
 (defvar ems--interactive-fn-name)
 
 (defvar emacsvox-terminal--draft-completion-function #'funcall
@@ -40,10 +42,50 @@
 (defvar emacsvox-terminal--draft-finish-hook nil
   "Functions that release a completion interface when line editing ends.")
 
-(defun emacsvox-terminal--draft-predicate (predicate)
-  "Check PREDICATE in the same editable range on subsequent commands."
-  (let ((start (copy-marker (point-min)))
-        (end (copy-marker (point-max) t)))
+(defvar-local emacsvox-terminal--draft-field nil
+  "End marker, live origin, draft start, word start and offset for one popup.")
+
+(defun emacsvox-terminal--forget-draft-field ()
+  "Release the field as soon as its completion session ends."
+  (setq emacsvox-terminal--draft-field nil)
+  (remove-hook 'completion-in-region-mode-hook #'emacsvox-terminal--forget-draft-field t))
+
+(defun emacsvox-terminal--draft-field-active-p ()
+  "Check the specific completion session owned by this draft."
+  (and emacsvox-terminal--draft-field completion-in-region-mode
+       (eq (car emacsvox-terminal--draft-field) (cadr completion-in-region--data))))
+
+(defun emacsvox-terminal--realign-draft-field ()
+  "Move the active field with the draft after a terminal redraw.
+Emacs retains the start marker to check the field, while some interfaces
+keep a separate integer for selecting a candidate.  New output can be
+inserted exactly at the first character of the word."
+  (when emacsvox-terminal--draft-field
+    (pcase-let ((`(,end ,origin ,start ,beg ,offset) emacsvox-terminal--draft-field))
+      (if-let* (((emacsvox-terminal--draft-field-active-p))
+                (base (funcall origin))
+                (field (+ base offset))
+                ((and (eq (marker-buffer end) (current-buffer))
+                      (<= (point-min) base field end (point-max)))))
+          (progn
+            (set-marker start base)
+            (when (markerp beg) (set-marker beg field))
+            (when (integerp (car completion-in-region--data))
+              (setcar completion-in-region--data field)))
+        (emacsvox-terminal--forget-draft-field)))))
+
+(defun emacsvox-terminal--track-draft-field (origin start beg)
+  "Remember the field at BEG relative to START while ORIGIN follows the input."
+  (when-let* ((origin) (completion-in-region-mode)
+              (end (cadr completion-in-region--data))
+              ((and (markerp end) (eq (marker-buffer end) (current-buffer))
+                    (= beg (car completion-in-region--data)))))
+    (setq emacsvox-terminal--draft-field (list end origin start beg (- beg start)))
+    (add-hook 'completion-in-region-mode-hook #'emacsvox-terminal--forget-draft-field nil t)))
+
+(defun emacsvox-terminal--draft-predicate (predicate start)
+  "Check PREDICATE within the draft from START on subsequent commands."
+  (let ((end (copy-marker (point-max) t)))
     (lambda ()
       (and (eq (marker-buffer start) (current-buffer))
            (<= (point-min) start (point) end (point-max))
@@ -51,35 +93,41 @@
              (narrow-to-region start end)
              (funcall predicate))))))
 
-(defun emacsvox-terminal--run-draft-command (command)
-  "Keep COMMAND's narrowed input for the provider's later field checks."
+(defun emacsvox-terminal--run-draft-command (command origin)
+  "Keep COMMAND's narrowed input and ORIGIN for subsequent field checks."
   (let* ((provider completion-in-region-function)
          (completion-in-region-function
           (lambda (beg end table &optional pred)
-            (let ((completion-in-region-function provider)
-                  (completion-in-region-mode-predicate
-                   (when completion-in-region-mode-predicate
-                     (emacsvox-terminal--draft-predicate completion-in-region-mode-predicate))))
-              (funcall provider beg end table pred)))))
+            (let* ((start (copy-marker (point-min)))
+                   (completion-in-region-function provider)
+                   (completion-in-region-mode-predicate
+                    (when completion-in-region-mode-predicate
+                      (emacsvox-terminal--draft-predicate completion-in-region-mode-predicate start))))
+              (prog1 (funcall provider beg end table pred)
+                (emacsvox-terminal--track-draft-field origin start beg))))))
     (funcall command)))
 
-(defun emacsvox-terminal--complete-draft (command)
+(defun emacsvox-terminal--complete-draft (command &optional origin)
   "Run an interactive completion COMMAND restricted to the editable input.
 COMMAND narrows to the draft and calls `completion-at-point'.  Its provider
-may recheck the field after COMMAND has restored the full terminal."
+may recheck the field after COMMAND has restored the full terminal.
+ORIGIN, when supplied, returns the live start of the editable input."
   (let ((ems--interactive-fn-name 'completion-at-point))
     (funcall emacsvox-terminal--draft-completion-function
-             (lambda () (emacsvox-terminal--run-draft-command command)))))
+             (lambda () (emacsvox-terminal--run-draft-command command origin)))))
 
 (defun emacsvox-terminal--finish-draft ()
   "Release any completion interface enabled temporarily for this draft."
-  (run-hooks 'emacsvox-terminal--draft-finish-hook))
+  (run-hooks 'emacsvox-terminal--draft-finish-hook)
+  (when (emacsvox-terminal--draft-field-active-p) (completion-in-region-mode -1))
+  (emacsvox-terminal--forget-draft-field))
 
 (defun emacsvox-terminal--complete-input (start &optional end)
   "Offer only input from START to END or the end of the buffer to Emacs."
   (save-restriction
     (narrow-to-region start (or end (point-max)))
-    (emacsvox-terminal--complete-draft #'completion-at-point)))
+    (emacsvox-terminal--complete-draft
+     #'completion-at-point (lambda () (emacsvox-terminal--call :draft-start)))))
 
 (provide 'emacsvox-terminal-draft-completion)
 ;;; emacsvox-terminal-draft-completion.el ends here
