@@ -59,19 +59,22 @@ Under =lisp/terminal/=, start with the responsibility you need.
 - For a key the terminal never receives, check the relevant package
   in =adapters/=. The [[file:../lisp/terminal/input/emacsvox-terminal-keys.el][key reader]] classifies the event and repeat count.
   The [[file:../lisp/terminal/input/emacsvox-terminal-motion.el][motion tracker]] follows a navigation key until the display settles.
-  The [[file:../lisp/terminal/input/emacsvox-terminal-editing.el][draft tracker]] follows pending typing and the start of the shell input.
+  The [[file:../lisp/terminal/input/emacsvox-terminal-editing.el][typing tracker]] follows pending typing and the start of shell input.
   The [[file:../lisp/terminal/input/emacsvox-terminal-deletion.el][deletion tracker]] checks the edit at the cursor. Only the removed
   text, key action and count pass to speech after a confirmed edit.
-  In line mode, [[file:../lisp/terminal/input/emacsvox-terminal-draft-completion.el][draft completion]] limits Emacs completion to the editable
-  input and follows the field when output moves it. It can retry a
-  lookup once if a redraw invalidates the positions returned for an
-  unchanged draft. The [[file:../lisp/integrations/emacsvox-corfu.el][Corfu integration]]
-  owns the optional menu. For Tab sent to the program, the
-  [[file:../lisp/terminal/input/emacsvox-terminal-completion.el][completion tracker]] remembers the prompt where you pressed Tab.
+  For Tab sent to the program, the [[file:../lisp/terminal/input/emacsvox-terminal-completion.el][completion tracker]] remembers
+  the prompt where you pressed Tab.
   It waits for a reply across partial redraws and recognises a
   repeated list even if the columns have changed.
   [[file:../lisp/terminal/input/emacsvox-terminal-mux-input.el][Multiplexer input]] tracks which window received a prefix and how
   long its command can explain a redraw.
+- For unsent input, [[file:../lisp/terminal/input/emacsvox-terminal-line-editing.el][line editing]] reads recalled commands and local
+  deletions. [[file:../lisp/terminal/input/emacsvox-terminal-draft-completion.el][Draft completion]] restricts Emacs completion functions to
+  that input. It can retry once if output invalidates the returned
+  positions while the text and cursor offset stay the same.
+  The [[file:../lisp/core/emacsvox-completion-field.el][completion field]] follows the active Emacs markers as input
+  moves. [[file:../lisp/integrations/emacsvox-corfu-input.el][Corfu input]] supplies temporary menu bindings when needed.
+  [[file:../lisp/integrations/emacsvox-corfu.el][Corfu speech]] reads the selected candidate.
   See [[*Attaching a terminal][attaching a terminal]] for the operations each adapter supplies.
 - For the foreground buffer, process, timers and lifetime of an
   interaction, see =core/=. The [[file:../lisp/terminal/core/emacsvox-terminal-session.el][session]] provides the adapter interface.
@@ -131,7 +134,10 @@ Under =lisp/terminal/=, start with the responsibility you need.
 Tests mirror these directories under =test/terminal/=. Start with
 [[*Adding a reader][adding a reader]] to extend the application list. The Vterm adapter
 there is an experiment. Normal Vterm speech stays in =lisp/integrations/=.
-Term's [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm-pointer.el][live pointer]] moves through the original buffer. Its [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm-review.el][review commands]]
+
+The [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm.el][Term entry point]] installs process and input handlers, [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm-keys.el][bindings]]
+and [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm-feedback.el][command feedback]]. Term's [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm-regions.el][window commands]] use the shared regions.
+Its [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm-pointer.el][live pointer]] moves through the original buffer. The [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm-review.el][review commands]]
 share the protected row reader and leave the program cursor in place.
 
 * Attaching a terminal
@@ -168,6 +174,12 @@ the selected window follows it, the active grid and which lines wrap.
 Interpret package face names here. Pass rows and their attributes to
 the readers so they can use the same evidence for live and frozen
 review.
+
+For local line editing, supply =:draft-start= at the first editable
+position. EAT edits through the buffer end. Term and Ghostel also
+supply =:draft-end= to exclude any screen rows below the input.
+Call =emacsvox-terminal--draft-bounds= after each redraw. An
+unavailable edge means there is no usable draft.
 
 For Term, the [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm-hooks.el][process hooks]] bracket =term-emulate-terminal=. Sample
 the process mark independently of the live review pointer and any
@@ -853,6 +865,11 @@ emulator names for code specific to the package.
   The clock recognises callbacks beginning with =emacsvox-terminal--=.
   Exercise expiry without real sleeps. Use =emacsvox-eat-test--replay=
   for EAT and =emacsvox-eat-test--rendered-burst= for chunked output.
+- Pass the adapter's line editor setup to [[file:../test/terminal/emacsvox-terminal-scenarios.el][the shared scenarios]].
+  They exercise Tab, deletion, frozen review and scrolling with a
+  draft, then check that protected input and process changes end
+  completion. Use [[file:../test/terminal/emacsvox-terminal-pty-completion.el][the shell tests]] to check actual menu selection
+  and submission.
 - Test readers on data alone. Run the same examples through EAT to
   catch input, scheduling or presentation errors. Include false
   matches, protected input, inactive panes, concealed cells and
@@ -935,9 +952,10 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
 - *Deletion* owns =deletion-intent= and =deletion-serial=. The tracker
   releases the saved display before reporting an ambiguous edit.
   A possible end of input never warrants a deletion cue on its own.
-- *Draft completion* owns =draft-field= while a completion menu follows
-  a line-mode edit. Leaving the draft releases the field and any
-  temporary completion interface.
+- *Draft completion* checks the buffer and process generation during
+  a lookup. The core field library owns =emacsvox-completion-field--tracked=.
+  The end marker identifies the session so leaving the draft can
+  close its menu without disturbing a later completion.
 - *Completion* owns =completion-snapshot= and =last-completion-output=.
   Clock ensures that only the latest Tab can expire the request.
   The tracker releases the saved screen when the request ends.
@@ -988,6 +1006,9 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
 - *Retained feedback* owns =last-decision=, =last-screen-diff=,
   =last-changed-screen=, =last-likely-focus=, =last-focus-presentation-identity=,
   =last-status-text=, =last-metadata-change= and =last-bell-at=.
+  A local Tab stores only a result category in =last-decision= for
+  ~C-e q e~. The [[file:../lisp/terminal/speech/emacsvox-terminal-reasons.el][speech reasons]] describe program replies. Timing
+  covers input sent to the program.
   Review can inspect an uncertain highlight without selecting it for
   speech. Losing focus also releases its identity for the next visit.
 - *Recording* owns =recording=, =recording-timer= and an optional
