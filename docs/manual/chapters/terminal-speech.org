@@ -315,6 +315,10 @@ Emacsvox recognised.
 :DESCRIPTION: Follow recalled commands, words and changes to the input line.
 :END:
 
+#+kindex: C-d (terminal line mode)
+#+kindex: M-p (terminal line mode)
+#+kindex: M-n (terminal line mode)
+
 When the terminal has keyboard focus, ~RET~ stops earlier main speech before
 sending a newline in line, semi-character, or character mode. For example,
 advancing to the next line in =ed= cuts off the preceding line. Output chunks
@@ -322,14 +326,22 @@ within one response still play in order, and notification speech continues
 independently. ~RET~ itself adds no spoken text. Sending line input without a
 newline or editing scrollback does not trigger this stop.
 
+In line mode, press ~M-p~ or ~M-n~ to recall the previous or next
+command. You hear the command once, including any continuation
+lines, without the shell prompt or a history counter.
+
+To try a local deletion, type =cat=, move left one character and
+press ~C-d~. You hear your deletion cue and “t”. The draft now reads
+=ca=. At an empty shell prompt, ~C-d~ can end the session in any
+input mode. In [[info:emacsvox#Term Input Modes][Term line mode]] this can also happen at the end of
+the buffer with text before point.
+
 On the main screen in semi-character and character modes, Emacsvox names the
 character reached by rendered left/right movement. After up/down it speaks
 the resulting input or history row without the observed shell prompt.
 ~M-b~, ~M-f~, and modified left/right word movements
 speak the rendered text crossed. A boundary key that produces no movement
 stays silent.
-
-Line-mode history navigation speaks the recalled command once.
 
 In semi-character and character modes, the Terminal profile follows
 your [[info:emacsvox#Controlling Echo][typing preferences]]. With word echo on, type =build= and press
@@ -361,10 +373,11 @@ you get your chosen
 command’s reply available on ~C-e q o~. Type =build= and press Space.
 With word echo on, you hear “build” again.
 
-Emacsvox compares the screen before and after a deletion. It reads
-the removed character or text when the change is clear. A backward
-deletion can cross a line wrap if the terminal showed that the rows belonged
-together. Padding and trailing blanks do not prevent word feedback.
+When the program handles a deletion, Emacsvox compares the screen
+before and after the key. It reads the removed character or text
+when the change is clear. A backward deletion can cross a line wrap
+if the terminal showed that the rows belonged together. Padding and
+trailing blanks do not prevent word feedback.
 Backspace, Delete, ~M-d~ and ~C-k~ give only a deletion cue when the
 removal is uncertain, including when the program does not echo input.
 
@@ -372,13 +385,12 @@ For ~C-w~, Meta-Backspace, ~C-u~ and ~C-d~, you get deletion feedback
 only when the terminal shows a removal. For example, in Bash, type
 =two words= and press ~C-w~ to hear the deletion cue and “words”.
 In semi-character mode, use ~C-q C-u~ to send ~C-u~ to the terminal.
-In character mode, press ~C-u~ directly. Take care with ~C-d~ on an
-empty line. It can end the session.
+In character mode, press ~C-u~ directly.
 
-Editing feedback requires the selected window to follow the live cursor.
-Entering a protected password, switching terminals or reviewing scrollback
-suppresses it. In a recognised =tmux= or GNU Screen window, the
-Terminal profile follows [[info:emacsvox#Terminal Multiplexer Settings][shell editing on the alternate screen]].
+For editing feedback, keep the selected window on the live cursor
+or your draft. Entering a protected password, switching terminals
+or reviewing scrollback suppresses it. In a recognised =tmux= or GNU
+Screen window, the Terminal profile follows [[info:emacsvox#Terminal Multiplexer Settings][shell editing on the alternate screen]].
 
 *** Bells and application-screen changes
 :PROPERTIES:
@@ -452,7 +464,7 @@ interface, its usual keys apply.
 If output moves the draft during a lookup, Emacsvox can retry once
 when the text and cursor position are unchanged. If you hear
 “Output moved the draft again”, wait for output to settle and
-press ~TAB~.
+press ~TAB~. If you hear nothing, use ~C-e q e~ to [[info:emacsvox#EAT Screen Review][check what Tab did]].
 
 In character or semi-character mode, ~TAB~ goes to the program.
 For example, Bash needs suitable completion definitions to extend
@@ -583,20 +595,28 @@ use ~C-u C-e q w~ in the frozen copy, then press ~q~ to return.
 
 #+cindex: terminal speech, investigating silence
 
-After a silent action, press ~C-e q e~ before sending another
-key to the terminal. You hear the profile, layout, activity and last
-speech decision when available. For a recognised window you hear its
-number and your position in a split. The explanation omits window
-names and application text.
+After a silent action, press ~C-e q e~ promptly. You hear the
+profile, layout, activity and last speech decision when available.
+A new decision can replace the one you want to check. For a
+recognised window you hear its number and your position in a split.
+The explanation omits window names and application text.
 
 After =clear= you can check which prompt feedback Emacsvox chose.
-After ~TAB~ you might hear that alternate editing is off or that
-Automatic needs a recognised window. If you ask while Emacsvox is
-still waiting for the result, you can hear “Review cancelled a
-pending completion”. The shell can still complete the word.
-“Completion unconfirmed at the deadline” means Emacsvox stopped
-waiting before it could identify a result. Press ~C-e q l~ to check
-the cursor row before trying again.
+After ~TAB~, check which program handled the key.
+
+- In line mode you might hear “Tab completed the input”, “Tab
+  opened Corfu” or “Tab found no match”. In Term, “No match.
+  Tab ran indentation” explains why the spacing may have changed.
+- After “Tab went to the program”, you can hear whether Emacsvox
+  chose a completed word, a list or just the count for speech.
+  You might also hear that alternate editing is off or that
+  Automatic needs a recognised window.
+
+If you ask while Emacsvox is waiting for the program, you can hear
+“Review cancelled a pending completion”. The shell can still complete
+the word. “Completion unconfirmed at the deadline” means Emacsvox
+stopped waiting before it could identify a result. Press ~C-e q l~
+to check the cursor row before trying again.
 
 The explanation can also tell you when stopping speech with ~C-e s~,
 switching panes, resizing the terminal or moving focus cancelled
@@ -604,9 +624,10 @@ pending feedback. If a question took priority over a percentage,
 press ~C-e q b~ to hear the question again. A result selected for
 speech can still be interrupted before you hear it.
 
-If the problem comes and goes, you can check the timing of one
-interaction in a live terminal. In EAT or Ghostel character mode,
-press ~M-RET~ first to return to semi-character mode.
+If the problem comes and goes, you can time one interaction with
+the program. Local edits such as line-mode completion stay out of
+this recording. In EAT or Ghostel character mode, press ~M-RET~
+first to return to semi-character mode.
 
 1. Press ~C-c C-u C-e q e~ in Term character mode or ~C-u C-e q e~ in
    semi-character mode. Listen for “Recording one terminal interaction”.
@@ -742,11 +763,12 @@ in [[info:emacsvox#tmux Controls][tmux]] or [[info:emacsvox#GNU Screen Controls]
 
 #+cindex: frozen review
 
-~C-e q r~ opens a fixed copy of the latest visible screen, including
-other panes. Opening and closing play distinct object cues and announce
-the transition. The copy retains styling, positions for the cursor and
-likely focus, and completion rows. Reading it leaves the live cursor
-in place and sends no input.
+~C-e q r~ opens a fixed copy of the latest terminal screen, including
+other panes. Your unsent draft stays in the live buffer. Opening and
+closing play distinct object cues and announce the transition. The
+copy retains styling, positions for the cursor and likely focus, and
+completion rows. Reading it leaves the live cursor in place and sends
+no input.
 
 Use ~C-e q w~, ~C-e q b~ or ~C-e q e~ in the copy to hear the layout,
 active area or explanation captured when you opened it. Changes to the
@@ -961,11 +983,12 @@ password at the hidden prompt. Press ~RET~ to send it with a newline.
 For the other terminals, use [[info:emacsvox#EAT Passwords And Privacy][EAT's password command]] or
 [[info:emacsvox#Ghostel Privacy][Ghostel's protected prompt]].
 
-When Emacsvox recognises protected input, it clears recent command
-results and closes both kinds of review buffer. If a delayed echo
-wraps, Term can leave the text in its buffer. Emacsvox masks that
-echo in speech, frozen review and numbered regions. A program can
-still print a secret later. It can then appear in speech and scrollback.
+When Emacsvox recognises protected input, it closes the draft's
+completion menu, clears recent command results and closes both
+kinds of review buffer. If a delayed echo wraps, Term can leave the
+text in its buffer. Emacsvox masks that echo in speech, frozen review
+and numbered regions. A program can still print a secret later. It
+can then appear in speech and scrollback.
 
 Ordinary command output can contain sensitive information. Even with
 automatic speech off, you can encounter it in [[info:emacsvox#Terminal Command Output][command output review]].

@@ -10484,6 +10484,10 @@ Emacsvox recognised.
 @node Terminal Input Feedback
 @subsection Hear input and deletion results
 
+@kindex C-d (terminal line mode)
+@kindex M-p (terminal line mode)
+@kindex M-n (terminal line mode)
+
 When the terminal has keyboard focus@comma{} @kbd{@key{RET}} stops earlier main speech before
 sending a newline in line@comma{} semi-character@comma{} or character mode. For example@comma{}
 advancing to the next line in @code{ed} cuts off the preceding line. Output chunks
@@ -10491,14 +10495,22 @@ within one response still play in order@comma{} and notification speech continue
 independently. @kbd{@key{RET}} itself adds no spoken text. Sending line input without a
 newline or editing scrollback does not trigger this stop.
 
+In line mode@comma{} press @kbd{M-p} or @kbd{M-n} to recall the previous or next
+command. You hear the command once@comma{} including any continuation
+lines@comma{} without the shell prompt or a history counter.
+
+To try a local deletion@comma{} type @code{cat}@comma{} move left one character and
+press @kbd{C-d}. You hear your deletion cue and “t”. The draft now reads
+@code{ca}. At an empty shell prompt@comma{} @kbd{C-d} can end the session in any
+input mode. In @ref{Term Input Modes,Term line mode,,emacsvox,} this can also happen at the end of
+the buffer with text before point.
+
 On the main screen in semi-character and character modes@comma{} Emacsvox names the
 character reached by rendered left/right movement. After up/down it speaks
 the resulting input or history row without the observed shell prompt.
 @kbd{M-b}@comma{} @kbd{M-f}@comma{} and modified left/right word movements
 speak the rendered text crossed. A boundary key that produces no movement
 stays silent.
-
-Line-mode history navigation speaks the recalled command once.
 
 In semi-character and character modes@comma{} the Terminal profile follows
 your @ref{Controlling Echo,typing preferences,,emacsvox,}. With word echo on@comma{} type @code{build} and press
@@ -10530,10 +10542,11 @@ you get your chosen
 command’s reply available on @kbd{C-e q o}. Type @code{build} and press Space.
 With word echo on@comma{} you hear “build” again.
 
-Emacsvox compares the screen before and after a deletion. It reads
-the removed character or text when the change is clear. A backward
-deletion can cross a line wrap if the terminal showed that the rows belonged
-together. Padding and trailing blanks do not prevent word feedback.
+When the program handles a deletion@comma{} Emacsvox compares the screen
+before and after the key. It reads the removed character or text
+when the change is clear. A backward deletion can cross a line wrap
+if the terminal showed that the rows belonged together. Padding and
+trailing blanks do not prevent word feedback.
 Backspace@comma{} Delete@comma{} @kbd{M-d} and @kbd{C-k} give only a deletion cue when the
 removal is uncertain@comma{} including when the program does not echo input.
 
@@ -10541,13 +10554,12 @@ For @kbd{C-w}@comma{} Meta-Backspace@comma{} @kbd{C-u} and @kbd{C-d}@comma{} you
 only when the terminal shows a removal. For example@comma{} in Bash@comma{} type
 @code{two words} and press @kbd{C-w} to hear the deletion cue and “words”.
 In semi-character mode@comma{} use @kbd{C-q C-u} to send @kbd{C-u} to the terminal.
-In character mode@comma{} press @kbd{C-u} directly. Take care with @kbd{C-d} on an
-empty line. It can end the session.
+In character mode@comma{} press @kbd{C-u} directly.
 
-Editing feedback requires the selected window to follow the live cursor.
-Entering a protected password@comma{} switching terminals or reviewing scrollback
-suppresses it. In a recognised @code{tmux} or GNU Screen window@comma{} the
-Terminal profile follows @ref{Terminal Multiplexer Settings,shell editing on the alternate screen,,emacsvox,}.
+For editing feedback@comma{} keep the selected window on the live cursor
+or your draft. Entering a protected password@comma{} switching terminals
+or reviewing scrollback suppresses it. In a recognised @code{tmux} or GNU
+Screen window@comma{} the Terminal profile follows @ref{Terminal Multiplexer Settings,shell editing on the alternate screen,,emacsvox,}.
 
 @node Terminal Screen Changes
 @subsection Bells and application-screen changes
@@ -10614,7 +10626,7 @@ interface@comma{} its usual keys apply.
 If output moves the draft during a lookup@comma{} Emacsvox can retry once
 when the text and cursor position are unchanged. If you hear
 “Output moved the draft again”@comma{} wait for output to settle and
-press @kbd{@key{TAB}}.
+press @kbd{@key{TAB}}. If you hear nothing@comma{} use @kbd{C-e q e} to @ref{EAT Screen Review,check what Tab did,,emacsvox,}.
 
 In character or semi-character mode@comma{} @kbd{@key{TAB}} goes to the program.
 For example@comma{} Bash needs suitable completion definitions to extend
@@ -10761,20 +10773,32 @@ use @kbd{C-u C-e q w} in the frozen copy@comma{} then press @kbd{q} to return.
 
 @cindex terminal speech, investigating silence
 
-After a silent action@comma{} press @kbd{C-e q e} before sending another
-key to the terminal. You hear the profile@comma{} layout@comma{} activity and last
-speech decision when available. For a recognised window you hear its
-number and your position in a split. The explanation omits window
-names and application text.
+After a silent action@comma{} press @kbd{C-e q e} promptly. You hear the
+profile@comma{} layout@comma{} activity and last speech decision when available.
+A new decision can replace the one you want to check. For a
+recognised window you hear its number and your position in a split.
+The explanation omits window names and application text.
 
 After @code{clear} you can check which prompt feedback Emacsvox chose.
-After @kbd{@key{TAB}} you might hear that alternate editing is off or that
-Automatic needs a recognised window. If you ask while Emacsvox is
-still waiting for the result@comma{} you can hear “Review cancelled a
-pending completion”. The shell can still complete the word.
-“Completion unconfirmed at the deadline” means Emacsvox stopped
-waiting before it could identify a result. Press @kbd{C-e q l} to check
-the cursor row before trying again.
+After @kbd{@key{TAB}}@comma{} check which program handled the key.
+
+@itemize
+@item
+In line mode you might hear “Tab completed the input”@comma{} “Tab
+opened Corfu” or “Tab found no match”. In Term@comma{} “No match.
+Tab ran indentation” explains why the spacing may have changed.
+@item
+After “Tab went to the program”@comma{} you can hear whether Emacsvox
+chose a completed word@comma{} a list or just the count for speech.
+You might also hear that alternate editing is off or that
+Automatic needs a recognised window.
+@end itemize
+
+If you ask while Emacsvox is waiting for the program@comma{} you can hear
+“Review cancelled a pending completion”. The shell can still complete
+the word. “Completion unconfirmed at the deadline” means Emacsvox
+stopped waiting before it could identify a result. Press @kbd{C-e q l}
+to check the cursor row before trying again.
 
 The explanation can also tell you when stopping speech with @kbd{C-e s}@comma{}
 switching panes@comma{} resizing the terminal or moving focus cancelled
@@ -10782,9 +10806,10 @@ pending feedback. If a question took priority over a percentage@comma{}
 press @kbd{C-e q b} to hear the question again. A result selected for
 speech can still be interrupted before you hear it.
 
-If the problem comes and goes@comma{} you can check the timing of one
-interaction in a live terminal. In EAT or Ghostel character mode@comma{}
-press @kbd{M-@key{RET}} first to return to semi-character mode.
+If the problem comes and goes@comma{} you can time one interaction with
+the program. Local edits such as line-mode completion stay out of
+this recording. In EAT or Ghostel character mode@comma{} press @kbd{M-@key{RET}}
+first to return to semi-character mode.
 
 @enumerate
 @item
@@ -10935,11 +10960,12 @@ in @ref{tmux Controls,tmux,,emacsvox,} or @ref{GNU Screen Controls,GNU Screen,,e
 
 @cindex frozen review
 
-@kbd{C-e q r} opens a fixed copy of the latest visible screen@comma{} including
-other panes. Opening and closing play distinct object cues and announce
-the transition. The copy retains styling@comma{} positions for the cursor and
-likely focus@comma{} and completion rows. Reading it leaves the live cursor
-in place and sends no input.
+@kbd{C-e q r} opens a fixed copy of the latest terminal screen@comma{} including
+other panes. Your unsent draft stays in the live buffer. Opening and
+closing play distinct object cues and announce the transition. The
+copy retains styling@comma{} positions for the cursor and likely focus@comma{} and
+completion rows. Reading it leaves the live cursor in place and sends
+no input.
 
 Use @kbd{C-e q w}@comma{} @kbd{C-e q b} or @kbd{C-e q e} in the copy to hear the layout@comma{}
 active area or explanation captured when you opened it. Changes to the
@@ -11171,11 +11197,12 @@ password at the hidden prompt. Press @kbd{@key{RET}} to send it with a newline.
 For the other terminals@comma{} use @ref{EAT Passwords And Privacy,EAT's password command,,emacsvox,} or
 @ref{Ghostel Privacy,Ghostel's protected prompt,,emacsvox,}.
 
-When Emacsvox recognises protected input@comma{} it clears recent command
-results and closes both kinds of review buffer. If a delayed echo
-wraps@comma{} Term can leave the text in its buffer. Emacsvox masks that
-echo in speech@comma{} frozen review and numbered regions. A program can
-still print a secret later. It can then appear in speech and scrollback.
+When Emacsvox recognises protected input@comma{} it closes the draft's
+completion menu@comma{} clears recent command results and closes both
+kinds of review buffer. If a delayed echo wraps@comma{} Term can leave the
+text in its buffer. Emacsvox masks that echo in speech@comma{} frozen review
+and numbered regions. A program can still print a secret later. It
+can then appear in speech and scrollback.
 
 Ordinary command output can contain sensitive information. Even with
 automatic speech off@comma{} you can encounter it in @ref{Terminal Command Output,command output review,,emacsvox,}.
@@ -12388,9 +12415,9 @@ from NonGNU ELPA@comma{} leave enough room for the visible screen as well as
 earlier output. A small limit can remove rows still on screen when the
 terminal scrolls. A limit of zero can leave review empty.
 
-Line-mode history navigation speaks the recalled command once. EAT's
-history-item counter and input-restored message remain visible in the echo
-area without speaking over the command on the notification stream.
+Use @kbd{M-p} and @kbd{M-n} to @ref{Terminal Input Feedback,hear a command from line history,,emacsvox,}. EAT still
+displays its history counter and “Input restored” message in the
+echo area. Both stay quiet while you listen to the command.
 
 @menu
 * Send an empty line in line mode: EAT Empty Return.  Decide when Return can submit an empty line at a shell prompt in tmux.
@@ -12886,6 +12913,10 @@ uses indentation when the draft is blank or there is no match.
 An active region or a prefix argument also selects indentation.
 With the completion menu closed@comma{} press @kbd{@key{RET}} to send the line.
 Use @kbd{C-h m} for mode Help.
+
+Take care with @kbd{C-d}. Within the draft it @ref{Terminal Input Feedback,deletes a character,,emacsvox,}.
+At the end of the buffer@comma{} Term sends end of file even if you
+have typed some text. This can close the shell.
 
 To return to character mode@comma{} press @kbd{C-c C-k}. You hear “Character
 input mode”. If point is in the draft after the program cursor@comma{}

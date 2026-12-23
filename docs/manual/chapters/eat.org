@@ -81,9 +81,9 @@ from NonGNU ELPA, leave enough room for the visible screen as well as
 earlier output. A small limit can remove rows still on screen when the
 terminal scrolls. A limit of zero can leave review empty.
 
-Line-mode history navigation speaks the recalled command once. EAT's
-history-item counter and input-restored message remain visible in the echo
-area without speaking over the command on the notification stream.
+Use ~M-p~ and ~M-n~ to [[info:emacsvox#Terminal Input Feedback][hear a command from line history]]. EAT still
+displays its history counter and “Input restored” message in the
+echo area. Both stay quiet while you listen to the command.
 
 *** Send an empty line in line mode
 :PROPERTIES:

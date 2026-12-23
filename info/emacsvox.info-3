@@ -959,9 +959,10 @@ for the visible screen as well as earlier output.  A small limit can
 remove rows still on screen when the terminal scrolls.  A limit of zero
 can leave review empty.
 
-   Line-mode history navigation speaks the recalled command once.  EAT's
-history-item counter and input-restored message remain visible in the
-echo area without speaking over the command on the notification stream.
+   Use ‘M-p’ and ‘M-n’ to *note hear a command from line history:
+(emacsvox)Terminal Input Feedback.  EAT still displays its history
+counter and “Input restored” message in the echo area.  Both stay quiet
+while you listen to the command.
 
 * Menu:
 
@@ -1451,6 +1452,10 @@ Terminal Completion. in the draft.  Term uses indentation when the draft
 is blank or there is no match.  An active region or a prefix argument
 also selects indentation.  With the completion menu closed, press
 ‘<RET>’ to send the line.  Use ‘C-h m’ for mode Help.
+
+   Take care with ‘C-d’.  Within the draft it *note deletes a character:
+(emacsvox)Terminal Input Feedback.  At the end of the buffer, Term sends
+end of file even if you have typed some text.  This can close the shell.
 
    To return to character mode, press ‘C-c C-k’.  You hear “Character
 input mode”.  If point is in the draft after the program cursor, Term

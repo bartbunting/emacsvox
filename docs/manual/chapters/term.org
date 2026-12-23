@@ -70,6 +70,10 @@ An active region or a prefix argument also selects indentation.
 With the completion menu closed, press ~RET~ to send the line.
 Use ~C-h m~ for mode Help.
 
+Take care with ~C-d~. Within the draft it [[info:emacsvox#Terminal Input Feedback][deletes a character]].
+At the end of the buffer, Term sends end of file even if you
+have typed some text. This can close the shell.
+
 To return to character mode, press ~C-c C-k~. You hear “Character
 input mode”. If point is in the draft after the program cursor,
 Term sends the draft without a newline as it switches. Check the
