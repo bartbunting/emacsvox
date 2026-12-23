@@ -50,11 +50,8 @@
              (save-excursion (skip-chars-backward " \t\n" start) (> (point) start)))
     (unless (memq #'comint-completion-at-point completion-at-point-functions)
       (shell-completion-vars))
-    (let ((tick (buffer-chars-modified-tick))
-          (completion-fail-discreetly t))
-      (or (emacsvox-terminal--complete-input start #'emacsvox-eterm--draft-end)
-          (/= tick (buffer-chars-modified-tick))
-          completion-in-region-mode))))
+    (let ((completion-fail-discreetly t))
+      (emacsvox-terminal--complete-input start #'emacsvox-eterm--draft-end))))
 
 (defun emacsvox-eterm--complete-line ()
   "Try shell completion on the editable line, then fall back to indentation.
@@ -72,7 +69,7 @@ A prefix argument or an active region requests indentation directly."
              (indent-line-function
               (if (or (not draft) (eq indent 'indent-to-left-margin)) indent
                 (lambda ()
-                  (with-restriction start (emacsvox-eterm--draft-end)
+                  (with-restriction (emacsvox-eterm--draft-start) (emacsvox-eterm--draft-end)
                     (let ((indent-line-function indent)) (funcall indent)))))))
         (call-interactively #'indent-for-tab-command)))))
 

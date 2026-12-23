@@ -147,12 +147,31 @@ inserted exactly at the first character of the word."
           (emacsvox-terminal--draft-bound-p to)
           (<= start from to end)))))
 
+(defun emacsvox-terminal--unchanged-draft-start (generation offset input)
+  "Locate INPUT from GENERATION if point still has the same OFFSET.
+INPUT is a digest of the editable text.  Output can change the rest of
+the buffer without changing this text or the position within it."
+  (pcase-let ((`(,buffer ,origin ,limit) emacsvox-terminal--draft-restriction))
+    (when-let* (((eq buffer (current-buffer)))
+                ((= generation emacsvox-terminal--generation))
+                ((emacsvox-terminal--live-foreground-p))
+                ((not (emacsvox-terminal--observation-hold)))
+                ((not (emacsvox-terminal--protected-row-p)))
+                (start (emacsvox-terminal--draft-position origin))
+                (end (emacsvox-terminal--draft-position limit))
+                ((= (+ start offset) (point)))
+                ((<= (point-min) start (point) end (point-max)))
+                ((equal input (secure-hash 'sha256 (current-buffer) start end))))
+      start)))
+
 (defun emacsvox-terminal--query-draft (command origin limit &optional retried)
   "Retry COMMAND once if output moved the same draft during a lookup.
 Some shell completion functions save numeric positions before waiting
 for another process.  Only retry a bounds failure in the unchanged field
 between ORIGIN and LIMIT, before the completion interface takes over.
-When RETRIED is non-nil, ask for another Tab if output moves it again."
+When RETRIED is non-nil, ask for another Tab if output moves it again.
+Treat a direct edit or a lost draft as handled to prevent an extra
+fallback edit when a completion provider returns nil."
   (let* ((start (and origin (emacsvox-terminal--draft-position origin)))
          (end (emacsvox-terminal--draft-position limit))
          (generation emacsvox-terminal--generation)
@@ -160,20 +179,16 @@ When RETRIED is non-nil, ask for another Tab if output moves it again."
                       (- (point) start)))
          (input (and offset (secure-hash 'sha256 (current-buffer) start end))))
     (condition-case problem
-        (emacsvox-terminal--run-draft-command command origin)
+        (or (emacsvox-terminal--run-draft-command command origin)
+            (and input
+                 (or completion-in-region-mode
+                     (not (emacsvox-terminal--unchanged-draft-start generation offset input)))))
       ((args-out-of-range cl-assertion-failed)
        (unless (and input (not completion-in-region-mode)
-                    (eq (current-buffer) (car emacsvox-terminal--draft-restriction))
                     (emacsvox-terminal--stale-completion-p problem start end)
-                    (= generation emacsvox-terminal--generation)
-                    (emacsvox-terminal--live-foreground-p)
-                    (not (emacsvox-terminal--observation-hold))
-                    (not (emacsvox-terminal--protected-row-p))
-                    (when-let* ((new (emacsvox-terminal--draft-position origin))
-                                (last (emacsvox-terminal--draft-position limit)))
-                      (and (/= new start) (= (+ new offset) (point))
-                           (<= (point-min) new (point) last (point-max))
-                           (equal input (secure-hash 'sha256 (current-buffer) new last)))))
+                    (when-let* ((new (emacsvox-terminal--unchanged-draft-start
+                                      generation offset input)))
+                      (/= start new)))
          (signal (car problem) (cdr problem)))
        (when retried
          (user-error "Output moved the draft again. Press Tab to retry"))

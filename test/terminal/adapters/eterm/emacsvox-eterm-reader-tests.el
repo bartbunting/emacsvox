@@ -438,6 +438,51 @@
              (term-send-input)))
          '(:sent "echo hello\n"))))
 
+(ert-deftest emacsvox-eterm-line-mode-indent-after-output ()
+  "Indent the original draft on a miss, even if its prompt moved."
+  (dolist (output '("" "\r\e[K\rhost$ " "\r\nnotice\r\nwork$ "))
+    (emacsvox-eterm-test--replay
+     48 6
+     (list "host$ " '(:wait 200)
+           (lambda ()
+             (term-line-mode)
+             (insert "evx-missing")
+             (let ((completion-at-point-functions
+                    (list (lambda ()
+                            (unless (string-empty-p output)
+                              (term-emulate-terminal (get-buffer-process (current-buffer)) output))
+                            nil)
+                          #'comint-completion-at-point))
+                   (comint-dynamic-complete-functions nil)
+                   (indent-line-function
+                    (lambda ()
+                      (should (equal (buffer-string) "evx-missing"))
+                      (insert "  "))))
+               (execute-kbd-macro (kbd "TAB")))
+             (should (equal (buffer-substring-no-properties (emacsvox-eterm--cursor) (point))
+                            "evx-missing  "))
+             (term-send-input))
+           '(:sent "evx-missing  \n")))))
+
+(ert-deftest emacsvox-eterm-line-mode-completion-preserves-provider-edit ()
+  "A provider can replace input directly and still return nil."
+  (emacsvox-eterm-test--replay
+   48 6
+   (list "host$ " '(:wait 200)
+         (lambda ()
+           (term-line-mode)
+           (insert "teXin")
+           (let ((completion-at-point-functions
+                  (list (lambda ()
+                          (delete-region (point-min) (point))
+                          (insert "texin"))
+                        #'comint-completion-at-point))
+                 (comint-dynamic-complete-functions nil)
+                 (indent-line-function (lambda () (ert-fail "Indented a provider edit"))))
+             (execute-kbd-macro (kbd "TAB")))
+           (term-send-input))
+         '(:sent "texin\n"))))
+
 (ert-deftest emacsvox-eterm-line-mode-completion ()
   "Send raw Tab to the shell and complete only local input above a status row."
   (let ((term-mode-map (make-sparse-keymap)))
