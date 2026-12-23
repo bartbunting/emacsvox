@@ -30,12 +30,11 @@
 
 ;;; Code:
 
-(require 'emacsvox-advice-editing)
 (require 'emacsvox-terminal)
+(require 'emacsvox-terminal-line-editing)
 (require 'emacsvox-ghostel-display)
 
 (defvar ghostel--input-mode)
-(defvar ghostel--line-input-end)
 (defvar ghostel--pending-redraw)
 (defvar ghostel-password-prompt-functions)
 
@@ -110,7 +109,7 @@ sender itself, so only the outer call starts a delivery."
   "Let Emacs report the field that ORIGINAL completes in the editable draft."
   (if (and emacsvox-ghostel--active (eq ghostel--input-mode 'line)
            (emacsvox-terminal--foreground-p)
-           (not (or (emacsvox-ghostel--protected-p) (emacsvox-terminal--protected-row-p)))
+           (not (emacsvox-terminal--draft-protected-p))
            (ems-interactive-p 'ghostel-line-mode-complete-at-point))
       (emacsvox-terminal--complete-draft original)
     (funcall original)))
@@ -122,13 +121,8 @@ sender itself, so only the outer call starts a delivery."
 (defun emacsvox-ghostel--line-delete (original)
   "Read the character ORIGINAL removes from the draft with Control-D.
 At the end of the draft Ghostel handles EOF or a boundary error."
-  (if (and emacsvox-ghostel--active (eq ghostel--input-mode 'line)
-           (emacsvox-terminal--foreground-p) (emacsvox-ghostel--following-p)
-           (< (point) ghostel--line-input-end)
-           (not (or (emacsvox-ghostel--protected-p) (emacsvox-terminal--protected-row-p))))
-      (emacsvox--deletion-around
-       'ghostel-line-mode-delete-char-or-eof original nil nil
-       (lambda (text) (emacsvox--present-deletion 'delete-char text)))
+  (if emacsvox-ghostel--active
+      (emacsvox-terminal--delete-in-draft 'ghostel-line-mode-delete-char-or-eof original)
     (funcall original)))
 
 (defun emacsvox-ghostel--semi-char-feedback ()

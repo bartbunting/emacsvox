@@ -1168,6 +1168,40 @@ identify a field after the first letters or a whole line were sent."
              (lambda () (execute-kbd-macro (kbd "C-e q b")))
              '(:speech "Selected Two") '(:sent "\e[B"))))))
 
+(defun emacsvox-terminal-test--line-deletion (replay enter)
+  "Use REPLAY and ENTER to check local deletion before and after a redraw."
+  (funcall
+   replay 48 6
+   (list "work$ " '(:wait 100) '(:speech "work$ ")
+         (lambda ()
+           (funcall enter #'ignore)
+           (insert "aλbc")
+           (backward-char 3)
+           (execute-kbd-macro (kbd "C-d")))
+         '(:speech deletion ?λ) '(:sent "")
+         "\r\nnotice\r\nwork$ " '(:wait 180) '(:speech "notice\nwork$ ")
+         (lambda ()
+           (let ((draft (emacsvox-terminal--draft-at-point)))
+             (should (equal "abc" (buffer-substring-no-properties (car draft) (cdr draft))))
+             (should (= (1+ (car draft)) (point))))
+           (execute-kbd-macro (kbd "C-d")))
+         '(:speech deletion ?b) '(:sent "")
+         (lambda ()
+           (let ((emacsvox-terminal--secure-input-active-p t))
+             (execute-kbd-macro (kbd "C-d")))
+           (let ((draft (emacsvox-terminal--draft-at-point)))
+             (should (equal "a" (buffer-substring-no-properties (car draft) (cdr draft))))))
+         '(:speech) '(:sent "")
+         (lambda ()
+           (backward-char)
+           (let ((buffer-read-only t))
+             (should-error (execute-kbd-macro (kbd "C-d")) :type 'buffer-read-only)))
+         '(:speech) '(:sent "")
+         (lambda () (execute-kbd-macro (kbd "C-d")))
+         '(:speech deletion ?a) '(:sent "")
+         (lambda () (execute-kbd-macro (kbd "C-d")))
+         '(:wait 100) '(:speech) '(:sent "\C-d"))))
+
 (defun emacsvox-terminal-test--line-tab (replay enter)
   "Check local Tab and explicit review using REPLAY and ENTER."
   (funcall
@@ -1216,7 +1250,9 @@ identify a field after the first letters or a whole line were sent."
 (defmacro emacsvox-terminal-test--define-suite (prefix replay &optional enter)
   "Register shared scenarios under PREFIX using REPLAY.
 An adapter supplying ENTER also runs the editable line scenarios."
-  (let ((line (when enter '(emacsvox-terminal-test--line-tab emacsvox-terminal-test--line-reset))))
+  (let ((line (when enter '(emacsvox-terminal-test--line-deletion
+                            emacsvox-terminal-test--line-tab
+                            emacsvox-terminal-test--line-reset))))
     (cons
      'progn
      (mapcar

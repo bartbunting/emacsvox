@@ -32,6 +32,7 @@
 ;;; Code:
 
 (require 'emacsvox-eterm-hooks)
+(require 'emacsvox-terminal-line-editing)
 
 (defvar term-input-sender)
 (declare-function shell-completion-vars "shell" ())
@@ -43,6 +44,10 @@
        (not (emacsvox-terminal--protected-row-p))
        emacsvox-terminal--active-process
        (eq (get-buffer-process (current-buffer)) emacsvox-terminal--active-process)))
+
+(defun emacsvox-eterm--line-delete (original count)
+  "Read a deletion when ORIGINAL removes COUNT characters locally."
+  (emacsvox-terminal--delete-in-draft 'term-delchar-or-maybe-eof original count))
 
 (defun emacsvox-eterm--try-completion ()
   "Offer shell completion without reporting a miss before indentation."
@@ -120,7 +125,8 @@ A prefix argument or an active region requests indentation directly."
       (funcall original))))
 
 (defun emacsvox-eterm--install-input ()
-  "Observe raw keystrokes and submitted lines."
+  "Observe raw keystrokes, local deletions and submitted lines."
+  (advice-add 'term-delchar-or-maybe-eof :around #'emacsvox-eterm--line-delete)
   (advice-add 'term-send-raw-string :around #'emacsvox-eterm--send-raw)
   (advice-add 'term-send-input :around #'emacsvox-eterm--send-input))
 

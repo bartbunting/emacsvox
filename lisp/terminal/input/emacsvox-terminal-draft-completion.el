@@ -35,7 +35,7 @@
 (require 'emacsvox-completion-field)
 (require 'emacsvox-terminal-session)
 
-(declare-function emacsvox-terminal--protected-row-p "emacsvox-terminal-frontier" ())
+(declare-function emacsvox-terminal--draft-protected-p "emacsvox-terminal-frontier" ())
 (declare-function emacsvox-terminal--remember-line-tab "emacsvox-terminal-feedback" (result))
 (defvar ems--interactive-fn-name)
 
@@ -44,11 +44,6 @@
 
 (defvar emacsvox-terminal--draft-outcome nil
   "Local Tab outcome while the current lookup or its retry runs.")
-
-(defun emacsvox-terminal--draft-protected-p ()
-  "Whether the terminal is handling protected input or could still echo it."
-  (or (emacsvox-terminal--protected-row-p)
-      (eq (emacsvox-terminal--observation-hold) 'protected-input)))
 
 (defun emacsvox-terminal--current-draft-p (restriction)
   "Whether RESTRICTION can still examine input in this terminal session."

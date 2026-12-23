@@ -16,6 +16,7 @@
       (let ((process (make-pipe-process :name "eterm-replay" :buffer (current-buffer)
                                         :noquery t :coding 'no-conversion))
             (send (symbol-function 'process-send-string))
+            (eof (symbol-function 'process-send-eof))
             (term-scroll-snap-to-bottom nil)
             (emacsvox-speak-messages nil)
             sent)
@@ -29,6 +30,12 @@
                          (lambda (child text)
                            (if (eq child process) (push (copy-sequence text) sent)
                              (funcall send child text))))
+                        ;; Record Term's EOF request without closing the test pipe.
+                        ((symbol-function 'process-send-eof)
+                         (lambda (&optional child)
+                           (if (eq (or child (get-buffer-process (current-buffer))) process)
+                               (push "\C-d" sent)
+                             (funcall eof child))))
                         ((symbol-function 'emacsvox-eterm--observation-failed)
                          (lambda () (ert-fail "Term observation failed"))))
                 (emacsvox-terminal-test--replay

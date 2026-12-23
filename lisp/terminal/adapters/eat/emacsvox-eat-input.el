@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-hooks)
+(require 'emacsvox-terminal-line-editing)
 (defvar eat--line-mode)
 (defvar eat-terminal)
 (defvar emacsvox-character-echo)
@@ -65,12 +66,15 @@
   '(eat-next-shell-prompt eat-previous-shell-prompt)
   "Public EAT commands that move point between shell prompts.")
 
+(defun emacsvox-eat--line-delete (original count)
+  "Read a deletion when ORIGINAL removes COUNT characters locally."
+  (emacsvox-terminal--delete-in-draft 'eat-line-delchar-or-eof original count))
+
 (defun emacsvox-eat--complete-line ()
   "Complete EAT's editable input using the configured Emacs interface."
   (interactive)
   (when (and (emacsvox-terminal--foreground-p)
-             (not (or emacsvox-terminal--secure-input-active-p
-                      (emacsvox-terminal--protected-row-p)))
+             (not (emacsvox-terminal--draft-protected-p))
              (ems-interactive-p 'emacsvox-eat--complete-line))
     (emacsvox-terminal--complete-input)))
 
@@ -365,6 +369,7 @@ NO-NEWLINE and edits before the terminal end leave speech running."
 (defconst emacsvox-eat--around-advice
   (append
    '((eat-send-password . emacsvox--advice-eat-send-password-around)
+     (eat-line-delchar-or-eof . emacsvox-eat--line-delete)
      (eat-line-send-input . emacsvox--advice-eat-line-send-input-around)
      (eat-term-process-output . emacsvox-eat--process-rendered-output)
      (eat-self-input . emacsvox--advice-eat-self-input-around))

@@ -148,6 +148,7 @@
               ('arrows (emacsvox-terminal-pty--arrows))
               ('completion (emacsvox-terminal-pty--completion layout))
               ('line-completion (emacsvox-terminal-pty--line-completion))
+              ('line-deletion (emacsvox-terminal-pty--line-deletion process))
               ('repaint (emacsvox-terminal-pty--repaint))
               ('regions (emacsvox-terminal-pty--regions layout))
               ('settings (emacsvox-terminal-pty--settings))
@@ -213,6 +214,36 @@
   (when (eq layout 'direct)
     (execute-kbd-macro (kbd "C-e q c"))
     (should (equal (cadar emacsvox-terminal-pty--events) "No terminal completion output is retained"))))
+
+(defun emacsvox-terminal-pty--line-deletion (process)
+  "Use Control-D to edit a draft, then deliver EOF to the real shell PROCESS."
+  (execute-kbd-macro (kbd (if (derived-mode-p 'term-mode) "C-c C-j" "C-c C-l")))
+  (let ((start (point)) feedback)
+    (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
+               (lambda (cue) (push cue feedback)))
+              ((symbol-function 'emacsvox-speak-this-char)
+               (lambda (char) (push char feedback)))
+              ((symbol-function 'emacsvox-aural-submit)
+               (lambda (text &rest args)
+                 (when (eq 'deletion (plist-get (plist-get args :facts) :edit-operation))
+                   (push text feedback)))))
+      (insert "abcde")
+      (backward-char 4)
+      (execute-kbd-macro (kbd "C-d"))
+      (should (equal feedback '(?b deletion)))
+      (should (equal "acde" (buffer-substring-no-properties start (cdr (emacsvox-terminal--draft-at-point)))))
+      ;; Ghostel's command always deletes a single character.
+      (unless (derived-mode-p 'ghostel-mode)
+        (setq feedback nil)
+        (execute-kbd-macro (kbd "C-u 2 C-d"))
+        (should (equal feedback '("cd")))
+        (execute-kbd-macro (kbd "C-u - 1 C-d"))
+        (should (equal feedback '(?a deletion "cd")))
+        (should (= start (point)))))
+    (delete-region start (cdr (emacsvox-terminal--draft-at-point)))
+    (should (process-live-p process))
+    (execute-kbd-macro (kbd "C-d"))
+    (emacsvox-terminal-pty--await 'eof (lambda () (not (process-live-p process))))))
 
 (defun emacsvox-terminal-pty--settings ()
   "Control the same terminal from its live screen and its frozen review."
@@ -622,6 +653,15 @@
 
 (ert-deftest emacsvox-terminal-pty-direct-completion ()
   (emacsvox-terminal-pty--run 'direct 'completion))
+
+(ert-deftest emacsvox-terminal-pty-direct-line-deletion ()
+  (let* ((advice #'emacsvox--advice-delete-char-around)
+         (installed (advice-member-p advice 'delete-char)))
+    (unwind-protect
+        (progn
+          (unless installed (advice-add 'delete-char :around advice))
+          (emacsvox-terminal-pty--run 'direct 'line-deletion))
+      (unless installed (advice-remove 'delete-char advice)))))
 
 (ert-deftest emacsvox-terminal-pty-tmux-completion ()
   (emacsvox-terminal-pty--run 'tmux 'completion))
