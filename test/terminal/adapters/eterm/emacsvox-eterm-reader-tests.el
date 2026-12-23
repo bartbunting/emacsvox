@@ -43,6 +43,14 @@
                  (lambda (text) (term-send-invisible text process)))))
           (delete-process process))))))
 
+(ert-deftest emacsvox-eterm-private-query-keeps-shell-input-intact ()
+  "Only a cursor query should send a cursor report to the program."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "\e[47h\e[H\e[?2004h\e[?2031h\e[?996n" '(:sent "")
+         "host$ " '(:wait 180) "\e[?99" "6n" '(:key ?f) '(:sent "f")
+         "\e[6n" '(:sent "\e[1;7R"))))
+
 (ert-deftest emacsvox-eterm-live-and-shared-regions ()
   "Read a region through either prefix and monitor it without sending keys."
   (emacsvox-eterm-test--replay

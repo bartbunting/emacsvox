@@ -243,6 +243,18 @@ filter returns.  Adjust BEFORE only for an observed prefix deletion."
                 (emacsvox-terminal--restore-draft-restriction))
             (funcall original process output)))))))
 
+(defun emacsvox-eterm--handle-control-p (process params command)
+  "Allow Term to handle COMMAND with PARAMS from PROCESS.
+Emacs 30 reads the private query CSI ? 996 n from tmux as CSI 0 n.
+Its cursor reply can leave a stray R in shell input.  Ignore that
+form while preserving genuine cursor queries, CSI 6 n."
+  (not (and (eq command ?n) (equal params '(0))
+            (eq process emacsvox-terminal--active-process)
+            (emacsvox-terminal--attached-p emacsvox-eterm--adapter))))
+
+;; Emacs 31 recognises and ignores unsupported private queries itself.
+(when (< emacs-major-version 31)
+  (advice-add 'term-handle-ansi-escape :before-while #'emacsvox-eterm--handle-control-p))
 (advice-add 'term-emulate-terminal :around #'emacsvox--advice-term-emulate-terminal-around)
 (advice-add 'term-sentinel :before #'emacsvox-eterm--exiting)
 (advice-add 'term-send-invisible :around #'emacsvox-eterm--invisible)
