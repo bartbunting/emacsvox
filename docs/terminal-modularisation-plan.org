@@ -72,6 +72,8 @@ Under =lisp/terminal/=, start with the responsibility you need.
   the result of history navigation. It saves the category for review,
   then passes the result and text to [[file:../lisp/terminal/speech/emacsvox-terminal-line-feedback.el][line feedback]]. That library uses
   the ordinary deletion cues and limits how much history it reads.
+  It also announces input mode changes, the visible line reached by
+  prompt navigation, paste confirmations and protected input status.
   [[file:../lisp/terminal/input/emacsvox-terminal-draft-completion.el][Draft completion]] restricts Emacs completion functions to editable
   input. It can retry once if output invalidates the returned
   positions while the text and cursor offset stay the same.
@@ -186,6 +188,17 @@ unavailable edge means there is no usable draft. Check
 =emacsvox-terminal--input-protected-p= before examining input. It
 covers a protected send, a prompt reported by the adapter and any
 delayed echo still flagged by the output reader.
+
+When the terminal receives a paste, call =emacsvox-terminal--deliver-paste=
+at the point where the adapter knows the destination and the text it
+will send. The [[file:../lisp/terminal/input/emacsvox-terminal-input.el][input code]] prepares for the echo and calls the sender once.
+It confirms success only in the original foreground buffer, process
+generation and speech destination. The adapter chooses a short label
+or the permitted text. A protected paste stays silent.
+
+Wrap a password send in =emacsvox-terminal--protect-input=. Its optional
+report function receives only =sent= or =cancelled= after cleanup.
+Keep the protected value inside the sender.
 
 For Term, the [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm-hooks.el][process hooks]] bracket =term-emulate-terminal=. Sample
 the process mark independently of the live review pointer and any
@@ -914,9 +927,12 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   optional capabilities. Local Tab, Control-D and history navigation
   supply a category for ~C-e q e~. The next decision replaces it.
 - *Process* starts and finishes a generation and confirms the process
-  responsible for it. The *commands* library applies preference changes.
-  *Transition* owns =feedback-origin= and coordinates cancellation on
-  pause, focus loss, a change of pane or entry to protected input.
+  responsible for it. *Commands* resolves the source of a live or frozen
+  review and announces changes. *Transition* owns =feedback-origin=,
+  =interpretation-paused= and the alternate screen editing and output
+  overrides. Protected input preserves the overrides. A new process
+  restores automatic interpretation. *Submission* stops main speech
+  on a foreground submit and cancels queued feedback by terminal and kind.
 - *Capture* publishes =outer-screen= and =screen-snapshot= together
   after layout and control resolution. Use =retained-view= for the
   active pane or control and =retained-display= for the full grid.
@@ -966,7 +982,8 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   close its menu without disturbing a later completion.
 - *Completion* owns =completion-snapshot= and =last-completion-output=.
   Clock ensures that only the latest Tab can expire the request.
-  The tracker releases the saved screen when the request ends.
+  The tracker releases the saved screen when the request ends. A timeout
+  keeps the last confirmed list and leaves newer decisions intact.
   Review keeps the confirmed rows, items, counts, layout and confidence.
   The repeat flag applies only to automatic speech.
 - *Frontier* owns =output-frontier=, =output-skip-row-p=, =redraw-boundary=
@@ -1017,9 +1034,11 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   The [[file:../lisp/terminal/speech/emacsvox-terminal-reasons.el][speech reasons]] describe program replies.
   Review can inspect an uncertain highlight without selecting it for
   speech. Losing focus also releases its identity for the next visit.
-- *Recording* owns =recording=, =recording-timer= and an optional
-  formatter for [[file:../test/README.org::*Turn an interaction into a priority test][one development inspection]]. Timing starts when the
-  terminal sends input. Local edits and their speech stay out of the record.
+- *Recording* sends decision categories to the session and, when
+  available, to the diagnostic log. It owns =recording=, =recording-timer=
+  and an optional formatter for [[file:../test/README.org::*Turn an interaction into a priority test][one development inspection]].
+  Timing starts when the terminal sends input. Local edits and their
+  speech stay out of the record.
   Keep at most 64 events. Discard the record on inspection,
   focus loss, protected input, process replacement or expiry.
 - *Presentation* owns =last-bell-spoken-at=, =last-status-spoken-at=,
