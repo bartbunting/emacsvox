@@ -29,19 +29,14 @@
 ;;; Code:
 
 (require 'emacsvox-frame-speech)
+(require 'emacsvox-agent-shell-presentation)
 (require 'map)
 (require 'tts-queue-state)
 (defvar tts-speaker-process)
 (defvar tts-notify-process)
 (defvar emacsvox-agent-shell--question-command-active)
-(declare-function emacsvox-agent-shell--speech-level-at-least-p "emacsvox-agent-shell-presentation" (level &optional buffer))
 (declare-function tts-stop "tts-speak" (&optional all))
 (declare-function tts-notify-process "tts-speak" ())
-(declare-function emacsvox-agent-shell--viewport-session-buffer "emacsvox-agent-shell-presentation" (buffer))
-(declare-function emacsvox-agent-shell--session-in-window-p "emacsvox-agent-shell-presentation" (shell-buffer window))
-(declare-function emacsvox-agent-shell--session-focused-p "emacsvox-agent-shell-presentation" (&optional buffer))
-(declare-function emacsvox-agent-shell--limit-automatic-content
-                  "emacsvox-agent-shell-presentation" (text facts &optional inspection-hint))
 
 (defvar-local emacsvox-agent-shell--speech-subscribers nil)
 (defvar emacsvox-agent-shell--speech-audience nil)

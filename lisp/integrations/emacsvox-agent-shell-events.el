@@ -43,32 +43,10 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-agent-shell-render)
 (require 'emacsvox-agent-shell-navigation)
+(require 'emacsvox-agent-shell-presentation)
 
-(declare-function emacsvox-agent-shell--session-focused-p
-                  "emacsvox-agent-shell-presentation" (&optional buffer))
-(declare-function emacsvox-agent-shell--effective-speech-level
-                  "emacsvox-agent-shell-presentation" (&optional buffer))
-(declare-function emacsvox-agent-shell--speech-level-at-least-p
-                  "emacsvox-agent-shell-presentation" (level &optional buffer))
-(declare-function emacsvox-agent-shell--presentation-facts
-                  "emacsvox-agent-shell-presentation" (role &optional event states attributes))
-(declare-function emacsvox-agent-shell--permission-field-text
-                  "emacsvox-agent-shell-presentation" (text label))
-(declare-function emacsvox-agent-shell--notify-background
-                  "emacsvox-agent-shell-presentation" (facts occasion icon text &optional separator))
-(declare-function emacsvox-agent-shell--deliver-announcement
-                  "emacsvox-agent-shell-presentation" (facts occasion icon text &optional delivery-policy))
-(declare-function emacsvox-agent-shell--submit-icon-feedback
-                  "emacsvox-agent-shell-presentation" (facts occasion icon))
-(declare-function emacsvox-agent-shell--submit-automatic-text-feedback
-                  "emacsvox-agent-shell-presentation" (text facts occasion
-          &optional icon inspection-hint delivery-policy replacement-key))
-(declare-function emacsvox-agent-shell--speak-content
-                  "emacsvox-agent-shell-presentation" (content block-type))
 (declare-function emacsvox-agent-shell--question-event
                   "emacsvox-agent-shell-interaction" (event))
-(declare-function emacsvox-agent-shell--notify-event
-                  "emacsvox-agent-shell-presentation" (text facts &optional icon occasion))
 (declare-function emacsvox-agent-shell--interaction-cleanup
                   "emacsvox-agent-shell-interaction" ())
 (declare-function agent-shell-initialized-p "agent-shell" t)
@@ -808,14 +786,6 @@ replace raw input while leaving an older command or location in place."
   (lambda (&rest args)
     (let ((emacsvox-agent-shell--bootstrap-failure t))
       (apply callback args))))
-
-(defun emacsvox-agent-shell--failure-description (state)
-  "Describe the session failure and recovery command in STATE."
-  (when-let* ((reason (map-elt state :failure)))
-    (format "Session failed. %s. %s" (string-remove-suffix "." (string-trim reason))
-            (if (map-elt state :resume-session-id)
-                "M-x agent-shell-reload retries this session"
-              "M-x agent-shell-restart starts a new session"))))
 
 (defun emacsvox-agent-shell--fail-shell-around (original failure)
   "Announce FAILURE and recovery once after ORIGINAL marks the shell failed."

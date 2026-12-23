@@ -28,10 +28,10 @@
   (dolist (entry '(("integrations/emacsvox-agent-shell-render" . emacsvox-agent-shell--semantic-block-type)
                    ("integrations/emacsvox-agent-shell-tables" . emacsvox-agent-shell--table-snapshot)
                    ("integrations/emacsvox-agent-shell-navigation" . emacsvox-agent-shell-next-block-at-point)
+                   ("integrations/emacsvox-agent-shell-presentation" . emacsvox-agent-shell--effective-speech-level)
                    ("integrations/emacsvox-agent-shell-events" . emacsvox-agent-shell--handle-lifecycle-event)
                    ("integrations/emacsvox-agent-shell-frames" . emacsvox-agent-shell--each-destination)
                    ("integrations/emacsvox-agent-shell-interaction" . emacsvox-agent-shell--question-feedback)
-                   ("integrations/emacsvox-agent-shell-presentation" . emacsvox-agent-shell--effective-speech-level)
                    ("integrations/emacsvox-agent-shell-motion" . emacsvox-agent-shell--vertical-motion-around)
                    ("integrations/emacsvox-agent-shell" . emacsvox-agent-shell-enable)))
     (let ((path (expand-file-name (concat (car entry) suffix) directory)))
@@ -266,11 +266,11 @@
 (declare-function emacsvox-agent-shell-previous-block-at-point
                   "emacsvox-agent-shell" ())
 (declare-function emacsvox-agent-shell-cycle-speech-level
-                  "emacsvox-agent-shell-presentation" (&optional reset))
+                  "emacsvox-agent-shell-interaction" (&optional reset))
 (declare-function emacsvox-agent-shell-select-background-speech-level
-                  "emacsvox-agent-shell-presentation" ())
+                  "emacsvox-agent-shell-interaction" ())
 (declare-function emacsvox-agent-shell-select-speech-level
-                  "emacsvox-agent-shell-presentation" ())
+                  "emacsvox-agent-shell-interaction" ())
 (declare-function emacsvox-agent-shell--speak-content
                   "emacsvox-agent-shell-presentation" (content block-type))
 (declare-function emacsvox-agent-shell--tool-call-block-handled-p
@@ -4457,6 +4457,39 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (should (eq (plist-get (cadr entry) :role) 'agent-session))
       (should (eq (caddr entry) 'agent-shell))
       (should (eq (cadddr entry) 'notification)))))
+
+(ert-deftest emacsvox-agent-shell-viewport-subscription-before-activation ()
+  "Subscribe from either viewport before loading transcript or event support."
+  (with-temp-buffer
+    (unless
+        (zerop
+         (call-process
+          (expand-file-name invocation-name invocation-directory) nil t nil
+          "-Q" "--batch" "--eval"
+          (prin1-to-string
+           `(progn
+              (setq load-path ',load-path load-prefer-newer t)
+              (require 'agent-shell)
+              (require 'emacsvox-preamble)
+              (load ,(symbol-file 'emacsvox-agent-shell-subscribe-frame 'defun) nil t t)
+              (let ((shell (generate-new-buffer "Agent @ subscription"))
+                    (view (generate-new-buffer "Agent @ subscription [viewport]")))
+                (with-current-buffer shell (setq major-mode 'agent-shell-mode))
+                (switch-to-buffer view)
+                (dolist (mode '(agent-shell-viewport-view-mode agent-shell-viewport-edit-mode))
+                  (setq major-mode mode)
+                  (emacsvox-agent-shell-subscribe-frame)
+                  (unless (and (emacsvox-agent-shell--session-focused-p shell)
+                               (assq (selected-frame) (emacsvox-agent-shell--subscribers shell)))
+                    (error "Subscription missed the session in %s" mode))
+                  (emacsvox-agent-shell-unsubscribe-frame)
+                  (when (emacsvox-agent-shell--subscribers shell)
+                    (error "Subscription survived removal in %s" mode))))
+              (dolist (feature '(emacsvox-agent-shell emacsvox-agent-shell-events
+                                 emacsvox-agent-shell-navigation emacsvox-agent-shell-tables
+                                 emacsvox-agent-shell-interaction))
+                (when (featurep feature) (error "Subscription loaded %s" feature)))))))
+      (ert-fail (buffer-string)))))
 
 (ert-deftest emacsvox-agent-shell-focus-includes-associated-viewport ()
   "A selected shell or its viewport should be the focused session."

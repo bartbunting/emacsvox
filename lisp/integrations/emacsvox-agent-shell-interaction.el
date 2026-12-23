@@ -41,22 +41,9 @@
 (require 'subr-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-agent-shell-events)
+(require 'emacsvox-agent-shell-presentation)
 
-(declare-function emacsvox-agent-shell--speech-level-at-least-p
-                  "emacsvox-agent-shell-presentation" (level &optional buffer))
-(declare-function emacsvox-agent-shell--presentation-facts
-                  "emacsvox-agent-shell-presentation" (role &optional event states attributes))
-(declare-function emacsvox-agent-shell--deliver-announcement
-                  "emacsvox-agent-shell-presentation" (facts occasion icon text &optional delivery-policy))
-(declare-function emacsvox-agent-shell--session-focused-p
-                  "emacsvox-agent-shell-presentation" (&optional buffer))
-(declare-function emacsvox-agent-shell--session-buffer
-                  "emacsvox-agent-shell-presentation" (&optional buffer))
-(declare-function emacsvox-agent-shell--nonempty-text "emacsvox-agent-shell-presentation" (value))
-(declare-function emacsvox-agent-shell--permission-field-text "emacsvox-agent-shell-presentation" (text label))
 (declare-function emacsvox-agent-shell--permission-button-feedback "emacsvox-agent-shell" (&optional entry-occasion))
-(declare-function emacsvox-agent-shell--submit-text-feedback
-                  "emacsvox-agent-shell-presentation" (text facts occasion &optional icon delivery-policy replacement-key))
 (declare-function agent-shell-markdown-open-link-at-point "agent-shell-markdown" (&optional pos))
 (defvar agent-shell--state)
 (defvar agent-shell--version)
@@ -64,11 +51,10 @@
 (defvar comint-last-prompt)
 (declare-function agent-shell--prompt-input-start "agent-shell-prompt" ())
 
-(declare-function emacsvox-agent-shell--header-state
-                  "emacsvox-agent-shell-presentation" (&optional buffer))
-(declare-function emacsvox-agent-shell--notify-event
-                  "emacsvox-agent-shell-presentation" (text facts &optional icon occasion))
 (defvar emacsvox-agent-shell-signal-processing)
+(defvar emacsvox-agent-shell-foreground-speech-level)
+(defvar emacsvox-agent-shell-background-speech-level)
+(defvar emacsvox-agent-shell-speech-level)
 (defvar emacsvox-agent-shell-processing-start-icon)
 (declare-function agent-shell-status "agent-shell" t)
 (declare-function agent-shell-initialized-p "agent-shell" t)
@@ -736,6 +722,115 @@ Restore PENDING only on a local failure before Agent Shell takes the input."
   (when (and (> (emacsvox-agent-shell--pending-prompt-count) 0)
              emacsvox-agent-shell-signal-processing)
     (emacsvox-agent-shell--queue-feedback 'paused)))
+
+(defconst emacsvox-agent-shell--speech-level-cycle
+  '(full response notify quiet)
+  "Order used by `emacsvox-agent-shell-cycle-speech-level'.")
+
+(defconst emacsvox-agent-shell--speech-level-choices
+  '(("automatic" . auto)
+    ("full" . full)
+    ("response" . response)
+    ("notify" . notify)
+    ("quiet" . quiet))
+  "Completion candidates for interactive agent-shell speech levels.")
+
+(defun emacsvox-agent-shell--next-speech-level (level)
+  "Return the speech level following LEVEL in the interactive cycle."
+  (or (cadr (memq level emacsvox-agent-shell--speech-level-cycle))
+      (car emacsvox-agent-shell--speech-level-cycle)))
+
+(defun emacsvox-agent-shell--read-speech-level
+    (prompt current &optional include-auto)
+  "Read a speech level with PROMPT, defaulting to CURRENT.
+When INCLUDE-AUTO is non-nil, include the automatic focus-aware choice."
+  (let* ((choices
+          (if include-auto
+              emacsvox-agent-shell--speech-level-choices
+            (cdr emacsvox-agent-shell--speech-level-choices)))
+         (default (or (car (rassq current choices)) (caar choices)))
+         (selected
+          (completing-read
+           (format-prompt prompt default)
+           (mapcar #'car choices)
+           nil t nil nil default)))
+    (alist-get selected choices nil nil #'string=)))
+
+(defun emacsvox-agent-shell--set-session-speech-level
+    (shell-buffer level)
+  "Set SHELL-BUFFER's speech override to LEVEL and announce the result."
+  (let ((label (emacsvox-agent-shell--session-label shell-buffer))
+        announcement)
+    (with-current-buffer shell-buffer
+      (setq-local emacsvox-agent-shell-speech-level level)
+      (when (memq level '(notify quiet))
+        (emacsvox-agent-shell--cancel-pending-speech))
+      (setq announcement
+            (if (eq level 'auto)
+                (format "Agent speech automatic: %s when focused, %s in background."
+                        emacsvox-agent-shell-foreground-speech-level
+                        emacsvox-agent-shell-background-speech-level)
+              (format "Agent speech %s for %s." level label))))
+    (emacsvox-agent-shell--submit-text-feedback
+     announcement
+     (emacsvox-agent-shell--presentation-facts
+      'agent-session 'agent-setting-changed nil
+      (list :agent-speech-level level))
+     'state-change
+     (if (eq level 'quiet) 'off 'select-object))
+    level))
+
+(defun emacsvox-agent-shell-select-speech-level ()
+  "Select the automatic speech level for the current agent-shell session."
+  (interactive)
+  (let ((shell-buffer (emacsvox-agent-shell--session-buffer)))
+    (emacsvox-agent-shell--set-session-speech-level
+     shell-buffer
+     (with-current-buffer shell-buffer
+       (emacsvox-agent-shell--read-speech-level
+        "Session speech level" emacsvox-agent-shell-speech-level t)))))
+
+(defun emacsvox-agent-shell--cancel-background-pending-speech ()
+  "Cancel queued speech affected by a non-content background default."
+  (dolist (buffer (buffer-list))
+    (when (buffer-live-p buffer)
+      (with-current-buffer buffer
+        (when (and (derived-mode-p 'agent-shell-mode)
+                   (eq emacsvox-agent-shell-speech-level 'auto)
+                   (not (emacsvox-agent-shell--session-focused-p buffer)))
+          (emacsvox-agent-shell--cancel-pending-speech))))))
+
+(defun emacsvox-agent-shell-select-background-speech-level ()
+  "Select the automatic speech level shared by background sessions."
+  (interactive)
+  (let ((level
+         (emacsvox-agent-shell--read-speech-level
+          "Background speech level"
+          emacsvox-agent-shell-background-speech-level)))
+    (setq emacsvox-agent-shell-background-speech-level level)
+    (when (memq level '(notify quiet))
+      (emacsvox-agent-shell--cancel-background-pending-speech))
+    (emacsvox-agent-shell--submit-text-feedback
+     (format "Background agent speech %s." level)
+     (emacsvox-agent-shell--presentation-facts
+      'agent-session 'agent-setting-changed nil
+      (list :agent-speech-level level))
+     'state-change
+     (if (eq level 'quiet) 'off 'select-object))))
+
+(defun emacsvox-agent-shell-cycle-speech-level (&optional reset)
+  "Cycle automatic speech for the current agent-shell session.
+Cycle from the effective level toward less speech: full, response, notify,
+quiet, then full again.  With prefix argument RESET, restore `auto' so focus
+selects the configured foreground or background level."
+  (interactive "P")
+  (let ((shell-buffer (emacsvox-agent-shell--session-buffer)))
+    (emacsvox-agent-shell--set-session-speech-level
+     shell-buffer
+     (if reset
+         'auto
+       (emacsvox-agent-shell--next-speech-level
+        (emacsvox-agent-shell--effective-speech-level shell-buffer))))))
 
 (defun emacsvox-agent-shell--session-setting-speech
     (property label fallback)

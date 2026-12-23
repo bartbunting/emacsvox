@@ -40,7 +40,6 @@
 (require 'seq)
 (require 'subr-x)
 (require 'emacsvox-preamble)
-(require 'emacsvox-agent-shell-events)
 
 (defvar tts-speaker-process)
 (defvar emacsvox-agent-shell-speak-thought-process)
@@ -65,8 +64,6 @@
 (declare-function agent-shell--cost-indicator "agent-shell-usage" ())
 (defvar agent-shell--state)
 (defvar emacsvox-agent-shell--push-active-p)
-(declare-function emacsvox-agent-shell--cancel-pending-speech
-                  "emacsvox-agent-shell-events" ())
 (defvar agent-shell-show-context-usage-indicator)
 (defvar agent-shell-show-session-id)
 (defvar agent-shell-viewport--position-cache)
@@ -303,18 +300,6 @@ background transaction."
          :delivery-policy delivery-policy)
       (funcall deliver))))
 
-(defconst emacsvox-agent-shell--speech-level-cycle
-  '(full response notify quiet)
-  "Order used by `emacsvox-agent-shell-cycle-speech-level'.")
-
-(defconst emacsvox-agent-shell--speech-level-choices
-  '(("automatic" . auto)
-    ("full" . full)
-    ("response" . response)
-    ("notify" . notify)
-    ("quiet" . quiet))
-  "Completion candidates for interactive agent-shell speech levels.")
-
 (defun emacsvox-agent-shell--session-buffer (&optional buffer)
   "Return the agent-shell session associated with BUFFER.
 Signal a user error when BUFFER is neither a shell nor an associated viewport."
@@ -369,6 +354,14 @@ easy to detect and adapt."
                 (current (map-elt position :current))
                 (total (map-elt position :total)))
       (format "%s of %s" current total))))
+
+(defun emacsvox-agent-shell--failure-description (state)
+  "Describe the session failure and recovery command in STATE."
+  (when-let* ((reason (map-elt state :failure)))
+    (format "Session failed. %s. %s" (string-remove-suffix "." (string-trim reason))
+            (if (map-elt state :resume-session-id)
+                "M-x agent-shell-reload retries this session"
+              "M-x agent-shell-restart starts a new session"))))
 
 (defun emacsvox-agent-shell--header-state (&optional buffer)
   "Return semantic header state for BUFFER, or nil when unavailable.
@@ -570,103 +563,6 @@ Return non-nil when an announcement was delivered."
      (emacsvox-agent-shell--presentation-facts
       'agent-session 'agent-content-inspected)
      'inspection 'item)))
-
-(defun emacsvox-agent-shell--next-speech-level (level)
-  "Return the speech level following LEVEL in the interactive cycle."
-  (or (cadr (memq level emacsvox-agent-shell--speech-level-cycle))
-      (car emacsvox-agent-shell--speech-level-cycle)))
-
-(defun emacsvox-agent-shell--read-speech-level
-    (prompt current &optional include-auto)
-  "Read a speech level with PROMPT, defaulting to CURRENT.
-When INCLUDE-AUTO is non-nil, include the automatic focus-aware choice."
-  (let* ((choices
-          (if include-auto
-              emacsvox-agent-shell--speech-level-choices
-            (cdr emacsvox-agent-shell--speech-level-choices)))
-         (default (or (car (rassq current choices)) (caar choices)))
-         (selected
-          (completing-read
-           (format-prompt prompt default)
-           (mapcar #'car choices)
-           nil t nil nil default)))
-    (alist-get selected choices nil nil #'string=)))
-
-(defun emacsvox-agent-shell--set-session-speech-level
-    (shell-buffer level)
-  "Set SHELL-BUFFER's speech override to LEVEL and announce the result."
-  (let ((label (emacsvox-agent-shell--session-label shell-buffer))
-        announcement)
-    (with-current-buffer shell-buffer
-      (setq-local emacsvox-agent-shell-speech-level level)
-      (when (memq level '(notify quiet))
-        (emacsvox-agent-shell--cancel-pending-speech))
-      (setq announcement
-            (if (eq level 'auto)
-                (format "Agent speech automatic: %s when focused, %s in background."
-                        emacsvox-agent-shell-foreground-speech-level
-                        emacsvox-agent-shell-background-speech-level)
-              (format "Agent speech %s for %s." level label))))
-    (emacsvox-agent-shell--submit-text-feedback
-     announcement
-     (emacsvox-agent-shell--presentation-facts
-      'agent-session 'agent-setting-changed nil
-      (list :agent-speech-level level))
-     'state-change
-     (if (eq level 'quiet) 'off 'select-object))
-    level))
-
-(defun emacsvox-agent-shell-select-speech-level ()
-  "Select the automatic speech level for the current agent-shell session."
-  (interactive)
-  (let ((shell-buffer (emacsvox-agent-shell--session-buffer)))
-    (emacsvox-agent-shell--set-session-speech-level
-     shell-buffer
-     (with-current-buffer shell-buffer
-       (emacsvox-agent-shell--read-speech-level
-        "Session speech level" emacsvox-agent-shell-speech-level t)))))
-
-(defun emacsvox-agent-shell--cancel-background-pending-speech ()
-  "Cancel queued speech affected by a non-content background default."
-  (dolist (buffer (buffer-list))
-    (when (buffer-live-p buffer)
-      (with-current-buffer buffer
-        (when (and (derived-mode-p 'agent-shell-mode)
-                   (eq emacsvox-agent-shell-speech-level 'auto)
-                   (not (emacsvox-agent-shell--session-focused-p buffer)))
-          (emacsvox-agent-shell--cancel-pending-speech))))))
-
-(defun emacsvox-agent-shell-select-background-speech-level ()
-  "Select the automatic speech level shared by background sessions."
-  (interactive)
-  (let ((level
-         (emacsvox-agent-shell--read-speech-level
-          "Background speech level"
-          emacsvox-agent-shell-background-speech-level)))
-    (setq emacsvox-agent-shell-background-speech-level level)
-    (when (memq level '(notify quiet))
-      (emacsvox-agent-shell--cancel-background-pending-speech))
-    (emacsvox-agent-shell--submit-text-feedback
-     (format "Background agent speech %s." level)
-     (emacsvox-agent-shell--presentation-facts
-      'agent-session 'agent-setting-changed nil
-      (list :agent-speech-level level))
-     'state-change
-     (if (eq level 'quiet) 'off 'select-object))))
-
-(defun emacsvox-agent-shell-cycle-speech-level (&optional reset)
-  "Cycle automatic speech for the current agent-shell session.
-Cycle from the effective level toward less speech: full, response, notify,
-quiet, then full again.  With prefix argument RESET, restore `auto' so focus
-selects the configured foreground or background level."
-  (interactive "P")
-  (let ((shell-buffer (emacsvox-agent-shell--session-buffer)))
-    (emacsvox-agent-shell--set-session-speech-level
-     shell-buffer
-     (if reset
-         'auto
-       (emacsvox-agent-shell--next-speech-level
-        (emacsvox-agent-shell--effective-speech-level shell-buffer))))))
 
 (defun emacsvox-agent-shell--submit-icon-feedback (facts occasion icon)
   "Submit compatibility ICON under FACTS and OCCASION without text."
