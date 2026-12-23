@@ -12,6 +12,31 @@
 (require 'ert)
 (require 'emacsvox-completion-field)
 
+(defvar ems--interactive-fn-name)
+(defvar pcomplete-last)
+(defvar pcomplete-begins)
+
+(ert-deftest emacsvox-completion-field-finds-source-without-a-reader ()
+  "Use the parsed argument during PComplete and the current field otherwise."
+  (require 'pcomplete)
+  (with-temp-buffer
+    (insert "cat path/na")
+    (let ((completion-in-region-mode t)
+          (completion-in-region--data (list (copy-marker 10) (point-max-marker)))
+          (pcomplete-last 1)
+          (pcomplete-begins '(1 5))
+          (ems--interactive-fn-name 'completion-at-point))
+      (should (equal (apply #'buffer-substring (emacsvox-completion-field--source-bounds)) "na"))
+      (with-temp-buffer
+        (insert "012345678901")
+        (should-not (emacsvox-completion-field--source-bounds)))
+      (dolist (command '(pcomplete pcomplete-list))
+        (let ((ems--interactive-fn-name command))
+          (should (equal (apply #'buffer-substring (emacsvox-completion-field--source-bounds))
+                         "path/na"))))
+      (let ((completion-in-region-mode nil))
+        (should-not (emacsvox-completion-field--source-bounds))))))
+
 (ert-deftest emacsvox-completion-field-follows-the-word-in-moving-input ()
   "The word and the predicate must agree after output at the input boundary."
   (save-window-excursion

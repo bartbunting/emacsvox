@@ -37,12 +37,10 @@
 
 (require 'cl-lib)
 (require 'emacsvox-preamble)
+(require 'emacsvox-completion-field)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 
-(declare-function emacsvox-speak-completion--field "emacsvox-speak-completion")
-(declare-function emacsvox-speak-completion--private-source-p
-                  "emacsvox-speak-completion" (&optional live))
 (declare-function emacsvox-speak--password-edit "emacsvox-speak-characters"
                   (position &optional insertion-end))
 
@@ -117,6 +115,10 @@ for this replacement so the provider never needs a second call."
              (cons #'emacsvox-advice-completion--pcomplete-display temp-buffer-show-hook)
            temp-buffer-show-hook)))
     (ems-with-messages-silenced (apply original arguments))))
+
+(defun emacsvox-advice-completion--concealed-source-p ()
+  "Check whether live feedback could expose the current completion input."
+  (apply #'emacsvox-aural--concealed-input-p (emacsvox-completion-field--source-bounds)))
 
 (defun emacsvox-advice-completion--private-provider-p (start)
   "Check the input from START before a provider can quote it in an error.
@@ -495,7 +497,7 @@ the range passed to Emacs without requesting completions a second time."
                                              (buffer-substring-no-properties start finish))))))
               (unless (if changed
                           (emacsvox-advice-completion--private-p protected t)
-                        (or protected (emacsvox-speak-completion--private-source-p t)))
+                        (or protected (emacsvox-advice-completion--concealed-source-p)))
                 (cond
                  ((and changed (< start finish))
                   (tts-with-punctuations (if symbol 'all tts-punctuation-mode)
@@ -527,7 +529,7 @@ the range passed to Emacs without requesting completions a second time."
                               ((eq (current-buffer)
                                    (buffer-local-value 'completion-reference-buffer list-buffer))))
                     list-buffer))
-         (private (or (emacsvox-speak-completion--private-source-p t)
+         (private (or (emacsvox-advice-completion--concealed-source-p)
                       (and choices (buffer-local-value 'emacsvox-aural--private-completions choices))))
          (order (and choices (buffer-local-value 'emacsvox-speak-completion--order choices)))
          (index (and order (gethash item order)))
@@ -845,13 +847,22 @@ label.  In that case keep the full choice out of records."
       (put-text-property 0 (length copy) 'emacsvox-aural--password-source 'completion copy))
     copy))
 
+(defun emacsvox-advice-completion--marked-source-p (field titles)
+  "Check FIELD for marks that must carry over to recorded choices.
+Each buffer name in a TITLES prompt has its own masks."
+  (if (minibufferp)
+      (or (emacsvox-aural--masked-input-p (or minibuffer-completion-table titles))
+          (and (fboundp 'emacsvox--completion-field-mask)
+               (emacsvox--completion-field-mask (point-max))))
+    (emacsvox-aural--masked-completion-p (car field) (cadr field) t)))
+
 (defun emacsvox-advice-completion--protect-buffer-choices (arguments)
   "Keep marks on the visible choices in ARGUMENTS, including rows added later."
   (let* ((titles (and (minibufferp) (emacsvox--buffer-name-prompt-p)))
-         (marked (and (emacsvox-speak-completion--private-source-p)
-                      (not (emacsvox-speak-completion--private-source-p t))))
-         (field (and marked (emacsvox-speak-completion--field)))
-         (input (and (emacsvox-aural--completion-range-p (car field) (cadr field))
+         (field (emacsvox-completion-field--source-bounds))
+         (marked (and (emacsvox-advice-completion--marked-source-p field titles)
+                      (not (apply #'emacsvox-aural--concealed-input-p field))))
+         (input (and marked field
                      (emacsvox-aural-source-substring (car field) (cadr field)))))
     (if (not (or titles marked (bound-and-true-p emacsvox--protected-completion-default)))
         arguments
@@ -947,7 +958,7 @@ ARGUMENTS are passed to ORIGINAL unchanged."
   (if (ems-interactive-p target)
       (let* ((source (current-buffer))
              (at-end (eobp))
-             (protected (emacsvox-speak-completion--private-source-p t))
+             (protected (emacsvox-advice-completion--concealed-source-p))
              (before (unless protected (minibuffer-contents-no-properties)))
              (status (list source))
              (emacsvox-advice-completion--provider

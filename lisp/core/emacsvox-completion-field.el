@@ -122,6 +122,25 @@ If the input disappears or no longer contains the field, end completion."
        (emacsvox-completion-field--position-p to)
        (<= start from to end)))
 
+(declare-function pcomplete-begin "pcomplete" (&optional index offset))
+(defvar pcomplete-last)
+(defvar ems--interactive-fn-name)
+
+(defun emacsvox-completion-field--source-bounds ()
+  "Return the start and end of the input producing this completion list.
+PComplete displays its list while the parsed argument is in scope.
+A completion in another buffer can leave its markers in the global session."
+  (let ((bounds
+         (cond
+          ((minibufferp) (list (minibuffer-prompt-end) (point-max)))
+          ((and (bound-and-true-p pcomplete-last)
+                (memq (bound-and-true-p ems--interactive-fn-name) '(pcomplete pcomplete-list)))
+           (list (pcomplete-begin 'last) (point)))
+          (completion-in-region-mode (emacsvox-completion-field--bounds)))))
+    (when (and bounds (emacsvox-completion-field--within-p
+                       (car bounds) (cadr bounds) (point-min) (point-max)))
+      bounds)))
+
 (defun emacsvox-completion-field--stale-p (problem start end)
   "Check whether PROBLEM refers to field positions within the old START and END."
   ;; Emacs 30 can pass the start marker to a buffer operation.  Emacs 31
