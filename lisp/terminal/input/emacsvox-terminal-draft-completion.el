@@ -35,7 +35,6 @@
 (require 'emacsvox-completion-field)
 (require 'emacsvox-terminal-session)
 
-(declare-function emacsvox-terminal--remember-line-result "emacsvox-terminal-feedback" (result))
 (defvar ems--interactive-fn-name)
 
 (defvar emacsvox-terminal--draft-restriction nil

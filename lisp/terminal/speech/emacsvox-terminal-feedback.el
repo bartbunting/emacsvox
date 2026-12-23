@@ -50,10 +50,6 @@
 (defvar-local emacsvox-terminal--last-focus-presentation-identity nil
   "Identity of the retained focus last selected for speech.")
 
-(defvar-local emacsvox-terminal--last-decision nil
-  "Latest reason, optionally paired with an interruption or local edit result.
-Keep only categories.  The next input or decision retires both together.")
-
 (defvar-local emacsvox-terminal--last-status-text nil
   "Latest conservatively classified terminal status or progress row.")
 
@@ -63,28 +59,6 @@ Keep only categories.  The next input or decision retires both together.")
 (defvar-local emacsvox-terminal--last-metadata-change nil
   "Latest bounded title or working-directory change retained for review.")
 
-(defun emacsvox-terminal--decision-reason ()
-  "Return the fixed reason for the last meaningful speech decision."
-  (or (car-safe emacsvox-terminal--last-decision) emacsvox-terminal--last-decision))
-
-(defun emacsvox-terminal--decision-interruption ()
-  "Return the last decision's (CAUSE . SUBJECT) symbols, if any."
-  (let ((detail (cdr-safe emacsvox-terminal--last-decision)))
-    (when (consp detail) detail)))
-
-(defun emacsvox-terminal--line-result ()
-  "Return the last local edit category until another decision supersedes it."
-  (when (eq (car-safe emacsvox-terminal--last-decision) 'line-edit)
-    (cdr emacsvox-terminal--last-decision)))
-
-(defun emacsvox-terminal--remember-line-result (result)
-  "Keep only a known line editing RESULT for review.
-A nil result clears a prior local edit and leaves program decisions alone."
-  (cond ((memq result '(deleted-character deleted-text history empty-history
-                        completed unchanged no-match completion corfu indent miss-indent retry failed))
-         (setq emacsvox-terminal--last-decision (cons 'line-edit result)))
-        ((emacsvox-terminal--line-result) (setq emacsvox-terminal--last-decision nil))))
-
 (defun emacsvox-terminal--diagnose-output (decision reason &optional interruption)
   "Record content-free output DECISION and REASON when diagnostics are enabled.
 Keep optional INTERRUPTION with the reason for explicit review only.
@@ -92,8 +66,7 @@ These adapter decisions establish neither successful transport nor playback."
   ;; Collection can be ineligible on every alternate-screen refresh.
   ;; Preserve the last meaningful result across those routine checks.
   (unless (memq reason '(collection-ineligible no-ordinary-output))
-    (setq emacsvox-terminal--last-decision
-          (if interruption (cons reason interruption) reason)))
+    (emacsvox-terminal--remember-decision reason interruption))
   (when emacsvox-terminal--recording
     (emacsvox-terminal--record-event 'decision decision reason interruption))
   (emacsvox-aural-diagnostic-log-event
@@ -207,7 +180,7 @@ A reader can supply DIFF to add a focus discovered after the screen change."
 
 (defun emacsvox-terminal--forget-feedback (expired)
   "Remove the EXPIRED parts of terminal review history."
-  (when (memq 'decision expired) (setq emacsvox-terminal--last-decision nil))
+  (when (memq 'decision expired) (emacsvox-terminal--remember-decision nil))
   (when (memq 'focus expired)
     (emacsvox-terminal--retain-focus nil)
     (setq emacsvox-terminal--last-status-text nil))

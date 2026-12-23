@@ -26,8 +26,8 @@
 
 ;;; Commentary:
 
-;; Keep process identity and foreground checks available to input and
-;; output without loading the integration or installing hooks.
+;; Share process identity, input protection and the latest decision
+;; between input, output and review without installing terminal hooks.
 
 ;;; Code:
 
@@ -197,6 +197,37 @@ An explicit end that has disappeared means the draft is unavailable."
 
 (defvar-local emacsvox-terminal--update-serial 0
   "Monotonic serial number for observed terminal screen updates.")
+
+(defvar-local emacsvox-terminal--last-decision nil
+  "Latest reason, optionally paired with an interruption or local edit result.
+Keep only categories.  The next input or decision retires both together.")
+
+(defun emacsvox-terminal--remember-decision (reason &optional detail)
+  "Keep REASON with its interruption or local result in DETAIL.
+A nil reason clears the decision."
+  (setq emacsvox-terminal--last-decision (if detail (cons reason detail) reason)))
+
+(defun emacsvox-terminal--decision-reason ()
+  "Return the fixed reason for the last meaningful decision."
+  (or (car-safe emacsvox-terminal--last-decision) emacsvox-terminal--last-decision))
+
+(defun emacsvox-terminal--decision-interruption ()
+  "Return the last decision's (CAUSE . SUBJECT) symbols, if any."
+  (let ((detail (cdr-safe emacsvox-terminal--last-decision)))
+    (when (consp detail) detail)))
+
+(defun emacsvox-terminal--line-result ()
+  "Return the last local edit category until another decision supersedes it."
+  (when (eq (car-safe emacsvox-terminal--last-decision) 'line-edit)
+    (cdr emacsvox-terminal--last-decision)))
+
+(defun emacsvox-terminal--remember-line-result (result)
+  "Keep only a known line editing RESULT for review.
+A nil result clears a prior local edit and leaves program decisions alone."
+  (cond ((memq result '(deleted-character deleted-text history empty-history
+                        completed unchanged no-match completion corfu indent miss-indent retry failed))
+         (emacsvox-terminal--remember-decision 'line-edit result))
+        ((emacsvox-terminal--line-result) (emacsvox-terminal--remember-decision nil))))
 
 (defvar-local emacsvox-terminal--active-process nil
   "Confirmed child or event pipe associated with the current terminal.")

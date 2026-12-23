@@ -660,6 +660,28 @@
       (when (featurep 'emacsvox-terminal-frontier)
         (error "Checking protection loaded the output reader")))))
 
+(ert-deftest emacsvox-terminal-draft-completion-without-speech ()
+  "Complete and release a draft in a fresh Emacs with only the input library."
+  (emacsvox-terminal-boundary--check-entry
+   '(progn
+      (require 'emacsvox-terminal-draft-completion)
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "host$ texin")
+          (let ((emacsvox-terminal--adapter (list :draft-start (lambda () 7) :following (lambda () t)))
+                (completion-at-point-functions
+                 (list (lambda () (list (point-min) (point) '("texindex"))))))
+            (emacsvox-terminal--complete-input)
+            (unless (and (equal (buffer-string) "host$ texindex")
+                         (eq (emacsvox-terminal--line-result) 'completed))
+              (error "Lost the completion or its result"))
+            (emacsvox-terminal--finish-draft)
+            (when (emacsvox-terminal--line-result) (error "Kept a stale Tab result")))))
+      (dolist (feature '(emacsvox-terminal-feedback emacsvox-terminal-line-feedback
+                         emacsvox-terminal-submission emacsvox-terminal-input emacsvox-terminal))
+        (when (featurep feature) (error "Completion loaded %s" feature))))))
+
 (ert-deftest emacsvox-terminal-line-editing-without-speech ()
   "Report only confirmed local edits, independently of the speech system."
   (emacsvox-terminal-boundary--check-entry
@@ -674,7 +696,10 @@
                   (list :draft-start (lambda () 7) :draft-end (lambda () end)
                         :following (lambda () t)))
                  edits
-                 (report (lambda (kind text) (push (list kind text) edits))))
+                 (report (lambda (kind text)
+                           (unless (eq (emacsvox-terminal--line-result) kind)
+                             (error "Review and speech disagree about the edit"))
+                           (push (list kind text) edits))))
             (emacsvox-terminal--recall-draft report)
             (setq end 7)
             (emacsvox-terminal--recall-draft report)
@@ -692,6 +717,8 @@
                 (funcall observe "private"))
               (cl-incf emacsvox-terminal--generation)
               (funcall observe "stale"))
+            (when (emacsvox-terminal--line-result)
+              (error "Protected or stale input replaced the prior decision"))
             (unless (equal (nreverse edits)
                            '((history "echo here") (empty-history "") (deleted-character "e")))
               (error "Unexpected local edits")))))

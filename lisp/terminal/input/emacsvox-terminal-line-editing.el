@@ -35,11 +35,18 @@
 (require 'subr-x)
 (require 'emacsvox-terminal-session)
 
+(defun emacsvox-terminal--report-line-edit (report result text)
+  "Save RESULT for review and pass it with TEXT to REPORT immediately."
+  (emacsvox-terminal--remember-line-result result)
+  (funcall report result text))
+
 (defun emacsvox-terminal--draft-deletion-observer (count report)
   "Return a function to REPORT a confirmed deletion of signed COUNT.
 Only observe a local edit within this draft.  The editor can send EOF
 or signal an error at the boundary.  Keep the removed text's properties
 so the recipient can respect hidden or muted characters."
+  ;; EOF and failed edits must not repeat a previous local deletion.
+  (emacsvox-terminal--remember-line-result nil)
   (let ((draft (emacsvox-terminal--draft-at-point))
         (buffer (current-buffer))
         (generation emacsvox-terminal--generation))
@@ -51,16 +58,19 @@ so the recipient can respect hidden or muted characters."
         (when (and (eq buffer (current-buffer))
                    (eql generation emacsvox-terminal--generation)
                    (not (emacsvox-terminal--input-protected-p)))
-          (funcall report (if (length= text 1) 'deleted-character 'deleted-text) text))))))
+          (emacsvox-terminal--report-line-edit
+           report (if (length= text 1) 'deleted-character 'deleted-text) text))))))
 
 (defun emacsvox-terminal--recall-draft (report)
   "Pass the history result and editable text to REPORT immediately.
 Exclude the prompt and any status rows below the line editor."
+  (emacsvox-terminal--remember-line-result nil)
   (when-let* (((not (emacsvox-terminal--input-protected-p)))
               (draft (emacsvox-terminal--draft-bounds))
               (text (string-trim-right
                      (buffer-substring-no-properties (car draft) (cdr draft)))))
-    (funcall report (if (string-empty-p text) 'empty-history 'history) text)))
+    (emacsvox-terminal--report-line-edit
+     report (if (string-empty-p text) 'empty-history 'history) text)))
 
 (provide 'emacsvox-terminal-line-editing)
 ;;; emacsvox-terminal-line-editing.el ends here

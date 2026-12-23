@@ -762,8 +762,8 @@ terminal/input/emacsvox-terminal-draft-completion.elc: terminal/core/emacsvox-te
 core/emacsvox-completion-field.elc
 terminal/input/emacsvox-terminal-line-editing.elc: terminal/core/emacsvox-terminal-session.elc
 terminal/speech/emacsvox-terminal-line-feedback.elc: terminal/input/emacsvox-terminal-line-editing.elc \
-core/emacsvox-advice-editing.elc terminal/speech/emacsvox-terminal-feedback.elc \
-terminal/output/emacsvox-terminal-output.elc terminal/speech/emacsvox-terminal-submission.elc
+core/emacsvox-advice-editing.elc terminal/output/emacsvox-terminal-output.elc \
+terminal/speech/emacsvox-terminal-submission.elc
 terminal/input/emacsvox-terminal-motion.elc: terminal/input/emacsvox-terminal-editing.elc \
 terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-menu.elc \
 terminal/screen/emacsvox-terminal-comparison.elc terminal/mux/emacsvox-terminal-area.elc \
