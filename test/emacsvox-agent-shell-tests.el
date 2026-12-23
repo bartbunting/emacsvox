@@ -11662,18 +11662,21 @@ Return speech events plus the target character.  DIRECTION is `forward' or
             (should (equal (cadr (assq 'speak events)) (and sent "Interrupt requested.")))))))))
 
 (ert-deftest emacsvox-agent-shell-restored-responses-and-tool-speech ()
-  "Read the newest saved answer and announce only newly arriving tools."
-  (dolist (ending '(answered unanswered tools-only))
+  "Read the newest restored answer and announce only newly arriving tools."
+  ;; An unanswered third prompt leaves the second answer outside the
+  ;; first and last turns that Agent Shell 1.1.5 restores by default.
+  (pcase-dolist (`(,history ,ending ,expected)
+                 '((full answered "Second saved answer.")
+                   (full unanswered "Second saved answer.")
+                   (first-last unanswered "First saved answer.")
+                   (last unanswered "No agent response available.")
+                   (full tools-only "No agent response available.")))
     (emacsvox-agent-shell-test--with-current-session
-      (let ((agent-shell-session-restore-verbosity 'full)
+      (let ((agent-shell-session-restore-verbosity history)
             (emacsvox-agent-shell-tool-output-verbosity 'full)
             (emacsvox-agent-shell-speak-tool-calls t)
             (comint-last-input-start (copy-marker (point-min)))
             (comint-last-input-end (copy-marker (point-min)))
-            (expected (pcase ending
-                        ('answered "Second saved answer.")
-                        ('unanswered "First saved answer.")
-                        (_ "No agent response available.")))
             spoken)
         (cl-labels
             ((message-chunk (kind text)
@@ -11689,9 +11692,10 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                                         (tool-call "saved-tool"))
                                   (unless (eq ending 'tools-only)
                                     (list (message-chunk "agent_message_chunk" "First saved answer.")
-                                          (message-chunk "user_message_chunk" "Read another file")))
-                                  (when (eq ending 'answered)
-                                    (list (message-chunk "agent_message_chunk" "Second saved answer.")))))
+                                          (message-chunk "user_message_chunk" "Read another file")
+                                          (message-chunk "agent_message_chunk" "Second saved answer.")))
+                                  (when (eq ending 'unanswered)
+                                    (list (message-chunk "user_message_chunk" "One more file")))))
             (agent-shell--append-restore-notification agent-shell--state (notification update)))
           (cl-letf (((symbol-function 'emacsvox-agent-shell--notify-event)
                      (lambda (text &rest _) (push text spoken))))
