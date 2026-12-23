@@ -1,0 +1,42 @@
+#+title: ADR 0034: Directories for integrations and shared tables
+#+date: 2026-12-24
+#+startup: content
+
+* Status
+
+Accepted on 2026-12-24. This extends the layout in
+[[file:0029-lisp-source-layout.org][ADR 0029]] using the nested directories defined in
+[[file:0033-nested-terminal-libraries.org][ADR 0033]].
+
+* Context
+
+Agent Shell has nine libraries among more than two hundred files in
+=lisp/integrations/=. Finding all the parts of an integration requires
+knowing which filenames belong together. The shared table reader has
+several clients, each with its own way to identify rows and cells.
+
+* Decision
+
+Keep a single-file integration directly in =lisp/integrations/=.
+When an integration splits into several libraries, group its entry
+point and supporting libraries in a directory named for the package.
+Start with =agent-shell/=, =notmuch/=, =magit/= and the Org agenda
+work in =org/=. Keep independently loaded integrations such as Org SRS
+separate even when their names share a prefix.
+
+Put the table model, browser, logical reader, cells, preferences and
+speech in =lisp/core/tables/=. Each integration owns the code that
+interprets its application's tables. The settings menu stays in
+=lisp/ui/=. Grouping these files does not change what loads at startup.
+
+* Consequences
+
+Register each directory explicitly in [[file:../../etc/lisp-directories][the directory registry]] and
+keep compilation order and prerequisites in [[file:../../lisp/Makefile][the Lisp Makefile]].
+Keep existing basenames, features, commands and settings. Keep moves
+separate from changes to behaviour or module boundaries.
+
+Update direct loads, tests and documentation with each move. Rebuild
+to remove obsolete byte-code from the old directories. Check actual
+source and compiled paths in fresh Emacs processes, including a
+relocated installation and native Windows.

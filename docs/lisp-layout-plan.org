@@ -62,9 +62,9 @@ autoloads, deferred requires and callbacks introduce other dependencies.
 
 * Accepted directory layout
 
-Use one level of subdirectories initially. The =core/= directory gives
-shared reading and navigation code an explicit destination.
-Do not introduce per-package subdirectories or a catch-all =misc/= directory.
+The initial migration used one level of subdirectories. The =core/=
+directory groups shared reading and navigation code. Later decisions
+cover [[file:adr/0033-nested-terminal-libraries.org][nested terminal directories]] and [[file:adr/0034-integration-and-table-directories.org][multi-file integrations and tables]].
 
 | Location | Responsibility and representative candidates |
 |----------+---------------------------------------------|
