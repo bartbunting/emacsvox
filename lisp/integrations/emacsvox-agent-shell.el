@@ -238,11 +238,7 @@ Use `emacsvox-agent-shell-cycle-speech-level' to change it interactively.")
   :type 'symbol
   :group 'emacsvox-agent-shell)
 
-(unless emacsvox-table-reader--legacy-watching
-  (dolist (option '(emacsvox-agent-shell-table-titles
-                    emacsvox-agent-shell-table-data-position))
-    (when (boundp option)
-      (cl-pushnew option emacsvox-table-reader--legacy-preexisting))))
+(emacsvox-table-reader--remember-legacy)
 
 (defcustom emacsvox-agent-shell-table-titles '(column)
   "Table titles spoken with the current Markdown table cell.

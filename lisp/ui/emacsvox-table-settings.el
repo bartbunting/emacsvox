@@ -27,7 +27,9 @@
 ;; Capture a source buffer, browse pending choices and save only explicitly.
 ;;; Code:
 
-(require 'emacsvox-table-reader)
+(require 'emacsvox-table-cells)
+(require 'emacsvox-table-preferences)
+(require 'emacsvox-table-speech)
 (require 'emacsvox-aural-menu)
 (require 'emacsvox-aural-preview)
 (require 'cus-edit)
@@ -295,20 +297,19 @@ Preserve the source buffer and runtime settings."
     (with-current-buffer (plist-get context :source)
       (let* ((emacsvox-table-reader--buffer-preferences (copy-tree (plist-get draft :values)))
              (emacsvox-table-reader--last-titles nil)
-             (cell '(:data "Engineer" :row-title "Alice" :column-title "Role"
-                           :row-index 1 :column-index 1 :row-count 3 :column-count 2
-                           :column-titles-p t :rows (("Name" "Role") ("Alice" "Engineer") ("Bob" ""))))
+             (table (plist-put
+                     (emacsvox-table-reader--index-rows
+                      nil '(("Name" "Role") ("Alice" "Engineer") ("Bob" "")))
+                     :column-titles-p t))
+             (cell (emacsvox-table-reader--cell-at table 1 1))
              (text (concat (if (eq (emacsvox-table-reader--preference 'entry-detail) 'full)
                                (emacsvox-table-reader--dimensions-speech cell)
                              "Table.")
                            " " (emacsvox-table-reader--format cell 'cell t) " ")))
-        (setq cell (copy-sequence cell))
-        (setq cell (plist-put cell :data ""))
-        (setq cell (plist-put cell :row-title "Bob"))
-        (setq cell (plist-put cell :row-index 2))
         (emacsvox-table-settings--say
          (concat text (emacsvox-table-reader--format
-                       cell (emacsvox-table-reader--preference 'movement-speech) t))
+                       (emacsvox-table-reader--cell-at table 2 1)
+                       (emacsvox-table-reader--preference 'movement-speech) t))
          'inspection)))))
 
 (defun emacsvox-table-settings--stop ()
@@ -330,11 +331,12 @@ Preserve the source buffer and runtime settings."
                       (car entry) (symbol-value symbol)
                       (if (local-variable-p symbol) " in this buffer" "")
                       (default-value symbol)
-                      (cond ((get symbol 'saved-value) " (saved)")
-                            ((get symbol 'customized-value) " (customized for this session)")
-                            ((memq symbol emacsvox-table-reader--legacy-assigned) " (assigned this session)")
-                            ((memq symbol emacsvox-table-reader--legacy-preexisting) " (origin uncertain)")
-                            (t " (package value)"))))))
+                      (pcase (emacsvox-table-reader--legacy-origin symbol)
+                        ('saved " (saved)")
+                        ('customized " (customized for this session)")
+                        ('assigned " (assigned this session)")
+                        ('preexisting " (origin uncertain)")
+                        (_ " (package value)"))))))
         '((Titles . emacsvox-agent-shell-table-titles)
           (Order . emacsvox-agent-shell-table-data-position)) "\n")))))
 

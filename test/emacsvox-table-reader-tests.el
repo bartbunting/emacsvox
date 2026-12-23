@@ -15,6 +15,8 @@
                                     (file-name-directory
                                      (or load-file-name buffer-file-name)))))
   (dolist (entry '(("core/emacsvox-table-cells" . emacsvox-table-reader--cell-at)
+                   ("core/emacsvox-table-preferences" . emacsvox-table-reader--resolve)
+                   ("core/emacsvox-table-speech" . emacsvox-table-reader--format)
                    ("core/emacsvox-table-reader" . emacsvox-table-reader-mode)
                    ("integrations/emacsvox-markdown" . emacsvox-markdown--table-snapshot)
                    ("integrations/emacsvox-org" . emacsvox-org--table-snapshot)))
@@ -45,30 +47,53 @@
 (defconst emacsvox-table-reader-test--org
   "Before\n\n| Name | Role |\n|------+------|\n| Alice | Engineer |\n| Bob | |\n\nAfter\n")
 
+(defun emacsvox-table-reader-test--isolated (form)
+  "Run FORM in a fresh Emacs with only the project directories set up."
+  (with-temp-buffer
+    (unless (zerop (call-process
+                    (expand-file-name invocation-name invocation-directory) nil t nil
+                    "-Q" "--batch" "-L" emacsvox-lisp-directory "-l" "emacsvox-paths"
+                    "--eval" "(setq load-prefer-newer t)"
+                    "--eval" (prin1-to-string
+                              `(emacsvox-paths--register ,emacsvox-lisp-directory))
+                    "--eval" (prin1-to-string form)))
+      (ert-fail (buffer-string)))))
+
 (ert-deftest emacsvox-table-reader-cells-load-independently ()
   "Navigate a grid without speech, then load SHR without reader commands."
-  (with-temp-buffer
-    (unless (zerop
-             (call-process
-              (expand-file-name invocation-name invocation-directory) nil t nil
-              "-Q" "--batch" "-L" emacsvox-lisp-directory
-              "-L" (expand-file-name "core" emacsvox-lisp-directory)
-              "--eval" "(setq load-prefer-newer t)"
-              "-l" (symbol-file 'emacsvox-table-reader--cell-at 'defun)
-              "--eval"
-              (prin1-to-string
-               '(let* ((table (emacsvox-table-reader--index-rows
-                               '(1 . 20) '(("A" "B") ("C") ("D" "")) [[1 4] [7] [10 13]]))
-                       (cell (emacsvox-table-reader--cell-at table 0 1)))
-                  (unless (and (equal '(boundary "No cell in that row.")
-                                      (emacsvox-table-reader--destination cell 1 0))
-                               (equal '(cell 13) (emacsvox-table-reader--destination cell 2 0)))
-                    (error "Expected a missing cell followed by a blank cell"))
-                  (when (featurep 'emacsvox-aural-source)
-                    (error "Cell movement loaded speech"))))
-              "-l" "emacsvox-preamble" "-l" "emacsvox-shr"
-              "--eval" "(when (featurep 'emacsvox-table-reader) (error \"SHR loaded reader commands\"))"))
-      (ert-fail (buffer-string)))))
+  (emacsvox-table-reader-test--isolated
+   `(progn
+      (load ,(symbol-file 'emacsvox-table-reader--cell-at 'defun) nil t t)
+      (let* ((table (emacsvox-table-reader--index-rows
+                     '(1 . 20) '(("A" "B") ("C") ("D" "")) [[1 4] [7] [10 13]]))
+             (cell (emacsvox-table-reader--cell-at table 0 1)))
+        (unless (and (equal '(boundary "No cell in that row.")
+                            (emacsvox-table-reader--destination cell 1 0))
+                     (equal '(cell 13) (emacsvox-table-reader--destination cell 2 0)))
+          (error "Expected a missing cell followed by a blank cell")))
+      (when (featurep 'emacsvox-aural-source) (error "Cell movement loaded speech"))
+      (require 'emacsvox-shr)
+      (when (featurep 'emacsvox-table-reader) (error "SHR loaded reader commands")))))
+
+(ert-deftest emacsvox-table-reader-format-without-commands ()
+  "Resolve preferences and preview a cell before loading any application."
+  (emacsvox-table-reader-test--isolated
+   `(progn
+      (load ,(symbol-file 'emacsvox-table-reader--resolve 'defun) nil t t)
+      (setq emacsvox-table-reader-mode-preferences
+            '((agent-shell-mode (titles column row) (data-position . last))))
+      (setq major-mode 'agent-shell-viewport-view-mode)
+      (unless (equal '(column row) (emacsvox-table-reader--preference 'titles))
+        (error "The viewport lost its transcript preferences"))
+      (when (featurep 'emacsvox-aural-source) (error "Preferences loaded speech"))
+      (load ,(symbol-file 'emacsvox-table-reader--format 'defun) nil t t)
+      (let* ((table (emacsvox-table-reader--index-rows nil '(("Name" "Role") ("Bob" ""))))
+             (cell (emacsvox-table-reader--cell-at (plist-put table :column-titles-p t) 1 1))
+             (emacsvox-table-reader-empty-cell-phrase "No value"))
+        (unless (equal "Bob, Role, No value." (emacsvox-table-reader--format cell 'cell))
+          (error "Wrong preview for empty cell")))
+      (dolist (feature '(emacsvox-table-reader emacsvox-aural-submission agent-shell))
+        (when (featurep feature) (error "Preview loaded %s" feature))))))
 
 (ert-deftest emacsvox-table-reader-org-reuses-selected-coordinates ()
   "Reading submits the selected Org coordinates without counting source rows again."

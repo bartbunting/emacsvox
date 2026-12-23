@@ -547,6 +547,8 @@ integrations/emacsvox-supercite.elc \
 integrations/emacsvox-syslog.elc \
 integrations/emacsvox-tab-bar.elc \
 core/emacsvox-table-cells.elc \
+core/emacsvox-table-preferences.elc \
+core/emacsvox-table-speech.elc \
 core/emacsvox-table-reader.elc \
 ui/emacsvox-table-settings.elc \
 ui/emacsvox-tree-settings.elc \
@@ -637,7 +639,9 @@ emacsvox-preamble.elc: emacsvox-version.elc emacsvox-paths.elc
 
 integrations/emacsvox-mermaid.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
 
-core/emacsvox-table-reader.elc: core/emacsvox-table-cells.elc
+core/emacsvox-table-speech.elc: core/emacsvox-table-cells.elc \
+core/emacsvox-table-preferences.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-source.elc
+core/emacsvox-table-reader.elc: core/emacsvox-table-speech.elc
 core/emacsvox-table-ui.elc integrations/emacsvox-tabulated-list.elc \
 integrations/emacsvox-notmuch-show.elc: core/emacsvox-table-reader.elc
 
@@ -948,7 +952,7 @@ ui/emacsvox-settings-integrations.elc: ui/emacsvox-settings.elc
 ui/emacsvox-settings-workflows.elc: ui/emacsvox-aural-menu.elc
 ui/emacsvox-tree-settings.elc: ui/emacsvox-tone-editor.elc core/emacsvox-text-tree.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-editor.elc aural/emacsvox-aural-preview.elc
 
-ui/emacsvox-table-settings.elc: core/emacsvox-table-reader.elc ui/emacsvox-aural-menu.elc aural/emacsvox-aural-preview.elc
+ui/emacsvox-table-settings.elc: core/emacsvox-table-speech.elc ui/emacsvox-aural-menu.elc aural/emacsvox-aural-preview.elc
 ui/emacsvox-settings.elc: ui/emacsvox-aural-menu.elc
 ui/emacsvox-output-settings.elc: ui/emacsvox-aural-menu.elc aural/emacsvox-aural-spatial.elc aural/emacsvox-aural-preview.elc
 ui/omnivox-output-devices.elc: speech/omnivox-audio-devices.elc ui/emacsvox-aural-menu.elc

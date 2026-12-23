@@ -34,16 +34,18 @@
 
 (require 'seq)
 
-(defun emacsvox-table-reader--index-rows (region rows grid &optional positions)
+(defun emacsvox-table-reader--index-rows (region rows &optional grid positions)
   "Index logical ROWS and their displayed positions in REGION.
 GRID has one vector per row, with a position for each actual cell.
 Keep uneven rows intact.  Reuse a flat list of POSITIONS in row order
-when the adapter already has one."
-  (list :region region :rows rows :source-rows (vconcat rows)
-        :row-count (length grid)
-        :column-count (seq-reduce (lambda (width row) (max width (length row))) grid 0)
-        :source-positions grid
-        :positions (or positions (mapcan (lambda (row) (append row nil)) grid))))
+when the adapter already has one.  A speech preview needs no positions."
+  (let ((index (vconcat rows)))
+    (list :region region :rows rows :source-rows index
+          :row-count (length index)
+          :column-count (seq-reduce (lambda (width row) (max width (length row)))
+                                    (or grid index) 0)
+          :source-positions grid
+          :positions (or positions (mapcan (lambda (row) (append row nil)) grid)))))
 
 (defun emacsvox-table-reader--column-titles (table)
   "Return the headings in TABLE, either separate or in the first row."

@@ -928,22 +928,13 @@ Streaming elsewhere in the transcript must not interrupt table navigation."
 
 (defun emacsvox-agent-shell--table-settings-speech ()
   "Return a complete spoken summary of the table speech settings."
-  (format "Table speech: %s; column titles %s; row titles %s."
-          (if (eq emacsvox-agent-shell-table-data-position 'first)
-              "data first"
-            "titles first")
-          (if (memq 'column emacsvox-agent-shell-table-titles) "on" "off")
-          (if (memq 'row emacsvox-agent-shell-table-titles) "on" "off")))
+  (emacsvox-table-reader--settings-speech
+   emacsvox-agent-shell-table-titles emacsvox-agent-shell-table-data-position))
 
 (defun emacsvox-agent-shell--toggle-table-title (title)
   "Toggle table TITLE and retain canonical column, row ordering."
-  (let ((titles
-         (if (memq title emacsvox-agent-shell-table-titles)
-             (remove title emacsvox-agent-shell-table-titles)
-           (cons title emacsvox-agent-shell-table-titles))))
-    (setq emacsvox-agent-shell-table-titles
-          (seq-filter (lambda (candidate) (memq candidate titles))
-                      '(column row)))))
+  (setq emacsvox-agent-shell-table-titles
+        (emacsvox-table-reader--toggle-title emacsvox-agent-shell-table-titles title)))
 
 (defun emacsvox-agent-shell-table-select-speaking-method ()
   "Interactively change automatic Markdown table cell speech.

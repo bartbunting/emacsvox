@@ -739,8 +739,10 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-tab-bar:: Speech-enable tab-bar.
 * emacsvox-table:: Table data model.
 * emacsvox-table-cells:: Logical table cells and navigation.
+* emacsvox-table-preferences:: Table reading preferences.
 * emacsvox-table-reader:: Shared logical table reading.
 * emacsvox-table-settings:: Scoped table reading settings.
+* emacsvox-table-speech:: Spoken table content.
 * emacsvox-table-ui:: Table Navigation UI.
 * emacsvox-tabulate:: Handle table data.
 * emacsvox-tabulated-list:: Speech-enable.
