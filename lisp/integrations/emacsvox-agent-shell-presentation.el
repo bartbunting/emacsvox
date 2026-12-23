@@ -728,21 +728,24 @@ ICON belongs to the same transaction.  Background text identifies its shell."
   "Read the full semantic header when invoked interactively in agent-shell.
 Automatic mode-line speech continues through the normal Emacsvox path, as
 does an interactive call with a prefix argument for buffer information."
-  (let ((buffer-info (car arguments))
+  (let ((review (ems-interactive-p 'emacsvox-speak-mode-line))
+        (buffer-info (car arguments))
         (target (window-buffer (selected-window))))
-    (if (and (null buffer-info)
-             (ems-interactive-p 'emacsvox-speak-mode-line)
-             (buffer-live-p target)
-             (with-current-buffer target (emacsvox-agent-shell--shell-or-viewport-p)))
-        (with-current-buffer target
-          (emacsvox-agent-shell-speak-header))
-      (apply original-function arguments))))
+    (cond
+     ((not review) (apply original-function arguments))
+     ((and (null buffer-info) (buffer-live-p target)
+           (with-current-buffer target (emacsvox-agent-shell--shell-or-viewport-p)))
+      (with-current-buffer target (emacsvox-agent-shell-speak-header)))
+     ;; Core uses the header for automatic announcements only.
+     (t (apply #'funcall-interactively original-function arguments)))))
 
 (defun emacsvox-agent-shell--speak-header-line-around
     (original-function &rest arguments)
   "Speak semantic agent-shell state when a graphical header has no text."
   (or (emacsvox-agent-shell--speak-focus-header-if-needed)
-      (apply original-function arguments)))
+      (if (ems-interactive-p 'emacsvox-speak-header-line)
+          (apply #'funcall-interactively original-function arguments)
+        (apply original-function arguments))))
 
 (provide 'emacsvox-agent-shell-presentation)
 

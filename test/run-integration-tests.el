@@ -117,10 +117,12 @@
       (require module)))
 
   (let ((cases emacsvox-integration-test--graphical-tests))
-    ;; Repeat a row in ordinary text with Agent Shell and Notmuch advice active.
+    ;; Review ordinary text with Agent Shell and Notmuch advice active.
     (unless noninteractive
       (require 'emacsvox-speak-command-tests)
-      (push 'emacsvox-speak-navigation-graphical-quiet-row-facts cases))
+      (push 'emacsvox-speak-navigation-graphical-quiet-row-facts cases)
+      (push 'emacsvox-speak-status-graphical-header-and-mode-line cases)
+      (push 'emacsvox-speak-status-graphical-review-empty-header cases))
     (mapc #'ert-get-test cases)
     (let* ((selector (cons 'member cases))
            (stats (ert-run-tests-batch (if noninteractive (list 'not selector) selector))))
