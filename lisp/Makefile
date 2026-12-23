@@ -480,10 +480,10 @@ integrations/emacsvox-librivox.elc \
 integrations/emacsvox-lispy.elc \
 integrations/emacsvox-lua.elc \
 integrations/emacsvox-m-player.elc \
-integrations/emacsvox-magit-repositories.elc \
-integrations/emacsvox-magit-commit.elc \
-integrations/emacsvox-magit-rebase.elc \
-integrations/emacsvox-magit.elc \
+integrations/magit/emacsvox-magit-repositories.elc \
+integrations/magit/emacsvox-magit-commit.elc \
+integrations/magit/emacsvox-magit-rebase.elc \
+integrations/magit/emacsvox-magit.elc \
 integrations/emacsvox-mail-quotes.elc \
 integrations/emacsvox-make-mode.elc \
 integrations/emacsvox-man.elc \
@@ -1030,7 +1030,7 @@ integrations/emacsvox-ibuffer.elc integrations/emacsvox-icomplete.elc \
 integrations/emacsvox-ido.elc integrations/emacsvox-iedit.elc \
 integrations/emacsvox-ispell.elc integrations/emacsvox-ivy.elc \
 integrations/emacsvox-librivox.elc integrations/emacsvox-lispy.elc \
-integrations/emacsvox-magit.elc integrations/emacsvox-markdown.elc \
+integrations/magit/emacsvox-magit.elc integrations/emacsvox-markdown.elc \
 integrations/emacsvox-message.elc integrations/emacsvox-muggle-yank.elc \
 integrations/emacsvox-nxml.elc integrations/emacsvox-org.elc \
 integrations/emacsvox-re-builder.elc integrations/emacsvox-reftex.elc \
@@ -1251,14 +1251,14 @@ integrations/notmuch/emacsvox-notmuch.elc: integrations/notmuch/emacsvox-notmuch
 integrations/notmuch/emacsvox-notmuch-events.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
 integrations/notmuch/emacsvox-notmuch.elc: integrations/notmuch/emacsvox-notmuch-events.elc
 
-integrations/emacsvox-magit-repositories.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
-integrations/emacsvox-magit.elc: integrations/emacsvox-magit-repositories.elc
+integrations/magit/emacsvox-magit-repositories.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
+integrations/magit/emacsvox-magit.elc: integrations/magit/emacsvox-magit-repositories.elc
 
-integrations/emacsvox-magit-commit.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
-integrations/emacsvox-magit.elc: integrations/emacsvox-magit-commit.elc
+integrations/magit/emacsvox-magit-commit.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
+integrations/magit/emacsvox-magit.elc: integrations/magit/emacsvox-magit-commit.elc
 
-integrations/emacsvox-magit-rebase.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
-integrations/emacsvox-magit.elc: integrations/emacsvox-magit-rebase.elc
+integrations/magit/emacsvox-magit-rebase.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
+integrations/magit/emacsvox-magit.elc: integrations/magit/emacsvox-magit-rebase.elc
 
 core/emacsvox-advice-search.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
 core/emacsvox-advice.elc: core/emacsvox-advice-search.elc

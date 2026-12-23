@@ -8,6 +8,7 @@ voices
 ui
 integrations
 integrations/agent-shell
+integrations/magit
 integrations/notmuch
 terminal
 terminal/adapters/eat

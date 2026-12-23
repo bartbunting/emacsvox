@@ -17,7 +17,7 @@
 
 (let* ((directory
         (expand-file-name
-         "../lisp/integrations/"
+         "../lisp/integrations/magit/"
          (file-name-directory (or load-file-name buffer-file-name))))
        (extension
         (if (equal (getenv "EMACSVOX_MAGIT_TEST_LOAD") "compiled")
