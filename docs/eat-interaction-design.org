@@ -1,5 +1,5 @@
 #+title: Predictable speech in EAT
-#+date: 2026-12-22
+#+date: 2026-12-23
 #+startup: content
 
 * Interaction design and current scope
@@ -1055,7 +1055,7 @@ changed the display.
   Keep review and normal key delivery available. Discard pending feedback
   on both transitions. The next action uses the current display.
 
-Opt-in =eat-output-decision= records contain fixed decisions and reasons
+Opt-in =terminal-output-decision= records contain fixed decisions and reasons
 plus the terminal, generation and update identifiers. Omit commands,
 filenames and screen text. Selecting speech cannot prove delivery.
 

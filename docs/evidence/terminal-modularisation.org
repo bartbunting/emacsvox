@@ -1,14 +1,14 @@
 #+title: Shared terminal speech and review
-#+date: 2026-12-22
+#+date: 2026-12-23
 #+startup: content
 
 The six steps in the [[file:../terminal-modularisation-plan.org][terminal modularisation plan]] are implemented.
-The [[file:../../lisp/terminal/adapters/eat/emacsvox-eat.el][EAT adapter]] and [[file:../../lisp/terminal/adapters/ghostel/emacsvox-ghostel.el][Ghostel adapter]] now load independently.
-Both use the [[file:../../lisp/terminal/emacsvox-terminal.el][shared coordinator]]. The [[file:../terminal-modularisation-plan.org::*Finding a terminal library][library guide]] explains where
+The [[file:../../lisp/terminal/adapters/eterm/emacsvox-eterm.el][Term]], [[file:../../lisp/terminal/adapters/eat/emacsvox-eat.el][EAT]] and [[file:../../lisp/terminal/adapters/ghostel/emacsvox-ghostel.el][Ghostel]] adapters load independently.
+All three use the [[file:../../lisp/terminal/emacsvox-terminal.el][shared coordinator]]. The [[file:../terminal-modularisation-plan.org::*Finding a terminal library][library guide]] explains where
 to change input, a reader or speech. The move adds no dependencies.
 See [[*What remains][what remains]] for listening and the limits of the experiments.
-The [[*Three terminal adapters][three terminal comparison]] checks the current design with a
-third renderer and an additional reader. The [[*Checking a speech decision][decision and playback checks]]
+The [[*Three terminal adapters][earlier comparison]] used EAT, Ghostel and an experimental
+Vterm adapter. The [[*Checking a speech decision][decision and playback checks]]
 cover priority, intermittent failures and actual applications.
 
 * Completed steps
@@ -1162,13 +1162,27 @@ grid to Lisp. Its terminal input query reports how Return is encoded.
 It does not report whether the program echoes input. Automatic
 password detection and safe handling of arbitrary programs remain open.
 
-The native checks make the distinction important. While the alternate
-screen was active, both erasing the display and sending a terminal
-reset produced a blank grid. Leaving the alternate screen brought
-the old text back in both cases. A separate shell echoed typed
-characters only while echo was enabled. The value returned by
-=vterm--get-icrnl= stayed the same before, during and after =stty -echo=.
-Only the test knows when both the display and input are safe again.
+Three native checks show why the reader cannot infer safety from a
+redraw.
+
+- Print a sample label as ordinary text, then repeat it between SGR 8
+  and SGR 28. Try splitting the first control across two writes. In all
+  three cases the buffer exposed the same label, text properties and
+  cursor. Libvterm records concealment on the cell. This version of the
+  Emacs module omits that flag when comparing and rendering cells.
+- Erase the main screen. Repeat after saving a line and entering the
+  alternate screen. The blank displays look identical. Leaving the
+  alternate screen restores the saved line only in the second case.
+  A terminal reset on the alternate screen also left the line available
+  on return. The module receives =VTERM_PROP_ALTSCREEN= but only
+  invalidates the display.
+- Start a shell with =stty echo icrnl=, turn echo off and restore it.
+  The terminal echoed the first and third samples. The result of
+  =vterm--get-icrnl= stayed true throughout.
+
+To resume speech safely, the adapter needs the active screen, protected
+cells and input echo state from the terminal, including after an
+unrecognised control. Only the test knows when those conditions hold.
 Normal Vterm retains its existing speech and keys.
 
 ** Incomplete displays and review
@@ -1303,16 +1317,19 @@ disconnected. Listening remains open.
 
 On Linux, prepare the [[file:ghostel.org::*Checks for a Ghostel upgrade][pinned test dependencies and byte-code]].
 You need an X11 build of Emacs, Xvfb with =xvfb-run= and =xauth=,
-Python 3, =timeout=, Bash, =clear=, =less=, tmux and GNU Screen. Run
-=make terminal-shell-test= for EAT alone. To include Ghostel, point
+Python 3, =timeout=, Bash, =clear=, =less=, tmux and GNU Screen.
+=make terminal-shell-test= runs EAT and Term. To include Ghostel, point
 =GHOSTEL_DIR= at a package with its native module already installed.
 
 #+begin_src sh
 make terminal-shell-test GHOSTEL_DIR="$GHOSTEL_DIR"
 make terminal-shell-test SELECT=pager GHOSTEL_DIR="$GHOSTEL_DIR"
+make terminal-shell-test SELECT=line-completion CORFU_DIR="$CORFU_DIR" GHOSTEL_DIR="$GHOSTEL_DIR"
 #+end_src
 
 The second command runs only the [[*A pager after a height change][height change]] in each layout.
+For the third, set =CORFU_DIR= to the installed Corfu directory
+to check line completion with and without the menu.
 Use ~SELECT=arrows~ to check Left, inspection and Right in the same draft.
 The [[file:../../test/run-terminal-shell-tests.sh][runner]] gives each emulator a fresh graphical Emacs with a private
 home, display and server sockets. The [[file:../../test/terminal/emacsvox-terminal-pty.el][tests]] capture speech requests
@@ -1323,11 +1340,19 @@ and cue choices before playback. They drive real keys and processes.
   prompt should be spoken once. Try =printf short=, =echo hello=
   and =clear=. Listen for the reply and the returning prompt as
   separate readings, then just the prompt after =clear=.
-- Use ~SELECT=completion~ for the Readline checks. The private shell
+- In the [[file:../../test/terminal/emacsvox-terminal-pty-completion.el][line editors]], press Tab on a unique command prefix. Expect
+  one reading of the completed command. Move the draft by printing
+  a notice while the completion function waits. A failed lookup can
+  retry once if the input and cursor position are unchanged. Repeat
+  with the Corfu menu already open. Type another character, press
+  Down and Return and check that the choice stays in the draft.
+- Use ~SELECT=completion~ to include Readline. The private shell
   offers =pull= and =push= after =demo pu=. In plain Bash, Tab lists
   both candidates. A second Tab reports the same count. Press
   ~C-e q c~ to hear the original columns. In all three layouts,
-  adding =l= and pressing Tab should announce “pull” once.
+  adding =l= and pressing Tab should announce “pull” once. Check
+  an inline completion above several blank rows too. A match among
+  the blank rows alone cannot establish that the prompt scrolled.
 - Cancel an unfinished Bash draft with ~C-c C-c~. Expect one prompt
   and check that ~C-e q o~ still refers to the last submitted command.
   For a [[*Following input back to the shell][separate check]], try Ready cue, Silent and a cancellation with
@@ -2095,7 +2120,11 @@ Term can keep a wrapped echo in its buffer. The adapter marks it for
 redaction through the first hard line break.
 
 The [[file:../../lisp/terminal/adapters/eterm/emacsvox-eterm.el][Term entry point]] binds the commands that move the [[file:../../lisp/terminal/adapters/eterm/emacsvox-eterm-pointer.el][live review pointer]]
-and set its mark.
+and set its mark. In character mode, put the pointer at the cursor
+with ~C-t .~ and move up four lines with ~C-c C-u C-t p~. At the
+top, another ~C-t p~ should announce the boundary. Check the bottom
+with ~C-t n~. Neither movement should change the program cursor.
+
 The [[file:../../lisp/terminal/screen/emacsvox-terminal-regions.el][region model]] uses a full redacted display. Focus determines what
 to read. The filter determines which changes count. Both use the
 same coordinates in live and frozen review, regardless of the active

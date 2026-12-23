@@ -252,6 +252,16 @@ make terminal-shell-test SELECT=pager GHOSTEL_DIR=/path/to/ghostel
 make terminal-shell-test ADAPTER=eterm SELECT=regions
 #+end_src
 
+Use ~SELECT=line-completion~ for a unique match in each line editor
+and Term's indentation fallback. Supply a local Corfu package to
+exercise the popup, including a redraw while selecting a match.
+The [[file:terminal/emacsvox-terminal-pty-completion.el][completion tests]] create private commands and check both the draft
+and the speech request. Use ~SELECT=completion~ to include Readline.
+
+#+begin_src sh
+make terminal-shell-test SELECT=line-completion CORFU_DIR=/path/to/corfu GHOSTEL_DIR=/path/to/ghostel
+#+end_src
+
 *** Turn an interaction into a priority test
 
 1. In a fresh development session, use ~M-x load-file~ on
