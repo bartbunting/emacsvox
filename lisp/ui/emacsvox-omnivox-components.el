@@ -196,11 +196,8 @@ when you intend to use changed engine files in this session."
      (t "Needs attention"))))
 
 (defun emacsvox-omnivox-components--openevv-setup-p ()
-  "Offer initial OpenEVV file selection through the local WSL launcher."
-  (and (omnivox-engine-settings--supported-p)
-       (eq system-type 'gnu/linux)
-       (or (getenv "WSL_DISTRO_NAME")
-           (file-exists-p "/proc/sys/fs/binfmt_misc/WSLInterop"))))
+  "Offer OpenEVV file selection for local Linux and WSL launchers."
+  (and (omnivox-engine-settings--supported-p) (eq system-type 'gnu/linux)))
 
 (defun emacsvox-omnivox-components--all-records ()
   "Combine managed records with live engines, keeping their evidence separate."
@@ -222,7 +219,7 @@ when you intend to use changed engine files in this session."
                (not (cl-find "openevv" records :key (lambda (r) (plist-get r :id)) :test #'equal)))
       (setq records
             (append records '((:id "openevv" :name "OpenEVV" :state "not-managed"
-                               :size 0 :detail "Requires a separate Windows x86 DLL")))))
+                               :size 0 :detail "Requires a separately supplied runtime")))))
     records))
 
 (defun emacsvox-omnivox-components--inventory-changed ()
@@ -277,7 +274,7 @@ when you intend to use changed engine files in this session."
       (setq result
             (append result '((:engine-id "openevv" :display-name "OpenEVV"
                               :availability "not reported" :voices nil
-                              :availability-reason "Open details to choose the Windows x86 DLL")))))
+                              :availability-reason "Open details to choose the runtime file")))))
     result))
 
 (defun emacsvox-omnivox-components--speak (text)
@@ -946,6 +943,32 @@ OUTPUT to the generic process sentinel EVENT."
   (emacsvox-aural-ui-goto-row 'release-target)
   (emacsvox-omnivox-components--speak-detail))
 
+(defun emacsvox-omnivox-components--file-settings-rows (id)
+  "Return local file controls for ID, with separate OpenEVV files in WSL."
+  (when-let* ((description (omnivox-engine-settings--description id)))
+    (let ((open (equal id "openevv")))
+      (cond
+       ((not (omnivox-engine-settings--supported-p))
+        (list (list 'settings-state (vector "Manual file settings" description))))
+       ((and open (not (emacsvox-omnivox-components--openevv-setup-p))) nil)
+       (t
+        (append
+         (if open
+             (when (or (getenv "WSL_DISTRO_NAME")
+                       (file-exists-p "/proc/sys/fs/binfmt_misc/WSLInterop"))
+               (list (list 'settings-state (vector "Windows DLL" description))
+                     (list 'settings (vector "Edit Windows DLL" "Choose an x86 DLL for new Windows workers"))))
+           (list (list 'settings-state (vector "Manual file settings" description))
+                 (list 'settings (vector "Edit file settings" "Manual files for this Emacs profile; used after restart"))))
+         (when open
+           (list (list 'linux-settings-state
+                       (vector "Linux library" (omnivox-engine-settings--description 'openevv-linux)))
+                 (list 'linux-settings
+                       (vector "Edit Linux library" "Choose libeci.so for new Linux workers"))))
+         (list
+          (list 'check-settings (vector "Check configured engine" "Separate local discovery, 30 second limit; no sample or live restart"))
+          (list 'restart-settings (vector "Restart local speech" "Restart this session's main and notification workers with current settings")))))))))
+
 (defun emacsvox-omnivox-components--detail-rows (id)
   "Return detail rows for ID using this manager's retained evidence."
   (let* ((record (or (cl-find id (emacsvox-omnivox-components--all-records)
@@ -1034,14 +1057,7 @@ OUTPUT to the generic process sentinel EVENT."
         (list 'download-voices (vector "Get more voices" "Download voices, then enable and Apply"))))
      (when (equal id "espeak")
        (list (list 'espeak-variants (vector "Voice variants" "Preview bundled variants and use them in a palette"))))
-     (when-let* ((description (omnivox-engine-settings--description id)))
-       (append
-        (list (list 'settings-state (vector "Manual file settings" description)))
-        (when (omnivox-engine-settings--supported-p)
-          (list
-           (list 'settings (vector "Edit file settings" "Manual files for this Emacs profile; used after restart"))
-           (list 'check-settings (vector "Check configured engine" "Separate local discovery, 30 second limit; no sample or live restart"))
-           (list 'restart-settings (vector "Restart local speech" "Restart this session's main and notification workers with current settings"))))))
+     (emacsvox-omnivox-components--file-settings-rows id)
      (when result
        (list
         (list 'result (vector "Last configured check"
@@ -1077,7 +1093,8 @@ OUTPUT to the generic process sentinel EVENT."
      (t (format "%s; main %s voices; notification %s voices" state main notification)))))
 
 (defconst emacsvox-omnivox-components--detail-sections
-  '((startup-section "Startup settings" settings-state settings check-settings restart-settings)
+  '((startup-section "Startup settings" settings-state settings
+                      linux-settings-state linux-settings check-settings restart-settings)
     (result-section "Last configured check" result output)
     (diagnostics-section "Diagnostics"
                          main main-target main-source main-time main-runtime main-health
@@ -1229,12 +1246,14 @@ OUTPUT to the generic process sentinel EVENT."
      ((eq action 'engine-configuration)
       (require 'omnivox-engine-configuration)
       (omnivox-engine-configuration id))
-     ((memq action '(settings check-settings restart-settings))
+     ((memq action '(settings linux-settings check-settings restart-settings))
       (unless (omnivox-engine-settings--supported-p)
         (user-error "Engine file settings require the bundled local Omnivox launcher"))
       (pcase action
         ('settings
          (customize-option (nth 1 (assoc id omnivox-engine-settings--providers))))
+        ('linux-settings
+         (customize-option 'omnivox-openevv-library-file))
         ('check-settings
          (with-current-buffer manager
            (let* ((emacsvox-omnivox-component-installer
@@ -1303,11 +1322,11 @@ OUTPUT to the generic process sentinel EVENT."
     (while (and (not (eobp))
                 (not (or (assq (tabulated-list-get-id) emacsvox-omnivox-components--detail-sections)
                          (memq (tabulated-list-get-id)
-                               '(voices engine-configuration voice-library download-voices espeak-variants check-live release-manager settings check-settings restart-settings install uninstall test output back))))
+                               '(voices engine-configuration voice-library download-voices espeak-variants check-live release-manager settings linux-settings check-settings restart-settings install uninstall test output back))))
                 (zerop (forward-line direction))))
     (unless (or (assq (tabulated-list-get-id) emacsvox-omnivox-components--detail-sections)
                 (memq (tabulated-list-get-id)
-                      '(voices engine-configuration voice-library download-voices espeak-variants check-live release-manager settings check-settings restart-settings install uninstall test output back)))
+                      '(voices engine-configuration voice-library download-voices espeak-variants check-live release-manager settings linux-settings check-settings restart-settings install uninstall test output back)))
       (goto-char start))
     (emacsvox-aural-ui-speak-current-row)))
 

@@ -69,6 +69,16 @@ precedence.  Leave this nil to keep the speech host's configuration."
                  (file :tag "OpenEVV x86 DLL" :must-match t))
   :group 'omnivox-engine-settings)
 
+(defcustom omnivox-openevv-library-file nil
+  "OpenEVV 0.7 shared library for a Linux Omnivox server.
+Choose an absolute local path to libeci.so or a versioned copy with
+US English data.  New Linux workers use this file.  A nonempty
+OMNIVOX_OPENEVV_LIBRARY takes precedence.  Leave this nil to keep
+the speech host's configuration.  Windows uses its own DLL setting."
+  :type '(choice (const :tag "Use existing configuration" nil)
+                 (file :tag "OpenEVV Linux library" :must-match t))
+  :group 'omnivox-engine-settings)
+
 (defcustom omnivox-dectalk-runtime-file nil
   "Local DECtalk DLL; nil keeps existing runtime discovery.
 Keep its dictionaries and other required runtime files in place."
@@ -124,9 +134,11 @@ Existing palette references do not need conversion."
   '(("piper" omnivox-piper-model-file "OMNIVOX_PIPER_MODEL" "EMACSVOX_LOCAL_PIPER_MODEL" ".onnx")
     ("eloquence" omnivox-eloquence-runtime-file "OMNIVOX_ECI_DLL" "EMACSVOX_LOCAL_ECI_DLL" ".dll")
     ("openevv" omnivox-openevv-runtime-file "OMNIVOX_OPENEVV_DLL" "EMACSVOX_LOCAL_OPENEVV_DLL" ".dll")
+    (openevv-linux omnivox-openevv-library-file "OMNIVOX_OPENEVV_LIBRARY" "EMACSVOX_LOCAL_OPENEVV_LIBRARY" ".so")
     ("dectalk" omnivox-dectalk-runtime-file "OMNIVOX_DECTALK_DLL" "EMACSVOX_LOCAL_DECTALK_DLL" ".dll")
     ("flite" omnivox-flite-voice-files "OMNIVOX_FLITE_VOICES" "EMACSVOX_LOCAL_FLITE_VOICES" ".flitevox"))
-  "Engine, option, native override, private launcher input and file suffix.")
+  "Setting key, option, native override, private launcher input and suffix.
+The OpenEVV Linux key names a second file setting for the same engine.")
 
 (defun omnivox-engine-settings--supported-p ()
   "Whether this session selects the bundled local POSIX Omnivox launcher."
@@ -142,7 +154,9 @@ Existing palette references do not need conversion."
   (unless (and (stringp path) (not (file-remote-p path))
                (file-name-absolute-p path)
                (not (string-match-p "[\n\r\0\";:]" path))
-               (string-suffix-p suffix path t))
+               (if (equal suffix ".so")
+                   (string-match-p "\\.so\\(?:\\.[0-9]+\\)*\\'" path)
+                 (string-suffix-p suffix path t)))
     (user-error "Choose an absolute local %s file without path-list delimiters" suffix))
   path)
 
@@ -154,6 +168,25 @@ Existing palette references do not need conversion."
                         ("eloquence" '("EMACSVOX_ECI_DLL"))
                         ("dectalk" '("EMACSVOX_DECTALK_DLL"))))))
 
+(defun omnivox-engine-settings--file-input (id value suffix)
+  "Validate VALUE for setting ID with file SUFFIX.
+Only the launcher knows which OpenEVV file applies.  Pass a non-path
+for an invalid choice so the launcher rejects it only for that target."
+  (pcase id
+    ("flite"
+     (unless (and (proper-list-p value) (<= (length value) 64)
+                  (cl-every (lambda (entry)
+                              (and (proper-list-p entry) (= (length entry) 2)
+                                   (memq (car entry) '(nil t)))) value))
+       (user-error "Use at most 64 Flite (LOAD FILE) entries"))
+     (mapconcat (lambda (entry) (omnivox-engine-settings--path (cadr entry) suffix))
+                (cl-remove-if-not #'car value) "\n"))
+    ((or "openevv" 'openevv-linux)
+     (condition-case nil
+         (omnivox-engine-settings--path value suffix)
+       (user-error "invalid")))
+    (_ (omnivox-engine-settings--path value suffix))))
+
 (defun omnivox-engine-settings--environment (program)
   "Return a private environment for local launcher PROGRAM.
 Keep process-wide environment and explicit native overrides unchanged."
@@ -164,19 +197,10 @@ Keep process-wide environment and explicit native overrides unchanged."
       (dolist (provider omnivox-engine-settings--providers)
         (pcase-let ((`(,id ,option ,_override ,input ,suffix) provider))
           (setenv input nil)
-          (unless (omnivox-engine-settings--override provider)
+          (unless (or (omnivox-engine-settings--override provider)
+                      (and (eq id 'openevv-linux) (not (eq system-type 'gnu/linux))))
             (when-let* ((value (symbol-value option)))
-              (setenv input
-                      (if (equal id "flite")
-                          (progn
-                            (unless (and (proper-list-p value) (<= (length value) 64)
-                                         (cl-every (lambda (entry)
-                                                     (and (proper-list-p entry) (= (length entry) 2)
-                                                          (memq (car entry) '(nil t)))) value))
-                              (user-error "Use at most 64 Flite (LOAD FILE) entries"))
-                            (mapconcat (lambda (entry) (omnivox-engine-settings--path (cadr entry) suffix))
-                                       (cl-remove-if-not #'car value) "\n"))
-                        (omnivox-engine-settings--path value suffix)))))))
+              (setenv input (omnivox-engine-settings--file-input id value suffix))))))
       process-environment)))
 
 (defun omnivox-engine-settings--description (id)
@@ -189,6 +213,8 @@ Keep process-wide environment and explicit native overrides unchanged."
         "Configure files on the speech host; this launcher settings provider is unavailable")
        (override
         (format "Overridden by %s; edit that environment setting on the speech host" override))
+       ((and (eq id 'openevv-linux) (null value))
+        "Choose an OpenEVV 0.7 libeci.so with US English data for Linux or keep the host configuration")
        ((and (equal id "openevv") (null value))
         "Choose an OpenEVV 0.7 x86 DLL for the built-in Windows bridge or keep the host configuration")
        ((and (member id '("flite" "piper")) (null value))

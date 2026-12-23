@@ -13656,18 +13656,34 @@ paths as seen by Emacs. The bundled WSL launcher converts them for the
 selected Windows executable. Keep companion files beside their runtime
 or model. For remote speech@comma{} change settings on the speech host.
 
-To try OpenEVV alongside Eloquence@comma{} use a Windows development build of
-Omnivox that lists @code{openevv} in its help. In WSL@comma{} press @kbd{C-e H v b}@comma{}
-select @emph{OpenEVV} and press @kbd{@key{RET}}. Under @emph{Startup settings}@comma{} choose
-@emph{Edit file settings} and select your OpenEVV 0.7 x86 @code{eci.dll}. Keep
-its files separate from Eloquence. The installer does not supply the
-OpenEVV runtime. If you set @code{OMNIVOX_OPENEVV_DLL}@comma{} its Windows path
-takes precedence over your choice in Customize.
+To try OpenEVV alongside Eloquence@comma{} use an Omnivox development build
+that lists @code{openevv} in its help. Supply OpenEVV 0.7 separately and
+keep its files apart from Eloquence. Press @kbd{C-e H v b}@comma{} select @emph{OpenEVV}
+and press @kbd{@key{RET}}. Expand @emph{Startup settings} and choose the file for the
+system running Omnivox.
 
-These are explicit overrides@comma{} not the complete installed-voice inventory.
-An empty file selection does not mean that no voices are available: the
-library or launcher defaults may still supply them. A manual Flite file list
-overrides its installed library.
+@itemize
+@item
+For Linux@comma{} choose @emph{Edit Linux library}. Select @code{libeci.so} or a
+versioned file such as @code{libeci.so.1} with US English voice data.
+An absolute path in @code{OMNIVOX_OPENEVV_LIBRARY} takes precedence.
+@item
+For Windows from WSL@comma{} choose @emph{Edit Windows DLL}. Select the x86
+@code{eci.dll}. A Windows path in @code{OMNIVOX_OPENEVV_DLL} takes precedence.
+@end itemize
+
+In WSL you can save both files. The launcher uses the one matching
+the selected server. To try the Linux build in a separate session
+without changing your saved Windows server@comma{} run this command from
+the Emacsvox checkout after building Omnivox in the sibling directory.
+
+@example
+OMNIVOX_PROGRAM="$PWD/../omnivox/target/release/omnivox" ./bin/emacsvox
+@end example
+
+File choices override the host defaults. When you leave an option
+empty@comma{} the library or launcher may still supply voices. A manual
+Flite file list overrides its installed library.
 
 @emph{Check configured engine} runs independent discovery using the local launcher's
 current configuration@comma{} limited to 30 seconds. It retains target@comma{} voices@comma{} and

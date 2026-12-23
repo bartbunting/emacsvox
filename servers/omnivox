@@ -206,8 +206,16 @@ if [ -z "${OMNIVOX_ECI_DLL-}${EMACSVOX_ECI_DLL-}" ] && [ -n "${EMACSVOX_LOCAL_EC
     local_engine_export OMNIVOX_ECI_DLL
 fi
 if $windows_runtime && [ -z "${OMNIVOX_OPENEVV_DLL-}" ] && [ -n "${EMACSVOX_LOCAL_OPENEVV_DLL-}" ]; then
-    OMNIVOX_OPENEVV_DLL=$(local_engine_path "$EMACSVOX_LOCAL_OPENEVV_DLL")
+    OMNIVOX_OPENEVV_DLL=$(local_engine_path "$EMACSVOX_LOCAL_OPENEVV_DLL") || {
+        echo "Choose a local OpenEVV x86 DLL for Windows" >&2; exit 1
+    }
+elif ! $windows_runtime && [ -z "${OMNIVOX_OPENEVV_LIBRARY-}" ] && [ -n "${EMACSVOX_LOCAL_OPENEVV_LIBRARY-}" ]; then
+    OMNIVOX_OPENEVV_LIBRARY=$(local_engine_path "$EMACSVOX_LOCAL_OPENEVV_LIBRARY") || {
+        echo "Choose a local OpenEVV libeci.so for Linux" >&2; exit 1
+    }
+    export OMNIVOX_OPENEVV_LIBRARY
 fi
+unset EMACSVOX_LOCAL_OPENEVV_DLL EMACSVOX_LOCAL_OPENEVV_LIBRARY
 if [ -z "${OMNIVOX_DECTALK_DLL-}${EMACSVOX_DECTALK_DLL-}" ] && [ -n "${EMACSVOX_LOCAL_DECTALK_DLL-}" ]; then
     OMNIVOX_DECTALK_DLL=$(local_engine_path "$EMACSVOX_LOCAL_DECTALK_DLL")
     local_engine_export OMNIVOX_DECTALK_DLL
