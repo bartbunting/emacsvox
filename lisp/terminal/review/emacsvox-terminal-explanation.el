@@ -31,7 +31,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-terminal-scheduler)
+(require 'emacsvox-terminal-interaction)
 (require 'emacsvox-terminal-settings)
 (require 'emacsvox-terminal-reasons)
 (require 'emacsvox-terminal-layout-review)

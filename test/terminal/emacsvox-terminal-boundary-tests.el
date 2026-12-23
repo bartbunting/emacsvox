@@ -525,7 +525,7 @@
           (delete-file custom-file))))))
 
 (ert-deftest emacsvox-terminal-explanation-before-attachment ()
-  "Explain the configured policy before any adapter or review buffer exists."
+  "Explain policy and saved decisions without scheduling or delivering output."
   (emacsvox-terminal-boundary--check-entry
    '(progn
       (require 'emacsvox-terminal-explanation)
@@ -534,10 +534,18 @@
           (error "Missing initial explanation"))
         (setq-local emacsvox-eat-autospeak nil)
         (unless (string-match-p "Foreground output is off" (emacsvox-terminal--explain-view))
-          (error "Explanation missed the local output policy")))
-      (when (or (featurep 'emacsvox-terminal-review-mode)
-                (featurep 'emacsvox-eat) (featurep 'emacsvox-ghostel))
-        (error "Explanation loaded a review buffer or adapter")))))
+          (error "Explanation missed the local output policy"))
+        (emacsvox-terminal--remember-line-result 'deleted-character)
+        (unless (string-suffix-p "Control-D deleted a character" (emacsvox-terminal--explain-view))
+          (error "Explanation missed the local edit"))
+        (unless (string-match-p "Speech requested at 4 milliseconds"
+                                (emacsvox-terminal--explain-recording
+                                 '(:events ((0 input) (1 sent) (4 submission)))))
+          (error "Explanation missed the recorded speech request")))
+      (dolist (library '(emacsvox-terminal-scheduler emacsvox-terminal-delivery
+                         emacsvox-terminal-review-mode emacsvox-eat emacsvox-ghostel emacsvox-eterm))
+        (when (featurep library)
+          (error "Explanation loaded %s" library))))))
 
 (defun emacsvox-terminal-boundary--isolated-suite (suite excluded)
   "Run SUITE with the terminal libraries alone and check for EXCLUDED features."

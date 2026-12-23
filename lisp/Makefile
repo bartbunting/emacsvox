@@ -869,7 +869,7 @@ terminal/speech/emacsvox-terminal-review-feedback.elc: terminal/screen/emacsvox-
 terminal/output/emacsvox-terminal-output.elc
 terminal/review/emacsvox-terminal-layout-review.elc: terminal/mux/emacsvox-terminal-navigation.elc \
 terminal/speech/emacsvox-terminal-review-feedback.elc
-terminal/review/emacsvox-terminal-explanation.elc: terminal/core/emacsvox-terminal-scheduler.elc \
+terminal/review/emacsvox-terminal-explanation.elc: terminal/interaction/emacsvox-terminal-interaction.elc \
 terminal/emacsvox-terminal-settings.elc terminal/speech/emacsvox-terminal-reasons.elc \
 terminal/review/emacsvox-terminal-layout-review.elc
 terminal/review/emacsvox-terminal-review-display.elc: terminal/screen/emacsvox-terminal-focus.elc \
