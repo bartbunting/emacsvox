@@ -82,6 +82,11 @@ SOURCE selects one adapter and permits a focused ERT regexp."
   (when (and source (or shell-home (not (member terminal '("eat" "eterm" "ghostel" "vterm")))))
     (error "Select one batch adapter with ADAPTER=eat, eterm, ghostel or vterm"))
   (let* ((test-dir (expand-file-name "test/" root))
+         (pattern (and (or source shell-home) (getenv "EMACSVOX_TERMINAL_SELECTOR")))
+         (pinned-transient
+          (and shell-home (< emacs-major-version 31)
+               (string-match-p (or pattern "") "emacsvox-terminal-pty-direct-settings")
+               (expand-file-name "transient" deps)))
          (packages (mapcar (lambda (name)
                              (cons name (emacsvox-terminal-test--directory root name deps)))
                            (split-string terminal "-"))))
@@ -89,9 +94,9 @@ SOURCE selects one adapter and permits a focused ERT regexp."
     (require 'emacsvox-test-audio)
     (emacsvox-test--silence-audio root)
     (setq load-prefer-newer source)
-    ;; Term itself has no package dependencies.  The optional Corfu
-    ;; popup needs Compat 31 when the test runs on Emacs 30.
-    (when (or (not (equal terminal "eterm"))
+    ;; On Emacs 30 the settings test needs a newer Transient and the
+    ;; optional Corfu popup needs Compat 31.  Other Term tests can run alone.
+    (when (or (not (equal terminal "eterm")) pinned-transient
               (and shell-home (< emacs-major-version 31)
                    (not (string-empty-p (or (getenv "CORFU_DIR") "")))))
       (with-temp-buffer
@@ -104,6 +109,10 @@ SOURCE selects one adapter and permits a focused ERT regexp."
       (setq package-user-dir deps package-directory-list nil)
       (dolist (dir '("compat" "cond-let"))
         (add-to-list 'load-path (expand-file-name dir deps)))
+      (when pinned-transient
+        (add-to-list 'load-path pinned-transient)
+        (require 'transient)
+        (emacsvox-terminal-test--check-load 'transient-setup pinned-transient))
       ;; Keep the built-in Lisp directory at its normal load-path priority.
       (dolist (entry packages)
         (unless (equal (car entry) "eterm")
@@ -127,7 +136,6 @@ SOURCE selects one adapter and permits a focused ERT regexp."
                      'emacsvox-terminal--observe-screen (expand-file-name "lisp/terminal/" root)))
            (graphical "^emacsvox-eat-graphical-")
            (suite (if shell-home "^emacsvox-terminal-pty-" (list 'not graphical)))
-           (pattern (and (or source shell-home) (getenv "EMACSVOX_TERMINAL_SELECTOR")))
            (excluded (length (ert-select-tests graphical t))))
       (unless (string-suffix-p (if source ".el" ".elc") library)
         (error "Unexpected terminal library for this test mode: %s" library))

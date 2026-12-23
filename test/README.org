@@ -245,7 +245,9 @@ They cannot establish audible timing or focus in a graphical session.
 To check the [[file:../docs/evidence/terminal-modularisation.org::*A pager after a height change][pager after a height change]], install =less= alongside the
 [[file:../docs/evidence/terminal-modularisation.org::*Repeating the shell checks][graphical shell prerequisites]]. Omit =SELECT= to run the whole shell suite.
 The selector is an ERT regular expression. A match outside the shell
-suite does not count.
+suite does not count. On Emacs 30.2, run ~make test-deps~ before
+testing the settings menu or Corfu, even for Term alone. The menu
+needs the pinned Transient and Corfu needs Compat 31.
 
 #+begin_src sh
 make terminal-shell-test SELECT=pager GHOSTEL_DIR=/path/to/ghostel
@@ -255,8 +257,6 @@ make terminal-shell-test ADAPTER=eterm SELECT=regions
 Use ~SELECT=line-completion~ for a unique match in each line editor
 and Term's indentation fallback. Supply a local Corfu package to
 check that the popup appears and follows the draft through a redraw.
-On Emacs 30.2, run ~make test-deps~ first for Corfu's Compat dependency,
-even if you only test Term.
 The [[file:terminal/emacsvox-terminal-pty-completion.el][completion tests]] create private commands and check both the draft
 and the speech request. Use ~SELECT=completion~ to include Readline.
 
