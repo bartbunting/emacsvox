@@ -80,27 +80,6 @@
   "Release completion when EAT leaves line mode, including automatic switches."
   (unless eat--line-mode (emacsvox-terminal--finish-draft)))
 
-(defun emacsvox-eat--line-input-content ()
-  "Return bounded editable EAT line input, or nil when none is available."
-  (when-let* ((eat-terminal)
-              (terminal-end (ignore-errors (eat-term-end eat-terminal)))
-              (start
-               (if (markerp terminal-end)
-                   (marker-position terminal-end)
-                 terminal-end))
-              ((integerp start))
-              ((<= (point-min) start (point-max))))
-    (let ((text
-           (string-trim-right
-            (buffer-substring-no-properties start (point-max)))))
-      (unless (string-empty-p text)
-        (emacsvox-terminal--bounded-output
-         (emacsvox-terminal--split-screen-rows text))))))
-
-(defun emacsvox-eat--present-history-input ()
-  "Present the editable input selected by explicit EAT history navigation."
-  (emacsvox-terminal--present-history (emacsvox-eat--line-input-content)))
-
 (defun emacsvox-eat--history-navigation-around (original &rest arguments)
   "Call history command ORIGINAL with ARGUMENTS without redundant messages.
 Keep EAT's counter and input-restored messages visible, but leave speech to
@@ -121,14 +100,14 @@ the recalled input's navigation presentation.  Other messages remain audible."
      ,(format "Present input after interactive `%s'." target)
      (when (and (ems-interactive-p ',target)
                 (emacsvox-terminal--selected-buffer-p))
-       (emacsvox-eat--present-history-input)))))
+       (emacsvox-terminal--present-history)))))
 
 (defun emacsvox-eat--history-isearch-ended ()
   "Present EAT history input when an explicitly started Isearch ends."
   (remove-hook 'isearch-mode-end-hook
                #'emacsvox-eat--history-isearch-ended t)
   (when (and eat-terminal (emacsvox-terminal--selected-buffer-p))
-    (emacsvox-eat--present-history-input)))
+    (emacsvox-terminal--present-history)))
 
 (cl-loop
  for target in emacsvox-eat--history-isearch-targets

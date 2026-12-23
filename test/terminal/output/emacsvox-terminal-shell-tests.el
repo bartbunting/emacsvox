@@ -1288,7 +1288,8 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
              (text-read-only nil))
            (should (= (point) start)))
          (when (eq case 'draft)
-           (should (equal (emacsvox-eat--line-input-content) "draft")))))
+           (should (equal (buffer-substring-no-properties (eat-term-end eat-terminal) (point-max))
+                          "draft")))))
       (should-not sent))))
 
 (ert-deftest emacsvox-eat-bash-command-error-is-spoken ()

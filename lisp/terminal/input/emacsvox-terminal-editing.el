@@ -179,8 +179,10 @@ JOINED identifies a prompt sharing the last reply's final line."
               (plist-get screen :reader-field) (plist-get screen :reply-question))
     (when (cond
            (emacsvox-terminal--submitted-draft (memq emacsvox-terminal--submitted-draft '(command clear)))
-           (draft (and (< draft (point-max))
-                       (save-excursion (goto-char draft) (not (re-search-forward "[\r\n]" nil t)))))
+           (draft (and (< (car draft) (cdr draft))
+                       (save-excursion
+                         (goto-char (car draft))
+                         (not (re-search-forward "[\r\n]" (cdr draft) t)))))
            (t (or pending (not (emacsvox-terminal--alternate-prompt screen)))))
       (emacsvox-terminal--result-prompt screen (or emacsvox-terminal--submitted-draft draft pending) joined))))
 
@@ -236,14 +238,14 @@ UNPAINTED means typing preceded Return on a paused, unchanged display."
            (command "clear")
            (input (emacsvox-terminal--alternate-shell-input screen))
            (pending (and emacsvox-terminal--recent-input (<= (float-time) (caddr emacsvox-terminal--recent-input))))
-           (draft (emacsvox-terminal--call :draft-start))
+           (draft (emacsvox-terminal--draft-bounds))
            (result (emacsvox-terminal--submission-prompt screen draft (or pending unpainted) joined))
            (prompt
             (cond
              ((eq emacsvox-terminal--submitted-draft 'clear) (emacsvox-terminal--alternate-prompt screen))
              (draft
-              (when (and (= (- (point-max) draft) (length command))
-                         (equal (buffer-substring-no-properties draft (point-max)) command))
+              (when (and (= (- (cdr draft) (car draft)) (length command))
+                         (equal (buffer-substring-no-properties (car draft) (cdr draft)) command))
                 (emacsvox-terminal--alternate-prompt screen)))
              (t (emacsvox-terminal--alternate-prompt screen command)))))
       (when (or automatic result emacsvox-terminal--result-pending)
@@ -269,12 +271,11 @@ ACTION identifies Return.  COUNT is the number of copies being sent."
 
 (defun emacsvox-terminal--check-line-draft ()
   "Exclude a multiline draft before the terminal sends its first row."
-  (when-let* ((start (emacsvox-terminal--call :draft-start))
-              ((plist-get emacsvox-terminal--screen-snapshot :alternate-screen))
-              ((<= start (point))))
+  (when-let* (((plist-get emacsvox-terminal--screen-snapshot :alternate-screen))
+              (draft (emacsvox-terminal--draft-at-point)))
     (save-excursion
-      (goto-char start)
-      (when (re-search-forward "[\r\n]" nil t)
+      (goto-char (car draft))
+      (when (re-search-forward "[\r\n]" (cdr draft) t)
         (setq emacsvox-terminal--alternate-multiline-input-p t)))))
 
 (defun emacsvox-terminal--observe-paste (text)

@@ -97,6 +97,14 @@ interrupt when cancelling a draft.  Neither starts a command."
   "Ask Ghostel whether an alternate grid is active."
   (and (fboundp 'ghostel-alt-screen-p) (ghostel-alt-screen-p)))
 
+(defun emacsvox-ghostel--draft-start ()
+  "Locate Ghostel's editable line even while point is in scrollback."
+  (and (eq ghostel--input-mode 'line) ghostel--line-input-start))
+
+(defun emacsvox-ghostel--draft-end ()
+  "Locate the end of the draft above any lower display rows."
+  ghostel--line-input-end)
+
 (defun emacsvox-ghostel--redraw-pending-p ()
   "Whether Ghostel has deferred or scheduled a paint."
   (or (bound-and-true-p ghostel--pending-redraw)
@@ -185,6 +193,7 @@ when the editable region ends before the end of the buffer."
     :redraw-pending emacsvox-ghostel--redraw-pending-p
     :cursor emacsvox-ghostel--cursor :cursor-end identity :following emacsvox-ghostel--following-p
     :alternate emacsvox-ghostel--alternate-p :capture emacsvox-ghostel--capture
+    :draft-start emacsvox-ghostel--draft-start :draft-end emacsvox-ghostel--draft-end
     :wrap emacsvox-ghostel--wrap-p :replaces-rows t :paste-bounds emacsvox-ghostel--paste-bounds
     :face-trait emacsvox-ghostel--face-trait)
   "Operations for the shared terminal readers.")

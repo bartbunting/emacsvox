@@ -37,7 +37,7 @@
   '((:owns-buffer 0) (:live 0) (:cursor 0) (:cursor-end 1)
     (:following 0) (:alternate 0) (:capture 0) (:wrap 2) (:row-end 2 optional)
     (:redraw-pending 0 optional) (:protected-p 0 optional)
-    (:display-end 0 optional) (:draft-start 0 optional)
+    (:display-end 0 optional) (:draft-start 0 optional) (:draft-end 0 optional)
     (:paste-bounds 0 optional) (:before-submit 0 optional)
     (:face-trait 1 optional))
   "Terminal operations and the number of arguments supplied by the reader.
@@ -73,7 +73,9 @@ Optional :row-end excludes renderer padding from a row between two positions.
 
 :capabilities describes the evidence available in this terminal.
 :redraw-pending and :protected-p report live exceptions before capture.
-Optional :display-end and :draft-start locate live editable boundaries.
+Optional :display-end limits the rendered display.  :draft-start marks
+unsent input.  :draft-end excludes rows below it when the editable
+region can stop before the end of the buffer.
 :paste-bounds returns (BEGIN DISPLAY END) for a verifiable submission.
 :replaces-rows preserves the input and output boundaries across repaints.
 :before-submit lets the collector record evidence before a raw submission.
@@ -162,6 +164,29 @@ renderer face for speech.  Captured styles keep their original names.")
 (defun emacsvox-terminal--cursor ()
   "Read the rendered cursor independently of input eligibility."
   (emacsvox-terminal--call :cursor))
+
+(defun emacsvox-terminal--draft-edge (position)
+  "Return the numeric POSITION of an editable boundary in this buffer."
+  (cond ((integerp position) position)
+        ((and (markerp position) (eq (marker-buffer position) (current-buffer)))
+         (marker-position position))))
+
+(defun emacsvox-terminal--draft-bounds ()
+  "Return the accessible (START . END) of unsent line input, or nil.
+An adapter without an end operation edits through the buffer end.
+An explicit end that has disappeared means the draft is unavailable."
+  (when-let* ((start (emacsvox-terminal--draft-edge (emacsvox-terminal--call :draft-start)))
+              (end (if (plist-get emacsvox-terminal--adapter :draft-end)
+                       (emacsvox-terminal--draft-edge (emacsvox-terminal--call :draft-end))
+                     (point-max)))
+              ((<= (point-min) start end (point-max))))
+    (cons start end)))
+
+(defun emacsvox-terminal--draft-at-point ()
+  "Return the editable bounds when point is in the draft."
+  (when-let* ((bounds (emacsvox-terminal--draft-bounds))
+              ((<= (car bounds) (point) (cdr bounds))))
+    bounds))
 
 (defun emacsvox-terminal--alternate-p ()
   "Whether the live terminal is displaying the alternate screen."

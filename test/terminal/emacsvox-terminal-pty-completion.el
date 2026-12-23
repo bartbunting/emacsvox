@@ -49,8 +49,7 @@
     (should (= calls (if (eq stage 'no-match) 1 2))))
   (should (string-match-p "notice\nwork\\$ texindex" (buffer-string)))
   (should (equal (mapcar #'cadr emacsvox-terminal-pty--events) '("texindex")))
-  (delete-region (or (emacsvox-terminal--call :draft-start) ghostel--line-input-start)
-                 (point)))
+  (delete-region (car (emacsvox-terminal--draft-at-point)) (point)))
 
 (defun emacsvox-terminal-pty--moving-draft ()
   "Keep filtering and select a candidate after output moves the draft."
@@ -70,7 +69,7 @@
     (should moved)
     (should-not completion-in-region-mode)
     (should (member "evx-second, 2 of 2" (mapcar #'cadr emacsvox-terminal-pty--events)))
-    (let ((start (or (emacsvox-terminal--call :draft-start) ghostel--line-input-start)))
+    (let ((start (car (emacsvox-terminal--draft-at-point))))
       (should (equal (buffer-substring-no-properties start (point)) "evx-second "))
       (delete-region start (point)))))
 

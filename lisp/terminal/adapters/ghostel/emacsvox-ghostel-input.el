@@ -43,8 +43,6 @@
 (declare-function ghostel-alt-screen-p "ghostel" ())
 (declare-function ghostel--redraw-now "ghostel" (buffer &optional force))
 
-(declare-function ghostel--line-mode-input-text "ghostel-line-mode" ())
-
 (defvar-local emacsvox-ghostel--active nil
   "Whether the current Ghostel buffer owns the speech prefix.")
 (defvar emacsvox-ghostel--bindings nil
@@ -144,12 +142,8 @@ At the end of the draft Ghostel handles EOF or a boundary error."
 
 (defun emacsvox-ghostel--history ()
   "Read the new line-mode input after an explicit history command."
-  (when (and emacsvox-ghostel--active (eq ghostel--input-mode 'line)
-             (emacsvox-terminal--foreground-p) (not (emacsvox-ghostel--protected-p)))
-    (let ((text (string-trim-right (ghostel--line-mode-input-text))))
-      (emacsvox-terminal--present-history
-       (unless (string-empty-p text)
-         (emacsvox-terminal--bounded-output (emacsvox-terminal--split-screen-rows text)))))))
+  (when (and emacsvox-ghostel--active (emacsvox-terminal--foreground-p))
+    (emacsvox-terminal--present-history)))
 
 (defun emacsvox-ghostel--prompt-navigation (&rest _)
   "Read the prompt reached by a Ghostel navigation command."

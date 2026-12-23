@@ -354,7 +354,8 @@ Leave automatic interpretation suspended until the grids agree again."
     :following emacsvox-eterm--following-p :row-end emacsvox-eterm--row-end
     :alternate emacsvox-eterm--alternate-p :capture emacsvox-eterm--capture
     :wrap emacsvox-eterm--wrap-p :display-end emacsvox-eterm--display-end
-    :draft-start emacsvox-eterm--draft-start :paste-bounds emacsvox-eterm--paste-bounds
+    :draft-start emacsvox-eterm--draft-start :draft-end emacsvox-eterm--draft-end
+    :paste-bounds emacsvox-eterm--paste-bounds
     :plain-face term :face-trait emacsvox-eterm--face-trait)
   "Operations implemented by Emacs Term for the shared terminal reader.")
 

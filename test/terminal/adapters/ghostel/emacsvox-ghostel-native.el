@@ -19,8 +19,7 @@
     (error "The native Ghostel tests require an installed, compatible module")))
 
 (defconst emacsvox-ghostel-test--calls
-  '((ghostel--line-mode-input-text 0 . 0)
-    (ghostel--line-mode-teardown 0 . 1)
+  '((ghostel--line-mode-teardown 0 . 1)
     (ghostel--osc133-marker 2 . 2)
     (ghostel--paste-text 1 . 1)
     (ghostel--prompt-end 1 . 1)
@@ -260,6 +259,25 @@
              (should (equal (nth 4 rows) "status ready")))
            (should (equal (ghostel--line-mode-input-text) "local draft")))
          '(:sent ""))))
+
+(ert-deftest emacsvox-ghostel-native-history-above-status ()
+  "Read only the recalled input and keep protected input silent."
+  (emacsvox-ghostel-test--replay
+   48 5
+   (list "work$ " '(:wait 100) '(:speech "work$ ")
+         (lambda ()
+           (execute-kbd-macro (kbd "C-c C-l"))
+           (setq-local ghostel--line-mode-history '("echo earlier" "echo older"))
+           (insert "draft"))
+         "\e[5;1Hstatus ready\e[1;7H" '(:wait 100) '(:speech)
+         (lambda () (execute-kbd-macro (kbd "M-p")))
+         '(:speech "echo earlier")
+         (lambda ()
+           (let ((emacsvox-terminal--secure-input-active-p t))
+             (execute-kbd-macro (kbd "M-p"))))
+         '(:speech)
+         (lambda () (execute-kbd-macro (kbd "M-n M-n")))
+         '(:speech "echo earlier" "draft") '(:sent ""))))
 
 (ert-deftest emacsvox-ghostel-native-semi-char-feedback ()
   "Announce an explicit return to semi-character mode and preserve the draft."

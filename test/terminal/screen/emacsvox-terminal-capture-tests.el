@@ -46,6 +46,7 @@
     (emacsvox-terminal--attach emacsvox-eat--adapter)
     (dolist (bad '((:name "  ") (:cursor identity) (:wrap point)
                    (:paste-bounds t) (:face-trait point) (:before-submit identity)
+                   (:draft-end identity)
                    (:protected-p missing-callback) (:redraw-pending identity)
                    (:replaces-rows sometimes) (:plain-face "plain") (:captuer ignore)))
       (ert-info ((prin1-to-string bad))
@@ -55,6 +56,25 @@
     (dolist (extra '((:cursor point) (:capabilities nil) (:display-end)))
       (should-error (emacsvox-terminal--attach (append emacsvox-eat--adapter extra)))
       (should (emacsvox-terminal--attached-p emacsvox-eat--adapter)))))
+
+(ert-deftest emacsvox-terminal-draft-bounds-reject-lost-edges ()
+  "A lost end must never expand an editable field into the display below."
+  (let ((foreign (point-marker)))
+    (with-temp-buffer
+      (insert "work$ ")
+      (let ((start (point-marker)) end)
+        (insert "echo")
+        (setq end (point-marker))
+        (insert "\nstatus")
+        (emacsvox-terminal--attach
+         (append (plist-put (copy-sequence emacsvox-eat--adapter) :draft-start (lambda () start))
+                 (list :draft-end (lambda () end))))
+        (should-not (emacsvox-terminal--draft-at-point))
+        (goto-char end)
+        (should (equal (emacsvox-terminal--draft-at-point) '(7 . 11)))
+        (dolist (limit (list nil (make-marker) foreign 2 (1+ (point-max))))
+          (setq end limit)
+          (should-not (emacsvox-terminal--draft-bounds)))))))
 
 (ert-deftest emacsvox-eat-adapter-validates-without-sampling ()
   "Allow optional or rest arguments without running the callbacks at attach."
