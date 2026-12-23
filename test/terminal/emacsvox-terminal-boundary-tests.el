@@ -636,6 +636,30 @@
             (error "Lost a review key remapping"))))
       (unless (= visits 2) (error "The review hook ran %s times" visits)))))
 
+(ert-deftest emacsvox-terminal-draft-protection-without-output ()
+  "Check both a protected prompt and delayed echo without loading output."
+  (emacsvox-terminal-boundary--check-entry
+   '(progn
+      (require 'emacsvox-terminal-session)
+      (with-temp-buffer
+        (let* ((prompt t)
+               (emacsvox-terminal--adapter
+                (list :protected-p (lambda () prompt) :redraw-pending (lambda () t))))
+          (unless (emacsvox-terminal--draft-protected-p)
+            (error "A pending redraw hid a protected prompt"))
+          (setq prompt nil)
+          (let ((emacsvox-terminal--secure-input-active-p t))
+            (unless (emacsvox-terminal--draft-protected-p)
+              (error "Ignored a protected send")))
+          (let ((emacsvox-terminal--output-skip-row-p 'protected))
+            (unless (emacsvox-terminal--draft-protected-p)
+              (error "Ignored a delayed protected echo")))
+          (let ((emacsvox-terminal--output-skip-row-p t))
+            (when (emacsvox-terminal--draft-protected-p)
+              (error "Ordinary input echo blocked local edits")))))
+      (when (featurep 'emacsvox-terminal-frontier)
+        (error "Checking protection loaded the output reader")))))
+
 (ert-deftest emacsvox-terminal-line-editing-without-a-program ()
   "Read just the editable range without a terminal process or input dispatcher."
   (emacsvox-terminal-boundary--check-entry

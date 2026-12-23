@@ -229,6 +229,21 @@ Protection takes precedence even when the renderer also owes a paint."
         (emacsvox-terminal--call :protected-p)) 'protected-input)
    ((emacsvox-terminal--call :redraw-pending) 'pending-redraw)))
 
+;; The output frontier updates this flag as it consumes terminal echo.
+(defvar-local emacsvox-terminal--output-skip-row-p nil
+  "Non-nil when the unfinished rendered row belongs to terminal input.
+The value `protected' also excludes delayed echo from screen observation.")
+
+(defun emacsvox-terminal--protected-row-p ()
+  "Whether the terminal could still echo a protected value on this row.
+The protected send can finish before the next prompt or line break."
+  (eq emacsvox-terminal--output-skip-row-p 'protected))
+
+(defun emacsvox-terminal--draft-protected-p ()
+  "Whether the terminal is handling protected input or could still echo it."
+  (or (emacsvox-terminal--protected-row-p)
+      (eq (emacsvox-terminal--observation-hold) 'protected-input)))
+
 (defvar-local emacsvox-terminal--alternate-screen-output 'automatic
   "Policy for alternate output, automatic, t to opt in, or nil to opt out.")
 

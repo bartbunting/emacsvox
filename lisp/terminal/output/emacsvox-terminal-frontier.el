@@ -65,10 +65,6 @@ Speech and command review can advance independently across the same redraw."
 (defvar-local emacsvox-terminal--foreground-start nil
   "Marker separating earlier terminal content from new foreground output.")
 
-(defvar-local emacsvox-terminal--output-skip-row-p nil
-  "Non-nil when the unfinished rendered row belongs to terminal input.
-The value `protected' also excludes delayed echo from screen observation.")
-
 (defvar-local emacsvox-terminal--output-series 0
   "Identity of output collected continuously since the last input boundary.")
 
@@ -218,16 +214,6 @@ Scrollback trimming can preserve the marker at a different position."
       (pcase (emacsvox-terminal--call :paste-bounds)
         (`(,begin ,display ,end)
          (emacsvox-terminal--submit-paste begin display end emacsvox-terminal--output-skip-row-p))))))
-
-(defun emacsvox-terminal--protected-row-p ()
-  "Whether the terminal could still echo a protected value on this row.
-The protected send can finish before the next prompt or line break."
-  (eq emacsvox-terminal--output-skip-row-p 'protected))
-
-(defun emacsvox-terminal--draft-protected-p ()
-  "Whether the terminal is handling protected input or could still echo it."
-  (or (emacsvox-terminal--protected-row-p)
-      (eq (emacsvox-terminal--observation-hold) 'protected-input)))
 
 (defun emacsvox-terminal--begin-input-echo (&optional submit insert)
   "Exclude the current input row from output collection.
