@@ -33,6 +33,8 @@
 
 ;;; Code:
 
+(require 'emacsvox-terminal)
+(require 'emacsvox-ghostel-display)
 (require 'emacsvox-ghostel-input)
 
 (defvar ghostel-program-status)

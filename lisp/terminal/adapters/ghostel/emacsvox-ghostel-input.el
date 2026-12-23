@@ -30,7 +30,8 @@
 
 ;;; Code:
 
-(require 'emacsvox-terminal)
+(require 'emacsvox-terminal-input)
+(require 'emacsvox-terminal-draft-completion)
 (require 'emacsvox-terminal-line-feedback)
 (require 'emacsvox-ghostel-display)
 

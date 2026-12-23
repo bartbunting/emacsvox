@@ -919,10 +919,11 @@ terminal/adapters/eterm/emacsvox-eterm-regions.elc \
 terminal/adapters/eterm/emacsvox-eterm-review.elc terminal/adapters/eterm/emacsvox-eterm-keys.elc
 terminal/adapters/ghostel/emacsvox-ghostel-display.elc: terminal/output/emacsvox-terminal-render.elc \
 terminal/output/emacsvox-terminal-program.elc
-terminal/adapters/ghostel/emacsvox-ghostel-input.elc: terminal/speech/emacsvox-terminal-line-feedback.elc \
-terminal/emacsvox-terminal.elc \
+terminal/adapters/ghostel/emacsvox-ghostel-input.elc: terminal/input/emacsvox-terminal-input.elc \
+terminal/input/emacsvox-terminal-draft-completion.elc terminal/speech/emacsvox-terminal-line-feedback.elc \
 terminal/adapters/ghostel/emacsvox-ghostel-display.elc
-terminal/adapters/ghostel/emacsvox-ghostel.elc: terminal/adapters/ghostel/emacsvox-ghostel-input.elc
+terminal/adapters/ghostel/emacsvox-ghostel.elc: terminal/emacsvox-terminal.elc \
+terminal/adapters/ghostel/emacsvox-ghostel-display.elc terminal/adapters/ghostel/emacsvox-ghostel-input.elc
 
 aural/emacsvox-aural-spatial.elc: aural/emacsvox-aural.elc
 aural/emacsvox-aural-rules.elc: aural/emacsvox-aural.elc aural/emacsvox-aural-spatial.elc

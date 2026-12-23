@@ -861,6 +861,22 @@
                          emacsvox-terminal emacsvox-eterm emacsvox-eat emacsvox-ghostel))
         (when (featurep feature) (error "Input feedback loaded %s" feature))))))
 
+(ert-deftest emacsvox-terminal-ghostel-input-before-startup ()
+  "Submit a draft without loading Ghostel, output hooks or review."
+  (emacsvox-terminal-boundary--check-entry
+   '(progn
+      (require 'emacsvox-ghostel-input)
+      (with-temp-buffer
+        (setq-local emacsvox-ghostel--active t)
+        (let ((send (lambda (line) (list line emacsvox-terminal--submitted-draft))))
+          (unless (equal '("date" command) (emacsvox-ghostel--line-send send "date"))
+            (error "Ghostel lost the submitted command"))))
+      (dolist (library '(ghostel emacsvox-ghostel emacsvox-terminal
+                         emacsvox-terminal-review-mode emacsvox-terminal-echo))
+        (when (featurep library) (error "Ghostel input loaded %s" library)))
+      (require 'emacsvox-ghostel)
+      (unless (featurep 'emacsvox-terminal) (error "Missing Ghostel output handling")))))
+
 (ert-deftest emacsvox-terminal-eterm-activates-at-entry-point ()
   "Inspect Term input and review code without changing a running terminal."
   (emacsvox-terminal-boundary--check-entry
