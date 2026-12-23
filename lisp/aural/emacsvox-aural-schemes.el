@@ -299,6 +299,14 @@ REASON is a diagnostic symbol describing the completed state change."
       (emacsvox-aural-configuration-changed 'scheme-registered)
       entry)))
 
+(defun emacsvox-aural--register-module-alias (former current)
+  "Recognize FORMER as an earlier name for CURRENT in saved rules."
+  (emacsvox-aural--require-symbol former "Former module name")
+  (emacsvox-aural--require-symbol current "Current module name")
+  (unless (eq current (get former 'emacsvox-aural-module-alias))
+    (put former 'emacsvox-aural-module-alias current)
+    (emacsvox-aural-configuration-changed 'module-alias)))
+
 (cl-defun emacsvox-aural-register-module-fragment
     (module data &key source)
   "Register read-only scheme fragment DATA owned by MODULE."
@@ -779,7 +787,8 @@ When INCLUDE-DISABLED is non-nil, retain disabled fragment rules."
   (let (fragments rules)
     (maphash
      (lambda (_ fragment)
-       (when (eq module (emacsvox-aural-module-fragment-module fragment))
+       (when (emacsvox-aural--same-module-p
+              module (emacsvox-aural-module-fragment-module fragment))
          (push fragment fragments)))
      emacsvox-aural-module-fragment-registry)
     (setq

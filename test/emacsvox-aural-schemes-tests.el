@@ -545,6 +545,25 @@
     (should-not (custom-variable-p 'emacsvox-aural-active-scheme))
     (should-not (fboundp 'emacsvox-aural-select-scheme))))
 
+(ert-deftest emacsvox-aural-schemes-module-rename-keeps-compiled-rules ()
+  "A saved selector and its module fragment work with either module name."
+  (emacsvox-test--with-isolated-schemes
+    (let* ((old (make-symbol "old-name"))
+           (current (make-symbol "current-name"))
+           (rule (emacsvox-test--voice-rule
+                  'saved-heading 'voice-monotone (list :role 'heading :module old))))
+      (emacsvox-aural-register-module-fragment
+       old (emacsvox-test--scheme 'saved-style "Heading voice" (list rule)))
+      ;; Prime the cache while the current name has no matching fragment.
+      (emacsvox-aural-current-rules (list :module current))
+      (emacsvox-aural--register-module-alias old current)
+      (dolist (module (list current old 'unrelated))
+        (let* ((plan (emacsvox-aural-resolve-active
+                      '(:role heading) (list :module module :occasion 'navigation)))
+               (matches (emacsvox-aural-render-plan-matched-rules plan)))
+          (should (= (cl-count 'saved-heading matches)
+                     (if (eq module 'unrelated) 0 1))))))))
+
 (ert-deftest emacsvox-aural-schemes-layer-contextual-overrides ()
   "Buffer rules override session, personal, scheme, and module rules."
   (emacsvox-test--with-isolated-schemes

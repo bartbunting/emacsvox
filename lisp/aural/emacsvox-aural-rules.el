@@ -1827,6 +1827,15 @@ When VALUE is supplied, an attribute must also have that value."
           (push detail details)))
       (nreverse details))))
 
+(defun emacsvox-aural--same-module-p (left right)
+  "Whether LEFT and RIGHT name the same module.
+Compare names when matching because a rule may have been compiled
+before its module registered a former name."
+  (or (eq left right)
+      (and (symbolp left) (symbolp right)
+           (eq (or (get left 'emacsvox-aural-module-alias) left)
+               (or (get right 'emacsvox-aural-module-alias) right)))))
+
 (defun emacsvox-aural-rule-matches-p (rule input)
   "Return non-nil when compiled RULE matches normalized INPUT."
   (let ((selector (emacsvox-aural-rule-selector rule)))
@@ -1847,7 +1856,8 @@ When VALUE is supplied, an attribute must also have that value."
 	     (eq
 	      (emacsvox-aural-rule-semantic-matches rule input)
 	      'no-match))
-	    (or (null module) (eq module (emacsvox-aural-input-module input)))
+	    (or (null module)
+		(emacsvox-aural--same-module-p module (emacsvox-aural-input-module input)))
 	    (or (null mode) (numberp (emacsvox-aural--mode-distance selector input)))
 	    (or
 	     (null occasion)
@@ -2101,19 +2111,20 @@ Return nil unless all non-semantic selector constraints are equal and the
 semantic selections have the same shape.  Exact selectors return nil because
 they do not form a fallback-shadow relationship."
   (let* ((context-accessors
-          '(emacsvox-aural-selector-module
-            emacsvox-aural-selector-mode
+          '(emacsvox-aural-selector-mode
             emacsvox-aural-selector-occasion
             emacsvox-aural-selector-legacy-cue
             emacsvox-aural-selector-legacy-face
             emacsvox-aural-selector-legacy-personality))
          (context-equal
-          (cl-every
-           (lambda (accessor)
-             (equal
-              (funcall accessor general)
-              (funcall accessor specific)))
-           context-accessors))
+          (and
+           (emacsvox-aural--same-module-p
+            (emacsvox-aural-selector-module general)
+            (emacsvox-aural-selector-module specific))
+           (cl-every
+            (lambda (accessor)
+              (equal (funcall accessor general) (funcall accessor specific)))
+            context-accessors)))
          (general-role (emacsvox-aural-selector-role general))
          (specific-role (emacsvox-aural-selector-role specific))
          (role-distance
