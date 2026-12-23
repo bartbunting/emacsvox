@@ -996,19 +996,25 @@ speech/tts-speak.elc aural/emacsvox-aural-compatibility-voice.elc
 voices/voice-defs.elc: speech/voice-setup.elc
 speech/dectalk-voices.elc speech/plain-voices.elc speech/espeak-voices.elc \
 speech/outloud-voices.elc speech/mac-voices.elc speech/swiftmac-voices.elc: voices/voice-defs.elc
-core/emacsvox-input-protection.elc: aural/emacsvox-aural-source.elc
+core/emacsvox-input-protection.elc: aural/emacsvox-aural.elc aural/emacsvox-aural-source.elc
 core/emacsvox-advice-completion.elc core/emacsvox-advice-editing.elc \
-core/emacsvox-advice-input.elc core/emacsvox-advice-search.elc \
+core/emacsvox-advice-help.elc core/emacsvox-advice-input.elc \
+core/emacsvox-advice-messages.elc core/emacsvox-advice-search.elc \
 core/emacsvox-advice.elc core/emacsvox-table-ui.elc \
 integrations/emacsvox-auctex.elc integrations/emacsvox-bbdb.elc \
-integrations/emacsvox-bibtex.elc integrations/emacsvox-comint.elc \
-integrations/emacsvox-company.elc integrations/emacsvox-elisp-refs.elc \
+integrations/emacsvox-bibtex.elc integrations/emacsvox-bookmark.elc \
+integrations/emacsvox-bs.elc integrations/emacsvox-buff-menu.elc \
+integrations/emacsvox-comint.elc integrations/emacsvox-company.elc \
+integrations/emacsvox-consult.elc integrations/emacsvox-dictionary.elc \
+integrations/emacsvox-elisp-refs.elc integrations/emacsvox-embark.elc \
 integrations/emacsvox-evil.elc integrations/emacsvox-eww.elc \
 integrations/emacsvox-flyspell.elc integrations/emacsvox-forms.elc \
-integrations/emacsvox-ido.elc integrations/emacsvox-ispell.elc \
-integrations/emacsvox-ivy.elc integrations/emacsvox-markdown.elc \
-integrations/emacsvox-message.elc integrations/emacsvox-nxml.elc \
-integrations/emacsvox-re-builder.elc integrations/emacsvox-sgml-mode.elc \
+integrations/emacsvox-helm.elc integrations/emacsvox-ibuffer.elc \
+integrations/emacsvox-icomplete.elc integrations/emacsvox-ido.elc \
+integrations/emacsvox-ispell.elc integrations/emacsvox-ivy.elc \
+integrations/emacsvox-markdown.elc integrations/emacsvox-message.elc \
+integrations/emacsvox-nxml.elc integrations/emacsvox-re-builder.elc \
+integrations/emacsvox-sdcv.elc integrations/emacsvox-sgml-mode.elc \
 integrations/emacsvox-smartparens.elc integrations/emacsvox-vertico.elc \
 integrations/emacsvox-xref.elc: \
 core/emacsvox-input-protection.elc

@@ -540,12 +540,12 @@ the range passed to Emacs without requesting completions a second time."
           (when (eq (marker-buffer start) (current-buffer))
             ;; A temporary source overlay can disappear while the list is open.
             (when (and (stringp item)
-                       (emacsvox-advice-completion--may-have-mask-p item (length item)))
+                       (emacsvox--completion-may-have-mask-p item (length item)))
               (emacsvox-advice-completion--protect-prefix item start finish))
             (when (minibufferp)
               ;; Emacs normally strips the candidate's text properties.
               ;; A prefix argument can leave this input open for review.
-              (emacsvox-advice-completion--protect-buffer-input)
+              (emacsvox--protect-buffer-input)
               (emacsvox--remember-minibuffer-choice 'completion facts 'close-object))
             (setq emacsvox--completion-choice
                   (list (current-buffer) (marker-position start) (marker-position finish)
@@ -588,16 +588,6 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
 
 (defvar emacsvox--minibuffer-completion-status)
 
-(declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
-(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
-(declare-function emacsvox--protect-command-buffer-names "emacsvox-advice-input")
-
-(declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
-(declare-function emacsvox--protect-default-input "emacsvox-advice-input")
-(declare-function emacsvox--protect-default-choice "emacsvox-advice-input")
-(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
-(declare-function emacsvox--completion-table-item "emacsvox-advice-input")
-
 (defun emacsvox-advice-completion--clear-prefix (start end &optional string)
   "Remove provisional choice masks between START and END in STRING or the buffer."
   (let ((property 'emacsvox-aural--password-source))
@@ -609,15 +599,6 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
           (while (setq pos (text-property-any pos end property kind string))
             (remove-list-of-text-properties
              pos (next-single-property-change pos property string end) (list property) string)))))))
-
-(defun emacsvox-advice-completion--may-have-mask-p (text size)
-  "Check the first SIZE characters of TEXT for possible speech masks."
-  (and (or (text-properties-at 0 text) (next-property-change 0 text))
-       (or (text-property-not-all 0 size 'secret nil text)
-           (text-property-not-all 0 size 'emacsvox--overlay-secret nil text)
-           (text-property-not-all 0 size 'emacsvox-aural--password-source nil text)
-           (text-property-not-all 0 size 'emacsvox-aural--masked-password nil text)
-           (text-property-not-all 0 size 'eww-form nil text))))
 
 (defun emacsvox-advice-completion--protect-choice (word start &optional partial)
   "Keep private spans in WORD at START, provisionally for a PARTIAL choice."
@@ -648,12 +629,12 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
            (source (or exact text)))
       (when (or exact (memq emacsvox--completion-choice '(pending cycling)))
         (emacsvox-advice-completion--clear-prefix start (+ start size)))
-      (when (emacsvox-advice-completion--may-have-mask-p source size)
+      (when (emacsvox--completion-may-have-mask-p source size)
         (emacsvox-advice-completion--protect-choice source start partial))
       ;; A provider can add its own masks to the result after the lookup.
       (when (and exact observed
                  (not (equal-including-properties text (nth 2 provider)))
-                 (emacsvox-advice-completion--may-have-mask-p text size))
+                 (emacsvox--completion-may-have-mask-p text size))
         (emacsvox-advice-completion--protect-choice text start))
       ;; Emacs can take the properties of a shared prefix from either item.
       ;; Use the supplied list only.  Never call a provider a second time.
@@ -661,7 +642,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
         (while (consp items)
           (let* ((item (pop items)) (key (if (consp item) (car item) item)))
             (when (and (stringp key) (<= size (length key))
-                       (emacsvox-advice-completion--may-have-mask-p key size)
+                       (emacsvox--completion-may-have-mask-p key size)
                        (string-prefix-p text key completion-ignore-case))
               (emacsvox-advice-completion--protect-choice (substring key 0 size) start t)
               (unless (text-property-any
@@ -805,8 +786,7 @@ ORIGINAL replaces BEG through END with TEXT and strips its properties."
          (emacsvox-advice-completion--voice-state
           (if region (or emacsvox-advice-completion--region-voices (list (current-buffer)))
             emacsvox-advice-completion--voice-state))
-         (field (and (minibufferp) (fboundp 'emacsvox--completion-field-mask)
-                     (emacsvox--completion-field-mask (point-max))))
+         (field (emacsvox--completion-field-mask (point-max)))
          (input (and (< beg end)
                      (or field (not (minibufferp)) (text-property-not-all beg end 'personality nil))
                      (buffer-substring beg end))))
@@ -819,7 +799,7 @@ ORIGINAL replaces BEG through END with TEXT and strips its properties."
             (emacsvox-advice-completion--protect-prefix input beg (point))
           (emacsvox--protect-yanked-range beg (point) field)))
       (emacsvox-advice-completion--restore-result beg (point) text input region)
-      (when (and (minibufferp) (bound-and-true-p emacsvox--protected-completion-default))
+      (when (and (minibufferp) emacsvox--protected-completion-default)
         (emacsvox--protect-default-input (not (eq emacsvox--completion-choice 'pending)))))))
 
 (defun emacsvox-advice-completion--preview-choice (choice start end)
@@ -849,8 +829,7 @@ label.  In that case keep the full choice out of records."
 Each buffer name in a TITLES prompt has its own masks."
   (if (minibufferp)
       (or (emacsvox-aural--masked-input-p (or minibuffer-completion-table titles))
-          (and (fboundp 'emacsvox--completion-field-mask)
-               (emacsvox--completion-field-mask (point-max))))
+          (emacsvox--completion-field-mask (point-max)))
     (emacsvox-aural--masked-completion-p (car field) (cadr field) t)))
 
 (defun emacsvox-advice-completion--protect-buffer-choices (arguments)
@@ -861,7 +840,7 @@ Each buffer name in a TITLES prompt has its own masks."
                       (not (apply #'emacsvox-aural--concealed-input-p field))))
          (input (and marked field
                      (emacsvox-aural-source-substring (car field) (cadr field)))))
-    (if (not (or titles marked (bound-and-true-p emacsvox--protected-completion-default)))
+    (if (not (or titles marked emacsvox--protected-completion-default))
         arguments
       (cons
        (mapcar
@@ -877,42 +856,10 @@ Each buffer name in a TITLES prompt has its own masks."
         (car arguments))
        (cdr arguments)))))
 
-(defun emacsvox-advice-completion--protect-buffer-input (&optional partial)
-  "Keep buffer title masks on a completed name or a history entry.
-With PARTIAL, the newly completed text can be a prefix shared by
-several names.  Keep protection from every matching title."
-  (when (and (minibufferp) (emacsvox--buffer-name-prompt-p))
-    (let* ((input (minibuffer-contents-no-properties))
-           (match (get-buffer input))
-           (buffers (if match (list match) (and partial (buffer-list))))
-           (start (minibuffer-prompt-end))
-           (property 'emacsvox-aural--password-source))
-      ;; Emacs can keep the shared letters when it inserts a choice.
-      ;; Replace only their provisional masks once the name is known.
-      (when match
-        (let ((pos start))
-          (with-silent-modifications
-            (while (setq pos (text-property-any pos (point-max) property 'buffer-prefix))
-              (remove-list-of-text-properties
-               pos (next-single-property-change pos property nil (point-max))
-               (list property))))))
-      (unless (string-empty-p input)
-        (dolist (buffer buffers)
-          (when-let* ((name (buffer-name buffer))
-                      ((string-prefix-p input name completion-ignore-case))
-                      (source (emacsvox--protect-buffer-name name))
-                      ((not (eq name source)))
-                      (prefix (substring source 0 (length input))))
-            (pcase-dolist (`(,from ,to ,props) (object-intervals prefix))
-              (when-let* ((kind (plist-get props property)))
-                (emacsvox--protect-yanked-range
-                 (+ start from) (+ start to)
-                 (if (or match (eq kind 'hidden)) kind 'buffer-prefix))))))))))
-
 (defun emacsvox--advice-minibuffer-force-complete-after (&rest _)
   "Keep a completed buffer name protected on subsequent review.
 Icomplete and Fido also use this command to insert the current choice."
-  (emacsvox-advice-completion--protect-buffer-input))
+  (emacsvox--protect-buffer-input))
 
 (defun emacsvox-advice-completion--minibuffer-result (before at-end result status)
   "Report a change from BEFORE, inline STATUS or a list of matches.
@@ -925,7 +872,7 @@ the original command's return value."
      ;; of the choice does not make the whole prompt a password field.
      ((emacsvox-aural--concealed-input-p) nil)
      (changed
-      (emacsvox-advice-completion--protect-buffer-input t)
+      (emacsvox--protect-buffer-input t)
       ;; Preserve suffix feedback on simple extensions.  With a changed
       ;; prefix or text after point, the old cursor can split the result.
       (let ((start (minibuffer-prompt-end)))
@@ -1029,7 +976,7 @@ ARGUMENTS are passed to ORIGINAL unchanged."
 (defun emacsvox-advice-completion--history ()
   "Speak the history or completion element just inserted."
   (unless (emacsvox-aural--password-input-start)
-    (emacsvox-advice-completion--protect-buffer-input)
+    (emacsvox--protect-buffer-input)
     (emacsvox--protect-default-input)
     (when-let* (((minibufferp))
                 (table (or minibuffer-completion-table

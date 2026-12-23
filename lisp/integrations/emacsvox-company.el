@@ -68,7 +68,6 @@
 (defvar emacsvox-advice-completion--voice-state)
 (declare-function emacsvox-advice-completion--clear-prefix "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--protect-choice "emacsvox-advice-completion")
-(declare-function emacsvox-advice-completion--may-have-mask-p "emacsvox-advice-completion")
 (declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak"
@@ -208,7 +207,7 @@ Leave the candidates intact for navigation and final acceptance."
         (setq result (concat (substring text 0 base) voices)))
       (dolist (word company-candidates)
         (when (and (<= size (length word))
-                   (emacsvox-advice-completion--may-have-mask-p word size)
+                   (emacsvox--completion-may-have-mask-p word size)
                    (string-prefix-p common word t))
           (pcase-dolist (`(,from ,to ,props)
                          (object-intervals (emacsvox-aural--mask-passwords
@@ -279,7 +278,7 @@ Ignore separate REFETCH calls for the individual backends of a group."
            (emacsvox-advice-completion--restore-input input start (point))
            (emacsvox-advice-completion--remember-voices input start (point))
            (setq emacsvox-company--voices emacsvox-advice-completion--voice-state)
-           (when (and (emacsvox-advice-completion--may-have-mask-p prefix (length prefix))
+           (when (and (emacsvox--completion-may-have-mask-p prefix (length prefix))
                       (string-equal-ignore-case
                        prefix (buffer-substring-no-properties start (point))))
              (emacsvox-advice-completion--protect-choice prefix start t))

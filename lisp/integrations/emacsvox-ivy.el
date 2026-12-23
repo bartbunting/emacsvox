@@ -59,12 +59,6 @@
 (declare-function ivy-state-current "ivy" (state))
 (declare-function ivy-state-collection "ivy" (state))
 (declare-function ivy-state-def "ivy" (state))
-(declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
-(declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
-(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
-(declare-function emacsvox--prompt-default-copies "emacsvox-advice-input")
-(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
-(declare-function emacsvox-advice-completion--protect-buffer-input "emacsvox-advice-completion")
 (declare-function emacsvox-minibuffer-setup-hook "emacsvox-advice-input" ())
 
 ;;;  Map Faces:
@@ -112,11 +106,10 @@
 (defun emacsvox-ivy--buffer-reader-p ()
   "Return non-nil during an Ivy buffer selection."
   ;; Ivy formats the visible rows in the originating buffer.
-  (and (fboundp 'emacsvox--buffer-name-prompt-p)
-       (or (and (bound-and-true-p ivy-last)
-                (eq (ivy-state-collection ivy-last) 'internal-complete-buffer))
-           (and (bound-and-true-p ivy--minibuffer)
-                (emacsvox--buffer-name-prompt-p)))))
+  (or (and (bound-and-true-p ivy-last)
+           (eq (ivy-state-collection ivy-last) 'internal-complete-buffer))
+      (and (bound-and-true-p ivy--minibuffer)
+           (emacsvox--buffer-name-prompt-p))))
 
 (defvar-local emacsvox-ivy--field-mask nil
   "Protection on the editable field in this Ivy prompt.")
@@ -171,8 +164,7 @@
 (defun emacsvox-ivy--prepare-prompt ()
   "Protect the prompt and arrange to check the answer before exit hooks read it."
   ;; Ivy keeps its own default and rebuilds the prompt on every display.
-  (when-let* (((fboundp 'emacsvox--prompt-default-copies))
-              (value (ivy-state-def ivy-last))
+  (when-let* ((value (ivy-state-def ivy-last))
               ((stringp value))
               ((not (string-empty-p value)))
               (source (if (emacsvox-ivy--buffer-reader-p)
@@ -187,7 +179,7 @@
 
 (defun emacsvox-ivy--protect-input ()
   "Protect the field and its suggestions as Ivy replaces the display."
-  (when (and (minibufferp) (fboundp 'emacsvox--completion-field-mask))
+  (when (minibufferp)
     (save-excursion
       (goto-char (minibuffer-prompt-end))
       (let* ((end (line-end-position))
@@ -222,9 +214,8 @@
             (while (search-forward value (minibuffer-prompt-end) t)
               (push (match-beginning 0) copies))
             (emacsvox--protect-default-copies value copies))))
-      (when (and (emacsvox-ivy--buffer-reader-p)
-                 (fboundp 'emacsvox-advice-completion--protect-buffer-input))
-        (emacsvox-advice-completion--protect-buffer-input
+      (when (emacsvox-ivy--buffer-reader-p)
+        (emacsvox--protect-buffer-input
          (memq this-command '(ivy-partial ivy-partial-or-done)))))))
 
 (defun emacsvox-ivy--display ()

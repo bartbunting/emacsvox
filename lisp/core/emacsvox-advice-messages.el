@@ -37,6 +37,7 @@
 
 (require 'cl-lib)
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 
 (defvar emacsvox-last-message nil
@@ -334,8 +335,6 @@ both conversions discard protection on strings inside containers."
 
 (defvar emacsvox--replacement-status nil
   "While replacing, `pending' or the count and final message from Emacs.")
-
-(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 
 (defun emacsvox--advice-message-around (original &rest arguments)
   "Call ORIGINAL and speak a new message."

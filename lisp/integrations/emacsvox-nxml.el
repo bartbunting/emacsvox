@@ -37,7 +37,6 @@
 (require 'nxml-mode)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-advice-editing)
-(require 'emacsvox-advice-input)
 (require 'emacsvox-advice-completion)
 
 ;;;  voice locking 

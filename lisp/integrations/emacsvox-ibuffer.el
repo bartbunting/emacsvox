@@ -35,6 +35,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'ibuffer)
@@ -44,12 +45,10 @@
 
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
-(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
-
 (defun emacsvox-ibuffer--name (buffer label &optional file)
   "Keep BUFFER's title marks on its printed LABEL before clipping.
 For a FILE label, match the final component and leave the directory alone."
-  (when (and (buffer-live-p buffer) (fboundp 'emacsvox--protect-buffer-name))
+  (when (buffer-live-p buffer)
     (let* ((name (buffer-name buffer))
            (source (emacsvox--protect-buffer-name name)))
       (unless (eq source name)

@@ -107,25 +107,15 @@ The next `vertico--exhibit' still updates Emacsvox's candidate bookkeeping."
 (declare-function vertico--candidate "vertico.el" (&optional hl))
 (declare-function 'vertico--match-p "vertico.el" (input))
 
-(declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
-(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
-(declare-function emacsvox-advice-completion--protect-buffer-input "emacsvox-advice-completion")
 (declare-function emacsvox--remember-minibuffer-choice "emacsvox-advice-input")
-(declare-function emacsvox--prepare-minibuffer-default "emacsvox-advice-input")
-(declare-function emacsvox--prompt-default-copies "emacsvox-advice-input")
-(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
-(declare-function emacsvox--protect-default-choice "emacsvox-advice-input")
-
-(declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
 
 (defun emacsvox-vertico--field-mask ()
   "Check the editable input before Vertico replaces it or drops its properties."
-  (when (fboundp 'emacsvox--completion-field-mask)
-    (emacsvox--completion-field-mask (point-max))))
+  (emacsvox--completion-field-mask (point-max)))
 
 (defun emacsvox-vertico--protect-choice (choice)
   "Preserve input, default and title masks on a speech copy of CHOICE."
-  (when (and (minibufferp) (fboundp 'emacsvox--buffer-name-prompt-p))
+  (when (minibufferp)
     (let ((mask (emacsvox-vertico--field-mask))
           (default (or (car-safe minibuffer-default) minibuffer-default)))
       (when (emacsvox--buffer-name-prompt-p)
@@ -231,8 +221,7 @@ currently highlighted candidate."
   (when (and candidate (not (string-empty-p candidate)))
     (let ((default (or (car-safe minibuffer-default) minibuffer-default)))
       (cond
-       ((not (and (minibufferp) (stringp default)
-                  (fboundp 'emacsvox--prepare-minibuffer-default)))
+       ((not (and (minibufferp) (stringp default)))
         candidate)
        ;; The prompt can already contain this value in a custom format.
        ((and (equal candidate default)
@@ -297,10 +286,8 @@ currently highlighted candidate."
     (when (and (minibufferp) (/= tick (buffer-chars-modified-tick)))
       (when mask
         (emacsvox--protect-yanked-range (minibuffer-prompt-end) (point-max) mask))
-      (when (fboundp 'emacsvox--prepare-minibuffer-default)
-        (emacsvox--prepare-minibuffer-default))
-      (when (fboundp 'emacsvox-advice-completion--protect-buffer-input)
-        (emacsvox-advice-completion--protect-buffer-input)))
+      (emacsvox--prepare-minibuffer-default)
+      (emacsvox--protect-buffer-input))
     (when interactive-p
       (if (zerop vertico--total)
           (emacsvox-vertico--no-match 'state-change)

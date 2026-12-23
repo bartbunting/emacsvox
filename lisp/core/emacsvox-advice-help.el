@@ -37,6 +37,7 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 
 (defun emacsvox--advice-help-do-xref-after (&rest _)
@@ -177,9 +178,6 @@ code point, nearby display text and even masked widget properties."
                           (point-min) (point-max)
                           'emacsvox-aural--password-source 'hidden))))))))))
     (emacsvox--character-report-around 'describe-char original arguments)))
-
-(declare-function emacsvox--protect-default-copies "emacsvox-advice-input"
-                  (value copies &optional choice partial keep-folds))
 
 (defun emacsvox--help-property-value (property value remember)
   "Prepare PROPERTY's VALUE for Help and REMEMBER the marks for EWW fields."

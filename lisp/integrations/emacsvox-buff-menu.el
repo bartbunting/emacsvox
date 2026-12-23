@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 
@@ -45,16 +46,9 @@
 
 ;;;   list buffers
 
-(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 (declare-function emacsvox-speak--format-status "emacsvox-speak-status")
 
-(defun emacsvox-buff-menu--protect-name (name)
-  "Keep the displayed NAME and its mouse properties with any title masks."
-  (if (fboundp 'emacsvox--protect-buffer-name)
-      (emacsvox--protect-buffer-name name)
-    name))
-
-(advice-add 'Buffer-menu--pretty-name :filter-return #'emacsvox-buff-menu--protect-name)
+(advice-add 'Buffer-menu--pretty-name :filter-return #'emacsvox--protect-buffer-name)
 
 (defun emacsvox-buff-menu--notice (text &optional icon)
   "Read TEXT for a Buffer Menu boundary or result, with optional ICON."

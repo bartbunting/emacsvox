@@ -41,8 +41,8 @@
 (eval-when-compile (require 'cl-lib))
 (require 'let-alist)
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-advice-editing)
-(require 'emacsvox-advice-input)
 
 ;;;  Interactive Commands:
 

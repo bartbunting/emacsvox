@@ -39,6 +39,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-google)
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (declare-function helm-buffer-get "ext:helm-lib" ())
 (declare-function emacsvox--mark-printed-value "emacsvox-advice-editing"
                   (start end value &optional sensitive))
@@ -388,13 +389,10 @@ the selection.  A counted move visits each intermediate row."
 
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 (declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
-(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 
 (defun emacsvox-helm--buffer-label (args)
   "Keep title protection on the name in ARGS before Helm decorates or clips it."
-  (if (fboundp 'emacsvox--protect-buffer-name)
-      (cons (emacsvox--protect-buffer-name (car args)) (cdr args))
-    args))
+  (cons (emacsvox--protect-buffer-name (car args)) (cdr args)))
 
 (defvar emacsvox-helm--copying nil)
 (defvar emacsvox-helm--exit-edit nil
@@ -497,7 +495,7 @@ the destination.  A filtered list may still supply marked values."
 (defun emacsvox-helm--value-for-copy (value overlay)
   "Keep speech marks from OVERLAY on matching text.  Leave distinct values intact."
   (cond
-   ((and (buffer-live-p value) (fboundp 'emacsvox--protect-buffer-name))
+   ((buffer-live-p value)
     (let* ((name (buffer-name value))
            (copy (emacsvox--protect-buffer-name name)))
       (if (eq name copy) value copy)))

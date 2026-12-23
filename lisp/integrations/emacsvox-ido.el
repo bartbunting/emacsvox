@@ -51,16 +51,6 @@
 (require 'emacsvox-aural-submission)
 (require 'ido)
 
-(declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
-(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
-(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
-(declare-function emacsvox--remember-completion-default "emacsvox-advice-input")
-(declare-function emacsvox--completion-table-item "emacsvox-advice-input")
-(declare-function emacsvox--protect-default-choice "emacsvox-advice-input")
-(declare-function emacsvox--protect-default-input "emacsvox-advice-input")
-(declare-function emacsvox-advice-completion--protect-buffer-input "emacsvox-advice-completion")
-(declare-function emacsvox-advice-completion--may-have-mask-p "emacsvox-advice-completion")
-
 ;;;  speech-enable feedback routines
 
 (defvar emacsvox-ido-cache nil
@@ -152,8 +142,7 @@ part of the prompt, including any protection added by overlays."
 
 (defun emacsvox-ido--buffer-prompt-p ()
   "Return non-nil when Ido is choosing a buffer."
-  (and (minibufferp) (eq (bound-and-true-p ido-cur-item) 'buffer)
-       (fboundp 'emacsvox--protect-buffer-name)))
+  (and (minibufferp) (eq (bound-and-true-p ido-cur-item) 'buffer)))
 
 (defun emacsvox-ido--protect-match (name common)
   "Keep masks from NAME on the matching part of COMMON and return a safe copy."
@@ -163,7 +152,7 @@ part of the prompt, including any protection added by overlays."
     (when (and common
                (or (not (eq source name))
                    (and (eq ido-cur-item 'list) (stringp source)
-                        (emacsvox-advice-completion--may-have-mask-p source (length source)))))
+                        (emacsvox--completion-may-have-mask-p source (length source)))))
       (save-match-data
         (let ((case-fold-search ido-case-fold))
           (when (string-match (regexp-quote common) source)
@@ -221,7 +210,7 @@ choice with a plain copy before the minibuffer setup hooks run."
         (emacsvox-ido--field-mask nil)
         (emacsvox-ido--choice-input nil)
         (emacsvox-ido--default-candidate
-         (and (eq (car args) 'list) (fboundp 'emacsvox--completion-table-item)
+         (and (eq (car args) 'list)
               (emacsvox--completion-table-item (nth 3 args) (bound-and-true-p ido-choice-list)))))
     (let ((name (apply original args)))
       ;; A refused kill and removing the last recent file can both
@@ -274,7 +263,7 @@ Check the exit reason when LEAVING and the new directory on entry."
   ;; filter.  Only a new prompt with a different setting confirms it.
   (when (emacsvox-ido--filter-changed-p)
     (setq-local emacsvox-ido--initial-display 'filter))
-  (when (and (eq ido-cur-item 'list) (fboundp 'emacsvox--remember-completion-default))
+  (when (eq ido-cur-item 'list)
     (setq-local emacsvox-advice-completion--history-table ido-cur-list)
     (when (and emacsvox-ido--choice-input
                (equal emacsvox-ido--choice-input (minibuffer-contents-no-properties)))
@@ -287,10 +276,10 @@ Check the exit reason when LEAVING and the new directory on entry."
   "Keep privacy marks from INPUT separate from those on the whole field."
   ;; The display follows the editable text.  Tab can replace that text
   ;; with a plain string, losing the only indication it was private.
-  (when (and (minibufferp) (ido-active) (fboundp 'emacsvox--completion-field-mask))
-    (when (bound-and-true-p emacsvox--protected-completion-default)
+  (when (and (minibufferp) (ido-active))
+    (when emacsvox--protected-completion-default
       (emacsvox--protect-default-input))
-    (let* ((default (bound-and-true-p emacsvox--protected-completion-default))
+    (let* ((default emacsvox--protected-completion-default)
            (mask (emacsvox--completion-field-mask ido-eoinput default)))
       (cond
        (emacsvox-ido--field-mask
@@ -340,9 +329,8 @@ Check the exit reason when LEAVING and the new directory on entry."
   "Protect the editable field and suggestions when ORIGINAL formats INPUT."
   (emacsvox-ido--protect-input input)
   (let* ((titles (emacsvox-ido--buffer-prompt-p))
-         (choices (and (eq (bound-and-true-p ido-cur-item) 'list)
-                       (fboundp 'emacsvox-advice-completion--may-have-mask-p)))
-         (default (bound-and-true-p emacsvox--protected-completion-default))
+         (choices (eq (bound-and-true-p ido-cur-item) 'list))
+         (default emacsvox--protected-completion-default)
          (longer (and (stringp ido-common-match-string)
                       (> (length ido-common-match-string) (length input))))
          (exact (and choices longer
@@ -565,7 +553,7 @@ Changing the matching rules can make Ido close and reopen the prompt."
     (if (not ido-matches)
         (setq emacsvox-ido--empty nil)
       (when (emacsvox-ido--buffer-prompt-p)
-        (emacsvox-advice-completion--protect-buffer-input))
+        (emacsvox--protect-buffer-input))
       (setq emacsvox-ido--completed
             (not (equal ido-text (minibuffer-contents-no-properties)))))))
 

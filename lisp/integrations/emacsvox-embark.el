@@ -38,6 +38,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'embark nil 'noerror)
 
 ;;;  Forward Declarations:
@@ -61,16 +62,14 @@
 (defvar embark-collect-mode-hook)
 (defvar embark-after-export-hook)
 (defvar emacsvox-speak--header-name)
-(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 (declare-function emacsvox-speak--remember-name "emacsvox-speak-status")
 
 (defun emacsvox-embark--title-field ()
   "Return the protected field Embark includes in its destination name."
   (cond
    ((not (minibufferp))
-    (when (fboundp 'emacsvox--protect-buffer-name)
-      (let* ((name (buffer-name)) (field (emacsvox--protect-buffer-name name)))
-        (unless (eq field name) field))))
+    (let* ((name (buffer-name)) (field (emacsvox--protect-buffer-name name)))
+      (unless (eq field name) field)))
    ((emacsvox-aural--masked-completion-p (minibuffer-prompt-end) (point-max))
     (let ((field (minibuffer-contents-no-properties))
           (masked (emacsvox-aural--mask-passwords
@@ -101,9 +100,7 @@ A duplicate name may end with a number added by Emacs."
   "Confirm the collection displayed in BUFFER, or a completed EXPORT."
   (when (and (buffer-live-p buffer) (get-buffer-window buffer t))
     (with-current-buffer buffer
-      (let ((name (if (fboundp 'emacsvox--protect-buffer-name)
-                      (emacsvox--protect-buffer-name (buffer-name))
-                    (emacsvox-aural--spoken-buffer-name))))
+      (let ((name (emacsvox--protect-buffer-name (buffer-name))))
         (emacsvox-aural-submit
          (concat (if export "Exported to " "Collected into ") name)
          :module 'embark :occasion 'notification :interruption-policy 'lane
@@ -129,7 +126,7 @@ A duplicate name may end with a number added by Emacs."
 
 (defun emacsvox-embark--protect-buffer-rows (&rest _)
   "Carry title masks on printed buffer names without changing row targets."
-  (when (and (eq embark--type 'buffer) (fboundp 'emacsvox--protect-buffer-name))
+  (when (eq embark--type 'buffer)
     (dolist (entry tabulated-list-entries)
       (when-let* ((name (car entry)) ((stringp name))
                   (cell (aref (cadr entry) 0))

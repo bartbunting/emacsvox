@@ -33,16 +33,11 @@
 (require 'cl-lib)
 (require 'icomplete)
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-source)
 
 (declare-function emacsvox--minibuffer-prompt-text "emacsvox-advice-input")
-(declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
-
-(declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
-(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
-(declare-function emacsvox--completion-default-form "emacsvox-advice-input")
-(declare-function emacsvox--protect-default-choice "emacsvox-advice-input")
 
 (defun emacsvox-icomplete--choice (name category)
   "Keep input, title and default masks on a speech copy of NAME in CATEGORY."
@@ -97,7 +92,6 @@
       default-directory)))
 
 (declare-function emacsvox-pronounce-remove-local-entry "emacsvox-pronounce")
-(declare-function emacsvox--file-default-offset "emacsvox-advice-input")
 
 (defun emacsvox-icomplete--file-prompt (text directory)
   "Read DIRECTORY once in TEXT, even when Emacs omits it from the input."
@@ -203,9 +197,6 @@ REVIEW checks the choice after completion left the input alone."
 (defvar-local emacsvox-icomplete--review nil
   "Input count for a completion key that left the input unchanged.")
 
-(declare-function emacsvox-advice-completion--protect-buffer-input
-                  "emacsvox-advice-completion" (&optional partial))
-
 (defun emacsvox-icomplete--completed (before &optional index)
   "Read the result of completing BEFORE, or request the highlighted choice.
 INDEX is supplied when explicitly inserting a selected candidate."
@@ -213,7 +204,7 @@ INDEX is supplied when explicitly inserting a selected candidate."
     (if (equal before (minibuffer-contents-no-properties))
         ;; Tab can invalidate the cache.  Follow the resulting display.
         (setq emacsvox-icomplete--review num-input-keys)
-      (emacsvox-advice-completion--protect-buffer-input t)
+      (emacsvox--protect-buffer-input t)
       (setq emacsvox-icomplete--last-directory
             (emacsvox-aural--feedback-copy (emacsvox-icomplete--directory)))
       (let* ((text (emacsvox-aural-source-substring (minibuffer-prompt-end) (point-max)))
@@ -322,8 +313,6 @@ Free text bypasses the completion callback."
      (unless refused
        (list (emacsvox-aural-compatibility-icon
               (if buffer 'close-object 'delete-object)))))))
-
-(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
 
 (defun emacsvox-icomplete--removal-question (prompt choice file)
   "Protect CHOICE and the directory of a FILE in Fido's PROMPT.

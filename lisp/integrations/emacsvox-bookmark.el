@@ -32,6 +32,7 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-source)
 (require 'emacsvox-aural-submission)
 (require 'bookmark)
@@ -50,8 +51,6 @@
         ',target :after #',function '((name . emacsvox))))))
 
 ;;;   bookmarks
-
-(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 
 (defun emacsvox-bookmark--notice (text &optional cue events)
   "Present TEXT once for an explicit command, with optional CUE and EVENTS."

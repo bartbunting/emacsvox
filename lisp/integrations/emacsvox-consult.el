@@ -41,6 +41,7 @@
 
 (eval-when-compile (require 'cl-lib) (require 'xref))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-source)
 (require 'emacsvox-aural-submission)
 (eval-when-compile  (require 'consult "consult" 'no-error))
@@ -97,11 +98,9 @@
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 (declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 
-(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
-
 (defun emacsvox-consult--buffer-choice (pair)
   "Keep explicit title masks on the name in Consult's buffer PAIR."
-  (if (and (stringp (car-safe pair)) (fboundp 'emacsvox--protect-buffer-name))
+  (if (stringp (car-safe pair))
       (cons (emacsvox--protect-buffer-name (car pair)) (cdr pair))
     pair))
 

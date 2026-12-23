@@ -34,6 +34,7 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'bs)
@@ -71,16 +72,9 @@
        :occasion occasion
        :compatibility-actions actions))))
 
-(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 (declare-function emacsvox-speak--format-status "emacsvox-speak-status")
 
-(defun emacsvox-bs--protect-name (name)
-  "Keep the displayed NAME and its mouse properties with any title masks."
-  (if (fboundp 'emacsvox--protect-buffer-name)
-      (emacsvox--protect-buffer-name name)
-    name))
-
-(advice-add 'bs--get-name :filter-return #'emacsvox-bs--protect-name)
+(advice-add 'bs--get-name :filter-return #'emacsvox--protect-buffer-name)
 
 (defun emacsvox-bs--mode-label ()
   "Format the mode label in the target buffer."

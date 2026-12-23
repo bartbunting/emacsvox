@@ -55,6 +55,42 @@
      emacsvox--advice-semantic-complete-symbol-around))
   "Completion commands migrated to directly registered native advice.")
 
+(ert-deftest emacsvox-completion-protects-choices-before-input-advice ()
+  "Keep an early choice out of records, even before the command hooks load."
+  (let ((emacs (expand-file-name invocation-name invocation-directory))
+        (lisp (file-name-directory (locate-library "emacsvox-preamble"))))
+    ;; Each adapter gets a fresh Emacs so a previous one cannot load its helpers.
+    (pcase-dolist
+        (`(,adapter ,read-choice)
+         '((emacsvox-icomplete (emacsvox-icomplete--choice name nil))
+           (emacsvox-vertico (emacsvox-vertico--protect-choice name))
+           (emacsvox-ivy (progn (emacsvox-ivy--protect-input)
+                                (emacsvox-ivy--protect-choice name)))
+           (emacsvox-ido (progn
+                           (setq-local ido-cur-item 'list)
+                           (emacsvox-ido--protect-match (propertize name 'secret t) name)
+                           name))))
+      (let ((check
+             `(progn
+                (setq load-prefer-newer ,load-prefer-newer)
+                (require 'emacsvox-preamble)
+                (require ',adapter)
+                (dolist (feature '(emacsvox-advice emacsvox-advice-input
+                                   emacsvox-advice-editing emacsvox-advice-messages
+                                   emacsvox-advice-completion))
+                  (when (featurep feature) (error "Loaded %s" feature)))
+                (with-current-buffer (window-buffer (minibuffer-window))
+                  (insert (propertize "alpha" 'secret t))
+                  (let* ((name (copy-sequence "alpha"))
+                         (choice ,read-choice))
+                    (unless (and (equal "alpha" choice)
+                                 (equal "hidden password" (emacsvox-aural--feedback-copy choice)))
+                      (error "Choice lost its text or its protection")))))))
+        (with-temp-buffer
+          (unless (equal 0 (call-process emacs nil t nil "-Q" "--batch" "-L" lisp
+                                         "--eval" (prin1-to-string check)))
+            (ert-fail (format "%s before input advice: %s" adapter (buffer-string)))))))))
+
 (ert-deftest emacsvox-completion-advice-is-directly-registered ()
   "Migrated completion advice uses native advice directly."
   (dolist (target emacsvox-test--completion-after-targets)
@@ -1961,6 +1997,29 @@ Return the inserted text and both queued utterances."
                                             (format "%S" emacsvox-aural-presentation-history)))))))
       (delete-process tts-speaker-process)
       (mapc #'kill-buffer (list home book left right)))))
+
+(ert-deftest emacsvox-completion-graphical-buffer-prefix-then-public-choice ()
+  "Protect a shared prefix until completion identifies a public buffer."
+  (skip-unless (display-graphic-p))
+  (let ((private (generate-new-buffer "Dovecote journal"))
+        (public (generate-new-buffer "Dovecote public"))
+        (minibuffer-local-completion-map (copy-keymap minibuffer-local-completion-map))
+        (read-buffer-function nil) (completion-auto-select nil)
+        (completion-styles '(basic))
+        (unread-command-events (append (kbd "D o v TAB <f7> p TAB <f7> RET") '(7)))
+        copies)
+    (unwind-protect
+        (save-window-excursion
+          (with-current-buffer private
+            (setq-local header-line-format '((:propertize "Dovecote" secret t))))
+          (define-key minibuffer-local-completion-map [f7]
+                      (lambda ()
+                        (interactive)
+                        (push (emacsvox-aural--feedback-copy (minibuffer-contents)) copies)))
+          (should (equal "Dovecote public" (read-buffer "Review: ")))
+          (should (equal '("hidden password " "Dovecote public") (nreverse copies))))
+      (kill-buffer private)
+      (kill-buffer public))))
 
 (ert-deftest emacsvox-completion-graphical-buffer-list-title-masks ()
   "Keep the selected name and its position while protecting the list and speech."

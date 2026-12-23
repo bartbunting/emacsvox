@@ -33,10 +33,10 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'dictionary)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-advice-editing)
-(require 'emacsvox-advice-input)
 
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
