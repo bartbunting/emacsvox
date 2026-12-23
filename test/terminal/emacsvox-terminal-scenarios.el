@@ -1222,6 +1222,37 @@ identify a field after the first letters or a whole line were sent."
                    "Recording cancelled. No terminal input recorded")
          '(:sent ""))))
 
+(defun emacsvox-terminal-test--line-review (replay enter)
+  "Use REPLAY and ENTER to keep an unsent word out of live and frozen output."
+  (funcall
+   replay 48 6
+   (list "first\r\nsecond\r\nthird\r\nfourth\r\nfifth\r\nwork$ "
+         '(:wait 180) '(:speech "first\nsecond\nthird\nfourth\nfifth\nwork$ ")
+         (lambda ()
+           (funcall enter (lambda () (list (point-min) (point) '("texindex"))))
+           (insert "texin")
+           (execute-kbd-macro (kbd "TAB"))
+           (backward-char 2)
+           (save-window-excursion (execute-kbd-macro (kbd "C-e q r"))))
+         '(:speech "Frozen screen review opened. Terminal row 6 of 6, captured cursor: work$ ")
+         "\r\nnotice\r\nwork$ " '(:wait 180) '(:speech "notice\nwork$ ")
+         (lambda ()
+           (should-not (string-search "Tab completed" (emacsvox-terminal--explain-view)))
+           (execute-kbd-macro (kbd "C-e q l"))
+           (save-window-excursion
+             (pop-to-buffer emacsvox-terminal--review-buffer)
+             (should (derived-mode-p 'emacsvox-terminal-review-mode))
+             (should (string-search "first" (buffer-string)))
+             (should-not (string-match-p "texindex\\|notice" (buffer-string)))
+             (execute-kbd-macro (kbd "C-e q e q")))
+           (let ((draft (emacsvox-terminal--draft-at-point)))
+             (should (equal "texindex" (buffer-substring-no-properties (car draft) (cdr draft))))
+             (should (= (point) (- (cdr draft) 2)))))
+         '(:speech "Current terminal row 6 of 6: work$ "
+                   "Terminal profile. Main screen. Line mode. Tab completed the input"
+                   "Frozen screen review closed")
+         '(:sent ""))))
+
 (defun emacsvox-terminal-test--line-reset (replay enter)
   "Use REPLAY and ENTER to invalidate a menu on a password prompt or process change."
   (dolist (boundary '(protected process))
@@ -1251,6 +1282,7 @@ identify a field after the first letters or a whole line were sent."
   "Register shared scenarios under PREFIX using REPLAY.
 An adapter supplying ENTER also runs the editable line scenarios."
   (let ((line (when enter '(emacsvox-terminal-test--line-deletion
+                            emacsvox-terminal-test--line-review
                             emacsvox-terminal-test--line-tab
                             emacsvox-terminal-test--line-reset))))
     (cons
