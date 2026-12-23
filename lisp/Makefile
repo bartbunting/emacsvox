@@ -108,6 +108,7 @@ core/emacsvox-tracked-reading.elc \
 core/emacsvox-speak-characters.elc \
 core/emacsvox-speak-presentation.elc \
 core/emacsvox-reading-lines.elc \
+core/emacsvox-completion-field.elc \
 core/emacsvox-speak-completion.elc \
 core/emacsvox-speak-messages.elc \
 core/emacsvox-speak-time.elc \
@@ -201,6 +202,7 @@ core/emacsvox-tracked-reading.elc \
 core/emacsvox-speak-characters.elc \
 core/emacsvox-speak-presentation.elc \
 core/emacsvox-reading-lines.elc \
+core/emacsvox-completion-field.elc \
 core/emacsvox-speak-completion.elc \
 core/emacsvox-speak-messages.elc \
 core/emacsvox-speak-time.elc \
@@ -750,7 +752,8 @@ terminal/interaction/emacsvox-terminal-registry.elc
 terminal/input/emacsvox-terminal-editing.elc: terminal/interaction/emacsvox-terminal-activity.elc \
 terminal/output/emacsvox-terminal-results.elc terminal/screen/emacsvox-terminal-capture.elc \
 terminal/mux/emacsvox-terminal-layout.elc
-terminal/input/emacsvox-terminal-draft-completion.elc: terminal/core/emacsvox-terminal-session.elc
+terminal/input/emacsvox-terminal-draft-completion.elc: terminal/core/emacsvox-terminal-session.elc \
+core/emacsvox-completion-field.elc
 terminal/input/emacsvox-terminal-motion.elc: terminal/input/emacsvox-terminal-editing.elc \
 terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-menu.elc \
 terminal/screen/emacsvox-terminal-comparison.elc terminal/mux/emacsvox-terminal-area.elc \
@@ -977,7 +980,8 @@ core/emacsvox-advice-input.elc core/emacsvox-advice-messages.elc
 core/emacsvox-wizards.elc: aural/emacsvox-aural-submission.elc
 core/emacsvox-speak-characters.elc: speech/tts-speak.elc
 core/emacsvox-speak-presentation.elc: speech/tts-speak.elc
-core/emacsvox-speak-completion.elc: speech/tts-speak.elc
+core/emacsvox-speak-completion.elc: speech/tts-speak.elc core/emacsvox-completion-field.elc
+integrations/emacsvox-corfu.elc: core/emacsvox-completion-field.elc
 core/emacsvox-speak-messages.elc: speech/tts-speak.elc
 core/emacsvox-speak-time.elc: speech/tts-speak.elc core/emacsvox-speak-messages.elc aural/emacsvox-aural-submission.elc
 core/emacsvox-speak-windows.elc: speech/tts-speak.elc aural/emacsvox-aural-source.elc aural/emacsvox-aural-submission.elc

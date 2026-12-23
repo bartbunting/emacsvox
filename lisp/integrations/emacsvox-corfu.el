@@ -53,6 +53,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-completion-field)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'corfu nil 'noerror)
@@ -240,7 +241,7 @@ INDEX defaults to the current candidate.  Use just the total for COUNT-ONLY-P."
                 (candidate (nth index corfu--candidates)))
       (pcase-let ((`(,prefix ,suffix) (emacsvox-corfu--candidate-affixes candidate))
                   (total (emacsvox-corfu--total))
-                  (field (bound-and-true-p completion-in-region--data)))
+                  (field (emacsvox-completion-field--bounds)))
         (list (emacsvox-advice-completion--preview-choice candidate (car field) (cadr field))
               prefix suffix
               (if count-only-p
@@ -271,7 +272,7 @@ Use OMIT-POSITION for a suggestion while the input has focus."
 
 (defun emacsvox-corfu--protected-p ()
   "Check whether a password field conceals the live completion range."
-  (let ((data (bound-and-true-p completion-in-region--data)))
+  (let ((data (emacsvox-completion-field--bounds)))
     (emacsvox-aural--concealed-input-p (car data) (cadr data))))
 
 (defun emacsvox-corfu--count-text (&optional prefix)
@@ -356,7 +357,7 @@ audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
 (defun emacsvox-corfu--focus-text ()
   "Read the selected row or the actual input retained by Return."
   (or (emacsvox-corfu--candidate-with-annotation)
-      (let* ((data (bound-and-true-p completion-in-region--data))
+      (let* ((data (emacsvox-completion-field--bounds))
              (beg (car data)) (end (cadr data))
              (input (when (and (emacsvox-aural--completion-range-p beg end) (< beg end))
                       (emacsvox-aural-source-substring beg end))))
@@ -388,7 +389,7 @@ audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
 
 (defun emacsvox-corfu--completion-markers ()
   "Return markers around the active completion input, or nil."
-  (when-let* ((data (bound-and-true-p completion-in-region--data))
+  (when-let* ((data (emacsvox-completion-field--bounds))
               (start (nth 0 data))
               (end (nth 1 data)))
     (when (emacsvox-aural--completion-range-p start end)
@@ -513,7 +514,7 @@ CHANGED-P is non-nil when common-prefix expansion changed the input."
         (progn
           (let ((emacsvox-corfu--start (car markers))
                 (emacsvox-advice-completion--provider
-                 (list (current-buffer) (nth 2 (bound-and-true-p completion-in-region--data)))))
+                 (list (current-buffer) (emacsvox-completion-field--table))))
             (setq result (apply orig-fun args)))
           (when (and interactive-p (emacsvox-corfu--readable-result-p markers))
             (let* ((after (emacsvox-corfu--marker-text markers))

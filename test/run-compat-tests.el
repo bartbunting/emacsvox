@@ -22,7 +22,7 @@
   (emacsvox-test--silence-audio root)
   (load (expand-file-name "emacsvox-preamble.el" lisp) nil nil)
   (dolist (module '(emacsvox-paths-tests emacsvox-emoji-tests emacsvox-startup-tests
-                    emacsvox-input-tests emacsvox-voice-tests
+                    emacsvox-input-tests emacsvox-completion-field-tests emacsvox-voice-tests
                     emacsvox-widget-tests emacsvox-org-tests
                     emacsvox-eww-tests emacsvox-reading-dom-tests emacsvox-epub-tests
                     emacsvox-autoload-tests emacsvox-native-bytecode-tests

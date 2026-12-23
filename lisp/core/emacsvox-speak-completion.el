@@ -35,6 +35,7 @@
 
 (require 'cl-lib)
 (require 'minibuffer)
+(require 'emacsvox-completion-field)
 (require 'tts-speak)
 (require 'emacsvox-aural-source)
 
@@ -244,7 +245,7 @@ Stay on the current choice when the search fails."
          (memq (bound-and-true-p ems--interactive-fn-name) '(pcomplete pcomplete-list)))
     (list (pcomplete-begin 'last) (point)))
    ((bound-and-true-p completion-in-region-mode)
-    (bound-and-true-p completion-in-region--data))))
+    (emacsvox-completion-field--bounds))))
 
 (defun emacsvox-speak-completion--private-source-p (&optional live)
   "Check for concealed input or, without LIVE, a mark to redact in records."

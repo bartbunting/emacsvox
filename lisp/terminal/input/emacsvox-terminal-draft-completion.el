@@ -32,6 +32,7 @@
 
 ;;; Code:
 
+(require 'emacsvox-completion-field)
 (require 'emacsvox-terminal-session)
 
 (declare-function emacsvox-terminal--protected-row-p "emacsvox-terminal-frontier" ())
@@ -43,18 +44,19 @@
 (defvar emacsvox-terminal--draft-finish-hook nil
   "Functions that release a completion interface when line editing ends.")
 
-(defvar-local emacsvox-terminal--draft-field nil
-  "End marker, word start and offset for one active completion field.")
-
 (defvar emacsvox-terminal--draft-restriction nil
   "Buffer and generation while a provider examines the editable draft.")
+
+(defun emacsvox-terminal--draft-protected-p ()
+  "Whether the terminal is handling protected input or could still echo it."
+  (or (emacsvox-terminal--protected-row-p)
+      (eq (emacsvox-terminal--observation-hold) 'protected-input)))
 
 (defun emacsvox-terminal--current-draft-p (restriction)
   "Whether RESTRICTION can still examine input in this terminal session."
   (and (eq (car restriction) (current-buffer))
        (eql (cdr restriction) emacsvox-terminal--generation)
-       (not (emacsvox-terminal--protected-row-p))
-       (not (eq (emacsvox-terminal--observation-hold) 'protected-input))))
+       (not (emacsvox-terminal--draft-protected-p))))
 
 (defun emacsvox-terminal--restore-draft-restriction ()
   "Exclude new terminal output before returning to a completion provider.
@@ -67,42 +69,12 @@ An adapter that replaces the draft can also lose the narrowing entirely."
       ;; The original line editor or terminal session ended.
       (narrow-to-region (point) (point)))))
 
-(defun emacsvox-terminal--forget-draft-field ()
-  "Release the field as soon as its completion session ends."
-  (setq emacsvox-terminal--draft-field nil)
-  (remove-hook 'completion-in-region-mode-hook #'emacsvox-terminal--forget-draft-field t))
-
-(defun emacsvox-terminal--draft-field-active-p ()
-  "Check the specific completion session owned by this draft."
-  (and emacsvox-terminal--draft-field completion-in-region-mode
-       (eq (car emacsvox-terminal--draft-field) (cadr completion-in-region--data))))
-
 (defun emacsvox-terminal--realign-draft-field ()
-  "Move the active field with the draft after a terminal redraw.
-Emacs retains the start marker to check the field, while some interfaces
-keep a separate integer for selecting a candidate.  New output can be
-inserted exactly at the first character of the word."
-  (when emacsvox-terminal--draft-field
-    (pcase-let ((`(,end ,beg ,offset) emacsvox-terminal--draft-field))
-      (if-let* (((emacsvox-terminal--draft-field-active-p))
-                (draft (emacsvox-terminal--draft-bounds))
-                (field (+ (car draft) offset))
-                ((and (eq (marker-buffer end) (current-buffer))
-                      (<= (car draft) field end (cdr draft)))))
-          (progn
-            (when (markerp beg) (set-marker beg field))
-            (when (integerp (car completion-in-region--data))
-              (setcar completion-in-region--data field)))
-        (emacsvox-terminal--forget-draft-field)))))
-
-(defun emacsvox-terminal--track-draft-field (beg offset)
-  "Remember the active field at BEG by its OFFSET inside the draft."
-  (when-let* ((completion-in-region-mode)
-              (end (cadr completion-in-region--data))
-              ((and (markerp end) (eq (marker-buffer end) (current-buffer))
-                    (= beg (car completion-in-region--data)))))
-    (setq emacsvox-terminal--draft-field (list end beg offset))
-    (add-hook 'completion-in-region-mode-hook #'emacsvox-terminal--forget-draft-field nil t)))
+  "Follow the active field after a redraw while the draft is still editable."
+  (when (emacsvox-completion-field--active-p)
+    (emacsvox-completion-field--follow
+     (unless (emacsvox-terminal--draft-protected-p)
+       (emacsvox-terminal--draft-bounds)))))
 
 (defun emacsvox-terminal--draft-predicate (predicate)
   "Check PREDICATE inside the live draft on subsequent commands."
@@ -126,7 +98,7 @@ inserted exactly at the first character of the word."
                     (when completion-in-region-mode-predicate
                       (emacsvox-terminal--draft-predicate completion-in-region-mode-predicate))))
               (prog1 (funcall provider beg end table pred)
-                (emacsvox-terminal--track-draft-field beg offset))))))
+                (emacsvox-completion-field--track beg offset))))))
     (funcall command)))
 
 (defun emacsvox-terminal--draft-bound-p (position)
@@ -198,8 +170,7 @@ may recheck the field after COMMAND has restored the full terminal."
 
 (defun emacsvox-terminal--finish-draft ()
   "Release any completion interface enabled temporarily for this draft."
-  (when (emacsvox-terminal--draft-field-active-p) (completion-in-region-mode -1))
-  (emacsvox-terminal--forget-draft-field)
+  (emacsvox-completion-field--close)
   (run-hooks 'emacsvox-terminal--draft-finish-hook))
 
 (defun emacsvox-terminal--complete-input ()

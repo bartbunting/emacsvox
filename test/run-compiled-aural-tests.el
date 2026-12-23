@@ -66,6 +66,7 @@
           "core/emacsvox-speak-characters.el"
           "core/emacsvox-speak-presentation.el"
           "core/emacsvox-reading-lines.el"
+          "core/emacsvox-completion-field.el"
           "core/emacsvox-speak-completion.el"
           "core/emacsvox-speak-messages.el"
           "core/emacsvox-speak-time.el"

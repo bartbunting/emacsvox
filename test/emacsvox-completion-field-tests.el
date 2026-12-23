@@ -1,0 +1,61 @@
+;;; emacsvox-completion-field-tests.el --- Moving completion input  -*- lexical-binding: t; -*-
+;; Copyright (C) 2026 Bart Bunting
+;; Copyright (C) 2026 Emacsvox contributors
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;;; Commentary:
+
+;; Exercise the ordinary Emacs completion session without a terminal or popup package.
+
+;;; Code:
+
+(require 'ert)
+(require 'emacsvox-completion-field)
+
+(ert-deftest emacsvox-completion-field-follows-the-word-in-moving-input ()
+  "The word and the predicate must agree after output at the input boundary."
+  (save-window-excursion
+    (with-temp-buffer
+      (insert "ev")
+      (let ((start (point-min-marker))
+            (table '("event" "eval"))
+            (completion-auto-help t)
+            (completion-cycle-threshold nil)
+            (completion-in-region-mode-predicate #'always))
+        (unwind-protect
+            (progn
+              (completion-in-region start (point) table)
+              (emacsvox-completion-field--track start 0)
+              (should (emacsvox-completion-field--active-p))
+              (should (eq table (emacsvox-completion-field--table)))
+              (goto-char start)
+              (insert "notice\n")
+              (emacsvox-completion-field--follow (cons (point) (point-max)))
+              (should (= start (point)))
+              (should (equal (apply #'buffer-substring (emacsvox-completion-field--bounds)) "ev"))
+              (emacsvox-completion-field--follow nil)
+              (should-not completion-in-region-mode))
+          (when completion-in-region-mode (completion-in-region-mode -1)))))))
+
+(ert-deftest emacsvox-completion-field-selection-and-predicate-use-the-same-start ()
+  "A menu can keep a number while the predicate retains the start marker."
+  (with-temp-buffer
+    (insert "to ev")
+    (let* ((start (copy-marker 4))
+           (completion-in-region-mode t)
+           (completion-in-region--data (list 4 (point-max-marker))))
+      (emacsvox-completion-field--track start 3)
+      (goto-char (point-min))
+      (insert "notice\n")
+      (emacsvox-completion-field--follow (cons (point) (point-max)))
+      (should (= start (car (emacsvox-completion-field--bounds)) (+ 3 (point))))
+      (should (equal (apply #'buffer-substring (emacsvox-completion-field--bounds)) "ev"))
+      ;; A new session at the same coordinates has its own end marker.
+      (let ((completion-in-region--data (list (+ 3 (point)) (point-max-marker))))
+        (emacsvox-completion-field--follow (cons (point-min) (point-max)))
+        (emacsvox-completion-field--close)
+        (should completion-in-region-mode)
+        (should (equal (apply #'buffer-substring (emacsvox-completion-field--bounds)) "ev"))))))
+
+(provide 'emacsvox-completion-field-tests)
+;;; emacsvox-completion-field-tests.el ends here
