@@ -693,7 +693,7 @@
               (cl-incf emacsvox-terminal--generation)
               (funcall observe "stale"))
             (unless (equal (nreverse edits)
-                           '((history "echo here") (empty-history "") (deletion "e")))
+                           '((history "echo here") (empty-history "") (deleted-character "e")))
               (error "Unexpected local edits")))))
       (dolist (feature '(emacsvox-advice-editing emacsvox-terminal-feedback
                          emacsvox-terminal-line-feedback emacsvox-terminal-submission
@@ -717,7 +717,7 @@
                  (lambda (char) (push char spoken))))
         (emacsvox-terminal--present-line-edit 'history "echo here")
         (emacsvox-terminal--present-line-edit 'empty-history "")
-        (emacsvox-terminal--present-line-edit 'deletion "λ")
+        (emacsvox-terminal--present-line-edit 'deleted-character "λ")
         (unless (equal (nreverse spoken)
                        '(("echo here" navigation replaceable history)
                          ("Empty terminal history input" navigation replaceable history)

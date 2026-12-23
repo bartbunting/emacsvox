@@ -1179,8 +1179,11 @@ identify a field after the first letters or a whole line were sent."
            (backward-char 3)
            (execute-kbd-macro (kbd "C-d")))
          '(:speech deletion ?λ) '(:sent "")
+         (lambda () (execute-kbd-macro (kbd "C-e q e")))
+         '(:speech "Terminal profile. Main screen. Line mode. Control-D deleted a character")
          "\r\nnotice\r\nwork$ " '(:wait 180) '(:speech "notice\nwork$ ")
          (lambda ()
+           (should-not (string-search "Control-D" (emacsvox-terminal--explain-view)))
            (let ((draft (emacsvox-terminal--draft-at-point)))
              (should (equal "abc" (buffer-substring-no-properties (car draft) (cdr draft))))
              (should (= (1+ (car draft)) (point))))
@@ -1200,7 +1203,8 @@ identify a field after the first letters or a whole line were sent."
          (lambda () (execute-kbd-macro (kbd "C-d")))
          '(:speech deletion ?a) '(:sent "")
          (lambda () (execute-kbd-macro (kbd "C-d")))
-         '(:wait 100) '(:speech) '(:sent "\C-d"))))
+         '(:wait 100) '(:speech) '(:sent "\C-d")
+         (lambda () (should-not (string-search "deleted" (emacsvox-terminal--explain-view)))))))
 
 (defun emacsvox-terminal-test--line-tab (replay enter)
   "Check local Tab and explicit review using REPLAY and ENTER."
@@ -1274,7 +1278,7 @@ identify a field after the first letters or a whole line were sent."
                          ('protected (emacsvox-terminal--clear-sensitive-screen-state t))
                          ('process (emacsvox-terminal--cancel-process)))
                        (should-not completion-in-region-mode)
-                       (should-not (emacsvox-terminal--line-tab-result)))
+                       (should-not (emacsvox-terminal--line-result)))
                    (when completion-in-region-mode (completion-in-region-mode -1)))))
              '(:sent ""))))))
 

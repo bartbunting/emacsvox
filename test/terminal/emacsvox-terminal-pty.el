@@ -149,6 +149,7 @@
               ('completion (emacsvox-terminal-pty--completion layout))
               ('line-completion (emacsvox-terminal-pty--line-completion))
               ('line-deletion (emacsvox-terminal-pty--line-deletion process))
+              ('line-history (emacsvox-terminal-pty--line-history))
               ('repaint (emacsvox-terminal-pty--repaint))
               ('regions (emacsvox-terminal-pty--regions layout))
               ('settings (emacsvox-terminal-pty--settings))
@@ -215,6 +216,29 @@
     (execute-kbd-macro (kbd "C-e q c"))
     (should (equal (cadar emacsvox-terminal-pty--events) "No terminal completion output is retained"))))
 
+(defun emacsvox-terminal-pty--line-history ()
+  "Recall a submitted command and review the result without repeating it."
+  (execute-kbd-macro (kbd (if (derived-mode-p 'term-mode) "C-c C-j" "C-c C-l")))
+  (execute-kbd-macro "echo sample")
+  (execute-kbd-macro (kbd "RET"))
+  (emacsvox-terminal-pty--await
+   'reply (lambda ()
+            (and (string-match-p "sample.*\n.*host" (plist-get emacsvox-terminal--screen-snapshot :text))
+                 (not emacsvox-terminal--quiescence-timer))))
+  (setq emacsvox-terminal-pty--events nil)
+  (execute-kbd-macro (kbd "M-p"))
+  (should (equal (mapcar #'cadr emacsvox-terminal-pty--events) '("echo sample")))
+  (execute-kbd-macro (kbd "C-e q e"))
+  (should (equal (cadar emacsvox-terminal-pty--events)
+                 "Terminal profile. Main screen. Line mode. History input selected for speech"))
+  ;; EAT and Ghostel restore the draft.  Term cycles through the ring.
+  (unless (derived-mode-p 'term-mode)
+    (execute-kbd-macro (kbd "M-n"))
+    (should (equal (cadar emacsvox-terminal-pty--events) "Empty terminal history input"))
+    (execute-kbd-macro (kbd "C-e q e"))
+    (should (equal (cadar emacsvox-terminal-pty--events)
+                   "Terminal profile. Main screen. Line mode. History input was empty"))))
+
 (defun emacsvox-terminal-pty--line-deletion (process)
   "Use Control-D to edit a draft, then deliver EOF to the real shell PROCESS."
   (execute-kbd-macro (kbd (if (derived-mode-p 'term-mode) "C-c C-j" "C-c C-l")))
@@ -237,6 +261,8 @@
         (setq feedback nil)
         (execute-kbd-macro (kbd "C-u 2 C-d"))
         (should (equal feedback '("cd")))
+        (should (string-suffix-p "Line mode. Control-D deleted several characters"
+                                 (emacsvox-terminal--explain-view)))
         (execute-kbd-macro (kbd "C-u - 1 C-d"))
         (should (equal feedback '(?a deletion "cd")))
         (should (= start (point)))))
@@ -653,6 +679,9 @@
 
 (ert-deftest emacsvox-terminal-pty-direct-completion ()
   (emacsvox-terminal-pty--run 'direct 'completion))
+
+(ert-deftest emacsvox-terminal-pty-direct-line-history ()
+  (emacsvox-terminal-pty--run 'direct 'line-history))
 
 (ert-deftest emacsvox-terminal-pty-direct-line-deletion ()
   (let* ((advice #'emacsvox--advice-delete-char-around)

@@ -51,7 +51,7 @@
   "Identity of the retained focus last selected for speech.")
 
 (defvar-local emacsvox-terminal--last-decision nil
-  "Latest reason, optionally paired with an interruption or local Tab result.
+  "Latest reason, optionally paired with an interruption or local edit result.
 Keep only categories.  The next input or decision retires both together.")
 
 (defvar-local emacsvox-terminal--last-status-text nil
@@ -72,17 +72,18 @@ Keep only categories.  The next input or decision retires both together.")
   (let ((detail (cdr-safe emacsvox-terminal--last-decision)))
     (when (consp detail) detail)))
 
-(defun emacsvox-terminal--line-tab-result ()
-  "Return the last local Tab outcome until another decision supersedes it."
-  (when (eq (car-safe emacsvox-terminal--last-decision) 'line-tab)
+(defun emacsvox-terminal--line-result ()
+  "Return the last local edit category until another decision supersedes it."
+  (when (eq (car-safe emacsvox-terminal--last-decision) 'line-edit)
     (cdr emacsvox-terminal--last-decision)))
 
-(defun emacsvox-terminal--remember-line-tab (result)
-  "Keep local Tab RESULT for review, or clear it when RESULT is nil.
-No key went to the program, so leave the delivery recording alone."
-  (cond ((memq result '(completed unchanged no-match completion corfu indent miss-indent retry failed))
-         (setq emacsvox-terminal--last-decision (cons 'line-tab result)))
-        ((emacsvox-terminal--line-tab-result) (setq emacsvox-terminal--last-decision nil))))
+(defun emacsvox-terminal--remember-line-result (result)
+  "Keep only a known line editing RESULT for review.
+A nil result clears a prior local edit and leaves program decisions alone."
+  (cond ((memq result '(deleted-character deleted-text history empty-history
+                        completed unchanged no-match completion corfu indent miss-indent retry failed))
+         (setq emacsvox-terminal--last-decision (cons 'line-edit result)))
+        ((emacsvox-terminal--line-result) (setq emacsvox-terminal--last-decision nil))))
 
 (defun emacsvox-terminal--diagnose-output (decision reason &optional interruption)
   "Record content-free output DECISION and REASON when diagnostics are enabled.

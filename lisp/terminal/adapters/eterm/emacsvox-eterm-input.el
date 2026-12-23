@@ -79,7 +79,7 @@ A prefix argument or an active region requests indentation directly."
         (prog1 (call-interactively #'indent-for-tab-command)
           (when (and local (eql generation emacsvox-terminal--generation)
                      (emacsvox-eterm--input-ready-p) (emacsvox-terminal--draft-at-point))
-            (emacsvox-terminal--remember-line-tab (if complete 'miss-indent 'indent))))))))
+            (emacsvox-terminal--remember-line-result (if complete 'miss-indent 'indent))))))))
 
 (defun emacsvox-eterm--raw-key-p ()
   "Recognise commands that forward the current event to Term."

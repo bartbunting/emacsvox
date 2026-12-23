@@ -51,7 +51,7 @@ so the recipient can respect hidden or muted characters."
         (when (and (eq buffer (current-buffer))
                    (eql generation emacsvox-terminal--generation)
                    (not (emacsvox-terminal--draft-protected-p)))
-          (funcall report 'deletion text))))))
+          (funcall report (if (length= text 1) 'deleted-character 'deleted-text) text))))))
 
 (defun emacsvox-terminal--recall-draft (report)
   "Pass the history result and editable text to REPORT immediately.

@@ -35,7 +35,7 @@
 (require 'emacsvox-completion-field)
 (require 'emacsvox-terminal-session)
 
-(declare-function emacsvox-terminal--remember-line-tab "emacsvox-terminal-feedback" (result))
+(declare-function emacsvox-terminal--remember-line-result "emacsvox-terminal-feedback" (result))
 (defvar ems--interactive-fn-name)
 
 (defvar emacsvox-terminal--draft-restriction nil
@@ -152,13 +152,13 @@ may recheck the field after COMMAND has restored the full terminal."
     (unwind-protect
         (save-restriction (emacsvox-terminal--query-draft command))
       (when (and emacsvox-terminal--draft-outcome (emacsvox-terminal--lookup-bounds))
-        (emacsvox-terminal--remember-line-tab emacsvox-terminal--draft-outcome)))))
+        (emacsvox-terminal--remember-line-result emacsvox-terminal--draft-outcome)))))
 
 (defun emacsvox-terminal--finish-draft ()
   "Release any completion interface enabled temporarily for this draft."
   (emacsvox-completion-field--release)
   (when (emacsvox-terminal--attached-p)
-    (emacsvox-terminal--remember-line-tab nil)))
+    (emacsvox-terminal--remember-line-result nil)))
 
 (defun emacsvox-terminal--complete-input ()
   "Offer only the editable line at point to Emacs completion."

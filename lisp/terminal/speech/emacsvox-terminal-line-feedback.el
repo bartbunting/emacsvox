@@ -39,9 +39,9 @@
 
 (defun emacsvox-terminal--present-line-edit (result text)
   "Announce a confirmed local RESULT using TEXT only for this edit."
-  (emacsvox-terminal--remember-line-tab nil)
+  (emacsvox-terminal--remember-line-result result)
   (pcase-exhaustive result
-    ('deletion (emacsvox--present-deletion 'delete-char text))
+    ((or 'deleted-character 'deleted-text) (emacsvox--present-deletion 'delete-char text))
     ((or 'history 'empty-history)
      (emacsvox-terminal--submit
       (if (eq result 'empty-history) "Empty terminal history input"
@@ -54,6 +54,9 @@
 
 (defun emacsvox-terminal--delete-in-draft (target original &rest arguments)
   "Run TARGET's ORIGINAL command with ARGUMENTS and read a local deletion."
+  ;; EOF and failed edits must not repeat a previous local deletion.
+  (when (eq ems--interactive-fn-name target)
+    (emacsvox-terminal--remember-line-result nil))
   (if-let* ((observe (emacsvox-terminal--draft-deletion-observer
                       (or (car arguments) 1) #'emacsvox-terminal--present-line-edit)))
       (emacsvox--deletion-around target original arguments nil observe t)

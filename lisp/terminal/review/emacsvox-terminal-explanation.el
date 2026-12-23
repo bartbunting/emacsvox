@@ -182,9 +182,13 @@
     ('redraw-unknown "Redraw completion unknown. Automatic reading suspended")
     (_ (emacsvox-terminal--explain-interaction (emacsvox-terminal--decision-reason)))))
 
-(defun emacsvox-terminal--explain-line-tab (result)
-  "Describe the observed RESULT of Tab without quoting the editable line."
+(defun emacsvox-terminal--explain-line-result (result)
+  "Describe a local RESULT without quoting the editable line."
   (pcase result
+    ('deleted-character "Control-D deleted a character")
+    ('deleted-text "Control-D deleted several characters")
+    ('history "History input selected for speech")
+    ('empty-history "History input was empty")
     ('corfu "Tab opened Corfu")
     ('completion "Tab opened the completion list")
     ('completed "Tab completed the input")
@@ -207,7 +211,7 @@ session names and application text."
          (area (and (plist-get screen :size) (emacsvox-terminal--application-area screen)))
          (activity (emacsvox-terminal--current-activity screen))
          (interruption (emacsvox-terminal--decision-interruption))
-         (line-tab (emacsvox-terminal--explain-line-tab (emacsvox-terminal--line-tab-result)))
+         (line-result (emacsvox-terminal--explain-line-result (emacsvox-terminal--line-result)))
          (direct (plist-get activity :direct))
          (locations (or (and (eq (plist-get control :kind) 'blank) (emacsvox-terminal--mux-path control))
                         (and area (not direct)
@@ -225,7 +229,7 @@ session names and application text."
            (t "Main screen")))
          (kind
           (cond
-           (line-tab "Line mode")
+           (line-result "Line mode")
            (control (emacsvox-terminal--mux-control-label control))
            (profile (if emacsvox-terminal--profile-suspended "Waiting for editor evidence" (plist-get profile :label)))
            ((emacsvox-terminal--activity-label activity))
@@ -238,7 +242,7 @@ session names and application text."
            (t "Interaction uncertain")))
          (why
           (cond
-           (line-tab)
+           (line-result)
            (emacsvox-terminal--interpretation-paused "Terminal speech is paused")
            ((and (not control) (emacsvox-terminal--unresolved-view-p screen))
             "Active area unavailable")
