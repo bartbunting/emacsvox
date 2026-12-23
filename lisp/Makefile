@@ -270,6 +270,7 @@ integrations/emacsvox-comint.elc \
 integrations/emacsvox-company.elc \
 integrations/emacsvox-compile.elc \
 integrations/emacsvox-consult.elc \
+integrations/emacsvox-corfu-input.elc \
 integrations/emacsvox-corfu.elc \
 integrations/emacsvox-cperl.elc \
 integrations/emacsvox-custom.elc \
@@ -982,7 +983,8 @@ core/emacsvox-wizards.elc: aural/emacsvox-aural-submission.elc
 core/emacsvox-speak-characters.elc: speech/tts-speak.elc
 core/emacsvox-speak-presentation.elc: speech/tts-speak.elc
 core/emacsvox-speak-completion.elc: speech/tts-speak.elc core/emacsvox-completion-field.elc
-integrations/emacsvox-corfu.elc: core/emacsvox-completion-field.elc
+integrations/emacsvox-corfu-input.elc: core/emacsvox-completion-field.elc
+integrations/emacsvox-corfu.elc: integrations/emacsvox-corfu-input.elc core/emacsvox-completion-field.elc
 core/emacsvox-speak-messages.elc: speech/tts-speak.elc
 core/emacsvox-speak-time.elc: speech/tts-speak.elc core/emacsvox-speak-messages.elc aural/emacsvox-aural-submission.elc
 core/emacsvox-speak-windows.elc: speech/tts-speak.elc aural/emacsvox-aural-source.elc aural/emacsvox-aural-submission.elc

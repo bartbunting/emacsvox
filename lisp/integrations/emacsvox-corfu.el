@@ -39,11 +39,6 @@
 (defvar corfu--metadata)
 (defvar corfu--preselect)
 (defvar corfu--total)
-(defvar corfu-auto)
-(defvar corfu-map)
-(defvar corfu-mode-major-mode)
-(defvar corfu-mode-set-explicitly)
-(defvar corfu-mode--set-explicitly)
 (defvar emacsvox-advice-completion--provider)
 (defvar emacsvox-advice-completion--voice-state)
 (defvar emacsvox--completion-choice)
@@ -53,12 +48,10 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-completion-field)
+(require 'emacsvox-corfu-input)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'corfu nil 'noerror)
-(declare-function global-corfu-mode-enable-in-buffer "corfu" ())
-(declare-function corfu-mode "corfu" (&optional arg))
-(declare-function corfu-insert "corfu" ())
 (declare-function corfu--preview-current-p "corfu" ())
 (declare-function emacsvox-advice-completion--clear-voices "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--preview-choice "emacsvox-advice-completion")
@@ -101,66 +94,6 @@
 
 (defvar-local emacsvox-corfu--pending-expansion nil
   "Initial completion expansion awaiting Corfu's candidate update.")
-
-(defvar-local emacsvox-corfu--draft-provider nil
-  "Corfu provider enabled for a temporary editable draft in this buffer.")
-
-(defun emacsvox-corfu--prepare-draft ()
-  "Recheck global Corfu on explicit completion in a newly editable draft.
-Global mode may have skipped the buffer while it was read-only.
-Respect local completion providers, mode exclusions and explicit opt-outs."
-  (when (and (bound-and-true-p global-corfu-mode)
-             (not (bound-and-true-p corfu-mode))
-             (not (local-variable-p 'completion-in-region-function))
-             (fboundp 'global-corfu-mode-enable-in-buffer))
-    ;; Emacs 30 remembers a previous attempt in the same major mode.
-    ;; Keep the temporary activation separate from an explicit mode change.
-    (let ((corfu-mode-major-mode nil)
-          (corfu-mode-set-explicitly (bound-and-true-p corfu-mode-set-explicitly))
-          (corfu-auto nil))
-      (global-corfu-mode-enable-in-buffer))
-    (when (bound-and-true-p corfu-mode)
-      (setq emacsvox-corfu--draft-provider completion-in-region-function))))
-
-(defun emacsvox-corfu--complete-draft (original complete)
-  "Call ORIGINAL on COMPLETE with Corfu's keys confined to the draft popup.
-A local binding for physical Return can otherwise submit the line even
-though Corfu owns Control-M.  Keep the global Corfu map unchanged."
-  (emacsvox-corfu--prepare-draft)
-  (if (not (bound-and-true-p corfu-mode))
-      (funcall original complete)
-    (let ((map (make-sparse-keymap)))
-      (set-keymap-parent map corfu-map)
-      (unless (lookup-key corfu-map [return])
-        (define-key map [return] (or (lookup-key corfu-map "\r") #'corfu-insert)))
-      (unless (lookup-key corfu-map [tab])
-        (define-key map [tab] (lookup-key corfu-map "\t")))
-      (let ((corfu-map map))
-        (funcall original complete)))))
-
-(defun emacsvox-corfu--draft-capf (original function &rest args)
-  "Let ORIGINAL check FUNCTION while preserving its identity for later calls."
-  ;; Corfu silently skips a field that no longer contains point.
-  (if (not (eq emacsvox-completion-field--source (current-buffer)))
-      (apply original function args)
-    (let* ((checked (lambda () (emacsvox-completion-field--candidates function)))
-           (result (apply original checked args)))
-      (if (eq checked (car-safe result)) (cons function (cdr result)) result))))
-
-(defun emacsvox-corfu--finish-draft ()
-  "Release only the provider enabled for this draft."
-  (when-let* ((provider emacsvox-corfu--draft-provider))
-    (setq emacsvox-corfu--draft-provider nil)
-    (when (and (bound-and-true-p corfu-mode) (eq provider completion-in-region-function)
-               (not (bound-and-true-p corfu-mode-set-explicitly))
-               (not (bound-and-true-p corfu-mode--set-explicitly)))
-      ;; Emacs 30 and 31 use different names for the explicit choice flag.
-      (let ((corfu-mode-set-explicitly nil) (corfu-mode--set-explicitly nil))
-        (corfu-mode -1)))))
-
-(add-function :around emacsvox-completion-field--interface-function
-              #'emacsvox-corfu--complete-draft)
-(add-hook 'emacsvox-completion-field--release-hook #'emacsvox-corfu--finish-draft)
 
 ;;;  Helper functions:
 
@@ -707,7 +640,6 @@ candidate count.  Consuming the interactive marker prevents generic
      (corfu--replace :around emacsvox-corfu--replacement)
      (corfu--message :around emacsvox-corfu--cycle-message)
      (corfu--insert :around emacsvox-corfu--insert-choice)
-     (corfu--capf-wrapper :around emacsvox-corfu--draft-capf)
      (corfu--in-region-1 :around emacsvox--advice-corfu--in-region-1-around)
      (corfu--update :after emacsvox--advice-corfu--update-after))
    (mapcar
