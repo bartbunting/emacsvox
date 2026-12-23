@@ -4101,9 +4101,9 @@ of Emacsvox it serves.
    • ‘integrations/’ adapts packages for speech.  Single-file
      integrations such as Comint and Eshell live here.  For a multi-file
      integration, look in the package directory, such as
-     ‘integrations/agent-shell/’, ‘integrations/magit/’ or
-     ‘integrations/notmuch/’.  The entry point and its supporting
-     libraries share that directory.
+     ‘integrations/agent-shell/’, ‘integrations/magit/’,
+     ‘integrations/notmuch/’ or ‘integrations/org/’.  The entry point
+     and its supporting libraries share that directory.
    • ‘terminal/’ provides the shared readers, numbered screen regions
      and speech controls for Term, EAT and Ghostel.
 
@@ -6012,7 +6012,36 @@ from source, then again in a fresh Emacs with
 live buffer created with the former highlight mirroring needs a Magit
 refresh to rebuild its source properties.
 
-22.3.18 WSL2 Omnivox development staging
+22.3.18 Org agenda commands
+---------------------------
+
+Start in ‘lisp/integrations/org/emacsvox-org.el’ to find which commands
+Emacsvox advises.  The entry point installs the hooks and supplies the
+messages “Beginning of agenda” and “End of agenda” for line movement.
+The core message handler suppresses repeated boundary announcements.
+
+   Follow the behaviour you want to change into the corresponding
+library.
+
+   • ‘emacsvox-org-agenda-reading.el’ interprets marks, times, task
+     titles and outline paths.  It can read a row before the speech
+     desktop starts.
+   • ‘emacsvox-org-presentation.el’ prepares lines and submits feedback
+     for both Org documents and agendas.
+   • ‘emacsvox-org-agenda-navigation.el’ follows line and item movement.
+     It compares successive pages in the preview window to read newly
+     exposed text.
+   • ‘emacsvox-org-agenda-editing.el’ observes changes to tasks, marks,
+     tags, properties and dates.  For a selection it counts the entries
+     Org changes and preserves the original error if an edit stops
+     early.
+
+   Run ‘test/emacsvox-org-tests.el’ from source and repeat in a fresh
+Emacs with ‘EMACSVOX_ORG_TEST_LOAD=compiled’ after building.  The tests
+check that loading the helpers alone leaves agenda commands untouched.
+Run the preview and held-key tests in a graphical frame.
+
+22.3.19 WSL2 Omnivox development staging
 ----------------------------------------
 
 The ordinary WSL2 user route is implemented by
@@ -6170,7 +6199,7 @@ repository to make its release guard pass.  Use ‘make windows-omnivox’
 only for the reproducible clean-release path documented in the
 user-facing WSL2 route.
 
-22.3.19 Windows staging implementation and fixtures
+22.3.20 Windows staging implementation and fixtures
 ---------------------------------------------------
 
 Make owns option and clean-source guards, toolchain verification,
@@ -6223,7 +6252,7 @@ reproducibility, real Windows path conversion, engine startup, or
 audible playback; run the existing native gates for that acceptance in
 an appropriate staging environment.
 
-22.3.20 Aural experiments and guided changes
+22.3.21 Aural experiments and guided changes
 --------------------------------------------
 
 Physical experiments use the common voice editor with an exact
@@ -6270,7 +6299,7 @@ Row action predicates should hide operations that cannot apply to that
 row; this includes editing built-in options and reordering items outside
 the active-order view.
 
-22.3.21 Repeatable voice performance measurements
+22.3.22 Repeatable voice performance measurements
 -------------------------------------------------
 
 Use ‘utils/voice_benchmark.py’ to retain comparable measurements of

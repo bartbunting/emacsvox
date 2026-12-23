@@ -33,8 +33,8 @@ from there. To find a module, start with the part of Emacsvox it serves.
 - =integrations/= adapts packages for speech. Single-file integrations
   such as Comint and Eshell live here. For a multi-file integration,
   look in the package directory, such as =integrations/agent-shell/=,
-  =integrations/magit/= or =integrations/notmuch/=. The entry point
-  and its supporting libraries share that directory.
+  =integrations/magit/=, =integrations/notmuch/= or =integrations/org/=.
+  The entry point and its supporting libraries share that directory.
 - =terminal/= provides the shared readers, numbered screen regions
   and speech controls for Term, EAT and Ghostel.
 

@@ -21,6 +21,7 @@
             '(("emacsvox-org-agenda-reading" . emacsvox-org--agenda-reading-text)
               ("emacsvox-org-presentation" . emacsvox-org--line-content)
               ("emacsvox-org-agenda-navigation" . emacsvox-org--agenda-navigate)
+              ("emacsvox-org-agenda-editing" . emacsvox-org--agenda-edit)
               ("emacsvox-org" . emacsvox-org-heading-facts))))
   "Org libraries in load order and a definition from each.")
 
@@ -35,26 +36,30 @@
   (let* ((files (mapcar #'car (butlast emacsvox-org-test--libraries)))
          (form
           `(progn
-            (emacsvox-paths--register ,emacsvox-lisp-directory)
-            (load ,(car files) nil t t)
-            (with-temp-buffer
-              (insert (propertize "13:00....." 'face 'org-time-grid))
-              (let ((mark (make-overlay (point-min) (point-max))))
-                (overlay-put mark 'type 'org-marked-entry-overlay)
-                (overlay-put mark 'before-string "*"))
-              (unless (equal "Marked 1 pm" (emacsvox-org--agenda-reading-text
-                                            (buffer-string) (point-min) (point-max) 'line))
-                (error "The standalone reader did not interpret a marked time")))
-            (when (featurep 'emacsvox-preamble)
-              (error "The agenda reader loaded the desktop"))
-            (dolist (file ',(cdr files))
-              (load file nil t t))
-            (when (or (featurep 'emacsvox-org) (featurep 'org-agenda)
-                      (memq 'emacsvox-org--agenda-mode-setup
-                            (bound-and-true-p org-agenda-mode-hook))
-                      (advice-member-p 'emacsvox--advice-org-agenda-next-line-around
-                                       'org-agenda-next-line))
-              (error "The agenda libraries activated Org commands")))))
+             (emacsvox-paths--register ,emacsvox-lisp-directory)
+             (load ,(car files) nil t t)
+             (with-temp-buffer
+               (insert (propertize "13:00....." 'face 'org-time-grid))
+               (let ((mark (make-overlay (point-min) (point-max))))
+                 (overlay-put mark 'type 'org-marked-entry-overlay)
+                 (overlay-put mark 'before-string "*"))
+               (unless (equal "Marked 1 pm" (emacsvox-org--agenda-reading-text
+                                             (buffer-string) (point-min) (point-max) 'line))
+                 (error "The standalone reader did not interpret a marked time")))
+             (when (featurep 'emacsvox-preamble)
+               (error "The agenda reader loaded the desktop"))
+             (dolist (file ',(cdr files))
+               (load file nil t t))
+             (when (or (featurep 'emacsvox-org) (featurep 'org-agenda)
+                       (memq 'emacsvox-org--agenda-mode-setup
+                             (bound-and-true-p org-agenda-mode-hook))
+                       (advice-member-p 'emacsvox--advice-org-agenda-next-line-around
+                                        'org-agenda-next-line)
+                       (advice-member-p 'emacsvox--advice-org-agenda-set-tags-around
+                                        'org-agenda-set-tags)
+                       (advice-member-p 'emacsvox--advice-org-toggle-tag-around
+                                        'org-toggle-tag))
+               (error "The agenda libraries activated Org commands")))))
     (with-temp-buffer
       (unless (zerop (call-process
                       (expand-file-name invocation-name invocation-directory) nil t nil

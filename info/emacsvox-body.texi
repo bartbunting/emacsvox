@@ -15608,8 +15608,8 @@ Look in @code{core/tables/} for the table reader and browser.
 @code{integrations/} adapts packages for speech. Single-file integrations
 such as Comint and Eshell live here. For a multi-file integration@comma{}
 look in the package directory@comma{} such as @code{integrations/agent-shell/}@comma{}
-@code{integrations/magit/} or @code{integrations/notmuch/}. The entry point
-and its supporting libraries share that directory.
+@code{integrations/magit/}@comma{} @code{integrations/notmuch/} or @code{integrations/org/}.
+The entry point and its supporting libraries share that directory.
 @item
 @code{terminal/} provides the shared readers@comma{} numbered screen regions
 and speech controls for Term@comma{} EAT and Ghostel.
@@ -17464,6 +17464,37 @@ section trees for highlighting and visibility.  Run the Magit tests from
 source@comma{} then again in a fresh Emacs with @code{EMACSVOX_MAGIT_TEST_LOAD=compiled}
 after bringing byte-code current.  A live buffer created with the former
 highlight mirroring needs a Magit refresh to rebuild its source properties.
+
+@subsection Org agenda commands
+
+Start in @code{lisp/integrations/org/emacsvox-org.el} to find which commands
+Emacsvox advises. The entry point installs the hooks and supplies the
+messages “Beginning of agenda” and “End of agenda” for line movement.
+The core message handler suppresses repeated boundary announcements.
+
+Follow the behaviour you want to change into the corresponding library.
+
+@itemize
+@item
+@code{emacsvox-org-agenda-reading.el} interprets marks@comma{} times@comma{} task titles
+and outline paths. It can read a row before the speech desktop starts.
+@item
+@code{emacsvox-org-presentation.el} prepares lines and submits feedback
+for both Org documents and agendas.
+@item
+@code{emacsvox-org-agenda-navigation.el} follows line and item movement.
+It compares successive pages in the preview window to read newly
+exposed text.
+@item
+@code{emacsvox-org-agenda-editing.el} observes changes to tasks@comma{} marks@comma{}
+tags@comma{} properties and dates. For a selection it counts the entries Org
+changes and preserves the original error if an edit stops early.
+@end itemize
+
+Run @code{test/emacsvox-org-tests.el} from source and repeat in a fresh Emacs
+with @code{EMACSVOX_ORG_TEST_LOAD=compiled} after building. The tests check
+that loading the helpers alone leaves agenda commands untouched. Run
+the preview and held-key tests in a graphical frame.
 
 @subsection WSL2 Omnivox development staging
 
