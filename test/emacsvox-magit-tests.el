@@ -2220,6 +2220,9 @@
           (process-environment (append '("GIT_CONFIG_GLOBAL=/dev/null"
                                          "GIT_CONFIG_NOSYSTEM=1")
                                        process-environment))
+          ;; These Git commands need no editor.  Use With-Editor's fallback
+          ;; so a real asynchronous checkout can run without a server socket.
+          (with-editor-emacsclient-executable nil)
           (magit-auto-revert-mode nil)
           (magit-save-repository-buffers nil)
           (magit-pre-call-git-hook nil)
