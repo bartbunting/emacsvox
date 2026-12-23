@@ -588,6 +588,13 @@ All destinations must appear in the generated menu."
                    (plist-get result :detail))))
       (insert "@c Omitted: none.\n"))))
 
+(defun self-document--clean-whitespace ()
+  "Remove trailing spaces and keep one blank line between paragraphs."
+  (delete-trailing-whitespace (point-min) (point-max))
+  (goto-char (point-min))
+  (while (re-search-forward "^\n\n+" nil t)
+    (replace-match "\n")))
+
 (defun self-document--generate-all-modules ()
   "Generate documentation for all modules in `default-directory'."
   (self-document-all-keymaps)
@@ -624,10 +631,7 @@ This chapter documents a total of %d commands and %d options.\n\n"
       (flush-lines "^Commentary: *$" (point-min) (point-max))
       (self-document-fix-fn-key)
       (self-document-fix-bs)
-      (delete-trailing-whitespace (point-min) (point-max))
-      (shell-command-on-region          ; squeeze blanks
-       (point-min) (point-max)
-       "cat -s" (current-buffer) 'replace)
+      (self-document--clean-whitespace)
       (save-buffer)))
   (message "Done!"))
 
@@ -729,10 +733,7 @@ This chapter documents a total of %d commands and %d options.\n\n"
        (setq title (format "Emacsvox Keybindings On %s" (symbol-name keymap)))
        (insert (format "\n@node %s\n @section %s\n\n" title title))
        (self-document-keymap (symbol-value keymap)))
-      (delete-trailing-whitespace (point-min) (point-max))
-      (shell-command-on-region          ; squeeze blanks
-       (point-min) (point-max)
-       "cat -s" (current-buffer) 'replace)
+      (self-document--clean-whitespace)
       (save-buffer))))
 
 

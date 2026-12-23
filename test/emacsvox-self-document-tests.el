@@ -15,6 +15,18 @@
   (file-name-directory (or load-file-name buffer-file-name)))
  nil nil)
 
+(ert-deftest emacsvox-self-document-preserves-paragraph-breaks ()
+  "A longer module inventory must not join unrelated paragraphs."
+  ;; With this many bytes before the first newline, cat -s dropped
+  ;; the single blank line in the terminal review command's help.
+  (dolist (length '(8 730112))
+    (with-temp-buffer
+      (let ((prefix (make-string length ?x)))
+        (insert prefix "\n\nNext paragraph\n\n  \n\nLast paragraph\n")
+        (self-document--clean-whitespace)
+        (should (equal (buffer-string)
+                       (concat prefix "\n\nNext paragraph\n\nLast paragraph\n")))))))
+
 (ert-deftest emacsvox-self-document-rejects-undeclared-load-errors ()
   "An unexpected manifested-module error should abort generation."
   (let ((self-document-files '("good.elc" "bad.elc"))
