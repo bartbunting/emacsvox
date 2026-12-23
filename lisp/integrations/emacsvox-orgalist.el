@@ -42,7 +42,7 @@
 (defvar org-list-full-item-re)
 (declare-function emacsvox-org--checkbox-state "emacsvox-org")
 (declare-function emacsvox-org--present-checkbox "emacsvox-org")
-(declare-function emacsvox-org--feedback-facts "emacsvox-org")
+(declare-function emacsvox-org--feedback-facts "emacsvox-org-presentation")
 
 (defconst emacsvox-orgalist--advice-targets
   '(orgalist-cycle-bullet orgalist-insert-item orgalist-insert-radio-list

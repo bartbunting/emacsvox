@@ -19,6 +19,7 @@
     (mapcar (lambda (entry)
               (cons (expand-file-name (concat (car entry) suffix) directory) (cdr entry)))
             '(("emacsvox-org-agenda-reading" . emacsvox-org--agenda-reading-text)
+              ("emacsvox-org-presentation" . emacsvox-org--line-content)
               ("emacsvox-org" . emacsvox-org-heading-facts))))
   "Org libraries in load order and a definition from each.")
 
