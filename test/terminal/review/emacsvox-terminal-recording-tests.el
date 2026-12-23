@@ -25,6 +25,30 @@
              (should (equal '(t) attempts))))
          '(:sent ""))))
 
+(ert-deftest emacsvox-eat-recording-line-send ()
+  "Only time a line when EAT reaches its sender, excluding protected input."
+  (emacsvox-eat-test--replay
+   40 6
+   (list "host$ " '(:wait 120) '(:speech "host$ ")
+         (lambda ()
+           (eat-line-mode)
+           (emacsvox-terminal--arm-recording)
+           (goto-char (point-min))
+           (should-error (eat-line-send-input) :type 'text-read-only)
+           (should (eq 'armed (plist-get emacsvox-terminal--recording :phase)))
+           (goto-char (point-max))
+           (insert "sample")
+           (let ((eat-line-input-send-function (lambda () (error "Failed send"))))
+             (should-error (eat-line-send-input)))
+           (let ((events (plist-get (emacsvox-terminal--take-recording) :events)))
+             (should (equal (mapcar #'cadr events) '(input sending failed))))
+           (emacsvox-terminal--arm-recording)
+           (let ((emacsvox-terminal--secure-input-active-p t)
+                 (eat-line-input-send-function #'ignore))
+             (eat-line-send-input))
+           (should-not emacsvox-terminal--recording))
+         '(:sent ""))))
+
 (ert-deftest emacsvox-eat-recording-bounds ()
   "Limit a recording in time and space even on a refreshing display."
   (emacsvox-eat-test--replay

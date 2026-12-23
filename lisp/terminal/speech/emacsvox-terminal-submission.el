@@ -49,7 +49,9 @@ OPERATION and additional PROPERTIES are optional."
   "Submit terminal CONTENT with semantic and delivery metadata.
 FACTS, OCCASION, and compatibility ICON describe presentation.  Optional
 DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
-  (when (and emacsvox-terminal--recording (not (eq occasion 'inspection)))
+  ;; A local history command can run while the previous reply is still timed.
+  (when (and emacsvox-terminal--recording (not (eq occasion 'inspection))
+             (not (eq (plist-get facts :command-operation) 'history-navigation)))
     (emacsvox-terminal--record-event 'submission))
   (apply
    #'emacsvox-aural-submit content

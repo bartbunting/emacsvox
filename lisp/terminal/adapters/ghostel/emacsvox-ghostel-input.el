@@ -109,7 +109,7 @@ sender itself, so only the outer call starts a delivery."
   "Let Emacs report the field that ORIGINAL completes in the editable draft."
   (if (and emacsvox-ghostel--active (eq ghostel--input-mode 'line)
            (emacsvox-terminal--foreground-p)
-           (not (emacsvox-terminal--draft-protected-p))
+           (not (emacsvox-terminal--input-protected-p))
            (ems-interactive-p 'ghostel-line-mode-complete-at-point))
       (emacsvox-terminal--complete-draft original)
     (funcall original)))

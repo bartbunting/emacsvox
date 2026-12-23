@@ -46,17 +46,17 @@ so the recipient can respect hidden or muted characters."
     (when (and draft (integerp count) (/= count 0)
                (<= (car draft) (+ (point) count) (cdr draft))
                (emacsvox-terminal--live-foreground-p)
-               (not (emacsvox-terminal--draft-protected-p)))
+               (not (emacsvox-terminal--input-protected-p)))
       (lambda (text)
         (when (and (eq buffer (current-buffer))
                    (eql generation emacsvox-terminal--generation)
-                   (not (emacsvox-terminal--draft-protected-p)))
+                   (not (emacsvox-terminal--input-protected-p)))
           (funcall report (if (length= text 1) 'deleted-character 'deleted-text) text))))))
 
 (defun emacsvox-terminal--recall-draft (report)
   "Pass the history result and editable text to REPORT immediately.
 Exclude the prompt and any status rows below the line editor."
-  (when-let* (((not (emacsvox-terminal--draft-protected-p)))
+  (when-let* (((not (emacsvox-terminal--input-protected-p)))
               (draft (emacsvox-terminal--draft-bounds))
               (text (string-trim-right
                      (buffer-substring-no-properties (car draft) (cdr draft)))))

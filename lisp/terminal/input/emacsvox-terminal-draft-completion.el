@@ -48,7 +48,7 @@
   "Whether RESTRICTION can still examine input in this terminal session."
   (and (eq (car restriction) (current-buffer))
        (eql (cdr restriction) emacsvox-terminal--generation)
-       (not (emacsvox-terminal--draft-protected-p))))
+       (not (emacsvox-terminal--input-protected-p))))
 
 (defun emacsvox-terminal--restore-draft-restriction ()
   "Exclude new terminal output before returning to a completion provider.
@@ -65,7 +65,7 @@ An adapter that replaces the draft can also lose the narrowing entirely."
   "Follow the active field after a redraw while the draft is still editable."
   (when (emacsvox-completion-field--active-p)
     (emacsvox-completion-field--follow
-     (unless (emacsvox-terminal--draft-protected-p)
+     (unless (emacsvox-terminal--input-protected-p)
        (emacsvox-terminal--draft-bounds)))))
 
 (defun emacsvox-terminal--draft-predicate (predicate)
@@ -123,7 +123,7 @@ fallback edit when a completion provider returns nil."
   (let* ((draft (emacsvox-terminal--draft-at-point))
          (start (car draft)) (end (cdr draft))
          (offset (and start (- (point) start)))
-         (input (and offset (not (emacsvox-terminal--draft-protected-p))
+         (input (and offset (not (emacsvox-terminal--input-protected-p))
                      (emacsvox-terminal--draft-digest draft))))
     (condition-case problem
         (emacsvox-terminal--draft-result

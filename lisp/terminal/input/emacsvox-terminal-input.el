@@ -255,14 +255,10 @@ With FEEDBACK, confirm completion or cancellation without reading text."
 (defun emacsvox-terminal--deliver-input (count event send)
   "Call SEND once and commit COUNT copies of EVENT only after delivery.
 Keep the terminal's encoder, return value and error handling intact."
-  (when emacsvox-terminal--recording
-    (cond
-     ((or (emacsvox-terminal--protected-row-p)
-          (eq (emacsvox-terminal--observation-hold) 'protected-input))
-      (emacsvox-terminal--take-recording))
-     ((emacsvox-terminal--begin-recorded-input (emacsvox-terminal--mux-prefix-pending-p))
-      (let ((forward send))
-        (setq send (lambda () (emacsvox-terminal--record-send forward)))))))
+  (when (and emacsvox-terminal--recording
+             (emacsvox-terminal--begin-recorded-input (emacsvox-terminal--mux-prefix-pending-p)))
+    (let ((forward send))
+      (setq send (lambda () (emacsvox-terminal--record-send forward)))))
   (prog1
       (if (plist-get emacsvox-terminal--screen-snapshot :review-only)
           (funcall send)

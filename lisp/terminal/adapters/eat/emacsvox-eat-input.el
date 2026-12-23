@@ -74,7 +74,7 @@
   "Complete EAT's editable input using the configured Emacs interface."
   (interactive)
   (when (and (emacsvox-terminal--foreground-p)
-             (not (emacsvox-terminal--draft-protected-p))
+             (not (emacsvox-terminal--input-protected-p))
              (ems-interactive-p 'emacsvox-eat--complete-line))
     (emacsvox-terminal--complete-input)))
 
@@ -350,6 +350,13 @@ NO-NEWLINE and edits before the terminal end leave speech running."
             (unless (emacsvox-terminal--check-origin) (emacsvox-terminal--commit-input))))
       (unless completed (emacsvox-terminal--cancel-terminal-action)))))
 
+(defun emacsvox-eat--line-send (original)
+  "Time ORIGINAL when EAT sends the draft.
+Return in scrollback can run a local newline without reaching this sender."
+  (if (emacsvox-terminal--begin-recorded-input nil)
+      (emacsvox-terminal--record-send original)
+    (funcall original)))
+
 (defconst emacsvox-eat--before-advice
   '((eat-reset . emacsvox--advice-eat-reset-before)
     (eat-reload . emacsvox--advice-eat-reload-before)
@@ -361,6 +368,7 @@ NO-NEWLINE and edits before the terminal end leave speech running."
    '((eat-send-password . emacsvox--advice-eat-send-password-around)
      (eat-line-delchar-or-eof . emacsvox-eat--line-delete)
      (eat-line-send-input . emacsvox--advice-eat-line-send-input-around)
+     (eat-line-send . emacsvox-eat--line-send)
      (eat-term-process-output . emacsvox-eat--process-rendered-output)
      (eat-self-input . emacsvox--advice-eat-self-input-around))
    (mapcar

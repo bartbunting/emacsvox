@@ -239,7 +239,7 @@ The value `protected' also excludes delayed echo from screen observation.")
 The protected send can finish before the next prompt or line break."
   (eq emacsvox-terminal--output-skip-row-p 'protected))
 
-(defun emacsvox-terminal--draft-protected-p ()
+(defun emacsvox-terminal--input-protected-p ()
   "Whether the terminal is handling protected input or could still echo it."
   (or (emacsvox-terminal--protected-row-p)
       (eq (emacsvox-terminal--observation-hold) 'protected-input)))

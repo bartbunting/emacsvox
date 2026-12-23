@@ -265,8 +265,7 @@ When starting, FORMATTER can supply the review text on inspection."
   (unless (and (emacsvox-terminal--buffer-p) (emacsvox-terminal--live-p)
                (emacsvox-terminal--following-live-p))
     (user-error "Follow the live cursor in a terminal to record an interaction"))
-  (when (or (emacsvox-terminal--protected-row-p)
-            (eq (emacsvox-terminal--observation-hold) 'protected-input))
+  (when (emacsvox-terminal--input-protected-p)
     (emacsvox-terminal--take-recording)
     (user-error "Recording is unavailable during protected input"))
   (if emacsvox-terminal--recording

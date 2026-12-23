@@ -95,6 +95,9 @@ A confirmed PREFIX can span several levels.  Start measuring the reply
 at the final key so the time spent typing is excluded."
   (let ((phase (plist-get emacsvox-terminal--recording :phase)))
     (cond
+     ((and phase (emacsvox-terminal--input-protected-p))
+      (emacsvox-terminal--take-recording)
+      nil)
      ((or (eq phase 'armed) (and (eq phase 'prefix) prefix))
       (setq emacsvox-terminal--recording (list :phase 'following :start (float-time) :events nil :room 64))
       (emacsvox-terminal--record-event (if prefix 'command 'input))
