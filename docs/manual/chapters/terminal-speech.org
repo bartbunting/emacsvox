@@ -601,6 +601,12 @@ A new decision can replace the one you want to check. For a
 recognised window you hear its number and your position in a split.
 The explanation omits window names and application text.
 
+Try the [[info:emacsvox#Terminal Input Feedback][line-mode deletion example]]. If you miss the character,
+press ~C-e q e~ before editing further. “Control-D deleted a character”
+confirms the edit without repeating the text. After ~M-p~ or ~M-n~,
+the same check tells you whether Emacsvox selected the input for
+speech or found the line empty.
+
 After =clear= you can check which prompt feedback Emacsvox chose.
 After ~TAB~, check which program handled the key.
 
@@ -625,12 +631,14 @@ press ~C-e q b~ to hear the question again. A result selected for
 speech can still be interrupted before you hear it.
 
 If the problem comes and goes, you can time one interaction with
-the program. Local edits such as line-mode completion stay out of
-this recording. In EAT or Ghostel character mode, press ~M-RET~
-first to return to semi-character mode.
+the program. In line mode, timing starts when you send the line.
+Local completion, deletion and history navigation stay out of the
+recording. In EAT or Ghostel character mode, press ~M-RET~ first
+to return to semi-character mode.
 
-1. Press ~C-c C-u C-e q e~ in Term character mode or ~C-u C-e q e~ in
-   semi-character mode. Listen for “Recording one terminal interaction”.
+1. Press ~C-u C-e q e~ in line mode or semi-character mode.
+   In Term character mode, press ~C-c C-u C-e q e~. Listen for
+   “Recording one terminal interaction”.
 2. Send the key you want to check. In a split =tmux= window, for
    example, press ~C-b o~. Emacsvox treats a recognised multiplexer
    prefix and the following key as one action. To check a shell
@@ -649,9 +657,9 @@ Emacsvox saw no screen update for that action. There may have
 been no priority decision to replay. A speech request alone
 cannot tell you whether the sound played.
 
-Repeating the command before you send a key cancels recording.
-Emacsvox watches for up to four seconds or until you send another
-key. It keeps up to 64 events in memory. The recording contains
+Repeating the command before you send input to the program cancels
+recording. Emacsvox watches for up to four seconds or until you send
+more input. It keeps up to 64 events in memory. The recording contains
 only timing and decision categories. It excludes keys, screen text
 and spoken text. Inspection clears it, as do loss of focus, protected
 input, a terminal restart and the one-minute limit. Your usual
