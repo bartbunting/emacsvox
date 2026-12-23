@@ -1463,10 +1463,10 @@ File: emacsvox-reference.info,  Node: emacsvox-table-reader,  Next: emacsvox-tab
 2.317 emacsvox-table-reader
 ===========================
 
-Common logical table formatting and navigation.  Adapters supply
-complete cell values and source positions; reading never calls native
-table editors.  Agent Shell retains its public commands and host-owned
-reading context.
+Register adapters and run table commands in the current buffer.
+Adapters supply complete cell values, source positions and native Aural
+feedback.  The cells and speech libraries can also serve callers without
+reader keys.
 
 2.317.1 Emacsvox-Table-Reader Commands
 --------------------------------------

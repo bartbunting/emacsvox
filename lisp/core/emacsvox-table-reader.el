@@ -26,9 +26,9 @@
 
 ;;; Commentary:
 
-;; Common logical table formatting and navigation.  Adapters supply complete
-;; cell values and source positions; reading never calls native table editors.
-;; Agent Shell retains its public commands and host-owned reading context.
+;; Register adapters and run table commands in the current buffer.  Adapters
+;; supply complete cell values, source positions and native Aural feedback.
+;; The cells and speech libraries can also serve callers without reader keys.
 
 ;;; Code:
 
@@ -115,6 +115,8 @@ inside the reading context.  No adapter may edit the source to read it.")
 
 (defvar-local emacsvox-table-reader--adapter nil
   "Adapter selected when explicit reading begins.")
+(defvar-local emacsvox-table-reader--entry-enabled nil
+  "Offer conditional arrow entry in buffers using the shared reading keys.")
 (defvar-local emacsvox-table-reader--region nil
   "Markers delimiting the table in the current reading context.")
 (defvar-local emacsvox-table-reader--map-override nil
@@ -122,9 +124,8 @@ inside the reading context.  No adapter may edit the source to read it.")
 (defvar-local emacsvox-table-reader--source-visit nil
   "Bounds of an editable source table that can be tracked through edits.")
 (defvar-local emacsvox-table-reader--suspended nil
-  "Non-nil after leaving or editing, until leaving the table or explicit entry.
-For rendered tables an uncertain identity remains suspended until prose is
-reached; a re-render alone never resumes reading.")
+  "Table bounds after quitting or editing, or t without stable bounds.
+Resume on explicit entry or when navigation ends the current visit.")
 
 (defvar emacsvox-table-reader--presentation-cell nil
   "Logical cell already selected for the current adapter submission.")
@@ -135,10 +136,8 @@ reached; a re-render alone never resumes reading.")
 (defun emacsvox-table-reader--entry-filter (command)
   "Offer COMMAND only at a supported source table outside reading mode.
 Returning nil lets Emacs resolve the existing binding in lower keymaps."
-  (when (and (not emacsvox-table-reader-mode)
-             (seq-some (lambda (entry) (derived-mode-p (car entry)))
-                       emacsvox-table-reader--adapters)
-             (not (nth 4 (emacsvox-table-reader--adapter)))
+  (when (and emacsvox-table-reader--entry-enabled
+             (not emacsvox-table-reader-mode)
              (save-excursion
                (save-match-data (emacsvox-table-reader--snapshot))))
     command))
@@ -170,10 +169,6 @@ Returning nil lets Emacs resolve the existing binding in lower keymaps."
   (interactive "p")
   (emacsvox-table-reader--enter-and-move 0 (- count)))
 
-(defvar emacsvox-table-reader--entry-enabled t
-  "Allow conditional Control-Meta arrow entry into source-table reading.
-The entry map contributes no binding outside supported tables.")
-
 (defvar emacsvox-table-reader--entry-map
   (let ((map (make-sparse-keymap)))
     (dolist (binding '(("C-M-<up>" . emacsvox-table-reader--enter-previous-row)
@@ -186,16 +181,11 @@ The entry map contributes no binding outside supported tables.")
     map)
   "Conditional arrow bindings that preserve the underlying maps elsewhere.")
 
-(unless (assq 'emacsvox-table-reader--entry-enabled minor-mode-map-alist)
-  (push (cons 'emacsvox-table-reader--entry-enabled
-              emacsvox-table-reader--entry-map)
-        minor-mode-map-alist))
-
-(defun emacsvox-table-reader--adapter ()
-  "Return a registered adapter for the current major mode."
+(defun emacsvox-table-reader--adapter (&optional noerror)
+  "Return the current mode's adapter or, with NOERROR, nil if unsupported."
   (or (seq-find (lambda (entry) (derived-mode-p (car entry)))
                 emacsvox-table-reader--adapters)
-      (user-error "No table reader for %s" mode-name)))
+      (unless noerror (user-error "No table reader for %s" mode-name))))
 
 (defvar-local emacsvox-table-reader--source-cache nil
   "One source table's immutable logical data and its validity key.
@@ -264,17 +254,16 @@ Indicate a fold only if it survived title selection and formatting."
   (let ((emacsvox-table-reader--presentation-cell cell))
     (funcall (nth 2 (or emacsvox-table-reader--adapter
                         (emacsvox-table-reader--adapter)))
-             (if (and emacsvox-table-reader--entering
-                      (or emacsvox-table-reader-mode
-                          (bound-and-true-p emacsvox-agent-shell--table-navigation-active)))
+             (if emacsvox-table-reader--entering
                  (concat "Table reading. " text)
                text)
              occasion presentation icon)))
 
 (defun emacsvox-table-reader--release ()
   "Release the reading context without speech or source changes."
-  (setq emacsvox-table-reader-mode nil)
-  (setq emacsvox-table-reader--last-titles nil)
+  (setq emacsvox-table-reader-mode nil
+        emacsvox-table-reader--adapter nil
+        emacsvox-table-reader--last-titles nil)
   (when emacsvox-table-reader--map-override
     (setq minor-mode-overriding-map-alist
           (delq emacsvox-table-reader--map-override
@@ -300,23 +289,20 @@ Indicate a fold only if it survived title selection and formatting."
   (setq emacsvox-table-reader--suspended (or emacsvox-table-reader--source-visit t))
   (emacsvox-table-reader--release))
 
-(defvar-local emacsvox-table-reader--command-tick nil)
+(defvar-local emacsvox-table-reader--command-tick nil
+  "Text revision before the last command in this reader's buffer.")
 
 (defun emacsvox-table-reader--before-command ()
   "Remember the text revision before a command, without parsing tables."
   (setq emacsvox-table-reader--command-tick (buffer-chars-modified-tick)))
 
-(add-hook 'pre-command-hook #'emacsvox-table-reader--before-command)
-
 (defun emacsvox-table-reader--automatic-entry ()
   "Enter source tables according to their policy after deliberate navigation."
-  (when (and (not emacsvox-table-reader-mode)
+  (when (and emacsvox-table-reader--entry-enabled
+             (not emacsvox-table-reader-mode)
              (or (null emacsvox-table-reader--command-tick)
                  (= emacsvox-table-reader--command-tick (buffer-chars-modified-tick)))
              (not (bound-and-true-p transient--prefix))
-             (seq-some (lambda (entry) (and (not (nth 4 entry))
-                                           (derived-mode-p (car entry))))
-                       emacsvox-table-reader--adapters)
              (or emacsvox-table-reader--suspended
                  (eq (emacsvox-table-reader--preference 'activation) 'automatic)))
     (let* ((cell (emacsvox-table-reader--snapshot))
@@ -330,7 +316,29 @@ Indicate a fold only if it survived title selection and formatting."
                  (eq (emacsvox-table-reader--preference 'activation) 'automatic))
         (emacsvox-table-reader--enter cell)))))
 
-(add-hook 'post-command-hook #'emacsvox-table-reader--automatic-entry)
+(defun emacsvox-table-reader--enable-entry ()
+  "Offer table reading in this buffer without inspecting point or speaking."
+  (when-let* ((adapter (emacsvox-table-reader--adapter t))
+              ((not (nth 4 adapter))))
+    (setq emacsvox-table-reader--entry-enabled t)
+    (add-hook 'pre-command-hook #'emacsvox-table-reader--before-command nil t)
+    (add-hook 'post-command-hook #'emacsvox-table-reader--automatic-entry nil t)))
+
+(defun emacsvox-table-reader--register (mode snapshot submit &optional map lifecycle)
+  "Register SNAPSHOT and SUBMIT for MODE with optional reading MAP.
+An adapter supplying LIFECYCLE handles its own entry hooks and keys."
+  (setf (alist-get mode emacsvox-table-reader--adapters)
+        (list snapshot submit map lifecycle))
+  (unless lifecycle
+    (unless (assq 'emacsvox-table-reader--entry-enabled minor-mode-map-alist)
+      (push (cons 'emacsvox-table-reader--entry-enabled emacsvox-table-reader--entry-map)
+            minor-mode-map-alist))
+    (add-hook (intern (format "%s-hook" mode)) #'emacsvox-table-reader--enable-entry)
+    ;; An integration can load after its mode hook has already run.
+    (dolist (buffer (buffer-list))
+      (with-current-buffer buffer
+        (when (derived-mode-p mode)
+          (emacsvox-table-reader--enable-entry))))))
 
 (defun emacsvox-table-reader--post-command ()
   "Restore ordinary keys when point leaves the table that was entered."
@@ -345,38 +353,40 @@ Indicate a fold only if it survived title selection and formatting."
 (defun emacsvox-table-reader--enter (cell &optional quiet)
   "Activate reading at CELL without modifying or aligning the source.
 With QUIET, let the following movement submit the single entry announcement."
-  (setq emacsvox-table-reader--suspended nil)
-  (if-let* ((enter (plist-get (nth 4 (emacsvox-table-reader--adapter)) :enter)))
-      (funcall enter cell quiet)
-    (emacsvox-table-reader--release)
-  (goto-char (cadr (emacsvox-table-reader--destination cell 0 0)))
-  (setq emacsvox-table-reader--adapter (emacsvox-table-reader--adapter)
-        emacsvox-table-reader-mode t
-        emacsvox-table-reader--source-visit
-        (when (plist-get cell :source-lines)
-          (let ((region (plist-get cell :region)))
-            (cons (copy-marker (car region)) (copy-marker (cdr region) t))))
-        emacsvox-table-reader--region
-        (list (copy-marker (car (plist-get cell :region)))
-              (copy-marker (cdr (plist-get cell :region)))))
-  (when-let* ((map (nth 3 emacsvox-table-reader--adapter)))
-    (setq emacsvox-table-reader--map-override
-          (cons 'emacsvox-table-reader-mode map))
-    (setq-local minor-mode-overriding-map-alist
-                (cons emacsvox-table-reader--map-override
-                      minor-mode-overriding-map-alist)))
-  (add-hook 'post-command-hook #'emacsvox-table-reader--post-command nil t)
-  (add-hook 'after-change-functions #'emacsvox-table-reader--after-change nil t)
-  (add-hook 'change-major-mode-hook #'emacsvox-table-reader--release nil t)
-  (add-hook 'kill-buffer-hook #'emacsvox-table-reader--release nil t)
-  (unless quiet
-    (emacsvox-table-reader--submit
-     (concat "Table reading. "
-             (when (eq (emacsvox-table-reader--preference 'entry-detail) 'full)
-               (concat (emacsvox-table-reader--dimensions-speech cell) " "))
-             (emacsvox-table-reader--format cell 'cell))
-     'navigation 'cell 'open-object cell))
-  (force-mode-line-update)))
+  (let* ((adapter (emacsvox-table-reader--adapter))
+         (enter (plist-get (nth 4 adapter) :enter)))
+    (if enter
+        (funcall enter cell quiet)
+      (emacsvox-table-reader--release)
+      (setq emacsvox-table-reader--suspended nil)
+      (goto-char (cadr (emacsvox-table-reader--destination cell 0 0)))
+      (setq emacsvox-table-reader--adapter adapter
+            emacsvox-table-reader-mode t
+            emacsvox-table-reader--source-visit
+            (when (plist-get cell :source-lines)
+              (let ((region (plist-get cell :region)))
+                (cons (copy-marker (car region)) (copy-marker (cdr region) t))))
+            emacsvox-table-reader--region
+            (list (copy-marker (car (plist-get cell :region)))
+                  (copy-marker (cdr (plist-get cell :region)))))
+      (when-let* ((map (nth 3 emacsvox-table-reader--adapter)))
+        (setq emacsvox-table-reader--map-override
+              (cons 'emacsvox-table-reader-mode map))
+        (setq-local minor-mode-overriding-map-alist
+                    (cons emacsvox-table-reader--map-override
+                          minor-mode-overriding-map-alist)))
+      (add-hook 'post-command-hook #'emacsvox-table-reader--post-command nil t)
+      (add-hook 'after-change-functions #'emacsvox-table-reader--after-change nil t)
+      (add-hook 'change-major-mode-hook #'emacsvox-table-reader--release nil t)
+      (add-hook 'kill-buffer-hook #'emacsvox-table-reader--release nil t)
+      (unless quiet
+        (emacsvox-table-reader--submit
+         (concat "Table reading. "
+                 (when (eq (emacsvox-table-reader--preference 'entry-detail) 'full)
+                   (concat (emacsvox-table-reader--dimensions-speech cell) " "))
+                 (emacsvox-table-reader--format cell 'cell))
+         'navigation 'cell 'open-object cell))
+      (force-mode-line-update))))
 
 (defun emacsvox-table-reader--inspect (presentation &optional occasion cell)
   "Speak PRESENTATION for CELL or point under OCCASION, normally inspection."
@@ -624,16 +634,15 @@ an application action occupies a short key.  Native Org editing feedback and
 Markdown markup-stripping speech remain independent."
   :lighter " Table"
   :group 'emacsvox-table-reader
-  (if-let* ((adapter (seq-find (lambda (entry) (derived-mode-p (car entry)))
-                              emacsvox-table-reader--adapters))
+  (if-let* ((adapter (emacsvox-table-reader--adapter t))
             (toggle (plist-get (nth 4 adapter) :toggle)))
       (progn (setq emacsvox-table-reader-mode nil) (funcall toggle arg))
     (if (not emacsvox-table-reader-mode)
-      (when emacsvox-table-reader--region (emacsvox-table-reader--leave))
-    ;; A failed entry must not leave printable table keys active in prose.
-    (setq emacsvox-table-reader-mode nil
-          emacsvox-table-reader--adapter nil)
-    (emacsvox-table-reader--enter (emacsvox-table-reader--cell)))))
+        (when emacsvox-table-reader--region (emacsvox-table-reader--leave))
+      ;; A failed entry must not leave printable table keys active in prose.
+      (setq emacsvox-table-reader-mode nil
+            emacsvox-table-reader--adapter nil)
+      (emacsvox-table-reader--enter (emacsvox-table-reader--cell)))))
 
 (autoload 'emacsvox-table-settings "emacsvox-table-settings" nil t)
 

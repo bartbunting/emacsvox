@@ -155,7 +155,7 @@
   "Run BODY in a real printed list, recording aural submissions in `spoken'."
   (declare (indent 0))
   `(with-temp-buffer
-     (delay-mode-hooks (tabulated-list-mode))
+     (tabulated-list-mode)
      (setq tabulated-list-format [("Name" 6 t) ("Role" 10 t)]
            tabulated-list-sort-key nil
            tabulated-list-entries

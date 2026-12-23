@@ -4114,8 +4114,8 @@ Formulas are not evaluated.  Unrecognized syntax remains literal."
                            append (list key value))))
     (emacsvox-table-reader--submit-source text 'org facts occasion icon)))
 
-(setf (alist-get 'org-mode emacsvox-table-reader--adapters)
-      '(emacsvox-org--table-snapshot emacsvox-org--table-submit))
+(emacsvox-table-reader--register
+ 'org-mode #'emacsvox-org--table-snapshot #'emacsvox-org--table-submit)
 
 (provide 'emacsvox-org)
 

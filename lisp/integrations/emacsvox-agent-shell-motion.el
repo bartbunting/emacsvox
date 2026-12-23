@@ -66,6 +66,8 @@
                   "emacsvox-agent-shell-navigation" (&optional position))
 (declare-function emacsvox-agent-shell--table-text-motion
                   "emacsvox-agent-shell-tables" (target direction count word-p))
+(declare-function emacsvox-agent-shell--enter-table-on-line-motion
+                  "emacsvox-agent-shell-tables" ())
 (declare-function emacsvox-agent-shell--speech-copy-without-yank-handler
                   "emacsvox-agent-shell-render" (text))
 (declare-function emacsvox-agent-shell--prompt-face-spec-p
@@ -1053,15 +1055,6 @@ a positive argument to the advised command."
   "Normalize Agent Shell presentational rows during upward motion."
   (emacsvox-agent-shell--vertical-motion-around
    original-function 'backward arguments))
-
-(defun emacsvox-agent-shell--enter-table-on-line-motion ()
-  "Present a newly reached table as the single result of ordinary line motion."
-  (and (memq this-command '(next-line previous-line))
-       (get-text-property (point) 'agent-shell-markdown-table-source)
-       (not emacsvox-agent-shell--table-navigation-active)
-       (not emacsvox-table-reader--suspended)
-       (memq #'emacsvox-agent-shell--table-navigation-post-command post-command-hook)
-       (eq 'entered (emacsvox-agent-shell--table-navigation-post-command))))
 
 (defun emacsvox-agent-shell--call-with-vertical-block-entry
     (original-function arguments)

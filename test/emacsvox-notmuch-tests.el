@@ -1904,9 +1904,10 @@ Return the beginning of the inserted row."
 
 (defun emacsvox-notmuch-test--render-table (&optional dom fonts)
   "Render synthetic mail DOM, optionally using graphical FONTS."
-  (setq major-mode 'notmuch-show-mode)
-  (use-local-map notmuch-show-mode-map)
-  (let ((shr-width 42) (shr-use-fonts fonts) (shr-inhibit-images t))
+  (unless (derived-mode-p 'notmuch-show-mode)
+    (notmuch-show-mode))
+  (let ((shr-width 42) (shr-use-fonts fonts) (shr-inhibit-images t)
+        (inhibit-read-only t))
     (shr-insert-document
      `(div nil (p nil "Before the table")
            ,(copy-tree (or dom emacsvox-notmuch-test--html-table))
@@ -1995,7 +1996,8 @@ Return the beginning of the inserted row."
           (emacsvox-table-reader--command-tick nil))
       (emacsvox-table-reader--automatic-entry)
       (should-not emacsvox-table-reader-mode))
-    (let ((cell (emacsvox-shr--table-snapshot)))
+    (let ((cell (emacsvox-shr--table-snapshot))
+          (inhibit-read-only t))
       (put-text-property (point-min) (point-max) 'invisible t)
       (should-not (emacsvox-shr--table-snapshot))
       (remove-text-properties (point-min) (point-max) '(invisible nil))

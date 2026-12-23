@@ -26,11 +26,16 @@
                      (file-truename (symbol-file (cdr entry) 'defun)))
         (error "Table tests loaded the wrong implementation: %s" file)))))
 
+(defun emacsvox-table-reader-test--mode (mode)
+  "Run MODE's table hooks without Org's desktop and personal key setup."
+  (let ((org-mode-hook (remq #'emacsvox-org-mode-setup org-mode-hook)))
+    (funcall mode)))
+
 (defmacro emacsvox-table-reader-test--with-table (mode text &rest body)
   "Run BODY in MODE with TEXT, capturing native submissions in `spoken'."
   (declare (indent 2) (debug t))
   `(with-temp-buffer
-     (delay-mode-hooks (funcall ,mode))
+     (emacsvox-table-reader-test--mode ,mode)
      (insert ,text)
      (goto-char (point-min))
      (search-forward "Name")
@@ -94,6 +99,41 @@
           (error "Wrong preview for empty cell")))
       (dolist (feature '(emacsvox-table-reader emacsvox-aural-submission agent-shell))
         (when (featurep feature) (error "Preview loaded %s" feature))))))
+
+(ert-deftest emacsvox-table-reader-entry-follows-the-buffer-mode ()
+  "Only supported buffers observe commands and offer table entry arrows."
+  (require 'emacsvox-tabulated-list)
+  (should-not (memq #'emacsvox-table-reader--before-command
+                    (default-value 'pre-command-hook)))
+  (should-not (memq #'emacsvox-table-reader--automatic-entry
+                    (default-value 'post-command-hook)))
+  (dolist (mode '(org-mode markdown-mode gfm-mode tabulated-list-mode))
+    (ert-info ((symbol-name mode))
+      (with-temp-buffer
+        (emacsvox-table-reader-test--mode mode)
+        (should (memq emacsvox-table-reader--entry-map (current-active-maps)))
+        (should (= 1 (cl-count #'emacsvox-table-reader--before-command pre-command-hook)))
+        (should (= 1 (cl-count #'emacsvox-table-reader--automatic-entry post-command-hook)))
+        (text-mode)
+        (should-not (memq emacsvox-table-reader--entry-map (current-active-maps)))
+        (should-not (memq #'emacsvox-table-reader--before-command pre-command-hook))
+        (should-not (memq #'emacsvox-table-reader--automatic-entry post-command-hook))))))
+
+(ert-deftest emacsvox-table-reader-late-registration ()
+  "A buffer opened before its integration gets entry keys without speech."
+  (emacsvox-table-reader-test--isolated
+   `(progn
+      (require 'emacsvox-preamble)
+      (with-temp-buffer
+        (org-mode)
+        (insert ,emacsvox-table-reader-test--org)
+        (search-backward "Alice")
+        (let ((origin (point)))
+          (load ,(symbol-file 'emacsvox-org--table-snapshot 'defun) nil t t)
+          (unless (and (= origin (point)) (not emacsvox-table-reader-mode)
+                       (eq (key-binding (kbd "C-M-<right>"))
+                           #'emacsvox-table-reader--enter-next-column))
+            (error "A new Org adapter did not offer entry in the open buffer")))))))
 
 (ert-deftest emacsvox-table-reader-org-reuses-selected-coordinates ()
   "Reading submits the selected Org coordinates without counting source rows again."
@@ -892,18 +932,23 @@
     (emacsvox-table-reader-test--with-table (car case) (cadr case)
       (let ((emacsvox-table-reader-activation 'automatic)
             (original (buffer-string)))
-        (emacsvox-table-reader--automatic-entry)
-        (should emacsvox-table-reader-mode)
-        (let ((origin (point)))
-          (emacsvox-table-reader-mode -1)
-          (emacsvox-table-reader--automatic-entry)
+        (save-window-excursion
+          (switch-to-buffer (current-buffer))
+          (beginning-of-line)
+          (backward-char)
+          (execute-kbd-macro (kbd "C-f"))
+          (should emacsvox-table-reader-mode)
+          (let ((origin (point)))
+            (execute-kbd-macro "q")
+            (should (= origin (point))))
+          (execute-kbd-macro (kbd "C-f"))
           (should-not emacsvox-table-reader-mode)
-          (should (= origin (point))))
-        (goto-char (point-min))
-        (emacsvox-table-reader--automatic-entry)
-        (search-forward "Alice")
-        (emacsvox-table-reader--automatic-entry)
-        (should emacsvox-table-reader-mode)
+          ;; Reach the preceding blank line, then return to the table.
+          (execute-kbd-macro (kbd "C-a C-b C-f"))
+          (should emacsvox-table-reader-mode)
+          (should (= 2 (cl-count-if (lambda (event)
+                                      (string-prefix-p "Table reading. " (car event)))
+                                    spoken))))
         (emacsvox-table-reader--before-command)
         (insert "x")
         (emacsvox-table-reader--automatic-entry)

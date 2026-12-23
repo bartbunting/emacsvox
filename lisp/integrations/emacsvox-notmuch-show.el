@@ -87,9 +87,9 @@
             :events (focus-entered))
    :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))
 
-(setf (alist-get 'notmuch-show-mode emacsvox-table-reader--adapters)
-      (list #'emacsvox-shr--table-snapshot #'emacsvox-notmuch--table-submit
-            emacsvox-notmuch--table-reading-map))
+(emacsvox-table-reader--register
+ 'notmuch-show-mode #'emacsvox-shr--table-snapshot #'emacsvox-notmuch--table-submit
+ emacsvox-notmuch--table-reading-map)
 
 (defun emacsvox-notmuch--render-html-quotations (original &rest args)
   "Keep blockquote boundaries when ORIGINAL renders an HTML mail part."

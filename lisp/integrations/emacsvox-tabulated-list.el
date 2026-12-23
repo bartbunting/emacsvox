@@ -294,10 +294,9 @@
     map)
   "Explicit reading map that preserves tabulated applications' action keys.")
 
-(setf (alist-get 'tabulated-list-mode emacsvox-table-reader--adapters)
-      (list #'emacsvox-tabulated-list--snapshot
-            #'emacsvox-tabulated-list--reader-submit
-            emacsvox-tabulated-list--reader-map))
+(emacsvox-table-reader--register
+ 'tabulated-list-mode #'emacsvox-tabulated-list--snapshot
+ #'emacsvox-tabulated-list--reader-submit emacsvox-tabulated-list--reader-map)
 
 (provide 'emacsvox-tabulated-list)
 ;;;  end of file

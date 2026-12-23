@@ -773,69 +773,6 @@ and cancellation can remove all remaining controls during interruption."
     (with-current-buffer (window-buffer (selected-window))
       (emacsvox-agent-shell--pending-control-feedback))))
 
-(defun emacsvox-agent-shell--table-sequential-edge-p (direction)
-  "Return non-nil at the table edge in sequential DIRECTION."
-  (when-let* ((cell (emacsvox-agent-shell--markdown-table-cell-at-point))
-              (rows (plist-get cell :rows)))
-    (let* ((row (plist-get cell :row-index))
-           (column (plist-get cell :column-index))
-           (index (+ column
-                     (apply #'+
-                            (mapcar #'length (seq-take rows row)))))
-           (count (apply #'+ (mapcar #'length rows))))
-      (if (eq direction 'forward)
-          (= index (1- count))
-        (zerop index)))))
-
-(defun emacsvox-agent-shell--table-between (origin destination direction)
-  "Return a visible table position between ORIGIN and DESTINATION.
-Search in DIRECTION.  When item navigation did not move, extend the search to
-the corresponding buffer boundary."
-  (let ((property 'agent-shell-markdown-table-source)
-        found)
-    (save-excursion
-      (pcase direction
-        ('forward
-         (let ((limit (if (> destination origin) destination (point-max)))
-               (position origin))
-           (while (and (< position limit) (not found))
-             (setq position
-                   (next-single-property-change
-                    position property nil limit))
-             (when (and (< position limit)
-                        (get-text-property position property)
-                        (not (invisible-p position)))
-               (setq found position)))))
-        ('backward
-         (let ((limit (if (< destination origin) destination (point-min)))
-               (position origin))
-           (while (and (> position limit) (not found))
-             (setq position
-                   (previous-single-property-change
-                    position property nil limit))
-             (let ((candidate (max limit (1- position))))
-               (when (and (> position limit)
-                          (get-text-property candidate property)
-                          (not (invisible-p candidate)))
-                 (setq found candidate)))))))
-      found)))
-
-(defun emacsvox-agent-shell--table-discovery-feedback
-    (origin direction)
-  "Stop at and announce a table skipped from ORIGIN in DIRECTION."
-  (let ((destination (point))
-        (emacsvox-table-reader--preference-mode 'agent-shell-mode))
-    (when-let* (((not emacsvox-table-reader--suspended))
-                ((eq (emacsvox-table-reader--preference 'activation) 'automatic))
-                (table-position
-                (if (get-text-property
-                     destination 'agent-shell-markdown-table-source)
-                    destination
-                  (emacsvox-agent-shell--table-between
-                   origin destination direction))))
-      (goto-char table-position)
-      (emacsvox-agent-shell--table-entry-feedback direction))))
-
 (defun emacsvox-agent-shell--item-label-at (property position)
   "Return concise visible text for PROPERTY's run at POSITION."
   (when-let* ((range

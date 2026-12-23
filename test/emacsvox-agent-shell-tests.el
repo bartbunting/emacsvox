@@ -78,6 +78,7 @@
 (defvar emacsvox-agent-shell-frame-permission-functions)
 (defvar emacsvox-agent-shell-foreground-speech-level)
 (defvar emacsvox-agent-shell--table-navigation-active)
+(defvar emacsvox-agent-shell--table-quit-tick)
 (defvar emacsvox-agent-shell--table-navigation-map)
 (defvar emacsvox-agent-shell--table-navigation-table-start)
 (defvar emacsvox-agent-shell--buffer-activation-active-p)
@@ -282,17 +283,17 @@
 (declare-function emacsvox-agent-shell--tool-call-event-setup
                   "emacsvox-agent-shell" ())
 (declare-function emacsvox-agent-shell--table-cell-feedback
-                  "emacsvox-agent-shell" ())
+                  "emacsvox-agent-shell-tables" ())
 (declare-function emacsvox-agent-shell--table-navigation-cleanup
-                  "emacsvox-agent-shell" ())
+                  "emacsvox-agent-shell-tables" ())
 (declare-function emacsvox-agent-shell--table-navigation-post-command
-                  "emacsvox-agent-shell" ())
+                  "emacsvox-agent-shell-tables" ())
 (declare-function emacsvox-agent-shell--table-navigation-pre-command
-                  "emacsvox-agent-shell" ())
+                  "emacsvox-agent-shell-tables" ())
 (declare-function emacsvox-agent-shell--table-navigation-setup
-                  "emacsvox-agent-shell" ())
+                  "emacsvox-agent-shell-tables" ())
 (declare-function emacsvox-agent-shell--table-between
-                  "emacsvox-agent-shell" (origin destination direction))
+                  "emacsvox-agent-shell-tables" (origin destination direction))
 (declare-function emacsvox-agent-shell--viewport-submit-announcement
                   "emacsvox-agent-shell-interaction"
                   (disposition keep-composing dismiss))
@@ -13779,7 +13780,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (goto-char (point-min))
         (search-forward "First")
         (emacsvox-agent-shell--table-navigation-post-command)
-        (should emacsvox-table-reader--suspended)
+        (should emacsvox-agent-shell--table-quit-tick)
         (should-not emacsvox-agent-shell--table-navigation-active)
         (emacsvox-agent-shell-test--capture-presentations
           (emacsvox-table-reader-mode 1))
@@ -15334,7 +15335,10 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (goto-char (point-min))
         (emacsvox-agent-shell--table-navigation-setup)
         (emacsvox-agent-shell--install-speech-control-bindings)
+        (should-not (memq #'emacsvox-table-reader--before-command pre-command-hook))
+        (should-not (memq #'emacsvox-table-reader--automatic-entry post-command-hook))
         (emacsvox-agent-shell--table-navigation-pre-command)
+        (should-not emacsvox-table-reader--command-tick)
         (search-forward "Engineer") (backward-char (length "Engineer"))
         (emacsvox-agent-shell--table-navigation-post-command)
         (should-not emacsvox-agent-shell--table-navigation-active)
@@ -15347,7 +15351,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (let ((origin (point)))
           (emacsvox-agent-shell-test--capture-events (call-interactively (key-binding "q")))
           (should (= (point) origin))
-          (should emacsvox-table-reader--suspended)
+          (should-not emacsvox-table-reader--suspended)
+          (should emacsvox-agent-shell--table-quit-tick)
           (let ((emacsvox-table-reader-activation 'automatic))
             ;; Temporary loss of the renderer's mapping must not release q.
             (cl-letf (((symbol-function 'emacsvox-agent-shell--table-readable-region) (lambda () nil)))
@@ -15363,7 +15368,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (emacsvox-agent-shell--table-navigation-pre-command)
           (goto-char (point-min))
           (emacsvox-agent-shell--table-navigation-post-command)
-          (should-not emacsvox-table-reader--suspended))
+          (should-not emacsvox-agent-shell--table-quit-tick))
         (emacsvox-agent-shell--table-navigation-cleanup)))))
 
 (ert-deftest emacsvox-agent-shell-table-graphical-line-entry-speaks-once ()
@@ -15474,13 +15479,13 @@ Return speech events plus the target character.  DIRECTION is `forward' or
               (search-forward "Writer")
               (should (get-text-property (point) 'agent-shell-markdown-table-source))
               (emacsvox-agent-shell--table-navigation-post-command)
-              (should emacsvox-table-reader--suspended)
+              (should emacsvox-agent-shell--table-quit-tick)
               (should-not emacsvox-agent-shell--table-navigation-active)))
           (should (equal original (buffer-string))))
         (emacsvox-agent-shell--table-navigation-pre-command)
         (goto-char (point-min))
         (emacsvox-agent-shell--table-navigation-post-command)
-        (should-not emacsvox-table-reader--suspended)))))
+        (should-not emacsvox-agent-shell--table-quit-tick)))))
 
 (ert-deftest emacsvox-agent-shell-end-of-buffer-omits-bottom-notification ()
   "M-> reads the live prompt once without a competing bottom notification."

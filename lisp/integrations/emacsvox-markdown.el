@@ -1994,8 +1994,8 @@ Return nil for an ordinary newline outside a cell."
     (if (eq occasion 'state-change) 'state-changed 'focus-entered))
    occasion icon))
 
-(setf (alist-get 'markdown-mode emacsvox-table-reader--adapters)
-      '(emacsvox-markdown--table-snapshot emacsvox-markdown--table-submit))
+(emacsvox-table-reader--register
+ 'markdown-mode #'emacsvox-markdown--table-snapshot #'emacsvox-markdown--table-submit)
 
 (provide 'emacsvox-markdown)
 

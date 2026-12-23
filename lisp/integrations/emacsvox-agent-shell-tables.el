@@ -68,6 +68,13 @@
 (defvar-local emacsvox-agent-shell--table-navigation-origin nil
   "Point before the command most recently tracked for table entry.")
 
+(defvar-local emacsvox-agent-shell--table-command-tick nil
+  "Text revision before the command most recently tracked for table entry.")
+
+(defvar-local emacsvox-agent-shell--table-quit-tick nil
+  "Rendering revision at a deliberate quit, or nil when entry can resume.
+A redraw alone cannot establish that point has reached another table.")
+
 (defvar-local emacsvox-agent-shell--table-navigation-owns-aural-module-p nil
   "Non-nil when table navigation assigned the local Aural module.")
 
@@ -487,7 +494,7 @@ When WHOLE-ROW is non-nil, speak its entire logical row."
   "Activate CELL's table and announce entry unless QUIET defers feedback."
   (let ((region (plist-get cell :region)))
     (emacsvox-agent-shell--table-track-region region)
-    (setq emacsvox-table-reader--suspended nil
+    (setq emacsvox-agent-shell--table-quit-tick nil
           emacsvox-table-reader--last-titles nil
           emacsvox-agent-shell--table-navigation-active t
           emacsvox-agent-shell--table-navigation-table-start (car region)))
@@ -698,7 +705,7 @@ Retain the current column and use the current table title settings."
   "Leave table reading in place until explicit entry or a visit through prose.
 In a viewport, q now resumes its ordinary bury-buffer action."
   (interactive)
-  (setq emacsvox-table-reader--suspended (buffer-modified-tick)
+  (setq emacsvox-agent-shell--table-quit-tick (buffer-modified-tick)
         emacsvox-table-reader--last-titles nil
         emacsvox-agent-shell--table-navigation-active nil)
   (emacsvox-agent-shell--submit-text-feedback
@@ -777,10 +784,82 @@ In a viewport, q now resumes its ordinary bury-buffer action."
       (emacsvox-agent-shell--activate-table-cell cell)
     (emacsvox-agent-shell--table-entry-feedback direction)))
 
+(defun emacsvox-agent-shell--table-automatic-p ()
+  "Return non-nil for automatic entry in the transcript and viewport."
+  (let ((emacsvox-table-reader--preference-mode 'agent-shell-mode))
+    (eq (emacsvox-table-reader--preference 'activation) 'automatic)))
+
+(defun emacsvox-agent-shell--table-sequential-edge-p (direction)
+  "Return non-nil at the table edge in sequential DIRECTION."
+  (when-let* ((cell (emacsvox-agent-shell--markdown-table-cell-at-point))
+              (rows (plist-get cell :rows)))
+    (let* ((row (plist-get cell :row-index))
+           (column (plist-get cell :column-index))
+           (index (+ column
+                     (apply #'+
+                            (mapcar #'length (seq-take rows row)))))
+           (count (apply #'+ (mapcar #'length rows))))
+      (if (eq direction 'forward)
+          (= index (1- count))
+        (zerop index)))))
+
+(defun emacsvox-agent-shell--table-between (origin destination direction)
+  "Return a visible table position between ORIGIN and DESTINATION.
+Search in DIRECTION.  When item navigation did not move, extend the search to
+the corresponding buffer boundary."
+  (let ((property 'agent-shell-markdown-table-source)
+        found)
+    (save-excursion
+      (pcase direction
+        ('forward
+         (let ((limit (if (> destination origin) destination (point-max)))
+               (position origin))
+           (while (and (< position limit) (not found))
+             (setq position
+                   (next-single-property-change
+                    position property nil limit))
+             (when (and (< position limit)
+                        (get-text-property position property)
+                        (not (invisible-p position)))
+               (setq found position)))))
+        ('backward
+         (let ((limit (if (< destination origin) destination (point-min)))
+               (position origin))
+           (while (and (> position limit) (not found))
+             (setq position
+                   (previous-single-property-change
+                    position property nil limit))
+             (let ((candidate (max limit (1- position))))
+               (when (and (> position limit)
+                          (get-text-property candidate property)
+                          (not (invisible-p candidate)))
+                 (setq found candidate)))))))
+      found)))
+
+(defun emacsvox-agent-shell--table-discovery-feedback (origin direction)
+  "Stop at and announce a table skipped from ORIGIN in DIRECTION."
+  (when-let* (((not emacsvox-agent-shell--table-quit-tick))
+              ((emacsvox-agent-shell--table-automatic-p))
+              (position
+               (if (get-text-property (point) 'agent-shell-markdown-table-source)
+                   (point)
+                 (emacsvox-agent-shell--table-between origin (point) direction))))
+    (goto-char position)
+    (emacsvox-agent-shell--table-entry-feedback direction)))
+
+(defun emacsvox-agent-shell--enter-table-on-line-motion ()
+  "Present a newly reached table as the single result of ordinary line motion."
+  (and (memq this-command '(next-line previous-line))
+       (get-text-property (point) 'agent-shell-markdown-table-source)
+       (not emacsvox-agent-shell--table-navigation-active)
+       (not emacsvox-agent-shell--table-quit-tick)
+       (memq #'emacsvox-agent-shell--table-navigation-post-command post-command-hook)
+       (eq 'entered (emacsvox-agent-shell--table-navigation-post-command))))
+
 (defun emacsvox-agent-shell--table-navigation-pre-command ()
-  "Remember point before a possible contextual table entry."
-  (setq emacsvox-agent-shell--table-navigation-origin (point))
-  (emacsvox-table-reader--before-command))
+  "Record point and the text revision to distinguish movement from edits."
+  (setq emacsvox-agent-shell--table-navigation-origin (point)
+        emacsvox-agent-shell--table-command-tick (buffer-chars-modified-tick)))
 
 (defun emacsvox-agent-shell--table-readable-region ()
   "Return the complete readable region, including its leading border."
@@ -817,12 +896,12 @@ Streaming elsewhere in the transcript must not interrupt table navigation."
   ;; A direct jump to another table ends a visit when the old rendering is
   ;; still intact.  After a redraw its identity is uncertain until we reach prose.
   (when-let* ((visit emacsvox-agent-shell--table-navigation-region)
-              ((eql emacsvox-table-reader--suspended (buffer-modified-tick)))
+              ((eql emacsvox-agent-shell--table-quit-tick (buffer-modified-tick)))
               ((get-text-property (point) 'agent-shell-markdown-table-source))
               ((or (< (point) (car visit)) (>= (point) (cdr visit)))))
-    (setq emacsvox-table-reader--suspended nil))
+    (setq emacsvox-agent-shell--table-quit-tick nil))
   (let* ((suspended-table
-          (and emacsvox-table-reader--suspended
+          (and emacsvox-agent-shell--table-quit-tick
                (get-text-property (point) 'agent-shell-markdown-table-source)))
          (region (unless suspended-table
                    (emacsvox-agent-shell--table-readable-region)))
@@ -837,18 +916,17 @@ Streaming elsewhere in the transcript must not interrupt table navigation."
       ;; prose releases a deliberate quit, never a render or text edit.
       (when (and emacsvox-agent-shell--table-navigation-origin
                  (/= (point) emacsvox-agent-shell--table-navigation-origin)
-                 (or (null emacsvox-table-reader--command-tick)
-                     (= emacsvox-table-reader--command-tick
+                 (or (null emacsvox-agent-shell--table-command-tick)
+                     (= emacsvox-agent-shell--table-command-tick
                         (buffer-chars-modified-tick)))
                  (not (get-text-property (point) 'agent-shell-markdown-table-source)))
-        (setq emacsvox-table-reader--suspended nil))
+        (setq emacsvox-agent-shell--table-quit-tick nil))
       (emacsvox-agent-shell--table-track-region nil)
       (setq emacsvox-agent-shell--table-navigation-active nil
             emacsvox-agent-shell--table-navigation-table-start nil))
-     ((or emacsvox-table-reader--suspended
+     ((or emacsvox-agent-shell--table-quit-tick
           (and (not emacsvox-agent-shell--table-navigation-active)
-               (not (let ((emacsvox-table-reader--preference-mode 'agent-shell-mode))
-                      (eq (emacsvox-table-reader--preference 'activation) 'automatic)))))
+               (not (emacsvox-agent-shell--table-automatic-p))))
       (setq emacsvox-agent-shell--table-navigation-active nil))
      ((not (equal table-start
                   emacsvox-agent-shell--table-navigation-table-start))
@@ -883,9 +961,8 @@ Streaming elsewhere in the transcript must not interrupt table navigation."
             #'emacsvox-agent-shell--table-navigation-cleanup nil t)
   (add-hook 'change-major-mode-hook
             #'emacsvox-agent-shell--table-navigation-cleanup nil t)
-  (if-let* (((not emacsvox-table-reader--suspended))
-            ((let ((emacsvox-table-reader--preference-mode 'agent-shell-mode))
-               (eq (emacsvox-table-reader--preference 'activation) 'automatic)))
+  (if-let* (((not emacsvox-agent-shell--table-quit-tick))
+            ((emacsvox-agent-shell--table-automatic-p))
             (region (emacsvox-agent-shell--table-readable-region)))
       (progn
         (emacsvox-agent-shell--table-track-region region)
@@ -903,7 +980,9 @@ Streaming elsewhere in the transcript must not interrupt table navigation."
   (setq emacsvox-agent-shell--speech-control-active nil
         emacsvox-agent-shell--table-navigation-active nil
         emacsvox-agent-shell--table-navigation-table-start nil
-        emacsvox-agent-shell--table-navigation-origin nil)
+        emacsvox-agent-shell--table-navigation-origin nil
+        emacsvox-agent-shell--table-command-tick nil
+        emacsvox-agent-shell--table-quit-tick nil)
   (remove-hook 'pre-command-hook
                #'emacsvox-agent-shell--table-navigation-pre-command t)
   (remove-hook 'post-command-hook
@@ -964,10 +1043,10 @@ resulting configuration after the change."
   (emacsvox-agent-shell--install-table-column-bindings)
   (emacsvox-agent-shell--install-table-copy-bindings)
   (dolist (mode '(agent-shell-mode agent-shell-viewport-view-mode))
-    (setf (alist-get mode emacsvox-table-reader--adapters)
-          (list #'emacsvox-agent-shell--table-snapshot #'emacsvox-agent-shell--table-submit
-                nil (list :enter #'emacsvox-agent-shell--table-enter
-                          :toggle #'emacsvox-agent-shell--table-toggle))))
+    (emacsvox-table-reader--register
+     mode #'emacsvox-agent-shell--table-snapshot #'emacsvox-agent-shell--table-submit
+     nil (list :enter #'emacsvox-agent-shell--table-enter
+               :toggle #'emacsvox-agent-shell--table-toggle)))
   (add-to-list 'minor-mode-alist '(emacsvox-agent-shell--table-navigation-active " Table"))
   (unless (assq 'emacsvox-agent-shell--table-navigation-active
                 minor-mode-map-alist)
