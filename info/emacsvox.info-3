@@ -5796,10 +5796,10 @@ and filters redundant cursor hints.
 
   1. Internal ownership and renderer tests
 
-     Start with ‘lisp/integrations/emacsvox-agent-shell.el’ for options,
-     keys, advice and buffer setup and cleanup.  The other libraries in
-     that directory share the ‘emacsvox-agent-shell-’ prefix.  Follow
-     the action you are tracing.
+     In ‘lisp/integrations/agent-shell/’, start with
+     ‘emacsvox-agent-shell.el’ for options, keys, advice and buffer
+     setup and cleanup.  The other libraries share the
+     ‘emacsvox-agent-shell-’ prefix.  Follow the action you are tracing.
 
      Library                Responsibilities
      --------------------------------------------------------------------------

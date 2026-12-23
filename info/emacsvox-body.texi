@@ -17280,8 +17280,8 @@ inspection and filters redundant cursor hints.
 @anchor{Internal ownership and renderer tests}Internal ownership and renderer tests
 
 
-Start with @code{lisp/integrations/emacsvox-agent-shell.el} for options@comma{} keys@comma{}
-advice and buffer setup and cleanup. The other libraries in that directory
+In @code{lisp/integrations/agent-shell/}@comma{} start with @code{emacsvox-agent-shell.el}
+for options@comma{} keys@comma{} advice and buffer setup and cleanup. The other libraries
 share the @code{emacsvox-agent-shell-} prefix. Follow the action you are tracing.
 
 @multitable @columnfractions .30 .70

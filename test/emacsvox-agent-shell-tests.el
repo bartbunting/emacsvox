@@ -21,19 +21,19 @@
                  ("compiled" ".elc")
                  (_ (error "Unknown Agent Shell test load kind: %s" kind))))
        (directory (expand-file-name
-                   "../lisp/" (file-name-directory
-                               (or load-file-name buffer-file-name)))))
+                   "../lisp/integrations/agent-shell/"
+                   (file-name-directory (or load-file-name buffer-file-name)))))
   ;; Exercise each internal module and the facade from the selected files.
   ;; Other dependencies retain the runner's policy.
-  (dolist (entry '(("integrations/emacsvox-agent-shell-render" . emacsvox-agent-shell--semantic-block-type)
-                   ("integrations/emacsvox-agent-shell-tables" . emacsvox-agent-shell--table-snapshot)
-                   ("integrations/emacsvox-agent-shell-navigation" . emacsvox-agent-shell-next-block-at-point)
-                   ("integrations/emacsvox-agent-shell-presentation" . emacsvox-agent-shell--effective-speech-level)
-                   ("integrations/emacsvox-agent-shell-events" . emacsvox-agent-shell--handle-lifecycle-event)
-                   ("integrations/emacsvox-agent-shell-frames" . emacsvox-agent-shell--each-destination)
-                   ("integrations/emacsvox-agent-shell-interaction" . emacsvox-agent-shell--question-feedback)
-                   ("integrations/emacsvox-agent-shell-motion" . emacsvox-agent-shell--vertical-motion-around)
-                   ("integrations/emacsvox-agent-shell" . emacsvox-agent-shell-enable)))
+  (dolist (entry '(("emacsvox-agent-shell-render" . emacsvox-agent-shell--semantic-block-type)
+                   ("emacsvox-agent-shell-tables" . emacsvox-agent-shell--table-snapshot)
+                   ("emacsvox-agent-shell-navigation" . emacsvox-agent-shell-next-block-at-point)
+                   ("emacsvox-agent-shell-presentation" . emacsvox-agent-shell--effective-speech-level)
+                   ("emacsvox-agent-shell-events" . emacsvox-agent-shell--handle-lifecycle-event)
+                   ("emacsvox-agent-shell-frames" . emacsvox-agent-shell--each-destination)
+                   ("emacsvox-agent-shell-interaction" . emacsvox-agent-shell--question-feedback)
+                   ("emacsvox-agent-shell-motion" . emacsvox-agent-shell--vertical-motion-around)
+                   ("emacsvox-agent-shell" . emacsvox-agent-shell-enable)))
     (let ((path (expand-file-name (concat (car entry) suffix) directory)))
       (load path nil nil t)
       (unless (equal (file-truename path)
@@ -3492,8 +3492,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
   "Both module load orders preserve the prompt and speak only deleted input."
   (let ((emacs (expand-file-name invocation-name invocation-directory))
         (root emacsvox-agent-shell-test--repository-directory))
-    (dolist (order '(("core/emacsvox-advice.el" "integrations/emacsvox-agent-shell.el")
-                     ("integrations/emacsvox-agent-shell.el" "core/emacsvox-advice.el")))
+    (dolist (order '(("core/emacsvox-advice.el" "integrations/agent-shell/emacsvox-agent-shell.el")
+                     ("integrations/agent-shell/emacsvox-agent-shell.el" "core/emacsvox-advice.el")))
       (with-temp-buffer
         (let ((status
                (call-process

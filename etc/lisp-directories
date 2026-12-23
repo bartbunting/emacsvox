@@ -7,6 +7,7 @@ speech
 voices
 ui
 integrations
+integrations/agent-shell
 terminal
 terminal/adapters/eat
 terminal/adapters/eterm

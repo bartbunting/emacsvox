@@ -238,15 +238,15 @@ integrations/emacsvox-abc-mode.elc \
 integrations/emacsvox-ace-window.elc \
 integrations/emacsvox-add-log.elc \
 integrations/emacsvox-amark.elc \
-integrations/emacsvox-agent-shell-render.elc \
-integrations/emacsvox-agent-shell-presentation.elc \
-integrations/emacsvox-agent-shell-tables.elc \
-integrations/emacsvox-agent-shell-navigation.elc \
-integrations/emacsvox-agent-shell-events.elc \
-integrations/emacsvox-agent-shell-frames.elc \
-integrations/emacsvox-agent-shell-interaction.elc \
-integrations/emacsvox-agent-shell-motion.elc \
-integrations/emacsvox-agent-shell.elc \
+integrations/agent-shell/emacsvox-agent-shell-render.elc \
+integrations/agent-shell/emacsvox-agent-shell-presentation.elc \
+integrations/agent-shell/emacsvox-agent-shell-tables.elc \
+integrations/agent-shell/emacsvox-agent-shell-navigation.elc \
+integrations/agent-shell/emacsvox-agent-shell-events.elc \
+integrations/agent-shell/emacsvox-agent-shell-frames.elc \
+integrations/agent-shell/emacsvox-agent-shell-interaction.elc \
+integrations/agent-shell/emacsvox-agent-shell-motion.elc \
+integrations/agent-shell/emacsvox-agent-shell.elc \
 integrations/emacsvox-annotate.elc \
 integrations/emacsvox-arc.elc \
 integrations/emacsvox-avy.elc \
@@ -645,23 +645,23 @@ core/emacsvox-table-reader.elc: core/emacsvox-table-speech.elc
 core/emacsvox-table-ui.elc integrations/emacsvox-tabulated-list.elc \
 integrations/emacsvox-notmuch-show.elc: core/emacsvox-table-reader.elc
 
-integrations/emacsvox-agent-shell-render.elc: core/emacsvox-text-tree.elc
+integrations/agent-shell/emacsvox-agent-shell-render.elc: core/emacsvox-text-tree.elc
 
-integrations/emacsvox-agent-shell-tables.elc: integrations/emacsvox-agent-shell-render.elc core/emacsvox-table-reader.elc
-integrations/emacsvox-agent-shell-navigation.elc: integrations/emacsvox-agent-shell-tables.elc integrations/emacsvox-agent-shell-render.elc
-integrations/emacsvox-agent-shell-presentation.elc: emacsvox-preamble.elc
-integrations/emacsvox-agent-shell-events.elc: integrations/emacsvox-agent-shell-navigation.elc \
-integrations/emacsvox-agent-shell-presentation.elc
-integrations/emacsvox-agent-shell-frames.elc: speech/emacsvox-frame-speech.elc speech/tts-queue-state.elc \
-integrations/emacsvox-agent-shell-presentation.elc
-integrations/emacsvox-agent-shell-interaction.elc: integrations/emacsvox-agent-shell-events.elc \
-integrations/emacsvox-agent-shell-presentation.elc
-integrations/emacsvox-agent-shell-motion.elc: \
-integrations/emacsvox-agent-shell-presentation.elc integrations/emacsvox-agent-shell-navigation.elc
-integrations/emacsvox-agent-shell.elc: \
-integrations/emacsvox-agent-shell-motion.elc integrations/emacsvox-agent-shell-presentation.elc \
-integrations/emacsvox-agent-shell-interaction.elc integrations/emacsvox-agent-shell-events.elc \
-integrations/emacsvox-agent-shell-tables.elc integrations/emacsvox-agent-shell-navigation.elc
+integrations/agent-shell/emacsvox-agent-shell-tables.elc: integrations/agent-shell/emacsvox-agent-shell-render.elc core/emacsvox-table-reader.elc
+integrations/agent-shell/emacsvox-agent-shell-navigation.elc: integrations/agent-shell/emacsvox-agent-shell-tables.elc integrations/agent-shell/emacsvox-agent-shell-render.elc
+integrations/agent-shell/emacsvox-agent-shell-presentation.elc: emacsvox-preamble.elc
+integrations/agent-shell/emacsvox-agent-shell-events.elc: integrations/agent-shell/emacsvox-agent-shell-navigation.elc \
+integrations/agent-shell/emacsvox-agent-shell-presentation.elc
+integrations/agent-shell/emacsvox-agent-shell-frames.elc: speech/emacsvox-frame-speech.elc speech/tts-queue-state.elc \
+integrations/agent-shell/emacsvox-agent-shell-presentation.elc
+integrations/agent-shell/emacsvox-agent-shell-interaction.elc: integrations/agent-shell/emacsvox-agent-shell-events.elc \
+integrations/agent-shell/emacsvox-agent-shell-presentation.elc
+integrations/agent-shell/emacsvox-agent-shell-motion.elc: \
+integrations/agent-shell/emacsvox-agent-shell-presentation.elc integrations/agent-shell/emacsvox-agent-shell-navigation.elc
+integrations/agent-shell/emacsvox-agent-shell.elc: \
+integrations/agent-shell/emacsvox-agent-shell-motion.elc integrations/agent-shell/emacsvox-agent-shell-presentation.elc \
+integrations/agent-shell/emacsvox-agent-shell-interaction.elc integrations/agent-shell/emacsvox-agent-shell-events.elc \
+integrations/agent-shell/emacsvox-agent-shell-tables.elc integrations/agent-shell/emacsvox-agent-shell-navigation.elc
 integrations/emacsvox-markdown.elc integrations/emacsvox-org.elc: core/emacsvox-table-reader.elc core/emacsvox-text-tree.elc
 
 terminal/mux/emacsvox-terminal-area.elc: terminal/screen/emacsvox-terminal-snapshot.elc

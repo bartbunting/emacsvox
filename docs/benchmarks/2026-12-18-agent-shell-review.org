@@ -29,7 +29,7 @@ thing happened while editing and with Emacsvox disabled on 1.0.4 through
 Both idle branches in Agent Shell's =agent-shell-prompt-queue.el= use
 =agent-shell--insert-to-shell-buffer=. It appends the new text and calls
 =shell-maker-submit= directly. This bypasses the Emacsvox
-[[file:../../lisp/integrations/emacsvox-agent-shell-motion.el::(defun emacsvox-agent-shell--input-submit-around][inline submit guard]]. Ordinary =agent-shell-submit= correctly refused to
+[[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-motion.el::(defun emacsvox-agent-shell--input-submit-around][inline submit guard]]. Ordinary =agent-shell-submit= correctly refused to
 send the draft from browse mode. Processing a queued prompt after a
 busy turn has its own draft preservation path.
 
@@ -57,7 +57,7 @@ completion. It does not disable urgent permission requests.
 Agent Shell's =agent-shell--send-command= seeds the session title from
 the first prompt. =agent-shell-buffer-name-with-title= can include up
 to 50 characters from its first line. The Emacsvox
-[[file:../../lisp/integrations/emacsvox-agent-shell-presentation.el::(defun emacsvox-agent-shell--session-label][session label]] uses the buffer name. This reproduced across all five
+[[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-presentation.el::(defun emacsvox-agent-shell--session-label][session label]] uses the buffer name. This reproduced across all five
 versions. A session name can therefore contain prompt text even when
 the provider never supplies a title.
 
@@ -73,8 +73,8 @@ Reject options. Give them different commands, =echo alpha= and
 Both initial announcements identified only Bash and the same two
 choices. Neither announcement said which command was up for approval.
 
-The [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--permission-announcement][initial announcement]] used only the title. The
-[[file:../../lisp/integrations/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--observe-permission-details][detail observer]] handles later changes. Some providers send the
+The [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--permission-announcement][initial announcement]] used only the title. The
+[[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--observe-permission-details][detail observer]] handles later changes. Some providers send the
 operation only in the initial request.
 
 Focused requests now include a bounded command, file target or URL when
@@ -99,7 +99,7 @@ With two forms asking about different files, the next field and choice
 were spoken without the question that identified the file. ~C-c q~
 did identify the pending question when invoked explicitly.
 
-After a [[file:../../lisp/integrations/emacsvox-agent-shell-interaction.el::(defun emacsvox-agent-shell--question-action-around][form submission]] or [[file:../../lisp/integrations/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--permission-response-after][approval]], Emacsvox checks where point landed.
+After a [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-interaction.el::(defun emacsvox-agent-shell--question-action-around][form submission]] or [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--permission-response-after][approval]], Emacsvox checks where point landed.
 The confirmation and the next request's identity and control play in
 order. Tab can interrupt them. Older releases can leave point outside
 any pending control, in which case only the confirmation is spoken.
@@ -107,14 +107,14 @@ any pending control, in which case only the confirmation is spoken.
 ** Reject and Decline hints omit consequences
 
 With two pending permissions, use ~TAB~ to reach Reject. The
-[[file:../../lisp/integrations/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--permission-button-feedback][button feedback]] offered Return or ~C-c C-c~. On all five versions,
+[[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--permission-button-feedback][button feedback]] offered Return or ~C-c C-c~. On all five versions,
 Return selected the rejection option and cancelled the other request.
 ~C-c C-c~ cancelled both requests without recording a selected
 rejection or asking for confirmation. Both paths sent =session/cancel=.
 The shortcut printed by Agent Shell differs in effect from activating
 the button.
 
-With two pending questions, the [[file:../../lisp/integrations/emacsvox-agent-shell-interaction.el::(defun emacsvox-agent-shell--question-presentation][Decline hint]] described only the
+With two pending questions, the [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-interaction.el::(defun emacsvox-agent-shell--question-presentation][Decline hint]] described only the
 current question. On 1.0.6 through 1.0.8, Return also cancelled the
 other question and sent =session/cancel=. On 1.0.4 and 1.0.5, the
 other question remained pending.
@@ -132,7 +132,7 @@ the same confirmation on all five releases. Only yes sent
 =session/cancel=. This test used the ordinary shell binding away from
 permission buttons.
 
-The [[file:../../lisp/integrations/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--agent-shell-interrupt-after][interrupt advice]] now confirms dispatch with “Interrupt requested.”
+The [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--agent-shell-interrupt-after][interrupt advice]] now confirms dispatch with “Interrupt requested.”
 Declining the prompt or signalling a send error produces no confirmation.
 The eventual turn outcome is announced separately.
 
@@ -146,8 +146,8 @@ The eventual turn outcome is announced separately.
 4. Complete a new text answer. Both commands recover.
 
 This reproduced on 1.0.4 through 1.0.8. When a completed turn had no
-answer, [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--finish-response-turn][turn completion]] fell back to the
-[[file:../../lisp/integrations/emacsvox-agent-shell-navigation.el::(defun emacsvox-agent-shell--rendered-latest-agent-answer][latest rendered answer]] across the transcript. The most recent text
+answer, [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--finish-response-turn][turn completion]] fell back to the
+[[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-navigation.el::(defun emacsvox-agent-shell--rendered-latest-agent-answer][latest rendered answer]] across the transcript. The most recent text
 can belong to a cancelled turn.
 
 Both reading commands now keep the last verified answer until a completed
@@ -166,7 +166,7 @@ Reversing the order produced the answer and completion cue. Separate
 destinations gave the correct answer to one frame and notification to
 the other in both orders. This reproduced on 1.0.7 and 1.0.8.
 
-The [[file:../../lisp/integrations/emacsvox-agent-shell-frames.el::(defun emacsvox-agent-shell--each-destination][frame dispatcher]] now considers frames with the session selected
+The [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-frames.el::(defun emacsvox-agent-shell--each-destination][frame dispatcher]] now considers frames with the session selected
 first. Both subscription orders give one reading on a shared speaker.
 Separate destinations retain independent speech and privacy settings.
 
@@ -177,7 +177,7 @@ At that value, both a permission request and a question produced a
 single space. At 50, both produced just a fragment of the shortening
 notice. The default of 2,000 worked for both samples.
 
-When the notice would crowd out the request, the [[file:../../lisp/integrations/emacsvox-agent-shell-presentation.el::(defun emacsvox-agent-shell--bounded-text-with-notice][shortening function]]
+When the notice would crowd out the request, the [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-presentation.el::(defun emacsvox-agent-shell--bounded-text-with-notice][shortening function]]
 now keeps a local reminder to inspect it. This cue can exceed a very
 small limit. It contains no provider input.
 
@@ -203,7 +203,7 @@ second session. The rename callback now identifies the affected session
 and reports the accepted title or failure. An expired callback stays quiet.
 
 The separate ~M-x agent-shell-switch-buffer~ picker reached the
-selected shell without the [[file:../../lisp/integrations/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--agent-shell-other-buffer-after][brief session announcement]] used for
+selected shell without the [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--agent-shell-other-buffer-after][brief session announcement]] used for
 ~agent-shell-other-buffer~ and list visits. The picker now identifies
 the selected session once. Cancelling produces no session announcement.
 

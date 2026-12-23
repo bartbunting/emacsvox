@@ -9,8 +9,9 @@
 (require 'browse-url)
 (require 'emacsvox-frame-speech (expand-file-name "../../lisp/speech/emacsvox-frame-speech"
                                                   (file-name-directory load-file-name)))
-(require 'emacsvox-agent-shell-frames (expand-file-name "../../lisp/integrations/emacsvox-agent-shell-frames"
-                                                       (file-name-directory load-file-name)))
+(require 'emacsvox-agent-shell-frames
+         (expand-file-name "../../lisp/integrations/agent-shell/emacsvox-agent-shell-frames"
+                           (file-name-directory load-file-name)))
 (defvar tts-program)
 (defvar tts-speech-rate)
 (defvar tts-handle-unicode)

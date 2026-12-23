@@ -18,7 +18,7 @@ remain silent in all three cases.
 
 Subscribing a frame from a viewport before the full integration loaded
 could signal an undefined session lookup on both 1.0.5 and 1.1.5. The
-frame code now loads the [[file:../../lisp/integrations/emacsvox-agent-shell-presentation.el][presentation library]] directly. That library
+frame code now loads the [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-presentation.el][presentation library]] directly. That library
 can resolve a viewport without loading navigation, tables or events.
 Speech level commands live with other session controls because changing
 a level can cancel a pending response.

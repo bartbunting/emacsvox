@@ -69,7 +69,7 @@ are editing commands that can reorder rows.
 
 ** Agent Shell
 
-[[file:../lisp/integrations/emacsvox-agent-shell.el][The Agent Shell integration]] reads logical cells from rendered-table metadata
+[[file:../lisp/integrations/agent-shell/emacsvox-agent-shell.el][The Agent Shell integration]] reads logical cells from rendered-table metadata
 and Markdown source. Its contextual map provides full-row vertical navigation,
 modified horizontal cell movement, cell/row/column inspection and copying,
 position and dimensions, header preferences, and table exit. Logical cells are
