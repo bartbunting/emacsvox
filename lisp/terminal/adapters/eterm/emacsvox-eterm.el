@@ -284,6 +284,9 @@ there is terminal activity.")
  #'emacsvox--advice-term-dynamic-list-filename-completions-after
  '((name . emacsvox)))
 
+(emacsvox-eterm--install-hooks)
+(emacsvox-eterm--install-input)
+
 (provide 'emacsvox-eterm)
 
 ;;; emacsvox-eterm.el ends here

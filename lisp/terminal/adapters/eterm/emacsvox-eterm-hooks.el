@@ -252,12 +252,14 @@ form while preserving genuine cursor queries, CSI 6 n."
             (eq process emacsvox-terminal--active-process)
             (emacsvox-terminal--attached-p emacsvox-eterm--adapter))))
 
-;; Emacs 31 recognises and ignores unsupported private queries itself.
-(when (< emacs-major-version 31)
-  (advice-add 'term-handle-ansi-escape :before-while #'emacsvox-eterm--handle-control-p))
-(advice-add 'term-emulate-terminal :around #'emacsvox--advice-term-emulate-terminal-around)
-(advice-add 'term-sentinel :before #'emacsvox-eterm--exiting)
-(advice-add 'term-send-invisible :around #'emacsvox-eterm--invisible)
+(defun emacsvox-eterm--install-hooks ()
+  "Observe Term output, process exit and hidden input."
+  ;; Emacs 31 recognises and ignores unsupported private queries itself.
+  (when (< emacs-major-version 31)
+    (advice-add 'term-handle-ansi-escape :before-while #'emacsvox-eterm--handle-control-p))
+  (advice-add 'term-emulate-terminal :around #'emacsvox--advice-term-emulate-terminal-around)
+  (advice-add 'term-sentinel :before #'emacsvox-eterm--exiting)
+  (advice-add 'term-send-invisible :around #'emacsvox-eterm--invisible))
 
 (provide 'emacsvox-eterm-hooks)
 ;;; emacsvox-eterm-hooks.el ends here

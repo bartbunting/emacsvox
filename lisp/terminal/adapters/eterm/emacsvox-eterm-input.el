@@ -115,8 +115,10 @@ A prefix argument or an active region requests indentation directly."
                 (funcall sender process input)))))
       (funcall original))))
 
-(advice-add 'term-send-raw-string :around #'emacsvox-eterm--send-raw)
-(advice-add 'term-send-input :around #'emacsvox-eterm--send-input)
+(defun emacsvox-eterm--install-input ()
+  "Observe raw keystrokes and submitted lines."
+  (advice-add 'term-send-raw-string :around #'emacsvox-eterm--send-raw)
+  (advice-add 'term-send-input :around #'emacsvox-eterm--send-input))
 
 (provide 'emacsvox-eterm-input)
 ;;; emacsvox-eterm-input.el ends here

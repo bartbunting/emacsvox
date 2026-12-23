@@ -636,6 +636,26 @@
             (error "Lost a review key remapping"))))
       (unless (= visits 2) (error "The review hook ran %s times" visits)))))
 
+(ert-deftest emacsvox-terminal-eterm-activates-at-entry-point ()
+  "Inspect Term input and review code without changing a running terminal."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((targets '((term-emulate-terminal emacsvox--advice-term-emulate-terminal-around)
+                     (term-sentinel emacsvox-eterm--exiting)
+                     (term-send-raw-string emacsvox-eterm--send-raw)
+                     (term-send-input emacsvox-eterm--send-input)
+                     (term-send-invisible emacsvox-eterm--invisible)
+                     (term-previous-input emacsvox--advice-term-previous-input-after))))
+      (require 'emacsvox-eterm-input)
+      (require 'emacsvox-eterm-keys)
+      (require 'emacsvox-eterm-review)
+      (dolist (entry targets)
+        (when (advice-member-p (cadr entry) (car entry))
+          (error "Term advice active before loading the entry point %s" (car entry))))
+      (require 'emacsvox-eterm)
+      (dolist (entry targets)
+        (unless (advice-member-p (cadr entry) (car entry))
+          (error "Missing Term advice %s" (car entry)))))))
+
 (ert-deftest emacsvox-terminal-eterm-window-settings-before-startup ()
   "A saved table size and Term coordinates survive loading the region commands."
   (emacsvox-terminal-boundary--check-entry
