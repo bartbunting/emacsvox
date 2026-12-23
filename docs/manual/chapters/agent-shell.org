@@ -208,13 +208,25 @@ short version of the title when available. If Emacs numbered the original
 shell buffer, you also hear its session number, even after the buffer
 takes the conversation's title.
 
-Use ~M-x emacsvox-agent-shell-speak-header~ for the full session header and title.
-If the agent reports its sign-in state, the header tells you whether you are
-signed in. When sign-in becomes necessary, processing feedback announces it
-once. You can inspect the Account entry in the transcript for account details.
-When =agent-shell-show-cost-indicator= is enabled and the provider reports a
-positive cost, the header includes the cumulative cost with Agent Shell's
-currency and rounding.
+Use ~M-x emacsvox-agent-shell-speak-header RET~ for the full header and
+title. If the agent reports its sign-in state, you hear whether you are
+signed in. When sign-in becomes necessary, processing feedback announces
+it once. Check the Account entry in the transcript for details. With
+=agent-shell-show-cost-indicator= enabled, the header also gives the
+cumulative cost when the provider reports a positive amount. Emacsvox
+uses the same currency and rounding as Agent Shell.
+
+To check usage in the shell, run ~M-x agent-shell-show-usage RET~.
+With message speech enabled, you hear the figures the provider supplies.
+From Agent Shell 1.1.5, these can include how much of the context window
+and your plan you have used, when a limit resets and the cost so far.
+Emacsvox reads the percentages and skips the bars beside them.
+
+By default, Agent Shell 1.1.5 and later show a collapsed usage section
+after each turn when figures are available. Press ~RET~ on the heading
+to review the details. The figures stay separate from the agent's answer.
+Set =agent-shell-show-usage-at-turn-end= to nil to hide the section.
+You can still check usage with the command.
 
 *** Find and manage open sessions
 :PROPERTIES:
@@ -507,8 +519,14 @@ without leaving your draft. Both commands work even at =notify= or
   =emacsvox-agent-shell-speak-response-overview=.
 
 When you restore a session, both commands use the most recent answer
-in its history, even if the last prompt is unanswered. Emacsvox tells
-you if there is no answer. Earlier tool calls stay quiet during restore.
+in the restored history. Emacsvox tells you if it contains no answer.
+Earlier tool calls stay quiet during restore.
+
+From version 1.1.5, Agent Shell restores only the first and last turns
+by default when the provider supports loading history. If the last
+prompt went unanswered, you may hear the first reply. To include the
+intervening replies, set =agent-shell-session-restore-verbosity= to
+=full= before restoring the session.
 
 ** Navigate transcript blocks
 :PROPERTIES:

@@ -9500,13 +9500,25 @@ short version of the title when available. If Emacs numbered the original
 shell buffer@comma{} you also hear its session number@comma{} even after the buffer
 takes the conversation's title.
 
-Use @kbd{M-x emacsvox-agent-shell-speak-header} for the full session header and title.
-If the agent reports its sign-in state@comma{} the header tells you whether you are
-signed in. When sign-in becomes necessary@comma{} processing feedback announces it
-once. You can inspect the Account entry in the transcript for account details.
-When @code{agent-shell-show-cost-indicator} is enabled and the provider reports a
-positive cost@comma{} the header includes the cumulative cost with Agent Shell's
-currency and rounding.
+Use @kbd{M-x emacsvox-agent-shell-speak-header @key{RET}} for the full header and
+title. If the agent reports its sign-in state@comma{} you hear whether you are
+signed in. When sign-in becomes necessary@comma{} processing feedback announces
+it once. Check the Account entry in the transcript for details. With
+@code{agent-shell-show-cost-indicator} enabled@comma{} the header also gives the
+cumulative cost when the provider reports a positive amount. Emacsvox
+uses the same currency and rounding as Agent Shell.
+
+To check usage in the shell@comma{} run @kbd{M-x agent-shell-show-usage @key{RET}}.
+With message speech enabled@comma{} you hear the figures the provider supplies.
+From Agent Shell 1.1.5@comma{} these can include how much of the context window
+and your plan you have used@comma{} when a limit resets and the cost so far.
+Emacsvox reads the percentages and skips the bars beside them.
+
+By default@comma{} Agent Shell 1.1.5 and later show a collapsed usage section
+after each turn when figures are available. Press @kbd{@key{RET}} on the heading
+to review the details. The figures stay separate from the agent's answer.
+Set @code{agent-shell-show-usage-at-turn-end} to nil to hide the section.
+You can still check usage with the command.
 
 @subsection Find and manage open sessions
 
@@ -9769,8 +9781,14 @@ of up to 120 characters. The command is
 @end table
 
 When you restore a session@comma{} both commands use the most recent answer
-in its history@comma{} even if the last prompt is unanswered. Emacsvox tells
-you if there is no answer. Earlier tool calls stay quiet during restore.
+in the restored history. Emacsvox tells you if it contains no answer.
+Earlier tool calls stay quiet during restore.
+
+From version 1.1.5@comma{} Agent Shell restores only the first and last turns
+by default when the provider supports loading history. If the last
+prompt went unanswered@comma{} you may hear the first reply. To include the
+intervening replies@comma{} set @code{agent-shell-session-restore-verbosity} to
+@code{full} before restoring the session.
 
 @node Agent Shell Transcript Navigation
 @section Navigate transcript blocks
@@ -17209,32 +17227,41 @@ inspection and filters redundant cursor hints.
 @anchor{Internal ownership and renderer tests}Internal ownership and renderer tests
 
 
-The main @code{lisp/integrations/emacsvox-agent-shell.el} module requires the internal
-@code{lisp/integrations/emacsvox-agent-shell-render.el} module.  The renderer module depends
-only on Emacs libraries@comma{} with no reverse dependency on the main integration.
-Its private helper names and argument contracts remain available through the
-main module.
+Start with @code{lisp/integrations/emacsvox-agent-shell.el} for options@comma{} keys@comma{}
+advice and buffer setup and cleanup. The other libraries in that directory
+share the @code{emacsvox-agent-shell-} prefix. Follow the action you are tracing.
 
 @multitable @columnfractions .30 .70
-@headitem Owner
+@headitem Library
 @tab Responsibilities
-@item Renderer module
-@tab Interpret prompt faces and chat label strings@comma{} current and legacy status glyphs@comma{} semantic fragment provenance@comma{} decorative controls@comma{} answer body ranges@comma{} and legacy clipboard properties. Most helpers inspect supplied strings; fragment classification can also read the current buffer without changing it.
-@item Main integration
-@tab Capture buffer and overlay context; apply user customisation@comma{} speech limits@comma{} and delivery; own response accumulation@comma{} event subscriptions@comma{} timers@comma{} callback generations@comma{} navigation@comma{} permission handling@comma{} activation@comma{} and cleanup.
+@item @code{render}
+@tab Interpret prompt faces@comma{} chat labels@comma{} status glyphs@comma{} fragment properties@comma{} answer boundaries and clipboard data. Remove decorative controls from speech copies.
+@item @code{presentation}
+@tab Resolve the session and its focus@comma{} choose a speech level@comma{} describe the header@comma{} limit automatic content and submit feedback.
+@item @code{frames}
+@tab Track subscribed frames and route events to their speech servers.
+@item @code{events}
+@tab Collect answers@comma{} handle lifecycle and permission events and manage pending speech.
+@item @code{interaction}
+@tab Handle questions@comma{} steering@comma{} queues@comma{} session settings and commands that change the speech level.
+@item @code{navigation} and @code{tables}
+@tab Locate transcript blocks and adapt rendered cells to the shared table reader.
+@item @code{motion}
+@tab Handle prompt editing@comma{} line movement and speech for the text at point.
 @end multitable
 
-Renderer metadata supplies presentation and navigation facts; it does not
-authorise permission responses or establish lifecycle completion.  Status
-label customisation stays with the main integration.  Keep compatibility
-interpretation together in the renderer module@comma{} and keep registration and
-speech side effects in the main owner.
+An early frame subscription in a viewport needs to find its shell before
+the main integration has loaded. Keep that lookup in @code{presentation}.
+Both @code{frames} and @code{events} can load it directly. A command that changes
+the speech level may also have to cancel a pending answer. Keep that
+command in @code{interaction}@comma{} which can call @code{events}.
 
-This is the first bounded separation of responsibilities.  Event state@comma{}
-navigation and table commands@comma{} and permission handling still share the main
-module.  Assess their private dependencies and lifecycle contracts before
-considering another extraction; a heading or a line count alone is not a
-reason to create a module.
+The renderer can inspect a buffer without changing it. It uses the
+shared text tree reader and loads independently of Agent Shell. For
+example@comma{} identify usage bars by the properties Agent Shell adds to
+its usage section. Preserve literal bars in answers and tool output.
+Use the public events below to decide when a turn ends or a permission
+request is active.
 
 The independent @code{test/emacsvox-agent-shell-render-tests.el} suite runs in the
 core and integration gates without needing optional packages of its own.  It
@@ -17260,10 +17287,11 @@ EMACSVOX_AGENT_SHELL_TEST_LOAD=compiled make integration-test
 EMACSVOX_AGENT_SHELL_TEST_LOAD=compiled make graphical-integration-test
 @end example
 
-The environment setting selects the exact renderer and main integration
-@code{.elc} files in a fresh Emacs; other dependencies retain the runner's source
-preference.  Without it@comma{} both modules load explicitly from @code{.el} sources.
-The tests capture speech events and do not establish audible playback.
+By default@comma{} the tests load the entry point and its internal libraries
+from @code{.el} files. Setting @code{EMACSVOX_AGENT_SHELL_TEST_LOAD} to @code{compiled}
+selects their @code{.elc} files in a fresh Emacs. In both cases the tests
+verify each path and preserve the runner's source preference for other
+dependencies. They capture speech events. Check audible playback separately.
 
 @item
 @anchor{Upstream contract layers}Upstream contract layers
@@ -17303,7 +17331,8 @@ both shell and viewport buffers. Public question events govern automatic
 request and response announcements. Action advice confirms edits and reads
 selected inline previews. Agent Shell 1.0.5 also places point on the first
 control and protects the last answer to a required question.
-No new key overrides are installed. The upstream feature stays opt-in.
+Agent Shell enables the forms by default from 1.0.7. Earlier supported
+versions require opting in. Emacsvox keeps the upstream form keys.
 
 Read settings with @code{agent-shell-config-options} after @code{agent-shell-initialized-p}
 reports readiness. The public @code{config-option-update} event confirms changes.

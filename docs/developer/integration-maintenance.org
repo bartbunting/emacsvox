@@ -1031,29 +1031,33 @@ inspection and filters redundant cursor hints.
 :TEXINFO_NODE: no
 :END:
 
-The main =lisp/integrations/emacsvox-agent-shell.el= module requires the internal
-=lisp/integrations/emacsvox-agent-shell-render.el= module.  The renderer module depends
-only on Emacs libraries, with no reverse dependency on the main integration.
-Its private helper names and argument contracts remain available through the
-main module.
+Start with =lisp/integrations/emacsvox-agent-shell.el= for options, keys,
+advice and buffer setup and cleanup. The other libraries in that directory
+share the =emacsvox-agent-shell-= prefix. Follow the action you are tracing.
 
 #+attr_texinfo: :columns .30 .70
-| Owner | Responsibilities |
+| Library | Responsibilities |
 |---+---|
-| Renderer module | Interpret prompt faces and chat label strings, current and legacy status glyphs, semantic fragment provenance, decorative controls, answer body ranges, and legacy clipboard properties. Most helpers inspect supplied strings; fragment classification can also read the current buffer without changing it. |
-| Main integration | Capture buffer and overlay context; apply user customisation, speech limits, and delivery; own response accumulation, event subscriptions, timers, callback generations, navigation, permission handling, activation, and cleanup. |
+| =render= | Interpret prompt faces, chat labels, status glyphs, fragment properties, answer boundaries and clipboard data. Remove decorative controls from speech copies. |
+| =presentation= | Resolve the session and its focus, choose a speech level, describe the header, limit automatic content and submit feedback. |
+| =frames= | Track subscribed frames and route events to their speech servers. |
+| =events= | Collect answers, handle lifecycle and permission events and manage pending speech. |
+| =interaction= | Handle questions, steering, queues, session settings and commands that change the speech level. |
+| =navigation= and =tables= | Locate transcript blocks and adapt rendered cells to the shared table reader. |
+| =motion= | Handle prompt editing, line movement and speech for the text at point. |
 
-Renderer metadata supplies presentation and navigation facts; it does not
-authorise permission responses or establish lifecycle completion.  Status
-label customisation stays with the main integration.  Keep compatibility
-interpretation together in the renderer module, and keep registration and
-speech side effects in the main owner.
+An early frame subscription in a viewport needs to find its shell before
+the main integration has loaded. Keep that lookup in =presentation=.
+Both =frames= and =events= can load it directly. A command that changes
+the speech level may also have to cancel a pending answer. Keep that
+command in =interaction=, which can call =events=.
 
-This is the first bounded separation of responsibilities.  Event state,
-navigation and table commands, and permission handling still share the main
-module.  Assess their private dependencies and lifecycle contracts before
-considering another extraction; a heading or a line count alone is not a
-reason to create a module.
+The renderer can inspect a buffer without changing it. It uses the
+shared text tree reader and loads independently of Agent Shell. For
+example, identify usage bars by the properties Agent Shell adds to
+its usage section. Preserve literal bars in answers and tool output.
+Use the public events below to decide when a turn ends or a permission
+request is active.
 
 The independent =test/emacsvox-agent-shell-render-tests.el= suite runs in the
 core and integration gates without needing optional packages of its own.  It
@@ -1079,10 +1083,11 @@ EMACSVOX_AGENT_SHELL_TEST_LOAD=compiled make integration-test
 EMACSVOX_AGENT_SHELL_TEST_LOAD=compiled make graphical-integration-test
 #+end_example
 
-The environment setting selects the exact renderer and main integration
-=.elc= files in a fresh Emacs; other dependencies retain the runner's source
-preference.  Without it, both modules load explicitly from =.el= sources.
-The tests capture speech events and do not establish audible playback.
+By default, the tests load the entry point and its internal libraries
+from =.el= files. Setting =EMACSVOX_AGENT_SHELL_TEST_LOAD= to =compiled=
+selects their =.elc= files in a fresh Emacs. In both cases the tests
+verify each path and preserve the runner's source preference for other
+dependencies. They capture speech events. Check audible playback separately.
 
 *** Upstream contract layers
 :PROPERTIES:
@@ -1115,7 +1120,8 @@ both shell and viewport buffers. Public question events govern automatic
 request and response announcements. Action advice confirms edits and reads
 selected inline previews. Agent Shell 1.0.5 also places point on the first
 control and protects the last answer to a required question.
-No new key overrides are installed. The upstream feature stays opt-in.
+Agent Shell enables the forms by default from 1.0.7. Earlier supported
+versions require opting in. Emacsvox keeps the upstream form keys.
 
 Read settings with =agent-shell-config-options= after =agent-shell-initialized-p=
 reports readiness. The public =config-option-update= event confirms changes.

@@ -478,7 +478,7 @@ This chapter documents a total of 1836 commands and 289 options.
 * emacsvox-terminal-layout-review:: Describe a retained terminal layout.
 * emacsvox-terminal-lifecycle:: Follow applications across terminal redraws.
 * emacsvox-terminal-line-editing:: Identify local terminal edits.
-* emacsvox-terminal-line-feedback:: Speak local terminal edits.
+* emacsvox-terminal-line-feedback:: Speak terminal input commands and edits.
 * emacsvox-terminal-lines:: Account for completed terminal lines.
 * emacsvox-terminal-marked-prompt:: Track shell prompt marks.
 * emacsvox-terminal-menu:: Rendered questions and menu choices.
@@ -1558,6 +1558,20 @@ or buffer hooks.
 
 @subsection Emacsvox-Agent-Shell-Interaction Commands
 
+@subsubsection emacsvox-agent-shell-cycle-speech-level
+@deffn {Command} emacsvox-agent-shell-cycle-speech-level  (&optional reset)
+@findex emacsvox-agent-shell-cycle-speech-level
+
+@format
+Cycle automatic speech for the current agent-shell session.
+Cycle from the effective level toward less speech: full, response, notify,
+quiet, then full again.  With prefix argument RESET, restore ‘auto’ so focus
+selects the configured foreground or background level.
+
+(fn &optional RESET)
+@end format
+@end deffn
+
 @subsubsection emacsvox-agent-shell-jump-to-pending-question
 @deffn {Command} emacsvox-agent-shell-jump-to-pending-question
 @findex emacsvox-agent-shell-jump-to-pending-question
@@ -1566,6 +1580,24 @@ or buffer hooks.
 Move to this conversation’s newest unanswered question and speak it.
 Use the selected window.  If no question is waiting, speak that result
 and leave point and any unsent draft in place.
+@end format
+@end deffn
+
+@subsubsection emacsvox-agent-shell-select-background-speech-level
+@deffn {Command} emacsvox-agent-shell-select-background-speech-level
+@findex emacsvox-agent-shell-select-background-speech-level
+
+@format
+Select the automatic speech level shared by background sessions.
+@end format
+@end deffn
+
+@subsubsection emacsvox-agent-shell-select-speech-level
+@deffn {Command} emacsvox-agent-shell-select-speech-level
+@findex emacsvox-agent-shell-select-speech-level
+
+@format
+Select the automatic speech level for the current agent-shell session.
 @end format
 @end deffn
 
@@ -1885,38 +1917,6 @@ Configuration, keymaps, advice installation and activation stay in the
 facade. Load through `emacsvox-agent-shell'; definitions do not activate it.
 
 @subsection Emacsvox-Agent-Shell-Presentation Commands
-
-@subsubsection emacsvox-agent-shell-cycle-speech-level
-@deffn {Command} emacsvox-agent-shell-cycle-speech-level  (&optional reset)
-@findex emacsvox-agent-shell-cycle-speech-level
-
-@format
-Cycle automatic speech for the current agent-shell session.
-Cycle from the effective level toward less speech: full, response, notify,
-quiet, then full again.  With prefix argument RESET, restore ‘auto’ so focus
-selects the configured foreground or background level.
-
-(fn &optional RESET)
-@end format
-@end deffn
-
-@subsubsection emacsvox-agent-shell-select-background-speech-level
-@deffn {Command} emacsvox-agent-shell-select-background-speech-level
-@findex emacsvox-agent-shell-select-background-speech-level
-
-@format
-Select the automatic speech level shared by background sessions.
-@end format
-@end deffn
-
-@subsubsection emacsvox-agent-shell-select-speech-level
-@deffn {Command} emacsvox-agent-shell-select-speech-level
-@findex emacsvox-agent-shell-select-speech-level
-
-@format
-Select the automatic speech level for the current agent-shell session.
-@end format
-@end deffn
 
 @subsubsection emacsvox-agent-shell-speak-header
 @deffn {Command} emacsvox-agent-shell-speak-header
@@ -24292,8 +24292,7 @@ finish that work.  Keep a delayed response with its original frame.
 @anchor{emacsvox-eat-core}
 See also @ref{emacsvox-terminal-settings}, @ref{emacsvox-terminal}.
 
-Apply overrides to the active session, including from its frozen review.
-Start a new process with the saved defaults and automatic screen policies.
+Control speech for the active session, including from its frozen review.
 
 @subsection Emacsvox-Terminal-Commands Commands
 
@@ -24653,7 +24652,7 @@ A frozen review can use the same explanation as the live buffer.
 @anchor{emacsvox-eat-feedback}
 
 Keep the latest redacted change and its interpretation even when speech
-is muted.  Diagnostic records contain fixed reasons and numeric identities.
+is muted.
 
 @node emacsvox-terminal-finder
 @section emacsvox-terminal-finder
@@ -24782,8 +24781,9 @@ wait for the editor to confirm a removal before reporting anything.
 @node emacsvox-terminal-line-feedback
 @section emacsvox-terminal-line-feedback
 
-Use the ordinary character reader for local deletion.  History uses
-the same output limits as the terminal and replaces older recalls.
+Use the ordinary character reader for local deletion.  Read the
+supplied prompt, history or yank text within terminal output limits.
+The adapter chooses which paste commands can report text.
 
 @node emacsvox-terminal-lines
 @section emacsvox-terminal-lines

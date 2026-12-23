@@ -2299,9 +2299,8 @@ File: emacsvox-reference.info,  Node: emacsvox-terminal-commands,  Next: emacsvo
 
 See also *note emacsvox-terminal-settings::, *note emacsvox-terminal::.
 
-   Apply overrides to the active session, including from its frozen
-review.  Start a new process with the saved defaults and automatic
-screen policies.
+   Control speech for the active session, including from its frozen
+review.
 
 2.329.1 Emacsvox-Terminal-Commands Commands
 -------------------------------------------
@@ -2662,8 +2661,7 @@ File: emacsvox-reference.info,  Node: emacsvox-terminal-feedback,  Next: emacsvo
 ================================
 
 Keep the latest redacted change and its interpretation even when speech
-is muted.  Diagnostic records contain fixed reasons and numeric
-identities.
+is muted.
 
 
 File: emacsvox-reference.info,  Node: emacsvox-terminal-finder,  Next: emacsvox-terminal-focus,  Prev: emacsvox-terminal-feedback,  Up: Emacsvox Commands And Options
@@ -2836,8 +2834,9 @@ File: emacsvox-reference.info,  Node: emacsvox-terminal-line-feedback,  Next: em
 2.364 emacsvox-terminal-line-feedback
 =====================================
 
-Use the ordinary character reader for local deletion.  History uses the
-same output limits as the terminal and replaces older recalls.
+Use the ordinary character reader for local deletion.  Read the supplied
+prompt, history or yank text within terminal output limits.  The adapter
+chooses which paste commands can report text.
 
 
 File: emacsvox-reference.info,  Node: emacsvox-terminal-lines,  Next: emacsvox-terminal-marked-prompt,  Prev: emacsvox-terminal-line-feedback,  Up: Emacsvox Commands And Options
