@@ -32,7 +32,7 @@
 ;;; Code:
 
 (require 'emacsvox-eterm-hooks)
-(require 'emacsvox-terminal-line-editing)
+(require 'emacsvox-terminal-line-feedback)
 
 (defvar term-input-sender)
 (declare-function shell-completion-vars "shell" ())

@@ -347,6 +347,7 @@ terminal/input/emacsvox-terminal-keys.elc \
 terminal/input/emacsvox-terminal-editing.elc \
 terminal/input/emacsvox-terminal-draft-completion.elc \
 terminal/input/emacsvox-terminal-line-editing.elc \
+terminal/speech/emacsvox-terminal-line-feedback.elc \
 terminal/input/emacsvox-terminal-motion.elc \
 terminal/input/emacsvox-terminal-completion.elc \
 terminal/input/emacsvox-terminal-deletion.elc \
@@ -759,9 +760,10 @@ terminal/output/emacsvox-terminal-results.elc terminal/screen/emacsvox-terminal-
 terminal/mux/emacsvox-terminal-layout.elc
 terminal/input/emacsvox-terminal-draft-completion.elc: terminal/core/emacsvox-terminal-session.elc \
 core/emacsvox-completion-field.elc
-terminal/input/emacsvox-terminal-line-editing.elc: core/emacsvox-advice-editing.elc \
-terminal/output/emacsvox-terminal-frontier.elc terminal/output/emacsvox-terminal-output.elc \
-terminal/speech/emacsvox-terminal-submission.elc
+terminal/input/emacsvox-terminal-line-editing.elc: terminal/core/emacsvox-terminal-session.elc
+terminal/speech/emacsvox-terminal-line-feedback.elc: terminal/input/emacsvox-terminal-line-editing.elc \
+core/emacsvox-advice-editing.elc terminal/speech/emacsvox-terminal-feedback.elc \
+terminal/output/emacsvox-terminal-output.elc terminal/speech/emacsvox-terminal-submission.elc
 terminal/input/emacsvox-terminal-motion.elc: terminal/input/emacsvox-terminal-editing.elc \
 terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-menu.elc \
 terminal/screen/emacsvox-terminal-comparison.elc terminal/mux/emacsvox-terminal-area.elc \
@@ -889,7 +891,7 @@ terminal/review/emacsvox-terminal-result-review.elc terminal/readers/editors/ema
 terminal/adapters/eat/emacsvox-eat-hooks.elc: terminal/emacsvox-terminal.elc \
 terminal/adapters/eat/emacsvox-eat-display.elc
 terminal/adapters/eat/emacsvox-eat-input.elc: terminal/adapters/eat/emacsvox-eat-hooks.elc \
-terminal/input/emacsvox-terminal-line-editing.elc
+terminal/speech/emacsvox-terminal-line-feedback.elc
 terminal/adapters/eat/emacsvox-eat.elc: terminal/adapters/eat/emacsvox-eat-hooks.elc \
 terminal/adapters/eat/emacsvox-eat-display.elc terminal/adapters/eat/emacsvox-eat-input.elc \
 terminal/adapters/eat/emacsvox-eat-installation.elc
@@ -902,16 +904,16 @@ terminal/review/emacsvox-terminal-review.elc terminal/output/emacsvox-terminal-f
 terminal/adapters/eterm/emacsvox-eterm-hooks.elc: terminal/emacsvox-terminal.elc \
 terminal/adapters/eterm/emacsvox-eterm-pointer.elc
 terminal/adapters/eterm/emacsvox-eterm-input.elc: terminal/adapters/eterm/emacsvox-eterm-hooks.elc \
-terminal/input/emacsvox-terminal-line-editing.elc
+terminal/speech/emacsvox-terminal-line-feedback.elc
 terminal/adapters/eterm/emacsvox-eterm-keys.elc: core/emacsvox-keymap.elc
-terminal/adapters/eterm/emacsvox-eterm-feedback.elc: terminal/input/emacsvox-terminal-line-editing.elc
+terminal/adapters/eterm/emacsvox-eterm-feedback.elc: terminal/speech/emacsvox-terminal-line-feedback.elc
 terminal/adapters/eterm/emacsvox-eterm.elc: terminal/adapters/eterm/emacsvox-eterm-hooks.elc \
 terminal/adapters/eterm/emacsvox-eterm-input.elc terminal/adapters/eterm/emacsvox-eterm-feedback.elc \
 terminal/adapters/eterm/emacsvox-eterm-regions.elc \
 terminal/adapters/eterm/emacsvox-eterm-review.elc terminal/adapters/eterm/emacsvox-eterm-keys.elc
 terminal/adapters/ghostel/emacsvox-ghostel-display.elc: terminal/output/emacsvox-terminal-render.elc \
 terminal/output/emacsvox-terminal-program.elc
-terminal/adapters/ghostel/emacsvox-ghostel-input.elc: terminal/input/emacsvox-terminal-line-editing.elc \
+terminal/adapters/ghostel/emacsvox-ghostel-input.elc: terminal/speech/emacsvox-terminal-line-feedback.elc \
 terminal/emacsvox-terminal.elc \
 terminal/adapters/ghostel/emacsvox-ghostel-display.elc
 terminal/adapters/ghostel/emacsvox-ghostel.elc: terminal/adapters/ghostel/emacsvox-ghostel-input.elc

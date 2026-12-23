@@ -35,7 +35,7 @@
 ;;; Code:
 
 (require 'emacsvox-preamble)
-(require 'emacsvox-terminal-line-editing)
+(require 'emacsvox-terminal-line-feedback)
 
 (defun emacsvox-eterm--history-messages (original &rest arguments)
   "Filter the counter from ORIGINAL only when the command reads the result.

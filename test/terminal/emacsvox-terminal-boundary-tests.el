@@ -660,24 +660,72 @@
       (when (featurep 'emacsvox-terminal-frontier)
         (error "Checking protection loaded the output reader")))))
 
-(ert-deftest emacsvox-terminal-line-editing-without-a-program ()
-  "Read just the editable range without a terminal process or input dispatcher."
+(ert-deftest emacsvox-terminal-line-editing-without-speech ()
+  "Report only confirmed local edits, independently of the speech system."
   (emacsvox-terminal-boundary--check-entry
    '(progn
       (require 'emacsvox-terminal-line-editing)
-      (with-temp-buffer
-        (insert "host$ echo here\nstatus")
-        (let ((emacsvox-terminal--adapter (list :draft-start (lambda () 7) :draft-end (lambda () 16)))
-              spoken)
-          (cl-letf (((symbol-function 'emacsvox-aural-submit)
-                     (lambda (text &rest _) (push text spoken))))
-            (emacsvox-terminal--present-history)
-            (let ((emacsvox-terminal--secure-input-active-p t))
-              (emacsvox-terminal--present-history)))
-          (unless (equal spoken '("echo here")) (error "Unexpected history speech %S" spoken))))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "host$ echo here\nstatus")
+          (let* ((end 16)
+                 (emacsvox-terminal--adapter
+                  (list :draft-start (lambda () 7) :draft-end (lambda () end)
+                        :following (lambda () t)))
+                 edits
+                 (report (lambda (kind text) (push (list kind text) edits))))
+            (emacsvox-terminal--recall-draft report)
+            (setq end 7)
+            (emacsvox-terminal--recall-draft report)
+            (setq end 16)
+            (goto-char 7)
+            (when (or (emacsvox-terminal--draft-deletion-observer -1 report)
+                      (emacsvox-terminal--draft-deletion-observer 10 report))
+              (error "Observed a deletion outside the draft"))
+            (funcall (emacsvox-terminal--draft-deletion-observer 1 report) "e")
+            (let ((observe (emacsvox-terminal--draft-deletion-observer 1 report)))
+              (let ((emacsvox-terminal--secure-input-active-p t))
+                (emacsvox-terminal--recall-draft report)
+                (when (emacsvox-terminal--draft-deletion-observer 1 report)
+                  (error "Observed protected input"))
+                (funcall observe "private"))
+              (cl-incf emacsvox-terminal--generation)
+              (funcall observe "stale"))
+            (unless (equal (nreverse edits)
+                           '((history "echo here") (empty-history "") (deletion "e")))
+              (error "Unexpected local edits")))))
+      (dolist (feature '(emacsvox-advice-editing emacsvox-terminal-feedback
+                         emacsvox-terminal-line-feedback emacsvox-terminal-submission
+                         emacsvox-terminal-input emacsvox-terminal-frontier emacsvox-terminal))
+        (when (featurep feature) (error "Editing loaded %s" feature))))))
+
+(ert-deftest emacsvox-terminal-line-feedback-without-a-program ()
+  "Speak a local edit without running an emulator or loading the dispatcher."
+  (emacsvox-terminal-boundary--check-entry
+   '(let (spoken)
+      (require 'emacsvox-terminal-line-feedback)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest options)
+                   (push (list text (plist-get options :occasion)
+                               (plist-get options :delivery-policy)
+                               (plist-get (plist-get options :facts) :command-input-origin))
+                         spoken)))
+                ((symbol-function 'emacsvox-speak-edit-operation)
+                 (lambda (cue) (push cue spoken)))
+                ((symbol-function 'emacsvox-speak-this-char)
+                 (lambda (char) (push char spoken))))
+        (emacsvox-terminal--present-line-edit 'history "echo here")
+        (emacsvox-terminal--present-line-edit 'empty-history "")
+        (emacsvox-terminal--present-line-edit 'deletion "λ")
+        (unless (equal (nreverse spoken)
+                       '(("echo here" navigation replaceable history)
+                         ("Empty terminal history input" navigation replaceable history)
+                         deletion ?λ))
+          (error "Unexpected line feedback")))
       (dolist (feature '(emacsvox-terminal-input emacsvox-terminal-delivery
                          emacsvox-terminal emacsvox-eterm emacsvox-eat emacsvox-ghostel))
-        (when (featurep feature) (error "Local edits loaded %s" feature))))))
+        (when (featurep feature) (error "Line feedback loaded %s" feature))))))
 
 (ert-deftest emacsvox-terminal-eterm-activates-at-entry-point ()
   "Inspect Term input and review code without changing a running terminal."
@@ -1034,6 +1082,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
            (when (and (memq library '(emacsvox-terminal-decision emacsvox-terminal-editing
                                       emacsvox-terminal-background emacsvox-terminal-activity
                                       emacsvox-terminal-completion emacsvox-terminal-deletion
+                                      emacsvox-terminal-line-editing emacsvox-terminal-draft-completion
                                       emacsvox-terminal-feedback
                                       emacsvox-terminal-motion emacsvox-terminal-mux-input
                                       emacsvox-terminal-interaction))

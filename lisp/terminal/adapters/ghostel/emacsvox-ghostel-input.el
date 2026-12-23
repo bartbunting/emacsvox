@@ -31,7 +31,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal)
-(require 'emacsvox-terminal-line-editing)
+(require 'emacsvox-terminal-line-feedback)
 (require 'emacsvox-ghostel-display)
 
 (defvar ghostel--input-mode)

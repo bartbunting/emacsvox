@@ -34,7 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-hooks)
-(require 'emacsvox-terminal-line-editing)
+(require 'emacsvox-terminal-line-feedback)
 (defvar eat--line-mode)
 (defvar eat-terminal)
 (defvar emacsvox-character-echo)
