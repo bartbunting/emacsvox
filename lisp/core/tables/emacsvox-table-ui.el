@@ -52,6 +52,10 @@
 
 ;;;   emacsvox table mode
 
+(defvar-local emacsvox-table-speak-element
+  'emacsvox-table-speak-current-element
+  "Function to call when automatically speaking table elements.")
+
 ;; emacsvox-table-submap makes these available globally.
 ;; Forward declaration
 
@@ -869,12 +873,6 @@ browsing table elements"
     (emacsvox-icon 'button)))
 
 ;;;  Navigating the table:
-
-(defvar emacsvox-table-speak-element
-  'emacsvox-table-speak-current-element
-  "Function to call when automatically speaking table elements.")
-
-(make-variable-buffer-local 'emacsvox-table-speak-element)
 
 (defun emacsvox-table-next-row (&optional count)
   "Move to the next row if possible"
