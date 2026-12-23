@@ -821,6 +821,35 @@
           (delete-process tts-speaker-process)
           (delete-process tts-notify-process))))))
 
+(ert-deftest emacsvox-message-navigation-boundaries-are-local-to-a-motion ()
+  "Use a buffer's labels only for its named motion and boundary errors."
+  (let ((this-command 'next-result)
+        (emacsvox-last-message nil)
+        spoken)
+    (cl-letf (((symbol-function 'message) #'ignore)
+              ((symbol-function 'emacsvox-aural-submit)
+               (lambda (text &rest options)
+                 (push (list (substring-no-properties text)
+                             (plist-get options :occasion)
+                             (plist-get options :lane))
+                       spoken))))
+      (with-temp-buffer
+        (setq-local emacsvox--navigation-boundary-messages
+                    '((next-result "First result" "Last result")))
+        (emacsvox-error-handler '(beginning-of-buffer) nil nil)
+        (emacsvox-error-handler '(end-of-buffer) nil nil)
+        (emacsvox-error-handler '(user-error "Search failed") nil nil)
+        (let ((this-command 'next-line))
+          (emacsvox-error-handler '(end-of-buffer) nil nil)))
+      (with-temp-buffer
+        (emacsvox-error-handler '(end-of-buffer) nil nil)))
+    (should (equal (nreverse spoken)
+                   '(("First result" navigation main)
+                     ("Last result" navigation main)
+                     ("Search failed" notification notification)
+                     ("End of buffer" navigation main)
+                     ("End of buffer" notification notification))))))
+
 (ert-deftest emacsvox-message-navigation-boundary-rearms-after-a-pause-or-other-input ()
   "A growing transcript should not retrigger speech under a held arrow."
   (with-temp-buffer

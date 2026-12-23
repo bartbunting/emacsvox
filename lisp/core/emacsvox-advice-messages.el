@@ -571,6 +571,11 @@ Limit the search in the source buffer to the length of the report."
         (propertize text 'emacsvox-aural--password-source 'hidden))
        (t text)))))
 
+(defvar-local emacsvox--navigation-boundary-messages nil
+  "Additional motions with their own boundary messages in this buffer.
+Each entry is (COMMAND BEGINNING END).  Only beginning-of-buffer and
+end-of-buffer errors from COMMAND use these messages.")
+
 (defvar-local emacsvox--last-navigation-boundary nil
   "Last buffer edge, motion, prefix, window, input count and time.")
 
@@ -589,18 +594,18 @@ consecutive input commands instead of buffer positions."
 
 (defun emacsvox--present-command-error (data)
   "Display and present command error DATA as one bounded transaction."
-  (let* ((quit-p (memq 'quit (get (car-safe data) 'error-conditions)))
-         (agenda (and (memq this-command '(org-agenda-next-line org-agenda-previous-line))
-                      (derived-mode-p 'org-agenda-mode)))
-         (edge (and (or agenda
+  (let* ((condition (car-safe data))
+         (quit-p (memq 'quit (get condition 'error-conditions)))
+         (labels (alist-get this-command emacsvox--navigation-boundary-messages))
+         (edge (and (memq condition '(end-of-buffer beginning-of-buffer))
+                    (or labels
                         (memq this-command
                               '(right-char left-char forward-char backward-char
                                 next-line previous-line next-logical-line previous-logical-line
                                 scroll-up-command scroll-down-command)))
-                    (memq (car-safe data) '(end-of-buffer beginning-of-buffer))
-                    (car data)))
-         (text (if (and agenda edge)
-                   (if (eq edge 'end-of-buffer) "End of agenda" "Beginning of agenda")
+                    condition))
+         (text (if (and labels edge)
+                   (if (eq edge 'end-of-buffer) (cadr labels) (car labels))
                  (emacsvox--command-error-text data)))
          (content (propertize text 'face 'error))
          (facts

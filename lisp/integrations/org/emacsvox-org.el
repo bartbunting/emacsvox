@@ -53,6 +53,7 @@
 (defvar org-multi-keymap)
 (defvar emacsvox-speak-messages)
 (defvar emacsvox--message-presenter)
+(defvar emacsvox--navigation-boundary-messages)
 (defvar emacsvox-eww-post-hook)
 
 ;;; Character and word navigation:
@@ -1382,13 +1383,31 @@ selection includes its newline.  The loop saves and restores point."
             spoken)
         (if event (emacsvox-org--agenda-event-time text) text)))))
 
+(defconst emacsvox-org--agenda-beginning "Beginning of agenda")
+(defconst emacsvox-org--agenda-end "End of agenda")
+
+(defun emacsvox-org--agenda-set-boundaries ()
+  "Use the same labels for line motion errors and successful boundary steps."
+  (setq-local emacsvox--navigation-boundary-messages
+              (mapcar (lambda (command)
+                        (list command emacsvox-org--agenda-beginning emacsvox-org--agenda-end))
+                      '(org-agenda-next-line org-agenda-previous-line))))
+
 (defun emacsvox-org--agenda-mode-setup ()
-  "Use agenda-aware presentation for ordinary line reading."
+  "Use agenda-aware presentation for line reading and navigation."
+  (emacsvox-org--agenda-set-boundaries)
   (setq-local emacsvox-aural-module 'org)
   (setq-local emacsvox-speak--reading-transform-function
               #'emacsvox-org--agenda-reading-text))
 
 (add-hook 'org-agenda-mode-hook #'emacsvox-org--agenda-mode-setup)
+
+;; An agenda can predate speech activation.  Preserve its reading setup.
+(when (featurep 'org-agenda)
+  (dolist (buffer (buffer-list))
+    (with-current-buffer buffer
+      (when (derived-mode-p 'org-agenda-mode)
+        (emacsvox-org--agenda-set-boundaries)))))
 
 ;; AGENDA NAVIGATION
 
@@ -1467,10 +1486,11 @@ Org's echo-area version drops source properties and truncates at the frame edge.
           (unless (and (eq command 'org-agenda-next-line)
                        (fboundp 'emacsvox--repeat-navigation-boundary-p)
                        (emacsvox--repeat-navigation-boundary-p 'end-of-buffer))
-            (emacsvox-org--submit-text "End of agenda" '(:role org-content) 'navigation)))
+            (emacsvox-org--submit-text emacsvox-org--agenda-end '(:role org-content) 'navigation)))
          ((and item (not moved) (> (car arguments) 0))
           (emacsvox-org--submit-text
-           (if (eq command 'org-agenda-next-item) "End of agenda" "Beginning of agenda")
+           (if (eq command 'org-agenda-next-item)
+               emacsvox-org--agenda-end emacsvox-org--agenda-beginning)
            '(:role org-content) 'navigation))
          (t (emacsvox-org--agenda-row moved 'select-object outline)))))))
 
@@ -1722,7 +1742,7 @@ The source can be folded.  Keep independent hiding and password masks."
   (let ((emacsvox-aural-submission-delivery-policy 'ordered)
         (emacsvox-aural-submission-interruption-policy 'none))
     (if (eobp)
-        (emacsvox-org--submit-text "End of agenda" '(:role org-content) 'navigation)
+        (emacsvox-org--submit-text emacsvox-org--agenda-end '(:role org-content) 'navigation)
       (emacsvox-org--agenda-row t))))
 
 (defun emacsvox-org--change-agenda-marks (command original arguments)
