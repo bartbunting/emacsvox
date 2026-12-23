@@ -14,73 +14,95 @@ changing an integration.
 :TEXINFO_NODE: no
 :END:
 
-=emacsvox-table-reader.el= supplies common cell/row/column formatting, copying,
-and movement decisions. Agent Shell retains its rendered source-property
-adapter, contextual map, public commands, and preferences. Markdown and Org
-register source adapters and use an explicit reader minor mode. The table
-browser uses a buffer-local adapter for shared inspection, copying and speech
-preferences. Its own movement commands keep the standalone view at vertical
-boundaries. Tabulated lists register an explicit reader adapter while retaining
-their ordinary application navigation outside that context.
+To trace a table command, start with the adapter for the current buffer.
+It maps point to a logical cell and supplies the complete value even if
+the display wraps or truncates it. For example, SHR maps HTML cells to
+their displayed positions for both EWW and Notmuch. EWW uses that mapping
+with its own commands. Notmuch Show registers for shared reading.
 
-An adapter supplies a fresh cell snapshot and a native Aural submission
-function. Snapshots contain complete logical rows, flat source positions in
-row order, table bounds, optional header information, and zero-based internal
-coordinates. Movement rejects missing cells and handles boundaries before
-changing point. Source adapters rebuild snapshots for each command; source
-edits end explicit reading. No native table editing command is used for
-navigation. Presentation remains under each integration's Aural
-module and role, with one main-lane submission per reader action.
+=emacsvox-table-cells.el= indexes the logical rows, table bounds and
+positions in row order. Keep column titles supplied by an application
+separate from a header row in the table. Each command selects a fresh
+cell with zero-based row and column numbers. Reuse the index only while
+its mapping is valid. Org and Markdown check the source revision,
+accessible bounds and parsing options. Movement checks the destination
+before changing point. A blank cell is a valid destination. A missing
+cell in a shorter row leaves point in place.
 
-The tabulated-list adapter reads printed entry properties in display order,
-without calling entry producers. It uses full string/button labels and column
-metadata, skips invisible rows, and maps an empty final cell to its newline.
-Refreshes retire the reader before positions can become stale. An optional
-adapter map preserves application and button actions; only shared navigation
-and ~q~ deliberately override them during reading. Other occupied keys retain
-their application action, with shared commands accessible through ~M-x~.
-Standalone list bounds include the buffer, so vertical edges stay put.
+=emacsvox-table-preferences.el= resolves buffer, mode and common choices,
+including earlier Agent Shell settings. =emacsvox-table-speech.el= formats
+the selected cell, row or column. Settings previews can use both libraries
+without starting a reader. Copy commands use the original values, so a
+spoken label for an empty cell never enters the copy.
 
-The read-only table browser caches logical string rows when rendering. Text
-properties map every character, including embedded line breaks and delimiters,
-to a model cell. Pre/post-command hooks synchronise the model after ordinary
-character movement; snapshot extraction also synchronises it. Browser movement
-uses the model and its rendered position index. New reader actions submit under
-module =table-ui=, with role =field= for cells and explicit main-lane delivery.
+=emacsvox-table-reader.el= runs the shared commands. From your integration,
+call =emacsvox-table-reader--register= with the major mode, a cell snapshot
+function and an Aural submission function. Keep the integration's module
+and role, with one main-lane submission per action.
+
+Org, Markdown, Notmuch Show and Tabulated List use the shared entry hooks
+and keys. Registration enables the hooks locally, including in matching
+buffers already open. Source edits end reading. Navigation never invokes
+a native table editor.
+
+Agent Shell supplies its own entry and toggle functions. Its adapter keeps
+the public commands, contextual keys and the record of a deliberate quit.
+After ~q~, moving to another table can start a new visit while the
+original rendering is intact. If a streaming response replaces the table,
+keep reading paused until explicit entry or navigation through prose.
+
+The Tabulated List adapter reads printed entry properties in display order
+without calling entry producers. It uses full strings, button labels and
+column metadata, skips invisible rows and maps an empty final cell to its
+newline. Refreshing ends reading before positions can become stale. An
+optional adapter map preserves application and button actions. Only shared
+navigation and ~q~ override them during reading. If an application uses
+another reader key, invoke the reader command with ~M-x~. Standalone lists
+span the buffer, so vertical movement stops at the first and last rows.
+
+The read-only table browser uses a buffer-local adapter for shared
+inspection, copying and speech preferences. It caches rows when rendering.
+Text properties map every character, including line breaks and delimiters,
+to a model cell. Command hooks and snapshot extraction keep the model in
+step with point. The browser uses its own position index and stays in the
+view at vertical boundaries. It submits feedback on the main lane under
+module =table-ui= with role =field= for cells.
 The local browser map is independent of the legacy speech-prefix map. CSV
 parsing preserves quoted fields and visited source buffers before constructing
 the view. Sorting constructs a new view and carries over both filters and the
 shared speech preferences.
 
-The shared prefix adds only previously unused keys: ~C-r~ toggles source-table
-reading, and ~[~ / ~]~ discover tables. Printable reader keys are contextual.
-Control-Meta arrows also enter reading and move within supported source tables.
-A conditional minor-mode map uses menu-item filters: returning nil outside
-these tables preserves the effective binding in lower maps, including personal
-bindings. The filter preserves point and match data, excludes code examples,
-and defers to the active reader map after entry. First-arrow entry and movement
-produce one submission. Structural movement remains available outside tables;
-inside tables, its usual ~C-M-f/b/u/d~ keys remain available.
-Org's native ~TAB~, ~RET~ and Meta-arrow editing bindings remain available
-outside reading. Agent Shell's existing scoped overrides and prompt behaviour
-remain as documented in its integration contract.
+The reader uses three previously unoccupied keys under the default table
+prefix ~C-e C-t~. Press ~C-r~ to toggle reading and ~[~ or ~]~ to find
+a table. Printable reader keys apply only during reading.
 
-Regression coverage lives in =test/emacsvox-table-reader-tests.el= and the
-Agent Shell table cases. The graphical Agent Shell integration gate includes
-real wrapped-table movement and copying. The source-reader graphical case
-=emacsvox-table-reader-graphical-wrapped-source= must also run in a fresh
-graphical Emacs with Markdown Mode installed; its batch skip is not a pass.
-Check source text and modified state, effective keys, complete wrapped values,
-source edits, code exclusion, title preferences, and native Aural submissions.
-Browser coverage lives in =test/emacsvox-table-ui-tests.el=; use
-=EMACSVOX_TABLE_UI_TEST_LOAD=compiled= in a fresh Emacs after building to verify
-the compiled implementation. Its =emacsvox-table-ui-graphical-multiline-navigation=
-case requires a graphical display and checks actual wrapping and logical cell
-movement.
-Tabulated-list coverage lives in =test/emacsvox-tabulated-list-tests.el=,
-including full values, blanks, buttons, native action keys, sorting, filtering,
-refresh and hidden rows. Its graphical navigation case must run on a real
-graphical Emacs; a batch skip does not establish display acceptance.
+On a Control-Meta arrow, the entry map checks for a supported table
+without moving point or changing match data.
+Outside a table, including in code examples, the filter returns nil so
+Emacs can use the underlying binding. This preserves personal bindings
+and ordinary structural movement. Inside a table, the first arrow
+combines entry and movement in one announcement. The active reader map
+then takes over. The usual ~C-M-f/b/u/d~ keys still move by structure.
+Org keeps its native ~TAB~, ~RET~ and Meta-arrow editing bindings outside
+reading. See the Agent Shell contract for prompt and viewport keys.
+
+Run the graphical cases in a fresh graphical Emacs. A batch skip leaves
+display behaviour untested.
+
+- =test/emacsvox-table-reader-tests.el= checks independent loading, entry
+  in existing buffers, mode changes and native Aural submissions. Check
+  source text and modified state, effective keys, edits, code exclusion
+  and title preferences. Run =emacsvox-table-reader-graphical-wrapped-source=
+  with Markdown Mode installed to check complete wrapped values.
+- The graphical integration gate checks Agent Shell movement and copying
+  in wrapped tables, pausing across redraws and reading HTML in Notmuch.
+- =test/emacsvox-table-ui-tests.el= covers the standalone browser. Set
+  =EMACSVOX_TABLE_UI_TEST_LOAD=compiled= after building to verify the
+  compiled implementation. The =emacsvox-table-ui-graphical-multiline-navigation=
+  case checks wrapping and logical cell movement.
+- =test/emacsvox-tabulated-list-tests.el= covers graphical navigation,
+  full values, blanks, buttons, native action keys, sorting, filtering,
+  refresh and hidden rows.
 
 ** Protecting copied input
 :PROPERTIES:
@@ -1071,7 +1093,8 @@ share the =emacsvox-agent-shell-= prefix. Follow the action you are tracing.
 | =frames= | Track subscribed frames and route events to their speech servers. |
 | =events= | Collect answers, handle lifecycle and permission events and manage pending speech. |
 | =interaction= | Handle questions, steering, queues, session settings and commands that change the speech level. |
-| =navigation= and =tables= | Locate transcript blocks and adapt rendered cells to the shared table reader. |
+| =navigation= | Locate and move between transcript blocks. |
+| =tables= | Map rendered cells to logical values and manage entry, contextual keys and pauses across redraws. |
 | =motion= | Handle prompt editing, line movement and speech for the text at point. |
 
 An early frame subscription in a viewport needs to find its shell before
