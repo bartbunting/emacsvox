@@ -675,6 +675,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-ocr:: ocr Front-end desktop.
 * emacsvox-omnivox-components:: Inspect and manage speech engines.
 * emacsvox-org:: Speech-enable org.
+* emacsvox-org-agenda-navigation:: Org agenda motion and entry previews.
 * emacsvox-org-agenda-reading:: Org agenda rows and source titles.
 * emacsvox-org-presentation:: Speech for Org documents and agendas.
 * emacsvox-org-srs:: Speech-enable Org-srs reviews.

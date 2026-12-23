@@ -509,6 +509,7 @@ integrations/emacsvox-nxml.elc \
 integrations/emacsvox-ocr.elc \
 integrations/org/emacsvox-org-agenda-reading.elc \
 integrations/org/emacsvox-org-presentation.elc \
+integrations/org/emacsvox-org-agenda-navigation.elc \
 integrations/org/emacsvox-org.elc \
 integrations/emacsvox-org-srs.elc \
 integrations/emacsvox-orgalist.elc \
@@ -670,7 +671,8 @@ aural/emacsvox-aural-submission.elc aural/emacsvox-aural-provider-org.elc \
 aural/emacsvox-aural-provider-workflows.elc
 integrations/org/emacsvox-org-presentation.elc: integrations/org/emacsvox-org-agenda-reading.elc \
 emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
-integrations/org/emacsvox-org.elc: integrations/org/emacsvox-org-presentation.elc
+integrations/org/emacsvox-org-agenda-navigation.elc: integrations/org/emacsvox-org-presentation.elc
+integrations/org/emacsvox-org.elc: integrations/org/emacsvox-org-agenda-navigation.elc
 
 terminal/mux/emacsvox-terminal-area.elc: terminal/screen/emacsvox-terminal-snapshot.elc
 terminal/screen/emacsvox-terminal-coverage.elc: terminal/mux/emacsvox-terminal-area.elc
