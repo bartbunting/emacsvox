@@ -546,14 +546,14 @@ integrations/emacsvox-sudoku.elc \
 integrations/emacsvox-supercite.elc \
 integrations/emacsvox-syslog.elc \
 integrations/emacsvox-tab-bar.elc \
-core/emacsvox-table-cells.elc \
-core/emacsvox-table-preferences.elc \
-core/emacsvox-table-speech.elc \
-core/emacsvox-table-reader.elc \
+core/tables/emacsvox-table-cells.elc \
+core/tables/emacsvox-table-preferences.elc \
+core/tables/emacsvox-table-speech.elc \
+core/tables/emacsvox-table-reader.elc \
 ui/emacsvox-table-settings.elc \
 ui/emacsvox-tree-settings.elc \
-core/emacsvox-table-ui.elc \
-core/emacsvox-table.elc \
+core/tables/emacsvox-table-ui.elc \
+core/tables/emacsvox-table.elc \
 core/emacsvox-tabulate.elc \
 integrations/emacsvox-tabulated-list.elc \
 integrations/emacsvox-tar.elc \
@@ -639,15 +639,15 @@ emacsvox-preamble.elc: emacsvox-version.elc emacsvox-paths.elc
 
 integrations/emacsvox-mermaid.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
 
-core/emacsvox-table-speech.elc: core/emacsvox-table-cells.elc \
-core/emacsvox-table-preferences.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-source.elc
-core/emacsvox-table-reader.elc: core/emacsvox-table-speech.elc
-core/emacsvox-table-ui.elc integrations/emacsvox-tabulated-list.elc \
-integrations/notmuch/emacsvox-notmuch-show.elc: core/emacsvox-table-reader.elc
+core/tables/emacsvox-table-speech.elc: core/tables/emacsvox-table-cells.elc \
+core/tables/emacsvox-table-preferences.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-source.elc
+core/tables/emacsvox-table-reader.elc: core/tables/emacsvox-table-speech.elc
+core/tables/emacsvox-table-ui.elc integrations/emacsvox-tabulated-list.elc \
+integrations/notmuch/emacsvox-notmuch-show.elc: core/tables/emacsvox-table-reader.elc
 
 integrations/agent-shell/emacsvox-agent-shell-render.elc: core/emacsvox-text-tree.elc
 
-integrations/agent-shell/emacsvox-agent-shell-tables.elc: integrations/agent-shell/emacsvox-agent-shell-render.elc core/emacsvox-table-reader.elc
+integrations/agent-shell/emacsvox-agent-shell-tables.elc: integrations/agent-shell/emacsvox-agent-shell-render.elc core/tables/emacsvox-table-reader.elc
 integrations/agent-shell/emacsvox-agent-shell-navigation.elc: integrations/agent-shell/emacsvox-agent-shell-tables.elc integrations/agent-shell/emacsvox-agent-shell-render.elc
 integrations/agent-shell/emacsvox-agent-shell-presentation.elc: emacsvox-preamble.elc
 integrations/agent-shell/emacsvox-agent-shell-events.elc: integrations/agent-shell/emacsvox-agent-shell-navigation.elc \
@@ -662,7 +662,7 @@ integrations/agent-shell/emacsvox-agent-shell.elc: \
 integrations/agent-shell/emacsvox-agent-shell-motion.elc integrations/agent-shell/emacsvox-agent-shell-presentation.elc \
 integrations/agent-shell/emacsvox-agent-shell-interaction.elc integrations/agent-shell/emacsvox-agent-shell-events.elc \
 integrations/agent-shell/emacsvox-agent-shell-tables.elc integrations/agent-shell/emacsvox-agent-shell-navigation.elc
-integrations/emacsvox-markdown.elc integrations/emacsvox-org.elc: core/emacsvox-table-reader.elc core/emacsvox-text-tree.elc
+integrations/emacsvox-markdown.elc integrations/emacsvox-org.elc: core/tables/emacsvox-table-reader.elc core/emacsvox-text-tree.elc
 
 terminal/mux/emacsvox-terminal-area.elc: terminal/screen/emacsvox-terminal-snapshot.elc
 terminal/screen/emacsvox-terminal-coverage.elc: terminal/mux/emacsvox-terminal-area.elc
@@ -952,7 +952,7 @@ ui/emacsvox-settings-integrations.elc: ui/emacsvox-settings.elc
 ui/emacsvox-settings-workflows.elc: ui/emacsvox-aural-menu.elc
 ui/emacsvox-tree-settings.elc: ui/emacsvox-tone-editor.elc core/emacsvox-text-tree.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-editor.elc aural/emacsvox-aural-preview.elc
 
-ui/emacsvox-table-settings.elc: core/emacsvox-table-speech.elc ui/emacsvox-aural-menu.elc aural/emacsvox-aural-preview.elc
+ui/emacsvox-table-settings.elc: core/tables/emacsvox-table-speech.elc ui/emacsvox-aural-menu.elc aural/emacsvox-aural-preview.elc
 ui/emacsvox-settings.elc: ui/emacsvox-aural-menu.elc
 ui/emacsvox-output-settings.elc: ui/emacsvox-aural-menu.elc aural/emacsvox-aural-spatial.elc aural/emacsvox-aural-preview.elc
 ui/omnivox-output-devices.elc: speech/omnivox-audio-devices.elc ui/emacsvox-aural-menu.elc
@@ -1014,7 +1014,7 @@ core/emacsvox-advice-completion.elc core/emacsvox-advice-editing.elc \
 core/emacsvox-advice-help.elc core/emacsvox-advice-input.elc \
 core/emacsvox-advice-messages.elc core/emacsvox-advice-search.elc \
 core/emacsvox-advice.elc core/emacsvox-filtertext.elc \
-core/emacsvox-table-reader.elc core/emacsvox-table-ui.elc \
+core/tables/emacsvox-table-reader.elc core/tables/emacsvox-table-ui.elc \
 integrations/emacsvox-auctex.elc integrations/emacsvox-bbdb.elc \
 integrations/emacsvox-bibtex.elc integrations/emacsvox-bookmark.elc \
 integrations/emacsvox-browse-kill-ring.elc integrations/emacsvox-bs.elc \
@@ -1213,8 +1213,8 @@ speech/omnivox-remote.elc speech/omnivox-voices.elc aural/emacsvox-aural-transpo
 #end:
 
 # EWW shares HTML link feedback with mail and other SHR clients.
-integrations/emacsvox-eww.elc: integrations/emacsvox-shr.elc core/emacsvox-table.elc
-integrations/emacsvox-shr.elc: core/emacsvox-table-cells.elc
+integrations/emacsvox-eww.elc: integrations/emacsvox-shr.elc core/tables/emacsvox-table.elc
+integrations/emacsvox-shr.elc: core/tables/emacsvox-table-cells.elc
 
 speech/omnivox-library-runtime.elc: speech/tts-queue-state.elc speech/omnivox-engine-settings.elc speech/omnivox-library-apply.elc speech/omnivox-native-guard.elc
 ui/omnivox-library.elc speech/tts-speak.elc speech/omnivox-remote.elc: speech/omnivox-library-runtime.elc

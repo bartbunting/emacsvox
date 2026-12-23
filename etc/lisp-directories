@@ -2,6 +2,7 @@
 # Keep the bootstrap root first. One directory per line; no recursion.
 .
 core
+core/tables
 aural
 speech
 voices

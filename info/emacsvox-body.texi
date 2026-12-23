@@ -15595,6 +15595,7 @@ from there. To find a module@comma{} start with the part of Emacsvox it serves.
 @itemize
 @item
 @code{core/} contains shared reading and navigation commands.
+Look in @code{core/tables/} for the table reader and browser.
 @item
 @code{aural/} provides presentation services.
 @item
@@ -15604,8 +15605,11 @@ from there. To find a module@comma{} start with the part of Emacsvox it serves.
 @item
 @code{ui/} contains settings menus and editors.
 @item
-@code{integrations/} adapts packages for speech@comma{} including Comint@comma{}
-Eshell and Vterm.
+@code{integrations/} adapts packages for speech. Single-file integrations
+such as Comint and Eshell live here. For a multi-file integration@comma{}
+look in the package directory@comma{} such as @code{integrations/agent-shell/}@comma{}
+@code{integrations/magit/} or @code{integrations/notmuch/}. The entry point
+and its supporting libraries share that directory.
 @item
 @code{terminal/} provides the shared readers@comma{} numbered screen regions
 and speech controls for Term@comma{} EAT and Ghostel.
@@ -16255,6 +16259,7 @@ the display wraps or truncates it. For example@comma{} SHR maps HTML cells to
 their displayed positions for both EWW and Notmuch. EWW uses that mapping
 with its own commands. Notmuch Show registers for shared reading.
 
+Follow the adapter into @code{lisp/core/tables/} for shared operations.
 @code{emacsvox-table-cells.el} indexes the logical rows@comma{} table bounds and
 positions in row order. Keep column titles supplied by an application
 separate from a header row in the table. Each command selects a fresh

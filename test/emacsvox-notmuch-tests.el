@@ -65,7 +65,7 @@
           (error
            "Compiled Notmuch test module uses Emacs %s, running %s: %s"
            (or compiled-version "unknown") emacs-version module))))
-    (dolist (dependency '("core/emacsvox-table-reader.el" "integrations/emacsvox-shr.el"))
+    (dolist (dependency '("core/tables/emacsvox-table-reader.el" "integrations/emacsvox-shr.el"))
       (load (expand-file-name
              (concat "lisp/" dependency
                      (if (eq emacsvox-notmuch-test--module-load-kind 'compiled) "c" ""))

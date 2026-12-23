@@ -4092,13 +4092,18 @@ repository checks.
 ‘emacsvox-setup.el’ from there.  To find a module, start with the part
 of Emacsvox it serves.
 
-   • ‘core/’ contains shared reading and navigation commands.
+   • ‘core/’ contains shared reading and navigation commands.  Look in
+     ‘core/tables/’ for the table reader and browser.
    • ‘aural/’ provides presentation services.
    • ‘speech/’ connects to speech engines and handles transport.
    • ‘voices/’ defines logical voices.
    • ‘ui/’ contains settings menus and editors.
-   • ‘integrations/’ adapts packages for speech, including Comint,
-     Eshell and Vterm.
+   • ‘integrations/’ adapts packages for speech.  Single-file
+     integrations such as Comint and Eshell live here.  For a multi-file
+     integration, look in the package directory, such as
+     ‘integrations/agent-shell/’, ‘integrations/magit/’ or
+     ‘integrations/notmuch/’.  The entry point and its supporting
+     libraries share that directory.
    • ‘terminal/’ provides the shared readers, numbered screen regions
      and speech controls for Term, EAT and Ghostel.
 
@@ -4700,7 +4705,8 @@ their displayed positions for both EWW and Notmuch.  EWW uses that
 mapping with its own commands.  Notmuch Show registers for shared
 reading.
 
-   ‘emacsvox-table-cells.el’ indexes the logical rows, table bounds and
+   Follow the adapter into ‘lisp/core/tables/’ for shared operations.
+‘emacsvox-table-cells.el’ indexes the logical rows, table bounds and
 positions in row order.  Keep column titles supplied by an application
 separate from a header row in the table.  Each command selects a fresh
 cell with zero-based row and column numbers.  Reuse the index only while

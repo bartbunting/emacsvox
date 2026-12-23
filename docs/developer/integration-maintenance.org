@@ -20,6 +20,7 @@ the display wraps or truncates it. For example, SHR maps HTML cells to
 their displayed positions for both EWW and Notmuch. EWW uses that mapping
 with its own commands. Notmuch Show registers for shared reading.
 
+Follow the adapter into =lisp/core/tables/= for shared operations.
 =emacsvox-table-cells.el= indexes the logical rows, table bounds and
 positions in row order. Keep column titles supplied by an application
 separate from a header row in the table. Each command selects a fresh

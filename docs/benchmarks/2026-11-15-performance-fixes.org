@@ -92,8 +92,8 @@ buffer. Rendered adapters retain their separate invalidation behavior.
 suspended and the renderer's table-source property is still present. Moving
 to prose releases suspension through the existing path. No bindings changed.
 
-Implementation: [[file:../../lisp/core/emacsvox-table-reader.el::(defvar-local emacsvox-table-reader--source-cache][source cache]],
-[[file:../../lisp/core/emacsvox-table-reader.el::(defun emacsvox-table-reader--source-cell-at-point][source cell lookup]], and
+Implementation: [[file:../../lisp/core/tables/emacsvox-table-reader.el::(defvar-local emacsvox-table-reader--source-cache][source cache]],
+[[file:../../lisp/core/tables/emacsvox-table-reader.el::(defun emacsvox-table-reader--source-cell-at-point][source cell lookup]], and
 [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-tables.el::(defun emacsvox-agent-shell--table-navigation-post-command][Agent Shell post-command]]. Tests check parser-call scaling, edits,
 properties, narrowing, replaced parsers, coordinates, escaped pipes, ragged
 tables, deliberate quit and re-entry. Real graphical checks cover wrapping,

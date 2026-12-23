@@ -25,12 +25,16 @@ The entry and bootstrap files are in =lisp/=. Load =emacsvox-setup.el=
 from there. To find a module, start with the part of Emacsvox it serves.
 
 - =core/= contains shared reading and navigation commands.
+  Look in =core/tables/= for the table reader and browser.
 - =aural/= provides presentation services.
 - =speech/= connects to speech engines and handles transport.
 - =voices/= defines logical voices.
 - =ui/= contains settings menus and editors.
-- =integrations/= adapts packages for speech, including Comint,
-  Eshell and Vterm.
+- =integrations/= adapts packages for speech. Single-file integrations
+  such as Comint and Eshell live here. For a multi-file integration,
+  look in the package directory, such as =integrations/agent-shell/=,
+  =integrations/magit/= or =integrations/notmuch/=. The entry point
+  and its supporting libraries share that directory.
 - =terminal/= provides the shared readers, numbered screen regions
   and speech controls for Term, EAT and Ghostel.
 

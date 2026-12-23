@@ -14,10 +14,10 @@
 @c Loaded: core/emacsvox-extras.elc core/emacsvox-filtertext.elc core/emacsvox-gridtext.elc core/emacsvox-hide.elc core/emacsvox-input-protection.elc
 @c Loaded: core/emacsvox-keymap.elc core/emacsvox-muggles-core.elc core/emacsvox-pronounce.elc core/emacsvox-reading-lines.elc core/emacsvox-speak-characters.elc
 @c Loaded: core/emacsvox-speak-completion.elc core/emacsvox-speak-filters.elc core/emacsvox-speak-messages.elc core/emacsvox-speak-navigation.elc core/emacsvox-speak-presentation.elc
-@c Loaded: core/emacsvox-speak-status.elc core/emacsvox-speak-time.elc core/emacsvox-speak-windows.elc core/emacsvox-speak.elc core/emacsvox-table-cells.elc
-@c Loaded: core/emacsvox-table-preferences.elc core/emacsvox-table-reader.elc core/emacsvox-table-speech.elc core/emacsvox-table-ui.elc core/emacsvox-table.elc
-@c Loaded: core/emacsvox-tabulate.elc core/emacsvox-text-tree.elc core/emacsvox-tracked-reading.elc core/emacsvox-wizards.elc core/emacsvox-xslt.elc
-@c Loaded: core/g-utils.elc core/gweb.elc emacsvox-paths.elc emacsvox-preamble.elc emacsvox-setup.elc
+@c Loaded: core/emacsvox-speak-status.elc core/emacsvox-speak-time.elc core/emacsvox-speak-windows.elc core/emacsvox-speak.elc core/emacsvox-tabulate.elc
+@c Loaded: core/emacsvox-text-tree.elc core/emacsvox-tracked-reading.elc core/emacsvox-wizards.elc core/emacsvox-xslt.elc core/g-utils.elc
+@c Loaded: core/gweb.elc core/tables/emacsvox-table-cells.elc core/tables/emacsvox-table-preferences.elc core/tables/emacsvox-table-reader.elc core/tables/emacsvox-table-speech.elc
+@c Loaded: core/tables/emacsvox-table-ui.elc core/tables/emacsvox-table.elc emacsvox-paths.elc emacsvox-preamble.elc emacsvox-setup.elc
 @c Loaded: emacsvox-version.elc emacsvox.elc integrations/agent-shell/emacsvox-agent-shell-events.elc integrations/agent-shell/emacsvox-agent-shell-frames.elc integrations/agent-shell/emacsvox-agent-shell-interaction.elc
 @c Loaded: integrations/agent-shell/emacsvox-agent-shell-motion.elc integrations/agent-shell/emacsvox-agent-shell-navigation.elc integrations/agent-shell/emacsvox-agent-shell-presentation.elc integrations/agent-shell/emacsvox-agent-shell-render.elc integrations/agent-shell/emacsvox-agent-shell-tables.elc
 @c Loaded: integrations/agent-shell/emacsvox-agent-shell.elc integrations/amixer.elc integrations/emacsvox-2048.elc integrations/emacsvox-abc-mode.elc integrations/emacsvox-ace-window.elc

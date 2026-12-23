@@ -14,10 +14,10 @@
        (directory (expand-file-name "../lisp/"
                                     (file-name-directory
                                      (or load-file-name buffer-file-name)))))
-  (dolist (entry '(("core/emacsvox-table-cells" . emacsvox-table-reader--cell-at)
-                   ("core/emacsvox-table-preferences" . emacsvox-table-reader--resolve)
-                   ("core/emacsvox-table-speech" . emacsvox-table-reader--format)
-                   ("core/emacsvox-table-reader" . emacsvox-table-reader-mode)
+  (dolist (entry '(("core/tables/emacsvox-table-cells" . emacsvox-table-reader--cell-at)
+                   ("core/tables/emacsvox-table-preferences" . emacsvox-table-reader--resolve)
+                   ("core/tables/emacsvox-table-speech" . emacsvox-table-reader--format)
+                   ("core/tables/emacsvox-table-reader" . emacsvox-table-reader-mode)
                    ("integrations/emacsvox-markdown" . emacsvox-markdown--table-snapshot)
                    ("integrations/emacsvox-org" . emacsvox-org--table-snapshot)))
     (let ((file (expand-file-name (concat (car entry) suffix) directory)))
