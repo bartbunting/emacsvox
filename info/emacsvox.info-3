@@ -4770,7 +4770,33 @@ buttons, native action keys, sorting, filtering, refresh and hidden
 rows.  Its graphical navigation case must run on a real graphical Emacs;
 a batch skip does not establish display acceptance.
 
-22.3.2 Ordinary line movement in short windows
+22.3.2 Protecting copied input
+------------------------------
+
+When you add a completion reader, load ‘emacsvox-completion-field’ and
+call ‘emacsvox-completion-field--source-bounds’ in the source buffer.
+It checks minibuffer input, the current PComplete argument or the active
+completion region.  It rejects markers from another buffer.  If it
+returns nil, leave the field unknown.
+
+   Use ‘emacsvox-input-protection’ directly when you copy text for a
+choice, a table cell or a message.  Capture protection while the source
+overlays still exist.  For example, ‘emacsvox--protect-typed-text’ keeps
+marks on a word even if completion replaces the original letters.
+
+   For a plain choice, ‘emacsvox--plain-yank-choice’ keeps explicit
+voices and privacy marks while dropping paste handlers.  The new view
+controls its own folds and highlights.  The choice still contains the
+original words.  For a record, use ‘emacsvox-aural--feedback-copy’ with
+its optional argument omitted so marked words stay private.
+
+   Test the reader in a fresh Emacs before the editing and minibuffer
+commands load.  Check both the inserted text and the recorded feedback.
+For a buffer name, try two buffers with a common prefix.  Protect the
+prefix while a private title still matches, then check that selecting
+the public buffer makes its full name readable.
+
+22.3.3 Ordinary line movement in short windows
 ----------------------------------------------
 
 Core ‘next-line’ advice dynamically disables ‘auto-window-vscroll’ for
@@ -4787,7 +4813,7 @@ as a substitute for correct movement.  The graphical integration gate
 exercises real rendering, cursor movement and speech, plus a tall-image
 case, in ‘test/emacsvox-vertical-navigation-tests.el’.
 
-22.3.3 Terminal input and review
+22.3.4 Terminal input and review
 --------------------------------
 
 Check which program receives the key before tracing its feedback.  In
@@ -4816,7 +4842,7 @@ Test the mode with ‘derived-mode-p’, which recognises both
 moves independently of the process mark, which identifies the boundary
 between terminal output and the unsent draft.
 
-22.3.4 EAT rendered output and prompt observation
+22.3.5 EAT rendered output and prompt observation
 -------------------------------------------------
 
 EAT output is collected around ‘eat-term-process-output’ before
@@ -4860,7 +4886,7 @@ generation and update identifiers.  It omits terminal text.  To check
 delivery, follow the corresponding speech submission through the Omnivox
 logs.  Those logs can contain spoken text.
 
-22.3.5 Source checkout and byte-code lifecycle
+22.3.6 Source checkout and byte-code lifecycle
 ----------------------------------------------
 
 Use the Emacs selected by the ignored repository-local ‘local.mk’.  When
@@ -5304,7 +5330,7 @@ checker runs.
      through a separate SSH host.  Remote access remains preview
      independently of native Windows desktop support.
 
-22.3.6 Debian package builds
+22.3.7 Debian package builds
 ----------------------------
 
 ‘make deb’ builds a local development package in ‘dist/’ using Python 3,
@@ -5355,7 +5381,7 @@ Transient route.  The recorded build toolchain can differ from a locally
 prepared package.  Let CI attach the release deb instead of uploading a
 differently built local package with the same name.
 
-22.3.7 Emacsvox release staging and publication
+22.3.8 Emacsvox release staging and publication
 -----------------------------------------------
 
 The repository-level ‘VERSION’ file is the canonical stable release
@@ -5425,7 +5451,7 @@ release target pushes ‘master’ or the documentation branch.  Use ‘make
 release-check’ alone when a non-mutating preflight is wanted without
 creating an artifact.
 
-22.3.8 Aural extension boundaries
+22.3.9 Aural extension boundaries
 ---------------------------------
 
 The following extensions require an explicit architecture decision
@@ -5442,8 +5468,8 @@ before implementation:
 defined by the Aural implementation, its generated reference, and
 accepted ADRs.
 
-22.3.9 Voice-style metadata ownership
--------------------------------------
+22.3.10 Voice-style metadata ownership
+--------------------------------------
 
 The private ‘emacsvox-aural--voice-style-fields’ table in
 ‘lisp/aural/emacsvox-aural-rules.el’ owns accepted field names, groups,
@@ -5531,7 +5557,7 @@ and trace regressions when working on later delivery slices; metadata
 validation alone cannot establish process lifecycle or audible
 behaviour.
 
-22.3.10 Timeline preparation boundaries
+22.3.11 Timeline preparation boundaries
 ---------------------------------------
 
 Two private helpers in ‘lisp/aural/emacsvox-aural-transport.el’ make
@@ -5579,7 +5605,7 @@ compiled implementation resident.  Keep the full failure, reentrancy,
 and golden-trace suites as regression checks; captured writes establish
 protocol behaviour, not audible playback.
 
-22.3.11 Aural interface source ownership
+22.3.12 Aural interface source ownership
 ----------------------------------------
 
 Explain, Recent Feedback, remapping, Change Feedback and Feedback
@@ -5629,7 +5655,7 @@ fragment identifiers, and personal/session scopes each share one working
 editor.  Reopening a dirty editor preserves its draft and source
 association.
 
-22.3.12 Remote speech recovery
+22.3.13 Remote speech recovery
 ------------------------------
 
 Ordinary ‘tts-initialize’ startup schedules the existing remote retry
@@ -5644,7 +5670,7 @@ remote recovery.  Exercise these boundaries in
 ‘test/omnivox-remote-tests.el’ with controlled connection failures and
 timers.
 
-22.3.13 Omnivox voice configuration applies
+22.3.14 Omnivox voice configuration applies
 -------------------------------------------
 
 ‘omnivox-apply-voice-configuration’ creates a private operation with one
@@ -5680,7 +5706,7 @@ replacement regressions in ‘test/emacsvox-tts-tests.el’ and spoken
 timeout feedback coverage in
 ‘test/emacsvox-aural-voice-workbench-tests.el’.
 
-22.3.14 Notmuch contracts
+22.3.15 Notmuch contracts
 -------------------------
 
 The live module is registered as an optional package integration.  Its
@@ -5711,7 +5737,7 @@ exact loaded ‘emacsvox-notmuch.elc’, compiler version, and the same
 focused selector, including real displayed-window reading for both
 advance paths.
 
-22.3.15 Agent Shell contracts
+22.3.16 Agent Shell contracts
 -----------------------------
 
 Use ‘M-x emacsvox-agent-shell-enable’ to reinstall speech hooks after
@@ -5923,7 +5949,7 @@ and filters redundant cursor hints.
      or setting attributes are registered by the workflow semantic
      provider so Aural rules can customise their presentation.
 
-22.3.16 Magit contracts
+22.3.17 Magit contracts
 -----------------------
 
 Staging and selected synchronous operations collect Git outcomes at
@@ -5958,7 +5984,7 @@ from source, then again in a fresh Emacs with
 live buffer created with the former highlight mirroring needs a Magit
 refresh to rebuild its source properties.
 
-22.3.17 WSL2 Omnivox development staging
+22.3.18 WSL2 Omnivox development staging
 ----------------------------------------
 
 The ordinary WSL2 user route is implemented by
@@ -6116,7 +6142,7 @@ repository to make its release guard pass.  Use ‘make windows-omnivox’
 only for the reproducible clean-release path documented in the
 user-facing WSL2 route.
 
-22.3.18 Windows staging implementation and fixtures
+22.3.19 Windows staging implementation and fixtures
 ---------------------------------------------------
 
 Make owns option and clean-source guards, toolchain verification,
@@ -6169,7 +6195,7 @@ reproducibility, real Windows path conversion, engine startup, or
 audible playback; run the existing native gates for that acceptance in
 an appropriate staging environment.
 
-22.3.19 Aural experiments and guided changes
+22.3.20 Aural experiments and guided changes
 --------------------------------------------
 
 Physical experiments use the common voice editor with an exact
@@ -6216,7 +6242,7 @@ Row action predicates should hide operations that cannot apply to that
 row; this includes editing built-in options and reordering items outside
 the active-order view.
 
-22.3.20 Repeatable voice performance measurements
+22.3.21 Repeatable voice performance measurements
 -------------------------------------------------
 
 Use ‘utils/voice_benchmark.py’ to retain comparable measurements of

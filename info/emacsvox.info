@@ -18,7 +18,7 @@ Indirect:
 emacsvox.info-1: 384
 emacsvox.info-2: 301370
 emacsvox.info-3: 603341
-emacsvox.info-4: 932756
+emacsvox.info-4: 934118
 
 Tag Table:
 (Indirect)
@@ -350,16 +350,16 @@ Ref: Testing A Direct Legacy Server832434
 Ref: Commands That Queue Output832993
 Ref: Commands That Set State836225
 Node: Integration Maintenance838696
-Ref: Background startup ownership and failure recovery852499
-Ref: Supported Emacs versions855652
-Ref: Native Windows builds858889
-Ref: Offline Windows development bundle861105
-Ref: Public Windows installer previews870126
-Ref: Remote preview validation873190
-Ref: Internal ownership and renderer tests898090
-Ref: Upstream contract layers902050
-Node: Authoring Sound Packs932756
-Node: Concept Index936929
+Ref: Background startup ownership and failure recovery853859
+Ref: Supported Emacs versions857012
+Ref: Native Windows builds860249
+Ref: Offline Windows development bundle862465
+Ref: Public Windows installer previews871486
+Ref: Remote preview validation874550
+Ref: Internal ownership and renderer tests899452
+Ref: Upstream contract layers903412
+Node: Authoring Sound Packs934118
+Node: Concept Index938291
 
 End Tag Table
 

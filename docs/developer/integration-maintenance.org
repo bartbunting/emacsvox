@@ -82,6 +82,34 @@ including full values, blanks, buttons, native action keys, sorting, filtering,
 refresh and hidden rows. Its graphical navigation case must run on a real
 graphical Emacs; a batch skip does not establish display acceptance.
 
+** Protecting copied input
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+When you add a completion reader, load =emacsvox-completion-field= and
+call =emacsvox-completion-field--source-bounds= in the source buffer.
+It checks minibuffer input, the current PComplete argument or the
+active completion region. It rejects markers from another buffer.
+If it returns nil, leave the field unknown.
+
+Use =emacsvox-input-protection= directly when you copy text for a
+choice, a table cell or a message. Capture protection while the source
+overlays still exist. For example, =emacsvox--protect-typed-text= keeps
+marks on a word even if completion replaces the original letters.
+
+For a plain choice, =emacsvox--plain-yank-choice= keeps explicit voices
+and privacy marks while dropping paste handlers. The new view controls
+its own folds and highlights. The choice still contains the original
+words. For a record, use =emacsvox-aural--feedback-copy= with its optional
+argument omitted so marked words stay private.
+
+Test the reader in a fresh Emacs before the editing and minibuffer
+commands load. Check both the inserted text and the recorded feedback.
+For a buffer name, try two buffers with a common prefix. Protect the
+prefix while a private title still matches, then check that selecting
+the public buffer makes its full name readable.
+
 ** Ordinary line movement in short windows
 :PROPERTIES:
 :TEXINFO_NODE: no

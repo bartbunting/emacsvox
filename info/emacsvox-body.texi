@@ -16317,6 +16317,31 @@ including full values@comma{} blanks@comma{} buttons@comma{} native action keys@
 refresh and hidden rows. Its graphical navigation case must run on a real
 graphical Emacs; a batch skip does not establish display acceptance.
 
+@subsection Protecting copied input
+
+When you add a completion reader@comma{} load @code{emacsvox-completion-field} and
+call @code{emacsvox-completion-field--source-bounds} in the source buffer.
+It checks minibuffer input@comma{} the current PComplete argument or the
+active completion region. It rejects markers from another buffer.
+If it returns nil@comma{} leave the field unknown.
+
+Use @code{emacsvox-input-protection} directly when you copy text for a
+choice@comma{} a table cell or a message. Capture protection while the source
+overlays still exist. For example@comma{} @code{emacsvox--protect-typed-text} keeps
+marks on a word even if completion replaces the original letters.
+
+For a plain choice@comma{} @code{emacsvox--plain-yank-choice} keeps explicit voices
+and privacy marks while dropping paste handlers. The new view controls
+its own folds and highlights. The choice still contains the original
+words. For a record@comma{} use @code{emacsvox-aural--feedback-copy} with its optional
+argument omitted so marked words stay private.
+
+Test the reader in a fresh Emacs before the editing and minibuffer
+commands load. Check both the inserted text and the recorded feedback.
+For a buffer name@comma{} try two buffers with a common prefix. Protect the
+prefix while a private title still matches@comma{} then check that selecting
+the public buffer makes its full name readable.
+
 @subsection Ordinary line movement in short windows
 
 Core @code{next-line} advice dynamically disables @code{auto-window-vscroll} for an
