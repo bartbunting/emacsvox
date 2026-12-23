@@ -125,6 +125,7 @@
     "core/emacsvox-speak-navigation.el"
     "core/emacsvox-speak-filters.el"
     "core/emacsvox-speak.el"
+    "core/emacsvox-input-protection.el"
     "core/emacsvox-advice-completion.el"
     "core/emacsvox-advice-input.el"
     "core/emacsvox-advice-messages.el"

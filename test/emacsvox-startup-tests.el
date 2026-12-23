@@ -335,7 +335,7 @@
   (let ((emacs (expand-file-name invocation-name invocation-directory)))
     (dolist (module '(omnivox-voices omnivox-remote emacsvox-advice
                      emacsvox-spelling emacsvox-tone-editor
-                     emacsvox-completion-field))
+                     emacsvox-completion-field emacsvox-input-protection))
       (let* ((root (make-temp-file "emacsvox-startup-fallback-" t))
              (relative (cl-find (format "%s.el" module) emacsvox-setup--startup-sources
                                 :key #'file-name-nondirectory :test #'equal))
