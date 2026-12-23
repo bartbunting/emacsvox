@@ -34,6 +34,20 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-terminal-recording)
 
+(defun emacsvox-terminal--interrupt-for-submit ()
+  "Stop main speech before a foreground terminal submits input.
+Keep ordered output together until the next submission takes its place."
+  (when (and (emacsvox-terminal--live-p) (emacsvox-terminal--active-foreground-p))
+    (tts-stop)))
+
+(defun emacsvox-terminal--discard-queued-output ()
+  "Cancel this terminal's replaceable output on its original workers."
+  (dolist (owner (list tts-speaker-process tts-notify-process))
+    (when owner
+      (dolist (kind '(status metadata running-output))
+        (emacsvox-aural-cancel-pending-deliveries
+         owner (emacsvox-terminal--delivery-key kind))))))
+
 (defun emacsvox-terminal--facts (role event &optional operation properties)
   "Return terminal command-interaction facts for ROLE and EVENT.
 OPERATION and additional PROPERTIES are optional."

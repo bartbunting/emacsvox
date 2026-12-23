@@ -1214,6 +1214,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                           (and (memq (car form) '(current-time float-time)) (null (cdr form)))))
              (ert-fail (list library 'uses-live-clock (car form))))
            (when (and (memq library '(emacsvox-terminal-decision emacsvox-terminal-editing
+                                      emacsvox-terminal-input emacsvox-terminal-transition
                                       emacsvox-terminal-background emacsvox-terminal-activity
                                       emacsvox-terminal-completion emacsvox-terminal-deletion
                                       emacsvox-terminal-line-editing emacsvox-terminal-draft-completion
@@ -1223,7 +1224,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                       (symbolp (car form))
                       (or (and (eq library 'emacsvox-terminal-decision)
                                (eq (car form) 'emacsvox-terminal--diagnose-output))
-                          (memq (car form) '(emacsvox-terminal--submit emacsvox-icon
+                          (memq (car form) '(emacsvox-terminal--submit emacsvox-icon tts-stop
                                              emacsvox-speak-this-char emacsvox-speak-edit-operation))
                           (string-prefix-p "emacsvox-terminal--present-" (symbol-name (car form)))
                           (and (string-prefix-p "emacsvox-aural-" (symbol-name (car form)))

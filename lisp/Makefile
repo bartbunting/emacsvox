@@ -856,11 +856,11 @@ terminal/core/emacsvox-terminal-scheduler.elc: terminal/interaction/emacsvox-ter
 terminal/input/emacsvox-terminal-completion.elc \
 terminal/screen/emacsvox-terminal-movement.elc terminal/core/emacsvox-terminal-program-timing.elc
 terminal/core/emacsvox-terminal-transition.elc: terminal/core/emacsvox-terminal-scheduler.elc \
-terminal/input/emacsvox-terminal-draft-completion.elc
+terminal/speech/emacsvox-terminal-submission.elc terminal/input/emacsvox-terminal-draft-completion.elc
 terminal/emacsvox-terminal-commands.elc: terminal/emacsvox-terminal-settings.elc \
 terminal/core/emacsvox-terminal-transition.elc
 terminal/input/emacsvox-terminal-input.elc: terminal/emacsvox-terminal-settings.elc \
-terminal/core/emacsvox-terminal-transition.elc \
+terminal/core/emacsvox-terminal-transition.elc terminal/speech/emacsvox-terminal-submission.elc \
 terminal/input/emacsvox-terminal-keys.elc terminal/speech/emacsvox-terminal-deletion-feedback.elc \
 terminal/input/emacsvox-terminal-completion.elc terminal/input/emacsvox-terminal-editing.elc \
 terminal/input/emacsvox-terminal-motion.elc

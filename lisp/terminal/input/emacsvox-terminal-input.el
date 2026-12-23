@@ -34,6 +34,7 @@
 (require 'emacsvox-terminal-settings)
 (require 'emacsvox-terminal-transition)
 (require 'emacsvox-terminal-keys)
+(require 'emacsvox-terminal-submission)
 (require 'emacsvox-terminal-deletion-feedback)
 (require 'emacsvox-terminal-completion)
 (require 'emacsvox-terminal-editing)
@@ -84,14 +85,6 @@ The sender can yield to a process filter or a change of speech destination."
                    (emacsvox-terminal--foreground-p)
                    (emacsvox-terminal--origin-current-p origin))
           (funcall report))))))
-
-(defun emacsvox-terminal--interrupt-for-submit ()
-  "Stop main speech before submitting foreground terminal input."
-  (when (and (emacsvox-terminal--live-p)
-             (not emacsvox-terminal--interpretation-paused) (emacsvox-terminal--foreground-p))
-    ;; Output chunks remain ordered.  The input boundary, rather than every
-    ;; arriving chunk, makes the preceding response obsolete.
-    (tts-stop)))
 
 (defun emacsvox-terminal--prepare-input (count event)
   "Prepare the active reader for COUNT copies of EVENT and return its action."

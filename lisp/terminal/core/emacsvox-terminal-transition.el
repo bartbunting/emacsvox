@@ -35,20 +35,13 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-scheduler)
+(require 'emacsvox-terminal-submission)
 (require 'emacsvox-terminal-draft-completion)
 (eval-when-compile (require 'cl-lib))
 (defvar emacsvox-terminal-autospeak)
 
 (defvar-local emacsvox-terminal--feedback-origin nil
   "Frame and speech attachment that began the current interaction.")
-
-(defun emacsvox-terminal--discard-queued-output ()
-  "Cancel this terminal's replaceable output on its original workers."
-  (dolist (owner (list tts-speaker-process tts-notify-process))
-    (when owner
-      (dolist (kind '(status metadata running-output))
-        (emacsvox-aural-cancel-pending-deliveries
-         owner (emacsvox-terminal--delivery-key kind))))))
 
 (defun emacsvox-terminal--automatic-feedback-pending-p ()
   "Whether a burst, prompt or collected output is awaiting a decision."
