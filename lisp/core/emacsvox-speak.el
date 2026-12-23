@@ -931,7 +931,13 @@ are computed only on request, without adding counts to ordinary navigation."
 Complete source lines keep their ordinary boundary feedback.  Wrapped rows
 use independent first, middle and last cues in the same speech transaction."
   (interactive)
-  (let* ((inhibit-field-text-motion t)
+  ;; Integration advice can hide the interactive call from the reader.
+  ;; An explicit review repeats the cue even with feedback set to entry only.
+  (let* ((review (or (called-interactively-p 'interactive)
+                     (and (not (or executing-kbd-macro noninteractive))
+                          (fboundp 'ems-interactive-p)
+                          (ems-interactive-p 'emacsvox-speak-visual-line))))
+         (inhibit-field-text-motion t)
          (inhibit-read-only t)
          (inhibit-modification-hooks t)
          (orig (point))
@@ -984,8 +990,7 @@ use independent first, middle and last cues in the same speech transaction."
     (when condition (setq emacsvox-reading-lines--last-visit nil))
     (unless condition
       (pcase-let ((`(,new-context ,new-facts)
-                   (emacsvox-reading-lines--presentation
-                    row context facts (called-interactively-p 'interactive))))
+                   (emacsvox-reading-lines--presentation row context facts review)))
         (setq context new-context facts new-facts)))
     (let ((emacsvox-aural-submission-context context)
           (emacsvox-aural-submission-module module)

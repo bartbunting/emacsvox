@@ -116,18 +116,20 @@
                                                emacsvox-eat-tests))
       (require module)))
 
-  (dolist (name emacsvox-integration-test--graphical-tests)
-    (ert-get-test name))
-  (let* ((graphical-selector (cons 'member emacsvox-integration-test--graphical-tests))
-         (stats (ert-run-tests-batch
-                 (if noninteractive (list 'not graphical-selector) graphical-selector))))
-    (if (and (> (ert-stats-total stats) 0)
-             (or noninteractive
-                 (= (ert-stats-total stats) (length emacsvox-integration-test--graphical-tests)))
-             (= (ert-stats-completed stats) (ert-stats-total stats))
-             (zerop (ert-stats-completed-unexpected stats))
-             (zerop (ert-stats-skipped stats)))
-        0 1)))
+  (let ((cases emacsvox-integration-test--graphical-tests))
+    ;; Repeat a row in ordinary text with Agent Shell and Notmuch advice active.
+    (unless noninteractive
+      (require 'emacsvox-speak-command-tests)
+      (push 'emacsvox-speak-navigation-graphical-quiet-row-facts cases))
+    (mapc #'ert-get-test cases)
+    (let* ((selector (cons 'member cases))
+           (stats (ert-run-tests-batch (if noninteractive (list 'not selector) selector))))
+      (if (and (> (ert-stats-total stats) 0)
+               (or noninteractive (= (ert-stats-total stats) (length cases)))
+               (= (ert-stats-completed stats) (ert-stats-total stats))
+               (zerop (ert-stats-completed-unexpected stats))
+               (zerop (ert-stats-skipped stats)))
+          0 1))))
 
 (let ((log (getenv "EMACSVOX_GRAPHICAL_TEST_LOG"))
       (debug-on-error nil)
