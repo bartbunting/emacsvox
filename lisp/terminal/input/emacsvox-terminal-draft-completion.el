@@ -44,28 +44,28 @@
   "Functions that release a completion interface when line editing ends.")
 
 (defvar-local emacsvox-terminal--draft-field nil
-  "End marker, live origin, draft start, word start and offset for one popup.")
+  "End marker, word start and offset for one active completion field.")
 
 (defvar emacsvox-terminal--draft-restriction nil
-  "Buffer and live bounds while a completion provider examines the draft.")
+  "Buffer and generation while a provider examines the editable draft.")
 
-(defun emacsvox-terminal--draft-position (reader)
-  "Read a numeric position from READER before a redraw replaces its marker."
-  (let ((position (funcall reader)))
-    (if (markerp position) (marker-position position) position)))
+(defun emacsvox-terminal--current-draft-p (restriction)
+  "Whether RESTRICTION can still examine input in this terminal session."
+  (and (eq (car restriction) (current-buffer))
+       (eql (cdr restriction) emacsvox-terminal--generation)
+       (not (emacsvox-terminal--protected-row-p))
+       (not (eq (emacsvox-terminal--observation-hold) 'protected-input))))
 
 (defun emacsvox-terminal--restore-draft-restriction ()
   "Exclude new terminal output before returning to a completion provider.
 Output inserted at the start of a narrowed region becomes part of it.
 An adapter that replaces the draft can also lose the narrowing entirely."
   (when (eq (car emacsvox-terminal--draft-restriction) (current-buffer))
-    (pcase-let* ((`(,_ ,origin ,limit) emacsvox-terminal--draft-restriction)
-                 (start (emacsvox-terminal--draft-position origin))
-                 (end (emacsvox-terminal--draft-position limit)))
-      (if (and start end (<= start end))
-          (narrow-to-region start end)
-        ;; Line mode ended during the redraw.
-        (narrow-to-region (point) (point))))))
+    (if-let* (((emacsvox-terminal--current-draft-p emacsvox-terminal--draft-restriction))
+              (draft (save-restriction (widen) (emacsvox-terminal--draft-bounds))))
+        (narrow-to-region (car draft) (cdr draft))
+      ;; The original line editor or terminal session ended.
+      (narrow-to-region (point) (point)))))
 
 (defun emacsvox-terminal--forget-draft-field ()
   "Release the field as soon as its completion session ends."
@@ -83,52 +83,50 @@ Emacs retains the start marker to check the field, while some interfaces
 keep a separate integer for selecting a candidate.  New output can be
 inserted exactly at the first character of the word."
   (when emacsvox-terminal--draft-field
-    (pcase-let ((`(,end ,origin ,start ,beg ,offset) emacsvox-terminal--draft-field))
+    (pcase-let ((`(,end ,beg ,offset) emacsvox-terminal--draft-field))
       (if-let* (((emacsvox-terminal--draft-field-active-p))
-                (base (funcall origin))
-                (field (+ base offset))
+                (draft (emacsvox-terminal--draft-bounds))
+                (field (+ (car draft) offset))
                 ((and (eq (marker-buffer end) (current-buffer))
-                      (<= (point-min) base field end (point-max)))))
+                      (<= (car draft) field end (cdr draft)))))
           (progn
-            (set-marker start base)
             (when (markerp beg) (set-marker beg field))
             (when (integerp (car completion-in-region--data))
               (setcar completion-in-region--data field)))
         (emacsvox-terminal--forget-draft-field)))))
 
-(defun emacsvox-terminal--track-draft-field (origin start beg)
-  "Remember the field at BEG relative to START while ORIGIN follows the input."
-  (when-let* ((origin) (completion-in-region-mode)
+(defun emacsvox-terminal--track-draft-field (beg offset)
+  "Remember the active field at BEG by its OFFSET inside the draft."
+  (when-let* ((completion-in-region-mode)
               (end (cadr completion-in-region--data))
               ((and (markerp end) (eq (marker-buffer end) (current-buffer))
                     (= beg (car completion-in-region--data)))))
-    (setq emacsvox-terminal--draft-field (list end origin start beg (- beg start)))
+    (setq emacsvox-terminal--draft-field (list end beg offset))
     (add-hook 'completion-in-region-mode-hook #'emacsvox-terminal--forget-draft-field nil t)))
 
-(defun emacsvox-terminal--draft-predicate (predicate start)
-  "Check PREDICATE within the draft from START on subsequent commands."
-  (let ((end (copy-marker (point-max) t))
-        (restriction emacsvox-terminal--draft-restriction))
+(defun emacsvox-terminal--draft-predicate (predicate)
+  "Check PREDICATE inside the live draft on subsequent commands."
+  (let ((restriction emacsvox-terminal--draft-restriction))
     (lambda ()
-      (and (eq (marker-buffer start) (current-buffer))
-           (<= (point-min) start (point) end (point-max))
-           (let ((emacsvox-terminal--draft-restriction restriction))
-             (save-restriction
-               (narrow-to-region start end)
-               (funcall predicate)))))))
+      (when-let* (((emacsvox-terminal--current-draft-p restriction))
+                  (draft (emacsvox-terminal--draft-at-point)))
+        (let ((emacsvox-terminal--draft-restriction restriction))
+          (save-restriction
+            (narrow-to-region (car draft) (cdr draft))
+            (funcall predicate)))))))
 
-(defun emacsvox-terminal--run-draft-command (command origin)
-  "Keep COMMAND's narrowed input and ORIGIN for subsequent field checks."
+(defun emacsvox-terminal--run-draft-command (command)
+  "Keep COMMAND's narrowed input for subsequent field checks."
   (let* ((provider completion-in-region-function)
          (completion-in-region-function
           (lambda (beg end table &optional pred)
-            (let* ((start (copy-marker (point-min)))
+            (let* ((offset (- beg (point-min)))
                    (completion-in-region-function provider)
                    (completion-in-region-mode-predicate
                     (when completion-in-region-mode-predicate
-                      (emacsvox-terminal--draft-predicate completion-in-region-mode-predicate start))))
+                      (emacsvox-terminal--draft-predicate completion-in-region-mode-predicate))))
               (prog1 (funcall provider beg end table pred)
-                (emacsvox-terminal--track-draft-field origin start beg))))))
+                (emacsvox-terminal--track-draft-field beg offset))))))
     (funcall command)))
 
 (defun emacsvox-terminal--draft-bound-p (position)
@@ -147,67 +145,56 @@ inserted exactly at the first character of the word."
           (emacsvox-terminal--draft-bound-p to)
           (<= start from to end)))))
 
-(defun emacsvox-terminal--unchanged-draft-start (generation offset input)
-  "Locate INPUT from GENERATION if point still has the same OFFSET.
+(defun emacsvox-terminal--unchanged-draft-start (offset input)
+  "Locate INPUT in this session if point still has the same OFFSET.
 INPUT is a digest of the editable text.  Output can change the rest of
 the buffer without changing this text or the position within it."
-  (pcase-let ((`(,buffer ,origin ,limit) emacsvox-terminal--draft-restriction))
-    (when-let* (((eq buffer (current-buffer)))
-                ((= generation emacsvox-terminal--generation))
-                ((emacsvox-terminal--live-foreground-p))
-                ((not (emacsvox-terminal--observation-hold)))
-                ((not (emacsvox-terminal--protected-row-p)))
-                (start (emacsvox-terminal--draft-position origin))
-                (end (emacsvox-terminal--draft-position limit))
-                ((= (+ start offset) (point)))
-                ((<= (point-min) start (point) end (point-max)))
-                ((equal input (secure-hash 'sha256 (current-buffer) start end))))
-      start)))
+  (when-let* (((emacsvox-terminal--current-draft-p emacsvox-terminal--draft-restriction))
+              ((emacsvox-terminal--live-foreground-p))
+              ((not (emacsvox-terminal--call :redraw-pending)))
+              (bounds (emacsvox-terminal--draft-at-point))
+              ((= (+ (car bounds) offset) (point)))
+              ((equal input (secure-hash 'sha256 (current-buffer) (car bounds) (cdr bounds)))))
+    (car bounds)))
 
-(defun emacsvox-terminal--query-draft (command origin limit &optional retried)
+(defun emacsvox-terminal--query-draft (command &optional retried)
   "Retry COMMAND once if output moved the same draft during a lookup.
 Some shell completion functions save numeric positions before waiting
 for another process.  Only retry a bounds failure in the unchanged field
-between ORIGIN and LIMIT, before the completion interface takes over.
+before the completion interface takes over.
 When RETRIED is non-nil, ask for another Tab if output moves it again.
 Treat a direct edit or a lost draft as handled to prevent an extra
 fallback edit when a completion provider returns nil."
-  (let* ((start (and origin (emacsvox-terminal--draft-position origin)))
-         (end (emacsvox-terminal--draft-position limit))
-         (generation emacsvox-terminal--generation)
-         (offset (and start end (<= (point-min) start (point) end (point-max))
-                      (- (point) start)))
+  (let* ((draft (emacsvox-terminal--draft-at-point))
+         (start (car draft)) (end (cdr draft))
+         (offset (and start (- (point) start)))
          (input (and offset (secure-hash 'sha256 (current-buffer) start end))))
     (condition-case problem
-        (or (emacsvox-terminal--run-draft-command command origin)
+        (or (emacsvox-terminal--run-draft-command command)
             (and input
                  (or completion-in-region-mode
-                     (not (emacsvox-terminal--unchanged-draft-start generation offset input)))))
+                     (not (emacsvox-terminal--unchanged-draft-start offset input)))))
       ((args-out-of-range cl-assertion-failed)
        (unless (and input (not completion-in-region-mode)
                     (emacsvox-terminal--stale-completion-p problem start end)
-                    (when-let* ((new (emacsvox-terminal--unchanged-draft-start
-                                      generation offset input)))
+                    (when-let* ((new (emacsvox-terminal--unchanged-draft-start offset input)))
                       (/= start new)))
          (signal (car problem) (cdr problem)))
        (when retried
          (user-error "Output moved the draft again. Press Tab to retry"))
        (emacsvox-terminal--restore-draft-restriction)
-       (emacsvox-terminal--query-draft command origin limit t)))))
+       (emacsvox-terminal--query-draft command t)))))
 
-(defun emacsvox-terminal--complete-draft (command &optional origin limit)
+(defun emacsvox-terminal--complete-draft (command)
   "Run an interactive completion COMMAND restricted to the editable input.
 COMMAND narrows to the draft and calls `completion-at-point'.  Its provider
-may recheck the field after COMMAND has restored the full terminal.
-ORIGIN and LIMIT return the live bounds when output moves the draft.
-When LIMIT is nil the draft extends to the end of the buffer."
-  (let* ((ems--interactive-fn-name 'completion-at-point)
-         (limit (or limit #'point-max))
-         (emacsvox-terminal--draft-restriction
-          (and origin (list (current-buffer) origin limit))))
+may recheck the field after COMMAND has restored the full terminal."
+  (let ((ems--interactive-fn-name 'completion-at-point)
+        (emacsvox-terminal--draft-restriction
+         (cons (current-buffer) emacsvox-terminal--generation)))
     (save-restriction
       (funcall emacsvox-terminal--draft-completion-function
-               (lambda () (emacsvox-terminal--query-draft command origin limit))))))
+               (lambda () (emacsvox-terminal--query-draft command))))))
 
 (defun emacsvox-terminal--finish-draft ()
   "Release any completion interface enabled temporarily for this draft."
@@ -215,12 +202,12 @@ When LIMIT is nil the draft extends to the end of the buffer."
   (when (emacsvox-terminal--draft-field-active-p) (completion-in-region-mode -1))
   (emacsvox-terminal--forget-draft-field))
 
-(defun emacsvox-terminal--complete-input (start &optional limit)
-  "Offer input from START to the position returned by LIMIT or buffer end."
-  (save-restriction
-    (narrow-to-region start (if limit (funcall limit) (point-max)))
-    (emacsvox-terminal--complete-draft
-     #'completion-at-point (lambda () (emacsvox-terminal--call :draft-start)) limit)))
+(defun emacsvox-terminal--complete-input ()
+  "Offer only the editable line at point to Emacs completion."
+  (when-let* ((draft (emacsvox-terminal--draft-at-point)))
+    (save-restriction
+      (narrow-to-region (car draft) (cdr draft))
+      (emacsvox-terminal--complete-draft #'completion-at-point))))
 
 (provide 'emacsvox-terminal-draft-completion)
 ;;; emacsvox-terminal-draft-completion.el ends here

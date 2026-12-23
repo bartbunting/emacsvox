@@ -35,7 +35,6 @@
 (require 'emacsvox-ghostel-display)
 
 (defvar ghostel--input-mode)
-(defvar ghostel--line-input-start)
 (defvar ghostel--line-input-end)
 (defvar ghostel--pending-redraw)
 (defvar ghostel-password-prompt-functions)
@@ -113,8 +112,7 @@ sender itself, so only the outer call starts a delivery."
            (emacsvox-terminal--foreground-p)
            (not (or (emacsvox-ghostel--protected-p) (emacsvox-terminal--protected-row-p)))
            (ems-interactive-p 'ghostel-line-mode-complete-at-point))
-      (emacsvox-terminal--complete-draft
-       original (lambda () ghostel--line-input-start) (lambda () ghostel--line-input-end))
+      (emacsvox-terminal--complete-draft original)
     (funcall original)))
 
 (defun emacsvox-ghostel--finish-draft (&optional _pause)

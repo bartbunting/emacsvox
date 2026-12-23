@@ -103,7 +103,7 @@
                                  ('unrelated (user-error "Provider failed")))
                                (signal 'args-out-of-range (list (current-buffer) start end)))))))
                (let ((problem (should-error
-                               (emacsvox-terminal--complete-input (emacsvox-eat--draft-start))
+                               (emacsvox-terminal--complete-input)
                                :type (if (memq stage '(unrelated repeated))
                                          'user-error 'args-out-of-range))))
                  (when (eq stage 'repeated)

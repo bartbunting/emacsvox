@@ -51,17 +51,15 @@
     (unless (memq #'comint-completion-at-point completion-at-point-functions)
       (shell-completion-vars))
     (let ((completion-fail-discreetly t))
-      (emacsvox-terminal--complete-input start #'emacsvox-eterm--draft-end))))
+      (emacsvox-terminal--complete-input))))
 
 (defun emacsvox-eterm--complete-line ()
   "Try shell completion on the editable line, then fall back to indentation.
 A prefix argument or an active region requests indentation directly."
   (interactive)
-  (let* ((start (emacsvox-eterm--draft-start))
-         (end (emacsvox-eterm--draft-end))
-         (draft (and start (<= (point-min) start (point) end (point-max)))))
+  (let ((draft (emacsvox-terminal--draft-at-point)))
     (unless (and draft (not (or current-prefix-arg (use-region-p) buffer-read-only))
-                 (emacsvox-eterm--try-completion start))
+                 (emacsvox-eterm--try-completion (car draft)))
       ;; Emacs widens before calling the indentation function. Narrow
       ;; inside it so it cannot replace whitespace in the prompt.
       (let* ((tab-always-indent (if (eq tab-always-indent 'complete) t tab-always-indent))
@@ -69,8 +67,9 @@ A prefix argument or an active region requests indentation directly."
              (indent-line-function
               (if (or (not draft) (eq indent 'indent-to-left-margin)) indent
                 (lambda ()
-                  (with-restriction (emacsvox-eterm--draft-start) (emacsvox-eterm--draft-end)
-                    (let ((indent-line-function indent)) (funcall indent)))))))
+                  (when-let* ((current (emacsvox-terminal--draft-at-point)))
+                    (with-restriction (car current) (cdr current)
+                      (let ((indent-line-function indent)) (funcall indent))))))))
         (call-interactively #'indent-for-tab-command)))))
 
 (defun emacsvox-eterm--raw-key-p ()

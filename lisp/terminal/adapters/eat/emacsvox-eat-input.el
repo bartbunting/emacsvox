@@ -68,13 +68,11 @@
 (defun emacsvox-eat--complete-line ()
   "Complete EAT's editable input using the configured Emacs interface."
   (interactive)
-  (when-let* ((start (emacsvox-eat--draft-start))
-              ((<= (point-min) start (point)))
-              ((emacsvox-terminal--foreground-p))
-              ((not (or emacsvox-terminal--secure-input-active-p
-                        (emacsvox-terminal--protected-row-p))))
-              ((ems-interactive-p 'emacsvox-eat--complete-line)))
-    (emacsvox-terminal--complete-input start)))
+  (when (and (emacsvox-terminal--foreground-p)
+             (not (or emacsvox-terminal--secure-input-active-p
+                      (emacsvox-terminal--protected-row-p)))
+             (ems-interactive-p 'emacsvox-eat--complete-line))
+    (emacsvox-terminal--complete-input)))
 
 (defun emacsvox-eat--finish-draft ()
   "Release completion when EAT leaves line mode, including automatic switches."
