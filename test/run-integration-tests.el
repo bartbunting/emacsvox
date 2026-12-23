@@ -117,8 +117,10 @@
       (require module)))
 
   (let ((cases emacsvox-integration-test--graphical-tests))
-    ;; Review ordinary text with Agent Shell and Notmuch advice active.
     (unless noninteractive
+      ;; Agent Shell renders plan status icons differently in graphical frames.
+      (push 'emacsvox-agent-shell-rendered-plan-speaks-semantic-statuses cases)
+      ;; Review ordinary text with Agent Shell and Notmuch advice active.
       (require 'emacsvox-speak-command-tests)
       (push 'emacsvox-speak-navigation-graphical-quiet-row-facts cases)
       (push 'emacsvox-speak-status-graphical-header-and-mode-line cases)

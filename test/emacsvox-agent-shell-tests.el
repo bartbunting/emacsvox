@@ -10526,7 +10526,10 @@ Return speech events plus the target character.  DIRECTION is `forward' or
          #'agent-shell--inverse-icon-status-kind-label))
     (with-temp-buffer
       (setq major-mode 'agent-shell-mode)
-      (let* ((rendered
+      (let* ((layout (if (display-graphic-p)
+                         " %s  Wait step\n %s  Busy step\n %s  Done step\n %s  Failed step"
+                       "[%s] Wait step\n[%s] Busy step\n[%s] Done step\n[%s] Failed step"))
+             (rendered
               (agent-shell--format-plan
                '(((status . "pending") (content . "Wait step"))
                  ((status . "in_progress") (content . "Busy step"))
@@ -10534,24 +10537,18 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                  ((status . "failed") (content . "Failed step")))))
              (spoken
               (emacsvox-agent-shell--prepare-speech-text rendered)))
-        (should
-         (equal
-          (substring-no-properties rendered)
-          "[◔] Wait step\n[◔] Busy step\n[✓] Done step\n[✗] Failed step"))
-        (should
-         (equal
-          (substring-no-properties spoken)
-          (concat
-           "[ pending ] Wait step\n[ in progress ] Busy step\n"
-           "[ completed ] Done step\n[ failed ] Failed step")))
-        (should (string-match-p "◔" rendered))
-        (should-not (string-match-p "[◔…✓✗]" spoken))
-        (let ((position (string-match "pending" spoken)))
-          (should position)
-          (should
-           (text-property-not-all
-            position (+ position (length "pending"))
-            'font-lock-face nil spoken)))))))
+        (should (equal (substring-no-properties rendered)
+                       (format layout "◔" "◔" "✓" "✗")))
+        (should (equal (substring-no-properties spoken)
+                       (format layout " pending " " in progress " " completed " " failed ")))
+        (dolist (status '(("pending" . agent-shell-pending)
+                          ("in progress" . agent-shell-warning)
+                          ("completed" . agent-shell-success)
+                          ("failed" . agent-shell-error)))
+          (let ((position (string-match (car status) spoken)))
+            (should position)
+            (should (emacsvox-agent-shell--face-spec-includes-p
+                     (get-text-property position 'font-lock-face spoken) (cdr status)))))))))
 
 (ert-deftest emacsvox-agent-shell-tool-heading-keeps-command-after-status ()
   "A rendered tool heading has no separate voice run for its status separator."
