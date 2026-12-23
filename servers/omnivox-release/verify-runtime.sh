@@ -53,7 +53,37 @@ for expected in \
     fi
 done
 
-for companion in rhvoice flite rutts; do
+companions="rhvoice flite rutts"
+case "$(sed -n 's/^clarus_companion=//p' "$current/PROVENANCE")" in
+    local-development-build)
+        grep -Fxq 'build_kind=local-dirty-worktree' "$current/PROVENANCE" ||
+            { echo "Clarus requires a development runtime" >&2; exit 1; }
+        companions="$companions clarus"
+        python3 - "$current/clarus" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+record = json.loads((root / "SOURCE-PROVENANCE.json").read_text())
+if (record["target"] != "x86_64-pc-windows-gnu"
+        or record["source"] != json.loads((root / "source-inputs.json").read_text())
+        or record["executable_sha256"] != hashlib.sha256(
+            (root / "omnivox-clarus-helper.exe").read_bytes()).hexdigest()):
+    sys.exit("Staged Clarus provenance is wrong")
+PY
+        ;;
+    not-included | '')
+        # Older installations have no Clarus provenance field.
+        if [ -e "$current/clarus" ]; then
+            echo "Unexpected Clarus payload" >&2
+            exit 1
+        fi
+        ;;
+    *) echo "Unknown Clarus companion state" >&2; exit 1 ;;
+esac
+for companion in $companions; do
     expected_companion_digest=$(
         sed -n "s/^${companion}_companion_tree_sha256=//p" \
             "$current/PROVENANCE"

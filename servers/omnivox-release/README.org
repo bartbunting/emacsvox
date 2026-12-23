@@ -107,6 +107,13 @@ exact Omnivox source commit recorded beside its Piper companion in
 both pins together for a later Omnivox release.  The development target does
 not weaken the clean-worktree requirement of =make windows-omnivox=.
 
+The development targets also build Clarus from the pinned Omnivox inputs.
+The first build downloads a checksum-verified Zig toolchain into the Omnivox
+build cache. The Windows helper includes all 15 language packs. Staging
+preserves the notices and records a digest of the complete =clarus/=
+directory. The live check lists voices and synthesises a US English sample.
+The clean release target excludes Clarus pending redistribution review.
+
 For Piper testing at a newer committed Omnivox revision, obtain the
 =omnivox-piper-windows-x64= artifact from that exact revision's successful
 =Piper Native Validation= workflow.  The artifact contains the companion ZIP

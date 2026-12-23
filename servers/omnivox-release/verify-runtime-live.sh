@@ -54,6 +54,7 @@ trap 'exit 1' HUP INT TERM
 run_staged()
 {
     env -u OMNIVOX_FLITE_HELPER -u OMNIVOX_FLITE_VOICES \
+        -u OMNIVOX_CLARUS_HELPER \
         -u OMNIVOX_RUTTS_HELPER \
         -u OMNIVOX_TGSPEECHBOX_HELPER -u OMNIVOX_TGSPEECHBOX_DATA \
         -u OMNIVOX_TGSPEECHBOX_SAMPLE_RATE \
@@ -132,6 +133,22 @@ run_staged --engine flite --dump-wav cmu_us_slt \
     "$(wslpath -w "$flite_wav")" "Flite is ready." >/dev/null
 run_staged --engine rutts --dump-wav male \
     "$(wslpath -w "$rutts_wav")" "Привет, мир!" >/dev/null
+
+live_clarus_voice=not-included
+if grep -Fxq 'clarus_companion=local-development-build' "$current/PROVENANCE"; then
+    live_clarus_voice=en-us:adult-male-1
+    clarus_voices=$(run_staged --engine clarus --list-voices-alist)
+    for voice in "$live_clarus_voice" ja-jp:adult-female-1; do
+        if ! printf '%s\n' "$clarus_voices" | grep -Fq "\"$voice\""; then
+            echo "Staged Clarus helper did not report $voice" >&2
+            exit 1
+        fi
+    done
+    clarus_wav=$smoke_directory/clarus.wav
+    run_staged --engine clarus --dump-wav "$live_clarus_voice" \
+        "$(wslpath -w "$clarus_wav")" "Clarus is ready." >/dev/null
+    companion_wavs="$companion_wavs $clarus_wav"
+fi
 
 tgspeechbox_companion_state=$(
     sed -n 's/^tgspeechbox_companion=//p' "$current/PROVENANCE"
@@ -220,6 +237,7 @@ printf '%s\n' \
     "live_espeak_cache=$espeak_cache" \
     'live_flite_voice=cmu_us_slt' \
     'live_rutts_voices=male,female' \
+    "live_clarus_voice=$live_clarus_voice" \
     "live_tgspeechbox_voice=$live_tgspeechbox_voice" \
     "live_tgspeechbox_sample_rates=$live_tgspeechbox_sample_rates" \
     "live_piper_voice=$live_piper_voice" \

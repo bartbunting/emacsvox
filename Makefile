@@ -633,6 +633,9 @@ windows-omnivox-main-dev:
 
 windows-omnivox:
 	@set -eu; \
+		if [ "$(OMNIVOX_BUILD_KIND)" = local-dirty-worktree ] && [ "$(OMNIVOX_ALLOW_DIRTY)" != 1 ]; then \
+			echo "Use windows-omnivox-dev for a development payload" >&2; exit 1; \
+		fi; \
 		case "$(OMNIVOX_INCLUDE_PINNED_PIPER)" in \
 			0 | 1) ;; \
 			*) echo "OMNIVOX_INCLUDE_PINNED_PIPER must be 0 or 1" >&2; exit 1 ;; \
@@ -732,6 +735,9 @@ windows-omnivox:
 				--target $(OMNIVOX_TARGET); \
 			python3 tools/build_rutts.py --release \
 				--target $(OMNIVOX_TARGET); \
+			if [ "$(OMNIVOX_BUILD_KIND)" = local-dirty-worktree ]; then \
+				python3 tools/build_clarus.py --release --target $(OMNIVOX_TARGET); \
+			fi; \
 			if [ "$(OMNIVOX_INCLUDE_TGSPEECHBOX)" = 1 ]; then \
 				CXX_x86_64_pc_windows_gnu="$(OMNIVOX_TGSPEECHBOX_CXX)" \
 					python3 /workspace/emacsvox-release/build-tgspeechbox.py build \

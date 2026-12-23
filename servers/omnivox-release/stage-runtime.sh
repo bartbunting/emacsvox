@@ -75,6 +75,24 @@ flite_companion_digest="$(cd "$flite_companion" && \
 rutts_companion_digest="$(cd "$rutts_companion" && \
 	find . -type f -print0 | LC_ALL=C sort -z | \
 	xargs -0 sha256sum | sha256sum | cut -d ' ' -f1)"
+# Clarus is available for local development pending redistribution review.
+clarus_state=not-included
+clarus_companion_digest=not-included
+if [ "${OMNIVOX_BUILD_KIND}" = local-dirty-worktree ]; then
+	clarus_state=local-development-build
+	clarus_companion="${OMNIVOX_RELEASE_TARGET_DIR}/${OMNIVOX_TARGET}/release/clarus"
+	for required in omnivox-clarus-helper.exe LICENSE OMNIVOX-LICENSE NOTICE \
+		notices/LICENCES source-inputs.json SOURCE-PROVENANCE.json; do
+		if [ ! -s "$clarus_companion/$required" ]; then
+			echo "Missing Clarus development file: $required" >&2
+			exit 1
+		fi
+	done
+	cmp "$clarus_companion/source-inputs.json" "${OMNIVOX_DIR}/omnivox-clarus-helper/source-inputs.json"
+	clarus_companion_digest="$(cd "$clarus_companion" && \
+		find . -type f -print0 | LC_ALL=C sort -z | \
+		xargs -0 sha256sum | sha256sum | cut -d ' ' -f1)"
+fi
 tgspeechbox_companion_digest=not-included
 tgspeechbox_build_environment=not-included
 tgspeechbox_cxx=not-included
@@ -334,6 +352,7 @@ build_id="$( {
 	printf '%s\n' "$rhvoice_companion_digest" \
 		"$flite_companion_digest" \
 		"$rutts_companion_digest" \
+		"$clarus_companion_digest" \
 		"$tgspeechbox_companion_digest" \
 		"$tgspeechbox_cxx" \
 		"$tgspeechbox_cxx_digest"
@@ -446,6 +465,9 @@ stage_companion flite "$flite_companion" \
 	"$flite_companion_digest"
 stage_companion rutts "$rutts_companion" \
 	"$rutts_companion_digest"
+if [ "$clarus_state" = local-development-build ]; then
+	stage_companion clarus "$clarus_companion" "$clarus_companion_digest"
+fi
 if [ "${OMNIVOX_INCLUDE_TGSPEECHBOX}" = 1 ]; then
 	stage_companion tgspeechbox "$tgspeechbox_companion" \
 		"$tgspeechbox_companion_digest"
@@ -577,6 +599,8 @@ fi
 		'rutts_version=6.3.3' \
 		'rutts_built_in_voices=male,female' \
 		'rutts_rulex=not-included' \
+		"clarus_companion=$clarus_state" \
+		"clarus_companion_tree_sha256=$clarus_companion_digest" \
 		"tgspeechbox_companion=$tgspeechbox_companion_state" \
 		"tgspeechbox_companion_tree_sha256=$tgspeechbox_companion_digest" \
 		"tgspeechbox_target=$tgspeechbox_target" \
@@ -609,6 +633,9 @@ fi
 	sha256sum $payload_files
 	find rhvoice flite rutts -type f -print0 | LC_ALL=C sort -z | \
 		xargs -0 sha256sum
+	if [ "$clarus_state" = local-development-build ]; then
+		find clarus -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+	fi
 	if [ "${OMNIVOX_INCLUDE_TGSPEECHBOX}" = 1 ]; then
 		find tgspeechbox -type f -print0 | LC_ALL=C sort -z | \
 			xargs -0 sha256sum

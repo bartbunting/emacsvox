@@ -113,6 +113,11 @@ class WindowsStagingTests(unittest.TestCase):
         self.write(self.output / "tgspeechbox-build.json", json.dumps({
             "compiler": "pinned fixture compiler", "compiler_sha256": "a" * 64}))
         self.write(self.binaries / "flite/voice sample.txt", "payload with spaces\n")
+        for name in ("omnivox-clarus-helper.exe", "LICENSE", "OMNIVOX-LICENSE", "NOTICE",
+                     "notices/LICENCES", "notices/language.txt", "SOURCE-PROVENANCE.json"):
+            self.write(self.binaries / "clarus" / name, name + " fixture\n")
+        for directory in (self.binaries / "clarus", self.omnivox / "omnivox-clarus-helper"):
+            self.write(directory / "source-inputs.json", '{"revision":"fixture"}\n')
 
     def write(self, path, text):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -159,13 +164,16 @@ class WindowsStagingTests(unittest.TestCase):
         self.assertTrue((current / "tgspeechbox").is_dir())
         self.assertEqual("pinned-release-container", provenance["tgspeechbox_build_environment"])
         self.assertEqual(not development, (current / "piper").exists())
+        self.assertEqual(development, (current / "clarus").is_dir())
+        self.assertEqual("local-development-build" if development else "not-included",
+                         provenance["clarus_companion"])
         self.assertFalse((current / "omnivox.unstripped.exe").exists())
         self.assertEqual((self.binaries / "omnivox.unstripped.exe").read_bytes(),
                          (self.release / "cache/diagnostics" / current.name / "omnivox.unstripped.exe").read_bytes())
         expected = {"omnivox.exe", "libstdc++-6.dll", "libgcc_s_seh-1.dll",
                     "OmnivoxEloquenceHelper32.exe", "OmnivoxDectalkHelper32.exe",
                     "WINDOWS-HELPERS-COPYING", "OMNIVOX-LICENSE", "PROVENANCE"}
-        for name in ("rhvoice", "flite", "rutts", "tgspeechbox") + (() if development else ("piper",)):
+        for name in ("rhvoice", "flite", "rutts", "tgspeechbox", "clarus" if development else "piper"):
             source = self.piper if name == "piper" else self.binaries / name
             for path in source.rglob("*"):
                 if path.is_file():
@@ -252,6 +260,19 @@ class WindowsStagingTests(unittest.TestCase):
         result = self.stage(success=False)
         self.assertIn("Prepared companion file is missing", result.stderr)
         self.assertEqual(previous, self.current())
+        self.assertNotIn("activate", self.events())
+
+    def test_development_clarus_is_versioned_and_requires_notices(self):
+        self.stage("windows-omnivox-dev")
+        first = self.current()
+        self.write(self.binaries / "clarus/notices/language.txt", "new attribution\n")
+        self.stage("windows-omnivox-dev")
+        second = self.current()
+        self.assertNotEqual(first, second)
+        (self.binaries / "clarus/NOTICE").unlink()
+        result = self.stage("windows-omnivox-dev", success=False)
+        self.assertIn("Missing Clarus development file", result.stderr)
+        self.assertEqual(second, self.current())
         self.assertNotIn("activate", self.events())
 
     def test_corrupt_existing_payload_is_rejected(self):
