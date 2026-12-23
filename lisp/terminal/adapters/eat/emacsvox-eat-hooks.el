@@ -209,8 +209,13 @@ The terminal's original bell callback has already run."
 
 (defun emacsvox-eat-update-hook ()
   "Speak an EAT update when its buffer is selected."
-  (emacsvox-eat--install-bell-observer)
-  (emacsvox-terminal--update))
+  ;; EAT restores the caller's narrowing before running this hook.  A
+  ;; completion function may be looking only at the unsent draft.
+  (save-restriction
+    (widen)
+    (emacsvox-eat--install-bell-observer)
+    (emacsvox-terminal--update))
+  (emacsvox-terminal--restore-draft-restriction))
 
 (provide 'emacsvox-eat-hooks)
 ;;; emacsvox-eat-hooks.el ends here

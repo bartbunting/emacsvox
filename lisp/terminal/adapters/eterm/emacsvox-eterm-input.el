@@ -44,15 +44,15 @@
        emacsvox-terminal--active-process
        (eq (get-buffer-process (current-buffer)) emacsvox-terminal--active-process)))
 
-(defun emacsvox-eterm--try-completion (start end)
-  "Offer shell completion for a nonblank draft from START to END."
+(defun emacsvox-eterm--try-completion (start)
+  "Offer shell completion for a nonblank draft from START."
   (when (and (emacsvox-eterm--input-ready-p) (emacsvox-terminal--foreground-p)
              (save-excursion (skip-chars-backward " \t\n" start) (> (point) start)))
     (unless (memq #'comint-completion-at-point completion-at-point-functions)
       (shell-completion-vars))
     (let ((tick (buffer-chars-modified-tick))
           (completion-fail-discreetly t))
-      (or (emacsvox-terminal--complete-input start end)
+      (or (emacsvox-terminal--complete-input start #'emacsvox-eterm--draft-end)
           (/= tick (buffer-chars-modified-tick))
           completion-in-region-mode))))
 
@@ -64,7 +64,7 @@ A prefix argument or an active region requests indentation directly."
          (end (emacsvox-eterm--draft-end))
          (draft (and start (<= (point-min) start (point) end (point-max)))))
     (unless (and draft (not (or current-prefix-arg (use-region-p) buffer-read-only))
-                 (emacsvox-eterm--try-completion start end))
+                 (emacsvox-eterm--try-completion start))
       ;; Emacs widens before calling the indentation function. Narrow
       ;; inside it so it cannot replace whitespace in the prompt.
       (let* ((tab-always-indent (if (eq tab-always-indent 'complete) t tab-always-indent))

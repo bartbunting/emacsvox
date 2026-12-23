@@ -115,7 +115,8 @@ sender itself, so only the outer call starts a delivery."
            (emacsvox-terminal--foreground-p)
            (not (or (emacsvox-ghostel--protected-p) (emacsvox-terminal--protected-row-p)))
            (ems-interactive-p 'ghostel-line-mode-complete-at-point))
-      (emacsvox-terminal--complete-draft original (lambda () ghostel--line-input-start))
+      (emacsvox-terminal--complete-draft
+       original (lambda () ghostel--line-input-start) (lambda () ghostel--line-input-end))
     (funcall original)))
 
 (defun emacsvox-ghostel--finish-draft (&optional _pause)

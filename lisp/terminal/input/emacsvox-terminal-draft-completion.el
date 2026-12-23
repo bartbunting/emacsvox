@@ -45,6 +45,22 @@
 (defvar-local emacsvox-terminal--draft-field nil
   "End marker, live origin, draft start, word start and offset for one popup.")
 
+(defvar emacsvox-terminal--draft-restriction nil
+  "Buffer and live bounds while a completion provider examines the draft.")
+
+(defun emacsvox-terminal--restore-draft-restriction ()
+  "Exclude new terminal output before returning to a completion provider.
+Output inserted at the start of a narrowed region becomes part of it.
+An adapter that replaces the draft can also lose the narrowing entirely."
+  (when (eq (car emacsvox-terminal--draft-restriction) (current-buffer))
+    (pcase-let* ((`(,_ ,origin ,limit) emacsvox-terminal--draft-restriction)
+                 (start (funcall origin))
+                 (end (if limit (funcall limit) (point-max))))
+      (if (and start end (<= start end))
+          (narrow-to-region start end)
+        ;; Line mode ended during the redraw.
+        (narrow-to-region (point) (point))))))
+
 (defun emacsvox-terminal--forget-draft-field ()
   "Release the field as soon as its completion session ends."
   (setq emacsvox-terminal--draft-field nil)
@@ -85,13 +101,15 @@ inserted exactly at the first character of the word."
 
 (defun emacsvox-terminal--draft-predicate (predicate start)
   "Check PREDICATE within the draft from START on subsequent commands."
-  (let ((end (copy-marker (point-max) t)))
+  (let ((end (copy-marker (point-max) t))
+        (restriction emacsvox-terminal--draft-restriction))
     (lambda ()
       (and (eq (marker-buffer start) (current-buffer))
            (<= (point-min) start (point) end (point-max))
-           (save-restriction
-             (narrow-to-region start end)
-             (funcall predicate))))))
+           (let ((emacsvox-terminal--draft-restriction restriction))
+             (save-restriction
+               (narrow-to-region start end)
+               (funcall predicate)))))))
 
 (defun emacsvox-terminal--run-draft-command (command origin)
   "Keep COMMAND's narrowed input and ORIGIN for subsequent field checks."
@@ -107,14 +125,18 @@ inserted exactly at the first character of the word."
                 (emacsvox-terminal--track-draft-field origin start beg))))))
     (funcall command)))
 
-(defun emacsvox-terminal--complete-draft (command &optional origin)
+(defun emacsvox-terminal--complete-draft (command &optional origin limit)
   "Run an interactive completion COMMAND restricted to the editable input.
 COMMAND narrows to the draft and calls `completion-at-point'.  Its provider
 may recheck the field after COMMAND has restored the full terminal.
-ORIGIN, when supplied, returns the live start of the editable input."
-  (let ((ems--interactive-fn-name 'completion-at-point))
-    (funcall emacsvox-terminal--draft-completion-function
-             (lambda () (emacsvox-terminal--run-draft-command command origin)))))
+ORIGIN and LIMIT return the live bounds when output moves the draft.
+When LIMIT is nil the draft extends to the end of the buffer."
+  (let ((ems--interactive-fn-name 'completion-at-point)
+        (emacsvox-terminal--draft-restriction
+         (and origin (list (current-buffer) origin limit))))
+    (save-restriction
+      (funcall emacsvox-terminal--draft-completion-function
+               (lambda () (emacsvox-terminal--run-draft-command command origin))))))
 
 (defun emacsvox-terminal--finish-draft ()
   "Release any completion interface enabled temporarily for this draft."
@@ -122,12 +144,12 @@ ORIGIN, when supplied, returns the live start of the editable input."
   (when (emacsvox-terminal--draft-field-active-p) (completion-in-region-mode -1))
   (emacsvox-terminal--forget-draft-field))
 
-(defun emacsvox-terminal--complete-input (start &optional end)
-  "Offer only input from START to END or the end of the buffer to Emacs."
+(defun emacsvox-terminal--complete-input (start &optional limit)
+  "Offer input from START to the position returned by LIMIT or buffer end."
   (save-restriction
-    (narrow-to-region start (or end (point-max)))
+    (narrow-to-region start (if limit (funcall limit) (point-max)))
     (emacsvox-terminal--complete-draft
-     #'completion-at-point (lambda () (emacsvox-terminal--call :draft-start)))))
+     #'completion-at-point (lambda () (emacsvox-terminal--call :draft-start)) limit)))
 
 (provide 'emacsvox-terminal-draft-completion)
 ;;; emacsvox-terminal-draft-completion.el ends here

@@ -167,7 +167,8 @@ the display and desktop backend intact while the reader owns speech."
                 (emacsvox-terminal--anchor-input-row cursor))
                ((not (emacsvox-ghostel--blank-resize-p cursor))
                 (emacsvox-ghostel--observe-output cursor)
-                (emacsvox-terminal--update))))))))))
+                (emacsvox-terminal--update)))))))
+        (emacsvox-terminal--restore-draft-restriction))))
 
 (defun emacsvox-ghostel--marked (kind _status)
   "Join a deferred shell mark of KIND to an already painted prompt.

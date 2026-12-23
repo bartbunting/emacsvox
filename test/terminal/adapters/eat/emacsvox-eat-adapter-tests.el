@@ -34,6 +34,26 @@
              (should (equal seen '("texin")))))
          '(:sent ""))))
 
+(ert-deftest emacsvox-eat-line-completion-during-redraw ()
+  "A queued redraw can read the screen while completion sees only the draft."
+  (emacsvox-eat-test--replay
+   48 6
+   (list "work$ " '(:wait 100) '(:speech "work$ ")
+         (lambda ()
+           (eat-line-mode)
+           (insert "texin")
+           (let ((completion-at-point-functions
+                  (list (lambda ()
+                          (emacsvox-eat-test--process-chunks '("\r\nnotice\r\nwork$ "))
+                          (should (equal (buffer-string) "texin"))
+                          (list (point-min) (point) '("texindex"))))))
+             (execute-kbd-macro (kbd "TAB")))
+           (should (equal (buffer-substring-no-properties
+                           (emacsvox-eat--draft-start) (point-max))
+                          "texindex"))
+           (should (member "notice" (plist-get emacsvox-terminal--screen-snapshot :rows))))
+         '(:sent ""))))
+
 (ert-deftest emacsvox-eat-shared-process-exits ()
   "Check the real EAT sentinel, including reuse of the same buffer."
   (skip-unless (and (executable-find "sh") (executable-find "stty")))

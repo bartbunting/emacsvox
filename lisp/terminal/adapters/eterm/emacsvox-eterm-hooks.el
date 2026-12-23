@@ -236,9 +236,11 @@ filter returns.  Adjust BEFORE only for an observed prefix deletion."
           (if (and (emacsvox-terminal--attached-p emacsvox-eterm--adapter)
                    (eq process (get-buffer-process buffer))
                    (not emacsvox-terminal--secure-input-active-p))
-              (save-restriction
-                (widen)
-                (emacsvox-eterm--render original process output))
+              (prog1
+                  (save-restriction
+                    (widen)
+                    (emacsvox-eterm--render original process output))
+                (emacsvox-terminal--restore-draft-restriction))
             (funcall original process output)))))))
 
 (advice-add 'term-emulate-terminal :around #'emacsvox--advice-term-emulate-terminal-around)
