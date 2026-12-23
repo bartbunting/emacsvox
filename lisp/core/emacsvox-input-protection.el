@@ -285,6 +285,22 @@ text from a previous cut.  Capture ranges before either filter runs."
             (emacsvox--overlay-nonsticky from to '(personality) copy)))))
     copy))
 
+(defun emacsvox--plain-yank-choice (text)
+  "Make a plain choice from TEXT with its explicit masks and voices.
+The chooser displays the words in its own buffer.  Leave behind source
+folds, transient highlights and properties that can change the paste."
+  (let* ((source (emacsvox--text-for-insertion text))
+         (size (length source))
+         (copy (emacsvox--filter-kill
+                0 size (lambda () (substring-no-properties source)) source))
+         (pos 0))
+    (while (setq pos (text-property-not-all pos size 'personality nil source))
+      (let ((next (next-single-property-change pos 'personality source size)))
+        (put-text-property pos next 'personality (get-text-property pos 'personality source) copy)
+        (emacsvox--overlay-nonsticky pos next '(personality) copy)
+        (setq pos next)))
+    copy))
+
 ;;; Completion defaults and choices
 
 (defun emacsvox--completion-may-have-mask-p (text size)

@@ -415,8 +415,6 @@ Capture just the cells being read, including those in the table browser."
                  entries))
     (string-join (nreverse entries) " ")))
 
-(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
-
 (defun emacsvox-table-reader--copy-span (start end)
   "Keep the original value and its speech marks from START to END.
 A table browser copy includes the whole logical value, even when

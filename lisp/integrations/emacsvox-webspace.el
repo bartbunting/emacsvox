@@ -87,7 +87,7 @@
         (apply action link args)
       (message "No link under point."))))
 
-(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
+(declare-function emacsvox--plain-yank-choice "emacsvox-input-protection")
 (declare-function emacsvox--observe-choice-copy "emacsvox-advice-editing")
 (declare-function emacsvox--present-copy "emacsvox-advice-editing")
 
@@ -100,6 +100,7 @@
                         (button-get button 'link)
                         (button-get button 'url)))))
     (unless (stringp link) (error "No link under point"))
+    (require 'emacsvox-input-protection)
     (require 'emacsvox-advice-editing)
     (let ((saved (cdr (emacsvox--observe-choice-copy
                        #'kill-new (list link) (emacsvox--plain-yank-choice link)))))

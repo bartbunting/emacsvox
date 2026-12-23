@@ -32,7 +32,7 @@
 (require 'hydra)
 (require 'emacsvox-hydra)
 (require 'ido)
-(require 'emacsvox-advice-editing)
+(require 'emacsvox-input-protection)
 
 (declare-function emacsvox--present-yank "emacsvox-advice" (rows &optional module))
 

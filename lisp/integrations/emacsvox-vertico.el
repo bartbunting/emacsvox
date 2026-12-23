@@ -299,7 +299,6 @@ currently highlighted candidate."
       (setq-local emacsvox-vertico--suppress-next-exhibit-p t))
     result))
 
-(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
 (declare-function emacsvox--observe-choice-copy "emacsvox-advice-editing")
 (declare-function emacsvox--present-copy "emacsvox-advice-editing")
 

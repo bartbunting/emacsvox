@@ -72,5 +72,17 @@
       (should (equal "before hidden text after"
                      (emacsvox-aural--describe-passwords (buffer-string)))))))
 
+(ert-deftest emacsvox-input-protection-keeps-only-speech-marks-on-a-choice ()
+  "Keep the same words and voice without copying a paste handler or a fold."
+  (let* ((source (concat "see " (propertize "also" 'secret t 'personality 'voice-bolden
+                                           'invisible t 'yank-handler '(ignore))))
+         (choice (emacsvox--plain-yank-choice source)))
+    (should (equal source choice))
+    (should (equal "see hidden password" (emacsvox-aural--describe-passwords choice)))
+    (should (eq 'voice-bolden (get-text-property 4 'personality choice)))
+    (should-not (get-text-property 4 'invisible choice))
+    (should-not (get-text-property 4 'yank-handler choice))
+    (should (equal '(ignore) (get-text-property 4 'yank-handler source)))))
+
 (provide 'emacsvox-input-protection-tests)
 ;;; emacsvox-input-protection-tests.el ends here

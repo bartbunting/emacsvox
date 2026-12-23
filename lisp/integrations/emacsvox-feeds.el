@@ -53,7 +53,7 @@
 (declare-function emacsvox-eww--restore-feed "emacsvox-eww" ())
 (declare-function emacsvox-eww-run-post-process-hook "emacsvox-eww")
 (declare-function emacsvox--save-generated-settings "emacsvox-speak" (file generate))
-(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing" (text))
+(declare-function emacsvox--plain-yank-choice "emacsvox-input-protection" (text))
 
 ;;;   feed cache
 
@@ -106,7 +106,7 @@ The feed list is persisted to file saved-feeds on exit."
 
 (defun emacsvox-feeds--archive-entries ()
   "Keep speech marks on feed names and URLs without saving live objects."
-  (require 'emacsvox-advice-editing)
+  (require 'emacsvox-input-protection)
   (cl-loop for (title url . rest) in emacsvox-feeds
            collect (cons (emacsvox--plain-yank-choice title)
                          (cons (emacsvox--plain-yank-choice url) rest))))

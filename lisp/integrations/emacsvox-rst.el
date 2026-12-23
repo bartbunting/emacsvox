@@ -35,7 +35,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
-(require 'emacsvox-advice-editing)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 
 ;;;  Map Faces

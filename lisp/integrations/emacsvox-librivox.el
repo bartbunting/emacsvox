@@ -69,7 +69,7 @@
 (require 'dom-addons)
 (require 'g-utils)
 (require 'xml)
-(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
+(declare-function emacsvox--plain-yank-choice "emacsvox-input-protection")
 (declare-function eww-update-header-line-format "eww")
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
 (declare-function emacsvox-xslt-get "emacsvox-xslt" (style))
@@ -270,7 +270,7 @@ Argument `pattern' is of the form:
 ^all Browse books.
 Optional arg `offset' (default 0) is used for getting more results."
   
-  (require 'emacsvox-advice-editing)
+  (require 'emacsvox-input-protection)
   (unless emacsvox-curl (user-error "Curl is unavailable"))
   (let* ((offset (or offset 0))
          (query (or emacsvox-librivox--search-label (url-unhex-string pattern)))

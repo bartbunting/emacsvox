@@ -36,7 +36,8 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
-(require 'emacsvox-advice-editing)
+(require 'emacsvox-input-protection)
+(require 'emacsvox-aural-submission)
 
 (defvar reftex-section-regexp)
 (declare-function reftex-context-substring "reftex-parse")

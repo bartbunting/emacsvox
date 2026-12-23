@@ -36,7 +36,6 @@
 (require 'emacsvox-input-protection)
 (require 'dictionary)
 (require 'emacsvox-aural-submission)
-(require 'emacsvox-advice-editing)
 
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")

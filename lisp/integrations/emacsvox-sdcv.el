@@ -42,7 +42,7 @@
 (require 'let-alist)
 (require 'emacsvox-preamble)
 (require 'emacsvox-input-protection)
-(require 'emacsvox-advice-editing)
+(require 'emacsvox-aural-submission)
 
 ;;;  Interactive Commands:
 

@@ -35,7 +35,8 @@
 ;;; Code:
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
-(require 'emacsvox-advice-editing)
+(require 'emacsvox-input-protection)
+(require 'emacsvox-aural-submission)
 
 (defvar browse-kill-ring-depropertize)
 (defvar browse-kill-ring-display-styles)
@@ -66,7 +67,6 @@ Two equal entries may have different masks.  Leave the kill ring alone."
 
 (defvar browse-kill-ring-original-buffer)
 (defvar emacsvox--yank-rows)
-(defvar emacsvox-aural-submission-module)
 (declare-function emacsvox--present-yank "emacsvox-advice" (rows &optional module))
 
 (defun emacsvox--advice-browse-kill-ring-insert-around (original &rest args)
@@ -96,11 +96,8 @@ Two equal entries may have different masks.  Leave the kill ring alone."
   (when (ems-interactive-p 'browse-kill-ring-delete)
     (emacsvox-icon 'delete-object)))
 
-(defvar emacsvox-aural-submission-occasion)
-(defvar emacsvox-aural-submission-facts)
 (declare-function browse-kill-ring-target-overlay-at "browse-kill-ring")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
-(declare-function emacsvox-aural-compatibility-icon "emacsvox-aural-submission")
 
 (defconst emacsvox-browse-kill-ring--moves
   '(browse-kill-ring-forward browse-kill-ring-previous

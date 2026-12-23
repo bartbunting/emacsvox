@@ -721,13 +721,10 @@ An already visited source buffer and any unsaved edits are preserved."
                  (not (buffer-modified-p buffer)))
         (kill-buffer buffer)))))
 
-(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
-
 (defun emacsvox-table-ui--view-text (start end)
   "Copy START to END for display, keeping explicit voices and redaction.
 Capture marked overlays while the source is available.  The new view
 controls its own folds, highlighting and key bindings."
-  (require 'emacsvox-advice-editing)
   (emacsvox--plain-yank-choice
    (emacsvox--filter-kill start end (lambda () (buffer-substring start end)))))
 
