@@ -354,7 +354,7 @@
       (emacsvox-eat-test--replay
        40 6
        (let ((expected (list :speech
-                             (concat "Terminal profile. tmux window 0. Shell. "
+                             (concat "Terminal profile. tmux window 0. Shell. Tab went to the program. "
                                      (pcase cause
                                        ('stop "Stop cancelled a pending completion")
                                        ((or 'review 'frozen) "Review cancelled a pending completion")
@@ -374,7 +374,7 @@
                #'emacsvox-eat-explain-speech expected
                '(:key ?\t) "c/" '(:wait 100) '(:speech "src/")
                #'emacsvox-eat-explain-speech
-               '(:speech "Terminal profile. tmux window 0. Shell. Completion selected for speech")
+               '(:speech "Terminal profile. tmux window 0. Shell. Tab went to the program. Inline completion selected for speech")
                (lambda ()
                  (when (eq cause 'frozen)
                    (with-current-buffer emacsvox-terminal--review-buffer
@@ -414,9 +414,10 @@
            '(:wait 100) '(:speech) '(:key ?\t) "c/" '(:wait 100) '(:speech)
            #'emacsvox-eat-explain-speech
            (list :speech
-                 (if with-window "Terminal profile. tmux window 0. Shell. Alternate editing is off"
+                 (if with-window
+                     "Terminal profile. tmux window 0. Shell. Tab went to the program. Alternate editing is off"
                    (concat "Terminal profile. Unidentified alternate screen. Shell. "
-                           "Automatic editing needs a recognised window")))
+                           "Tab went to the program. Automatic editing needs a recognised window")))
            '(:sent "\t")))))
 
 (ert-deftest emacsvox-eat-explain-current-interaction-and-pause ()

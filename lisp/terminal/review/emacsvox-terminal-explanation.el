@@ -44,6 +44,7 @@
       (concat
        (when (and (eq cause 'pane) (not (eq reason 'window-changed)))
          (concat (emacsvox-terminal--decision-description reason) ". "))
+       (when (eq (cdr detail) 'completion) "Tab went to the program. ")
        (pcase-exhaustive cause
          ('stop "Stop") ('review "Review") ('status "Status review") ('resize "Resize")
          ('origin "A change of speech destination") ('focus "Focus loss")
@@ -227,10 +228,10 @@ session names and application text."
             "Active area unavailable")
            ;; Input and requested navigation can speak independently of
            ;; foreground output, verbosity and the alternate output choice.
+           ((emacsvox-terminal--program-tab-description reason))
            ((memq reason
-                  '(typing input-movement deletion completion focus scroll
-                    program-progress program-wait program-result
-                    editing-window-unconfirmed alternate-editing-off))
+                  '(typing input-movement deletion focus scroll
+                    program-progress program-wait program-result))
             (emacsvox-terminal--decision-description reason))
            (interruption (emacsvox-terminal--explain-interruption interruption reason))
            ((not emacsvox-terminal-autospeak) (emacsvox-terminal--decision-description 'autospeak-off))

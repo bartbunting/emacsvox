@@ -153,8 +153,9 @@ Keep every completed line, including lines above a changing meter."
               ((or (not (plist-get old :alternate-screen)) (emacsvox-terminal--alternate-editing-p)))
               (change (emacsvox-terminal--completion-change old snapshot)))
     (emacsvox-terminal--retain-screen-change (plist-get change :diff) snapshot)
-    (if-let* ((output (plist-get change :candidates)))
-        (list 'candidates 'completion (emacsvox-terminal--accept-completion-output output))
+    (if-let* ((output (plist-get change :candidates))
+              (result (emacsvox-terminal--accept-completion-output output)))
+        (list 'candidates (if (plist-get result :repeated) 'completion-repeat 'completion-list) result)
       (emacsvox-terminal--cancel-completion 'reset)
       (list 'inline 'completion (plist-get change :text)))))
 

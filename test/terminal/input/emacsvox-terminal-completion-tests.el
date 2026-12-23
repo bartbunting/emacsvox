@@ -802,7 +802,13 @@
           (emacsvox-terminal--begin-completion prompt)
           (let* ((new (emacsvox-eat-test--screen (concat "$ git pu\n" rows "\n$ git pu") 80))
                  (response (emacsvox-terminal--completion-response new)))
-            (emacsvox-terminal--present-completion-output (nth 2 response)))))
+            (emacsvox-terminal--deliver-response response)
+            (should
+             (string-suffix-p
+              (if (cdr submissions)
+                  "Tab went to the program. Same list, only the count selected for speech"
+                "Tab went to the program. Completion list selected for speech")
+              (emacsvox-terminal--explain-view))))))
       (should (equal (nreverse submissions) '("2 candidates\npull\npush" "Same 2 candidates")))
       (let ((retained (emacsvox-terminal--retained-completion)))
         (should (equal (plist-get retained :rows) '("pull" "push")))

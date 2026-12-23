@@ -754,6 +754,9 @@ Repainting a question must neither repeat the cue nor answer it."
      '((:key ?c) (:key ?d) (:key ?\s) (:key ?s) (:key ?r)
        "cd sr" (:wait 100) (:speech "cd sr")
        (:key ?\t) "c/" (:wait 100) (:speech "src/")
+       (lambda ()
+         (should (string-suffix-p "Tab went to the program. Inline completion selected for speech"
+                                  (emacsvox-terminal--explain-view))))
        (:key up) "\rhost$ echo previous\e[K" (:wait 100) (:speech "echo previous")
        (:key down) "\rhost$ cd src/\e[K" (:wait 100) (:speech "cd src/")
        (:sent "cd sr\t\e[A\e[B")))))

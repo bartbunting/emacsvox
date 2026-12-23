@@ -35,6 +35,19 @@
 (require 'emacsvox-terminal-catalogue)
 (require 'emacsvox-terminal-multiplexers)
 
+(defun emacsvox-terminal--program-tab-description (reason)
+  "Describe a Tab sent to the running program using only REASON."
+  (when-let* ((result
+               (pcase reason
+                 ('completion "Inline completion selected for speech")
+                 ('completion-list "Completion list selected for speech")
+                 ('completion-repeat "Same list, only the count selected for speech")
+                 ('completion-pending "Waiting for completion to finish")
+                 ('completion-unconfirmed "Completion unconfirmed at the deadline")
+                 ('editing-window-unconfirmed "Automatic editing needs a recognised window")
+                 ('alternate-editing-off "Alternate editing is off"))))
+    (concat "Tab went to the program. " result)))
+
 (defun emacsvox-terminal--decision-description (reason &optional known-only)
   "Describe a fixed REASON without including terminal text.
 With KNOWN-ONLY, return nil for an unregistered reason."
@@ -43,13 +56,9 @@ With KNOWN-ONLY, return nil for an unregistered reason."
     ('scroll "Scroll selected for speech")
     ('editor "Editor feedback selected for speech")
     ('activity-unconfirmed "Change unconfirmed at the deadline")
-    ('completion "Completion selected for speech")
-    ('completion-pending "Waiting for completion to finish")
-    ('completion-unconfirmed "Completion unconfirmed at the deadline")
+    ((app emacsvox-terminal--program-tab-description (and explanation (pred stringp))) explanation)
     ('autospeak-off "Foreground output is off")
     ('terse "Terse output")
-    ('editing-window-unconfirmed "Automatic editing needs a recognised window")
-    ('alternate-editing-off "Alternate editing is off")
     ('alternate-output-off "Alternate output is off")
     ('typing "Typing echo selected")
     ('input-movement "Input movement selected for speech")
