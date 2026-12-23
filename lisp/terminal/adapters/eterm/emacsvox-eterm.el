@@ -32,22 +32,7 @@
 
 ;;; Code:
 
-;;; Forward variable declarations:
-
-(defvar buffer-read-only)
-(defvar emacsvox-eterm-keymap)
-(defvar emacsvox-eterm-marker)
-(defvar emacsvox-eterm-pointer)
-(defvar emacsvox-eterm-prefix)
-(defvar emacsvox-eterm-raw-prefix)
-(defvar emacsvox-eterm-review-p)
-(defvar emacsvox-prefix)
 (defvar eterm-char-mode)
-(defvar term-home-marker)
-(defvar term-mode-map)
-(defvar term-raw-escape-map)
-(defvar term-raw-map)
-;;;  required packages:
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'term)
@@ -56,6 +41,7 @@
 (defvaralias 'emacsvox-eterm-focus-window 'emacsvox-terminal--focus-region)
 (defvaralias 'emacsvox-eterm-filter-window 'emacsvox-terminal--filter-region)
 (require 'emacsvox-eterm-input)
+(require 'emacsvox-eterm-keys)
 (require 'emacsvox-eterm-review)
 
 ;;;  custom
@@ -64,116 +50,6 @@
   "Terminal emulator for the Emacsvox Desktop."
   :group 'emacsvox
   :prefix "emacsvox-eterm-")
-
-;;;   keybindings:
-
-(defvar emacsvox-eterm-keymap (make-keymap)
-  "Keymap used to navigate a terminal without moving the cursor.")
-(defvar emacsvox-eterm-prefix "\C-t"
-  "Prefix char used by emacsvox for navigating an eterm.")
-
-(defun emacsvox-eterm-setup-keys()
-  "Make eterm usable with emacsvox"
-  (define-prefix-command 'emacsvox-eterm-prefix-command
-                         'emacsvox-eterm-keymap)
-  (define-key term-mode-map emacsvox-eterm-prefix
-              'emacsvox-eterm-prefix-command)
-  (when (memq (lookup-key term-mode-map "\t") '(nil indent-for-tab-command))
-    (define-key term-mode-map "\t" #'emacsvox-eterm--complete-line))
-  (suppress-keymap emacsvox-eterm-keymap)
-  (let  ((i 0))
-    (while (< i 10)
-      (define-key emacsvox-eterm-keymap
-                  (format "%s" i) 'emacsvox-eterm-speak-predefined-window)
-      (cl-incf i)))
-  (define-key emacsvox-eterm-keymap "\C-i" 'emacsvox-eterm-speak-cursor)
-  (define-key emacsvox-eterm-keymap "\C-q" 'emacsvox-toggle-eterm-autospeak)
-  (define-key emacsvox-eterm-keymap " "  'emacsvox-eterm-speak-screen)
-  (define-key emacsvox-eterm-keymap '[up] 'emacsvox-eterm-pointer-up)
-  (define-key emacsvox-eterm-keymap '[down] 'emacsvox-eterm-pointer-down)
-  (define-key emacsvox-eterm-keymap '[left] 'emacsvox-eterm-pointer-left)
-  (define-key emacsvox-eterm-keymap '[right] 'emacsvox-eterm-pointer-right)
-  (define-key emacsvox-eterm-keymap "a" 'emacsvox-eterm-pointer-to-left-edge)
-  (define-key emacsvox-eterm-keymap "e" 'emacsvox-eterm-pointer-to-right-edge)
-  (define-key
-   emacsvox-eterm-keymap "\M-b" 'emacsvox-eterm-pointer-backward-word)
-  (define-key
-   emacsvox-eterm-keymap "\M-f"  'emacsvox-eterm-pointer-forward-word)
-  (define-key emacsvox-eterm-keymap "." 'emacsvox-eterm-pointer-to-cursor)
-  (define-key emacsvox-eterm-keymap "," 'emacsvox-eterm-speak-pointer)
-  (define-key emacsvox-eterm-keymap "c" 'emacsvox-eterm-speak-pointer-char)
-  (define-key emacsvox-eterm-keymap "w" 'emacsvox-eterm-speak-pointer-word)
-  (define-key emacsvox-eterm-keymap "l" 'emacsvox-eterm-speak-pointer-line)
-  (define-key emacsvox-eterm-keymap "p"  'emacsvox-eterm-pointer-up)
-  (define-key emacsvox-eterm-keymap "n" 'emacsvox-eterm-pointer-down)
-  (define-key emacsvox-eterm-keymap "b"  'emacsvox-eterm-pointer-left)
-  (define-key emacsvox-eterm-keymap "f" 'emacsvox-eterm-pointer-right)
-  (define-key emacsvox-eterm-keymap "h"
-              'emacsvox-eterm-pointer-to-next-color-change)
-  (define-key emacsvox-eterm-keymap "H"
-              'emacsvox-eterm-pointer-to-previous-color-change)
-  (define-key emacsvox-eterm-keymap "t" 'emacsvox-eterm-pointer-to-top)
-  (define-key emacsvox-eterm-keymap "<" 'emacsvox-eterm-pointer-to-top)
-  (define-key emacsvox-eterm-keymap ">" 'emacsvox-eterm-pointer-to-bottom)
-  (define-key emacsvox-eterm-keymap "g" 'emacsvox-eterm-goto-line)
-  (define-key emacsvox-eterm-keymap "s" 'emacsvox-eterm-search-forward)
-  (define-key emacsvox-eterm-keymap "y"
-              'emacsvox-eterm-kill-ring-save-region)
-  (define-key emacsvox-eterm-keymap "x"
-              'emacsvox-eterm-copy-region-to-register)
-  (define-key emacsvox-eterm-keymap "v" 'emacsvox-eterm-paste-register)
-  (define-key emacsvox-eterm-keymap "m" 'emacsvox-eterm-set-marker)
-  (define-key emacsvox-eterm-keymap "\C-p"
-              'emacsvox-eterm-toggle-pointer-mode)
-  (define-key emacsvox-eterm-keymap "\C-w" 'emacsvox-eterm-define-window)
-  (define-key emacsvox-eterm-keymap "\C-y"
-              'emacsvox-eterm-yank-window)
-  (define-key emacsvox-eterm-keymap "f"
-              'emacsvox-eterm-set-filter-window)
-  (define-key emacsvox-eterm-keymap "\C-f"
-              'emacsvox-eterm-set-focus-window)
-  (define-key emacsvox-eterm-keymap "A" 'emacsvox-eterm-toggle-filter-window)
-  (define-key
-   emacsvox-eterm-keymap "\C-a" 'emacsvox-eterm-toggle-focus-window)
-  (define-key emacsvox-eterm-keymap "\C-d" 'emacsvox-eterm-describe-window)
-  (define-key emacsvox-eterm-keymap "\C-m" 'emacsvox-eterm-speak-window)
-  (define-key emacsvox-eterm-keymap "r" 'emacsvox-eterm-toggle-review)
-  (define-key emacsvox-eterm-keymap "q" 'emacsvox-eterm-toggle-review)
-  (and term-raw-escape-map
-       (mapc
-        #'(lambda (key)
-            (define-key term-raw-escape-map key
-                        (lookup-key (current-global-map) key)))
-        '("\M-x" "\C-h")))
-  t)
-
-(defvar emacsvox-eterm-raw-prefix
-  "\C-r"
-  "Prefix key to use  to send out raw term input.
-Useful when eterm is in review mode.")
-
-(defun emacsvox-eterm-setup-raw-keys ()
-  "Keep Term's raw input shortcuts local to its character map."
-  (when term-raw-map
-    ;; A mode change restores end-of-line on the global speech prefix.
-    ;; Inherit that map so the repeated key can still reach the child.
-    (let ((map (make-sparse-keymap)))
-      (set-keymap-parent map emacsvox-keymap)
-      (define-key term-raw-map emacsvox-prefix map))
-    (emacsvox-keymap--bind-recovery
-     term-raw-map 'emacsvox-eterm-maybe-send-raw t)
-    (define-key term-raw-map emacsvox-eterm-prefix
-                'emacsvox-eterm-prefix-command)
-    (define-key term-raw-map emacsvox-eterm-raw-prefix term-raw-map)
-    (define-key term-raw-map
-                (concat emacsvox-eterm-raw-prefix emacsvox-eterm-raw-prefix)
-                'emacsvox-eterm-maybe-send-raw)
-    (define-key
-     term-raw-map
-     (concat emacsvox-eterm-prefix emacsvox-eterm-prefix)
-     'emacsvox-eterm-maybe-send-raw)
-    (define-key emacsvox-eterm-keymap emacsvox-eterm-raw-prefix
-                term-raw-map)))
 
 ;;;   voice definitions  for eterm  highlight, underline etc
 
@@ -196,22 +72,6 @@ Useful when eterm is in review mode.")
   
   (setq term-current-row nil
         term-current-column nil))
-
-;; Send the last input character as a  raw key,
-;; ie without any interpretation.
-;; Ensure you're in a terminal before sending it through."
-(defun emacsvox-eterm-maybe-send-raw ()
-  "Send a raw character through if in the terminal buffer.
-Execute end of line if
-in a non eterm buffer if executed via C-e C-e"
-  (interactive)
-  
-  (cond
-   ((or (eq major-mode 'term-mode)
-        (eq major-mode 'tshell-mode))
-    (term-send-raw))
-   ((= last-input-event 5) (call-interactively #'move-end-of-line))
-   (t (beep))))
 
 ;;;   Numbered terminal regions:
 

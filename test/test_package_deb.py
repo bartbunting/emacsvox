@@ -107,8 +107,11 @@ class DebianPackageTests(unittest.TestCase):
                     (featurep 'emacsvox-ghostel))
             (error "Packaged terminal readers loaded an adapter"))
           (require 'emacsvox-eterm)
-          (unless (and (file-equal-p (symbol-file 'emacsvox-eterm-setup-keys 'defun)
+          (unless (and (file-equal-p (symbol-file 'emacsvox--advice-term-mode-around 'defun)
                                      (expand-file-name "lisp/terminal/adapters/eterm/emacsvox-eterm.el"
+                                                       emacsvox-directory))
+                       (file-equal-p (symbol-file 'emacsvox-eterm-setup-keys 'defun)
+                                     (expand-file-name "lisp/terminal/adapters/eterm/emacsvox-eterm-keys.el"
                                                        emacsvox-directory))
                        (not (featurep 'emacsvox-eat)) (not (featurep 'emacsvox-ghostel)))
             (error "Packaged Term adapter failed to load independently"))
