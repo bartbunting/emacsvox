@@ -26,8 +26,7 @@
 
 ;;; Commentary:
 
-;; Apply overrides to the active session, including from its frozen review.
-;; Start a new process with the saved defaults and automatic screen policies.
+;; Control speech for the active session, including from its frozen review.
 
 ;;; Code:
 
@@ -38,12 +37,6 @@
                   "emacsvox-settings-integrations" (kind &optional context))
 
 (defvar emacsvox-terminal-review--source-buffer)
-
-(defun emacsvox-terminal--reset-overrides ()
-  "Resume automatic interpretation for the next process."
-  (setq emacsvox-terminal--interpretation-paused nil
-        emacsvox-terminal--alternate-screen-editing 'automatic
-        emacsvox-terminal--alternate-screen-output 'automatic))
 
 (defun emacsvox-terminal--control-buffer ()
   "Return the source controlled by the current terminal or review buffer."
@@ -65,12 +58,8 @@ from the current screen without replaying updates.  This preserves your
 profile and speech preferences.  From frozen review control the source
 terminal."
   (interactive)
-  (let (paused)
-    (with-current-buffer (emacsvox-terminal--control-buffer)
-      (emacsvox-terminal--interrupt-interaction 'pause)
-      (setq paused (not emacsvox-terminal--interpretation-paused)
-            emacsvox-terminal--interpretation-paused paused)
-      (emacsvox-terminal--diagnose-output 'discarded (if paused 'paused 'resumed)))
+  (let ((paused (with-current-buffer (emacsvox-terminal--control-buffer)
+                  (emacsvox-terminal--toggle-pause))))
     (emacsvox-terminal--submit
      (if paused "Terminal speech paused" "Terminal speech resumed")
      (emacsvox-terminal--facts 'command-interaction 'state-changed)
@@ -118,24 +107,6 @@ result still needs to be heard."
                  (or (eq kind 'progress) (eq emacsvox-terminal-progress-feedback 'periodic)))
         (emacsvox-terminal--cancel-program))
       (set (make-local-variable option) value))))
-
-(defun emacsvox-terminal--set-alternate-policy (kind value)
-  "Set this process's KIND of alternate feedback to VALUE.
-Use `automatic', t or nil for automatic, on or off."
-  (unless (memq value '(automatic t nil)) (error "Unknown terminal feedback choice"))
-  (pcase-exhaustive kind
-    ('editing
-     (unless (eq value emacsvox-terminal--alternate-screen-editing)
-       (when (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)
-         (emacsvox-terminal--cancel-deletion)
-         (emacsvox-terminal--cancel-completion)
-         (emacsvox-terminal--reset-editing 'row))
-       (setq emacsvox-terminal--alternate-screen-editing value)))
-    ('output
-     (unless (eq value emacsvox-terminal--alternate-screen-output)
-       (emacsvox-terminal--cancel-output-actions)
-       (setq emacsvox-terminal--alternate-screen-output value))))
-  value)
 
 (defun emacsvox-terminal--toggle-alternate (kind argument)
   "Toggle KIND of feedback or apply prefix ARGUMENT to the source terminal."

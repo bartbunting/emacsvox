@@ -31,10 +31,10 @@
 
 ;;; Code:
 
-(require 'emacsvox-terminal-commands)
+(require 'emacsvox-terminal-settings)
+(require 'emacsvox-terminal-transition)
 (require 'emacsvox-terminal-keys)
 (require 'emacsvox-terminal-deletion-feedback)
-(require 'emacsvox-terminal-draft-completion)
 (require 'emacsvox-terminal-completion)
 (require 'emacsvox-terminal-editing)
 (require 'emacsvox-terminal-motion)

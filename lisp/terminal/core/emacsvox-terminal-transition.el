@@ -109,6 +109,32 @@ change also invalidates comparisons with the old display."
       (emacsvox-terminal--diagnose-output 'discarded 'window-changed detail))
      (detail (emacsvox-terminal--diagnose-output 'discarded 'interrupted detail)))))
 
+(defun emacsvox-terminal--toggle-pause ()
+  "Discard pending feedback and return the new pause state for this process."
+  (emacsvox-terminal--interrupt-interaction 'pause)
+  (setq emacsvox-terminal--interpretation-paused (not emacsvox-terminal--interpretation-paused))
+  (emacsvox-terminal--diagnose-output
+   'discarded (if emacsvox-terminal--interpretation-paused 'paused 'resumed))
+  emacsvox-terminal--interpretation-paused)
+
+(defun emacsvox-terminal--set-alternate-policy (kind value)
+  "Set this process's KIND of alternate feedback to VALUE.
+Use `automatic', t or nil for automatic, on or off."
+  (unless (memq value '(automatic t nil)) (error "Unknown terminal feedback choice"))
+  (pcase-exhaustive kind
+    ('editing
+     (unless (eq value emacsvox-terminal--alternate-screen-editing)
+       (when (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)
+         (emacsvox-terminal--cancel-deletion)
+         (emacsvox-terminal--cancel-completion)
+         (emacsvox-terminal--reset-editing 'row))
+       (setq emacsvox-terminal--alternate-screen-editing value)))
+    ('output
+     (unless (eq value emacsvox-terminal--alternate-screen-output)
+       (emacsvox-terminal--cancel-output-actions)
+       (setq emacsvox-terminal--alternate-screen-output value))))
+  value)
+
 (defun emacsvox-terminal--release-origin ()
   "Retire this process's feedback destination."
   (setq emacsvox-terminal--feedback-origin nil))
@@ -260,13 +286,17 @@ A screen of uncertain origin leaves an existing frozen review intact."
 
 (defun emacsvox-terminal--clear-sensitive-screen-state (&optional protected reset)
   "Forget display content, remaining in PROTECTED input when requested.
-A process RESET also releases content-free records such as bell timing."
+A process RESET also clears temporary overrides and records such as bell timing."
   (emacsvox-terminal--discard-display-feedback (if reset 'process 'protected))
   (emacsvox-terminal--release-origin)
   (emacsvox-terminal--forget-session-reviews)
   (emacsvox-terminal--publish-views nil nil)
   (emacsvox-terminal--reset-display-scope protected)
-  (emacsvox-terminal--finish-draft))
+  (emacsvox-terminal--finish-draft)
+  (when reset
+    (setq emacsvox-terminal--interpretation-paused nil
+          emacsvox-terminal--alternate-screen-editing 'automatic
+          emacsvox-terminal--alternate-screen-output 'automatic)))
 
 (defun emacsvox-terminal--flush-quiescence-before-exit ()
   "Finish eligible output and explicit results before losing process state."

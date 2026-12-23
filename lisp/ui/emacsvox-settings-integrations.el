@@ -36,7 +36,7 @@
 (declare-function emacsvox-terminal--profile-reader "emacsvox-terminal-registry" (&optional profile))
 (declare-function emacsvox-terminal--profile-choices "emacsvox-terminal-catalogue" ())
 (declare-function emacsvox-terminal--set-application-profile "emacsvox-terminal-interaction" (choice))
-(declare-function emacsvox-terminal--set-alternate-policy "emacsvox-terminal-commands" (kind value))
+(declare-function emacsvox-terminal--set-alternate-policy "emacsvox-terminal-transition" (kind value))
 (declare-function emacsvox-terminal--set-progress-policy "emacsvox-terminal-commands" (kind value))
 (defvar emacsvox-terminal--generation)
 (defvar emacsvox-terminal--profile-scope)

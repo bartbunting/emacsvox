@@ -31,7 +31,8 @@
 
 ;;; Code:
 
-(require 'emacsvox-terminal-commands)
+(require 'emacsvox-terminal-settings)
+(require 'emacsvox-terminal-transition)
 
 (defvar-local emacsvox-terminal--process-subject nil
   "Optional description of the command which owns this terminal process.")
@@ -49,7 +50,6 @@
 (defun emacsvox-terminal--clear-transient-state ()
   "Clear asynchronous terminal interaction state in the current buffer."
   (emacsvox-terminal--clear-sensitive-screen-state nil 'reset)
-  (emacsvox-terminal--reset-overrides)
   (emacsvox-terminal--begin-interaction))
 
 (defun emacsvox-terminal--advance-generation ()

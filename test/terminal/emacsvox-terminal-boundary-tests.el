@@ -780,6 +780,30 @@
                          emacsvox-terminal emacsvox-eterm emacsvox-eat emacsvox-ghostel))
         (when (featurep feature) (error "Line feedback loaded %s" feature))))))
 
+(ert-deftest emacsvox-terminal-restart-without-commands ()
+  "A process change restores automatic policies.  A private send keeps them."
+  (emacsvox-terminal-boundary--check-entry
+   '(progn
+      (require 'emacsvox-terminal-process)
+      (when (featurep 'emacsvox-terminal-commands)
+        (error "Process startup loaded interactive commands"))
+      (with-temp-buffer
+        (let ((start emacsvox-terminal--generation))
+          (emacsvox-terminal--toggle-pause)
+          (emacsvox-terminal--set-alternate-policy 'editing nil)
+          (emacsvox-terminal--set-alternate-policy 'output t)
+          (emacsvox-terminal--clear-sensitive-screen-state t)
+          (unless (and emacsvox-terminal--interpretation-paused
+                       (null emacsvox-terminal--alternate-screen-editing)
+                       (eq t emacsvox-terminal--alternate-screen-output))
+            (error "Protected input lost the current process settings"))
+          (emacsvox-terminal--advance-generation)
+          (unless (and (= (1+ start) emacsvox-terminal--generation)
+                       (not emacsvox-terminal--interpretation-paused)
+                       (eq 'automatic emacsvox-terminal--alternate-screen-editing)
+                       (eq 'automatic emacsvox-terminal--alternate-screen-output))
+            (error "A new process inherited overrides")))))))
+
 (ert-deftest emacsvox-terminal-protected-input-without-presentation ()
   "Report only the send outcome and preserve the sender's result and errors."
   (emacsvox-terminal-boundary--check-entry
@@ -800,8 +824,8 @@
               (user-error (push (error-message-string err) events)))
             (unless (equal events '("Send failed" cancelled sent))
               (error "Unexpected send results %S" events)))))
-      (when (featurep 'emacsvox-terminal-line-feedback)
-        (error "Protected input loaded command speech")))))
+      (dolist (library '(emacsvox-terminal-line-feedback emacsvox-terminal-commands))
+        (when (featurep library) (error "Protected input loaded %s" library))))))
 
 (ert-deftest emacsvox-terminal-input-feedback-without-a-program ()
   "Announce an input command from its result without consulting a terminal."
