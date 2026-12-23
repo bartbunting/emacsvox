@@ -104,6 +104,8 @@
 (defvar agent-shell-header-style)
 (defvar agent-shell-mode-map)
 (defvar agent-shell-show-context-usage-indicator)
+(defvar agent-shell-show-usage-at-turn-end)
+(defvar agent-shell-usage-expand-by-default)
 (defvar agent-shell-show-session-id)
 (defvar agent-shell-prompt-queue-merge)
 (defvar agent-shell-ui--fold-toggle-state)
@@ -1859,6 +1861,45 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       '(voice-animate voice-lighten-extra voice-brighten
         voice-brighten-extra voice-animate-extra voice-smoothen
         voice-brighten voice-lighten)))))
+
+(when (fboundp 'agent-shell--update-usage-fragment)
+  (ert-deftest emacsvox-agent-shell-usage-keeps-numbers-outside-the-answer ()
+    "Review usage without repeating the bar glyphs or adding usage to the answer."
+    (with-temp-buffer
+      (setq major-mode 'agent-shell-mode)
+      (setq-local comint-last-output-start (point-marker))
+      (let ((agent-shell-persistent-prompt-enabled nil)
+            (agent-shell-show-usage-at-turn-end t)
+            (agent-shell-usage-expand-by-default nil)
+            (agent-shell--state
+             `((:buffer . ,(current-buffer)) (:request-count . 3)
+               (:usage-fragment-request-count . 3)
+               (:usage . ((:context-used . 282) (:context-size . 1000)
+                          (:cost-amount . 4.3) (:cost-currency . "USD")))
+               (:quota . (((:name . "Weekly limit") (:used-percent . 94)
+                           (:status . "warning")))))))
+        (agent-shell-ui-update-fragment
+         (agent-shell-ui-make-fragment-model
+          :namespace-id "3" :block-id "3-agent_message_chunk" :body "Sample answer.")
+         :expanded t :navigation 'never)
+        (cl-letf (((symbol-function 'shell-maker-busy) (lambda () t)))
+          (agent-shell--update-usage-fragment :state agent-shell--state))
+        (let* ((raw (buffer-string))
+               (spoken (emacsvox-agent-shell--prepare-speech-text raw))
+               (location (car (last (emacsvox-agent-shell--fragment-locations))))
+               (heading (emacsvox-agent-shell--block-location-speech location))
+               (summary (let ((this-command 'agent-shell-show-usage)
+                              (inhibit-message t))
+                          (emacsvox-agent-shell--prepare-speech-text (agent-shell-show-usage)))))
+          (should (equal "Sample answer." (emacsvox-agent-shell--agent-answer-from-response raw)))
+          (should (string-match-p "[█░]" raw))
+          (dolist (text (list heading spoken summary))
+            (should (string-search "28.2%" text))
+            (should (string-search "Weekly limit" text))
+            (should (string-search "94%" text))
+            (should-not (string-match-p "[█░]" text)))
+          (should (string-search "$4.30" spoken))
+          (should (equal-including-properties raw (buffer-string))))))))
 
 (ert-deftest emacsvox-agent-shell-context-header-voices-usage-severity ()
   "Context header speech should follow agent-shell's usage thresholds."

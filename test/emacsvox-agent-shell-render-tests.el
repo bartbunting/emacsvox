@@ -150,6 +150,25 @@
   (let ((text "▶ ✶ Thinking ⧉"))
     (should (eq (emacsvox-agent-shell--remove-visual-chrome-for-speech text) text))))
 
+(ert-deftest emacsvox-agent-shell-render-usage-bars-preserve-literal-text ()
+  "Remove a usage meter only from its speech copy, keeping the percentage face."
+  (let* ((bar (propertize "███████░" 'face 'agent-shell-warning))
+         (value (propertize "92%" 'face 'agent-shell-warning))
+         (row (concat "Weekly limit " value " " bar " resets Fri"))
+         (usage (propertize row 'agent-shell-ui-section 'body
+                            'agent-shell-ui-state '((:qualified-id . "2-2-usage"))))
+         (before (copy-sequence usage))
+         (spoken (emacsvox-agent-shell--remove-visual-chrome-for-speech usage)))
+    (should (equal spoken "Weekly limit 92% resets Fri"))
+    (should (eq (get-text-property (string-search "92%" spoken) 'face spoken)
+                'agent-shell-warning))
+    (should (equal-including-properties before usage))
+    (dolist (state '(nil ((:qualified-id . "2-2-agent_message_chunk"))
+                         ((:qualified-id . "2-2-usage") (:group-id . "activity"))
+                         ((:qualified-id . "2-tool-usage"))))
+      (let ((literal (propertize row 'agent-shell-ui-state state 'agent-shell-ui-section 'body)))
+        (should (eq literal (emacsvox-agent-shell--remove-visual-chrome-for-speech literal)))))))
+
 (ert-deftest emacsvox-agent-shell-render-table-borders-preserve-data ()
   "Remove only authenticated borders, retaining cell voices and literal glyphs."
   (dolist (property '(face font-lock-face))

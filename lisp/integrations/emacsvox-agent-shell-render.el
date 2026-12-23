@@ -429,6 +429,31 @@ Code, Markdown source blocks and ordinary tool output remain unchanged."
           (setq position next)))
       (apply #'concat (nreverse parts)))))
 
+(defun emacsvox-agent-shell--without-usage-bars (text)
+  "Keep the percentage in TEXT and omit its redundant Agent Shell meter.
+Agent Shell 1.1.5 renders eight cells in a usage fragment or the echo
+area.  Keep literal bars in answers, tool output and editable input."
+  (let ((position 0) (kept 0) parts)
+    (save-match-data
+      (while (string-match (rx digit "% " (group (+ (any "█░")))) text position)
+        (setq position (match-end 0))
+        (let* ((start (match-beginning 1))
+               (state (get-text-property start 'agent-shell-ui-state text))
+               (id (map-elt state :qualified-id)))
+          (when (and (= (- position start) 8)
+                     (memq (or (get-text-property start 'face text)
+                               (get-text-property start 'font-lock-face text))
+                           '(agent-shell-secondary agent-shell-warning agent-shell-error))
+                     (if state
+                         (and (stringp id)
+                              (string-match-p (rx bos (+ digit) "-" (+ digit) "-usage" eos) id)
+                              (not (map-elt state :group-id))
+                              (not (eq (map-elt state :kind) 'group)))
+                       (eq this-command 'agent-shell-show-usage)))
+            (push (substring text kept (1- start)) parts)
+            (setq kept position)))))
+    (if parts (apply #'concat (nreverse (cons (substring text kept) parts))) text)))
+
 (defun emacsvox-agent-shell--remove-visual-chrome-for-speech (text)
   "Return TEXT without Agent Shell's decorative fragment prefixes.
 Remove property-scoped fold indicators from every fragment.  For semantic
@@ -437,9 +462,10 @@ Rendered source-block copy controls are likewise omitted from continuous
 speech; item navigation announces their action semantically.
 Only the returned speech copy changes; pointwise character review still names
 the original characters in the buffer."
-  (setq text (emacsvox-text-tree--speech-text
-              (emacsvox-agent-shell--diff-headings-for-speech
-               (emacsvox-agent-shell--without-table-borders-for-speech text))))
+  (setq text (emacsvox-agent-shell--without-usage-bars
+              (emacsvox-text-tree--speech-text
+               (emacsvox-agent-shell--diff-headings-for-speech
+                (emacsvox-agent-shell--without-table-borders-for-speech text)))))
   (let ((position 0)
         (length (length text))
         removals)
