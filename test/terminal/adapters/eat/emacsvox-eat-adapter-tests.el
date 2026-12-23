@@ -56,7 +56,7 @@
 
 (ert-deftest emacsvox-eat-line-completion-moves-before-lookup ()
   "A provider can capture the old bounds before waiting for a subprocess."
-  (dolist (stage '(query candidates))
+  (dolist (stage '(query marker candidates))
     (emacsvox-eat-test--replay
      48 6
      (list "work$ " '(:wait 100) '(:speech "work$ ")
@@ -69,8 +69,10 @@
                              (let ((start (point-min)) (end (point)))
                                (when (= 1 (cl-incf calls))
                                  (emacsvox-eat-test--process-chunks '("\r\nnotice\r\nwork$ "))
-                                 (when (eq stage 'query)
-                                   (buffer-substring-no-properties start end)))
+                                 (pcase stage
+                                   ('query (buffer-substring-no-properties start end))
+                                   ('marker (buffer-substring-no-properties
+                                             (copy-marker start) end))))
                                (list start end '("texindex")))))))
                (execute-kbd-macro (kbd "TAB"))
                (should (= calls 2))
@@ -79,7 +81,7 @@
 
 (ert-deftest emacsvox-eat-line-completion-leaves-provider-errors-alone ()
   "Never repeat an edit or hide a provider failure."
-  (dolist (stage '(no-move edited moved-point protected unrelated repeated))
+  (dolist (stage '(no-move edited moved-point protected detached unrelated repeated))
     (emacsvox-eat-test--replay
      48 6
      (list "work$ " '(:wait 100) '(:speech "work$ ")
@@ -97,6 +99,7 @@
                                  ('edited (delete-char -1) (insert "d"))
                                  ('moved-point (backward-char))
                                  ('protected (setq emacsvox-terminal--secure-input-active-p t))
+                                 ('detached (setq start (make-marker)))
                                  ('unrelated (user-error "Provider failed")))
                                (signal 'args-out-of-range (list (current-buffer) start end)))))))
                (let ((problem (should-error

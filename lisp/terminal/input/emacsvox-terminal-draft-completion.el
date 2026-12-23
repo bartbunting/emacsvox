@@ -131,15 +131,21 @@ inserted exactly at the first character of the word."
                 (emacsvox-terminal--track-draft-field origin start beg))))))
     (funcall command)))
 
+(defun emacsvox-terminal--draft-bound-p (position)
+  "Whether POSITION is an integer or a marker in this buffer."
+  (or (integerp position)
+      (and (markerp position) (eq (marker-buffer position) (current-buffer)))))
+
 (defun emacsvox-terminal--stale-completion-p (problem start end)
   "Check whether PROBLEM refers to field positions within the old START and END."
+  ;; Emacs 30 can pass the start marker to a buffer operation.  Emacs 31
+  ;; catches the same stale field in `completion-in-region' first.
   (pcase problem
-    (`(args-out-of-range ,buffer ,from ,to)
-     (and (eq buffer (current-buffer)) (integerp from) (integerp to)
-          (<= start from to end)))
-    ;; `completion-in-region' checks that the field still contains point.
-    (`(cl-assertion-failed (<= ,_ (point) ,_) ,_ ,_ ,to)
-     (and (integerp to) (<= start to end)))))
+    ((or `(args-out-of-range ,(pred (eq (current-buffer))) ,from ,to)
+         `(cl-assertion-failed (<= ,_ (point) ,_) ,from ,_ ,to))
+     (and (emacsvox-terminal--draft-bound-p from)
+          (emacsvox-terminal--draft-bound-p to)
+          (<= start from to end)))))
 
 (defun emacsvox-terminal--query-draft (command origin limit &optional retried)
   "Retry COMMAND once if output moved the same draft during a lookup.
