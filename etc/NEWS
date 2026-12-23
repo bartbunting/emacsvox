@@ -8,6 +8,14 @@ Maintained by Emacsvox Contributors.
 
 Released notes are preserved in [[file:NEWS-2026.11.0][NEWS for Emacsvox 2026.11.0]].
 
+** Try OpenEVV alongside Eloquence under WSL
+
+With a Windows Omnivox development build that supports OpenEVV, press
+~C-e H v b~, open /OpenEVV/ and choose /Startup settings/ followed by
+/Edit file settings/. Select a separately supplied OpenEVV 0.7 x86 DLL.
+Check the engine, restart local speech and use ~C-e d e~ to switch
+between the two engines.
+
 ** Choose how to hear Greek letters
 
 Emacsvox now reads Greek letters by name, even in words. For example,

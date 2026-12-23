@@ -13609,12 +13609,21 @@ visible in its result.
 @anchor{Configure and check an engine}Configure and check an engine
 
 
-Under @emph{Startup settings}@comma{} @emph{Edit file settings} opens the bundled local launcher's
-engine option in Customize. Piper accepts one ONNX model and matching JSON;
-Eloquence/DECtalk accept runtime DLLs; Flite accepts external @code{.flitevox} files
-with individual @emph{Load file} switches. Use absolute paths as seen by Emacs;
-WSL converts them for the selected Windows executable. Keep companion files
-beside their runtime/model. Remote settings must be changed on the speech host.
+Under @emph{Startup settings}@comma{} @emph{Edit file settings} opens the engine option in
+Customize. Piper accepts one ONNX model with its matching JSON file.
+Eloquence and DECtalk accept runtime DLLs. Flite accepts external
+@code{.flitevox} files with individual @emph{Load file} switches. Enter absolute
+paths as seen by Emacs. The bundled WSL launcher converts them for the
+selected Windows executable. Keep companion files beside their runtime
+or model. For remote speech@comma{} change settings on the speech host.
+
+To try OpenEVV alongside Eloquence@comma{} use a Windows development build of
+Omnivox that lists @code{openevv} in its help. In WSL@comma{} press @kbd{C-e H v b}@comma{}
+select @emph{OpenEVV} and press @kbd{@key{RET}}. Under @emph{Startup settings}@comma{} choose
+@emph{Edit file settings} and select your OpenEVV 0.7 x86 @code{eci.dll}. Keep
+its files separate from Eloquence. The installer does not supply the
+OpenEVV runtime. If you set @code{OMNIVOX_OPENEVV_DLL}@comma{} its Windows path
+takes precedence over your choice in Customize.
 
 These are explicit overrides@comma{} not the complete installed-voice inventory.
 An empty file selection does not mean that no voices are available: the
@@ -13633,6 +13642,10 @@ Refresh live voices afterward. Disabling a Flite file preserves data/references;
 new helpers omit it@comma{} while existing helpers keep it until restart. Built-in SLT
 stays loaded and each worker loads its own enabled external voices. These
 switches are not a general per-voice policy or memory measurement.
+
+Once both streams report OpenEVV as available@comma{} use @kbd{C-e d e} to prefer
+it for this session. Use the same command to return to Eloquence.
+An explicit voice choice still takes priority over the preferred engine.
 
 Engine details identify environment variables that override file
 settings. These include @code{OMNIVOX_PIPER_MODEL}@comma{} @code{OMNIVOX_FLITE_VOICES}@comma{}

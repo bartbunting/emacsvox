@@ -60,6 +60,15 @@ Use the supported 32-bit runtime with its required companion files."
   :type '(choice (const :tag "Use existing configuration" nil) file)
   :group 'omnivox-engine-settings)
 
+(defcustom omnivox-openevv-runtime-file nil
+  "OpenEVV 0.7 x86 DLL for a Windows Omnivox server launched from WSL.
+Choose the local path as seen by Emacs.  Keep the runtime files together
+and separate from Eloquence.  A nonempty OMNIVOX_OPENEVV_DLL takes
+precedence.  Leave this nil to keep the speech host's configuration."
+  :type '(choice (const :tag "Use existing configuration" nil)
+                 (file :tag "OpenEVV x86 DLL" :must-match t))
+  :group 'omnivox-engine-settings)
+
 (defcustom omnivox-dectalk-runtime-file nil
   "Local DECtalk DLL; nil keeps existing runtime discovery.
 Keep its dictionaries and other required runtime files in place."
@@ -114,6 +123,7 @@ Existing palette references do not need conversion."
 (defconst omnivox-engine-settings--providers
   '(("piper" omnivox-piper-model-file "OMNIVOX_PIPER_MODEL" "EMACSVOX_LOCAL_PIPER_MODEL" ".onnx")
     ("eloquence" omnivox-eloquence-runtime-file "OMNIVOX_ECI_DLL" "EMACSVOX_LOCAL_ECI_DLL" ".dll")
+    ("openevv" omnivox-openevv-runtime-file "OMNIVOX_OPENEVV_DLL" "EMACSVOX_LOCAL_OPENEVV_DLL" ".dll")
     ("dectalk" omnivox-dectalk-runtime-file "OMNIVOX_DECTALK_DLL" "EMACSVOX_LOCAL_DECTALK_DLL" ".dll")
     ("flite" omnivox-flite-voice-files "OMNIVOX_FLITE_VOICES" "EMACSVOX_LOCAL_FLITE_VOICES" ".flitevox"))
   "Engine, option, native override, private launcher input and file suffix.")
@@ -179,6 +189,8 @@ Keep process-wide environment and explicit native overrides unchanged."
         "Configure files on the speech host; this launcher settings provider is unavailable")
        (override
         (format "Overridden by %s; edit that environment setting on the speech host" override))
+       ((and (equal id "openevv") (null value))
+        "Choose an OpenEVV 0.7 x86 DLL for the built-in Windows bridge or keep the host configuration")
        ((and (member id '("flite" "piper")) (null value))
         "No manual file override; installed voice library or launcher defaults apply")
        ((equal id "flite")

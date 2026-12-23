@@ -1307,6 +1307,58 @@ Use MANIFEST-SHA256 when supplied instead of ARCHIVE's real digest."
       (should (equal (emacsvox-omnivox-components--runtime-state "eloquence" 'notification)
                      "Not checked for current worker")))))
 
+(ert-deftest emacsvox-omnivox-components-openevv-setup-before-discovery ()
+  "Offer local file selection in WSL without claiming the DLL has loaded."
+  (let ((process-environment (copy-sequence process-environment))
+        (system-type 'gnu/linux)
+        (omnivox-openevv-runtime-file nil)
+        (emacsvox-omnivox-components--records nil)
+        (emacsvox-omnivox-components--snapshots nil))
+    (setenv "WSL_DISTRO_NAME" "test")
+    (setenv "OMNIVOX_OPENEVV_DLL" nil)
+    (cl-letf (((symbol-function 'omnivox-engine-settings--supported-p) (lambda () t)))
+      (let* ((engines (emacsvox-omnivox-components--browse-engines nil))
+             (row (cl-find "openevv" engines :key (lambda (e) (plist-get e :engine-id)) :test #'equal))
+             (rows (emacsvox-omnivox-components--detail-rows "openevv")))
+        (should (equal (plist-get row :display-name) "OpenEVV"))
+        (should-not (plist-get row :voices))
+        (should (string-search "x86" (aref (cadr (assq 'settings-state rows)) 1)))
+        (should (assq 'settings rows))
+        (should (assq 'check-settings rows))
+        (should-not (assq 'install rows))
+        (should-not (assq 'download-voices rows))
+        (should (= 1 (cl-count "openevv" (emacsvox-omnivox-components--browse-engines engines)
+                               :key (lambda (e) (plist-get e :engine-id)) :test #'equal)))))
+    (cl-letf (((symbol-function 'omnivox-engine-settings--supported-p) #'ignore))
+      (should-not (cl-find "openevv" (emacsvox-omnivox-components--browse-engines nil)
+                           :key (lambda (e) (plist-get e :engine-id)) :test #'equal)))))
+
+(ert-deftest emacsvox-omnivox-components-openevv-runtime-per-stream ()
+  "Use each worker's OpenEVV results even when Eloquence is available."
+  (emacsvox-omnivox-components-tests--with-inventory
+    (dolist (lane '(main notification))
+      (let ((inventory (plist-get (alist-get lane emacsvox-omnivox-components--snapshots)
+                                  :inventory)))
+        (push (list :engine-id "openevv" :display-name "OpenEVV"
+                    :availability "available" :availability-reason nil :health "healthy")
+              (plist-get inventory :engines))))
+    (let ((rows (emacsvox-omnivox-components--layout-details
+                 (emacsvox-omnivox-components--detail-rows "openevv"))))
+      (should (equal (seq-take (mapcar #'car rows) 3) '(summary runtime voices)))
+      (should (equal (aref (cadr (assq 'runtime rows)) 1)
+                     "OpenEVV library loaded successfully on both streams"))
+      (should-not (assq 'download-voices rows)))
+    (let ((engine (emacsvox-omnivox-components--engine "openevv" 'notification)))
+      (setf (plist-get engine :availability) "unavailable"
+            (plist-get engine :availability-reason) "OpenEVV DLL was not found"))
+    (let ((rows (emacsvox-omnivox-components--runtime-rows "openevv")))
+      (should (equal (aref (cadr (assq 'main-runtime-status rows)) 1)
+                     "OpenEVV library loaded successfully"))
+      (should (string-search "OpenEVV DLL was not found"
+                             (aref (cadr (assq 'notification-runtime-status rows)) 1))))
+    (should (equal (emacsvox-omnivox-components--runtime-state "eloquence" 'notification)
+                   "ECI library loaded successfully"))))
+
 (ert-deftest emacsvox-omnivox-components-dectalk-runtime-is-visible ()
   "Current DECtalk discovery shows its DLL and dictionary without expansion."
   (emacsvox-omnivox-components-tests--with-inventory

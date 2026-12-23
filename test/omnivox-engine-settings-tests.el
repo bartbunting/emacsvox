@@ -14,6 +14,7 @@
   `(let ((process-environment (copy-sequence process-environment))
          (omnivox-piper-model-file nil) (omnivox-flite-voice-files nil)
          (omnivox-eloquence-runtime-file nil) (omnivox-dectalk-runtime-file nil)
+         (omnivox-openevv-runtime-file nil)
          (tts-program "omnivox"))
      (dolist (provider omnivox-engine-settings--providers)
        (setenv (nth 2 provider) nil) (setenv (nth 3 provider) nil))
@@ -47,6 +48,26 @@
         (should (equal (getenv "OMNIVOX_PIPER_MODEL") "C:\\explicit\\model.onnx")))
       (should (string-search "EMACSVOX_ECI_DLL" (omnivox-engine-settings--description "eloquence"))))))
 
+(ert-deftest omnivox-engine-settings-openevv-keeps-the-two-runtimes-independent ()
+  "Use distinct DLLs and honour each native override for new workers."
+  (omnivox-engine-settings-tests--isolated
+    (let ((launcher (expand-file-name "omnivox" emacsvox-servers-directory))
+          (omnivox-eloquence-runtime-file "/voices/Eloquence/ECI.DLL")
+          (omnivox-openevv-runtime-file "/voices/Open EVV/eci.dll"))
+      (let ((process-environment (omnivox-engine-settings--environment launcher)))
+        (should (equal (getenv "EMACSVOX_LOCAL_ECI_DLL") omnivox-eloquence-runtime-file))
+        (should (equal (getenv "EMACSVOX_LOCAL_OPENEVV_DLL") omnivox-openevv-runtime-file)))
+      (should-not (getenv "EMACSVOX_LOCAL_OPENEVV_DLL"))
+      (setenv "EMACSVOX_ECI_DLL" "C:\\licensed\\eci.dll")
+      (let ((process-environment (omnivox-engine-settings--environment launcher)))
+        (should-not (getenv "EMACSVOX_LOCAL_ECI_DLL"))
+        (should (equal (getenv "EMACSVOX_LOCAL_OPENEVV_DLL") omnivox-openevv-runtime-file)))
+      (setenv "OMNIVOX_OPENEVV_DLL" "D:\\separate\\eci.dll")
+      (let ((process-environment (omnivox-engine-settings--environment launcher)))
+        (should-not (getenv "EMACSVOX_LOCAL_OPENEVV_DLL"))
+        (should (equal (getenv "OMNIVOX_OPENEVV_DLL") "D:\\separate\\eci.dll")))
+      (should (string-search "OMNIVOX_OPENEVV_DLL" (omnivox-engine-settings--description "openevv"))))))
+
 (ert-deftest omnivox-engine-settings-rejects-ambiguous-and-remote-paths ()
   (should (equal (omnivox-engine-settings--path "~/voice.onnx" ".onnx")
                  (expand-file-name "~/voice.onnx")))
@@ -62,23 +83,27 @@
            (program (expand-file-name "native.exe" root))
            (converter (expand-file-name "wslpath" root))
            (omnivox-piper-model-file "/voice files/model $(literal).onnx")
+           (omnivox-openevv-runtime-file "/voice files/OpenEVV/eci.dll")
            (omnivox-flite-voice-files '((t "/voice files/one.flitevox") (nil "/missing.flitevox")
                                        (t "/voice files/two.flitevox"))))
       (unwind-protect
           (progn
             (copy-file (expand-file-name "servers/omnivox" emacsvox-directory) launcher)
             (with-temp-file program
-              (insert "#!/bin/sh\nprintf 'MODEL=%s\\nVOICES=%s\\nWSLENV=%s\\n' \"${OMNIVOX_PIPER_MODEL-}\" \"${OMNIVOX_FLITE_VOICES-}\" \"${WSLENV-}\"\n"))
+              (insert "#!/bin/sh\nprintf 'OPENEVV=%s\\n' \"${OMNIVOX_OPENEVV_DLL-}\"\nprintf 'MODEL=%s\\nVOICES=%s\\nWSLENV=%s\\n' \"${OMNIVOX_PIPER_MODEL-}\" \"${OMNIVOX_FLITE_VOICES-}\" \"${WSLENV-}\"\n"))
             (with-temp-file converter (insert "#!/bin/sh\nprintf 'W:%s\\n' \"$2\"\n"))
             (dolist (file (list launcher program converter)) (set-file-modes file #o700))
             (setenv "PATH" (concat root ":" (getenv "PATH")))
             (setenv "OMNIVOX_PROGRAM" program)
             (setenv "EMACSVOX_OMNIVOX_DIAGNOSTIC" "1")
             (setenv "EMACSVOX_OMNIVOX_PROBE_ONLY" nil)
-            (setenv "WSLENV" "KEEP/p:OMNIVOX_PIPER_MODEL/p:OMNIVOX_FLITE_VOICES/pl")
+            (setenv "WSLENV" "KEEP/p:OMNIVOX_PIPER_MODEL/p:OMNIVOX_FLITE_VOICES/pl:OMNIVOX_OPENEVV_DLL/p")
             (let ((process-environment (omnivox-engine-settings--environment launcher)))
               (with-temp-buffer
                 (should (zerop (call-process launcher nil t)))
+                (should (string-search "OPENEVV=W:/voice files/OpenEVV/eci.dll" (buffer-string)))
+                (should (string-search ":OMNIVOX_OPENEVV_DLL:" (buffer-string)))
+                (should-not (string-search ":OMNIVOX_OPENEVV_DLL/p" (buffer-string)))
                 (should (string-search "MODEL=W:/voice files/model $(literal).onnx" (buffer-string)))
                 (should (string-search "VOICES=W:/voice files/one.flitevox;W:/voice files/two.flitevox" (buffer-string)))
                 (should (string-search "WSLENV=KEEP/p:OMNIVOX_PIPER_MODEL:OMNIVOX_FLITE_VOICES:" (buffer-string)))
@@ -88,6 +113,7 @@
                 (setenv "OMNIVOX_PROGRAM" native)
                 (with-temp-buffer
                   (should (zerop (call-process launcher nil t)))
+                  (should (string-search "OPENEVV=\n" (buffer-string)))
                   (should (string-search "MODEL=/voice files/model $(literal).onnx" (buffer-string)))
                   (should (string-search "VOICES=/voice files/one.flitevox:/voice files/two.flitevox" (buffer-string)))))))
         (delete-directory root t)))))
@@ -190,9 +216,8 @@
         (dolist (buffer (list details manager output)) (when (buffer-live-p buffer) (kill-buffer buffer)))
         (delete-directory root t)))))
 
-(ert-deftest omnivox-engine-settings-graphical-customize-returns-to-details ()
-  "The settings action opens the right option and returns to its detail row."
-  (skip-unless (display-graphic-p))
+(defun omnivox-engine-settings-tests--customize-and-return (engine title)
+  "Check the option TITLE and return to the settings row of ENGINE."
   (omnivox-engine-settings-tests--isolated
     (let ((manager (generate-new-buffer " *settings graphical manager*"))
           (details (generate-new-buffer " *settings graphical details*")) custom)
@@ -204,11 +229,11 @@
               (with-current-buffer manager
                 (emacsvox-omnivox-components-mode)
                 (setq emacsvox-omnivox-components--records
-                      '((:id "flite" :name "Flite" :state "installed" :size 0))))
+                      (list (list :id engine :name engine :state "not-managed" :size 0))))
               (switch-to-buffer details)
               (emacsvox-omnivox-engine-details-mode)
               (setq emacsvox-omnivox-components--manager manager
-                    emacsvox-omnivox-components--engine-id "flite")
+                    emacsvox-omnivox-components--engine-id engine)
               (emacsvox-omnivox-components--render-details)
               (should (emacsvox-aural-ui-goto-row 'startup-section))
               (emacsvox-omnivox-components--details-activate)
@@ -217,7 +242,7 @@
               (setq custom (current-buffer))
               (redisplay t)
               (should (derived-mode-p 'Custom-mode))
-              (should (string-search "Flite Voice Files" (buffer-string)))
+              (should (string-search title (buffer-string)))
               (call-interactively (key-binding (kbd "q")))
               (redisplay t)
               (should (eq (window-buffer (selected-window)) details))
@@ -225,6 +250,12 @@
               (should (pos-visible-in-window-p (point)))))
         (dolist (buffer (list custom details manager))
           (when (buffer-live-p buffer) (kill-buffer buffer)))))))
+
+(ert-deftest omnivox-engine-settings-graphical-customize-returns-to-details ()
+  "File settings open the chosen engine's option and restore focus on return."
+  (skip-unless (display-graphic-p))
+  (omnivox-engine-settings-tests--customize-and-return "flite" "Flite Voice Files")
+  (omnivox-engine-settings-tests--customize-and-return "openevv" "OpenEVV 0.7 x86 DLL"))
 
 (ert-deftest omnivox-engine-settings-unset-files-do-not-deny-library-voices ()
   "No manual files does not imply that a worker has only its built-in voice."

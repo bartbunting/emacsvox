@@ -18,7 +18,7 @@ Indirect:
 emacsvox.info-1: 384
 emacsvox.info-2: 301370
 emacsvox.info-3: 600760
-emacsvox.info-4: 928137
+emacsvox.info-4: 928922
 
 Tag Table:
 (Indirect)
@@ -308,58 +308,58 @@ Ref: Browse voices and variants704315
 Ref: Install and activate voice packages707760
 Ref: Remove or import managed voices711264
 Ref: Configure and check an engine712445
-Ref: Manage the installed Omnivox release714612
-Node: Trying Native Windows Emacsvox719995
-Ref: Download And Verify Omnivox726732
-Ref: Install And Check The Native Server728432
-Ref: Start Native Emacsvox729897
-Ref: Verify Speech And Report Problems730768
-Node: Installing Omnivox From Source733084
-Node: Building Omnivox For WSL2734513
-Node: Selecting And Checking Omnivox740188
-Ref: Remote workstation speech setup746070
-Ref: remote-frame-speech749025
-Ref: iphone-speech-preview750889
-Node: Compatibility Speech Servers751871
-Node: Backend Diagnostics And Ownership753486
-Node: Emacsvox Keyboard Commands759016
-Node: Everyday Reading Commands760676
-Node: Everyday Editing Commands763444
-Node: Everyday Workspace Commands766815
-Node: Everyday Help Commands769220
-Node: Everyday Speech Commands771430
-Node: Emacsvox Key Prefixes773267
-Node: Finding Tasks777040
-Node: Finding Reading Tasks778402
-Node: Finding Editing Tasks781189
-Node: Finding Voice Tasks782722
-Node: Finding Settings Tasks784881
-Node: Finding Application Tasks786827
-Node: Finding Problem Tasks790790
-Node: Emacsvox Terminology793994
-Node: Working Context Terms795415
-Node: Editing Terms798303
-Node: Presentation Resource Terms801274
-Node: Speech And Settings Terms803376
-Node: Copyright805218
-Node: Acknowledgments805801
-Node: Developer Guide806827
-Node: Documentation Maintenance810513
-Node: Speech Server Protocols816618
-Ref: Testing A Direct Legacy Server828266
-Ref: Commands That Queue Output828825
-Ref: Commands That Set State832057
-Node: Integration Maintenance834528
-Ref: Background startup ownership and failure recovery848331
-Ref: Supported Emacs versions851484
-Ref: Native Windows builds854721
-Ref: Offline Windows development bundle856937
-Ref: Public Windows installer previews865958
-Ref: Remote preview validation869022
-Ref: Internal ownership and renderer tests893922
-Ref: Upstream contract layers897503
-Node: Authoring Sound Packs928137
-Node: Concept Index932310
+Ref: Manage the installed Omnivox release715397
+Node: Trying Native Windows Emacsvox720780
+Ref: Download And Verify Omnivox727517
+Ref: Install And Check The Native Server729217
+Ref: Start Native Emacsvox730682
+Ref: Verify Speech And Report Problems731553
+Node: Installing Omnivox From Source733869
+Node: Building Omnivox For WSL2735298
+Node: Selecting And Checking Omnivox740973
+Ref: Remote workstation speech setup746855
+Ref: remote-frame-speech749810
+Ref: iphone-speech-preview751674
+Node: Compatibility Speech Servers752656
+Node: Backend Diagnostics And Ownership754271
+Node: Emacsvox Keyboard Commands759801
+Node: Everyday Reading Commands761461
+Node: Everyday Editing Commands764229
+Node: Everyday Workspace Commands767600
+Node: Everyday Help Commands770005
+Node: Everyday Speech Commands772215
+Node: Emacsvox Key Prefixes774052
+Node: Finding Tasks777825
+Node: Finding Reading Tasks779187
+Node: Finding Editing Tasks781974
+Node: Finding Voice Tasks783507
+Node: Finding Settings Tasks785666
+Node: Finding Application Tasks787612
+Node: Finding Problem Tasks791575
+Node: Emacsvox Terminology794779
+Node: Working Context Terms796200
+Node: Editing Terms799088
+Node: Presentation Resource Terms802059
+Node: Speech And Settings Terms804161
+Node: Copyright806003
+Node: Acknowledgments806586
+Node: Developer Guide807612
+Node: Documentation Maintenance811298
+Node: Speech Server Protocols817403
+Ref: Testing A Direct Legacy Server829051
+Ref: Commands That Queue Output829610
+Ref: Commands That Set State832842
+Node: Integration Maintenance835313
+Ref: Background startup ownership and failure recovery849116
+Ref: Supported Emacs versions852269
+Ref: Native Windows builds855506
+Ref: Offline Windows development bundle857722
+Ref: Public Windows installer previews866743
+Ref: Remote preview validation869807
+Ref: Internal ownership and renderer tests894707
+Ref: Upstream contract layers898288
+Node: Authoring Sound Packs928922
+Node: Concept Index933095
 
 End Tag Table
 

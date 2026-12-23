@@ -195,6 +195,13 @@ when you intend to use changed engine files in this session."
      ((equal (plist-get engine :availability) "unknown") "Not checked")
      (t "Needs attention"))))
 
+(defun emacsvox-omnivox-components--openevv-setup-p ()
+  "Offer initial OpenEVV file selection through the local WSL launcher."
+  (and (omnivox-engine-settings--supported-p)
+       (eq system-type 'gnu/linux)
+       (or (getenv "WSL_DISTRO_NAME")
+           (file-exists-p "/proc/sys/fs/binfmt_misc/WSLInterop"))))
+
 (defun emacsvox-omnivox-components--all-records ()
   "Combine managed records with live engines, keeping their evidence separate."
   (let ((records (copy-sequence emacsvox-omnivox-components--records)))
@@ -211,6 +218,11 @@ when you intend to use changed engine files in this session."
       (setq records
             (append records '((:id "mbrola" :name "MBROLA" :state "not-managed"
                                :size 0 :detail "Prototype; supplied separately")))))
+    (when (and (emacsvox-omnivox-components--openevv-setup-p)
+               (not (cl-find "openevv" records :key (lambda (r) (plist-get r :id)) :test #'equal)))
+      (setq records
+            (append records '((:id "openevv" :name "OpenEVV" :state "not-managed"
+                               :size 0 :detail "Requires a separate Windows x86 DLL")))))
     records))
 
 (defun emacsvox-omnivox-components--inventory-changed ()
@@ -259,6 +271,13 @@ when you intend to use changed engine files in this session."
     (unless (cl-find "mbrola" result :key (lambda (engine) (plist-get engine :engine-id))
                      :test #'equal)
       (setq result (append result (list (emacsvox-omnivox-components--mbrola-placeholder)))))
+    (when (and (emacsvox-omnivox-components--openevv-setup-p)
+               (not (cl-find "openevv" result :key (lambda (e) (plist-get e :engine-id))
+                             :test #'equal)))
+      (setq result
+            (append result '((:engine-id "openevv" :display-name "OpenEVV"
+                              :availability "not reported" :voices nil
+                              :availability-reason "Open details to choose the Windows x86 DLL")))))
     result))
 
 (defun emacsvox-omnivox-components--speak (text)
@@ -821,6 +840,7 @@ OUTPUT to the generic process sentinel EVENT."
       (pcase id
         ("dectalk" "DLL and dictionary loaded successfully")
         ("eloquence" "ECI library loaded successfully")
+        ("openevv" "OpenEVV library loaded successfully")
         ("rhvoice" "RHVoice library loaded successfully")
         ("piper" "Piper library loaded successfully")
         ("mbrola" "MBROLA runtime initialized successfully")
@@ -840,7 +860,7 @@ OUTPUT to the generic process sentinel EVENT."
 
 (defun emacsvox-omnivox-components--runtime-rows (id)
   "Show required native runtime evidence for ID near the engine summary."
-  (when (member id '("dectalk" "eloquence" "rhvoice" "piper" "mbrola"))
+  (when (member id '("dectalk" "eloquence" "openevv" "rhvoice" "piper" "mbrola"))
     (let ((main (emacsvox-omnivox-components--runtime-state id 'main))
           (notification (emacsvox-omnivox-components--runtime-state id 'notification)))
       (if (equal main notification)

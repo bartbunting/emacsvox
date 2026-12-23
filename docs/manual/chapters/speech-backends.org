@@ -539,12 +539,21 @@ visible in its result.
 :TEXINFO_NODE: no
 :END:
 
-Under /Startup settings/, /Edit file settings/ opens the bundled local launcher's
-engine option in Customize. Piper accepts one ONNX model and matching JSON;
-Eloquence/DECtalk accept runtime DLLs; Flite accepts external =.flitevox= files
-with individual /Load file/ switches. Use absolute paths as seen by Emacs;
-WSL converts them for the selected Windows executable. Keep companion files
-beside their runtime/model. Remote settings must be changed on the speech host.
+Under /Startup settings/, /Edit file settings/ opens the engine option in
+Customize. Piper accepts one ONNX model with its matching JSON file.
+Eloquence and DECtalk accept runtime DLLs. Flite accepts external
+=.flitevox= files with individual /Load file/ switches. Enter absolute
+paths as seen by Emacs. The bundled WSL launcher converts them for the
+selected Windows executable. Keep companion files beside their runtime
+or model. For remote speech, change settings on the speech host.
+
+To try OpenEVV alongside Eloquence, use a Windows development build of
+Omnivox that lists =openevv= in its help. In WSL, press ~C-e H v b~,
+select /OpenEVV/ and press ~RET~. Under /Startup settings/, choose
+/Edit file settings/ and select your OpenEVV 0.7 x86 =eci.dll=. Keep
+its files separate from Eloquence. The installer does not supply the
+OpenEVV runtime. If you set =OMNIVOX_OPENEVV_DLL=, its Windows path
+takes precedence over your choice in Customize.
 
 These are explicit overrides, not the complete installed-voice inventory.
 An empty file selection does not mean that no voices are available: the
@@ -563,6 +572,10 @@ Refresh live voices afterward. Disabling a Flite file preserves data/references;
 new helpers omit it, while existing helpers keep it until restart. Built-in SLT
 stays loaded and each worker loads its own enabled external voices. These
 switches are not a general per-voice policy or memory measurement.
+
+Once both streams report OpenEVV as available, use ~C-e d e~ to prefer
+it for this session. Use the same command to return to Eloquence.
+An explicit voice choice still takes priority over the preferred engine.
 
 Engine details identify environment variables that override file
 settings. These include =OMNIVOX_PIPER_MODEL=, =OMNIVOX_FLITE_VOICES=,
