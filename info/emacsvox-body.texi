@@ -10209,7 +10209,7 @@ to return to semi-character mode.
 
 @menu
 * Understand automatic terminal feedback: EAT Automatic Feedback.  Follow output, prompts, editing results, and application-screen changes.
-* Hear terminal-side completion: EAT Terminal Completion.  Hear completed input and inspect retained candidate or help rows.
+* Complete a line in Emacs or at the shell: EAT Terminal Completion.  Choose a match in the draft or review choices printed by the terminal.
 * Review the screen and command output: EAT Screen Review.  Read a reply, check the layout or find out why a key was silent.
 * Adjust and save terminal feedback: EAT Feedback Preferences.  Choose verbosity, background monitoring, and focused speech defaults.
 * Protect sensitive terminal text: Terminal Privacy.  Choose protected input, check what speech can reveal and recognise a paste echo.
@@ -10225,8 +10225,8 @@ to return to semi-character mode.
 @cindex automatic speech, terminal
 @cindex terminal output, speech policy
 @kindex C-e C-q (terminal)
-@findex emacsvox-eat-toggle-autospeak
-@vindex emacsvox-eat-autospeak
+@findex emacsvox-terminal-toggle-autospeak
+@vindex emacsvox-terminal-autospeak
 
 Automatic foreground speech starts on. Press @kbd{C-e C-q} to toggle it
 or use @kbd{s} in the @ref{EAT Feedback Preferences,terminal settings menu,,emacsvox,}. It covers routine output@comma{}
@@ -10279,9 +10279,9 @@ different choice or press @kbd{C-e q s} to read the screen for context.
 @kindex C-e S g (terminal progress)
 @kindex C-e S i (periodic interval)
 @kindex C-e q t (terminal status)
-@vindex emacsvox-eat-running-output
-@vindex emacsvox-eat-progress-feedback
-@vindex emacsvox-eat-progress-interval
+@vindex emacsvox-terminal-running-output
+@vindex emacsvox-terminal-progress-feedback
+@vindex emacsvox-terminal-progress-interval
 
 With foreground speech on at normal or verbose detail@comma{} you hear new
 lines as a command runs. Try @code{echo first && sleep 3 && echo last}.
@@ -10369,8 +10369,8 @@ when the process exits. Before pasting sensitive text@comma{} check
 
 @cindex shell prompts
 @cindex shell command status
-@vindex emacsvox-eat-prompt-feedback
-@findex emacsvox-eat-speak-prompt
+@vindex emacsvox-terminal-prompt-feedback
+@findex emacsvox-terminal-speak-prompt
 @kindex C-e S p (terminal)
 @kindex C-e q p (terminal)
 
@@ -10379,7 +10379,7 @@ when shell integration identifies it. The same preference applies
 to recognised Python and psql prompts. Prompt feedback needs foreground
 speech and works at any verbosity.
 
-Press @kbd{C-e S p} to change @code{emacsvox-eat-prompt-feedback} for this
+Press @kbd{C-e S p} to change @code{emacsvox-terminal-prompt-feedback} for this
 terminal. Choose @kbd{1} for Ready cue (@code{earcon})@comma{} @kbd{2} for Read prompt
 (@code{text}@comma{} the default) or @kbd{3} for Silent (@code{silent}). Ready cue is
 silent when auditory icons are off. Press @kbd{q} to close the menu.
@@ -10553,11 +10553,12 @@ Terminal profile follows @ref{Terminal Multiplexer Settings,shell editing on the
 @subsection Bells and application-screen changes
 
 By default you hear the configured bell without a “Terminal bell” label.
-An aural rule can add a label by matching module @code{eat}@comma{} role
-@code{command-interaction}@comma{} event @code{command-terminal-bell}@comma{} and occasion
-@code{notification}@comma{} with speech before or after the event. Bell notifications
-remain rate-limited and obey selected-buffer@comma{} live-cursor@comma{} and secure-input
-restrictions.
+To add a spoken label@comma{} use an aural rule matching module @code{terminal}@comma{}
+role @code{command-interaction}@comma{} event @code{command-terminal-bell} and occasion
+@code{notification}. Place the label before or after the event. Existing
+rules for module @code{eat} still apply to all three terminals. Bell
+notifications remain rate-limited and follow the same restrictions
+on focus@comma{} the live cursor and protected input.
 
 “Terminal application screen entered” means a program has switched
 to the alternate screen. This separate display lets a program redraw
@@ -10584,19 +10585,46 @@ selection. A highlighted row alone can mean several things. Use
 @section Terminal-side Completion
 
 @cindex completion candidates, terminal
+@cindex Corfu, terminal line mode
 @cindex router completion
 @kindex TAB (terminal completion)
 
-The shell needs its own completion settings. For example@comma{} to complete
-@code{git pul} to @code{git pull} in Bash@comma{} you need suitable definitions@comma{} often
-supplied by @code{bash-completion}. Emacsvox does not install them.
+Use line mode to choose a match while editing a draft. Use character
+or semi-character mode when you want a remote shell@comma{} router or other
+program to supply its own completions.
 
-On the main screen in semi-character or character mode@comma{} press @kbd{@key{TAB}}
-to ask the terminal program for a completion. Emacsvox waits briefly
-for output to settle@comma{} then compares the screen with what was there
-before. For example@comma{} if the shell completes @code{cd sr} to @code{cd src/}@comma{}
-Emacsvox reads the completed field @code{src/}. Whether you hear the final
-slash depends on how your speech settings handle punctuation.
+In line mode@comma{} type part of a command or filename and press @kbd{@key{TAB}}.
+Emacs uses the completion functions for that buffer. For example@comma{}
+if @code{texindex} is the only command that starts with @code{texin}@comma{} type
+@code{texin} and press @kbd{@key{TAB}}. You hear “texindex” and can keep editing.
+The commands and files Emacs can find depend on its search path and
+the buffer's working directory. These can differ from the shell's.
+
+Corfu lets you choose between matches. If global Corfu skipped a
+read-only terminal@comma{} pressing @kbd{@key{TAB}} in an editable draft can enable
+Corfu for that draft. Your mode exclusions and local completion
+settings still apply.
+
+With the default Corfu keys@comma{} press Down or Up to hear a candidate
+and its position in the list. Press @kbd{@key{RET}} to accept the selected
+match or @kbd{C-g} to close the list. With the menu closed@comma{} @kbd{@key{RET}} sends
+the line to the program. If you use a different Emacs completion
+interface@comma{} its usual keys apply.
+
+If output moves the draft during a lookup@comma{} Emacsvox can retry once
+when the text and cursor position are unchanged. If you hear
+“Output moved the draft again”@comma{} wait for output to settle and
+press @kbd{@key{TAB}}.
+
+In character or semi-character mode@comma{} @kbd{@key{TAB}} goes to the program.
+For example@comma{} Bash needs suitable completion definitions to extend
+@code{git pul} to @code{git pull}. These often come from @code{bash-completion}.
+
+On the main screen@comma{} Emacsvox waits briefly for the output to settle@comma{}
+then compares the screen with what was there before. If the shell
+completes @code{cd sr} to @code{cd src/}@comma{} you hear the completed field @code{src/}.
+Whether you hear the final slash depends on how your speech
+settings handle punctuation.
 
 If the program lists alternatives@comma{} Emacsvox waits for the input line
 to reappear and reads up to eight candidates together. Router help
@@ -10610,9 +10638,11 @@ coalesced without repeating the candidate text. This works from rendered
 results for local Readline@comma{} SSH@comma{} and unstructured router help. No visible
 change means there is nothing reliable to announce.
 
-Use @kbd{C-e q c} to read the retained candidate/help layout@comma{} or open frozen
-review with @kbd{C-e q r} and press @kbd{c}. This is useful for large or multi-column
-results and does not ask the terminal to complete again.
+Press @kbd{C-e q c} to read the choices or help printed by the terminal.
+You can also open frozen review with @kbd{C-e q r} and press @kbd{c}. Both
+commands use the retained layout@comma{} so you can check a long list
+without requesting completion again. The Corfu menu belongs to
+the draft and stays separate from this history.
 
 Inside @code{tmux} or GNU Screen@comma{} Emacsvox can read a completion that
 extends the same command row. If the shell lists several choices@comma{}
@@ -10626,12 +10656,12 @@ check @ref{Terminal Multiplexer Settings,editing on alternate screens,,emacsvox,
 @cindex screen review
 @cindex silent terminal
 @cindex terminal layout
-@findex emacsvox-eat-speak-current-row
-@findex emacsvox-eat-speak-active-area
+@findex emacsvox-terminal-speak-current-row
+@findex emacsvox-terminal-speak-active-area
 @findex emacsvox-terminal-review-output
-@findex emacsvox-eat-describe-layout
-@findex emacsvox-eat-explain-speech
-@findex emacsvox-eat-toggle-interpretation-pause
+@findex emacsvox-terminal-describe-layout
+@findex emacsvox-terminal-explain-speech
+@findex emacsvox-terminal-toggle-interpretation-pause
 @kindex C-e q b (terminal)
 @kindex C-e q o (terminal command output)
 @kindex C-u C-e q o (browse command output)
@@ -10639,15 +10669,15 @@ check @ref{Terminal Multiplexer Settings,editing on alternate screens,,emacsvox,
 @kindex C-e q e (terminal)
 @kindex C-u C-e q e (record a terminal interaction)
 @kindex C-e q z (terminal)
-@findex emacsvox-eat-speak-last-change
-@findex emacsvox-eat-speak-likely-focus
-@findex emacsvox-eat-speak-completion-output
-@findex emacsvox-eat-speak-visible-screen
-@findex emacsvox-eat-review-screen
-@findex emacsvox-eat-speak-retained-status
-@findex emacsvox-eat-speak-retained-metadata
-@findex emacsvox-eat-cycle-verbosity
-@findex emacsvox-eat-toggle-background-monitoring
+@findex emacsvox-terminal-speak-last-change
+@findex emacsvox-terminal-speak-likely-focus
+@findex emacsvox-terminal-speak-completion-output
+@findex emacsvox-terminal-speak-visible-screen
+@findex emacsvox-terminal-review-screen
+@findex emacsvox-terminal-speak-retained-status
+@findex emacsvox-terminal-speak-retained-metadata
+@findex emacsvox-terminal-cycle-verbosity
+@findex emacsvox-terminal-toggle-background-monitoring
 @kindex C-e q (terminal review)
 
 Use @kbd{C-e q} with the default speech prefix in a terminal buffer.
@@ -11034,11 +11064,11 @@ and pane changes keep their usual keys and announcements.
 
 @cindex terminal settings
 @cindex background monitoring, terminal
-@vindex emacsvox-eat-verbosity
-@vindex emacsvox-eat-monitor-background-output
+@vindex emacsvox-terminal-verbosity
+@vindex emacsvox-terminal-monitor-background-output
 
 Choose the level of detail for each terminal with @kbd{C-e q v} or the
-setting @code{emacsvox-eat-verbosity}.
+setting @code{emacsvox-terminal-verbosity}.
 
 @table @code
 @item terse
@@ -11119,9 +11149,10 @@ local overrides keep them. Others inherit the saved defaults. In Term
 the @ref{Term Speech Feedback,Term automatic speech option,,emacsvox,} also affects new sessions. The application
 profile and both alternate-screen choices stay local.
 
-Press @kbd{A} for advanced settings. Shared options in Customize and many
-commands have names beginning with @code{emacsvox-eat-}. You can use them
-in all three terminals. Press @kbd{q} in Customize to return.
+Press @kbd{A} for advanced settings in Customize. Shared options and
+commands begin with @code{emacsvox-terminal-}. The earlier names starting
+with @code{emacsvox-eat-} still work@comma{} including in saved settings.
+Press @kbd{q} in Customize to return.
 
 In the terminal menu@comma{} @kbd{q} returns to the originating menu entry. If you
 opened it with @kbd{C-e S}@comma{} @kbd{q} closes the menu and announces the restored
@@ -11361,8 +11392,8 @@ and then @kbd{p}. Press @kbd{q} to return.
 @node Terminal Multiplexer Settings
 @subsection Choose editing and output independently
 
-@findex emacsvox-eat-toggle-alternate-screen-editing
-@findex emacsvox-eat-toggle-alternate-screen-output
+@findex emacsvox-terminal-toggle-alternate-screen-editing
+@findex emacsvox-terminal-toggle-alternate-screen-output
 @kindex C-e S t (terminal)
 @kindex C-e S o (terminal)
 
@@ -11394,8 +11425,8 @@ These choices leave the main shell@comma{} direct application results and
 editor feedback unchanged. With a hidden status line@comma{} Emacsvox can miss a
 window switch. If the active area is uncertain@comma{} use frozen review.
 
-You can also run @kbd{M-x emacsvox-eat-toggle-alternate-screen-editing @key{RET}}
-or @kbd{M-x emacsvox-eat-toggle-alternate-screen-output @key{RET}}. Each command
+You can also run @kbd{M-x emacsvox-terminal-toggle-alternate-screen-editing @key{RET}}
+or @kbd{M-x emacsvox-terminal-toggle-alternate-screen-output @key{RET}}. Each command
 sets On or Off from the current layout. A positive prefix selects On
 and a zero or negative prefix selects Off. Use the menu to restore
 Automatic.
@@ -11611,7 +11642,7 @@ Inside @ref{Terminal Multiplexers,tmux or GNU Screen,,emacsvox,}@comma{} Emacsvo
 @subsection Check the application profile
 
 @cindex application profiles, terminal
-@findex emacsvox-eat-select-application-profile
+@findex emacsvox-terminal-select-application-profile
 @kindex C-e q a (terminal)
 
 Each terminal starts on Automatic. Emacsvox uses the Terminal
@@ -12129,7 +12160,7 @@ and its current row.
 @subsection Edit text and review selections
 
 @cindex Vim selections
-@findex emacsvox-eat-speak-vim-selection
+@findex emacsvox-terminal-speak-vim-selection
 @kindex C-e q x (terminal)
 
 From Normal mode@comma{} press @kbd{o} to open a line below the cursor or @kbd{cw} to
@@ -12337,19 +12368,18 @@ return to semi-character mode before using ordinary Emacs commands.
 Keys stay in Emacs and send no terminal input. Use it for ordinary buffer
 motion and inspection. Enter with @kbd{C-c C-e}.
 @item Line mode
-Edit the pending line locally and send it with @kbd{@key{RET}}. @kbd{@key{TAB}} invokes
-Emacs's @code{completion-at-point}@comma{} whose result may be displayed by a front
-end such as Corfu. Enter from semi-character or Emacs mode with @kbd{C-c C-l}.
+Press @kbd{C-c C-l} from semi-character or Emacs mode. Edit the line
+locally and press @kbd{@key{TAB}} to @ref{EAT Terminal Completion,complete the draft,,emacsvox,}. With Corfu enabled@comma{}
+you can choose a match. With the menu closed@comma{} @kbd{@key{RET}} sends the line.
 For an empty @kbd{@key{RET}} inside @code{tmux}@comma{} see @ref{EAT Empty Return,sending a blank line,,emacsvox,}.
 Line mode is unavailable in EAT's embedded Eshell terminal.
 @end table
 
 For an SSH session or a network device@comma{} start in semi-character mode.
 When you press @kbd{@key{TAB}}@comma{} the remote shell or device handles completion.
-The same applies in character mode. Corfu has no part in either case.
-In line mode@comma{} @kbd{@key{TAB}} asks Emacs for completions locally. If that stalls@comma{}
-press @kbd{C-g} to cancel. Switch to semi-character mode with @kbd{C-c C-j} to
-send @kbd{@key{TAB}} to the terminal. See @ref{EAT Terminal Completion,terminal-side completion,,emacsvox,}.
+The same applies in character mode. If completion stalls in line
+mode@comma{} press @kbd{C-g} to cancel. Switch back with @kbd{C-c C-j} to send
+@kbd{@key{TAB}} to the terminal.
 
 In line mode the editable draft follows the terminal output. Switching
 modes leaves the scrollback limit unchanged. @code{eat-term-scrollback-size}
@@ -12661,6 +12691,7 @@ See @ref{Terminal Command Status,prompts and command status,,emacsvox,} for what
 @kindex C-c C-j (Ghostel)
 @kindex C-y (Ghostel)
 @kindex C-c C-l (Ghostel)
+@kindex TAB (Ghostel line mode)
 @kindex C-c M-d (Ghostel)
 @kindex C-c C-e (Ghostel)
 @kindex C-c C-t (Ghostel)
@@ -12682,13 +12713,15 @@ keys. The speech prefix still works. Press @kbd{M-@key{RET}} to return to
 semi-character mode.
 
 Press @kbd{C-c C-l} to compose a line with Emacs editing commands.
-@kbd{@key{TAB}} now completes in Emacs. @kbd{M-p} and @kbd{M-n} recall entries from
-Ghostel's line history and read the draft you reach. @kbd{@key{RET}} submits
-the line.
+@kbd{@key{TAB}} now @ref{EAT Terminal Completion,completes the draft in Emacs,,emacsvox,}. When Corfu offers several
+choices@comma{} use the arrows to hear them. @kbd{M-p} and @kbd{M-n} recall entries
+from Ghostel's line history and read the draft you reach. With the
+completion menu closed@comma{} @kbd{@key{RET}} submits the line.
 
-Press @kbd{C-c C-j} to return to semi-character mode. Ghostel passes the
-draft to the terminal without adding Return. You can keep editing a
-single line at the shell prompt. Newlines already in a draft can run
+Press @kbd{C-c C-j} to return to semi-character mode. You hear
+“Semi-character input mode”. Ghostel passes the draft to the
+terminal without adding Return. You can keep editing a single
+line at the shell prompt. Newlines already in a draft can run
 commands. To discard a draft at an idle Bash prompt@comma{} press @kbd{C-c C-c}
 in line mode before switching back. This sends Control-c to the shell.
 
@@ -12829,8 +12862,8 @@ Both commands start in character mode. Emacsvox makes the selected
 Term window fill the frame. The buffers previously shown in other
 windows stay open.
 
-Term draws the screen. The program handles input and completion.
-Emacsvox reads the result. See @ref{Term Mode,Term Mode,,emacs,} in @emph{The GNU Emacs Manual}
+Term draws the screen and Emacsvox reads the result.
+See @ref{Term Mode,Term Mode,,emacs,} in @emph{The GNU Emacs Manual}
 and @ref{emacsvox-eterm,emacsvox-eterm,,emacsvox-reference,} in the @emph{Emacsvox Reference Manual}.
 
 @node Term Input Modes
@@ -12840,16 +12873,24 @@ and @ref{emacsvox-eterm,emacsvox-eterm,,emacsvox-reference,} in the @emph{Emacsv
 @cindex line mode, Term
 @findex term-char-mode
 @findex term-line-mode
+@kindex TAB (Term line mode)
 
-In character mode@comma{} Term sends most keys straight to the program.
-Press @kbd{C-c C-h m} for mode Help and @kbd{C-c M-x} for an Emacs command.
+In character mode@comma{} Term sends most keys straight to the program@comma{}
+including @kbd{@key{TAB}} for completion. Press @kbd{C-c C-h m} for mode Help and
+@kbd{C-c M-x} for an Emacs command.
 Use @kbd{C-c C-j} to switch to line mode. You hear “Line input mode”.
 
 In line mode@comma{} edit the pending line with ordinary Emacs commands.
-Press @kbd{@key{RET}} to send it. You can use @kbd{C-h m} for mode Help. To return
-to character mode@comma{} press @kbd{C-c C-k}. You hear “Character input mode”.
-If point is in the draft after the program cursor@comma{} Term sends the
-draft without a newline as it switches. Check the draft first.
+Press @kbd{@key{TAB}} to @ref{EAT Terminal Completion,complete a command or filename,,emacsvox,} in the draft. Term
+uses indentation when the draft is blank or there is no match.
+An active region or a prefix argument also selects indentation.
+With the completion menu closed@comma{} press @kbd{@key{RET}} to send the line.
+Use @kbd{C-h m} for mode Help.
+
+To return to character mode@comma{} press @kbd{C-c C-k}. You hear “Character
+input mode”. If point is in the draft after the program cursor@comma{}
+Term sends the draft without a newline as it switches. Check the
+draft first.
 
 In either mode@comma{} @kbd{C-e q} starts a shared terminal command and @kbd{C-t}
 starts a live review command. These keys have special uses in
@@ -12900,7 +12941,7 @@ request readings when automatic speech is off.
 
 New Term buffers start with automatic speech when both the Term
 option @code{emacsvox-eterm-autospeak} and the shared option
-@code{emacsvox-eat-autospeak} are on. Both start enabled. The older
+@code{emacsvox-terminal-autospeak} are on. Both start enabled. The older
 spelling @code{eterm-autospeak} is not an Emacsvox variable.
 In character mode@comma{} @kbd{C-c C-u C-t C-q} toggles speech and makes the
 new value the Term default for this Emacs session. Use @kbd{C-e S} for
@@ -12918,9 +12959,13 @@ own cursor. You can move the pointer without moving the cursor or
 sending a key to the program.
 
 Press @kbd{C-t .} to put the pointer at the program cursor. Press @kbd{C-t p}
-to hear the previous line and @kbd{C-t n} to move forwards again. If the
-program repaints the screen@comma{} the text under the pointer can change.
-Press @kbd{C-e q r} for a copy that stays still.
+to hear the previous line and @kbd{C-t n} to move forwards again. In
+character mode@comma{} @kbd{C-c C-u C-t p} moves up to four lines. At the
+first line@comma{} another @kbd{C-t p} says “Top of screen”. At the last
+line@comma{} another @kbd{C-t n} says “Bottom of screen”.
+
+When the program repaints the screen@comma{} the text under the pointer can
+change. Press @kbd{C-e q r} for a copy that stays still.
 
 @table @kbd
 @item C-t @comma{}
@@ -16201,6 +16246,34 @@ correct movement. The graphical integration gate exercises real rendering@comma{
 cursor movement and speech@comma{} plus a tall-image case@comma{} in
 @code{test/emacsvox-vertical-navigation-tests.el}.
 
+@subsection Terminal input and review
+
+Check which program receives the key before tracing its feedback.
+In Term@comma{} EAT and Ghostel line mode@comma{} the editor offers the unsent draft
+to Emacs completion. The adapter supplies the current input bounds.
+If output moves the draft while the completion function waits for
+a process@comma{} its saved positions can be stale. The shared reader
+retries a failed lookup once@comma{} after checking the session@comma{} input
+and cursor position. Once the menu opens@comma{} the reader moves the
+completion field with the draft. The Corfu integration supplies
+the optional menu and releases temporary bindings when you leave
+the draft. Keep the terminal libraries usable without Corfu.
+
+When Tab goes to the program@comma{} compare the saved prompt with the
+rendered reply. Check a single match above several empty rows as
+well as a list spanning the screen. Matching blank rows alone can
+suggest that the prompt scrolled away. For repeatable tests@comma{} run
+@kbd{make terminal-shell-test SELECT=line-completion} for the editor and
+@kbd{make terminal-shell-test SELECT=completion} to include the shell.
+Set @code{CORFU_DIR} to a local Corfu package directory to test the menu.
+
+Use @code{emacsvox-terminal-review-mode-hook} to customise frozen review.
+Test the mode with @code{derived-mode-p}@comma{} which recognises both
+@code{emacsvox-terminal-review-mode} and the earlier
+@code{emacsvox-eat-review-mode} name. The live pointer belongs to Term.
+It moves independently of the process mark@comma{} which identifies the
+boundary between terminal output and the unsent draft.
+
 @subsection EAT rendered output and prompt observation
 
 EAT output is collected around @code{eat-term-process-output} before redisplay can
@@ -16233,12 +16306,14 @@ real X11 focus loss@comma{} minibuffers@comma{} selection@comma{} line drafts an
 runners force the silent @code{log-null} backend before loading Emacsvox so a failed
 test cannot start your configured speech engine.
 
-When aural diagnostics are enabled@comma{} @code{eat-output-decision} records explain
-collection rejection@comma{} pending-work cancellation@comma{} retained output@comma{} and selection
-for presentation. Each contains fixed decision/reason symbols plus terminal@comma{}
-generation and update identifiers@comma{} without terminal text. Selection for
-presentation is not proof of transport@comma{} playback or audible output; correlate
-the ordinary aural submission and Omnivox records for those later stages.
+All three adapters submit speech under the @code{terminal} module. Saved
+aural rules for @code{eat} still match. With diagnostics enabled@comma{} look for
+@code{terminal-output-decision} to see why the reader discarded@comma{} cancelled@comma{}
+retained or selected output. Older logs used @code{eat-output-decision}.
+Each record contains fixed decision and reason symbols plus terminal@comma{}
+generation and update identifiers. It omits terminal text. To check
+delivery@comma{} follow the corresponding speech submission through the
+Omnivox logs. Those logs can contain spoken text.
 
 @subsection Source checkout and byte-code lifecycle
 

@@ -4582,7 +4582,7 @@ keys reach the program before trying a shortcut.
 * Menu:
 
 * Understand automatic terminal feedback: EAT Automatic Feedback.  Follow output, prompts, editing results, and application-screen changes.
-* Hear terminal-side completion: EAT Terminal Completion.  Hear completed input and inspect retained candidate or help rows.
+* Complete a line in Emacs or at the shell: EAT Terminal Completion.  Choose a match in the draft or review choices printed by the terminal.
 * Review the screen and command output: EAT Screen Review.  Read a reply, check the layout or find out why a key was silent.
 * Adjust and save terminal feedback: EAT Feedback Preferences.  Choose verbosity, background monitoring, and focused speech defaults.
 * Protect sensitive terminal text: Terminal Privacy.  Choose protected input, check what speech can reveal and recognise a paste echo.
@@ -4732,8 +4732,8 @@ when shell integration identifies it.  The same preference applies to
 recognised Python and psql prompts.  Prompt feedback needs foreground
 speech and works at any verbosity.
 
-   Press ‘C-e S p’ to change ‘emacsvox-eat-prompt-feedback’ for this
-terminal.  Choose ‘1’ for Ready cue (‘earcon’), ‘2’ for Read prompt
+   Press ‘C-e S p’ to change ‘emacsvox-terminal-prompt-feedback’ for
+this terminal.  Choose ‘1’ for Ready cue (‘earcon’), ‘2’ for Read prompt
 (‘text’, the default) or ‘3’ for Silent (‘silent’).  Ready cue is silent
 when auditory icons are off.  Press ‘q’ to close the menu.  To keep your
 choice for future terminals, see *note saving terminal settings:
@@ -4910,11 +4910,12 @@ File: emacsvox.info,  Node: Terminal Screen Changes,  Prev: Terminal Input Feedb
 -------------------------------------------
 
 By default you hear the configured bell without a “Terminal bell” label.
-An aural rule can add a label by matching module ‘eat’, role
-‘command-interaction’, event ‘command-terminal-bell’, and occasion
-‘notification’, with speech before or after the event.  Bell
-notifications remain rate-limited and obey selected-buffer, live-cursor,
-and secure-input restrictions.
+To add a spoken label, use an aural rule matching module ‘terminal’,
+role ‘command-interaction’, event ‘command-terminal-bell’ and occasion
+‘notification’.  Place the label before or after the event.  Existing
+rules for module ‘eat’ still apply to all three terminals.  Bell
+notifications remain rate-limited and follow the same restrictions on
+focus, the live cursor and protected input.
 
    “Terminal application screen entered” means a program has switched to
 the alternate screen.  This separate display lets a program redraw rows
@@ -4944,16 +4945,41 @@ File: emacsvox.info,  Node: EAT Terminal Completion,  Next: EAT Screen Review,  
 12.2 Terminal-side Completion
 =============================
 
-The shell needs its own completion settings.  For example, to complete
-‘git pul’ to ‘git pull’ in Bash, you need suitable definitions, often
-supplied by ‘bash-completion’.  Emacsvox does not install them.
+Use line mode to choose a match while editing a draft.  Use character or
+semi-character mode when you want a remote shell, router or other
+program to supply its own completions.
 
-   On the main screen in semi-character or character mode, press ‘<TAB>’
-to ask the terminal program for a completion.  Emacsvox waits briefly
-for output to settle, then compares the screen with what was there
-before.  For example, if the shell completes ‘cd sr’ to ‘cd src/’,
-Emacsvox reads the completed field ‘src/’.  Whether you hear the final
-slash depends on how your speech settings handle punctuation.
+   In line mode, type part of a command or filename and press ‘<TAB>’.
+Emacs uses the completion functions for that buffer.  For example, if
+‘texindex’ is the only command that starts with ‘texin’, type ‘texin’
+and press ‘<TAB>’.  You hear “texindex” and can keep editing.  The
+commands and files Emacs can find depend on its search path and the
+buffer's working directory.  These can differ from the shell's.
+
+   Corfu lets you choose between matches.  If global Corfu skipped a
+read-only terminal, pressing ‘<TAB>’ in an editable draft can enable
+Corfu for that draft.  Your mode exclusions and local completion
+settings still apply.
+
+   With the default Corfu keys, press Down or Up to hear a candidate and
+its position in the list.  Press ‘<RET>’ to accept the selected match or
+‘C-g’ to close the list.  With the menu closed, ‘<RET>’ sends the line
+to the program.  If you use a different Emacs completion interface, its
+usual keys apply.
+
+   If output moves the draft during a lookup, Emacsvox can retry once
+when the text and cursor position are unchanged.  If you hear “Output
+moved the draft again”, wait for output to settle and press ‘<TAB>’.
+
+   In character or semi-character mode, ‘<TAB>’ goes to the program.
+For example, Bash needs suitable completion definitions to extend ‘git
+pul’ to ‘git pull’.  These often come from ‘bash-completion’.
+
+   On the main screen, Emacsvox waits briefly for the output to settle,
+then compares the screen with what was there before.  If the shell
+completes ‘cd sr’ to ‘cd src/’, you hear the completed field ‘src/’.
+Whether you hear the final slash depends on how your speech settings
+handle punctuation.
 
    If the program lists alternatives, Emacsvox waits for the input line
 to reappear and reads up to eight candidates together.  Router help
@@ -4967,9 +4993,11 @@ are coalesced without repeating the candidate text.  This works from
 rendered results for local Readline, SSH, and unstructured router help.
 No visible change means there is nothing reliable to announce.
 
-   Use ‘C-e q c’ to read the retained candidate/help layout, or open
-frozen review with ‘C-e q r’ and press ‘c’.  This is useful for large or
-multi-column results and does not ask the terminal to complete again.
+   Press ‘C-e q c’ to read the choices or help printed by the terminal.
+You can also open frozen review with ‘C-e q r’ and press ‘c’.  Both
+commands use the retained layout, so you can check a long list without
+requesting completion again.  The Corfu menu belongs to the draft and
+stays separate from this history.
 
    Inside ‘tmux’ or GNU Screen, Emacsvox can read a completion that
 extends the same command row.  If the shell lists several choices, use
@@ -5331,7 +5359,7 @@ File: emacsvox.info,  Node: EAT Feedback Preferences,  Next: Terminal Privacy,  
 ========================================
 
 Choose the level of detail for each terminal with ‘C-e q v’ or the
-setting ‘emacsvox-eat-verbosity’.
+setting ‘emacsvox-terminal-verbosity’.
 
 ‘terse’
      Review routine output on request.  You still hear failures that
@@ -5405,9 +5433,10 @@ defaults.  In Term the *note Term automatic speech option:
 (emacsvox)Term Speech Feedback. also affects new sessions.  The
 application profile and both alternate-screen choices stay local.
 
-   Press ‘A’ for advanced settings.  Shared options in Customize and
-many commands have names beginning with ‘emacsvox-eat-’.  You can use
-them in all three terminals.  Press ‘q’ in Customize to return.
+   Press ‘A’ for advanced settings in Customize.  Shared options and
+commands begin with ‘emacsvox-terminal-’.  The earlier names starting
+with ‘emacsvox-eat-’ still work, including in saved settings.  Press ‘q’
+in Customize to return.
 
    In the terminal menu, ‘q’ returns to the originating menu entry.  If
 you opened it with ‘C-e S’, ‘q’ closes the menu and announces the
@@ -5630,38 +5659,3 @@ return.
 * Choose editing and output independently: Terminal Multiplexer Settings.  Choose which edits, replies and window changes to hear.
 * Use tmux prompts, choosers and help: tmux Controls.  Answer questions, browse lists and select text in tmux.
 * Use GNU Screen prompts, lists and help: GNU Screen Controls.  Follow a prompt, a help page or a selection in GNU Screen.
-
-
-File: emacsvox.info,  Node: Terminal Multiplexer Settings,  Next: tmux Controls,  Up: Terminal Multiplexers
-
-12.6.1 Choose editing and output independently
-----------------------------------------------
-
-Each terminal starts with Automatic for both choices.  Use ‘C-e S t’ for
-shell editing, finder queries, dialogue fields and edits in ‘tmux’ and
-GNU Screen prompts.  Use ‘C-e S o’ for shell replies, pages, controls,
-questions and the initial reading of a multiplexer prompt.  With
-foreground speech on, Automatic and On also announce changes of pane,
-region or window at any verbosity in every application profile.  In
-either list press a number, then ‘q’ to close the menu.
-
-   • ‘1’ selects Automatic.  Emacsvox follows recognised ‘tmux’ and GNU
-     Screen windows.  A hidden or customised status bar can prevent
-     recognition.  Press ‘C-e q e’ to check the layout.
-   • ‘2’ selects On.  This also allows feedback in other
-     alternate-screen layouts when Emacsvox can confirm the result.  For
-     example, try ‘C-e S t 2’ if GNU Screen has no caption and inline
-     completion is silent.  In EAT, choosing On for output also affects
-     *note empty lines in line mode: (emacsvox)EAT Empty Return.
-   • ‘3’ selects Off.  For example, ‘C-e S o 3’ leaves editing available
-     and silences automatic output inside the multiplexer.
-
-   These choices leave the main shell, direct application results and
-editor feedback unchanged.  With a hidden status line, Emacsvox can miss
-a window switch.  If the active area is uncertain, use frozen review.
-
-   You can also run ‘M-x emacsvox-eat-toggle-alternate-screen-editing
-<RET>’ or ‘M-x emacsvox-eat-toggle-alternate-screen-output <RET>’.  Each
-command sets On or Off from the current layout.  A positive prefix
-selects On and a zero or negative prefix selects Off.  Use the menu to
-restore Automatic.

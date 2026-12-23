@@ -100,6 +100,37 @@ correct movement. The graphical integration gate exercises real rendering,
 cursor movement and speech, plus a tall-image case, in
 =test/emacsvox-vertical-navigation-tests.el=.
 
+** Terminal input and review
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+Check which program receives the key before tracing its feedback.
+In Term, EAT and Ghostel line mode, the editor offers the unsent draft
+to Emacs completion. The adapter supplies the current input bounds.
+If output moves the draft while the completion function waits for
+a process, its saved positions can be stale. The shared reader
+retries a failed lookup once, after checking the session, input
+and cursor position. Once the menu opens, the reader moves the
+completion field with the draft. The Corfu integration supplies
+the optional menu and releases temporary bindings when you leave
+the draft. Keep the terminal libraries usable without Corfu.
+
+When Tab goes to the program, compare the saved prompt with the
+rendered reply. Check a single match above several empty rows as
+well as a list spanning the screen. Matching blank rows alone can
+suggest that the prompt scrolled away. For repeatable tests, run
+~make terminal-shell-test SELECT=line-completion~ for the editor and
+~make terminal-shell-test SELECT=completion~ to include the shell.
+Set =CORFU_DIR= to a local Corfu package directory to test the menu.
+
+Use =emacsvox-terminal-review-mode-hook= to customise frozen review.
+Test the mode with =derived-mode-p=, which recognises both
+=emacsvox-terminal-review-mode= and the earlier
+=emacsvox-eat-review-mode= name. The live pointer belongs to Term.
+It moves independently of the process mark, which identifies the
+boundary between terminal output and the unsent draft.
+
 ** EAT rendered output and prompt observation
 :PROPERTIES:
 :TEXINFO_NODE: no
@@ -135,12 +166,14 @@ real X11 focus loss, minibuffers, selection, line drafts and scrolling. Integrat
 runners force the silent =log-null= backend before loading Emacsvox so a failed
 test cannot start your configured speech engine.
 
-When aural diagnostics are enabled, =eat-output-decision= records explain
-collection rejection, pending-work cancellation, retained output, and selection
-for presentation. Each contains fixed decision/reason symbols plus terminal,
-generation and update identifiers, without terminal text. Selection for
-presentation is not proof of transport, playback or audible output; correlate
-the ordinary aural submission and Omnivox records for those later stages.
+All three adapters submit speech under the =terminal= module. Saved
+aural rules for =eat= still match. With diagnostics enabled, look for
+=terminal-output-decision= to see why the reader discarded, cancelled,
+retained or selected output. Older logs used =eat-output-decision=.
+Each record contains fixed decision and reason symbols plus terminal,
+generation and update identifiers. It omits terminal text. To check
+delivery, follow the corresponding speech submission through the
+Omnivox logs. Those logs can contain spoken text.
 
 ** Source checkout and byte-code lifecycle
 :PROPERTIES:

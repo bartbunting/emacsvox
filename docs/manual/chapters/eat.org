@@ -62,18 +62,17 @@ program.
   motion and inspection. Enter with ~C-c C-e~.
 - Line mode ::
 
-  Edit the pending line locally and send it with ~RET~. ~TAB~ invokes
-  Emacs's =completion-at-point=, whose result may be displayed by a front
-  end such as Corfu. Enter from semi-character or Emacs mode with ~C-c C-l~.
+  Press ~C-c C-l~ from semi-character or Emacs mode. Edit the line
+  locally and press ~TAB~ to [[info:emacsvox#EAT Terminal Completion][complete the draft]]. With Corfu enabled,
+  you can choose a match. With the menu closed, ~RET~ sends the line.
   For an empty ~RET~ inside =tmux=, see [[info:emacsvox#EAT Empty Return][sending a blank line]].
   Line mode is unavailable in EAT's embedded Eshell terminal.
 
 For an SSH session or a network device, start in semi-character mode.
 When you press ~TAB~, the remote shell or device handles completion.
-The same applies in character mode. Corfu has no part in either case.
-In line mode, ~TAB~ asks Emacs for completions locally. If that stalls,
-press ~C-g~ to cancel. Switch to semi-character mode with ~C-c C-j~ to
-send ~TAB~ to the terminal. See [[info:emacsvox#EAT Terminal Completion][terminal-side completion]].
+The same applies in character mode. If completion stalls in line
+mode, press ~C-g~ to cancel. Switch back with ~C-c C-j~ to send
+~TAB~ to the terminal.
 
 In line mode the editable draft follows the terminal output. Switching
 modes leaves the scrollback limit unchanged. =eat-term-scrollback-size=

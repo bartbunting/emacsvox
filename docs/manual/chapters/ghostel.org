@@ -42,6 +42,7 @@ See [[info:emacsvox#Terminal Command Status][prompts and command status]] for wh
 #+kindex: C-c C-j (Ghostel)
 #+kindex: C-y (Ghostel)
 #+kindex: C-c C-l (Ghostel)
+#+kindex: TAB (Ghostel line mode)
 #+kindex: C-c M-d (Ghostel)
 #+kindex: C-c C-e (Ghostel)
 #+kindex: C-c C-t (Ghostel)
@@ -63,13 +64,15 @@ keys. The speech prefix still works. Press ~M-RET~ to return to
 semi-character mode.
 
 Press ~C-c C-l~ to compose a line with Emacs editing commands.
-~TAB~ now completes in Emacs. ~M-p~ and ~M-n~ recall entries from
-Ghostel's line history and read the draft you reach. ~RET~ submits
-the line.
+~TAB~ now [[info:emacsvox#EAT Terminal Completion][completes the draft in Emacs]]. When Corfu offers several
+choices, use the arrows to hear them. ~M-p~ and ~M-n~ recall entries
+from Ghostel's line history and read the draft you reach. With the
+completion menu closed, ~RET~ submits the line.
 
-Press ~C-c C-j~ to return to semi-character mode. Ghostel passes the
-draft to the terminal without adding Return. You can keep editing a
-single line at the shell prompt. Newlines already in a draft can run
+Press ~C-c C-j~ to return to semi-character mode. You hear
+“Semi-character input mode”. Ghostel passes the draft to the
+terminal without adding Return. You can keep editing a single
+line at the shell prompt. Newlines already in a draft can run
 commands. To discard a draft at an idle Bash prompt, press ~C-c C-c~
 in line mode before switching back. This sends Control-c to the shell.
 

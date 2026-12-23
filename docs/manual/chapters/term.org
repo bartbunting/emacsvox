@@ -41,8 +41,8 @@ Both commands start in character mode. Emacsvox makes the selected
 Term window fill the frame. The buffers previously shown in other
 windows stay open.
 
-Term draws the screen. The program handles input and completion.
-Emacsvox reads the result. See [[info:emacs#Term Mode][Term Mode]] in /The GNU Emacs Manual/
+Term draws the screen and Emacsvox reads the result.
+See [[info:emacs#Term Mode][Term Mode]] in /The GNU Emacs Manual/
 and [[info:emacsvox-reference#emacsvox-eterm][emacsvox-eterm]] in the /Emacsvox Reference Manual/.
 
 ** Character And Line Input Modes
@@ -56,16 +56,24 @@ and [[info:emacsvox-reference#emacsvox-eterm][emacsvox-eterm]] in the /Emacsvox 
 #+cindex: line mode, Term
 #+findex: term-char-mode
 #+findex: term-line-mode
+#+kindex: TAB (Term line mode)
 
-In character mode, Term sends most keys straight to the program.
-Press ~C-c C-h m~ for mode Help and ~C-c M-x~ for an Emacs command.
+In character mode, Term sends most keys straight to the program,
+including ~TAB~ for completion. Press ~C-c C-h m~ for mode Help and
+~C-c M-x~ for an Emacs command.
 Use ~C-c C-j~ to switch to line mode. You hear “Line input mode”.
 
 In line mode, edit the pending line with ordinary Emacs commands.
-Press ~RET~ to send it. You can use ~C-h m~ for mode Help. To return
-to character mode, press ~C-c C-k~. You hear “Character input mode”.
-If point is in the draft after the program cursor, Term sends the
-draft without a newline as it switches. Check the draft first.
+Press ~TAB~ to [[info:emacsvox#EAT Terminal Completion][complete a command or filename]] in the draft. Term
+uses indentation when the draft is blank or there is no match.
+An active region or a prefix argument also selects indentation.
+With the completion menu closed, press ~RET~ to send the line.
+Use ~C-h m~ for mode Help.
+
+To return to character mode, press ~C-c C-k~. You hear “Character
+input mode”. If point is in the draft after the program cursor,
+Term sends the draft without a newline as it switches. Check the
+draft first.
 
 In either mode, ~C-e q~ starts a shared terminal command and ~C-t~
 starts a live review command. These keys have special uses in
@@ -115,7 +123,7 @@ request readings when automatic speech is off.
 
 New Term buffers start with automatic speech when both the Term
 option =emacsvox-eterm-autospeak= and the shared option
-=emacsvox-eat-autospeak= are on. Both start enabled. The older
+=emacsvox-terminal-autospeak= are on. Both start enabled. The older
 spelling =eterm-autospeak= is not an Emacsvox variable.
 In character mode, ~C-c C-u C-t C-q~ toggles speech and makes the
 new value the Term default for this Emacs session. Use ~C-e S~ for
@@ -135,9 +143,13 @@ own cursor. You can move the pointer without moving the cursor or
 sending a key to the program.
 
 Press ~C-t .~ to put the pointer at the program cursor. Press ~C-t p~
-to hear the previous line and ~C-t n~ to move forwards again. If the
-program repaints the screen, the text under the pointer can change.
-Press ~C-e q r~ for a copy that stays still.
+to hear the previous line and ~C-t n~ to move forwards again. In
+character mode, ~C-c C-u C-t p~ moves up to four lines. At the
+first line, another ~C-t p~ says “Top of screen”. At the last
+line, another ~C-t n~ says “Bottom of screen”.
+
+When the program repaints the screen, the text under the pointer can
+change. Press ~C-e q r~ for a copy that stays still.
 
 #+attr_texinfo: :indic kbd :compact t
 - C-t , :: Hear the pointer position.

@@ -14,6 +14,42 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Terminal Multiplexer Settings,  Next: tmux Controls,  Up: Terminal Multiplexers
+
+12.6.1 Choose editing and output independently
+----------------------------------------------
+
+Each terminal starts with Automatic for both choices.  Use ‘C-e S t’ for
+shell editing, finder queries, dialogue fields and edits in ‘tmux’ and
+GNU Screen prompts.  Use ‘C-e S o’ for shell replies, pages, controls,
+questions and the initial reading of a multiplexer prompt.  With
+foreground speech on, Automatic and On also announce changes of pane,
+region or window at any verbosity in every application profile.  In
+either list press a number, then ‘q’ to close the menu.
+
+   • ‘1’ selects Automatic.  Emacsvox follows recognised ‘tmux’ and GNU
+     Screen windows.  A hidden or customised status bar can prevent
+     recognition.  Press ‘C-e q e’ to check the layout.
+   • ‘2’ selects On.  This also allows feedback in other
+     alternate-screen layouts when Emacsvox can confirm the result.  For
+     example, try ‘C-e S t 2’ if GNU Screen has no caption and inline
+     completion is silent.  In EAT, choosing On for output also affects
+     *note empty lines in line mode: (emacsvox)EAT Empty Return.
+   • ‘3’ selects Off.  For example, ‘C-e S o 3’ leaves editing available
+     and silences automatic output inside the multiplexer.
+
+   These choices leave the main shell, direct application results and
+editor feedback unchanged.  With a hidden status line, Emacsvox can miss
+a window switch.  If the active area is uncertain, use frozen review.
+
+   You can also run ‘M-x
+emacsvox-terminal-toggle-alternate-screen-editing <RET>’ or ‘M-x
+emacsvox-terminal-toggle-alternate-screen-output <RET>’.  Each command
+sets On or Off from the current layout.  A positive prefix selects On
+and a zero or negative prefix selects Off.  Use the menu to restore
+Automatic.
+
+
 File: emacsvox.info,  Node: tmux Controls,  Next: GNU Screen Controls,  Prev: Terminal Multiplexer Settings,  Up: Terminal Multiplexers
 
 12.6.2 Use tmux prompts, choosers and help
@@ -901,20 +937,19 @@ Emacs mode
      Keys stay in Emacs and send no terminal input.  Use it for ordinary
      buffer motion and inspection.  Enter with ‘C-c C-e’.
 Line mode
-     Edit the pending line locally and send it with ‘<RET>’.  ‘<TAB>’
-     invokes Emacs's ‘completion-at-point’, whose result may be
-     displayed by a front end such as Corfu.  Enter from semi-character
-     or Emacs mode with ‘C-c C-l’.  For an empty ‘<RET>’ inside ‘tmux’,
-     see *note sending a blank line: (emacsvox)EAT Empty Return.  Line
-     mode is unavailable in EAT's embedded Eshell terminal.
+     Press ‘C-c C-l’ from semi-character or Emacs mode.  Edit the line
+     locally and press ‘<TAB>’ to *note complete the draft:
+     (emacsvox)EAT Terminal Completion.  With Corfu enabled, you can
+     choose a match.  With the menu closed, ‘<RET>’ sends the line.  For
+     an empty ‘<RET>’ inside ‘tmux’, see *note sending a blank line:
+     (emacsvox)EAT Empty Return.  Line mode is unavailable in EAT's
+     embedded Eshell terminal.
 
    For an SSH session or a network device, start in semi-character mode.
 When you press ‘<TAB>’, the remote shell or device handles completion.
-The same applies in character mode.  Corfu has no part in either case.
-In line mode, ‘<TAB>’ asks Emacs for completions locally.  If that
-stalls, press ‘C-g’ to cancel.  Switch to semi-character mode with ‘C-c
-C-j’ to send ‘<TAB>’ to the terminal.  See *note terminal-side
-completion: (emacsvox)EAT Terminal Completion.
+The same applies in character mode.  If completion stalls in line mode,
+press ‘C-g’ to cancel.  Switch back with ‘C-c C-j’ to send ‘<TAB>’ to
+the terminal.
 
    In line mode the editable draft follows the terminal output.
 Switching modes leaves the scrollback limit unchanged.
@@ -1241,15 +1276,18 @@ keys.  The speech prefix still works.  Press ‘M-<RET>’ to return to
 semi-character mode.
 
    Press ‘C-c C-l’ to compose a line with Emacs editing commands.
-‘<TAB>’ now completes in Emacs.  ‘M-p’ and ‘M-n’ recall entries from
-Ghostel's line history and read the draft you reach.  ‘<RET>’ submits
-the line.
+‘<TAB>’ now *note completes the draft in Emacs: (emacsvox)EAT Terminal
+Completion.  When Corfu offers several choices, use the arrows to hear
+them.  ‘M-p’ and ‘M-n’ recall entries from Ghostel's line history and
+read the draft you reach.  With the completion menu closed, ‘<RET>’
+submits the line.
 
-   Press ‘C-c C-j’ to return to semi-character mode.  Ghostel passes the
-draft to the terminal without adding Return.  You can keep editing a
-single line at the shell prompt.  Newlines already in a draft can run
-commands.  To discard a draft at an idle Bash prompt, press ‘C-c C-c’ in
-line mode before switching back.  This sends Control-c to the shell.
+   Press ‘C-c C-j’ to return to semi-character mode.  You hear
+“Semi-character input mode”.  Ghostel passes the draft to the terminal
+without adding Return.  You can keep editing a single line at the shell
+prompt.  Newlines already in a draft can run commands.  To discard a
+draft at an idle Bash prompt, press ‘C-c C-c’ in line mode before
+switching back.  This sends Control-c to the shell.
 
    To visit a previous or next marked prompt, use ‘C-c M-p’ or ‘C-c M-n’
 in semi-character mode.  Ghostel enters read-only navigation and
@@ -1391,10 +1429,10 @@ you want to return to a running program or open another session.
 Term window fill the frame.  The buffers previously shown in other
 windows stay open.
 
-   Term draws the screen.  The program handles input and completion.
-Emacsvox reads the result.  See *note Term Mode: (emacs)Term Mode. in
-_The GNU Emacs Manual_ and *note emacsvox-eterm:
-(emacsvox-reference)emacsvox-eterm. in the _Emacsvox Reference Manual_.
+   Term draws the screen and Emacsvox reads the result.  See *note Term
+Mode: (emacs)Term Mode. in _The GNU Emacs Manual_ and *note
+emacsvox-eterm: (emacsvox-reference)emacsvox-eterm. in the _Emacsvox
+Reference Manual_.
 
 
 File: emacsvox.info,  Node: Term Input Modes,  Next: Term Speech Feedback,  Prev: Starting Term,  Up: Running Terminal Based Applications
@@ -1402,15 +1440,22 @@ File: emacsvox.info,  Node: Term Input Modes,  Next: Term Speech Feedback,  Prev
 15.2 Character And Line Input Modes
 ===================================
 
-In character mode, Term sends most keys straight to the program.  Press
-‘C-c C-h m’ for mode Help and ‘C-c M-x’ for an Emacs command.  Use ‘C-c
-C-j’ to switch to line mode.  You hear “Line input mode”.
+In character mode, Term sends most keys straight to the program,
+including ‘<TAB>’ for completion.  Press ‘C-c C-h m’ for mode Help and
+‘C-c M-x’ for an Emacs command.  Use ‘C-c C-j’ to switch to line mode.
+You hear “Line input mode”.
 
    In line mode, edit the pending line with ordinary Emacs commands.
-Press ‘<RET>’ to send it.  You can use ‘C-h m’ for mode Help.  To return
-to character mode, press ‘C-c C-k’.  You hear “Character input mode”.
-If point is in the draft after the program cursor, Term sends the draft
-without a newline as it switches.  Check the draft first.
+Press ‘<TAB>’ to *note complete a command or filename: (emacsvox)EAT
+Terminal Completion. in the draft.  Term uses indentation when the draft
+is blank or there is no match.  An active region or a prefix argument
+also selects indentation.  With the completion menu closed, press
+‘<RET>’ to send the line.  Use ‘C-h m’ for mode Help.
+
+   To return to character mode, press ‘C-c C-k’.  You hear “Character
+input mode”.  If point is in the draft after the program cursor, Term
+sends the draft without a newline as it switches.  Check the draft
+first.
 
    In either mode, ‘C-e q’ starts a shared terminal command and ‘C-t’
 starts a live review command.  These keys have special uses in character
@@ -1460,7 +1505,7 @@ request readings when automatic speech is off.
 
    New Term buffers start with automatic speech when both the Term
 option ‘emacsvox-eterm-autospeak’ and the shared option
-‘emacsvox-eat-autospeak’ are on.  Both start enabled.  The older
+‘emacsvox-terminal-autospeak’ are on.  Both start enabled.  The older
 spelling ‘eterm-autospeak’ is not an Emacsvox variable.  In character
 mode, ‘C-c C-u C-t C-q’ toggles speech and makes the new value the Term
 default for this Emacs session.  Use ‘C-e S’ for *note shared settings
@@ -1478,9 +1523,13 @@ own cursor.  You can move the pointer without moving the cursor or
 sending a key to the program.
 
    Press ‘C-t .’ to put the pointer at the program cursor.  Press ‘C-t
-p’ to hear the previous line and ‘C-t n’ to move forwards again.  If the
-program repaints the screen, the text under the pointer can change.
-Press ‘C-e q r’ for a copy that stays still.
+p’ to hear the previous line and ‘C-t n’ to move forwards again.  In
+character mode, ‘C-c C-u C-t p’ moves up to four lines.  At the first
+line, another ‘C-t p’ says “Top of screen”.  At the last line, another
+‘C-t n’ says “Bottom of screen”.
+
+   When the program repaints the screen, the text under the pointer can
+change.  Press ‘C-e q r’ for a copy that stays still.
 
 ‘C-t ,’
      Hear the pointer position.
@@ -4707,7 +4756,36 @@ as a substitute for correct movement.  The graphical integration gate
 exercises real rendering, cursor movement and speech, plus a tall-image
 case, in ‘test/emacsvox-vertical-navigation-tests.el’.
 
-22.3.3 EAT rendered output and prompt observation
+22.3.3 Terminal input and review
+--------------------------------
+
+Check which program receives the key before tracing its feedback.  In
+Term, EAT and Ghostel line mode, the editor offers the unsent draft to
+Emacs completion.  The adapter supplies the current input bounds.  If
+output moves the draft while the completion function waits for a
+process, its saved positions can be stale.  The shared reader retries a
+failed lookup once, after checking the session, input and cursor
+position.  Once the menu opens, the reader moves the completion field
+with the draft.  The Corfu integration supplies the optional menu and
+releases temporary bindings when you leave the draft.  Keep the terminal
+libraries usable without Corfu.
+
+   When Tab goes to the program, compare the saved prompt with the
+rendered reply.  Check a single match above several empty rows as well
+as a list spanning the screen.  Matching blank rows alone can suggest
+that the prompt scrolled away.  For repeatable tests, run ‘make
+terminal-shell-test SELECT=line-completion’ for the editor and ‘make
+terminal-shell-test SELECT=completion’ to include the shell.  Set
+‘CORFU_DIR’ to a local Corfu package directory to test the menu.
+
+   Use ‘emacsvox-terminal-review-mode-hook’ to customise frozen review.
+Test the mode with ‘derived-mode-p’, which recognises both
+‘emacsvox-terminal-review-mode’ and the earlier
+‘emacsvox-eat-review-mode’ name.  The live pointer belongs to Term.  It
+moves independently of the process mark, which identifies the boundary
+between terminal output and the unsent draft.
+
+22.3.4 EAT rendered output and prompt observation
 -------------------------------------------------
 
 EAT output is collected around ‘eat-term-process-output’ before
@@ -4742,15 +4820,16 @@ selection, line drafts and scrolling.  Integration runners force the
 silent ‘log-null’ backend before loading Emacsvox so a failed test
 cannot start your configured speech engine.
 
-   When aural diagnostics are enabled, ‘eat-output-decision’ records
-explain collection rejection, pending-work cancellation, retained
-output, and selection for presentation.  Each contains fixed
-decision/reason symbols plus terminal, generation and update
-identifiers, without terminal text.  Selection for presentation is not
-proof of transport, playback or audible output; correlate the ordinary
-aural submission and Omnivox records for those later stages.
+   All three adapters submit speech under the ‘terminal’ module.  Saved
+aural rules for ‘eat’ still match.  With diagnostics enabled, look for
+‘terminal-output-decision’ to see why the reader discarded, cancelled,
+retained or selected output.  Older logs used ‘eat-output-decision’.
+Each record contains fixed decision and reason symbols plus terminal,
+generation and update identifiers.  It omits terminal text.  To check
+delivery, follow the corresponding speech submission through the Omnivox
+logs.  Those logs can contain spoken text.
 
-22.3.4 Source checkout and byte-code lifecycle
+22.3.5 Source checkout and byte-code lifecycle
 ----------------------------------------------
 
 Use the Emacs selected by the ignored repository-local ‘local.mk’.  When
@@ -5194,7 +5273,7 @@ checker runs.
      through a separate SSH host.  Remote access remains preview
      independently of native Windows desktop support.
 
-22.3.5 Debian package builds
+22.3.6 Debian package builds
 ----------------------------
 
 ‘make deb’ builds a local development package in ‘dist/’ using Python 3,
@@ -5245,7 +5324,7 @@ Transient route.  The recorded build toolchain can differ from a locally
 prepared package.  Let CI attach the release deb instead of uploading a
 differently built local package with the same name.
 
-22.3.6 Emacsvox release staging and publication
+22.3.7 Emacsvox release staging and publication
 -----------------------------------------------
 
 The repository-level ‘VERSION’ file is the canonical stable release
@@ -5315,7 +5394,7 @@ release target pushes ‘master’ or the documentation branch.  Use ‘make
 release-check’ alone when a non-mutating preflight is wanted without
 creating an artifact.
 
-22.3.7 Aural extension boundaries
+22.3.8 Aural extension boundaries
 ---------------------------------
 
 The following extensions require an explicit architecture decision
@@ -5332,7 +5411,7 @@ before implementation:
 defined by the Aural implementation, its generated reference, and
 accepted ADRs.
 
-22.3.8 Voice-style metadata ownership
+22.3.9 Voice-style metadata ownership
 -------------------------------------
 
 The private ‘emacsvox-aural--voice-style-fields’ table in
@@ -5421,8 +5500,8 @@ and trace regressions when working on later delivery slices; metadata
 validation alone cannot establish process lifecycle or audible
 behaviour.
 
-22.3.9 Timeline preparation boundaries
---------------------------------------
+22.3.10 Timeline preparation boundaries
+---------------------------------------
 
 Two private helpers in ‘lisp/aural/emacsvox-aural-transport.el’ make
 preparation inputs explicit.
@@ -5469,7 +5548,7 @@ compiled implementation resident.  Keep the full failure, reentrancy,
 and golden-trace suites as regression checks; captured writes establish
 protocol behaviour, not audible playback.
 
-22.3.10 Aural interface source ownership
+22.3.11 Aural interface source ownership
 ----------------------------------------
 
 Explain, Recent Feedback, remapping, Change Feedback and Feedback
@@ -5519,7 +5598,7 @@ fragment identifiers, and personal/session scopes each share one working
 editor.  Reopening a dirty editor preserves its draft and source
 association.
 
-22.3.11 Remote speech recovery
+22.3.12 Remote speech recovery
 ------------------------------
 
 Ordinary ‘tts-initialize’ startup schedules the existing remote retry
@@ -5534,7 +5613,7 @@ remote recovery.  Exercise these boundaries in
 ‘test/omnivox-remote-tests.el’ with controlled connection failures and
 timers.
 
-22.3.12 Omnivox voice configuration applies
+22.3.13 Omnivox voice configuration applies
 -------------------------------------------
 
 ‘omnivox-apply-voice-configuration’ creates a private operation with one
@@ -5570,7 +5649,7 @@ replacement regressions in ‘test/emacsvox-tts-tests.el’ and spoken
 timeout feedback coverage in
 ‘test/emacsvox-aural-voice-workbench-tests.el’.
 
-22.3.13 Notmuch contracts
+22.3.14 Notmuch contracts
 -------------------------
 
 The live module is registered as an optional package integration.  Its
@@ -5601,7 +5680,7 @@ exact loaded ‘emacsvox-notmuch.elc’, compiler version, and the same
 focused selector, including real displayed-window reading for both
 advance paths.
 
-22.3.14 Agent Shell contracts
+22.3.15 Agent Shell contracts
 -----------------------------
 
 Use ‘M-x emacsvox-agent-shell-enable’ to reinstall speech hooks after
@@ -5806,7 +5885,7 @@ and filters redundant cursor hints.
      or setting attributes are registered by the workflow semantic
      provider so Aural rules can customise their presentation.
 
-22.3.15 Magit contracts
+22.3.16 Magit contracts
 -----------------------
 
 Staging and selected synchronous operations collect Git outcomes at
@@ -5841,7 +5920,7 @@ from source, then again in a fresh Emacs with
 live buffer created with the former highlight mirroring needs a Magit
 refresh to rebuild its source properties.
 
-22.3.16 WSL2 Omnivox development staging
+22.3.17 WSL2 Omnivox development staging
 ----------------------------------------
 
 The ordinary WSL2 user route is implemented by
@@ -5999,7 +6078,7 @@ repository to make its release guard pass.  Use ‘make windows-omnivox’
 only for the reproducible clean-release path documented in the
 user-facing WSL2 route.
 
-22.3.17 Windows staging implementation and fixtures
+22.3.18 Windows staging implementation and fixtures
 ---------------------------------------------------
 
 Make owns option and clean-source guards, toolchain verification,
@@ -6052,7 +6131,7 @@ reproducibility, real Windows path conversion, engine startup, or
 audible playback; run the existing native gates for that acceptance in
 an appropriate staging environment.
 
-22.3.18 Aural experiments and guided changes
+22.3.19 Aural experiments and guided changes
 --------------------------------------------
 
 Physical experiments use the common voice editor with an exact
@@ -6099,7 +6178,7 @@ Row action predicates should hide operations that cannot apply to that
 row; this includes editing built-in options and reordering items outside
 the active-order view.
 
-22.3.19 Repeatable voice performance measurements
+22.3.20 Repeatable voice performance measurements
 -------------------------------------------------
 
 Use ‘utils/voice_benchmark.py’ to retain comparable measurements of
