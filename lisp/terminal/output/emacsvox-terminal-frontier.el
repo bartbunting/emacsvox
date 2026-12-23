@@ -34,6 +34,7 @@
 
 (require 'emacsvox-terminal-capture)
 (require 'emacsvox-terminal-partial)
+(require 'emacsvox-terminal-recording)
 (require 'emacsvox-terminal-feedback)
 (require 'emacsvox-terminal-menu)
 (require 'emacsvox-terminal-action)

@@ -171,6 +171,13 @@
                       "-l" "emacsvox-preamble" "--eval" (prin1-to-string form)))
         (ert-fail (buffer-string))))))
 
+(defun emacsvox-terminal-boundary--check-standalone (library form)
+  "Exercise LIBRARY with FORM when only terminal code is available."
+  (with-temp-buffer
+    (unless (zerop (emacsvox-terminal-test--isolated
+                    library "--eval" (prin1-to-string form)))
+      (ert-fail (buffer-string)))))
+
 (ert-deftest emacsvox-terminal-completion-from-saved-screens ()
   "Distinguish expansions, lists and unrelated output using only saved rows."
   (emacsvox-terminal-boundary--check-entry
@@ -207,10 +214,10 @@
         (when (featurep library) (error "Completion recognition loaded %s" library))))))
 
 (ert-deftest emacsvox-terminal-completion-tracker-without-screen-or-speech ()
-  "Keep confirmed rows through cancellation, and forget them at a reset."
-  (emacsvox-terminal-boundary--check-entry
-   '(let ((load-prefer-newer t))
-      (require 'emacsvox-terminal-completion)
+  "Keep confirmed rows through timeout and cancellation until a reset."
+  (emacsvox-terminal-boundary--check-standalone
+   "emacsvox-terminal-completion"
+   '(progn
       (with-temp-buffer
         (let ((before '(:rows ("router# sh")))
               (help '(:layout rows :rows ("show  Show status") :row-count 1 :confidence anchored)))
@@ -218,6 +225,14 @@
           (unless (eq before (emacsvox-terminal--current-completion-screen))
             (error "Lost the screen before Tab"))
           (emacsvox-terminal--accept-completion-output help)
+          (unless (plist-get (emacsvox-terminal--accept-completion-output (copy-tree help)) :repeated)
+            (error "A second copy of the same help rows should be silent"))
+          (emacsvox-terminal--begin-completion before)
+          (emacsvox-terminal--completion-deadline)
+          (unless (and (eq 'completion-unconfirmed (emacsvox-terminal--decision-reason))
+                       (not (emacsvox-terminal--completion-pending-p))
+                       (equal help (emacsvox-terminal--retained-completion)))
+            (error "An unanswered Tab must preserve confirmed help rows"))
           (emacsvox-terminal--begin-completion before)
           (emacsvox-terminal--cancel-completion)
           (unless (and (equal help (emacsvox-terminal--retained-completion))
@@ -227,6 +242,8 @@
           (when (emacsvox-terminal--retained-completion)
             (error "A reset kept earlier help rows"))))
       (dolist (library '(emacsvox-terminal-completion-change emacsvox-terminal-completion-feedback
+                         emacsvox-terminal-capture emacsvox-terminal-focus emacsvox-terminal-output
+                         emacsvox-terminal-feedback emacsvox-preamble emacsvox-aural-submission
                          emacsvox-terminal-editing emacsvox-terminal-motion emacsvox-terminal-input
                          emacsvox-terminal-presentation emacsvox-terminal-submission
                          emacsvox-terminal-decision emacsvox-terminal-delivery))
@@ -260,9 +277,9 @@
 
 (ert-deftest emacsvox-terminal-focus-without-presentation ()
   "Keep review and repeat suppression in step without any speech presenter."
-  (emacsvox-terminal-boundary--check-entry
-   '(let ((load-prefer-newer t))
-      (require 'emacsvox-terminal-feedback)
+  (emacsvox-terminal-boundary--check-standalone
+   "emacsvox-terminal-feedback"
+   '(progn
       (with-temp-buffer
         (let ((row '(:kind cursor-row :identity (row 1) :text "First"))
               (uncertain '(:kind highlight :identity (item 2) :confidence medium :text "Second"))
@@ -293,7 +310,8 @@
             (emacsvox-terminal--forget-feedback '(focus))
             (when (emacsvox-terminal--retained-focus) (error "Focus survived expiry")))))
       (dolist (library '(emacsvox-terminal-submission emacsvox-terminal-presentation
-                         emacsvox-terminal-delivery emacsvox-terminal-decision))
+                         emacsvox-terminal-delivery emacsvox-terminal-decision
+                         emacsvox-terminal-recording emacsvox-preamble))
         (when (featurep library) (error "Focus tracking loaded %s" library))))))
 
 (ert-deftest emacsvox-terminal-deletion-without-presentation ()
@@ -1175,7 +1193,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                                       emacsvox-terminal-background emacsvox-terminal-activity
                                       emacsvox-terminal-completion emacsvox-terminal-deletion
                                       emacsvox-terminal-line-editing emacsvox-terminal-draft-completion
-                                      emacsvox-terminal-feedback
+                                      emacsvox-terminal-feedback emacsvox-terminal-recording
                                       emacsvox-terminal-motion emacsvox-terminal-mux-input
                                       emacsvox-terminal-interaction))
                       (symbolp (car form))
@@ -1185,7 +1203,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                                              emacsvox-speak-this-char emacsvox-speak-edit-operation))
                           (string-prefix-p "emacsvox-terminal--present-" (symbol-name (car form)))
                           (and (string-prefix-p "emacsvox-aural-" (symbol-name (car form)))
-                               (not (and (eq library 'emacsvox-terminal-feedback)
+                               (not (and (eq library 'emacsvox-terminal-recording)
                                          (eq (car form) 'emacsvox-aural-diagnostic-log-event))))))
              (ert-fail (list library 'bypasses-delivery (car form))))
            (when (and (memq library observers) (symbolp (car form))

@@ -27,14 +27,12 @@
 ;;; Commentary:
 
 ;; Keep the latest redacted change and its interpretation even when speech
-;; is muted.  Diagnostic records contain fixed reasons and numeric identities.
+;; is muted.
 
 ;;; Code:
 
-(require 'emacsvox-preamble)
 (require 'emacsvox-terminal-capture)
 (require 'emacsvox-terminal-focus)
-(require 'emacsvox-terminal-recording)
 (eval-when-compile (require 'cl-lib))
 
 
@@ -58,21 +56,6 @@
 
 (defvar-local emacsvox-terminal--last-metadata-change nil
   "Latest bounded title or working-directory change retained for review.")
-
-(defun emacsvox-terminal--diagnose-output (decision reason &optional interruption)
-  "Record content-free output DECISION and REASON when diagnostics are enabled.
-Keep optional INTERRUPTION with the reason for explicit review only.
-These adapter decisions establish neither successful transport nor playback."
-  ;; Collection can be ineligible on every alternate-screen refresh.
-  ;; Preserve the last meaningful result across those routine checks.
-  (unless (memq reason '(collection-ineligible no-ordinary-output))
-    (emacsvox-terminal--remember-decision reason interruption))
-  (when emacsvox-terminal--recording
-    (emacsvox-terminal--record-event 'decision decision reason interruption))
-  (emacsvox-aural-diagnostic-log-event
-   'terminal-output-decision :decision decision :reason reason
-   :terminal-id emacsvox-terminal--id
-   :generation emacsvox-terminal--generation :update-serial emacsvox-terminal--update-serial))
 
 (defun emacsvox-terminal--status-text-p (text)
   "Return non-nil when terminal TEXT has conservative status syntax."

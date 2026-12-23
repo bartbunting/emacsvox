@@ -32,8 +32,8 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-clock)
-(require 'emacsvox-terminal-feedback)
-(require 'emacsvox-terminal-output)
+(require 'emacsvox-terminal-recording)
+(require 'emacsvox-terminal-snapshot)
 
 (defvar-local emacsvox-terminal--completion-snapshot nil
   "Screen before Tab, its generation and the time limit for the reply.")

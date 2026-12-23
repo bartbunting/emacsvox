@@ -89,6 +89,22 @@ for a reply and the number of events on a rapidly refreshing screen."
             (push (cons (round (* elapsed 1000)) event) (plist-get emacsvox-terminal--recording :events))
             (cl-decf (plist-get emacsvox-terminal--recording :room)))))))))
 
+(defun emacsvox-terminal--diagnose-output (decision reason &optional interruption)
+  "Remember output DECISION and REASON without retaining terminal text.
+Keep optional INTERRUPTION with the reason for explicit review only.
+These adapter decisions establish neither successful transport nor playback."
+  ;; Collection can be ineligible on every alternate-screen refresh.
+  ;; Preserve the last meaningful result across those routine checks.
+  (unless (memq reason '(collection-ineligible no-ordinary-output))
+    (emacsvox-terminal--remember-decision reason interruption))
+  (when emacsvox-terminal--recording
+    (emacsvox-terminal--record-event 'decision decision reason interruption))
+  (when (fboundp 'emacsvox-aural-diagnostic-log-event)
+    (emacsvox-aural-diagnostic-log-event
+     'terminal-output-decision :decision decision :reason reason
+     :terminal-id emacsvox-terminal--id
+     :generation emacsvox-terminal--generation :update-serial emacsvox-terminal--update-serial)))
+
 (defun emacsvox-terminal--begin-recorded-input (prefix)
   "Start timing a delivery or end capture before unrelated input.
 A confirmed PREFIX can span several levels.  Start measuring the reply

@@ -699,7 +699,7 @@ terminal/output/emacsvox-terminal-output.elc terminal/output/emacsvox-terminal-p
 terminal/screen/emacsvox-terminal-comparison.elc terminal/mux/emacsvox-terminal-area.elc
 terminal/mux/emacsvox-terminal-mux-copy.elc: terminal/output/emacsvox-terminal-output.elc
 terminal/speech/emacsvox-terminal-feedback.elc: terminal/screen/emacsvox-terminal-capture.elc \
-terminal/screen/emacsvox-terminal-focus.elc terminal/core/emacsvox-terminal-recording.elc
+terminal/screen/emacsvox-terminal-focus.elc
 terminal/output/emacsvox-terminal-marked-prompt.elc: terminal/screen/emacsvox-terminal-capture.elc \
 terminal/output/emacsvox-terminal-output.elc
 terminal/input/emacsvox-terminal-paste.elc: terminal/screen/emacsvox-terminal-capture.elc
@@ -710,7 +710,7 @@ terminal/output/emacsvox-terminal-progress.elc
 terminal/output/emacsvox-terminal-partial.elc: terminal/output/emacsvox-terminal-lines.elc \
 terminal/screen/emacsvox-terminal-capture.elc terminal/output/emacsvox-terminal-marked-prompt.elc
 terminal/output/emacsvox-terminal-frontier.elc: terminal/screen/emacsvox-terminal-capture.elc \
-terminal/output/emacsvox-terminal-partial.elc \
+terminal/output/emacsvox-terminal-partial.elc terminal/core/emacsvox-terminal-recording.elc \
 terminal/speech/emacsvox-terminal-feedback.elc terminal/screen/emacsvox-terminal-menu.elc \
 terminal/interaction/emacsvox-terminal-action.elc terminal/output/emacsvox-terminal-shell.elc \
 terminal/input/emacsvox-terminal-paste.elc terminal/output/emacsvox-terminal-marked-prompt.elc \
@@ -769,7 +769,7 @@ terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-me
 terminal/screen/emacsvox-terminal-comparison.elc terminal/mux/emacsvox-terminal-area.elc \
 terminal/output/emacsvox-terminal-prompt.elc
 terminal/input/emacsvox-terminal-completion.elc: terminal/core/emacsvox-terminal-clock.elc \
-terminal/speech/emacsvox-terminal-feedback.elc terminal/output/emacsvox-terminal-output.elc
+terminal/core/emacsvox-terminal-recording.elc terminal/screen/emacsvox-terminal-snapshot.elc
 terminal/input/emacsvox-terminal-deletion.elc: terminal/input/emacsvox-terminal-keys.elc \
 terminal/input/emacsvox-terminal-editing.elc
 terminal/mux/emacsvox-terminal-tmux-windows.elc: terminal/mux/emacsvox-terminal-navigation.elc \
