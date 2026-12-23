@@ -87,6 +87,7 @@
   (require 'emacsvox-aural-voice-editor-tests)
   (require 'emacsvox-aural-voice-bulk-tests)
   (require 'emacsvox-aural-voice-engine-controls-tests)
+  (require 'emacsvox-aural-voice-transfer-tests)
   (require 'emacsvox-aural-voice-context-tests)
   (require 'emacsvox-aural-voice-workbench-tests)
   (require 'emacsvox-aural-voice-palettes-tests)

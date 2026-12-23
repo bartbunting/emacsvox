@@ -155,6 +155,7 @@
     "ui/emacsvox-aural-voice-editor.el"
     "ui/emacsvox-aural-voice-bulk.el"
     "ui/emacsvox-aural-voice-engine-controls.el"
+    "ui/emacsvox-aural-voice-transfer.el"
     "ui/emacsvox-aural-voice-context.el"
     "aural/emacsvox-aural-profile-service.el"
     "aural/emacsvox-aural-compatibility-voice.el"

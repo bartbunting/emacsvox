@@ -54,6 +54,8 @@
   "Open focused shared tuning for this named voice." t)
 (autoload 'emacsvox-aural-voice-engine-controls-open "emacsvox-aural-voice-engine-controls"
   "Edit engine controls for one physical choice." t)
+(autoload 'emacsvox-aural-voice-transfer--start "emacsvox-aural-voice-transfer")
+(declare-function emacsvox-aural-voice-transfer--render "emacsvox-aural-voice-transfer" (review))
 (declare-function emacsvox-aural-voice-engine-controls--render "emacsvox-aural-voice-engine-controls" ())
 
 (defvar emacsvox-aural-voice-editor--contexts (make-hash-table :test #'equal)
@@ -462,7 +464,8 @@ NEW prepares an explicit neutral voice, rejecting existing or reserved names."
                    (emacsvox-aural-voice-editor--button (cons 'choice index)
                                                         (format "%d. %s — %s" (1+ index)
                                                                 (emacsvox-aural-voice-workbench--selector-description choice)
-                                                                (if (plist-get (nth index (plist-get snapshot :choices)) :adjustments)
+                                                                (if (or (plist-get (nth index (plist-get snapshot :choices)) :adjustments)
+                                                                        (plist-get (nth index (plist-get snapshot :choices)) :native))
                                                                     "customized" "uses shared settings"))
                                                         (lambda () (emacsvox-aural-voice-editor-choice-actions selected)))))
         (emacsvox-aural-voice-editor--button 'add "Add fallback" (lambda () (emacsvox-aural-voice-editor-choose nil)))
@@ -474,6 +477,8 @@ NEW prepares an explicit neutral voice, rejecting existing or reserved names."
     (when chain
       (emacsvox-aural-voice-editor--button 'engine-controls "Engine-specific settings"
                                             #'emacsvox-aural-voice-engine-controls-open))
+    (when-let* ((review (emacsvox-aural-voice-editor--get :transfer)))
+      (emacsvox-aural-voice-transfer--render review))
     (insert (if tuning "\nIndividual fallback adjustments\n" "\nShared adjustments\n"))
     (when (and voice (or (not tuning) row))
       (emacsvox-aural-voice-editor--button
@@ -807,15 +812,22 @@ NEW prepares an explicit neutral voice, rejecting existing or reserved names."
          (rows (emacsvox-aural-voice-editing--rows snapshot))
          (index (if (stringp choice) (cl-position choice rows :test #'equal :key (lambda (row) (plist-get row :id))) choice))
          (id (and index (plist-get (nth index rows) :id)))
+         (selector (and id (plist-get (nth index rows) :selector)))
          (action (progn (unless id (user-error "This fallback row no longer exists"))
-                        (completing-read "Choice action: " '("Replace" "Move earlier" "Move later" "Remove" "Audition this choice"
-                                                               "Compare original and edited choice" "Customize this voice") nil t))))
+                        (completing-read
+                         "Choice action: "
+                         (append '("Replace" "Move earlier" "Move later" "Remove" "Audition this choice"
+                                   "Compare original and edited choice" "Customize this voice")
+                                 (when (and (memq (plist-get selector :kind) '(exact engine-default))
+                                            (member (plist-get selector :engine-id) '("eloquence" "openevv" "clarus")))
+                                   '("Copy tuning to another synthesiser"))) nil t))))
     (unless id (user-error "This fallback row no longer exists"))
     (unless (= revision (emacsvox-aural-voice-draft-revision (emacsvox-aural-voice-editor--draft)))
       (user-error "Voice changed while choosing an action; choose the row again"))
     (pcase action
       ("Replace" (emacsvox-aural-voice-editor-choose id))
       ("Customize this voice" (emacsvox-aural-voice-editor--customize id))
+      ("Copy tuning to another synthesiser" (emacsvox-aural-voice-transfer--start id))
       ("Audition this choice" (emacsvox-aural-voice-editor--preview nil id))
       ("Compare original and edited choice" (emacsvox-aural-voice-editor--preview t id))
       (_ (if (equal action "Remove") (setq rows (append (cl-subseq rows 0 index) (nthcdr (1+ index) rows)))
@@ -1315,6 +1327,10 @@ Return nil to stay, a feedback string for a draft decision, or t when clean."
        "P on a primary or fallback row auditions that row. On an adjustment it auditions the voice being edited.\n"
        "Audition choices in fallback order plays each available choice. Hear the voice normal reading would use tests automatic selection.\n"
        "B compares original and edited. S stops. T changes the sample text.\n"
+       "Expand Fallbacks and open a US English Eloquence, OpenEVV or Clarus choice.\n"
+       "Copy tuning to another synthesiser lists available matches. Review skipped settings,\n"
+       "compare both samples, then add the new fallback to the draft or cancel.\n"
+       "Shared settings follow future edits. Each choice keeps its own engine controls.\n"
        "Preview uses the draft without saving it. Automatic samples can be turned off in the editor.\n\n"
        "w or C-c C-c saves and applies the named voice. An experiment first asks for a destination.\n"
        "Save to collection stores the voice without selecting its palette.\n"

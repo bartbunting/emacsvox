@@ -506,6 +506,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-aural-voice-menu:: Focused named voice tuning.
 * emacsvox-aural-voice-palettes:: Spoken voice-palette manager.
 * emacsvox-aural-voice-runtime:: Owned voice routing.
+* emacsvox-aural-voice-transfer:: Compare related speech presets.
 * emacsvox-aural-voice-workbench:: Spoken voice routing UI.
 * emacsvox-aural-voice-workbench-apply:: Voice workbench save and apply.
 * emacsvox-aural-voice-workbench-library:: Voice workbench library integration.
@@ -6885,7 +6886,7 @@ Accessible management for inherited, data-safe ACSS voice palettes.
      "The quick brown fox jumps over the lazy dog. Numbers one, two, three."
 
 
-File: emacsvox-reference.info,  Node: emacsvox-aural-voice-runtime,  Next: emacsvox-aural-voice-workbench,  Prev: emacsvox-aural-voice-palettes,  Up: Emacsvox Commands And Options
+File: emacsvox-reference.info,  Node: emacsvox-aural-voice-runtime,  Next: emacsvox-aural-voice-transfer,  Prev: emacsvox-aural-voice-palettes,  Up: Emacsvox Commands And Options
 
 2.82 emacsvox-aural-voice-runtime
 =================================
@@ -6895,9 +6896,21 @@ the existing adapter apply service.  Physical discovery stays in the
 adapters.
 
 
-File: emacsvox-reference.info,  Node: emacsvox-aural-voice-workbench,  Next: emacsvox-aural-voice-workbench-apply,  Prev: emacsvox-aural-voice-runtime,  Up: Emacsvox Commands And Options
+File: emacsvox-reference.info,  Node: emacsvox-aural-voice-transfer,  Next: emacsvox-aural-voice-workbench,  Prev: emacsvox-aural-voice-runtime,  Up: Emacsvox Commands And Options
 
-2.83 emacsvox-aural-voice-workbench
+2.83 emacsvox-aural-voice-transfer
+==================================
+
+Expand Fallbacks in the named voice editor and choose a US English
+Eloquence, OpenEVV or Clarus voice.  Select Copy tuning to another
+synthesiser.  Review the skipped settings and compare both voices before
+adding the copy to the draft.  The copy shares the named voice's common
+settings.  Its engine controls can be edited independently.
+
+
+File: emacsvox-reference.info,  Node: emacsvox-aural-voice-workbench,  Next: emacsvox-aural-voice-workbench-apply,  Prev: emacsvox-aural-voice-transfer,  Up: Emacsvox Commands And Options
+
+2.84 emacsvox-aural-voice-workbench
 ===================================
 
 A single accessible workbench presents logical voices, physical
@@ -6907,10 +6920,10 @@ palettes or routing profiles.  This entry point owns buffer setup,
 navigation, refresh and hook registration.  Separate modules own views,
 preview, library integration, routing and apply.
 
-2.83.1 Emacsvox-Aural-Voice-Workbench Commands
+2.84.1 Emacsvox-Aural-Voice-Workbench Commands
 ----------------------------------------------
 
-2.83.1.1 emacsvox-aural-voice-workbench
+2.84.1.1 emacsvox-aural-voice-workbench
 .......................................
 
  -- Command: emacsvox-aural-voice-workbench (&optional view)
@@ -6919,28 +6932,28 @@ preview, library integration, routing and apply.
 
      (fn &optional VIEW)
 
-2.83.1.2 emacsvox-aural-voice-workbench-clear-filters
+2.84.1.2 emacsvox-aural-voice-workbench-clear-filters
 .....................................................
 
  -- Command: emacsvox-aural-voice-workbench-clear-filters
 
      Clear all physical-voice filters and refresh.
 
-2.83.1.3 emacsvox-aural-voice-workbench-describe
+2.84.1.3 emacsvox-aural-voice-workbench-describe
 ................................................
 
  -- Command: emacsvox-aural-voice-workbench-describe
 
      Display and speak exact Workbench row and configuration details.
 
-2.83.1.4 emacsvox-aural-voice-workbench-engine-view
+2.84.1.4 emacsvox-aural-voice-workbench-engine-view
 ...................................................
 
  -- Command: emacsvox-aural-voice-workbench-engine-view
 
      Show speech engines and their capabilities.
 
-2.83.1.5 emacsvox-aural-voice-workbench-find-voice
+2.84.1.5 emacsvox-aural-voice-workbench-find-voice
 ..................................................
 
  -- Command: emacsvox-aural-voice-workbench-find-voice
@@ -6949,21 +6962,21 @@ preview, library integration, routing and apply.
      Search respects engine and explicit filters.  If the quick filter hides the
      chosen voice, switch to All voices.  Nothing is enabled or played.
 
-2.83.1.6 emacsvox-aural-voice-workbench-help
+2.84.1.6 emacsvox-aural-voice-workbench-help
 ............................................
 
  -- Command: emacsvox-aural-voice-workbench-help
 
      Display and speak Voice Workbench navigation help.
 
-2.83.1.7 emacsvox-aural-voice-workbench-logical-view
+2.84.1.7 emacsvox-aural-voice-workbench-logical-view
 ....................................................
 
  -- Command: emacsvox-aural-voice-workbench-logical-view
 
      Show logical voices.
 
-2.83.1.8 emacsvox-aural-voice-workbench-mode
+2.84.1.8 emacsvox-aural-voice-workbench-mode
 ............................................
 
  -- Command: emacsvox-aural-voice-workbench-mode
@@ -7027,14 +7040,14 @@ preview, library integration, routing and apply.
      C-c r		omnivox-library-show-result
      C-c u		omnivox-library-uninstall
 
-2.83.1.9 emacsvox-aural-voice-workbench-open-row
+2.84.1.9 emacsvox-aural-voice-workbench-open-row
 ................................................
 
  -- Command: emacsvox-aural-voice-workbench-open-row
 
      Open engine details, toggle a language, or preview the selected voice.
 
-2.83.1.10 emacsvox-aural-voice-workbench-physical-view
+2.84.1.10 emacsvox-aural-voice-workbench-physical-view
 ......................................................
 
  -- Command: emacsvox-aural-voice-workbench-physical-view
@@ -7042,7 +7055,7 @@ preview, library integration, routing and apply.
      Browse the selected engine’s voices, or show the physical voice inventory.
      Outside the engine view, leave any temporary engine browsing scope.
 
-2.83.1.11 emacsvox-aural-voice-workbench-quick-filter
+2.84.1.11 emacsvox-aural-voice-workbench-quick-filter
 .....................................................
 
  -- Command: emacsvox-aural-voice-workbench-quick-filter (&optional
@@ -7054,7 +7067,7 @@ preview, library integration, routing and apply.
 
      (fn &optional FILTER)
 
-2.83.1.12 emacsvox-aural-voice-workbench-quit
+2.84.1.12 emacsvox-aural-voice-workbench-quit
 .............................................
 
  -- Command: emacsvox-aural-voice-workbench-quit
@@ -7066,7 +7079,7 @@ preview, library integration, routing and apply.
      hide the workbench, retaining staged edits and warning
      when they remain unsaved.
 
-2.83.1.13 emacsvox-aural-voice-workbench-refresh
+2.84.1.13 emacsvox-aural-voice-workbench-refresh
 ................................................
 
  -- Command: emacsvox-aural-voice-workbench-refresh (&optional id)
@@ -7075,42 +7088,42 @@ preview, library integration, routing and apply.
 
      (fn &optional ID)
 
-2.83.1.14 emacsvox-aural-voice-workbench-refresh-inventory
+2.84.1.14 emacsvox-aural-voice-workbench-refresh-inventory
 ..........................................................
 
  -- Command: emacsvox-aural-voice-workbench-refresh-inventory
 
      Request fresh adapter inventory and quietly rebuild the current view.
 
-2.83.1.15 emacsvox-aural-voice-workbench-set-filter
+2.84.1.15 emacsvox-aural-voice-workbench-set-filter
 ...................................................
 
  -- Command: emacsvox-aural-voice-workbench-set-filter
 
      Set or clear one physical-voice inventory filter.
 
-2.83.1.16 emacsvox-aural-voice-workbench-speak-current
+2.84.1.16 emacsvox-aural-voice-workbench-speak-current
 ......................................................
 
  -- Command: emacsvox-aural-voice-workbench-speak-current
 
      Speak the complete current Workbench row with titled values.
 
-2.83.1.17 emacsvox-aural-voice-workbench-style-view
+2.84.1.17 emacsvox-aural-voice-workbench-style-view
 ...................................................
 
  -- Command: emacsvox-aural-voice-workbench-style-view
 
      Show portable styles, routes, and advertised effects.
 
-2.83.1.18 emacsvox-aural-voice-workbench-tune
+2.84.1.18 emacsvox-aural-voice-workbench-tune
 .............................................
 
  -- Command: emacsvox-aural-voice-workbench-tune
 
      Open the common editor for a named voice or physical experiment.
 
-2.83.1.19 emacsvox-aural-voice-workbench-use-across-palette
+2.84.1.19 emacsvox-aural-voice-workbench-use-across-palette
 ...........................................................
 
  -- Command: emacsvox-aural-voice-workbench-use-across-palette
@@ -7120,30 +7133,30 @@ preview, library integration, routing and apply.
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-voice-workbench-apply,  Next: emacsvox-aural-voice-workbench-library,  Prev: emacsvox-aural-voice-workbench,  Up: Emacsvox Commands And Options
 
-2.84 emacsvox-aural-voice-workbench-apply
+2.85 emacsvox-aural-voice-workbench-apply
 =========================================
 
 Voice workbench save and apply.  Load through
 'emacsvox-aural-voice-workbench'.
 
-2.84.1 Emacsvox-Aural-Voice-Workbench-Apply Commands
+2.85.1 Emacsvox-Aural-Voice-Workbench-Apply Commands
 ----------------------------------------------------
 
-2.84.1.1 emacsvox-aural-voice-workbench-retry-apply
+2.85.1.1 emacsvox-aural-voice-workbench-retry-apply
 ...................................................
 
  -- Command: emacsvox-aural-voice-workbench-retry-apply
 
      Idempotently retry the committed profile on all live speech streams.
 
-2.84.1.2 emacsvox-aural-voice-workbench-save-and-apply
+2.85.1.2 emacsvox-aural-voice-workbench-save-and-apply
 ......................................................
 
  -- Command: emacsvox-aural-voice-workbench-save-and-apply
 
      Atomically save the staged profile and apply it to every speech stream.
 
-2.84.1.3 emacsvox-aural-voice-workbench-undo-applied
+2.85.1.3 emacsvox-aural-voice-workbench-undo-applied
 ....................................................
 
  -- Command: emacsvox-aural-voice-workbench-undo-applied
@@ -7153,7 +7166,7 @@ Voice workbench save and apply.  Load through
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-voice-workbench-library,  Next: emacsvox-aural-voice-workbench-preview,  Prev: emacsvox-aural-voice-workbench-apply,  Up: Emacsvox Commands And Options
 
-2.85 emacsvox-aural-voice-workbench-library
+2.86 emacsvox-aural-voice-workbench-library
 ===========================================
 
 Voice workbench library integration.  Load through
@@ -7162,51 +7175,51 @@ Voice workbench library integration.  Load through
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-voice-workbench-preview,  Next: emacsvox-aural-voice-workbench-routing,  Prev: emacsvox-aural-voice-workbench-library,  Up: Emacsvox Commands And Options
 
-2.86 emacsvox-aural-voice-workbench-preview
+2.87 emacsvox-aural-voice-workbench-preview
 ===========================================
 
 Voice workbench preview and comparison.  Load through
 'emacsvox-aural-voice-workbench'.
 
-2.86.1 Emacsvox-Aural-Voice-Workbench-Preview Commands
+2.87.1 Emacsvox-Aural-Voice-Workbench-Preview Commands
 ------------------------------------------------------
 
-2.86.1.1 emacsvox-aural-voice-workbench-compare
+2.87.1.1 emacsvox-aural-voice-workbench-compare
 ...............................................
 
  -- Command: emacsvox-aural-voice-workbench-compare
 
      Compare the selected physical voice with another matching voice.
 
-2.86.1.2 emacsvox-aural-voice-workbench-edit-preview-text
+2.87.1.2 emacsvox-aural-voice-workbench-edit-preview-text
 .........................................................
 
  -- Command: emacsvox-aural-voice-workbench-edit-preview-text
 
      Edit the common Voice Workbench comparison text.
 
-2.86.1.3 emacsvox-aural-voice-workbench-preview
+2.87.1.3 emacsvox-aural-voice-workbench-preview
 ...............................................
 
  -- Command: emacsvox-aural-voice-workbench-preview
 
      Preview the selected voice, identifying physical samples by name.
 
-2.86.1.4 emacsvox-aural-voice-workbench-preview-all
+2.87.1.4 emacsvox-aural-voice-workbench-preview-all
 ...................................................
 
  -- Command: emacsvox-aural-voice-workbench-preview-all
 
      Preview usable matching voices in displayed order, identifying each sample.
 
-2.86.1.5 emacsvox-aural-voice-workbench-stop-preview
+2.87.1.5 emacsvox-aural-voice-workbench-stop-preview
 ....................................................
 
  -- Command: emacsvox-aural-voice-workbench-stop-preview
 
      Stop the active preview immediately.
 
-2.86.2 emacsvox-aural-voice-workbench-preview Options
+2.87.2 emacsvox-aural-voice-workbench-preview Options
 -----------------------------------------------------
 
  -- Variable: User Option emacsvox-aural-voice-workbench-preview-text
@@ -7219,16 +7232,16 @@ Voice workbench preview and comparison.  Load through
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-voice-workbench-routing,  Next: emacsvox-aural-voice-workbench-views,  Prev: emacsvox-aural-voice-workbench-preview,  Up: Emacsvox Commands And Options
 
-2.87 emacsvox-aural-voice-workbench-routing
+2.88 emacsvox-aural-voice-workbench-routing
 ===========================================
 
 Voice workbench routing edits.  Load through
 'emacsvox-aural-voice-workbench'.
 
-2.87.1 Emacsvox-Aural-Voice-Workbench-Routing Commands
+2.88.1 Emacsvox-Aural-Voice-Workbench-Routing Commands
 ------------------------------------------------------
 
-2.87.1.1 emacsvox-aural-prefer-engine
+2.88.1.1 emacsvox-aural-prefer-engine
 .....................................
 
  -- Command: emacsvox-aural-prefer-engine (engine-id &optional save)
@@ -7245,91 +7258,91 @@ Voice workbench routing edits.  Load through
 
      (fn ENGINE-ID &optional SAVE)
 
-2.87.1.2 emacsvox-aural-restore-saved-engine-order
+2.88.1.2 emacsvox-aural-restore-saved-engine-order
 ..................................................
 
  -- Command: emacsvox-aural-restore-saved-engine-order
 
      Clear the temporary preference and restore the saved or initial order.
 
-2.87.1.3 emacsvox-aural-voice-workbench-cancel-staged
+2.88.1.3 emacsvox-aural-voice-workbench-cancel-staged
 .....................................................
 
  -- Command: emacsvox-aural-voice-workbench-cancel-staged
 
      Restore the exact profile snapshot from when the workbench opened.
 
-2.87.1.4 emacsvox-aural-voice-workbench-export-profile
+2.88.1.4 emacsvox-aural-voice-workbench-export-profile
 ......................................................
 
  -- Command: emacsvox-aural-voice-workbench-export-profile
 
      Export the staged routing profile without activating it.
 
-2.87.1.5 emacsvox-aural-voice-workbench-import-profile
+2.88.1.5 emacsvox-aural-voice-workbench-import-profile
 ......................................................
 
  -- Command: emacsvox-aural-voice-workbench-import-profile
 
      Read one data-only routing profile into the staged workbench copy.
 
-2.87.1.6 emacsvox-aural-voice-workbench-move-fallback-engine-down
+2.88.1.6 emacsvox-aural-voice-workbench-move-fallback-engine-down
 .................................................................
 
  -- Command: emacsvox-aural-voice-workbench-move-fallback-engine-down
 
      Move the current engine later in global fallback order.
 
-2.87.1.7 emacsvox-aural-voice-workbench-move-fallback-engine-up
+2.88.1.7 emacsvox-aural-voice-workbench-move-fallback-engine-up
 ...............................................................
 
  -- Command: emacsvox-aural-voice-workbench-move-fallback-engine-up
 
      Move the current engine earlier in global fallback order.
 
-2.87.1.8 emacsvox-aural-voice-workbench-move-preferred-engine-down
+2.88.1.8 emacsvox-aural-voice-workbench-move-preferred-engine-down
 ..................................................................
 
  -- Command: emacsvox-aural-voice-workbench-move-preferred-engine-down
 
      Move the selected engine later in preferred engine order.
 
-2.87.1.9 emacsvox-aural-voice-workbench-move-preferred-engine-up
+2.88.1.9 emacsvox-aural-voice-workbench-move-preferred-engine-up
 ................................................................
 
  -- Command: emacsvox-aural-voice-workbench-move-preferred-engine-up
 
      Move the selected engine earlier in preferred engine order.
 
-2.87.1.10 emacsvox-aural-voice-workbench-request-recovery-probe
+2.88.1.10 emacsvox-aural-voice-workbench-request-recovery-probe
 ...............................................................
 
  -- Command: emacsvox-aural-voice-workbench-request-recovery-probe
 
      Request a live recovery probe for the current failed engine.
 
-2.87.1.11 emacsvox-aural-voice-workbench-toggle-disabled-engine
+2.88.1.11 emacsvox-aural-voice-workbench-toggle-disabled-engine
 ...............................................................
 
  -- Command: emacsvox-aural-voice-workbench-toggle-disabled-engine
 
      Disable or restore the current engine in the staged policy.
 
-2.87.1.12 emacsvox-aural-voice-workbench-toggle-fallback-engine
+2.88.1.12 emacsvox-aural-voice-workbench-toggle-fallback-engine
 ...............................................................
 
  -- Command: emacsvox-aural-voice-workbench-toggle-fallback-engine
 
      Add or remove the current engine from global fallback order.
 
-2.87.1.13 emacsvox-aural-voice-workbench-toggle-preferred-engine
+2.88.1.13 emacsvox-aural-voice-workbench-toggle-preferred-engine
 ................................................................
 
  -- Command: emacsvox-aural-voice-workbench-toggle-preferred-engine
 
      Add or remove the current engine from global preferred order.
 
-2.87.1.14 emacsvox-aural-voice-workbench-undo
+2.88.1.14 emacsvox-aural-voice-workbench-undo
 .............................................
 
  -- Command: emacsvox-aural-voice-workbench-undo
@@ -7339,7 +7352,7 @@ Voice workbench routing edits.  Load through
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-voice-workbench-views,  Next: emacsvox-avy,  Prev: emacsvox-aural-voice-workbench-routing,  Up: Emacsvox Commands And Options
 
-2.88 emacsvox-aural-voice-workbench-views
+2.89 emacsvox-aural-voice-workbench-views
 =========================================
 
 Row descriptions, columns, filtering and language trees for Voice
@@ -7351,7 +7364,7 @@ save/apply operations.  Load through 'emacsvox-aural-voice-workbench'.
 
 File: emacsvox-reference.info,  Node: emacsvox-avy,  Next: emacsvox-bbdb,  Prev: emacsvox-aural-voice-workbench-views,  Up: Emacsvox Commands And Options
 
-2.89 emacsvox-avy
+2.90 emacsvox-avy
 =================
 
 AVY == Jump to visible text using a char-based decision tree.  This
@@ -7360,7 +7373,7 @@ module speech-enables avy navigation commands.
 
 File: emacsvox-reference.info,  Node: emacsvox-bbdb,  Next: emacsvox-bibtex,  Prev: emacsvox-avy,  Up: Emacsvox Commands And Options
 
-2.90 emacsvox-bbdb
+2.91 emacsvox-bbdb
 ==================
 
 Speech-enables BBDB. I have used BBDB to manage email address and
@@ -7369,7 +7382,7 @@ contact information since 1991.
 
 File: emacsvox-reference.info,  Node: emacsvox-bibtex,  Next: emacsvox-bookmark,  Prev: emacsvox-bbdb,  Up: Emacsvox Commands And Options
 
-2.91 emacsvox-bibtex
+2.92 emacsvox-bibtex
 ====================
 
 Speech extensions for bibtex mode.
@@ -7377,7 +7390,7 @@ Speech extensions for bibtex mode.
 
 File: emacsvox-reference.info,  Node: emacsvox-bookmark,  Next: emacsvox-bookshare,  Prev: emacsvox-bibtex,  Up: Emacsvox Commands And Options
 
-2.92 emacsvox-bookmark
+2.93 emacsvox-bookmark
 ======================
 
 Speech enable bookmarks
@@ -7385,7 +7398,7 @@ Speech enable bookmarks
 
 File: emacsvox-reference.info,  Node: emacsvox-bookshare,  Next: emacsvox-browse-kill-ring,  Prev: emacsvox-bookmark,  Up: Emacsvox Commands And Options
 
-2.93 emacsvox-bookshare
+2.94 emacsvox-bookshare
 =======================
 
 BOOKSHARE == http://www.bookshare.org provides book access to
@@ -7393,13 +7406,13 @@ print-disabled users.  It provides a simple Web API
 http://developer.bookshare.org This module implements an Emacsvox
 Bookshare client.
 
-2.93.1 requirements
+2.94.1 requirements
 -------------------
 
    • You need to get your own API key
    • You need Emacs built with libxml2 support
 
-2.93.2 Usage
+2.94.2 Usage
 ------------
 
 The main entry point is command ‘emacsvox-bookshare’ bound to ‘C-e C-b’.
@@ -7407,7 +7420,7 @@ This creates a special *Bookshare Interaction* buffer that is placed in
 *emacsvox-bookshare-mode*.  Se the help for that mode on detailed usage
 instructions and key-bindings.
 
-2.93.3 Sample Interaction
+2.94.3 Sample Interaction
 -------------------------
 
 Assuming you have correctly setup your API key:
@@ -7427,10 +7440,10 @@ Assuming you have correctly setup your API key:
    • Press ‘c’ to display the table of contents.
    • Now, use all of EWW *Note emacsvox-eww:: extensions and profit!
 
-2.93.4 Emacsvox-Bookshare Commands
+2.94.4 Emacsvox-Bookshare Commands
 ----------------------------------
 
-2.93.4.1 emacsvox-bookshare
+2.94.4.1 emacsvox-bookshare
 ...........................
 
  -- Command: emacsvox-bookshare
@@ -7438,14 +7451,14 @@ Assuming you have correctly setup your API key:
 
      Bookshare  Interaction.
 
-2.93.4.2 emacsvox-bookshare-action
+2.94.4.2 emacsvox-bookshare-action
 ..................................
 
  -- Command: emacsvox-bookshare-action
 
      Run the action on the invoking key and read the first line of its reply.
 
-2.93.4.3 emacsvox-bookshare-author-search
+2.94.4.3 emacsvox-bookshare-author-search
 .........................................
 
  -- Command: emacsvox-bookshare-author-search (query &optional category)
@@ -7455,21 +7468,21 @@ Assuming you have correctly setup your API key:
 
      (fn QUERY &optional CATEGORY)
 
-2.93.4.4 emacsvox-bookshare-browse
+2.94.4.4 emacsvox-bookshare-browse
 ..................................
 
  -- Command: emacsvox-bookshare-browse
 
      Browse Bookshare.
 
-2.93.4.5 emacsvox-bookshare-browse-latest
+2.94.4.5 emacsvox-bookshare-browse-latest
 .........................................
 
  -- Command: emacsvox-bookshare-browse-latest
 
      Return latest books.
 
-2.93.4.6 emacsvox-bookshare-browse-popular
+2.94.4.6 emacsvox-bookshare-browse-popular
 ..........................................
 
  -- Command: emacsvox-bookshare-browse-popular (&optional category)
@@ -7479,7 +7492,7 @@ Assuming you have correctly setup your API key:
 
      (fn &optional CATEGORY)
 
-2.93.4.7 emacsvox-bookshare-debugInfo-handler
+2.94.4.7 emacsvox-bookshare-debugInfo-handler
 .............................................
 
  -- Command: emacsvox-bookshare-debugInfo-handler (&rest arguments)
@@ -7490,7 +7503,7 @@ Assuming you have correctly setup your API key:
 
      (fn &rest ARGUMENTS)
 
-2.93.4.8 emacsvox-bookshare-download-audio
+2.94.4.8 emacsvox-bookshare-download-audio
 ..........................................
 
  -- Command: emacsvox-bookshare-download-audio (id target)
@@ -7499,7 +7512,7 @@ Assuming you have correctly setup your API key:
 
      (fn ID TARGET)
 
-2.93.4.9 emacsvox-bookshare-download-audio-at-point
+2.94.4.9 emacsvox-bookshare-download-audio-at-point
 ...................................................
 
  -- Command: emacsvox-bookshare-download-audio-at-point
@@ -7507,7 +7520,7 @@ Assuming you have correctly setup your API key:
      Download audio version of book under point.
      Target location is generated from author and title.
 
-2.93.4.10 emacsvox-bookshare-download-brf
+2.94.4.10 emacsvox-bookshare-download-brf
 .........................................
 
  -- Command: emacsvox-bookshare-download-brf (id target)
@@ -7516,7 +7529,7 @@ Assuming you have correctly setup your API key:
 
      (fn ID TARGET)
 
-2.93.4.11 emacsvox-bookshare-download-brf-at-point
+2.94.4.11 emacsvox-bookshare-download-brf-at-point
 ..................................................
 
  -- Command: emacsvox-bookshare-download-brf-at-point
@@ -7524,7 +7537,7 @@ Assuming you have correctly setup your API key:
      Download Braille version of book under point.
      Target location is generated from author and title.
 
-2.93.4.12 emacsvox-bookshare-download-daisy
+2.94.4.12 emacsvox-bookshare-download-daisy
 ...........................................
 
  -- Command: emacsvox-bookshare-download-daisy (id target)
@@ -7533,7 +7546,7 @@ Assuming you have correctly setup your API key:
 
      (fn ID TARGET)
 
-2.93.4.13 emacsvox-bookshare-download-daisy-at-point
+2.94.4.13 emacsvox-bookshare-download-daisy-at-point
 ....................................................
 
  -- Command: emacsvox-bookshare-download-daisy-at-point
@@ -7541,7 +7554,7 @@ Assuming you have correctly setup your API key:
      Download Daisy version of book under point.
      Target location is generated from author and title.
 
-2.93.4.14 emacsvox-bookshare-download-epub-3
+2.94.4.14 emacsvox-bookshare-download-epub-3
 ............................................
 
  -- Command: emacsvox-bookshare-download-epub-3 (id target)
@@ -7550,7 +7563,7 @@ Assuming you have correctly setup your API key:
 
      (fn ID TARGET)
 
-2.93.4.15 emacsvox-bookshare-download-epub-3-at-point
+2.94.4.15 emacsvox-bookshare-download-epub-3-at-point
 .....................................................
 
  -- Command: emacsvox-bookshare-download-epub-3-at-point
@@ -7558,7 +7571,7 @@ Assuming you have correctly setup your API key:
      Download epub-3 version of book under point.
      Target location is generated from author and title.
 
-2.93.4.16 emacsvox-bookshare-download-internal
+2.94.4.16 emacsvox-bookshare-download-internal
 ..............................................
 
  -- Command: emacsvox-bookshare-download-internal (url target)
@@ -7567,7 +7580,7 @@ Assuming you have correctly setup your API key:
 
      (fn URL TARGET)
 
-2.93.4.17 emacsvox-bookshare-eww
+2.94.4.17 emacsvox-bookshare-eww
 ................................
 
  -- Command: emacsvox-bookshare-eww (directory)
@@ -7577,14 +7590,14 @@ Assuming you have correctly setup your API key:
 
      (fn DIRECTORY)
 
-2.93.4.18 emacsvox-bookshare-expand-at-point
+2.94.4.18 emacsvox-bookshare-expand-at-point
 ............................................
 
  -- Command: emacsvox-bookshare-expand-at-point
 
      Read details for the current result and keep them below its title.
 
-2.93.4.19 emacsvox-bookshare-extract-and-view
+2.94.4.19 emacsvox-bookshare-extract-and-view
 .............................................
 
  -- Command: emacsvox-bookshare-extract-and-view (url)
@@ -7593,7 +7606,7 @@ Assuming you have correctly setup your API key:
 
      (fn URL)
 
-2.93.4.20 emacsvox-bookshare-extract-xml
+2.94.4.20 emacsvox-bookshare-extract-xml
 ........................................
 
  -- Command: emacsvox-bookshare-extract-xml (url)
@@ -7602,7 +7615,7 @@ Assuming you have correctly setup your API key:
 
      (fn URL)
 
-2.93.4.21 emacsvox-bookshare-flush-lines
+2.94.4.21 emacsvox-bookshare-flush-lines
 ........................................
 
  -- Command: emacsvox-bookshare-flush-lines (regexp)
@@ -7611,7 +7624,7 @@ Assuming you have correctly setup your API key:
 
      (fn REGEXP)
 
-2.93.4.22 emacsvox-bookshare-fulltext
+2.94.4.22 emacsvox-bookshare-fulltext
 .....................................
 
  -- Command: emacsvox-bookshare-fulltext (directory)
@@ -7621,7 +7634,7 @@ Assuming you have correctly setup your API key:
 
      (fn DIRECTORY)
 
-2.93.4.23 emacsvox-bookshare-fulltext-search
+2.94.4.23 emacsvox-bookshare-fulltext-search
 ............................................
 
  -- Command: emacsvox-bookshare-fulltext-search (query)
@@ -7630,14 +7643,14 @@ Assuming you have correctly setup your API key:
 
      (fn QUERY)
 
-2.93.4.24 emacsvox-bookshare-get-more-results
+2.94.4.24 emacsvox-bookshare-get-more-results
 .............................................
 
  -- Command: emacsvox-bookshare-get-more-results
 
      Get next page of results for last query.
 
-2.93.4.25 emacsvox-bookshare-id-search
+2.94.4.25 emacsvox-bookshare-id-search
 ......................................
 
  -- Command: emacsvox-bookshare-id-search (query)
@@ -7646,7 +7659,7 @@ Assuming you have correctly setup your API key:
 
      (fn QUERY)
 
-2.93.4.26 emacsvox-bookshare-isbn-search
+2.94.4.26 emacsvox-bookshare-isbn-search
 ........................................
 
  -- Command: emacsvox-bookshare-isbn-search (query)
@@ -7655,14 +7668,14 @@ Assuming you have correctly setup your API key:
 
      (fn QUERY)
 
-2.93.4.27 emacsvox-bookshare-list-preferences
+2.94.4.27 emacsvox-bookshare-list-preferences
 .............................................
 
  -- Command: emacsvox-bookshare-list-preferences
 
      Return preference list.
 
-2.93.4.28 emacsvox-bookshare-mode
+2.94.4.28 emacsvox-bookshare-mode
 .................................
 
  -- Command: emacsvox-bookshare-mode
@@ -7732,28 +7745,28 @@ Assuming you have correctly setup your API key:
      run, this mode runs the hook ‘emacsvox-bookshare-mode-hook’, as the
      final or penultimate step during initialization.
 
-2.93.4.29 emacsvox-bookshare-next-result
+2.94.4.29 emacsvox-bookshare-next-result
 ........................................
 
  -- Command: emacsvox-bookshare-next-result
 
      Move to the next Bookshare title.
 
-2.93.4.30 emacsvox-bookshare-periodical-list
+2.94.4.30 emacsvox-bookshare-periodical-list
 ............................................
 
  -- Command: emacsvox-bookshare-periodical-list
 
      Return list of periodicals.
 
-2.93.4.31 emacsvox-bookshare-previous-result
+2.94.4.31 emacsvox-bookshare-previous-result
 ............................................
 
  -- Command: emacsvox-bookshare-previous-result
 
      Move to the previous Bookshare title.
 
-2.93.4.32 emacsvox-bookshare-set-preference
+2.94.4.32 emacsvox-bookshare-set-preference
 ...........................................
 
  -- Command: emacsvox-bookshare-set-preference (preference-id value)
@@ -7762,7 +7775,7 @@ Assuming you have correctly setup your API key:
 
      (fn PREFERENCE-ID VALUE)
 
-2.93.4.33 emacsvox-bookshare-since-search
+2.94.4.33 emacsvox-bookshare-since-search
 .........................................
 
  -- Command: emacsvox-bookshare-since-search (query &optional category)
@@ -7772,7 +7785,7 @@ Assuming you have correctly setup your API key:
 
      (fn QUERY &optional CATEGORY)
 
-2.93.4.34 emacsvox-bookshare-title-search
+2.94.4.34 emacsvox-bookshare-title-search
 .........................................
 
  -- Command: emacsvox-bookshare-title-search (query &optional category)
@@ -7782,7 +7795,7 @@ Assuming you have correctly setup your API key:
 
      (fn QUERY &optional CATEGORY)
 
-2.93.4.35 emacsvox-bookshare-toc
+2.94.4.35 emacsvox-bookshare-toc
 ................................
 
  -- Command: emacsvox-bookshare-toc (directory)
@@ -7791,7 +7804,7 @@ Assuming you have correctly setup your API key:
 
      (fn DIRECTORY)
 
-2.93.4.36 emacsvox-bookshare-toc-at-point
+2.94.4.36 emacsvox-bookshare-toc-at-point
 .........................................
 
  -- Command: emacsvox-bookshare-toc-at-point
@@ -7799,14 +7812,14 @@ Assuming you have correctly setup your API key:
      View TOC for book at point.
      Make sure it’s downloaded and unpacked first.
 
-2.93.4.37 emacsvox-bookshare-unpack-at-point
+2.94.4.37 emacsvox-bookshare-unpack-at-point
 ............................................
 
  -- Command: emacsvox-bookshare-unpack-at-point
 
      Unpack the current book and mark the result available on success.
 
-2.93.4.38 emacsvox-bookshare-url-executor
+2.94.4.38 emacsvox-bookshare-url-executor
 .........................................
 
  -- Command: emacsvox-bookshare-url-executor (url)
@@ -7815,7 +7828,7 @@ Assuming you have correctly setup your API key:
 
      (fn URL)
 
-2.93.4.39 emacsvox-bookshare-version-handler
+2.94.4.39 emacsvox-bookshare-version-handler
 ............................................
 
  -- Command: emacsvox-bookshare-version-handler (&rest arguments)
@@ -7826,7 +7839,7 @@ Assuming you have correctly setup your API key:
 
      (fn &rest ARGUMENTS)
 
-2.93.4.40 emacsvox-bookshare-view
+2.94.4.40 emacsvox-bookshare-view
 .................................
 
  -- Command: emacsvox-bookshare-view (directory)
@@ -7835,7 +7848,7 @@ Assuming you have correctly setup your API key:
 
      (fn DIRECTORY)
 
-2.93.4.41 emacsvox-bookshare-view-at-point
+2.94.4.41 emacsvox-bookshare-view-at-point
 ..........................................
 
  -- Command: emacsvox-bookshare-view-at-point
@@ -7843,7 +7856,7 @@ Assuming you have correctly setup your API key:
      View book at point.
      Make sure it’s downloaded and unpacked first.
 
-2.93.4.42 emacsvox-bookshare-view-page-range
+2.94.4.42 emacsvox-bookshare-view-page-range
 ............................................
 
  -- Command: emacsvox-bookshare-view-page-range (url)
@@ -7852,7 +7865,7 @@ Assuming you have correctly setup your API key:
 
      (fn URL)
 
-2.93.5 emacsvox-bookshare Options
+2.94.5 emacsvox-bookshare Options
 ---------------------------------
 
  -- Variable: User Option emacsvox-bookshare-api-key
@@ -7874,7 +7887,7 @@ Assuming you have correctly setup your API key:
 
 File: emacsvox-reference.info,  Node: emacsvox-browse-kill-ring,  Next: emacsvox-bs,  Prev: emacsvox-bookshare,  Up: Emacsvox Commands And Options
 
-2.94 emacsvox-browse-kill-ring
+2.95 emacsvox-browse-kill-ring
 ==============================
 
 Browse the kill ring using browse-kill-ring.el - interactively insert
@@ -7883,15 +7896,15 @@ items from kill-ring
 
 File: emacsvox-reference.info,  Node: emacsvox-bs,  Next: emacsvox-buff-menu,  Prev: emacsvox-browse-kill-ring,  Up: Emacsvox Commands And Options
 
-2.95 emacsvox-bs
+2.96 emacsvox-bs
 ================
 
 speech-enable bs.el - an alternative to Emacs' default list-buffers
 
-2.95.1 Emacsvox-Bs Commands
+2.96.1 Emacsvox-Bs Commands
 ---------------------------
 
-2.95.1.1 emacsvox-bs-speak-buffer-line
+2.96.1.1 emacsvox-bs-speak-buffer-line
 ......................................
 
  -- Command: emacsvox-bs-speak-buffer-line (&optional icon)
@@ -7904,15 +7917,15 @@ speech-enable bs.el - an alternative to Emacs' default list-buffers
 
 File: emacsvox-reference.info,  Node: emacsvox-buff-menu,  Next: emacsvox-c,  Prev: emacsvox-bs,  Up: Emacsvox Commands And Options
 
-2.96 emacsvox-buff-menu
+2.97 emacsvox-buff-menu
 =======================
 
 Speech-enable buffer-menus.
 
-2.96.1 Emacsvox-Buff-Menu Commands
+2.97.1 Emacsvox-Buff-Menu Commands
 ----------------------------------
 
-2.96.1.1 emacsvox-list-buffers-next-line
+2.97.1.1 emacsvox-list-buffers-next-line
 ........................................
 
  -- Command: emacsvox-list-buffers-next-line (count)
@@ -7921,7 +7934,7 @@ Speech-enable buffer-menus.
 
      (fn COUNT)
 
-2.96.1.2 emacsvox-list-buffers-previous-line
+2.97.1.2 emacsvox-list-buffers-previous-line
 ............................................
 
  -- Command: emacsvox-list-buffers-previous-line (count)
@@ -7930,14 +7943,14 @@ Speech-enable buffer-menus.
 
      (fn COUNT)
 
-2.96.1.3 emacsvox-list-buffers-speak-buffer-line
+2.97.1.3 emacsvox-list-buffers-speak-buffer-line
 ................................................
 
  -- Command: emacsvox-list-buffers-speak-buffer-line
 
      Speak information about this buffer
 
-2.96.1.4 emacsvox-list-buffers-speak-name
+2.97.1.4 emacsvox-list-buffers-speak-name
 .........................................
 
  -- Command: emacsvox-list-buffers-speak-name
@@ -7947,16 +7960,16 @@ Speech-enable buffer-menus.
 
 File: emacsvox-reference.info,  Node: emacsvox-c,  Next: emacsvox-calc,  Prev: emacsvox-buff-menu,  Up: Emacsvox Commands And Options
 
-2.97 emacsvox-c
+2.98 emacsvox-c
 ===============
 
 Make C and C++ mode more emacsvox friendly Works with both boring c-mode
 and the excellent cc-mode
 
-2.97.1 Emacsvox-C Commands
+2.98.1 Emacsvox-C Commands
 --------------------------
 
-2.97.1.1 emacsvox-c-speak-semantics
+2.98.1.1 emacsvox-c-speak-semantics
 ...................................
 
  -- Command: emacsvox-c-speak-semantics
@@ -7966,7 +7979,7 @@ and the excellent cc-mode
 
 File: emacsvox-reference.info,  Node: emacsvox-calc,  Next: emacsvox-calculator,  Prev: emacsvox-c,  Up: Emacsvox Commands And Options
 
-2.98 emacsvox-calc
+2.99 emacsvox-calc
 ==================
 
 This module extends the Emacs Calculator.  Extensions are minimal.  We
@@ -7976,25 +7989,25 @@ To fix all of calc's interactive functions
 
 File: emacsvox-reference.info,  Node: emacsvox-calculator,  Next: emacsvox-calendar,  Prev: emacsvox-calc,  Up: Emacsvox Commands And Options
 
-2.99 emacsvox-calculator
-========================
+2.100 emacsvox-calculator
+=========================
 
 Speech enable desktop calculator
 
 
 File: emacsvox-reference.info,  Node: emacsvox-calendar,  Next: emacsvox-calibredb,  Prev: emacsvox-calculator,  Up: Emacsvox Commands And Options
 
-2.100 emacsvox-calendar
+2.101 emacsvox-calendar
 =======================
 
 This module speech enables the Emacs Calendar.  Speech enabling is not
 the same as speaking the screen: This is an excellent example of the
 advantages of speech-enabled interaction.
 
-2.100.1 Emacsvox-Calendar Commands
+2.101.1 Emacsvox-Calendar Commands
 ----------------------------------
 
-2.100.1.1 emacsvox-appt-repeat-announcement
+2.101.1.1 emacsvox-appt-repeat-announcement
 ...........................................
 
  -- Command: emacsvox-appt-repeat-announcement
@@ -8002,7 +8015,7 @@ advantages of speech-enabled interaction.
 
      Speaks the most recently displayed appointment message if any.
 
-2.100.1.2 emacsvox-calendar-setup-sunrise-sunset
+2.101.1.2 emacsvox-calendar-setup-sunrise-sunset
 ................................................
 
  -- Command: emacsvox-calendar-setup-sunrise-sunset
@@ -8010,14 +8023,14 @@ advantages of speech-enabled interaction.
      Set up geo-coordinates using Google Maps reverse geocoding.
      To use, configure variable gmaps-my-address via M-x customize-variable.
 
-2.100.1.3 emacsvox-calendar-speak-date
+2.101.1.3 emacsvox-calendar-speak-date
 ......................................
 
  -- Command: emacsvox-calendar-speak-date
 
      Speak the date under point when called in Calendar Mode.
 
-2.100.1.4 emacsvox-calendar-sunrise-sunset
+2.101.1.4 emacsvox-calendar-sunrise-sunset
 ..........................................
 
  -- Command: emacsvox-calendar-sunrise-sunset (address &optional arg)
@@ -8029,15 +8042,15 @@ advantages of speech-enabled interaction.
 
 File: emacsvox-reference.info,  Node: emacsvox-calibredb,  Next: emacsvox-capitalization,  Prev: emacsvox-calendar,  Up: Emacsvox Commands And Options
 
-2.101 emacsvox-calibredb
+2.102 emacsvox-calibredb
 ========================
 
 CALIBREDB == Browse And Search Local Calibre Library
 
-2.101.1 Emacsvox-Calibredb Commands
+2.102.1 Emacsvox-Calibredb Commands
 -----------------------------------
 
-2.101.1.1 emacsvox-calibredb-epub-eww
+2.102.1.1 emacsvox-calibredb-epub-eww
 .....................................
 
  -- Command: emacsvox-calibredb-epub-eww (&optional broken-ncx)
@@ -8051,23 +8064,23 @@ CALIBREDB == Browse And Search Local Calibre Library
 
 File: emacsvox-reference.info,  Node: emacsvox-capitalization,  Next: emacsvox-caps-lock,  Prev: emacsvox-calibredb,  Up: Emacsvox Commands And Options
 
-2.102 emacsvox-capitalization
+2.103 emacsvox-capitalization
 =============================
 
 Buffer/global reading options and two retained global cue drafts.  Apply
 and save beep defaults through Customize; preserve contextual rules.
 
-2.102.1 Emacsvox-Capitalization Commands
+2.103.1 Emacsvox-Capitalization Commands
 ----------------------------------------
 
-2.102.1.1 emacsvox-capitalization
+2.103.1.1 emacsvox-capitalization
 .................................
 
  -- Command: emacsvox-capitalization (&optional arg1)
 
      Choose capitalization indication, presentation, splitting, and global beep defaults.
 
-2.102.1.2 emacsvox-capitalization-cue
+2.103.1.2 emacsvox-capitalization-cue
 .....................................
 
  -- Command: emacsvox-capitalization-cue (arg1)
@@ -8079,7 +8092,7 @@ and save beep defaults through Customize; preserve contextual rules.
 
 File: emacsvox-reference.info,  Node: emacsvox-caps-lock,  Next: emacsvox-caps-lock-settings,  Prev: emacsvox-capitalization,  Up: Emacsvox Commands And Options
 
-2.103 emacsvox-caps-lock
+2.104 emacsvox-caps-lock
 ========================
 
 Read the X11 Caps Lock indicator asynchronously with the optional xset
@@ -8088,10 +8101,10 @@ Observe state rather than guessing from key events, which other
 accessibility tools may intercept.  Loading this module starts no
 watcher.
 
-2.103.1 Emacsvox-Caps-Lock Commands
+2.104.1 Emacsvox-Caps-Lock Commands
 -----------------------------------
 
-2.103.1.1 emacsvox-caps-lock-mode
+2.104.1.1 emacsvox-caps-lock-mode
 .................................
 
  -- Command: emacsvox-caps-lock-mode (&optional arg)
@@ -8136,7 +8149,7 @@ watcher.
 
      (fn &optional ARG)
 
-2.103.2 emacsvox-caps-lock Options
+2.104.2 emacsvox-caps-lock Options
 ----------------------------------
 
  -- Variable: User Option emacsvox-caps-lock-mode-hook
@@ -8188,16 +8201,16 @@ watcher.
 
 File: emacsvox-reference.info,  Node: emacsvox-caps-lock-settings,  Next: emacsvox-chess,  Prev: emacsvox-caps-lock,  Up: Emacsvox Commands And Options
 
-2.104 emacsvox-caps-lock-settings
+2.105 emacsvox-caps-lock-settings
 =================================
 
 Choose tone or speech globally; edit the reminder tone in the shared
 editor.  Preview and draft changes do not enable the keyboard watcher.
 
-2.104.1 Emacsvox-Caps-Lock-Settings Commands
+2.105.1 Emacsvox-Caps-Lock-Settings Commands
 --------------------------------------------
 
-2.104.1.1 emacsvox-caps-lock-settings
+2.105.1.1 emacsvox-caps-lock-settings
 .....................................
 
  -- Command: emacsvox-caps-lock-settings
@@ -8211,7 +8224,7 @@ editor.  Preview and draft changes do not enable the keyboard watcher.
 
 File: emacsvox-reference.info,  Node: emacsvox-chess,  Next: emacsvox-cider,  Prev: emacsvox-caps-lock-settings,  Up: Emacsvox Commands And Options
 
-2.105 emacsvox-chess
+2.106 emacsvox-chess
 ====================
 
 The Emacs Chess package provides a rich environment for playing and
@@ -8226,7 +8239,7 @@ that announces moves.
    • Enable various means of exploring the state of game, perhaps with a
      view to being able to spot patterns from listening to the output.
 
-2.105.1 Navigating And Examining The Board
+2.106.1 Navigating And Examining The Board
 ------------------------------------------
 
 The board can be navigated along the 8 compass directions.  Arrow keys
@@ -8265,7 +8278,7 @@ well as a *knight's perspective *:
      non-empty squares seen by the King from the current position.  ‘v’
      followed by a rank-or-file char speaks that complete rank or file.
 
-2.105.2 Examining Games
+2.106.2 Examining Games
 -----------------------
 
 Package *Chess* allows one to browse through a game using ‘,’ and ‘.’ --
@@ -8274,24 +8287,24 @@ Emacsvox speech-enables these commands to speak the move that led to the
 currently displayed state of the game.  Finally, ‘m’ speaks the *current
 move* being displayed.
 
-2.105.3 Emacsvox-Chess Commands
+2.106.3 Emacsvox-Chess Commands
 -------------------------------
 
-2.105.3.1 emacsvox-chess-east
+2.106.3.1 emacsvox-chess-east
 .............................
 
  -- Command: emacsvox-chess-east
 
      Move east one step.
 
-2.105.3.2 emacsvox-chess-goto-target
+2.106.3.2 emacsvox-chess-goto-target
 ....................................
 
  -- Command: emacsvox-chess-goto-target
 
      Jump to the most recent target square.
 
-2.105.3.3 emacsvox-chess-jump
+2.106.3.3 emacsvox-chess-jump
 .............................
 
  -- Command: emacsvox-chess-jump (coord)
@@ -8300,126 +8313,126 @@ move* being displayed.
 
      (fn COORD)
 
-2.105.3.4 emacsvox-chess-look-east
+2.106.3.4 emacsvox-chess-look-east
 ..................................
 
  -- Command: emacsvox-chess-look-east
 
      Look east
 
-2.105.3.5 emacsvox-chess-look-king
+2.106.3.5 emacsvox-chess-look-king
 ..................................
 
  -- Command: emacsvox-chess-look-king
 
      Look along non-empty squares reachable by the king  from current position.
 
-2.105.3.6 emacsvox-chess-look-knight
+2.106.3.6 emacsvox-chess-look-knight
 ....................................
 
  -- Command: emacsvox-chess-look-knight
 
      Look along non-empty squares reachable by a knight from current position.
 
-2.105.3.7 emacsvox-chess-look-north
+2.106.3.7 emacsvox-chess-look-north
 ...................................
 
  -- Command: emacsvox-chess-look-north
 
      Look north
 
-2.105.3.8 emacsvox-chess-look-northeast
+2.106.3.8 emacsvox-chess-look-northeast
 .......................................
 
  -- Command: emacsvox-chess-look-northeast
 
      Look northeast
 
-2.105.3.9 emacsvox-chess-look-northwest
+2.106.3.9 emacsvox-chess-look-northwest
 .......................................
 
  -- Command: emacsvox-chess-look-northwest
 
      Look northwest
 
-2.105.3.10 emacsvox-chess-look-south
+2.106.3.10 emacsvox-chess-look-south
 ....................................
 
  -- Command: emacsvox-chess-look-south
 
      Look south
 
-2.105.3.11 emacsvox-chess-look-southeast
+2.106.3.11 emacsvox-chess-look-southeast
 ........................................
 
  -- Command: emacsvox-chess-look-southeast
 
      Look southeast
 
-2.105.3.12 emacsvox-chess-look-southwest
+2.106.3.12 emacsvox-chess-look-southwest
 ........................................
 
  -- Command: emacsvox-chess-look-southwest
 
      Look southwest
 
-2.105.3.13 emacsvox-chess-look-west
+2.106.3.13 emacsvox-chess-look-west
 ...................................
 
  -- Command: emacsvox-chess-look-west
 
      Look west
 
-2.105.3.14 emacsvox-chess-north
+2.106.3.14 emacsvox-chess-north
 ...............................
 
  -- Command: emacsvox-chess-north
 
      Move north one step.
 
-2.105.3.15 emacsvox-chess-northeast
+2.106.3.15 emacsvox-chess-northeast
 ...................................
 
  -- Command: emacsvox-chess-northeast
 
      Move northeast one step.
 
-2.105.3.16 emacsvox-chess-northwest
+2.106.3.16 emacsvox-chess-northwest
 ...................................
 
  -- Command: emacsvox-chess-northwest
 
      Move northwest one step.
 
-2.105.3.17 emacsvox-chess-south
+2.106.3.17 emacsvox-chess-south
 ...............................
 
  -- Command: emacsvox-chess-south
 
      Move south one step.
 
-2.105.3.18 emacsvox-chess-southeast
+2.106.3.18 emacsvox-chess-southeast
 ...................................
 
  -- Command: emacsvox-chess-southeast
 
      Move southeast one step.
 
-2.105.3.19 emacsvox-chess-southwest
+2.106.3.19 emacsvox-chess-southwest
 ...................................
 
  -- Command: emacsvox-chess-southwest
 
      Move southwest one step.
 
-2.105.3.20 emacsvox-chess-speak-board
+2.106.3.20 emacsvox-chess-speak-board
 .....................................
 
  -- Command: emacsvox-chess-speak-board
 
      Speak complete board. Only useful in end-states.
 
-2.105.3.21 emacsvox-chess-speak-piece-squares
+2.106.3.21 emacsvox-chess-speak-piece-squares
 .............................................
 
  -- Command: emacsvox-chess-speak-piece-squares (piece)
@@ -8431,7 +8444,7 @@ move* being displayed.
 
      (fn PIECE)
 
-2.105.3.22 emacsvox-chess-speak-that-square
+2.106.3.22 emacsvox-chess-speak-that-square
 ...........................................
 
  -- Command: emacsvox-chess-speak-that-square (coord)
@@ -8440,21 +8453,21 @@ move* being displayed.
 
      (fn COORD)
 
-2.105.3.23 emacsvox-chess-speak-this-move
+2.106.3.23 emacsvox-chess-speak-this-move
 .........................................
 
  -- Command: emacsvox-chess-speak-this-move
 
      Speak move at current display index.
 
-2.105.3.24 emacsvox-chess-speak-this-square
+2.106.3.24 emacsvox-chess-speak-this-square
 ...........................................
 
  -- Command: emacsvox-chess-speak-this-square
 
      Speak square under point.
 
-2.105.3.25 emacsvox-chess-speak-who-targets
+2.106.3.25 emacsvox-chess-speak-who-targets
 ...........................................
 
  -- Command: emacsvox-chess-speak-who-targets (piece)
@@ -8465,14 +8478,14 @@ move* being displayed.
 
      (fn PIECE)
 
-2.105.3.26 emacsvox-chess-view-rank-or-file
+2.106.3.26 emacsvox-chess-view-rank-or-file
 ...........................................
 
  -- Command: emacsvox-chess-view-rank-or-file
 
      View a complete rank or file from white’s perspective.
 
-2.105.3.27 emacsvox-chess-west
+2.106.3.27 emacsvox-chess-west
 ..............................
 
  -- Command: emacsvox-chess-west
@@ -8482,7 +8495,7 @@ move* being displayed.
 
 File: emacsvox-reference.info,  Node: emacsvox-cider,  Next: emacsvox-clojure,  Prev: emacsvox-chess,  Up: Emacsvox Commands And Options
 
-2.106 emacsvox-cider
+2.107 emacsvox-cider
 ====================
 
 Speech-Enable CIDER -- Clojure IDE
@@ -8490,7 +8503,7 @@ Speech-Enable CIDER -- Clojure IDE
 
 File: emacsvox-reference.info,  Node: emacsvox-clojure,  Next: emacsvox-cmuscheme,  Prev: emacsvox-cider,  Up: Emacsvox Commands And Options
 
-2.107 emacsvox-clojure
+2.108 emacsvox-clojure
 ======================
 
 CLOJURE-mode: Specialized mode for Clojure programming.
@@ -8498,7 +8511,7 @@ CLOJURE-mode: Specialized mode for Clojure programming.
 
 File: emacsvox-reference.info,  Node: emacsvox-cmuscheme,  Next: emacsvox-combobulate,  Prev: emacsvox-clojure,  Up: Emacsvox Commands And Options
 
-2.108 emacsvox-cmuscheme
+2.109 emacsvox-cmuscheme
 ========================
 
 speech-enable scheme support
@@ -8506,7 +8519,7 @@ speech-enable scheme support
 
 File: emacsvox-reference.info,  Node: emacsvox-combobulate,  Next: emacsvox-comint,  Prev: emacsvox-cmuscheme,  Up: Emacsvox Commands And Options
 
-2.109 emacsvox-combobulate
+2.110 emacsvox-combobulate
 ==========================
 
 COMBOBULATE: Navigate, Manipulate code with tree-sitter's concrete-tree;
@@ -8515,15 +8528,15 @@ https://github.com/mickeynp/combobulate.git (push)
 
 File: emacsvox-reference.info,  Node: emacsvox-comint,  Next: emacsvox-company,  Prev: emacsvox-combobulate,  Up: Emacsvox Commands And Options
 
-2.110 emacsvox-comint
+2.111 emacsvox-comint
 =====================
 
 comint == command interaction.  Advice comint and friends to speak.
 
-2.110.1 Emacsvox-Comint Commands
+2.111.1 Emacsvox-Comint Commands
 --------------------------------
 
-2.110.1.1 emacsvox-toggle-comint-autospeak
+2.111.1.1 emacsvox-toggle-comint-autospeak
 ..........................................
 
  -- Command: emacsvox-toggle-comint-autospeak (&optional prefix)
@@ -8533,7 +8546,7 @@ comint == command interaction.  Advice comint and friends to speak.
 
      (fn &optional PREFIX)
 
-2.110.1.2 emacsvox-toggle-comint-output-monitor
+2.111.1.2 emacsvox-toggle-comint-output-monitor
 ...............................................
 
  -- Command: emacsvox-toggle-comint-output-monitor (&optional prefix)
@@ -8544,7 +8557,7 @@ comint == command interaction.  Advice comint and friends to speak.
 
      (fn &optional PREFIX)
 
-2.110.1.3 emacsvox-toggle-inaudible-or-comint-autospeak
+2.111.1.3 emacsvox-toggle-inaudible-or-comint-autospeak
 .......................................................
 
  -- Command: emacsvox-toggle-inaudible-or-comint-autospeak
@@ -8554,7 +8567,7 @@ comint == command interaction.  Advice comint and friends to speak.
      In Comint and Vterm, toggle autospeak.
      Elsewhere toggle the silence personality at point.
 
-2.110.1.4 emacsvox-zoxide
+2.111.1.4 emacsvox-zoxide
 .........................
 
  -- Command: emacsvox-zoxide (q)
@@ -8567,7 +8580,7 @@ comint == command interaction.  Advice comint and friends to speak.
 
      (fn Q)
 
-2.110.2 emacsvox-comint Options
+2.111.2 emacsvox-comint Options
 -------------------------------
 
  -- Variable: User Option emacsvox-comint-autospeak
@@ -8598,7 +8611,7 @@ comint == command interaction.  Advice comint and friends to speak.
 
 File: emacsvox-reference.info,  Node: emacsvox-company,  Next: emacsvox-compile,  Prev: emacsvox-comint,  Up: Emacsvox Commands And Options
 
-2.111 emacsvox-company
+2.112 emacsvox-company
 ======================
 
 COMPANY -mode: Complete Anything Support for emacs.  This module
@@ -8614,15 +8627,15 @@ feedback.
 
 File: emacsvox-reference.info,  Node: emacsvox-compile,  Next: emacsvox-completion-field,  Prev: emacsvox-company,  Up: Emacsvox Commands And Options
 
-2.112 emacsvox-compile
+2.113 emacsvox-compile
 ======================
 
 This module makes compiling code from inside Emacs speech friendly.
 
-2.112.1 Emacsvox-Compile Commands
+2.113.1 Emacsvox-Compile Commands
 ---------------------------------
 
-2.112.1.1 emacsvox-compilation-speak-error
+2.113.1.1 emacsvox-compilation-speak-error
 ..........................................
 
  -- Command: emacsvox-compilation-speak-error
@@ -8632,22 +8645,10 @@ This module makes compiling code from inside Emacs speech friendly.
 
 File: emacsvox-reference.info,  Node: emacsvox-completion-field,  Next: emacsvox-consult,  Prev: emacsvox-compile,  Up: Emacsvox Commands And Options
 
-2.113 emacsvox-completion-field
+2.114 emacsvox-completion-field
 ===============================
 
 Emacs shares one completion session across buffers.  The end marker
 identifies a particular session even when a new one opens at the same
 position.  Keep the representation of that session here so readers and
 editors need no knowledge of the active completion interface.
-
-
-File: emacsvox-reference.info,  Node: emacsvox-consult,  Next: emacsvox-corfu,  Prev: emacsvox-completion-field,  Up: Emacsvox Commands And Options
-
-2.114 emacsvox-consult
-======================
-
-CONSULT == A modern completing-read
-   • Setup ‘consult-after-jump-hook’ to speak where we land.
-   • Advice needed interactive commands.
-   • Map faces.
-   • Setup: Put consult commands on ‘C-/’

@@ -148,6 +148,7 @@ ui/emacsvox-settings-integrations.elc \
 ui/emacsvox-settings-changes.elc \
 ui/emacsvox-aural-voice-bulk.elc \
 ui/emacsvox-aural-voice-engine-controls.elc \
+ui/emacsvox-aural-voice-transfer.elc \
 ui/emacsvox-aural-voice-context.elc \
 aural/emacsvox-aural-profile-service.elc \
 aural/emacsvox-aural-compatibility-voice.elc \
@@ -955,6 +956,7 @@ ui/emacsvox-caps-lock-settings.elc: core/emacsvox-caps-lock.elc ui/emacsvox-tone
 ui/emacsvox-spelling.elc: ui/emacsvox-aural-menu.elc integrations/emacsvox-flyspell.elc ui/emacsvox-tone-editor.elc
 ui/emacsvox-aural-voice-bulk.elc: ui/emacsvox-aural-voice-editor.elc
 ui/emacsvox-aural-voice-engine-controls.elc: ui/emacsvox-aural-voice-editor.elc speech/omnivox-parameters.elc
+ui/emacsvox-aural-voice-transfer.elc: ui/emacsvox-aural-voice-editor.elc speech/omnivox-parameters.elc
 ui/emacsvox-aural-voice-context.elc: ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-editor.elc aural/emacsvox-aural-tools.elc
 speech/omnivox-choice-codec.elc: speech/omnivox-control-codec.elc aural/emacsvox-aural-rules.elc aural/emacsvox-aural-routing-profiles.elc
 speech/omnivox-parameters-codec.elc: speech/omnivox-choice-codec.elc
