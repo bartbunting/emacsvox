@@ -107,6 +107,27 @@
              (execute-kbd-macro (kbd "C-t 1")))
            '(:speech "Copied region 1" "a       b") '(:sent "")))))
 
+(ert-deftest emacsvox-eterm-history-reads-only-the-editable-command ()
+  "Speak each selected command once, including all lines and excluding the prompt."
+  (emacsvox-eterm-test--replay
+   48 6
+   (list "work$ " '(:wait 200) '(:speech "work$ ")
+         (lambda ()
+           (term-line-mode)
+           (setq-local term-input-ring (make-ring 8))
+           (ring-insert term-input-ring "echo first\necho second")
+           (ring-insert term-input-ring "ls")
+           (execute-kbd-macro (kbd "M-p")))
+         '(:speech "ls")
+         (lambda () (execute-kbd-macro (kbd "M-p")))
+         '(:speech "echo first\necho second")
+         (lambda () (execute-kbd-macro (kbd "M-n")))
+         '(:speech "ls")
+         (lambda ()
+           (let ((emacsvox-terminal--output-skip-row-p 'protected))
+             (execute-kbd-macro (kbd "M-p"))))
+         '(:speech) '(:sent ""))))
+
 (ert-deftest emacsvox-eterm-line-output-preserves-the-draft ()
   "Read the incoming line exactly once, leaving local input in place."
   (emacsvox-eterm-test--replay

@@ -201,8 +201,8 @@ there is terminal activity.")
   `(progn
      (defun ,function (&rest _)
        "Speak after interactive Term input-history movement."
-       (when (ems-interactive-p ',target)
-         (emacsvox-speak-line)))
+       (when (and (ems-interactive-p ',target) (emacsvox-terminal--foreground-p))
+         (emacsvox-terminal--present-history)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 

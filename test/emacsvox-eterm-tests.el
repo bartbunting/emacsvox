@@ -228,13 +228,14 @@
 (ert-deftest emacsvox-eterm-history-feedback-is-target-aware ()
   "Only matching interactive input-history movement speaks."
   (let ((ems--interactive-fn-name 'term-next-input)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest arguments)
-                 (push (cons 'line arguments) events))))
+        (calls 0))
+    (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p) #'always)
+              ((symbol-function 'emacsvox-terminal--present-history)
+               (lambda () (cl-incf calls))))
       (emacsvox--advice-term-previous-input-after)
-      (emacsvox--advice-term-next-input-after))
-    (should (equal events '((line))))))
+      (should (zerop calls))
+      (emacsvox--advice-term-next-input-after)
+      (should (= calls 1)))))
 
 (ert-deftest emacsvox-eterm-mode-state-and-feedback-preserve-contract ()
   "Mode state always updates while speech remains target-aware."
