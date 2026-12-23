@@ -14,7 +14,8 @@
        (directory (expand-file-name "../lisp/"
                                     (file-name-directory
                                      (or load-file-name buffer-file-name)))))
-  (dolist (entry '(("core/emacsvox-table-reader" . emacsvox-table-reader-mode)
+  (dolist (entry '(("core/emacsvox-table-cells" . emacsvox-table-reader--cell-at)
+                   ("core/emacsvox-table-reader" . emacsvox-table-reader-mode)
                    ("integrations/emacsvox-markdown" . emacsvox-markdown--table-snapshot)
                    ("integrations/emacsvox-org" . emacsvox-org--table-snapshot)))
     (let ((file (expand-file-name (concat (car entry) suffix) directory)))
@@ -43,6 +44,31 @@
   "Before\n\n| Name | Role |\n|---|---|\n| Alice | Engineer |\n| Bob | |\n\nAfter\n")
 (defconst emacsvox-table-reader-test--org
   "Before\n\n| Name | Role |\n|------+------|\n| Alice | Engineer |\n| Bob | |\n\nAfter\n")
+
+(ert-deftest emacsvox-table-reader-cells-load-independently ()
+  "Navigate a grid without speech, then load SHR without reader commands."
+  (with-temp-buffer
+    (unless (zerop
+             (call-process
+              (expand-file-name invocation-name invocation-directory) nil t nil
+              "-Q" "--batch" "-L" emacsvox-lisp-directory
+              "-L" (expand-file-name "core" emacsvox-lisp-directory)
+              "--eval" "(setq load-prefer-newer t)"
+              "-l" (symbol-file 'emacsvox-table-reader--cell-at 'defun)
+              "--eval"
+              (prin1-to-string
+               '(let* ((table (emacsvox-table-reader--index-rows
+                               '(1 . 20) '(("A" "B") ("C") ("D" "")) [[1 4] [7] [10 13]]))
+                       (cell (emacsvox-table-reader--cell-at table 0 1)))
+                  (unless (and (equal '(boundary "No cell in that row.")
+                                      (emacsvox-table-reader--destination cell 1 0))
+                               (equal '(cell 13) (emacsvox-table-reader--destination cell 2 0)))
+                    (error "Expected a missing cell followed by a blank cell"))
+                  (when (featurep 'emacsvox-aural-source)
+                    (error "Cell movement loaded speech"))))
+              "-l" "emacsvox-preamble" "-l" "emacsvox-shr"
+              "--eval" "(when (featurep 'emacsvox-table-reader) (error \"SHR loaded reader commands\"))"))
+      (ert-fail (buffer-string)))))
 
 (ert-deftest emacsvox-table-reader-org-reuses-selected-coordinates ()
   "Reading submits the selected Org coordinates without counting source rows again."
@@ -716,7 +742,8 @@
   (skip-unless (require 'agent-shell nil t))
   (require 'emacsvox-agent-shell)
   (require 'emacsvox-tabulated-list)
-  (dolist (kind '(org markdown agent-shell tabulated-list))
+  (require 'emacsvox-notmuch-show)
+  (dolist (kind '(org markdown agent-shell html tabulated-list))
     (with-temp-buffer
       (pcase kind
         ('org (delay-mode-hooks (org-mode)) (insert emacsvox-table-reader-test--org))
@@ -725,6 +752,14 @@
         ('agent-shell
          (insert emacsvox-table-reader-test--markdown)
          (agent-shell-markdown-replace-markup))
+        ('html
+         (setq major-mode 'notmuch-show-mode)
+         (let ((shr-use-fonts nil) (shr-width 50))
+           (shr-insert-document
+            (copy-tree
+             '(table nil (tr nil (th nil "Name") (th nil "Role"))
+                     (tr nil (td nil "Alice") (td nil "Engineer"))
+                     (tr nil (td nil "Bob") (td nil "")))))))
         ('tabulated-list
          (delay-mode-hooks (tabulated-list-mode))
          (setq tabulated-list-format [("Name" 10 t) ("Role" 20 t)]
@@ -742,6 +777,26 @@
             (kill-ring nil) (kill-ring-yank-pointer nil) spoken)
         (cl-letf (((symbol-function 'emacsvox-aural-submit)
                    (lambda (text &rest _) (push (substring-no-properties text) spoken))))
+          (ert-info ((symbol-name kind))
+            (save-excursion
+              (let* ((snapshot (if (eq kind 'agent-shell)
+                                   #'emacsvox-agent-shell--table-snapshot
+                                 #'emacsvox-table-reader--snapshot))
+                     (cell (funcall snapshot)))
+                (goto-char (cadr (emacsvox-table-reader--destination cell 1 0)))
+                (let ((blank (funcall snapshot)))
+                  (should (equal "" (plist-get blank :data)))
+                  (should (equal "Bob" (plist-get blank :row-title))))
+                (should (equal "Engineer" (plist-get cell :data)))
+                (should (equal "Alice" (plist-get cell :row-title)))
+                (should (equal "Role" (plist-get cell :column-title)))
+                (if (eq kind 'tabulated-list)
+                    (should (equal '(exit backward)
+                                   (emacsvox-table-reader--destination cell -1 0)))
+                  (goto-char (cadr (emacsvox-table-reader--destination cell -1 0)))
+                  (let ((header (funcall snapshot)))
+                    (should (equal "Role" (plist-get header :data)))
+                    (should-not (plist-get header :row-title)))))))
           (dolist (unit '(cell row column context dimensions))
             (if (eq kind 'agent-shell)
                 (emacsvox-agent-shell--table-read #'emacsvox-table-reader--inspect unit)

@@ -69,6 +69,7 @@
 (require 'emacsvox-mail-quotes)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-shr)
+(require 'emacsvox-table-reader)
 
 (defvar emacsvox-notmuch--table-reading-map
   (let ((map (copy-keymap emacsvox-table-reader-mode-map)))

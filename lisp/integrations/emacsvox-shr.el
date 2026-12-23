@@ -37,7 +37,7 @@
 
 (require 'emacsvox-preamble)
 (require 'shr)
-(require 'emacsvox-table-reader)
+(require 'emacsvox-table-cells)
 
 (defvar-local emacsvox-eww-a-speaker nil
   "Specialized link speaker.")
@@ -218,10 +218,8 @@ Return nil if the actual rendering does not match the logical row structure."
             (aset row (cadr cell) (point))))
         (goto-char (next-single-property-change (point) 'emacsvox-shr-table-cell nil end))))
     (when (cl-every (lambda (row) (cl-every #'identity row)) grid)
-      (list :region (cons begin end) :rows rows :source-rows (vconcat rows)
-            :positions (cl-mapcan (lambda (row) (append row nil)) grid)
-            :source-positions grid :row-count (length grid) :column-count width
-            :column-titles-p (not (plist-get model :headerless))))))
+      (plist-put (emacsvox-table-reader--index-rows (cons begin end) rows grid)
+                 :column-titles-p (not (plist-get model :headerless))))))
 
 (defun emacsvox-shr--table-snapshot ()
   "Return the logical HTML cell at point within the current displayed bounds."
@@ -237,13 +235,7 @@ Return nil if the actual rendering does not match the logical row structure."
                     (nth 2 (setq emacsvox-shr--table-cache
                                  (list model key (emacsvox-shr--displayed-table model begin end)))))))
       (when table
-        (let* ((row (car cell)) (column (cadr cell))
-               (values (aref (plist-get table :source-rows) row))
-               (header (plist-get table :column-titles-p)))
-          (append (list :row-index row :column-index column :data (nth column values)
-                        :column-title (and header (nth column (car (plist-get table :rows))))
-                        :row-title (unless (and header (zerop row)) (car values)))
-                  table))))))
+        (emacsvox-table-reader--cell-at table (car cell) (cadr cell))))))
 
 (advice-add 'shr-tag-table :around #'emacsvox--advice-shr-table-role-around
             '((name . emacsvox-logical-table)))

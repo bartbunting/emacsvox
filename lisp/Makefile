@@ -546,6 +546,7 @@ integrations/emacsvox-sudoku.elc \
 integrations/emacsvox-supercite.elc \
 integrations/emacsvox-syslog.elc \
 integrations/emacsvox-tab-bar.elc \
+core/emacsvox-table-cells.elc \
 core/emacsvox-table-reader.elc \
 ui/emacsvox-table-settings.elc \
 ui/emacsvox-tree-settings.elc \
@@ -635,6 +636,10 @@ integrations/emacsvox-bookshare.elc integrations/emacsvox-epub.elc integrations/
 emacsvox-preamble.elc: emacsvox-version.elc emacsvox-paths.elc
 
 integrations/emacsvox-mermaid.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
+
+core/emacsvox-table-reader.elc: core/emacsvox-table-cells.elc
+core/emacsvox-table-ui.elc integrations/emacsvox-tabulated-list.elc \
+integrations/emacsvox-notmuch-show.elc: core/emacsvox-table-reader.elc
 
 integrations/emacsvox-agent-shell-render.elc: core/emacsvox-text-tree.elc
 
@@ -1205,7 +1210,7 @@ speech/omnivox-remote.elc speech/omnivox-voices.elc aural/emacsvox-aural-transpo
 
 # EWW shares HTML link feedback with mail and other SHR clients.
 integrations/emacsvox-eww.elc: integrations/emacsvox-shr.elc core/emacsvox-table.elc
-integrations/emacsvox-shr.elc: core/emacsvox-table-reader.elc
+integrations/emacsvox-shr.elc: core/emacsvox-table-cells.elc
 
 speech/omnivox-library-runtime.elc: speech/tts-queue-state.elc speech/omnivox-engine-settings.elc speech/omnivox-library-apply.elc speech/omnivox-native-guard.elc
 ui/omnivox-library.elc speech/tts-speak.elc speech/omnivox-remote.elc: speech/omnivox-library-runtime.elc

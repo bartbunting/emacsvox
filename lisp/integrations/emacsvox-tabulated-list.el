@@ -230,12 +230,10 @@
                 (push values rows)
                 (push cells positions)))
             (goto-char end))))
-      (setq rows (nreverse rows) positions (nreverse positions))
-      (list :region (cons (point-min) (point-max)) :rows rows :row-count (length rows)
-            :column-count (length titles) :column-titles titles
-            :source-rows (vconcat rows) :source-positions (vconcat positions)
-            :positions (cl-mapcan (lambda (row) (append row nil)) positions)
-            :starts (vconcat (nreverse starts)) :ends (vconcat (nreverse ends))))))
+      (append (list :column-titles titles
+                    :starts (vconcat (nreverse starts)) :ends (vconcat (nreverse ends)))
+              (emacsvox-table-reader--index-rows
+               (cons (point-min) (point-max)) (nreverse rows) (vconcat (nreverse positions)))))))
 
 (defun emacsvox-tabulated-list--snapshot ()
   "Return the visible printed cell at point with its complete logical value."
@@ -261,10 +259,7 @@
         (let ((row (emacsvox-table-reader--index-at (plist-get table :starts) (point)))
               (column (emacsvox-tabulated-list--column-at-point)))
           (when (and (>= row 0) (< (point) (aref (plist-get table :ends) row)))
-            (let ((values (aref (plist-get table :source-rows) row)))
-              (append (list :row-index row :column-index column :data (nth column values)
-                            :column-title (nth column titles) :row-title (car values))
-                      table))))))))
+            (emacsvox-table-reader--cell-at table row column)))))))
 
 (defun emacsvox-tabulated-list--reader-submit (text occasion presentation icon)
   "Submit shared-reader TEXT with OCCASION, PRESENTATION and ICON."

@@ -37,6 +37,7 @@
 (require 'subr-x)
 (require 'emacsvox-aural-source)
 (require 'emacsvox-input-protection)
+(require 'emacsvox-table-cells)
 
 (defgroup emacsvox-table-reader nil
   "Read logical tables in place."
@@ -380,8 +381,7 @@ Capture just the cells being read, including those in the table browser."
        (list :data (emacsvox-table-reader--spoken-value cell row-index column data)
              :column-title
              (when-let* (((memq 'column emacsvox-table-reader-titles))
-                         (title (nth column (or (plist-get cell :column-titles)
-                                                (and column-titles-p (car rows))))))
+                         (title (nth column (emacsvox-table-reader--column-titles cell))))
                (emacsvox-table-reader--spoken-value cell 0 column title 'bold))))
       entries))
     (string-join (nreverse entries) " ")))
@@ -392,12 +392,10 @@ Capture just the cells being read, including those in the table browser."
          (column (plist-get cell :column-index))
          (column-titles-p (plist-get cell :column-titles-p))
          (column-title
-          (when (and (or column-titles-p (plist-get cell :column-titles))
-                     (memq 'column emacsvox-table-reader-titles))
+          (when-let* (((memq 'column emacsvox-table-reader-titles))
+                      (headings (emacsvox-table-reader--column-titles cell)))
             (emacsvox-table-reader--leading-title-speech
-             (emacsvox-table-reader--spoken-value
-              cell 0 column (nth column (or (plist-get cell :column-titles) (car rows)))
-              'bold)
+             (emacsvox-table-reader--spoken-value cell 0 column (nth column headings) 'bold)
              'bold)))
          (data-rows (if column-titles-p (cdr rows) rows))
          entries)
@@ -456,43 +454,6 @@ narrowing limits what you can review."
          (skip-chars-forward " \t\n\r")
          (back-to-indentation)
          (point))))))
-
-(defun emacsvox-table-reader--bounded-row (current target last)
-  "Limit TARGET to rows zero through LAST when moving from CURRENT.
-Keep an out-of-range target when already at that edge so callers can announce it."
-  (let ((bounded (max 0 (min target last))))
-    (if (= bounded current) target bounded)))
-
-(defun emacsvox-table-reader--destination (cell row-delta column-delta &optional limit-rows)
-  "Return a non-mutating movement result for CELL and the requested deltas.
-ROW-DELTA and COLUMN-DELTA use logical coordinates.  The result is
-\(`cell' POSITION), (`exit' DIRECTION), or (`boundary' MESSAGE).
-CELL carries complete :rows, zero-based :row-index and :column-index,
-and a flat :positions list in row order.  With LIMIT-ROWS, stop a counted
-move at the edge row.  A further step there reports the edge direction."
-  (let* ((rows (plist-get cell :rows))
-         (positions (plist-get cell :source-positions))
-         (current-row (plist-get cell :row-index))
-         (last-row (1- (or (plist-get cell :row-count) (length rows))))
-         (target (+ current-row row-delta))
-         (row (if limit-rows (emacsvox-table-reader--bounded-row current-row target last-row) target))
-         (column (+ (plist-get cell :column-index) column-delta)))
-    (cond
-     ((< row 0) '(exit backward))
-     ((> row last-row) '(exit forward))
-     ((< column 0) '(boundary "Left edge of table."))
-     ((>= column (length (if positions (aref positions row) (nth row rows))))
-      (list 'boundary (if (zerop row-delta)
-                          "Right edge of table."
-                        "No cell in that row.")))
-     (t
-      (if-let* ((position
-                 (if positions
-                     (aref (aref positions row) column)
-                   (nth (+ column (apply #'+ (mapcar #'length (seq-take rows row))))
-                        (plist-get cell :positions)))))
-          (list 'cell position)
-        '(boundary "No cell at that position."))))))
 
 (defun emacsvox-table-reader--copy-text (cell object)
   "Return plain logical CELL, row or column text for OBJECT."
@@ -1092,36 +1053,19 @@ An optional closing pipe does not add a cell."
         (push (cons start end) spans))
       (nreverse spans))))
 
-(defun emacsvox-table-reader--index-at (starts position)
-  "Return the last index in ordered vector STARTS at or before POSITION, or -1."
-  (let ((lower 0) (upper (length starts)))
-    (while (< lower upper)
-      (let ((middle (/ (+ lower upper) 2)))
-        (if (<= (aref starts middle) position)
-            (setq lower (1+ middle))
-          (setq upper middle))))
-    (1- lower)))
-
 (defun emacsvox-table-reader--source-cell-at-point (table)
   "Return a fresh cell plist at point using immutable source TABLE data."
   (let* ((row (max 0 (emacsvox-table-reader--index-at (plist-get table :source-lines) (point))))
          (spans (aref (plist-get table :source-spans) row))
-         (column (max 0 (1- (cl-count-if (lambda (span) (<= (car span) (point))) spans))))
-         (values (aref (plist-get table :source-rows) row))
-         (header (plist-get table :column-titles-p)))
-    (append (list :row-index row :column-index column :data (nth column values)
-                  :column-title (and header (nth column (car (plist-get table :rows))))
-                  :row-title (unless (and header (zerop row)) (car values)))
-            (cl-loop for (key value) on table by #'cddr
-                     unless (memq key '(:row-index :column-index :data :column-title :row-title))
-                     append (list key value)))))
+         (column (max 0 (1- (cl-count-if (lambda (span) (<= (car span) (point))) spans)))))
+    (emacsvox-table-reader--cell-at table row column)))
 
 (defun emacsvox-table-reader--source-cell (region markdown clean separator)
   "Build fresh logical cell data for a pipe table in REGION.
 MARKDOWN controls quoting rules; CLEAN converts each cell to logical text.
 SEPARATOR recognizes a structural line.  Only a separator immediately after
 one row establishes column titles.  Mid-table separators are never data."
-  (let (rows positions positions-by-row spans-by-row lines header)
+  (let (rows positions-by-row spans-by-row lines header)
     (save-excursion
       (goto-char (car region))
       (while (< (point) (cdr region))
@@ -1143,20 +1087,17 @@ one row establishes column titles.  Mid-table separators are never data."
               (dolist (span spans)
                 (goto-char (car span))
                 (skip-chars-forward " \t" (cdr span))
-                (push (point) positions)
                 (push (point) row-positions))
               (push (vconcat (nreverse row-positions)) positions-by-row)))
           (goto-char end)
           (forward-line 1))))
-    (setq rows (nreverse rows) lines (nreverse lines)
-          spans-by-row (nreverse spans-by-row) positions (nreverse positions))
     (when rows
       (emacsvox-table-reader--source-cell-at-point
-       (list :region region :positions positions :rows rows
-             :row-count (length rows) :column-count (apply #'max (mapcar #'length rows))
-             :column-titles-p header :source-clean clean :source-lines (vconcat lines)
-             :source-spans (vconcat spans-by-row) :source-rows (vconcat rows)
-             :source-positions (vconcat (nreverse positions-by-row)))))))
+       (append (list :column-titles-p header :source-clean clean
+                     :source-lines (vconcat (nreverse lines))
+                     :source-spans (vconcat (nreverse spans-by-row)))
+               (emacsvox-table-reader--index-rows
+                region (nreverse rows) (vconcat (nreverse positions-by-row))))))))
 
 (provide 'emacsvox-table-reader)
 ;;; emacsvox-table-reader.el ends here
