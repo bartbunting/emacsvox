@@ -275,6 +275,16 @@ The protected send can finish before the next prompt or line break."
   (or (emacsvox-terminal--protected-row-p)
       (eq (emacsvox-terminal--observation-hold) 'protected-input)))
 
+(defun emacsvox-terminal--input-session ()
+  "Identify the buffer and process generation that received an input command."
+  (cons (current-buffer) emacsvox-terminal--generation))
+
+(defun emacsvox-terminal--current-input-p (session)
+  "Whether SESSION still owns this buffer and can report ordinary input."
+  (and (eq (car session) (current-buffer))
+       (eql (cdr session) emacsvox-terminal--generation)
+       (not (emacsvox-terminal--input-protected-p))))
+
 (defvar-local emacsvox-terminal--alternate-screen-output 'automatic
   "Policy for alternate output, automatic, t to opt in, or nil to opt out.")
 

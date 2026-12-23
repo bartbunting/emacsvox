@@ -48,16 +48,13 @@ so the recipient can respect hidden or muted characters."
   ;; EOF and failed edits must not repeat a previous local deletion.
   (emacsvox-terminal--remember-line-result nil)
   (let ((draft (emacsvox-terminal--draft-at-point))
-        (buffer (current-buffer))
-        (generation emacsvox-terminal--generation))
+        (session (emacsvox-terminal--input-session)))
     (when (and draft (integerp count) (/= count 0)
                (<= (car draft) (+ (point) count) (cdr draft))
                (emacsvox-terminal--live-foreground-p)
                (not (emacsvox-terminal--input-protected-p)))
       (lambda (text)
-        (when (and (eq buffer (current-buffer))
-                   (eql generation emacsvox-terminal--generation)
-                   (not (emacsvox-terminal--input-protected-p)))
+        (when (emacsvox-terminal--current-input-p session)
           (emacsvox-terminal--report-line-edit
            report (if (length= text 1) 'deleted-character 'deleted-text) text))))))
 

@@ -43,18 +43,12 @@
 (defvar emacsvox-terminal--draft-outcome nil
   "Local Tab outcome while the current lookup or its retry runs.")
 
-(defun emacsvox-terminal--current-draft-p (restriction)
-  "Whether RESTRICTION can still examine input in this terminal session."
-  (and (eq (car restriction) (current-buffer))
-       (eql (cdr restriction) emacsvox-terminal--generation)
-       (not (emacsvox-terminal--input-protected-p))))
-
 (defun emacsvox-terminal--restore-draft-restriction ()
   "Exclude new terminal output before returning to a completion provider.
 Output inserted at the start of a narrowed region becomes part of it.
 An adapter that replaces the draft can also lose the narrowing entirely."
   (when (eq (car emacsvox-terminal--draft-restriction) (current-buffer))
-    (if-let* (((emacsvox-terminal--current-draft-p emacsvox-terminal--draft-restriction))
+    (if-let* (((emacsvox-terminal--current-input-p emacsvox-terminal--draft-restriction))
               (draft (save-restriction (widen) (emacsvox-terminal--draft-bounds))))
         (narrow-to-region (car draft) (cdr draft))
       ;; The original line editor or terminal session ended.
@@ -71,7 +65,7 @@ An adapter that replaces the draft can also lose the narrowing entirely."
   "Check PREDICATE inside the live draft on subsequent commands."
   (let ((restriction emacsvox-terminal--draft-restriction))
     (lambda ()
-      (when-let* (((emacsvox-terminal--current-draft-p restriction))
+      (when-let* (((emacsvox-terminal--current-input-p restriction))
                   (draft (emacsvox-terminal--draft-at-point)))
         (let ((emacsvox-terminal--draft-restriction restriction))
           (save-restriction
@@ -80,7 +74,7 @@ An adapter that replaces the draft can also lose the narrowing entirely."
 
 (defun emacsvox-terminal--lookup-bounds ()
   "Return the current draft if it still belongs to this focused lookup."
-  (when-let* (((emacsvox-terminal--current-draft-p emacsvox-terminal--draft-restriction))
+  (when-let* (((emacsvox-terminal--current-input-p emacsvox-terminal--draft-restriction))
               ((emacsvox-terminal--live-foreground-p))
               ((not (emacsvox-terminal--call :redraw-pending))))
     (emacsvox-terminal--draft-at-point)))
@@ -146,8 +140,7 @@ COMMAND narrows to the draft and calls `completion-at-point'.  Its provider
 may recheck the field after COMMAND has restored the full terminal."
   (let ((ems--interactive-fn-name 'completion-at-point)
         (emacsvox-terminal--draft-outcome 'failed)
-        (emacsvox-terminal--draft-restriction
-         (cons (current-buffer) emacsvox-terminal--generation)))
+        (emacsvox-terminal--draft-restriction (emacsvox-terminal--input-session)))
     (unwind-protect
         (save-restriction (emacsvox-terminal--query-draft command))
       (when (and emacsvox-terminal--draft-outcome (emacsvox-terminal--lookup-bounds))
