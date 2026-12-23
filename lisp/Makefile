@@ -507,7 +507,7 @@ integrations/notmuch/emacsvox-notmuch.elc \
 integrations/emacsvox-nov.elc \
 integrations/emacsvox-nxml.elc \
 integrations/emacsvox-ocr.elc \
-integrations/emacsvox-org.elc \
+integrations/org/emacsvox-org.elc \
 integrations/emacsvox-org-srs.elc \
 integrations/emacsvox-orgalist.elc \
 integrations/emacsvox-outline.elc \
@@ -662,7 +662,7 @@ integrations/agent-shell/emacsvox-agent-shell.elc: \
 integrations/agent-shell/emacsvox-agent-shell-motion.elc integrations/agent-shell/emacsvox-agent-shell-presentation.elc \
 integrations/agent-shell/emacsvox-agent-shell-interaction.elc integrations/agent-shell/emacsvox-agent-shell-events.elc \
 integrations/agent-shell/emacsvox-agent-shell-tables.elc integrations/agent-shell/emacsvox-agent-shell-navigation.elc
-integrations/emacsvox-markdown.elc integrations/emacsvox-org.elc: core/tables/emacsvox-table-reader.elc core/emacsvox-text-tree.elc
+integrations/emacsvox-markdown.elc integrations/org/emacsvox-org.elc: core/tables/emacsvox-table-reader.elc core/emacsvox-text-tree.elc
 
 terminal/mux/emacsvox-terminal-area.elc: terminal/screen/emacsvox-terminal-snapshot.elc
 terminal/screen/emacsvox-terminal-coverage.elc: terminal/mux/emacsvox-terminal-area.elc
@@ -1032,7 +1032,7 @@ integrations/emacsvox-ispell.elc integrations/emacsvox-ivy.elc \
 integrations/emacsvox-librivox.elc integrations/emacsvox-lispy.elc \
 integrations/magit/emacsvox-magit.elc integrations/emacsvox-markdown.elc \
 integrations/emacsvox-message.elc integrations/emacsvox-muggle-yank.elc \
-integrations/emacsvox-nxml.elc integrations/emacsvox-org.elc \
+integrations/emacsvox-nxml.elc integrations/org/emacsvox-org.elc \
 integrations/emacsvox-re-builder.elc integrations/emacsvox-reftex.elc \
 integrations/emacsvox-rst.elc integrations/emacsvox-sage.elc \
 integrations/emacsvox-sdcv.elc integrations/emacsvox-sgml-mode.elc \

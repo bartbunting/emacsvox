@@ -11,6 +11,7 @@ integrations
 integrations/agent-shell
 integrations/magit
 integrations/notmuch
+integrations/org
 terminal
 terminal/adapters/eat
 terminal/adapters/eterm

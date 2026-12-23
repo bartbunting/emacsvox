@@ -19,7 +19,7 @@
                    ("core/tables/emacsvox-table-speech" . emacsvox-table-reader--format)
                    ("core/tables/emacsvox-table-reader" . emacsvox-table-reader-mode)
                    ("integrations/emacsvox-markdown" . emacsvox-markdown--table-snapshot)
-                   ("integrations/emacsvox-org" . emacsvox-org--table-snapshot)))
+                   ("integrations/org/emacsvox-org" . emacsvox-org--table-snapshot)))
     (let ((file (expand-file-name (concat (car entry) suffix) directory)))
       (load file nil nil t)
       (unless (equal (file-truename file)

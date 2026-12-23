@@ -52,7 +52,7 @@ editing protection.
 
 ** Org
 
-[[file:../lisp/integrations/emacsvox-org.el][The Org integration]] speaks after native field and row movement. Tab/Shift-Tab
+[[file:../lisp/integrations/org/emacsvox-org.el][The Org integration]] speaks after native field and row movement. Tab/Shift-Tab
 move between fields, Return moves down, and Emacsvox binds Shift-Return to
 previous-row movement. Plain Up/Down remain ordinary line movement.
 

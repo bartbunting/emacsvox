@@ -190,7 +190,7 @@ after moving, and [[file:../../lisp/core/tables/emacsvox-table-reader.el::563][p
 directions, checking candidate syntax, while
 [[file:../../lisp/integrations/emacsvox-markdown.el::965][cell cleaning]] creates a temporary buffer even
 for plain text. The Org adapter enters the same reconstruction path at
-[[file:../../lisp/integrations/emacsvox-org.el::2740][emacsvox-org--table-snapshot]].
+[[file:../../lisp/integrations/org/emacsvox-org.el::2740][emacsvox-org--table-snapshot]].
 
 Tables contain four columns, a header/delimiter, and 10 to 2,000 data rows.
 The 2,000-row source is 95,832 characters, so a very large document is not

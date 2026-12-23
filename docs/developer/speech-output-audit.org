@@ -190,7 +190,7 @@ This test used the core =next-line= command, independent of the agenda's
 own navigation commands.
 
 The [[file:../../lisp/core/emacsvox-speak.el::756][visual reader]] bypasses the [[file:../../lisp/core/emacsvox-speak.el::547][reading transform]] used for
-[[file:../../lisp/integrations/emacsvox-org.el::252][headings]] and [[file:../../lisp/integrations/emacsvox-org.el::1168][agenda rows]]. Apply the transform to complete rows and
+[[file:../../lisp/integrations/org/emacsvox-org.el::252][headings]] and [[file:../../lisp/integrations/org/emacsvox-org.el::1168][agenda rows]]. Apply the transform to complete rows and
 test wrapped continuations separately so prefixes occur only once.
 
 ** 13. A line containing only a named symbol loses its name

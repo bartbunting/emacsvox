@@ -15,8 +15,8 @@
 (let ((module
        (expand-file-name
         (if (equal (getenv "EMACSVOX_ORG_TEST_LOAD") "compiled")
-            "../lisp/integrations/emacsvox-org.elc"
-          "../lisp/integrations/emacsvox-org.el")
+            "../lisp/integrations/org/emacsvox-org.elc"
+          "../lisp/integrations/org/emacsvox-org.el")
         (file-name-directory (or load-file-name buffer-file-name)))))
   ;; Prefer source unless the fresh-session compiled gate explicitly opts in.
   (load module nil nil))
