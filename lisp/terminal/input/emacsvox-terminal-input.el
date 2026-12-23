@@ -70,6 +70,21 @@ Start at the current input row before sending anything to the program."
   (emacsvox-terminal--remember-input-row-offset)
   (emacsvox-terminal--reset-editing))
 
+(defun emacsvox-terminal--deliver-paste (text send &optional report)
+  "Prepare for the echo of TEXT and call SEND exactly once.
+Call REPORT only after success in the original foreground terminal.
+The sender can yield to a process filter or a change of speech destination."
+  (if (emacsvox-terminal--input-protected-p)
+      (funcall send)
+    (emacsvox-terminal--prepare-paste text)
+    (let ((session (emacsvox-terminal--input-session))
+          (origin emacsvox-terminal--feedback-origin))
+      (prog1 (funcall send)
+        (when (and report origin (emacsvox-terminal--current-input-p session)
+                   (emacsvox-terminal--foreground-p)
+                   (emacsvox-terminal--origin-current-p origin))
+          (funcall report))))))
+
 (defun emacsvox-terminal--interrupt-for-submit ()
   "Stop main speech before submitting foreground terminal input."
   (when (and (emacsvox-terminal--live-p)

@@ -368,6 +368,25 @@
       (emacsvox-ghostel-test--paint (concat "lab$ " text "\nanswer\n"))
       (should (equal '("Pasted terminal input" "answer") emacsvox-ghostel-test--speech)))))
 
+(ert-deftest emacsvox-ghostel-paste-stays-in-its-session ()
+  "A restarted terminal must not announce a paste to its predecessor."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--paint "lab$ ")
+    (setq emacsvox-ghostel-test--speech nil)
+    (let ((this-command 'ghostel-yank) sent)
+      (should-error (emacsvox-ghostel--paste (lambda (_) (user-error "Failed send")) "sample")
+                    :type 'user-error)
+      (should-not emacsvox-ghostel-test--speech)
+      (should (eq 'delivered
+                  (emacsvox-ghostel--paste
+                   (lambda (text)
+                     (push text sent)
+                     (emacsvox-terminal--advance-generation)
+                     'delivered)
+                   "sample")))
+      (should (equal sent '("sample")))
+      (should-not emacsvox-ghostel-test--speech))))
+
 (ert-deftest emacsvox-ghostel-key-ownership ()
   "Deliver one event and leave keys in copy mode to the emulator."
   (emacsvox-ghostel-test--terminal

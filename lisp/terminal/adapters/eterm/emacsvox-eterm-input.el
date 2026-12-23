@@ -99,12 +99,11 @@ A prefix argument or an active region requests indentation directly."
    ((and (memq this-command '(term-paste term-mouse-paste term--xterm-paste
                               emacsvox-eterm-paste-register))
          (stringp chars) (not (string-empty-p chars)))
-    (emacsvox-terminal--prepare-paste chars)
-    (prog1 (funcall original chars)
-      ;; The register command already plays the yank icon.
-      (when (and (not (eq this-command 'emacsvox-eterm-paste-register))
-                 (emacsvox-terminal--foreground-p))
-        (emacsvox-terminal--present-paste))))
+    ;; The register command already plays the yank icon.
+    (emacsvox-terminal--deliver-paste
+     chars (lambda () (funcall original chars))
+     (unless (eq this-command 'emacsvox-eterm-paste-register)
+       #'emacsvox-terminal--present-paste)))
    ((emacsvox-eterm--raw-key-p)
     (emacsvox-terminal--deliver-input 1 last-command-event (lambda () (funcall original chars))))
    (t (funcall original chars))))
@@ -116,12 +115,12 @@ A prefix argument or an active region requests indentation directly."
     (let* ((sender term-input-sender)
            (term-input-sender
             (lambda (process input)
-              (if (term-in-line-mode)
-                  (emacsvox-terminal--deliver-line input (lambda () (funcall sender process input)))
-                ;; Switching back to character mode transfers the draft
-                ;; without a newline.  Suppress its echo until Return.
-                (emacsvox-terminal--prepare-paste input)
-                (funcall sender process input)))))
+              (let ((send (lambda () (funcall sender process input))))
+                (if (term-in-line-mode)
+                    (emacsvox-terminal--deliver-line input send)
+                  ;; Switching back to character mode transfers the draft
+                  ;; without a newline.  Suppress its echo until Return.
+                  (emacsvox-terminal--deliver-paste input send))))))
       (funcall original))))
 
 (defun emacsvox-eterm--install-input ()

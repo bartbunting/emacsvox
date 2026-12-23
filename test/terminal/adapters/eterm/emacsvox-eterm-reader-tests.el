@@ -351,6 +351,20 @@
      (:key ?\r) (:sent "\r")
      "\r\nanswer\r\n" (:wait 400) (:speech "answer"))))
 
+(ert-deftest emacsvox-eterm-paste-stays-in-its-session ()
+  "Only confirm a successful paste at the original speech destination."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "host$ " '(:wait 200) '(:speech "host$ ")
+         (lambda ()
+           (let ((this-command 'term-paste) (destination 'first))
+             (cl-letf (((symbol-function 'emacsvox-frame-speech-endpoint)
+                        (lambda () destination))
+                       ((symbol-function 'process-send-string)
+                        (lambda (_proc _text) (setq destination 'second))))
+               (term-send-raw-string "sample"))))
+         '(:speech))))
+
 (ert-deftest emacsvox-eterm-failed-and-programmatic-sends ()
   "Preserve send errors and never infer a keystroke from arbitrary output."
   (emacsvox-eterm-test--replay

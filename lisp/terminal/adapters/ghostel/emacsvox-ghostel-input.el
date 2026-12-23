@@ -146,12 +146,11 @@ At the end of the draft Ghostel handles EOF or a boundary error."
   (if (or (not (stringp text)) (string-empty-p text)
           (not (emacsvox-ghostel--input-ready-p)))
       (funcall original text)
-    (emacsvox-terminal--prepare-paste text)
-    (prog1 (funcall original text)
-      (when (and (emacsvox-terminal--foreground-p)
-                 (memq this-command '(ghostel-paste ghostel-yank ghostel-yank-pop
-                                      ghostel-xterm-paste ghostel-mouse-paste-primary-or-release)))
-        (emacsvox-terminal--present-paste)))))
+    (emacsvox-terminal--deliver-paste
+     text (lambda () (funcall original text))
+     (when (memq this-command '(ghostel-paste ghostel-yank ghostel-yank-pop
+                                ghostel-xterm-paste ghostel-mouse-paste-primary-or-release))
+       #'emacsvox-terminal--present-paste))))
 
 (defun emacsvox-ghostel--install-input ()
   "Install the speech prefix and observe input after Ghostel loads."
