@@ -91,5 +91,79 @@ If the input disappears or no longer contains the field, end completion."
               (setcar completion-in-region--data position)))
         (emacsvox-completion-field--close)))))
 
+(defvar emacsvox-completion-field--interface-function #'funcall
+  "Call a completion command with any temporary interface bindings.")
+
+(defvar emacsvox-completion-field--release-hook nil
+  "Functions to release temporary completion settings when editing ends.")
+
+(defvar emacsvox-completion-field--source nil
+  "Buffer whose moving input is being completed.")
+
+(defun emacsvox-completion-field--position-p (position)
+  "Whether POSITION is an integer or a marker in this buffer."
+  (or (integerp position)
+      (and (markerp position) (eq (marker-buffer position) (current-buffer)))))
+
+(defun emacsvox-completion-field--within-p (from to start end)
+  "Check that FROM and TO describe a field within START and END."
+  (and (emacsvox-completion-field--position-p from)
+       (emacsvox-completion-field--position-p to)
+       (<= start from to end)))
+
+(defun emacsvox-completion-field--stale-p (problem start end)
+  "Check whether PROBLEM refers to field positions within the old START and END."
+  ;; Emacs 30 can pass the start marker to a buffer operation.  Emacs 31
+  ;; catches the same stale field in `completion-in-region' first.
+  (pcase problem
+    ((or `(args-out-of-range ,(pred (eq (current-buffer))) ,from ,to)
+         `(cl-assertion-failed (<= ,_ (point) ,_) ,from ,_ ,to))
+     (emacsvox-completion-field--within-p from to start end))))
+
+(defun emacsvox-completion-field--candidates (function)
+  "Report stale positions returned by FUNCTION before a menu skips a source.
+The caller can then decide whether the same input is safe to retry."
+  (let* ((start (point-min)) (end (point-max))
+         (data (funcall function)))
+    (pcase data
+      (`(,from ,to ,_ . ,_)
+       (when (and (eq emacsvox-completion-field--source (current-buffer))
+                  (/= start (point-min))
+                  (emacsvox-completion-field--within-p from to start end)
+                  (not (<= (point-min) from (point) to (point-max))))
+         (signal 'args-out-of-range (list (current-buffer) from to)))))
+    data))
+
+(defun emacsvox-completion-field--in-region (provider wrap-predicate beg end table &optional pred)
+  "Pass BEG, END, TABLE and PRED to PROVIDER and follow its field.
+WRAP-PREDICATE scopes subsequent checks to the same editable input."
+  (let ((completion-in-region-function provider))
+    (if (not (eq emacsvox-completion-field--source (current-buffer)))
+        (funcall provider beg end table pred)
+      (let ((offset (- beg (point-min)))
+            (completion-in-region-mode-predicate
+             (when completion-in-region-mode-predicate
+               (funcall wrap-predicate completion-in-region-mode-predicate))))
+        (prog1 (funcall provider beg end table pred)
+          (emacsvox-completion-field--track beg offset))))))
+
+(defun emacsvox-completion-field--complete (command wrap-predicate)
+  "Run COMMAND in moving input using the configured completion interface.
+COMMAND narrows to the editable text.  WRAP-PREDICATE adapts Emacs's
+field predicate so it can find the input again on subsequent commands."
+  (let ((emacsvox-completion-field--source (current-buffer)))
+    (funcall
+     emacsvox-completion-field--interface-function
+     (lambda ()
+       (let ((completion-in-region-function
+              (apply-partially #'emacsvox-completion-field--in-region
+                               completion-in-region-function wrap-predicate)))
+         (funcall command))))))
+
+(defun emacsvox-completion-field--release ()
+  "End a tracked field and restore any temporary interface settings."
+  (emacsvox-completion-field--close)
+  (run-hooks 'emacsvox-completion-field--release-hook))
+
 (provide 'emacsvox-completion-field)
 ;;; emacsvox-completion-field.el ends here

@@ -44,7 +44,6 @@
 (defvar corfu-mode-major-mode)
 (defvar corfu-mode-set-explicitly)
 (defvar corfu-mode--set-explicitly)
-(defvar emacsvox-terminal--draft-completion-function)
 (defvar emacsvox-advice-completion--provider)
 (defvar emacsvox-advice-completion--voice-state)
 (defvar emacsvox--completion-choice)
@@ -106,9 +105,6 @@
 (defvar-local emacsvox-corfu--draft-provider nil
   "Corfu provider enabled for a temporary editable draft in this buffer.")
 
-(defvar emacsvox-corfu--draft-buffer nil
-  "Buffer whose explicit draft lookup is in progress.")
-
 (defun emacsvox-corfu--prepare-draft ()
   "Recheck global Corfu on explicit completion in a newly editable draft.
 Global mode may have skipped the buffer while it was read-only.
@@ -139,31 +135,15 @@ though Corfu owns Control-M.  Keep the global Corfu map unchanged."
         (define-key map [return] (or (lookup-key corfu-map "\r") #'corfu-insert)))
       (unless (lookup-key corfu-map [tab])
         (define-key map [tab] (lookup-key corfu-map "\t")))
-      (let ((corfu-map map)
-            (emacsvox-corfu--draft-buffer (current-buffer)))
+      (let ((corfu-map map))
         (funcall original complete)))))
-
-(defun emacsvox-corfu--draft-candidates (function)
-  "Report stale positions returned by FUNCTION before Corfu tries another source.
-Corfu silently skips a field that no longer contains point.  The draft
-reader can retry the original lookup if only its location changed."
-  (let* ((start (point-min)) (end (point-max))
-         (data (funcall function)))
-    (pcase data
-      (`(,from ,to ,_ . ,_)
-       (when (and (eq emacsvox-corfu--draft-buffer (current-buffer))
-                  (/= start (point-min))
-                  (integer-or-marker-p from) (integer-or-marker-p to)
-                  (<= start from to end)
-                  (not (<= (point-min) from (point) to (point-max))))
-         (signal 'args-out-of-range (list (current-buffer) from to)))))
-    data))
 
 (defun emacsvox-corfu--draft-capf (original function &rest args)
   "Let ORIGINAL check FUNCTION while preserving its identity for later calls."
-  (if (not (eq emacsvox-corfu--draft-buffer (current-buffer)))
+  ;; Corfu silently skips a field that no longer contains point.
+  (if (not (eq emacsvox-completion-field--source (current-buffer)))
       (apply original function args)
-    (let* ((checked (lambda () (emacsvox-corfu--draft-candidates function)))
+    (let* ((checked (lambda () (emacsvox-completion-field--candidates function)))
            (result (apply original checked args)))
       (if (eq checked (car-safe result)) (cons function (cdr result)) result))))
 
@@ -178,10 +158,9 @@ reader can retry the original lookup if only its location changed."
       (let ((corfu-mode-set-explicitly nil) (corfu-mode--set-explicitly nil))
         (corfu-mode -1)))))
 
-(with-eval-after-load 'emacsvox-terminal-draft-completion
-  (add-function :around emacsvox-terminal--draft-completion-function
-                #'emacsvox-corfu--complete-draft)
-  (add-hook 'emacsvox-terminal--draft-finish-hook #'emacsvox-corfu--finish-draft))
+(add-function :around emacsvox-completion-field--interface-function
+              #'emacsvox-corfu--complete-draft)
+(add-hook 'emacsvox-completion-field--release-hook #'emacsvox-corfu--finish-draft)
 
 ;;;  Helper functions:
 

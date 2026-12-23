@@ -24,8 +24,8 @@
             (completion-in-region-mode-predicate #'always))
         (unwind-protect
             (progn
-              (completion-in-region start (point) table)
-              (emacsvox-completion-field--track start 0)
+              (emacsvox-completion-field--complete
+               (lambda () (completion-in-region start (point) table)) #'identity)
               (should (emacsvox-completion-field--active-p))
               (should (eq table (emacsvox-completion-field--table)))
               (goto-char start)
@@ -56,6 +56,23 @@
         (emacsvox-completion-field--close)
         (should completion-in-region-mode)
         (should (equal (apply #'buffer-substring (emacsvox-completion-field--bounds)) "ev"))))))
+
+(ert-deftest emacsvox-completion-field-rechecks-only-the-original-buffer ()
+  "Completing in a second buffer must leave its field independent."
+  (with-temp-buffer
+    (emacsvox-completion-field--complete
+     (lambda ()
+       (with-temp-buffer
+         (insert "ev")
+         (let ((completion-auto-help t) (completion-cycle-threshold nil)
+               (completion-in-region-mode-predicate #'always))
+           (unwind-protect
+               (progn
+                 (completion-in-region (point-min) (point) '("event" "eval"))
+                 (emacsvox-completion-field--release)
+                 (should completion-in-region-mode))
+             (when completion-in-region-mode (completion-in-region-mode -1))))))
+     (lambda (_) (ert-fail "Replaced the second buffer's predicate")))))
 
 (provide 'emacsvox-completion-field-tests)
 ;;; emacsvox-completion-field-tests.el ends here

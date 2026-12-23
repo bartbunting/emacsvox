@@ -38,12 +38,6 @@
 (declare-function emacsvox-terminal--protected-row-p "emacsvox-terminal-frontier" ())
 (defvar ems--interactive-fn-name)
 
-(defvar emacsvox-terminal--draft-completion-function #'funcall
-  "Run a draft completion thunk with any temporary interface bindings.")
-
-(defvar emacsvox-terminal--draft-finish-hook nil
-  "Functions that release a completion interface when line editing ends.")
-
 (defvar emacsvox-terminal--draft-restriction nil
   "Buffer and generation while a provider examines the editable draft.")
 
@@ -87,36 +81,6 @@ An adapter that replaces the draft can also lose the narrowing entirely."
             (narrow-to-region (car draft) (cdr draft))
             (funcall predicate)))))))
 
-(defun emacsvox-terminal--run-draft-command (command)
-  "Keep COMMAND's narrowed input for subsequent field checks."
-  (let* ((provider completion-in-region-function)
-         (completion-in-region-function
-          (lambda (beg end table &optional pred)
-            (let* ((offset (- beg (point-min)))
-                   (completion-in-region-function provider)
-                   (completion-in-region-mode-predicate
-                    (when completion-in-region-mode-predicate
-                      (emacsvox-terminal--draft-predicate completion-in-region-mode-predicate))))
-              (prog1 (funcall provider beg end table pred)
-                (emacsvox-completion-field--track beg offset))))))
-    (funcall command)))
-
-(defun emacsvox-terminal--draft-bound-p (position)
-  "Whether POSITION is an integer or a marker in this buffer."
-  (or (integerp position)
-      (and (markerp position) (eq (marker-buffer position) (current-buffer)))))
-
-(defun emacsvox-terminal--stale-completion-p (problem start end)
-  "Check whether PROBLEM refers to field positions within the old START and END."
-  ;; Emacs 30 can pass the start marker to a buffer operation.  Emacs 31
-  ;; catches the same stale field in `completion-in-region' first.
-  (pcase problem
-    ((or `(args-out-of-range ,(pred (eq (current-buffer))) ,from ,to)
-         `(cl-assertion-failed (<= ,_ (point) ,_) ,from ,_ ,to))
-     (and (emacsvox-terminal--draft-bound-p from)
-          (emacsvox-terminal--draft-bound-p to)
-          (<= start from to end)))))
-
 (defun emacsvox-terminal--unchanged-draft-start (offset input)
   "Locate INPUT in this session if point still has the same OFFSET.
 INPUT is a digest of the editable text.  Output can change the rest of
@@ -142,13 +106,13 @@ fallback edit when a completion provider returns nil."
          (offset (and start (- (point) start)))
          (input (and offset (secure-hash 'sha256 (current-buffer) start end))))
     (condition-case problem
-        (or (emacsvox-terminal--run-draft-command command)
+        (or (emacsvox-completion-field--complete command #'emacsvox-terminal--draft-predicate)
             (and input
                  (or completion-in-region-mode
                      (not (emacsvox-terminal--unchanged-draft-start offset input)))))
       ((args-out-of-range cl-assertion-failed)
        (unless (and input (not completion-in-region-mode)
-                    (emacsvox-terminal--stale-completion-p problem start end)
+                    (emacsvox-completion-field--stale-p problem start end)
                     (when-let* ((new (emacsvox-terminal--unchanged-draft-start offset input)))
                       (/= start new)))
          (signal (car problem) (cdr problem)))
@@ -165,13 +129,11 @@ may recheck the field after COMMAND has restored the full terminal."
         (emacsvox-terminal--draft-restriction
          (cons (current-buffer) emacsvox-terminal--generation)))
     (save-restriction
-      (funcall emacsvox-terminal--draft-completion-function
-               (lambda () (emacsvox-terminal--query-draft command))))))
+      (emacsvox-terminal--query-draft command))))
 
 (defun emacsvox-terminal--finish-draft ()
   "Release any completion interface enabled temporarily for this draft."
-  (emacsvox-completion-field--close)
-  (run-hooks 'emacsvox-terminal--draft-finish-hook))
+  (emacsvox-completion-field--release))
 
 (defun emacsvox-terminal--complete-input ()
   "Offer only the editable line at point to Emacs completion."

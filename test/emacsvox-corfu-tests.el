@@ -24,6 +24,20 @@
   (dolist (entry emacsvox-corfu--face-map)
     (should (facep (car entry)))))
 
+(ert-deftest emacsvox-corfu-moving-field-retains-the-original-provider ()
+  "Emacs must be able to recheck the same source once the lookup has ended."
+  (with-temp-buffer
+    (insert "ev")
+    (let ((provider (lambda () (list (point-min) (point) '("eval" "event")))))
+      (corfu-mode 1)
+      (unwind-protect
+          (let ((result (emacsvox-completion-field--complete
+                         (lambda () (corfu--capf-wrapper provider)) #'identity)))
+            (should (eq (car result) provider))
+            (insert "a")
+            (should (equal (funcall (car result)) '(1 4 ("eval" "event")))))
+        (corfu-mode -1)))))
+
 (ert-deftest emacsvox-corfu-navigation-is-target-aware ()
   "Only the matching interactive Corfu navigation command speaks."
   (let ((ems--interactive-fn-name 'corfu-next)
