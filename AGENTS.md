@@ -177,6 +177,12 @@ review.
   restate the implementation. Run the affected suite and applicable gates;
   broaden testing when shared behavior changes or failures warrant it. Reuse
   checks that already passed for the same code and environment.
+- Run ordinary batch checks in the sandbox. When it blocks local sockets,
+  request permission on the first run of checks that need Xvfb or a real
+  server connection. Use private test displays and socket directories.
+  On WSL, account for native Windows interop before running `make unit-test`.
+  It tests the Windows launcher when PowerShell and `wslpath` are available.
+  Scope any permission request to the affected check.
 - When a bug depends on graphical layout, overlays, wrapping, or focus, include
   a real graphical Emacs check. Mocked visual bounds cannot establish that Emacs
   renders or navigates the live buffer correctly. Report graphical tests skipped
