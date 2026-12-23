@@ -40,23 +40,25 @@ and captured the percentages and cost at speech preparation.
 
 * Timing
 
-Only the isolated library load showed a consistent improvement. Loading
-the whole integration still brings in eight Agent Shell libraries. The
-ordinary speech timings overlapped. These measurements exclude agent
-response time, synthesis, playback and user perception.
+Loading presentation alone was faster in every pair. It loaded one
+Emacsvox Agent Shell library, down from five. The full integration still
+loads eight. Its median load time rose by about 1.2 ms. The faster
+version varied across pairs for full loading and speech preparation.
+These measurements exclude agent response time, synthesis and playback.
 
-| Operation | Before, median | After, median |
-|----------------------------------+----------------+---------------|
-| Load presentation alone | 6.30 ms | 1.09 ms |
-| Load the full integration | 24.66 ms | 23.78 ms |
-| Prepare a 51-character line | 20.0 µs | 21.1 µs |
-| Prepare a 4,159-character answer | 1.53 ms | 1.56 ms |
+| Operation                       | Before, median | After, median | Pairs faster after |
+|---------------------------------+----------------+---------------+--------------------|
+| Load presentation alone         |        6.35 ms |       1.20 ms |           30 of 30 |
+| Load the full integration       |       25.81 ms |      27.02 ms |           13 of 30 |
+| Prepare a 51-character line     |        21.5 µs |       22.3 µs |           13 of 30 |
+| Prepare a 4,159-character answer |        1.69 ms |       1.76 ms |           12 of 30 |
 
-Compare the Agent Shell libraries from =bfb72de65= and =0cba6938e= on
-Emacs 31.0.90. For each load, start a fresh batch Emacs with Agent Shell
-and the Emacsvox preamble already loaded. Alternate build order across
-30 pairs. Time =require= and count the loaded Emacsvox Agent Shell
-features. Presentation alone loaded five libraries before and one after.
+Compare the Agent Shell libraries from =bfb72de65= and =a5bd1c7aa= on
+Emacs 31.0.90. Include each version's table reader, editing and message
+libraries, and the shared input protection library in the later build.
+For each load, start a fresh batch Emacs with Agent Shell 1.1.5 and the
+same Emacsvox preamble already loaded. Alternate build order across
+30 pairs. Time =require= and count loaded Emacsvox Agent Shell features.
 
 After the full load, call =emacsvox-agent-shell--prepare-speech-text=
 in an Agent Shell buffer. Give the default face to the line “The process
@@ -67,6 +69,6 @@ table uses medians of the per-run means. No garbage collection occurred
 inside the timed loops.
 
 Keep both sets of byte-code in fresh directories and check the function
-objects as well as the loaded paths. A preliminary run used a cached
-native renderer for one build even with just-in-time compilation disabled.
-The table excludes that run.
+objects as well as the loaded paths. The table excludes trials that
+picked up a cached native renderer or mixed the two versions of the
+shared libraries.
