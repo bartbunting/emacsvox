@@ -12,14 +12,53 @@
 (require 'emacsvox-aural-explanation)
 (require 'emacsvox-advice)
 
-(let ((module
-       (expand-file-name
-        (if (equal (getenv "EMACSVOX_ORG_TEST_LOAD") "compiled")
-            "../lisp/integrations/org/emacsvox-org.elc"
-          "../lisp/integrations/org/emacsvox-org.el")
-        (file-name-directory (or load-file-name buffer-file-name)))))
-  ;; Prefer source unless the fresh-session compiled gate explicitly opts in.
-  (load module nil nil))
+(defconst emacsvox-org-test--libraries
+  (let ((directory (expand-file-name "../lisp/integrations/org/"
+                                     (file-name-directory (or load-file-name buffer-file-name))))
+        (suffix (if (equal (getenv "EMACSVOX_ORG_TEST_LOAD") "compiled") ".elc" ".el")))
+    (mapcar (lambda (entry)
+              (cons (expand-file-name (concat (car entry) suffix) directory) (cdr entry)))
+            '(("emacsvox-org-agenda-reading" . emacsvox-org--agenda-reading-text)
+              ("emacsvox-org" . emacsvox-org-heading-facts))))
+  "Org libraries in load order and a definition from each.")
+
+;; Loading only the entry point could reuse earlier definitions in this Emacs.
+(dolist (entry emacsvox-org-test--libraries)
+  (load (car entry) nil t t)
+  (unless (file-equal-p (car entry) (symbol-file (cdr entry) 'defun))
+    (error "Org tests loaded the wrong implementation of %s" (cdr entry))))
+
+(ert-deftest emacsvox-org-agenda-libraries-load-without-activation ()
+  "Read a marked time before loading the desktop or enabling Org feedback."
+  (let* ((files (mapcar #'car (butlast emacsvox-org-test--libraries)))
+         (form
+          `(progn
+            (emacsvox-paths--register ,emacsvox-lisp-directory)
+            (load ,(car files) nil t t)
+            (with-temp-buffer
+              (insert (propertize "13:00....." 'face 'org-time-grid))
+              (let ((mark (make-overlay (point-min) (point-max))))
+                (overlay-put mark 'type 'org-marked-entry-overlay)
+                (overlay-put mark 'before-string "*"))
+              (unless (equal "Marked 1 pm" (emacsvox-org--agenda-reading-text
+                                            (buffer-string) (point-min) (point-max) 'line))
+                (error "The standalone reader did not interpret a marked time")))
+            (when (featurep 'emacsvox-preamble)
+              (error "The agenda reader loaded the desktop"))
+            (dolist (file ',(cdr files))
+              (load file nil t t))
+            (when (or (featurep 'emacsvox-org) (featurep 'org-agenda)
+                      (memq 'emacsvox-org--agenda-mode-setup
+                            (bound-and-true-p org-agenda-mode-hook))
+                      (advice-member-p 'emacsvox--advice-org-agenda-next-line-around
+                                       'org-agenda-next-line))
+              (error "The agenda libraries activated Org commands")))))
+    (with-temp-buffer
+      (unless (zerop (call-process
+                      (expand-file-name invocation-name invocation-directory) nil t nil
+                      "-Q" "--batch" "-L" emacsvox-lisp-directory "-l" "emacsvox-paths"
+                      "--eval" (prin1-to-string form)))
+        (ert-fail (buffer-string))))))
 
 ;; Verify that direct advice survives definition of lazily loaded Org commands.
 (require 'org-goto)

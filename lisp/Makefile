@@ -507,6 +507,7 @@ integrations/notmuch/emacsvox-notmuch.elc \
 integrations/emacsvox-nov.elc \
 integrations/emacsvox-nxml.elc \
 integrations/emacsvox-ocr.elc \
+integrations/org/emacsvox-org-agenda-reading.elc \
 integrations/org/emacsvox-org.elc \
 integrations/emacsvox-org-srs.elc \
 integrations/emacsvox-orgalist.elc \
@@ -663,6 +664,10 @@ integrations/agent-shell/emacsvox-agent-shell-motion.elc integrations/agent-shel
 integrations/agent-shell/emacsvox-agent-shell-interaction.elc integrations/agent-shell/emacsvox-agent-shell-events.elc \
 integrations/agent-shell/emacsvox-agent-shell-tables.elc integrations/agent-shell/emacsvox-agent-shell-navigation.elc
 integrations/emacsvox-markdown.elc integrations/org/emacsvox-org.elc: core/tables/emacsvox-table-reader.elc core/emacsvox-text-tree.elc
+integrations/org/emacsvox-org-agenda-reading.elc: core/emacsvox-input-protection.elc \
+aural/emacsvox-aural-submission.elc aural/emacsvox-aural-provider-org.elc \
+aural/emacsvox-aural-provider-workflows.elc
+integrations/org/emacsvox-org.elc: integrations/org/emacsvox-org-agenda-reading.elc
 
 terminal/mux/emacsvox-terminal-area.elc: terminal/screen/emacsvox-terminal-snapshot.elc
 terminal/screen/emacsvox-terminal-coverage.elc: terminal/mux/emacsvox-terminal-area.elc
