@@ -37,7 +37,7 @@
 (require 'term)
 (require 'emacsvox-keymap)
 (declare-function emacsvox-eterm--complete-line "emacsvox-eterm-input" ())
-(declare-function emacsvox-eterm-speak-predefined-window "emacsvox-eterm" ())
+(declare-function emacsvox-eterm-speak-predefined-window "emacsvox-eterm-regions" ())
 
 (defvar emacsvox-eterm-keymap (make-keymap)
   "Keymap for live review without moving the program cursor.")

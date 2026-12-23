@@ -636,6 +636,26 @@
             (error "Lost a review key remapping"))))
       (unless (= visits 2) (error "The review hook ran %s times" visits)))))
 
+(ert-deftest emacsvox-terminal-eterm-window-settings-before-startup ()
+  "A saved table size and Term coordinates survive loading the region commands."
+  (emacsvox-terminal-boundary--check-entry
+   '(progn
+      (setq emacsvox-eterm-maximum-windows 7)
+      (require 'emacsvox-eterm-regions)
+      (when (or (featurep 'emacsvox-eterm) (featurep 'emacsvox-eterm-hooks))
+        (error "Loading region commands activated the Term adapter"))
+      (unless (= 7 (length emacsvox-eterm-window-table))
+        (error "Lost the saved Term window count"))
+      (with-temp-buffer
+        (emacsvox-eterm-record-window 6 '(4 . 2) '(1 . 1) nil t)
+        (unless (and (eq (emacsvox-terminal--region 6) (emacsvox-eterm-get-window 6))
+                     (emacsvox-eterm-coordinate-within-window-p '(0 . 1) 6)
+                     (not (emacsvox-eterm-coordinate-within-window-p '(5 . 1) 6)))
+          (error "Term and the shared reader disagree about a stretched region")))
+      (require 'emacsvox-eterm)
+      (when (aref emacsvox-eterm-window-table 6)
+        (error "A Term region leaked to another buffer")))))
+
 (ert-deftest emacsvox-terminal-adapters-load-independently ()
   "Load the engine and each adapter without the other adapters or packages."
   (let* ((adapters (emacsvox-terminal-boundary--adapters))
