@@ -23,6 +23,12 @@ can resolve a viewport without loading navigation, tables or events.
 Speech level commands live with other session controls because changing
 a level can cancel a pending response.
 
+Agent Shell now checks rows only in its sessions and viewports. In
+ordinary text, a pasted divider leaves the row reader and its speech
+limit intact. Explicit mode line and header requests also keep their
+usual meaning. With brief cues on entry, rereading a middle row of a
+wrapped line says “Continued” even when Agent Shell or Notmuch is loaded.
+
 * Compatibility
 
 Keep the supported minimum at 1.0.4 and the integration pin at 1.0.5.
@@ -33,7 +39,7 @@ upstream usage renderer when present. The [[file:../../test/emacsvox-agent-shell
 copy even on the older pin.
 
 The installed 1.1.5 build matched upstream =b5cc0d7=, with Shell Maker
-0.98.5 and ACP 0.21.1. In both source and compiled runs, 453 batch
+0.98.5 and ACP 0.21.1. In both source and compiled runs, 454 batch
 cases passed. All 22 cases skipped in batch passed on a private X
 display. A separate graphical check invoked Show Usage through ~M-x~
 and captured the percentages and cost at speech preparation.
@@ -42,18 +48,18 @@ and captured the percentages and cost at speech preparation.
 
 Loading presentation alone was faster in every pair. It loaded one
 Emacsvox Agent Shell library, down from five. The full integration still
-loads eight. Its median load time rose by about 1.2 ms. The faster
-version varied across pairs for full loading and speech preparation.
+loads eight. Its median load time rose by about 0.4 ms. Neither full
+loading nor speech preparation showed a consistent speedup.
 These measurements exclude agent response time, synthesis and playback.
 
 | Operation                       | Before, median | After, median | Pairs faster after |
 |---------------------------------+----------------+---------------+--------------------|
-| Load presentation alone         |        6.35 ms |       1.20 ms |           30 of 30 |
-| Load the full integration       |       25.81 ms |      27.02 ms |           13 of 30 |
-| Prepare a 51-character line     |        21.5 µs |       22.3 µs |           13 of 30 |
-| Prepare a 4,159-character answer |        1.69 ms |       1.76 ms |           12 of 30 |
+| Load presentation alone         |        5.99 ms |       1.12 ms |           30 of 30 |
+| Load the full integration       |       23.08 ms |      23.46 ms |           14 of 30 |
+| Prepare a 51-character line     |        19.8 µs |       19.1 µs |           14 of 30 |
+| Prepare a 4,159-character answer |        1.50 ms |       1.53 ms |           15 of 30 |
 
-Compare the Agent Shell libraries from =bfb72de65= and =a5bd1c7aa= on
+Compare the Agent Shell libraries from =bfb72de65= and =d3356240a= on
 Emacs 31.0.90. Include each version's table reader, editing and message
 libraries, and the shared input protection library in the later build.
 For each load, start a fresh batch Emacs with Agent Shell 1.1.5 and the
