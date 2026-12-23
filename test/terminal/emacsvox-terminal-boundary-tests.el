@@ -861,6 +861,21 @@
                          emacsvox-terminal emacsvox-eterm emacsvox-eat emacsvox-ghostel))
         (when (featurep feature) (error "Input feedback loaded %s" feature))))))
 
+(ert-deftest emacsvox-terminal-eat-input-before-startup ()
+  "Forward a repeated key without loading EAT, its renderer or review."
+  (emacsvox-terminal-boundary--check-entry
+   '(progn
+      (require 'emacsvox-eat-input)
+      (with-temp-buffer
+        (unless (equal '(3 ?x) (emacsvox--advice-eat-self-input-around #'list 3 ?x))
+          (error "EAT input changed the event or repeat count")))
+      (dolist (library '(eat emacsvox-eat emacsvox-eat-hooks emacsvox-eat-render
+                         emacsvox-terminal emacsvox-terminal-review-mode emacsvox-terminal-echo))
+        (when (featurep library) (error "EAT input loaded %s" library)))
+      (require 'emacsvox-eat)
+      (unless (memq #'emacsvox-eat-update-hook eat-update-hook)
+        (error "Missing EAT update hook")))))
+
 (ert-deftest emacsvox-terminal-ghostel-input-before-startup ()
   "Submit a draft without loading Ghostel, output hooks or review."
   (emacsvox-terminal-boundary--check-entry

@@ -895,8 +895,8 @@ terminal/review/emacsvox-terminal-review-mode.elc terminal/review/emacsvox-termi
 terminal/review/emacsvox-terminal-result-review.elc terminal/readers/editors/emacsvox-terminal-editor.elc
 terminal/adapters/eat/emacsvox-eat-hooks.elc: terminal/emacsvox-terminal.elc \
 terminal/adapters/eat/emacsvox-eat-display.elc
-terminal/adapters/eat/emacsvox-eat-input.elc: terminal/adapters/eat/emacsvox-eat-hooks.elc \
-terminal/speech/emacsvox-terminal-line-feedback.elc
+terminal/adapters/eat/emacsvox-eat-input.elc: terminal/input/emacsvox-terminal-input.elc \
+terminal/input/emacsvox-terminal-draft-completion.elc terminal/speech/emacsvox-terminal-line-feedback.elc
 terminal/adapters/eat/emacsvox-eat.elc: terminal/adapters/eat/emacsvox-eat-hooks.elc \
 terminal/adapters/eat/emacsvox-eat-display.elc terminal/adapters/eat/emacsvox-eat-input.elc \
 terminal/adapters/eat/emacsvox-eat-installation.elc
