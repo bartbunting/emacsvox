@@ -67,6 +67,16 @@
     'command-input 'object-changed nil '(:command-input-origin copied))
    'edit 'yank-object))
 
+(defun emacsvox-terminal--present-protected-input (status)
+  "Announce protected input STATUS without any prompt or input text."
+  (pcase-let ((`(,text ,event ,icon)
+               (pcase-exhaustive status
+                 ('requested '("Protected input requested" state-changed ask-short-question))
+                 ('sent '("Secure terminal input sent" operation-completed task-done))
+                 ('cancelled '("Secure terminal input cancelled" state-changed close-object)))))
+    (emacsvox-terminal--submit
+     text (emacsvox-terminal--facts 'command-interaction event) 'state-change icon)))
+
 (defun emacsvox-terminal--present-line-edit (result text)
   "Announce a confirmed local RESULT using TEXT only for this edit."
   (pcase-exhaustive result

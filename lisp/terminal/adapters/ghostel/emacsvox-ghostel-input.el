@@ -56,10 +56,7 @@
     (unless emacsvox-terminal--output-frontier
       (emacsvox-terminal--anchor-input-row (emacsvox-ghostel--cursor)))
     (unless ghostel-password-prompt-functions
-      (emacsvox-terminal--submit
-       "Protected input requested"
-       (emacsvox-terminal--facts 'command-interaction 'state-changed)
-       'state-change 'ask-short-question))))
+      (emacsvox-terminal--present-protected-input 'requested))))
 
 (defun emacsvox-ghostel--input-ready-p ()
   "Check for protected input and finish any deferred background paint.

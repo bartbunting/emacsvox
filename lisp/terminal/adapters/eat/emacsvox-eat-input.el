@@ -185,7 +185,8 @@ entry.  Consume the interactive marker here so the outer command stays quiet."
 (defun emacsvox--advice-eat-send-password-around (original &rest arguments)
   "Protect input while passing ARGUMENTS directly to ORIGINAL."
   (emacsvox-terminal--protect-input
-   (lambda () (apply original arguments)) (ems-interactive-p 'eat-send-password)))
+   (lambda () (apply original arguments))
+   (and (ems-interactive-p 'eat-send-password) #'emacsvox-terminal--present-protected-input)))
 
 (defun emacsvox--advice-eat-reload-after (&rest _)
   "Speak after reloading Eat."

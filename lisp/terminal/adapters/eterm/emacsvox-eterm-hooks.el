@@ -32,6 +32,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal)
+(require 'emacsvox-terminal-line-feedback)
 (require 'emacsvox-eterm-pointer)
 
 (defvar term-home-marker)
@@ -122,7 +123,9 @@ Restore CONTROLS only when they came from this process."
                 (count (length term-kill-echo-list)))
             (unwind-protect
                 (prog1 (emacsvox-terminal--protect-input
-                        (lambda () (apply original arguments)) (ems-interactive-p 'term-send-invisible))
+                        (lambda () (apply original arguments))
+                        (and (ems-interactive-p 'term-send-invisible)
+                             #'emacsvox-terminal--present-protected-input))
                   (when (and (= generation emacsvox-terminal--generation) (marker-buffer start))
                     (emacsvox-eterm--end-private-echo)
                     (setq emacsvox-eterm--private-echo (make-overlay start start))

@@ -182,21 +182,9 @@ Start at the current input row before sending anything to the program."
       (emacsvox-terminal--record-input event)))
     action))
 
-(defun emacsvox-terminal--present-secure-input-result (completed-p)
-  "Present a content-free secure input result for COMPLETED-P."
-  (emacsvox-terminal--submit
-   (if completed-p
-       "Secure terminal input sent"
-     "Secure terminal input cancelled")
-   (emacsvox-terminal--facts
-    'command-interaction
-    (if completed-p 'operation-completed 'state-changed))
-   'state-change
-   (if completed-p 'task-done 'close-object)))
-
-(defun emacsvox-terminal--protect-input (send feedback)
+(defun emacsvox-terminal--protect-input (send &optional report)
   "Protect the current terminal while SEND handles private input.
-With FEEDBACK, confirm completion or cancellation without reading text."
+Call REPORT with only `sent' or `cancelled' after clearing sensitive state."
   (let ((terminal (current-buffer))
         (generation emacsvox-terminal--generation)
         completed)
@@ -209,10 +197,10 @@ With FEEDBACK, confirm completion or cancellation without reading text."
             (emacsvox-terminal--clear-sensitive-screen-state)
             ;; A delayed echo can cross soft wraps before the first hard break.
             (when completed (emacsvox-terminal--forget-input-echo 'protected))
-            (when (and feedback (emacsvox-terminal--selected-buffer-p))
+            (when (and report (emacsvox-terminal--selected-buffer-p))
               ;; Feedback must never mask an error from the original send.
               (condition-case nil
-                  (emacsvox-terminal--present-secure-input-result completed)
+                  (funcall report (if completed 'sent 'cancelled))
                 (error nil)))))))))
 
 (defun emacsvox-terminal--deliver-input (count event send)

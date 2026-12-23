@@ -824,9 +824,7 @@
   "A child restarted during a protected send owns its own screen."
   (with-temp-buffer
     (let (spoken)
-      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p) #'always)
-                ((symbol-function 'emacsvox-terminal--submit)
-                 (lambda (&rest _) (setq spoken t))))
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p) #'always))
         (should (eq 'sent
                     (emacsvox-terminal--protect-input
                      (lambda ()
@@ -834,7 +832,7 @@
                        (emacsvox-terminal--advance-generation)
                        (emacsvox-terminal--publish-views '(:text "new session") nil)
                        'sent)
-                     t))))
+                     (lambda (result) (setq spoken result))))))
       (should-not spoken)
       (should-not (emacsvox-terminal--protected-row-p))
       (should (equal (plist-get emacsvox-terminal--screen-snapshot :text) "new session")))))
