@@ -183,9 +183,9 @@ Severity P1 for large Markdown tables; P2 for the measured Org case; confidence
 high. The trigger is ordinary movement while source table reading is active.
 It affects source tables even when no speech is synthesized.
 
-Locations: [[file:../../lisp/core/tables/emacsvox-table-reader.el::895][source-cell]] rebuilds every logical row,
-cell and position. [[file:../../lisp/core/tables/emacsvox-table-reader.el::679][move]] requests snapshots before and
-after moving, and [[file:../../lisp/core/tables/emacsvox-table-reader.el::563][post-command]] requests another.
+At the measured revision, [[file:../../lisp/core/tables/emacsvox-table-reader.el::(defun emacsvox-table-reader--source-cell (][source-cell]] rebuilds every logical row,
+cell and position. [[file:../../lisp/core/tables/emacsvox-table-reader.el::(defun emacsvox-table-reader--move][move]] requests snapshots before and
+after moving, and [[file:../../lisp/core/tables/emacsvox-table-reader.el::(defun emacsvox-table-reader--post-command][post-command]] requests another.
 [[file:../../lisp/integrations/emacsvox-markdown.el::899][Markdown region discovery]] walks rows in both
 directions, checking candidate syntax, while
 [[file:../../lisp/integrations/emacsvox-markdown.el::965][cell cleaning]] creates a temporary buffer even

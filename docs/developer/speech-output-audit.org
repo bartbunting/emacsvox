@@ -87,7 +87,7 @@ of indentation, the same test lost =a= and =b=. The source stayed intact.
 
 At a hard wrap the [[file:../../lisp/core/emacsvox-speak.el::794][visual reader]] can use the position of the last
 character as an exclusive end. Its correction applies only to recognised
-tree nodes. Check the [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-motion.el::529][Agent Shell bounds]] too. At several window widths,
+tree nodes. Check the [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-motion.el::(defun emacsvox-agent-shell--visual-line-source-bounds][Agent Shell bounds]] too. At several window widths,
 join the payloads in reading order and compare them with the source.
 Equal results in both directions can still omit the same characters.
 
