@@ -3470,6 +3470,23 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (should
        (equal spoken "abcde [line truncated; 5 characters omitted]")))))
 
+(ert-deftest emacsvox-agent-shell-visual-line-keeps-copied-dividers-in-text-mode ()
+  "Copied markup must leave the destination's row reader and length limit intact."
+  (with-temp-buffer
+    (text-mode)
+    (insert "ordinary row\n" (propertize "---" 'agent-shell-markdown-frozen t 'display "divider"))
+    (goto-char (point-min))
+    (let ((ems--speak-max-length 17)
+          (emacsvox-agent-shell-line-speech-max-characters 5)
+          rows)
+      (cl-letf (((symbol-function 'emacsvox-speak--present-physical-line)
+                 (lambda (&rest _) (ert-fail "A copied divider replaced the row reader"))))
+        (dotimes (_ 2)
+          (emacsvox-agent-shell--speak-visual-line-around
+           (lambda () (push (list (line-number-at-pos) ems--speak-max-length) rows)))
+          (forward-line 1)))
+      (should (equal (nreverse rows) '((1 17) (2 17)))))))
+
 (ert-deftest emacsvox-agent-shell-visual-line-kill-survives-advice-load-order ()
   "Both module load orders preserve the prompt and speak only deleted input."
   (let ((emacs (expand-file-name invocation-name invocation-directory))
@@ -4001,6 +4018,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 (ert-deftest emacsvox-agent-shell-collapsed-body-keeps-visual-line-presenter ()
   "Collapsed fragment metadata on body text must not force physical lines."
   (with-temp-buffer
+    (setq major-mode 'agent-shell-mode)
     (insert
      (propertize
       "wrapped body text"

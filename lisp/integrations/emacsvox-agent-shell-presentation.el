@@ -72,6 +72,12 @@
   '((quiet . 0) (notify . 1) (response . 2) (full . 3))
   "Numeric ordering of agent-shell automatic speech levels.")
 
+(defun emacsvox-agent-shell--shell-or-viewport-p ()
+  "Return non-nil in an Agent Shell session or either viewport mode."
+  (derived-mode-p 'agent-shell-mode
+                  'agent-shell-viewport-view-mode
+                  'agent-shell-viewport-edit-mode))
+
 (defun emacsvox-agent-shell--viewport-session-buffer (viewport-buffer)
   "Return VIEWPORT-BUFFER's live Agent Shell session without creating one."
   (when (buffer-live-p viewport-buffer)
@@ -524,9 +530,7 @@ accessors where agent-shell provides them."
 (defun emacsvox-agent-shell--unspoken-graphical-header-p ()
   "Return non-nil when the current agent header has no speakable text."
   (and header-line-format
-       (derived-mode-p 'agent-shell-mode
-                       'agent-shell-viewport-view-mode
-                       'agent-shell-viewport-edit-mode)
+       (emacsvox-agent-shell--shell-or-viewport-p)
        (string-empty-p
         (string-trim
          (substring-no-properties
@@ -729,10 +733,7 @@ does an interactive call with a prefix argument for buffer information."
     (if (and (null buffer-info)
              (ems-interactive-p 'emacsvox-speak-mode-line)
              (buffer-live-p target)
-             (with-current-buffer target
-               (derived-mode-p 'agent-shell-mode
-                               'agent-shell-viewport-view-mode
-                               'agent-shell-viewport-edit-mode)))
+             (with-current-buffer target (emacsvox-agent-shell--shell-or-viewport-p)))
         (with-current-buffer target
           (emacsvox-agent-shell-speak-header))
       (apply original-function arguments))))

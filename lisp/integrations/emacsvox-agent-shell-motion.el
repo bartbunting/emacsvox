@@ -714,10 +714,7 @@ icon's text properties so its status voice remains available to Emacsvox."
 
 (defun emacsvox-agent-shell--prepare-speech-text (text)
   "Prepare TEXT for speech in agent-shell, leaving other modes unchanged."
-  (if (and (stringp text)
-           (derived-mode-p 'agent-shell-mode
-                           'agent-shell-viewport-view-mode
-                           'agent-shell-viewport-edit-mode))
+  (if (and (stringp text) (emacsvox-agent-shell--shell-or-viewport-p))
       (let* ((text (emacsvox-agent-shell--limit-line-navigation-speech text))
              (navigation (or emacsvox-agent-shell--line-navigation-speech-p
                              emacsvox-agent-shell--tree-navigation-speech-p))
@@ -1474,7 +1471,10 @@ replace it and navigation interruption cannot cancel it separately."
   "Add semantic block-entry context to Agent Shell visual-line speech.
 
 Core visual-line presentation owns blank-line semantics and interruption."
-  (unless emacsvox-agent-shell--visual-line-kill-p
+  (cond
+   ((not (emacsvox-agent-shell--shell-or-viewport-p))
+    (apply original-function arguments))
+   ((not emacsvox-agent-shell--visual-line-kill-p)
     (let* ((state (get-text-property (point) 'agent-shell-ui-state))
            (section (get-text-property (point) 'agent-shell-ui-section))
            (divider-source-bounds
@@ -1546,14 +1546,12 @@ Core visual-line presentation owns blank-line semantics and interruption."
                     original-function call-arguments)
                  (apply original-function call-arguments)))))
           (t original-function))
-         arguments)))))
+         arguments))))))
 
 (defun emacsvox-agent-shell--speak-line-around
     (original-function &rest arguments)
   "Add semantic block-entry facts to vertical line speech."
-  (if (not (derived-mode-p 'agent-shell-mode
-                           'agent-shell-viewport-view-mode
-                           'agent-shell-viewport-edit-mode))
+  (if (not (emacsvox-agent-shell--shell-or-viewport-p))
       (apply original-function arguments)
     ;; Only the submission knows the selected range and its protected text.
     (when emacsvox-aural-diagnostic-log-file
