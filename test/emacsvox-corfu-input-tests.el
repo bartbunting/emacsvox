@@ -22,6 +22,22 @@
        #'identity)
       (should-not (lookup-key corfu-map [tab])))))
 
+(ert-deftest emacsvox-corfu-input-identifies-only-its-own-menu ()
+  "Corfu can be enabled while another interface has the completion keys."
+  (with-temp-buffer
+    (let ((corfu-mode t)
+          (completion-in-region-mode t)
+          (completion-in-region--data (list (point-min) (point-max-marker)))
+          (minor-mode-overriding-map-alist nil))
+      (emacsvox-completion-field--track (point-min) 0)
+      (should (eq 'completion (emacsvox-completion-field--active-menu)))
+      (emacsvox-completion-field--complete
+       (lambda () (push (cons 'completion-in-region-mode corfu-map) minor-mode-overriding-map-alist))
+       #'identity)
+      (should (eq 'corfu (emacsvox-completion-field--active-menu)))
+      (setcdr (car minor-mode-overriding-map-alist) (make-sparse-keymap))
+      (should (eq 'completion (emacsvox-completion-field--active-menu))))))
+
 (ert-deftest emacsvox-corfu-moving-field-retains-the-original-provider ()
   "Emacs must be able to recheck the same source once the lookup has ended."
   (should (advice-member-p #'emacsvox-corfu-input--capf 'corfu--capf-wrapper))

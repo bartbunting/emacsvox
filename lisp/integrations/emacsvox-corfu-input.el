@@ -88,6 +88,11 @@ though Corfu owns Control-M.  Keep the global Corfu map unchanged."
            (result (apply original checked args)))
       (if (eq checked (car-safe result)) (cons function (cdr result)) result))))
 
+(defun emacsvox-corfu-input--menu (map)
+  "Identify a Corfu MAP even when the draft supplies its own keys."
+  (when (and (keymapp map) (or (eq map corfu-map) (eq (keymap-parent map) corfu-map)))
+    'corfu))
+
 (defun emacsvox-corfu-input--release ()
   "Release only the provider enabled for this draft."
   (when-let* ((provider emacsvox-corfu-input--provider))
@@ -102,6 +107,7 @@ though Corfu owns Control-M.  Keep the global Corfu map unchanged."
 (with-eval-after-load 'corfu
   (add-function :around emacsvox-completion-field--interface-function
                 #'emacsvox-corfu-input--complete)
+  (add-hook 'emacsvox-completion-field--menu-functions #'emacsvox-corfu-input--menu)
   (add-hook 'emacsvox-completion-field--release-hook #'emacsvox-corfu-input--release)
   (when (and (fboundp 'corfu--capf-wrapper)
              (not (advice-member-p #'emacsvox-corfu-input--capf 'corfu--capf-wrapper)))

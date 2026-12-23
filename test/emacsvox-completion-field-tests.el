@@ -27,6 +27,7 @@
               (emacsvox-completion-field--complete
                (lambda () (completion-in-region start (point) table)) #'identity)
               (should (emacsvox-completion-field--active-p))
+              (should (eq 'completion (emacsvox-completion-field--active-menu)))
               (should (eq table (emacsvox-completion-field--table)))
               (goto-char start)
               (insert "notice\n")
@@ -52,6 +53,7 @@
       (should (equal (apply #'buffer-substring (emacsvox-completion-field--bounds)) "ev"))
       ;; A new session at the same coordinates has its own end marker.
       (let ((completion-in-region--data (list (+ 3 (point)) (point-max-marker))))
+        (should-not (emacsvox-completion-field--active-menu))
         (emacsvox-completion-field--follow (cons (point-min) (point-max)))
         (emacsvox-completion-field--close)
         (should completion-in-region-mode)

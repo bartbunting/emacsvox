@@ -94,6 +94,17 @@ If the input disappears or no longer contains the field, end completion."
 (defvar emacsvox-completion-field--interface-function #'funcall
   "Call a completion command with any temporary interface bindings.")
 
+(defvar emacsvox-completion-field--menu-functions nil
+  "Functions identifying the interface that owns a completion keymap.")
+
+(defun emacsvox-completion-field--active-menu ()
+  "Identify the tracked menu, including Emacs's own completion list."
+  (when (emacsvox-completion-field--active-p)
+    (or (run-hook-with-args-until-success
+         'emacsvox-completion-field--menu-functions
+         (cdr (assq 'completion-in-region-mode minor-mode-overriding-map-alist)))
+        'completion)))
+
 (defvar emacsvox-completion-field--release-hook nil
   "Functions to release temporary completion settings when editing ends.")
 
