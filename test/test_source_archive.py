@@ -57,14 +57,18 @@ class SourceArchiveTests(unittest.TestCase):
                              "; nested archive fixture\n")
             self.assertTrue((root / "etc/lisp-directories").is_file())
             sources = subprocess.check_output(
-                ["git", "ls-files", "--", "lisp/terminal/*.el"],
+                ["git", "ls-files", "--", "lisp/terminal/*.el",
+                 "lisp/integrations/*/*.el", "lisp/core/tables/*.el"],
                 cwd=ROOT, env=environment, text=True).splitlines()
             self.assertIn("lisp/terminal/readers/editors/emacsvox-terminal-vim.el", sources)
             self.assertIn("lisp/terminal/adapters/eterm/emacsvox-eterm.el", sources)
             self.assertIn("lisp/terminal/adapters/ghostel/emacsvox-ghostel.el", sources)
+            self.assertIn("lisp/core/tables/emacsvox-table-reader.el", sources)
+            self.assertIn("lisp/integrations/org/emacsvox-org-agenda-reading.el", sources)
             for name in sources:
                 self.assertEqual((root / name).read_bytes(), (ROOT / name).read_bytes(), name)
-                self.assertFalse((root / "lisp/integrations" / Path(name).name).exists())
+                old = "lisp/core" if name.startswith("lisp/core/") else "lisp/integrations"
+                self.assertFalse((root / old / Path(name).name).exists())
             tools = subprocess.check_output(["git", "ls-files", "utils/"], cwd=ROOT, text=True)
             for name in tools.splitlines():
                 self.assertTrue((root / name).is_file(), name)
