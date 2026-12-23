@@ -104,7 +104,11 @@
           (dolist (key '("<return>" "RET"))
             (insert "evx-")
             (setq emacsvox-terminal-pty--events nil)
-            (execute-kbd-macro (kbd (concat "TAB <down> " key)))
+            (execute-kbd-macro (kbd "TAB <down>"))
+            ;; Corfu can catch a display error and keep accepting keys.
+            (should (frame-live-p corfu--frame))
+            (should (frame-visible-p corfu--frame))
+            (execute-kbd-macro (kbd key))
             (should-not completion-in-region-mode)
             (should (equal (buffer-substring-no-properties start (point)) "evx-second "))
             (should (member "evx-second, 2 of 2" (mapcar #'cadr emacsvox-terminal-pty--events)))

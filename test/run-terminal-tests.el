@@ -89,7 +89,11 @@ SOURCE selects one adapter and permits a focused ERT regexp."
     (require 'emacsvox-test-audio)
     (emacsvox-test--silence-audio root)
     (setq load-prefer-newer source)
-    (unless (equal terminal "eterm")
+    ;; Term itself has no package dependencies.  The optional Corfu
+    ;; popup needs Compat 31 when the test runs on Emacs 30.
+    (when (or (not (equal terminal "eterm"))
+              (and shell-home (< emacs-major-version 31)
+                   (not (string-empty-p (or (getenv "CORFU_DIR") "")))))
       (with-temp-buffer
         (unless (eq 0 (call-process
                        "python3" nil t nil

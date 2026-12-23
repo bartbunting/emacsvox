@@ -254,7 +254,9 @@ make terminal-shell-test ADAPTER=eterm SELECT=regions
 
 Use ~SELECT=line-completion~ for a unique match in each line editor
 and Term's indentation fallback. Supply a local Corfu package to
-exercise the popup, including a redraw while selecting a match.
+check that the popup appears and follows the draft through a redraw.
+On Emacs 30.2, run ~make test-deps~ first for Corfu's Compat dependency,
+even if you only test Term.
 The [[file:terminal/emacsvox-terminal-pty-completion.el][completion tests]] create private commands and check both the draft
 and the speech request. Use ~SELECT=completion~ to include Readline.
 
