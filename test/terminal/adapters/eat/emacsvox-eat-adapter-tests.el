@@ -9,6 +9,14 @@
 
 (emacsvox-terminal-test--define-suite emacsvox-eat-shared #'emacsvox-eat-test--replay)
 
+(defun emacsvox-eat-test--enter-line (provider)
+  "Enter line mode with PROVIDER as the first completion source."
+  (eat-line-mode)
+  (setq-local completion-at-point-functions (list provider)))
+
+(ert-deftest emacsvox-eat-shared-line-reset ()
+  (emacsvox-terminal-test--line-reset #'emacsvox-eat-test--replay #'emacsvox-eat-test--enter-line))
+
 (ert-deftest emacsvox-eat-line-completion-keeps-draft-private ()
   "Respect custom Tab and keep the provider outside scrollback and protected input."
   (let ((eat-line-mode-map (make-sparse-keymap)))

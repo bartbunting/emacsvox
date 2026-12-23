@@ -845,7 +845,8 @@ terminal/speech/emacsvox-terminal-presentation.elc terminal/output/emacsvox-term
 terminal/core/emacsvox-terminal-scheduler.elc: terminal/interaction/emacsvox-terminal-decision.elc \
 terminal/input/emacsvox-terminal-completion.elc \
 terminal/screen/emacsvox-terminal-movement.elc terminal/core/emacsvox-terminal-program-timing.elc
-terminal/core/emacsvox-terminal-transition.elc: terminal/core/emacsvox-terminal-scheduler.elc
+terminal/core/emacsvox-terminal-transition.elc: terminal/core/emacsvox-terminal-scheduler.elc \
+terminal/input/emacsvox-terminal-draft-completion.elc
 terminal/emacsvox-terminal-commands.elc: terminal/emacsvox-terminal-settings.elc \
 terminal/core/emacsvox-terminal-transition.elc
 terminal/input/emacsvox-terminal-input.elc: terminal/emacsvox-terminal-commands.elc \

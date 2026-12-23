@@ -1165,6 +1165,28 @@ identify a field after the first letters or a whole line were sent."
              (lambda () (execute-kbd-macro (kbd "C-e q b")))
              '(:speech "Selected Two") '(:sent "\e[B"))))))
 
+(defun emacsvox-terminal-test--line-reset (replay enter)
+  "Use REPLAY and ENTER to invalidate a menu on a password prompt or process change."
+  (dolist (boundary '(protected process))
+    (ert-info ((symbol-name boundary))
+      (funcall
+       replay 48 6
+       (list "work$ " '(:wait 100) '(:speech "work$ ")
+             (lambda ()
+               (funcall enter (lambda () (list (point-min) (point) '("event" "eval"))))
+               (insert "ev")
+               (let ((completion-auto-help t) (completion-cycle-threshold nil))
+                 (unwind-protect
+                     (progn
+                       (execute-kbd-macro (kbd "TAB"))
+                       (should completion-in-region-mode)
+                       (pcase boundary
+                         ('protected (emacsvox-terminal--clear-sensitive-screen-state t))
+                         ('process (emacsvox-terminal--cancel-process)))
+                       (should-not completion-in-region-mode))
+                   (when completion-in-region-mode (completion-in-region-mode -1)))))
+             '(:sent ""))))))
+
 (defmacro emacsvox-terminal-test--define-suite (prefix replay)
   "Register each shared scenario as an ERT test under PREFIX using REPLAY."
   (cons

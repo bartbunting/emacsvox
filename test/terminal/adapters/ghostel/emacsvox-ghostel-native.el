@@ -581,6 +581,15 @@
 
 (emacsvox-terminal-test--define-suite emacsvox-ghostel-native #'emacsvox-ghostel-test--replay)
 
+(defun emacsvox-ghostel-test--enter-line (provider)
+  "Enter line mode with PROVIDER as the first completion source."
+  (execute-kbd-macro (kbd "C-c C-l"))
+  (setq-local ghostel-line-mode-use-bash-completion nil
+              ghostel-line-mode-completion-at-point-functions (list provider)))
+
+(ert-deftest emacsvox-ghostel-native-line-reset ()
+  (emacsvox-terminal-test--line-reset #'emacsvox-ghostel-test--replay #'emacsvox-ghostel-test--enter-line))
+
 (ert-deftest emacsvox-ghostel-native-process-exits ()
   "Check the child status on both the Emacs PTY and Ghostel's event pipe."
   (skip-unless (and (executable-find "sh") (executable-find "stty")))

@@ -35,6 +35,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-scheduler)
+(require 'emacsvox-terminal-draft-completion)
 (eval-when-compile (require 'cl-lib))
 (defvar emacsvox-terminal-autospeak)
 
@@ -264,7 +265,8 @@ A process RESET also releases content-free records such as bell timing."
   (emacsvox-terminal--release-origin)
   (emacsvox-terminal--forget-session-reviews)
   (emacsvox-terminal--publish-views nil nil)
-  (emacsvox-terminal--reset-display-scope protected))
+  (emacsvox-terminal--reset-display-scope protected)
+  (emacsvox-terminal--finish-draft))
 
 (defun emacsvox-terminal--flush-quiescence-before-exit ()
   "Finish eligible output and explicit results before losing process state."
