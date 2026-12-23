@@ -155,15 +155,15 @@
       "  (emacsvox-icon 'item))\n"
       "(defun leaked-compatibility-feedback ()\n"
       "  (old-feedback-compatibility))\n")
-     "integrations/emacsvox-notmuch.el")
+     "integrations/notmuch/emacsvox-notmuch.el")
     (should
      (equal
       (emacsvox-aural-audit-context-free-icons root)
-      '((:file "lisp/integrations/emacsvox-notmuch.el"
+      '((:file "lisp/integrations/notmuch/emacsvox-notmuch.el"
          :function leaked-compatibility-feedback
          :icon-function emacsvox-icon
          :compatibility-function old-feedback-compatibility)
-        (:file "lisp/integrations/emacsvox-notmuch.el"
+        (:file "lisp/integrations/notmuch/emacsvox-notmuch.el"
          :function unsafe-feedback
          :icon-function emacsvox-icon))))))
 
@@ -187,17 +187,17 @@
       "   :facts\n"
       "   (progn (emacsvox-aural-present '(:event boundary))\n"
       "          '(:event boundary))))\n")
-     "integrations/emacsvox-notmuch.el")
+     "integrations/notmuch/emacsvox-notmuch.el")
     (should
      (equal
       (emacsvox-aural-audit-nested-submission-resolutions root)
-      '((:file "lisp/integrations/emacsvox-notmuch.el"
+      '((:file "lisp/integrations/notmuch/emacsvox-notmuch.el"
          :function duplicate-action-feedback
          :resolver emacsvox-aural-present)
-        (:file "lisp/integrations/emacsvox-notmuch.el"
+        (:file "lisp/integrations/notmuch/emacsvox-notmuch.el"
          :function duplicate-feedback
          :resolver emacsvox-icon)
-        (:file "lisp/integrations/emacsvox-notmuch.el"
+        (:file "lisp/integrations/notmuch/emacsvox-notmuch.el"
          :function duplicate-feedback
          :resolver tts-speak))))))
 

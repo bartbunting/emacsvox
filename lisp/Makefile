@@ -499,11 +499,11 @@ core/emacsvox-muggles-core.elc \
 ui/emacsvox-muggles-ui.elc \
 integrations/emacsvox-net-utils.elc \
 integrations/emacsvox-newsticker.elc \
-integrations/emacsvox-notmuch-search.elc \
-integrations/emacsvox-notmuch-show.elc \
-integrations/emacsvox-notmuch-operations.elc \
-integrations/emacsvox-notmuch-events.elc \
-integrations/emacsvox-notmuch.elc \
+integrations/notmuch/emacsvox-notmuch-search.elc \
+integrations/notmuch/emacsvox-notmuch-show.elc \
+integrations/notmuch/emacsvox-notmuch-operations.elc \
+integrations/notmuch/emacsvox-notmuch-events.elc \
+integrations/notmuch/emacsvox-notmuch.elc \
 integrations/emacsvox-nov.elc \
 integrations/emacsvox-nxml.elc \
 integrations/emacsvox-ocr.elc \
@@ -643,7 +643,7 @@ core/emacsvox-table-speech.elc: core/emacsvox-table-cells.elc \
 core/emacsvox-table-preferences.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-source.elc
 core/emacsvox-table-reader.elc: core/emacsvox-table-speech.elc
 core/emacsvox-table-ui.elc integrations/emacsvox-tabulated-list.elc \
-integrations/emacsvox-notmuch-show.elc: core/emacsvox-table-reader.elc
+integrations/notmuch/emacsvox-notmuch-show.elc: core/emacsvox-table-reader.elc
 
 integrations/agent-shell/emacsvox-agent-shell-render.elc: core/emacsvox-text-tree.elc
 
@@ -1237,19 +1237,19 @@ ui/emacsvox-aural-voice-workbench-apply.elc: ui/emacsvox-aural-voice-workbench-v
 ui/emacsvox-aural-voice-workbench.elc: ui/emacsvox-aural-voice-workbench-apply.elc
 
 integrations/emacsvox-mail-quotes.elc: emacsvox-preamble.elc aural/emacsvox-aural-provider-workflows.elc
-integrations/emacsvox-gnus.elc integrations/emacsvox-message.elc integrations/emacsvox-notmuch-show.elc: integrations/emacsvox-mail-quotes.elc
+integrations/emacsvox-gnus.elc integrations/emacsvox-message.elc integrations/notmuch/emacsvox-notmuch-show.elc: integrations/emacsvox-mail-quotes.elc
 
-integrations/emacsvox-notmuch-search.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
-integrations/emacsvox-notmuch.elc: integrations/emacsvox-notmuch-search.elc integrations/emacsvox-widget.elc
+integrations/notmuch/emacsvox-notmuch-search.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
+integrations/notmuch/emacsvox-notmuch.elc: integrations/notmuch/emacsvox-notmuch-search.elc integrations/emacsvox-widget.elc
 
-integrations/emacsvox-notmuch-show.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc integrations/emacsvox-shr.elc
-integrations/emacsvox-notmuch.elc: integrations/emacsvox-notmuch-show.elc
+integrations/notmuch/emacsvox-notmuch-show.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc integrations/emacsvox-shr.elc
+integrations/notmuch/emacsvox-notmuch.elc: integrations/notmuch/emacsvox-notmuch-show.elc
 
-integrations/emacsvox-notmuch-operations.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
-integrations/emacsvox-notmuch.elc: integrations/emacsvox-notmuch-operations.elc
+integrations/notmuch/emacsvox-notmuch-operations.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
+integrations/notmuch/emacsvox-notmuch.elc: integrations/notmuch/emacsvox-notmuch-operations.elc
 
-integrations/emacsvox-notmuch-events.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
-integrations/emacsvox-notmuch.elc: integrations/emacsvox-notmuch-events.elc
+integrations/notmuch/emacsvox-notmuch-events.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
+integrations/notmuch/emacsvox-notmuch.elc: integrations/notmuch/emacsvox-notmuch-events.elc
 
 integrations/emacsvox-magit-repositories.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
 integrations/emacsvox-magit.elc: integrations/emacsvox-magit-repositories.elc
