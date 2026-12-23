@@ -94,8 +94,6 @@ entered only for this confirmation, including marks from Control w."
 
 (advice-add 'bookmark-set-internal :around #'emacsvox-bookmark--set)
 
-(declare-function emacsvox--protect-insertion "emacsvox-advice-editing")
-(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 (defun emacsvox--advice-bookmark-yank-word-around (original &rest args)

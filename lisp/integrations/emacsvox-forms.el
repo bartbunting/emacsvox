@@ -37,8 +37,6 @@
 (require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 
-(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
-(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 
 ;;; Forward variable declarations:

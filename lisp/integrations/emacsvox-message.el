@@ -322,8 +322,6 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
  message-mode-map (kbd "C-c C-f C-p")
  #'emacsvox-message-speak-compose-status)
 
-(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
-
 (defun emacsvox-message--mark-attribute (value start end)
   "Restore VALUE's markings in the new MML attribute at START through END."
   (let ((case-fold-search nil))

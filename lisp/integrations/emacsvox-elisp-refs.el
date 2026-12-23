@@ -59,7 +59,6 @@
 (defvar elisp-refs--path)
 (declare-function emacsvox-aural-source-substring "emacsvox-aural-source")
 (declare-function emacsvox-aural--mask-passwords "emacsvox-aural-source")
-(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
 
 (defun emacsvox-elisp-refs--source-passage (source from to)
   "Return SOURCE's marked text if FROM to TO matches the current buffer."

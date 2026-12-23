@@ -36,6 +36,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-source)
 
 ;;;  Map Faces:
@@ -66,7 +67,6 @@
 (setq emacsvox-iedit--advice nil)
 
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
-(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 (declare-function iedit-find-current-occurrence-overlay "iedit-lib")
 (declare-function iedit-region-active "iedit-lib")
 (declare-function iedit-printable "iedit-lib")

@@ -160,11 +160,8 @@ highest-ranked corrections and announces the total."
       (emacsvox-aural-submit prompt :module 'ispell
                              :occasion (if completion 'navigation 'notification)))))
 
-(declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox--correction-voice "emacsvox-advice-editing")
 (declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")
-(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
-(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--report-expansion "emacsvox-advice-completion")
 

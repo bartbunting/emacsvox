@@ -45,9 +45,9 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
-(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 ;;; Forward variable declarations:

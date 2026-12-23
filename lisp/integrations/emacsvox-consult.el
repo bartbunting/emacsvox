@@ -96,7 +96,6 @@
   )
 
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
-(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 
 (defun emacsvox-consult--buffer-choice (pair)
   "Keep explicit title masks on the name in Consult's buffer PAIR."

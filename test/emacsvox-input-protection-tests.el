@@ -46,5 +46,31 @@
       (should (equal "one hidden password three"
                      (emacsvox-aural--describe-passwords (buffer-string)))))))
 
+(ert-deftest emacsvox-input-protection-rechecks-the-inserted-text ()
+  "Retain the underlying voice and use the visibility at the destination."
+  (let* ((source (concat (propertize "open" 'personality 'temporary
+                                     'emacsvox--overlay-personality '(temporary . original))
+                         " " (propertize "part" 'secret t)))
+         (text (emacsvox--text-for-insertion source))
+         (mask (emacsvox-aural--mask-passwords text)))
+    (with-temp-buffer
+      (insert (substring-no-properties text))
+      (emacsvox--restore-inserted-voices (point-min) (point-max) text)
+      (emacsvox--protect-insertion text mask (point-min) (point-max))
+      (should (eq 'original (get-text-property 1 'personality)))
+      (should (eq 'temporary (get-text-property 0 'personality source)))
+      (should (equal "open hidden password"
+                     (emacsvox-aural--describe-passwords (buffer-string))))
+      (put-text-property 1 5 'invisible t)
+      (should-not (emacsvox--insertion-invisible-p 1 (point-max)))
+      (overlay-put (make-overlay 5 (point-max)) 'invisible t)
+      (should (emacsvox--insertion-invisible-p 1 (point-max))))
+    ;; A filter changed the offsets.  Only the replacement needs a full mask.
+    (with-temp-buffer
+      (insert "before transformed after")
+      (emacsvox--protect-insertion text mask 8 19)
+      (should (equal "before hidden text after"
+                     (emacsvox-aural--describe-passwords (buffer-string)))))))
+
 (provide 'emacsvox-input-protection-tests)
 ;;; emacsvox-input-protection-tests.el ends here

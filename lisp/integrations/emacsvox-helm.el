@@ -388,7 +388,6 @@ the selection.  A counted move visits each intermediate row."
 ;;;  Advice helm-yank-selection
 
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
-(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 
 (defun emacsvox-helm--buffer-label (args)
   "Keep title protection on the name in ARGS before Helm decorates or clips it."

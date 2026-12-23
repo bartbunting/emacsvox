@@ -783,27 +783,6 @@ Use t to retain protection from the text passed directly to `kill-new'."
                     0 (length text) (lambda () (funcall transform text)) text))))))
     (apply original arguments)))
 
-(defun emacsvox--restore-inserted-voices (start end source)
-  "Restore explicit voices from SOURCE when it matches START through END.
-Case changes can strip text properties.  Retain the underlying voice
-of highlighted text, leaving temporary overlays and faces to the mode."
-  (let ((size (length source)) (offset 0) from)
-    (when (and (= (- end start) size)
-               (text-property-not-all 0 size 'personality nil source)
-               (string-equal-ignore-case source (buffer-substring-no-properties start end)))
-      (with-silent-modifications
-        (while (setq from (text-property-not-all offset size 'personality nil source))
-          (setq offset
-                (min (next-single-property-change from 'personality source size)
-                     (next-single-property-change from 'emacsvox--overlay-personality source size)))
-          (let* ((current (emacsvox-aural-source-text-property from 'personality source))
-                 (mirror (get-text-property from 'emacsvox--overlay-personality source))
-                 (voice (if (and (consp mirror) (equal (car mirror) current))
-                            (cdr mirror) current)))
-            (when voice
-              (put-text-property (+ start from) (+ start offset) 'personality voice)
-              (emacsvox--overlay-nonsticky (+ start from) (+ start offset) '(personality)))))))))
-
 (defun emacsvox--mark-printed-value (start end value &optional sensitive)
   "Keep marks and voices on VALUE as printed from START to END.
 Protect the complete printed form for SENSITIVE settings, nested
@@ -854,39 +833,6 @@ A temporary spelling highlight can cover the original voice."
 
 (declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice")
 
-(defun emacsvox--text-for-insertion (text)
-  "Restore the properties beneath temporary overlays on a copy of TEXT.
-Do this before an insertion filter can set the same property to the
-same value for a new reason.  Leave the original string intact."
-  (let ((size (length text)) copy)
-    (pcase-dolist (`(,marker . ,property)
-                   '((emacsvox--overlay-invisible . invisible)
-                     (emacsvox--overlay-personality . personality)))
-      (let ((pos 0) from)
-        (while (setq from (text-property-not-all pos size marker nil text))
-          (unless copy (setq copy (copy-sequence text)))
-          (setq pos (min (next-single-property-change from marker text size)
-                         (next-single-property-change from property text size)))
-          (let ((record (get-text-property from marker text)))
-            (when (and (consp record) (equal (car record) (get-text-property from property text)))
-              (put-text-property from pos property (cdr record) copy)))
-          (remove-list-of-text-properties from pos (list marker) copy))))
-    ;; A copied mask still applies when inspecting the kill.  On
-    ;; insertion the new field controls what is visible.
-    (let ((pos 0) (property 'emacsvox-aural--password-source) from)
-      (while (setq from (text-property-any pos size property 'concealed text))
-        (unless copy (setq copy (copy-sequence text)))
-        (setq pos (next-single-property-change from property text size))
-        (put-text-property from pos property t copy)))
-    (when (or (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil text)
-              (text-property-not-all
-               0 size emacsvox-aural--source-visibility-captured-property nil text))
-      (unless copy (setq copy (copy-sequence text)))
-      (remove-list-of-text-properties
-       0 size (list emacsvox-aural-source-invisible-property
-                    emacsvox-aural--source-visibility-captured-property) copy))
-    (or copy text)))
-
 (defun emacsvox--plain-yank-choice (text)
   "Make a plain choice from TEXT with its explicit masks and voices.
 The chooser displays the words in its own buffer.  Leave behind source
@@ -927,15 +873,6 @@ voices only when the saved text matches."
 (defvar emacsvox--yank-rows nil
   "During a rectangle insertion, the target buffer followed by its rows.
 Each entry has the form (STRING START END), most recent first.")
-
-(defun emacsvox--protect-insertion (string mask start end)
-  "Keep MASK on the part of STRING pasted between START and END."
-  (when (and (< start end)
-             (text-property-not-all 0 (length mask) 'emacsvox-aural--masked-password nil mask))
-    ;; A transform can move or expand the protected characters.
-    (if (equal string (buffer-substring-no-properties start end))
-        (emacsvox--restore-inserted-masks start mask)
-      (emacsvox--protect-yanked-range start end 'hidden t))))
 
 (defun emacsvox--protect-rectangle (string mask rows)
   "Apply MASK from STRING to the inserted ROWS in document order.
@@ -1010,12 +947,6 @@ text it inserts itself.  Point can move across unrelated text.")
         (put-text-property start pos 'emacsvox-aural--password-source 'hidden result)
         (emacsvox--overlay-nonsticky start pos '(emacsvox-aural--password-source) result))
       result)))
-
-(defun emacsvox--insertion-invisible-p (start end)
-  "Check the whole insertion from START to END before speech masks replace text."
-  (while-let ((next (emacsvox-aural--hidden-end start end)))
-    (setq start next))
-  (= start end))
 
 (defun emacsvox--password-yank-p (start end)
   "Check whether START through END was pasted into a password field.

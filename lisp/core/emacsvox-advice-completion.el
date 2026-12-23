@@ -194,9 +194,6 @@ A CHANGED range supplies its own visibility.  A refusal quotes no input."
      (when icon (list (emacsvox-aural-compatibility-icon icon))))))
 
 (declare-function emacsvox--extract-kill "emacsvox-advice-editing")
-(declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
-(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
-(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
 
 (defun emacsvox-advice-completion--typed-text (word start end)
   "Keep masks and explicit voices from START through END on typed WORD."

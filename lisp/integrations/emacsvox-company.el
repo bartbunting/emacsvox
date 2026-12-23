@@ -68,8 +68,6 @@
 (defvar emacsvox-advice-completion--voice-state)
 (declare-function emacsvox-advice-completion--clear-prefix "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--protect-choice "emacsvox-advice-completion")
-(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
-(declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak"
                   (&optional arg compatibility-actions))
 

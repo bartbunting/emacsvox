@@ -41,7 +41,6 @@
 (require 'emacsvox-aural-submission)
 
 (declare-function emacsvox-advice--navigation-facts "emacsvox-advice")
-(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing" (text))
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (declare-function emacsvox-speak--highlight-text "emacsvox-speak" (text start end voice))
 (defvar occur-mode-find-occurrence-hook)
@@ -168,9 +167,6 @@ Keep ordinary search history plain unless properties were already enabled."
 
 (declare-function emacsvox-advice-completion--protect-prefix
                   "emacsvox-advice-completion" (prefix start end))
-
-(declare-function emacsvox--restore-inserted-voices
-                  "emacsvox-advice-editing" (start end source))
 
 (declare-function emacsvox-advice-completion--typed-text
                   "emacsvox-advice-completion" (word start end))

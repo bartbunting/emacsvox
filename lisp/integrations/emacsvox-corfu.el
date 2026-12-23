@@ -47,6 +47,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-completion-field)
 (require 'emacsvox-corfu-input)
 (require 'emacsvox-aural-provider-workflows)
@@ -57,7 +58,6 @@
 (declare-function emacsvox-advice-completion--preview-choice "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--restore-result "emacsvox-advice-completion")
 (declare-function emacsvox-speak--highlight-text "emacsvox-speak" (text start end voice))
-(declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 
 ;;;  Map Faces:
 
