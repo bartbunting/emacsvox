@@ -398,11 +398,11 @@ the simulated clock by that many seconds."
           :events (object-changed)
           :command-input-origin current
           :edit-operation deletion)))
-      (should (eq (plist-get submission :module) 'eat))
+      (should (eq (plist-get submission :module) 'terminal))
       (should (eq (plist-get submission :occasion) 'edit))
       (should (eq (plist-get submission :delivery-policy) 'replaceable))
       (let ((key (plist-get submission :replacement-key)))
-        (should (eq (car key) 'eat))
+        (should (eq (car key) 'terminal))
         (should (eq (cadr key) 'deletion))
         (should (integerp (nth 2 key)))
         (should (= (nth 3 key) 7)))

@@ -94,8 +94,7 @@ Restore CONTROLS only when they came from this process."
 
 (defun emacsvox-eterm--setup (controls)
   "Install process observation in a Term buffer with prior CONTROLS."
-  (setq-local emacsvox-aural-module 'eat
-              emacsvox-aural-source-transform-function #'emacsvox-terminal--speech-text)
+  (emacsvox-terminal--use-terminal-speech)
   (emacsvox-terminal--setup emacsvox-eterm--adapter)
   (emacsvox-terminal--set-autospeak
    (and emacsvox-eterm-autospeak emacsvox-terminal-autospeak) 'emacsvox-eterm-autospeak)

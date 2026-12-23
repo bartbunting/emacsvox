@@ -153,13 +153,13 @@
                                     (seq "emacsvox-" (or "eat" "eterm" "ghostel" "vterm")
                                          (or "--" "-review--"))))
                         (symbol-name symbol))
-                       ;; Retain the published aural and diagnostic identifiers.
-                       (not (memq symbol '(eat-output-decision eat-separator-content
+                       ;; Keep the published fragment and rule identifiers.
+                       (not (memq symbol '(eat-separator-content
                                            eat-separator-silent-content))))
               (ert-fail (list library name 'uses-renderer symbol)))))))))
 
 (defun emacsvox-terminal-boundary--check-entry (form)
-  "Evaluate FORM in a clean Emacs with only the preamble loaded."
+  "Evaluate FORM in a clean Emacs, preferring newer sources from startup."
   (let ((process-environment (copy-sequence process-environment)))
     (setenv "EMACSLOADPATH" nil)
     (setenv "TTS_PROGRAM" (expand-file-name "servers/log-null" emacsvox-terminal-test--root))
@@ -167,6 +167,7 @@
       (unless (zerop (call-process
                       (expand-file-name invocation-name invocation-directory) nil t nil
                       "-Q" "--batch" "-L" emacsvox-terminal-test--lisp
+                      "--eval" "(setq load-prefer-newer t)"
                       "-l" "emacsvox-preamble" "--eval" (prin1-to-string form)))
         (ert-fail (buffer-string))))))
 

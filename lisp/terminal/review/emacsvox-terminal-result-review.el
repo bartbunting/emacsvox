@@ -120,8 +120,7 @@
   "Read a frozen copy of recent output from one shell.
 Move between results with M-p and M-n.  Search across results with
 C-s and C-r.  C-e q o reads the result at point.  Type q to return."
-  (setq-local emacsvox-aural-module 'eat
-              emacsvox-aural-source-transform-function #'emacsvox-terminal--speech-text)
+  (emacsvox-terminal--use-terminal-speech)
   (buffer-disable-undo)
   (add-hook 'kill-buffer-hook #'emacsvox-terminal-review--forget-source nil t))
 

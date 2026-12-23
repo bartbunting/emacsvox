@@ -833,10 +833,10 @@
             :command-operation output-navigation)))
         (should
          (emacsvox-aural-normalize-input
-          facts '(:module eat :occasion navigation)))
+          facts '(:module terminal :occasion navigation)))
         (should (eq (plist-get arguments :occasion) 'navigation))
         (should (eq (plist-get arguments :delivery-policy) 'replaceable))
-        (should (equal (butlast key 2) '(eat focus)))
+        (should (equal (butlast key 2) '(terminal focus)))
         (should (= (car (last key)) 6))))))
 
 (ert-deftest emacsvox-eat-medium-highlight-is-retained-but-not-automatic ()

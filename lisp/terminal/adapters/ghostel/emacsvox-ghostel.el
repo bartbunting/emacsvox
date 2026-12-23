@@ -183,9 +183,8 @@ requesting a paint, so its current screen can still show the old prompt."
 (defun emacsvox-ghostel--setup ()
   "Attach the shared terminal readers to one Ghostel buffer."
   (emacsvox-terminal--setup emacsvox-ghostel--adapter)
-  (setq-local emacsvox-ghostel--active t
-              emacsvox-aural-module 'eat
-              emacsvox-aural-source-transform-function #'emacsvox-terminal--speech-text)
+  (setq-local emacsvox-ghostel--active t)
+  (emacsvox-terminal--use-terminal-speech)
   (add-hook 'ghostel-pre-spawn-hook #'emacsvox-ghostel--start nil t)
   (add-hook 'ghostel-bell-functions #'emacsvox-terminal--bell 90 t)
   (add-hook 'ghostel-program-status-functions #'emacsvox-ghostel--program-change nil t)

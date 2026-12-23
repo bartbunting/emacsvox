@@ -37,7 +37,7 @@
           (:role command-output
            :command-interaction-kind shell
            :events (command-output-received))
-          :module eat
+          :module terminal
           :occasion continuous
           :compatibility-actions nil))))))
 
@@ -618,7 +618,7 @@
         (should
          (eq (plist-get newest-arguments :delivery-policy) 'replaceable))
         (should (equal oldest-key newest-key))
-        (should (equal (butlast newest-key 2) '(eat status)))
+        (should (equal (butlast newest-key 2) '(terminal status)))
         (should (= (car (last newest-key)) 4))))))
 
 (ert-deftest emacsvox-eat-metadata-is-retained-below-verbose ()
@@ -672,7 +672,7 @@
             :events (state-changed))))
         (should (eq (plist-get arguments :occasion) 'state-change))
         (should (eq (plist-get arguments :delivery-policy) 'replaceable))
-        (should (equal (butlast key 2) '(eat metadata)))
+        (should (equal (butlast key 2) '(terminal metadata)))
         (should (= (car (last key)) 4))))))
 
 (ert-deftest emacsvox-eat-verbose-metadata-is-rate-limited ()
@@ -1045,7 +1045,7 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
   (let (records)
     (cl-letf (((symbol-function 'emacsvox-aural-diagnostic-log-event)
                (lambda (event &rest fields)
-                 (when (eq event 'eat-output-decision) (push fields records)))))
+                 (when (eq event 'terminal-output-decision) (push fields records)))))
       (let ((result (emacsvox-eat-test--prompt-output
                      '("\r\nvisible \e[8mPRIVATE\e[0m\r\n"))))
         (should (plist-get result :events))

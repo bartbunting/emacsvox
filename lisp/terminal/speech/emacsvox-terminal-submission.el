@@ -54,7 +54,7 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
   (apply
    #'emacsvox-aural-submit content
    (append
-    (list :facts facts :module 'eat :occasion occasion)
+    (list :facts facts :module 'terminal :occasion occasion)
     (when delivery-policy (list :delivery-policy delivery-policy))
     (when replacement-key (list :replacement-key replacement-key))
     (list

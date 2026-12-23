@@ -230,7 +230,7 @@ Protection takes precedence even when the renderer also owes a paint."
     (setq emacsvox-terminal--next-terminal-id
           (1+ emacsvox-terminal--next-terminal-id)
           emacsvox-terminal--id emacsvox-terminal--next-terminal-id))
-  (list 'eat kind emacsvox-terminal--id emacsvox-terminal--generation))
+  (list 'terminal kind emacsvox-terminal--id emacsvox-terminal--generation))
 
 (defun emacsvox-terminal--buffer-p ()
   "Whether the current buffer owns a terminal reader session."

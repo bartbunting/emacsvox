@@ -204,8 +204,7 @@ The terminal's original bell callback has already run."
 
 (defun emacsvox-eat-mode-setup ()
   "Placed on eat-mode-hook to do Emacsvox setup."
-  (setq-local emacsvox-aural-module 'eat
-              emacsvox-aural-source-transform-function #'emacsvox-terminal--speech-text)
+  (emacsvox-terminal--use-terminal-speech)
   (emacsvox-eat--setup-buffer-state))
 
 (defun emacsvox-eat-update-hook ()

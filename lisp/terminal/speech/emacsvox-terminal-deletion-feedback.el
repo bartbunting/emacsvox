@@ -90,7 +90,7 @@
   "Present an action-only cue for an ambiguous terminal deletion."
   (emacsvox-aural-submit-actions
    :facts (emacsvox-terminal--deletion-facts t)
-   :module 'eat :occasion 'edit
+   :module 'terminal :occasion 'edit
    :delivery-policy 'replaceable
    :replacement-key (emacsvox-terminal--delivery-key 'deletion)))
 
@@ -99,7 +99,7 @@
 Only edits to CURRENT command input replace earlier deletion feedback."
   (cond
    ((characterp content)
-    (let ((emacsvox-aural-submission-module 'eat)
+    (let ((emacsvox-aural-submission-module 'terminal)
           (emacsvox-aural-submission-occasion 'edit))
       (emacsvox-speak-edit-operation 'deletion)
       (emacsvox-speak-this-char content)))

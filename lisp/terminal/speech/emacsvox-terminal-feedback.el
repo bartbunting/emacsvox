@@ -83,7 +83,7 @@ These adapter decisions establish neither successful transport nor playback."
   (when emacsvox-terminal--recording
     (emacsvox-terminal--record-event 'decision decision reason interruption))
   (emacsvox-aural-diagnostic-log-event
-   'eat-output-decision :decision decision :reason reason
+   'terminal-output-decision :decision decision :reason reason
    :terminal-id emacsvox-terminal--id
    :generation emacsvox-terminal--generation :update-serial emacsvox-terminal--update-serial))
 

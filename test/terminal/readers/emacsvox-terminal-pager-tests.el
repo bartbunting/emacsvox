@@ -635,7 +635,7 @@ The next deliberate page turn must still work."
             (cl-letf (((symbol-function 'tts-stop) #'ignore)
                       ((symbol-function 'emacsvox-aural-submit)
                        (lambda (text &rest args)
-                         (when (eq (plist-get args :module) 'eat)
+                         (when (eq (plist-get args :module) 'terminal)
                            (push text spoken)))))
               (eat-term-set-parameter eat-terminal 'input-function #'ignore)
               (eat-semi-char-mode)

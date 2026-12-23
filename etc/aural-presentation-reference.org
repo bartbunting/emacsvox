@@ -482,7 +482,7 @@ Operational semantic contract version: =1=.
 | =bs-buffer-state-tones= | =bs= | =2= | emacsvox-aural-provider-workflows | Compatibility tones for buffer state in BS |
 | =corfu-completion-edit-tones= | =corfu= | =1= | emacsvox-aural-provider-workflows | Compatibility tone for Corfu completion edits |
 | =dired-entry-navigation= | =dired= | =1= | emacsvox-dired | State-aware navigation feedback for Dired entries |
-| =eat-separator-content= | =eat= | =1= | emacsvox-terminal-output | Keep terminal separator placeholders silent |
+| =eat-separator-content= | =terminal= | =1= | emacsvox-terminal-output | Keep terminal separator placeholders silent |
 | =ein-notebook-feedback= | =ein= | =16= | emacsvox-aural-provider-workflows | Present notebook cell identity, structure, and lifecycle |
 | =gnus-mail-quote-voices= | =gnus= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
 | =markdown-compatibility= | =markdown= | =31= | emacsvox-aural-provider-markdown | Compatibility cues for semantic Markdown presentation |

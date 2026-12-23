@@ -43,7 +43,7 @@
     (let (reasons)
       (cl-letf (((symbol-function 'emacsvox-aural-diagnostic-log-event)
                  (lambda (event &rest fields)
-                   (when (eq event 'eat-output-decision)
+                   (when (eq event 'terminal-output-decision)
                      (push (plist-get fields :reason) reasons)))))
         (emacsvox-eat-test--replay
          40 6

@@ -81,7 +81,7 @@ the old character and the new one.  Only the marked part gets the cue."
      (if content
          (emacsvox-terminal--submit content (emacsvox-terminal--facts 'command-input 'object-changed nil
                                                                       (list :edit-operation kind)) 'edit)
-       (let ((emacsvox-aural-submission-module 'eat))
+       (let ((emacsvox-aural-submission-module 'terminal))
          (emacsvox-speak-edit-operation kind))))
     ('paste
      (emacsvox-terminal--submit content (emacsvox-terminal--facts 'command-input 'object-changed nil
@@ -125,12 +125,12 @@ INSPECTION marks an explicit review rather than cursor movement."
     (if location
         (emacsvox-terminal--submit location facts (if inspection 'inspection 'navigation) nil
                                    (unless inspection 'replaceable) (unless inspection key))
-      (emacsvox-aural-submit-actions :facts facts :module 'eat :occasion 'navigation :lane 'main
+      (emacsvox-aural-submit-actions :facts facts :module 'terminal :occasion 'navigation :lane 'main
                                      :delivery-policy 'replaceable :replacement-key key))))
 
 (defun emacsvox-terminal--editor-present-boundary (percent point)
   "Read the line at POINT and give the usual PERCENT position notification."
-  (let ((emacsvox-aural-submission-module 'eat))
+  (let ((emacsvox-aural-submission-module 'terminal))
     (emacsvox-icon 'large-movement)
     (if (string-blank-p (plist-get point :line)) (emacsvox-terminal--editor-blank-row)
       (emacsvox-terminal--editor-say

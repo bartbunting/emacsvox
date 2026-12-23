@@ -84,7 +84,7 @@
       (emacsvox-aural-submit-actions
        :facts (emacsvox-terminal--facts 'command-output 'focus-entered 'output-navigation
                                         '(:line-condition empty))
-       :module 'eat :occasion 'navigation :lane 'main
+       :module 'terminal :occasion 'navigation :lane 'main
        :delivery-policy 'replaceable :replacement-key key)))
   t)
 
@@ -147,7 +147,7 @@
     (if text
         (emacsvox-terminal--submit text facts 'continuous)
       (emacsvox-aural-submit-actions
-       :facts facts :module 'eat :occasion 'continuous :lane 'main
+       :facts facts :module 'terminal :occasion 'continuous :lane 'main
        :compatibility-actions (list (emacsvox-aural-compatibility-icon 'item))))))
 
 (defun emacsvox-terminal--final-status-p (text)
@@ -353,7 +353,7 @@ The terminal's callback already provides the configured bell."
     (setq emacsvox-terminal--last-bell-spoken-at now)
     (emacsvox-aural-submit-actions
      :facts (emacsvox-terminal--facts 'command-interaction 'command-terminal-bell)
-     :module 'eat :occasion 'notification)))
+     :module 'terminal :occasion 'notification)))
 
 (provide 'emacsvox-terminal-presentation)
 ;;; emacsvox-terminal-presentation.el ends here

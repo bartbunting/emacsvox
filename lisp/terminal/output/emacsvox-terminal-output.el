@@ -121,22 +121,27 @@ Keep plain percentages, completion messages and questions audible."
                            omitted (if (= omitted 1) "line" "lines")))
     text))
 
+(defvar emacsvox-aural-module)
 (defvar emacsvox-aural-module-fragment-registry)
 (defvar emacsvox-aural-source-transform-function)
+(declare-function emacsvox-aural--register-module-alias "emacsvox-aural-schemes"
+                  (former current))
 (declare-function emacsvox-aural-register-module-fragment "emacsvox-aural-schemes"
                   (module data &rest options))
 
 ;; Data-only readers need row limits without starting a speech session.
 (with-eval-after-load 'emacsvox-aural-schemes
+  ;; Preserve saved rules and fragment identifiers from the original reader.
+  (emacsvox-aural--register-module-alias 'eat 'terminal)
   (unless (gethash 'eat-separator-content emacsvox-aural-module-fragment-registry)
     (emacsvox-aural-register-module-fragment
-     'eat
+     'terminal
      '(:schema-version 1
        :id eat-separator-content
        :summary "Keep terminal separator placeholders silent"
        :rules
        ((:id eat-separator-silent-content
-         :match (:module eat :line-condition separator)
+         :match (:module terminal :line-condition separator)
          :render (:content (:speak nil)))))
      :source "emacsvox-terminal-output")))
 
@@ -158,7 +163,7 @@ progress figures, table junctions and individual characters."
       ;; The module rule suppresses content independently of Voice Lock.
       (propertize "separator"
                   'emacsvox-aural-facts '(:line-condition separator)
-                  'emacsvox-aural-object (make-symbol "eat-separator"))
+                  'emacsvox-aural-object (make-symbol "terminal-separator"))
     (let ((start 0) pieces)
       (while (string-match
               "\\(?:\\`\\|[ \t]\\)\\([─━═]\\{3,\\}\\)\\(?:[ \t]\\|\\'\\)"
@@ -172,6 +177,11 @@ progress figures, table junctions and individual characters."
 (defun emacsvox-terminal--speech-text (text)
   "Prepare terminal TEXT for speech, preserving its row boundaries."
   (mapconcat #'emacsvox-terminal--speech-row (split-string text "\n" nil) "\n"))
+
+(defun emacsvox-terminal--use-terminal-speech ()
+  "Read this terminal or frozen review with the shared speech rules."
+  (setq-local emacsvox-aural-module 'terminal
+              emacsvox-aural-source-transform-function #'emacsvox-terminal--speech-text))
 
 (defun emacsvox-terminal--line-condition (original line)
   "Recognize terminal separators in LINE before calling ORIGINAL.

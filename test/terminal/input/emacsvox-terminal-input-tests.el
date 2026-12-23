@@ -30,7 +30,7 @@
            :command-interaction-kind shell
            :events (object-changed)
            :command-input-origin copied)
-          :module eat
+          :module terminal
           :occasion edit
           :compatibility-actions ((icon yank-object)))))))
     (should-not
@@ -59,7 +59,7 @@
           :command-interaction-kind shell
           :events (object-changed)
           :command-input-origin copied)
-         :module eat
+         :module terminal
          :occasion edit
          :compatibility-actions ((icon yank-object))))))))
 
@@ -746,7 +746,7 @@
             (:role command-interaction
              :command-interaction-kind shell
              :events (operation-completed))
-            :module eat
+            :module terminal
             :occasion state-change
             :compatibility-actions ((icon task-done)))))))
       (should-not (string-match-p secret (format "%S" submissions))))))
@@ -1032,7 +1032,7 @@
          (:role command-interaction
           :command-interaction-kind shell
           :events (state-changed))
-         :module eat
+         :module terminal
          :occasion state-change
          :compatibility-actions ((icon button))))))))
 

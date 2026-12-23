@@ -246,8 +246,7 @@ Press c for completion or help output and s for the screen.  Press a
 to read the current view within the speech limit.  Use t for status
 and i for metadata.  Press v to change the source terminal's detail
 level or m to toggle background monitoring.  Press q to kill the copy."
-  (setq-local emacsvox-aural-module 'eat
-              emacsvox-aural-source-transform-function #'emacsvox-terminal--speech-text)
+  (emacsvox-terminal--use-terminal-speech)
   (setq-local truncate-lines t)
   (buffer-disable-undo)
   (add-hook 'kill-buffer-hook #'emacsvox-terminal-review--forget-source nil t))

@@ -658,23 +658,24 @@
               '(:facts (:role command-interaction
                  :command-interaction-kind shell
                  :events (command-terminal-bell))
-                :module eat :occasion notification))))
+                :module terminal :occasion notification))))
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
 (ert-deftest emacsvox-eat-bell-speech-is-opt-in ()
-  "A real bell submission is silent unless a rule adds a spoken label."
-  (dolist (spoken '(nil t))
+  "Current and saved module rules each give a bell one spoken label."
+  (dolist (module '(nil eat terminal comint))
     (with-temp-buffer
-      (let* ((eat-terminal (emacsvox-eat-test--make-terminal))
+      (let* ((spoken (memq module '(eat terminal)))
+             (eat-terminal (emacsvox-eat-test--make-terminal))
              (emacsvox-aural-active-scheme 'default)
              (emacsvox-aural-enabled-feature-fragments nil)
              (emacsvox-aural-user-rules nil)
              (emacsvox-aural-buffer-rules nil)
              (emacsvox-aural-session-rules
-              (when spoken
-                '((:id eat-spoken-bell
-                   :match (:module eat :role command-interaction
+              (when module
+                `((:id eat-spoken-bell
+                   :match (:module ,module :role command-interaction
                            :event command-terminal-bell :occasion notification)
                    :render
                    (:after (:append
@@ -770,7 +771,7 @@
             (:role command-interaction
              :command-interaction-kind shell
              :events (operation-started))
-            :module eat
+            :module terminal
             :occasion state-change
             :compatibility-actions ((icon open-object))))
           ("Terminal application screen exited"
@@ -778,7 +779,7 @@
             (:role command-interaction
              :command-interaction-kind shell
              :events (operation-completed))
-            :module eat
+            :module terminal
             :occasion state-change
             :compatibility-actions ((icon close-object))))))))))
 
@@ -1084,7 +1085,7 @@
              :events (command-process-exited)
              :command-operation process-exit
              :command-exit-status 0)
-            :module eat
+            :module terminal
             :occasion notification
             :compatibility-actions ((icon close-object))))
           ("Terminal process restarted"
@@ -1092,7 +1093,7 @@
             (:role command-interaction
              :command-interaction-kind shell
              :events (operation-started))
-            :module eat
+            :module terminal
             :occasion state-change
             :compatibility-actions ((icon open-object))))))))))
 
@@ -1582,7 +1583,7 @@
             :events (command-process-exited)
             :command-operation process-exit
             :command-exit-status 9)
-           :module eat
+           :module terminal
            :occasion notification
            :compatibility-actions ((icon warn-user)))))))))
 

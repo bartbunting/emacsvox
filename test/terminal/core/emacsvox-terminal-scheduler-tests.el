@@ -735,7 +735,7 @@
                           (list 'main (emacsvox-terminal--delivery-key 'running-output))
                           (list 'main (emacsvox-terminal--delivery-key 'metadata))
                           (list 'main (emacsvox-terminal--delivery-key 'review-navigation))
-                          (list 'main '(eat status 124 4))
+                          (list 'main '(terminal status 124 4))
                           (list 'notifications 'other-notification)))
         (puthash entry
                  (emacsvox-aural--make-pending-delivery
@@ -745,9 +745,9 @@
                  (lambda (&rest _) (ert-fail "Must not stop admitted speech"))))
         (emacsvox-terminal--discard-automatic-feedback))
       (should (= (hash-table-count emacsvox-aural--pending-deliveries) 3))
-      (should (gethash '(main (eat review-navigation 123 4))
+      (should (gethash '(main (terminal review-navigation 123 4))
                        emacsvox-aural--pending-deliveries))
-      (should (gethash '(main (eat status 124 4)) emacsvox-aural--pending-deliveries))
+      (should (gethash '(main (terminal status 124 4)) emacsvox-aural--pending-deliveries))
       (should (gethash '(notifications other-notification)
                        emacsvox-aural--pending-deliveries)))))
 

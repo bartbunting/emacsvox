@@ -247,7 +247,7 @@
   (let (records)
     (cl-letf (((symbol-function 'emacsvox-aural-diagnostic-log-event)
                (lambda (event &rest fields)
-                 (when (eq event 'eat-output-decision) (push fields records)))))
+                 (when (eq event 'terminal-output-decision) (push fields records)))))
       (emacsvox-eat-test--replay
        40 6
        (append
@@ -941,7 +941,7 @@
           (should (eq (nth 4 (car submissions)) 'urgent))
           (let ((navigation-key (nth 5 (cadr submissions))))
             (should (equal (list (car navigation-key) (cadr navigation-key))
-                           '(eat review-navigation)))
+                           '(terminal review-navigation)))
             (dolist (submission (cdr submissions))
               (should (eq (nth 2 submission) 'inspection))
               (should (eq (nth 4 submission) 'replaceable))

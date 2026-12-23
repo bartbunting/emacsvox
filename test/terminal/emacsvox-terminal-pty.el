@@ -113,7 +113,9 @@
     (cl-letf (((symbol-function 'emacsvox-aural-submit)
                (lambda (text &rest args)
                  (when (and (memq (plist-get args :module)
-                                  (if (eq scene 'line-completion) '(eat completion corfu) '(eat)))
+                                  (if (eq scene 'line-completion)
+                                      '(terminal completion corfu)
+                                    '(terminal)))
                             (or (eq buffer (current-buffer))
                                 (eq buffer (bound-and-true-p
                                             emacsvox-terminal-review--source-buffer))))
