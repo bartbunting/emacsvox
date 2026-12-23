@@ -1,0 +1,72 @@
+#+title: Agent Shell 1.1.5 compatibility and speech timings
+#+date: 2026-12-23
+
+* What changed
+
+Agent Shell 1.1.5 adds [[https://github.com/xenodium/agent-shell/blob/v1.1.5/agent-shell-usage.el][usage bars]] after a turn and in
+~M-x agent-shell-show-usage RET~. Emacsvox reads the percentages,
+reset times and cost when available. It leaves the bars in the buffer
+for character review and preserves literal examples in replies, tools
+and drafts. The figures stay out of the last answer.
+
+When a provider supports loading history, Agent Shell 1.1.5 now restores
+the first and last turns by default. In a three-turn session with an
+unanswered final prompt, ~C-c r~ and ~C-c R~ use the first answer. With
+=agent-shell-session-restore-verbosity= set to =full= they use the second.
+With =last= they report that no answer is available. Previous tool calls
+remain silent in all three cases.
+
+Subscribing a frame from a viewport before the full integration loaded
+could signal an undefined session lookup on both 1.0.5 and 1.1.5. The
+frame code now loads the [[file:../../lisp/integrations/emacsvox-agent-shell-presentation.el][presentation library]] directly. That library
+can resolve a viewport without loading navigation, tables or events.
+Speech level commands live with other session controls because changing
+a level can cancel a pending response.
+
+* Compatibility
+
+Keep the supported minimum at 1.0.4 and the integration pin at 1.0.5.
+The binding review found no new conflict in the shell, viewport,
+prompt editors, tables or contextual controls. Focused tests also ran
+on 1.0.9 and 1.1.1 through 1.1.5. The [[file:../../test/emacsvox-agent-shell-tests.el][integration tests]] exercise the
+upstream usage renderer when present. The [[file:../../test/emacsvox-agent-shell-render-tests.el][renderer tests]] cover the speech
+copy even on the older pin.
+
+The installed 1.1.5 build matched upstream =b5cc0d7=, with Shell Maker
+0.98.5 and ACP 0.21.1. In both source and compiled runs, 453 batch
+cases passed. All 22 cases skipped in batch passed on a private X
+display. A separate graphical check invoked Show Usage through ~M-x~
+and captured the percentages and cost at speech preparation.
+
+* Timing
+
+Only the isolated library load showed a consistent improvement. Loading
+the whole integration still brings in eight Agent Shell libraries. The
+ordinary speech timings overlapped. These measurements exclude agent
+response time, synthesis, playback and user perception.
+
+| Operation | Before, median | After, median |
+|----------------------------------+----------------+---------------|
+| Load presentation alone | 6.30 ms | 1.09 ms |
+| Load the full integration | 24.66 ms | 23.78 ms |
+| Prepare a 51-character line | 20.0 µs | 21.1 µs |
+| Prepare a 4,159-character answer | 1.53 ms | 1.56 ms |
+
+Compare the Agent Shell libraries from =bfb72de65= and =0cba6938e= on
+Emacs 31.0.90. For each load, start a fresh batch Emacs with Agent Shell
+and the Emacsvox preamble already loaded. Alternate build order across
+30 pairs. Time =require= and count the loaded Emacsvox Agent Shell
+features. Presentation alone loaded five libraries before and one after.
+
+After the full load, call =emacsvox-agent-shell--prepare-speech-text=
+in an Agent Shell buffer. Give the default face to the line “The process
+completed successfully with 17 changes.” Join 80 copies with newlines for
+the answer. Check that both outputs preserve the text. Warm up eight
+times, then time 1,200 calls for the line and 45 for the answer. The
+table uses medians of the per-run means. No garbage collection occurred
+inside the timed loops.
+
+Keep both sets of byte-code in fresh directories and check the function
+objects as well as the loaded paths. A preliminary run used a cached
+native renderer for one build even with just-in-time compilation disabled.
+The table excludes that run.
