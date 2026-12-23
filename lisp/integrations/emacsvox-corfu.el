@@ -58,6 +58,7 @@
 (require 'corfu nil 'noerror)
 (declare-function global-corfu-mode-enable-in-buffer "corfu" ())
 (declare-function corfu-mode "corfu" (&optional arg))
+(declare-function corfu-insert "corfu" ())
 (declare-function corfu-quit "corfu" ())
 (declare-function corfu--preview-current-p "corfu" ())
 (declare-function emacsvox-advice-completion--clear-voices "emacsvox-advice-completion")
