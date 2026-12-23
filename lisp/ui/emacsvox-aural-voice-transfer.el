@@ -25,7 +25,7 @@
 
 ;;; Commentary:
 ;; Expand Fallbacks in the named voice editor and choose a US English
-;; Eloquence, OpenEVV or Clarus voice.  Select Copy tuning to another
+;; Eloquence or Clarus voice.  Select Copy tuning to another
 ;; synthesiser.  Review the skipped settings and compare both voices before
 ;; adding the copy to the draft.  The copy shares the named voice's common
 ;; settings.  Its engine controls can be edited independently.
@@ -36,15 +36,14 @@
 (declare-function omnivox--native-tuning-supported-p "omnivox-voices" (process))
 
 (defconst emacsvox-aural-voice-transfer--schemas
-  '(("clarus" . "clarus.voice.v1") ("eloquence" . "eloquence.eci-units.v1")
-    ("openevv" . "openevv.eci-units.v1")))
+  '(("clarus" . "clarus.voice.v1") ("eloquence" . "eloquence.eci-units.v1")))
 
 (defconst emacsvox-aural-voice-transfer--presets
   '(("v1" "en-us:adult-male-1") ("v2" "en-us:adult-female-1")
     ("v3" "en-us:child-1") ("v4" "en-us:adult-male-2")
     ("v5" "en-us:adult-male-3") ("v6" "en-us:adult-female-2" ambiguous)
     ("v7" "en-us:elderly-female-1") ("v8" "en-us:elderly-male-1" ambiguous))
-  "OpenEVV and Clarus pairs.  Eloquence v6 and v8 have different identities.")
+  "Eloquence and Clarus presets.  Rows marked ambiguous require a manual choice.")
 
 (defun emacsvox-aural-voice-transfer--preset (engine pair)
   "Return ENGINE's voice ID for PAIR."
@@ -64,8 +63,8 @@ An ambiguous source requires an explicit choice with no suggested match."
     (unless (and pair (assoc engine emacsvox-aural-voice-transfer--schemas))
       (user-error "Choose a known US English preset first"))
     (dolist (item emacsvox-aural-voice-transfer--schemas)
-      (let* ((target (car item))
-             (manual (and (nth 2 pair) (member "eloquence" (list engine target)))))
+      (let ((target (car item))
+            (manual (nth 2 pair)))
         (unless (equal target engine)
           (dolist (candidate (if manual emacsvox-aural-voice-transfer--presets (list pair)))
             (let* ((id (emacsvox-aural-voice-transfer--preset target candidate))
@@ -83,9 +82,7 @@ An ambiguous source requires an explicit choice with no suggested match."
   (cond
    ((equal key (if (equal from "clarus") "head-size" "head_size"))
     (if (equal to "clarus") "head-size" "head_size"))
-   ((member key '("roughness" "breathiness")) key)
-   ((and (not (member "clarus" (list from to)))
-         (member key '("gender" "pitch_baseline" "pitch_fluctuation" "speed" "volume"))) key)))
+   ((member key '("roughness" "breathiness")) key)))
 
 (defun emacsvox-aural-voice-transfer--proposal (snapshot source target catalogue)
   "Return an independent SNAPSHOT proposal from SOURCE for TARGET and CATALOGUE."
@@ -97,7 +94,9 @@ An ambiguous source requires an explicit choice with no suggested match."
          (to (plist-get target :engine-id))
          (native (plist-get source :native))
          (schema (cdr (assoc to emacsvox-aural-voice-transfer--schemas)))
-         (qualified (and (equal from (plist-get native :engine-id))
+         (qualified (and schema (assoc from emacsvox-aural-voice-transfer--schemas)
+                         (not (equal from to))
+                         (equal from (plist-get native :engine-id))
                          (equal (cdr (assoc from emacsvox-aural-voice-transfer--schemas))
                                 (plist-get native :schema-id))
                          (equal to (plist-get catalogue :engine-id))

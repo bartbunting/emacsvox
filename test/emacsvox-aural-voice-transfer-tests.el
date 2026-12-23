@@ -9,17 +9,16 @@
 (require 'omnivox-parameters-tests)
 
 (defconst emacsvox-transfer-test--inventory
-  '(:engines ((:engine-id "openevv" :default-voice-id "v1"
+  '(:engines ((:engine-id "eloquence" :default-voice-id "v1"
                :voices ((:voice-id "v1") (:voice-id "v6") (:voice-id "v8")))
-              (:engine-id "eloquence" :voices ((:voice-id "v1") (:voice-id "v6")))
               (:engine-id "clarus" :voices ((:voice-id "en-us:adult-male-1")
                                             (:voice-id "en-us:adult-female-2")
                                             (:voice-id "en-us:elderly-male-1" :availability unavailable))))))
 
 (defconst emacsvox-transfer-test--source
-  '(:id "from" :selector (:kind exact :scope local :engine-id "openevv" :voice-id "v1")
+  '(:id "from" :selector (:kind exact :scope local :engine-id "eloquence" :voice-id "v1")
     :adjustments (:average-pitch 0 :pitch-range nil :stress 2 :richness 7)
-    :native (:engine-id "openevv" :schema-id "openevv.eci-units.v1"
+    :native (:engine-id "eloquence" :schema-id "eloquence.eci-units.v1"
              :parameters (("head_size" :op set :value 63) ("roughness" :op set :value 0)
                           ("breathiness" :op default) ("speed" :op set :value 88)))))
 
@@ -37,20 +36,23 @@
         (vconcat (mapcar (lambda (key)
                            (list :id key :label key :scope "voice" :adjustable t
                                  :default '(:reset_supported t) :availability '(:status "supported")
-                                 :value_type '(:kind "integer" :minimum 0 :maximum 100))) keys))))
+                                 :value_type (list :kind "integer" :minimum 0 :maximum 100))) keys))))
 
 (ert-deftest emacsvox-transfer-matches-default-and-requires-manual-ambiguous-pairs ()
   (let* ((inventory emacsvox-transfer-test--inventory)
-         (targets (emacsvox-aural-voice-transfer--targets '(:kind engine-default :engine-id "openevv") inventory)))
-    (should (= 2 (length targets)))
-    (should (member emacsvox-transfer-test--clarus (mapcar #'cdr targets)))
+         (targets (emacsvox-aural-voice-transfer--targets '(:kind engine-default :engine-id "eloquence") inventory)))
+    (should (equal (mapcar #'cdr targets) (list emacsvox-transfer-test--clarus)))
+    (dolist (voice '("v6" "v8"))
+      (let ((other (emacsvox-aural-voice-transfer--targets
+                    (list :kind 'exact :engine-id "eloquence" :voice-id voice) inventory)))
+        (should (= 2 (length other)))
+        (dolist (item other)
+          (should (equal (plist-get (cdr item) :engine-id) "clarus"))
+          (should (string-search "manual choice" (car item))))))
     (let ((other (emacsvox-aural-voice-transfer--targets
-                  '(:kind exact :engine-id "openevv" :voice-id "v6") inventory)))
+                  '(:kind exact :engine-id "clarus" :voice-id "en-us:adult-female-2") inventory)))
       (should (= 3 (length other)))
-      (dolist (item other)
-        (if (equal (plist-get (cdr item) :engine-id) "eloquence")
-            (should (string-search "manual choice" (car item)))
-          (should (equal "en-us:adult-female-2" (plist-get (cdr item) :voice-id))))))
+      (should (cl-every (lambda (item) (string-search "manual choice" (car item))) other)))
     (should-error (emacsvox-aural-voice-transfer--targets
                    '(:kind exact :engine-id "clarus" :voice-id "en-gb:adult-male-1") inventory)
                   :type 'user-error)))
@@ -75,30 +77,48 @@
     (should (equal (sort (copy-sequence (plist-get proposal :skipped)) #'string<)
                    '("richness" "speed" "stress")))
     (let* ((to (plist-get source :selector))
-           (cat (emacsvox-transfer-test--catalogue to "openevv.eci-units.v1" '("head_size" "roughness" "breathiness")))
+           (cat (emacsvox-transfer-test--catalogue to "eloquence.eci-units.v1" '("head_size" "roughness" "breathiness")))
            (back (emacsvox-aural-voice-transfer--proposal (emacsvox-transfer-test--snapshot row) row to cat)))
       (should (equal (plist-get (plist-get (cadr (plist-get (plist-get back :snapshot) :choices)) :native) :parameters)
                      (butlast (plist-get (plist-get source :native) :parameters)))))))
 
-(ert-deftest emacsvox-transfer-eci-rechecks-engine-schema-voice-range-and-permission ()
+(ert-deftest emacsvox-transfer-rechecks-engine-schema-voice-range-and-permission ()
   (let* ((source (copy-tree emacsvox-transfer-test--source))
-         (target '(:kind exact :scope local :engine-id "eloquence" :voice-id "v1"))
-         (catalogue (emacsvox-transfer-test--catalogue target "eloquence.eci-units.v1"
-                                                       '("head_size" "roughness" "breathiness" "speed"))))
-    (cl-flet ((copy-to-eci ()
+         (target emacsvox-transfer-test--clarus)
+         (catalogue (emacsvox-transfer-test--catalogue
+                     target "clarus.voice.v1" '("head-size" "roughness" "breathiness" "speed"))))
+    (cl-flet ((proposal ()
                 (emacsvox-aural-voice-transfer--proposal
                  (emacsvox-transfer-test--snapshot source) source target catalogue)))
-      (should (= 4 (length (plist-get (copy-to-eci) :copied))))
-      (setf (plist-get (aref (plist-get catalogue :parameters) 0) :adjustable) nil
-            (plist-get (plist-get (aref (plist-get catalogue :parameters) 3) :value_type) :maximum) 80)
-      (should (equal (plist-get (copy-to-eci) :skipped) '("head_size" "speed")))
-      (setf (plist-get catalogue :voice-id) "v3")
-      (should-not (plist-get (copy-to-eci) :copied))
-      (setf (plist-get catalogue :voice-id) "v1" (plist-get (plist-get catalogue :identity) :schema_id) "unknown")
-      (should-not (plist-get (copy-to-eci) :copied))
-      (setf (plist-get (plist-get catalogue :identity) :schema_id) "eloquence.eci-units.v1"
+      (should (= 3 (length (plist-get (proposal) :copied))))
+      (setf (plist-get (aref (plist-get catalogue :parameters) 1) :adjustable) nil
+            (plist-get (plist-get (aref (plist-get catalogue :parameters) 0) :value_type) :maximum) 60)
+      (should (equal (plist-get (proposal) :copied) '("breathiness default")))
+      (setf (plist-get catalogue :voice-id) "en-us:child-1")
+      (should-not (plist-get (proposal) :copied))
+      (setf (plist-get catalogue :voice-id) (plist-get target :voice-id)
+            (plist-get (plist-get catalogue :identity) :schema_id) "unknown")
+      (should-not (plist-get (proposal) :copied))
+      (setf (plist-get (plist-get catalogue :identity) :schema_id) "clarus.voice.v1"
             (plist-get (plist-get source :native) :schema-id) "unknown")
-      (should-not (plist-get (copy-to-eci) :copied)))))
+      (should-not (plist-get (proposal) :copied)))))
+
+(ert-deftest emacsvox-transfer-retired-choice-is-readable-without-a-copy-or-preview ()
+  "Keep a saved choice and its fallback without guessing an equivalent voice."
+  (let* ((old (copy-tree emacsvox-transfer-test--source))
+         (selector (plist-get old :selector))
+         (native (plist-get old :native))
+         (inventory emacsvox-transfer-test--inventory)
+         (fallback (list :id "second" :selector emacsvox-transfer-test--clarus :adjustments nil))
+         (rows (list old fallback)))
+    (setf (plist-get selector :engine-id) "openevv"
+          (plist-get native :engine-id) "openevv"
+          (plist-get native :schema-id) "openevv.eci-units.v1")
+    (should (equal rows (emacsvox-aural-routing--validate-choices rows nil t)))
+    (should-error (tts--resolve-voice-preview-selector selector inventory))
+    (should-error (emacsvox-aural-voice-transfer--targets selector inventory) :type 'user-error)
+    (should (equal "clarus" (plist-get (tts--resolve-voice-preview-selector
+                                        (plist-get fallback :selector) inventory) :engine-id)))))
 
 (ert-deftest emacsvox-transfer-review-compare-cancel-add-duplicate-and-undo ()
   (emacsvox-test--with-voice-editor

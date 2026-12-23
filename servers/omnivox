@@ -205,17 +205,6 @@ if [ -z "${OMNIVOX_ECI_DLL-}${EMACSVOX_ECI_DLL-}" ] && [ -n "${EMACSVOX_LOCAL_EC
     OMNIVOX_ECI_DLL=$(local_engine_path "$EMACSVOX_LOCAL_ECI_DLL")
     local_engine_export OMNIVOX_ECI_DLL
 fi
-if $windows_runtime && [ -z "${OMNIVOX_OPENEVV_DLL-}" ] && [ -n "${EMACSVOX_LOCAL_OPENEVV_DLL-}" ]; then
-    OMNIVOX_OPENEVV_DLL=$(local_engine_path "$EMACSVOX_LOCAL_OPENEVV_DLL") || {
-        echo "Choose a local OpenEVV x86 DLL for Windows" >&2; exit 1
-    }
-elif ! $windows_runtime && [ -z "${OMNIVOX_OPENEVV_LIBRARY-}" ] && [ -n "${EMACSVOX_LOCAL_OPENEVV_LIBRARY-}" ]; then
-    OMNIVOX_OPENEVV_LIBRARY=$(local_engine_path "$EMACSVOX_LOCAL_OPENEVV_LIBRARY") || {
-        echo "Choose a local OpenEVV libeci.so for Linux" >&2; exit 1
-    }
-    export OMNIVOX_OPENEVV_LIBRARY
-fi
-unset EMACSVOX_LOCAL_OPENEVV_DLL EMACSVOX_LOCAL_OPENEVV_LIBRARY
 if [ -z "${OMNIVOX_DECTALK_DLL-}${EMACSVOX_DECTALK_DLL-}" ] && [ -n "${EMACSVOX_LOCAL_DECTALK_DLL-}" ]; then
     OMNIVOX_DECTALK_DLL=$(local_engine_path "$EMACSVOX_LOCAL_DECTALK_DLL")
     local_engine_export OMNIVOX_DECTALK_DLL
@@ -323,7 +312,7 @@ if $windows_runtime; then
     # These are native host references, including values inherited through
     # WSLENV.  Never reinterpret them as WSL paths or path lists.
     for variable in OMNIVOX_CONFIG_DIR OMNIVOX_OWNED_STARTUP OMNIVOX_OWNED_LIBRARY \
-        OMNIVOX_OWNED_ENGINE_STARTUP OMNIVOX_OPENEVV_DLL; do
+        OMNIVOX_OWNED_ENGINE_STARTUP; do
         local_engine_export "$variable"
     done
     # WSL passes selected Linux variables to Windows programs through WSLENV.
@@ -336,7 +325,7 @@ if $windows_runtime; then
         OMNIVOX_OWNED_ENGINE_STARTUP OMNIVOX_OWNED_ENGINE_STARTUP_SHA256 OMNIVOX_CONFIG_DIR \
         OMNIVOX_REMOTE_NOTIFICATION_TARGET \
         OMNIVOX_LOG_SYNTHESIS_TEXT \
-        OMNIVOX_ELOQUENCE_HELPER OMNIVOX_ECI_DLL OMNIVOX_OPENEVV_DLL \
+        OMNIVOX_ELOQUENCE_HELPER OMNIVOX_ECI_DLL \
         EMACSVOX_ECI_DLL EMACSVOX_DECTALK_DLL \
         OMNIVOX_DECTALK_HELPER OMNIVOX_DECTALK_DLL \
         OMNIVOX_RHVOICE_HELPER OMNIVOX_RHVOICE_LIBRARY \

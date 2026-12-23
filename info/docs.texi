@@ -7624,7 +7624,7 @@ existing adapter apply service.  Physical discovery stays in the adapters.
 @section emacsvox-aural-voice-transfer
 
 Expand Fallbacks in the named voice editor and choose a US English
-Eloquence, OpenEVV or Clarus voice.  Select Copy tuning to another
+Eloquence or Clarus voice.  Select Copy tuning to another
 synthesiser.  Review the skipped settings and compare both voices before
 adding the copy to the draft.  The copy shares the named voice's common
 settings.  Its engine controls can be edited independently.

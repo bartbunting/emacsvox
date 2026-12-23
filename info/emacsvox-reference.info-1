@@ -6909,10 +6909,10 @@ File: emacsvox-reference.info,  Node: emacsvox-aural-voice-transfer,  Next: emac
 ==================================
 
 Expand Fallbacks in the named voice editor and choose a US English
-Eloquence, OpenEVV or Clarus voice.  Select Copy tuning to another
-synthesiser.  Review the skipped settings and compare both voices before
-adding the copy to the draft.  The copy shares the named voice's common
-settings.  Its engine controls can be edited independently.
+Eloquence or Clarus voice.  Select Copy tuning to another synthesiser.
+Review the skipped settings and compare both voices before adding the
+copy to the draft.  The copy shares the named voice's common settings.
+Its engine controls can be edited independently.
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-voice-workbench,  Next: emacsvox-aural-voice-workbench-apply,  Prev: emacsvox-aural-voice-transfer,  Up: Emacsvox Commands And Options

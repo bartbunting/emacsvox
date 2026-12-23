@@ -547,27 +547,6 @@ paths as seen by Emacs. The bundled WSL launcher converts them for the
 selected Windows executable. Keep companion files beside their runtime
 or model. For remote speech, change settings on the speech host.
 
-To try OpenEVV alongside Eloquence, use an Omnivox development build
-that lists =openevv= in its help. Supply OpenEVV 0.7 separately and
-keep its files apart from Eloquence. Press ~C-e H v b~, select /OpenEVV/
-and press ~RET~. Expand /Startup settings/ and choose the file for the
-system running Omnivox.
-
-- For Linux, choose /Edit Linux library/. Select =libeci.so= or a
-  versioned file such as =libeci.so.1= with US English voice data.
-  An absolute path in =OMNIVOX_OPENEVV_LIBRARY= takes precedence.
-- For Windows from WSL, choose /Edit Windows DLL/. Select the x86
-  =eci.dll=. A Windows path in =OMNIVOX_OPENEVV_DLL= takes precedence.
-
-In WSL you can save both files. The launcher uses the one matching
-the selected server. To try the Linux build in a separate session
-without changing your saved Windows server, run this command from
-the Emacsvox checkout after building Omnivox in the sibling directory.
-
-#+begin_example
-OMNIVOX_PROGRAM="$PWD/../omnivox/target/release/omnivox" ./bin/emacsvox
-#+end_example
-
 File choices override the host defaults. When you leave an option
 empty, the library or launcher may still supply voices. A manual
 Flite file list overrides its installed library.
@@ -584,10 +563,6 @@ Refresh live voices afterward. Disabling a Flite file preserves data/references;
 new helpers omit it, while existing helpers keep it until restart. Built-in SLT
 stays loaded and each worker loads its own enabled external voices. These
 switches are not a general per-voice policy or memory measurement.
-
-Once both streams report OpenEVV as available, use ~C-e d e~ to prefer
-it for this session. Use the same command to return to Eloquence.
-An explicit voice choice still takes priority over the preferred engine.
 
 Engine details identify environment variables that override file
 settings. These include =OMNIVOX_PIPER_MODEL=, =OMNIVOX_FLITE_VOICES=,

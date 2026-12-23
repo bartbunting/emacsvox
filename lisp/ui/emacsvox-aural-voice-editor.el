@@ -819,7 +819,7 @@ NEW prepares an explicit neutral voice, rejecting existing or reserved names."
                          (append '("Replace" "Move earlier" "Move later" "Remove" "Audition this choice"
                                    "Compare original and edited choice" "Customize this voice")
                                  (when (and (memq (plist-get selector :kind) '(exact engine-default))
-                                            (member (plist-get selector :engine-id) '("eloquence" "openevv" "clarus")))
+                                            (member (plist-get selector :engine-id) '("eloquence" "clarus")))
                                    '("Copy tuning to another synthesiser"))) nil t))))
     (unless id (user-error "This fallback row no longer exists"))
     (unless (= revision (emacsvox-aural-voice-draft-revision (emacsvox-aural-voice-editor--draft)))
@@ -1327,7 +1327,7 @@ Return nil to stay, a feedback string for a draft decision, or t when clean."
        "P on a primary or fallback row auditions that row. On an adjustment it auditions the voice being edited.\n"
        "Audition choices in fallback order plays each available choice. Hear the voice normal reading would use tests automatic selection.\n"
        "B compares original and edited. S stops. T changes the sample text.\n"
-       "Expand Fallbacks and open a US English Eloquence, OpenEVV or Clarus choice.\n"
+       "Expand Fallbacks and open a US English Eloquence or Clarus choice.\n"
        "Copy tuning to another synthesiser lists available matches. Review skipped settings,\n"
        "compare both samples, then add the new fallback to the draft or cancel.\n"
        "Shared settings follow future edits. Each choice keeps its own engine controls.\n"
