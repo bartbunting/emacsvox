@@ -36,6 +36,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 
 ;;;  Advice interactive commands:
 
@@ -58,7 +59,6 @@
 (defvar elisp-refs--path)
 (declare-function emacsvox-aural-source-substring "emacsvox-aural-source")
 (declare-function emacsvox-aural--mask-passwords "emacsvox-aural-source")
-(declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
 (declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
 
 (defun emacsvox-elisp-refs--source-passage (source from to)

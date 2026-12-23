@@ -36,6 +36,7 @@
 ;;; Code:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 're-builder)
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-advice-search)

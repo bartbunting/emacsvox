@@ -42,6 +42,7 @@
 
 (require 'cl-lib)
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 
 (defvar emacsvox-last-message)
 (cl-declaim (special emacsvox-media-shortcuts))
@@ -367,9 +368,6 @@ Pass ARGS and the original prompt through without changing the display."
 
 (declare-function emacsvox-vertico--owns-minibuffer-content-p
                   "emacsvox-vertico" nil)
-
-(declare-function emacsvox--mask-source-folds "emacsvox-advice-messages")
-(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 
 (defun emacsvox--prompt-default-copies (value)
   "Locate VALUE in the formatted prompt and any matching initial input."

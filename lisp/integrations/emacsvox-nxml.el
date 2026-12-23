@@ -33,6 +33,7 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'nxml-mode)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-advice-editing)

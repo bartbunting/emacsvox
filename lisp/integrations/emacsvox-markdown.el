@@ -45,6 +45,7 @@
 
 (eval-when-compile (require 'cl-lib) (require 'url-parse))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-table-reader)
 (require 'emacsvox-text-tree)

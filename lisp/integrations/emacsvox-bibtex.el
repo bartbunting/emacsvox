@@ -33,6 +33,7 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-advice-editing)
 
 (require 'bibtex)

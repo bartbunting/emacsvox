@@ -45,6 +45,7 @@
 ;; End cross-module declarations.
 (eval-when-compile (require 'advice))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 
 (declare-function custom-file "cus-edit" (&optional no-error))

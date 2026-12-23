@@ -36,9 +36,9 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'xref)
 
-(declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
 (declare-function emacsvox-advice-completion--restore-typed-voices
                   "emacsvox-advice-completion")
 

@@ -49,6 +49,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'flyspell)
 
 ;;;  define personalities
@@ -323,7 +324,6 @@ Announce each misspelling at most once during an ordinary editing pass."
 (advice-add 'flyspell-region :around
             #'emacsvox--advice-flyspell-region-around)
 
-(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox--correction-voice "emacsvox-advice-editing")
 (declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")

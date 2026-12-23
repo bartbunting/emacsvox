@@ -45,13 +45,13 @@
 ;;  required modules
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-source)
 (require 'emacsvox-aural-submission)
 (require 'ido)
 
 (declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
-(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
 (declare-function emacsvox--remember-completion-default "emacsvox-advice-input")

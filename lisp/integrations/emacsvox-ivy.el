@@ -37,6 +37,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
@@ -60,7 +61,6 @@
 (declare-function ivy-state-def "ivy" (state))
 (declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
 (declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
-(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 (declare-function emacsvox--prompt-default-copies "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input")

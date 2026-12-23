@@ -472,6 +472,7 @@
 (eval-when-compile (require 'cl-lib))
 (eval-when-compile(require 'subr-x))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
@@ -1481,8 +1482,6 @@ For a TRANSIENT buffer release its generated HTML file after use."
                       property (get-text-property from property))
                 runs))))
     runs))
-
-(declare-function emacsvox--overlay-nonsticky "emacsvox-advice-editing")
 
 (defun emacsvox-eww--refresh-text-input (original beg end old-length)
   "Let ORIGINAL refresh an EWW field without copying one word's speech settings.
@@ -2812,8 +2811,6 @@ with an interactive prefix arg. "
      (expand-file-name "smart-eww-tabs" emacsvox-user-directory))))
 
 ;;; Form filling:
-
-(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 
 (defun emacsvox-eww-fillin-field ()
   "Fill in user or passwd field using auth-source backend."

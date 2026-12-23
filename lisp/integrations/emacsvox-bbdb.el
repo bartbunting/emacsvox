@@ -34,6 +34,7 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (defvar bbdb-buffer)
 (declare-function emacsvox--open-mail-draft "emacsvox-advice")
 
@@ -141,7 +142,6 @@ ORIGINAL receives ARGUMENTS after BBDB has handled the address prefix."
 
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--restore-input "emacsvox-advice-completion")
-(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 
 (defun emacsvox-bbdb--input (beg end)
   "Keep the marks and voices of the address BBDB is completing."

@@ -42,6 +42,7 @@
 (eval-when-compile
   (require 'derived))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-table)
 (require 'emacsvox-table-reader)
 (require 'emacsvox-aural-submission)
@@ -1227,8 +1228,6 @@ table markup.")
   :col-separator "\t"))
 
 ;;;  copy and paste tables
-
-(declare-function emacsvox--overlay-nonsticky "emacsvox-advice-editing")
 
 (defun emacsvox-table-ui--transfer-value (value text)
   "Carry only explicit voices and redaction from displayed TEXT onto VALUE.

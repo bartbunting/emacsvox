@@ -37,6 +37,7 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 
 (defun emacsvox--interactive-edit-p (target operation)
@@ -637,20 +638,6 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
   (emacsvox--region-deletion-around
    'delete-region original beginning end nil))
 
-(defun emacsvox--overlay-nonsticky (start end properties &optional object)
-  "Keep mirrored PROPERTIES on START through END out of following text.
-Protect every character since the overlay may shrink before insertion.
-Preserve other stickiness choices in OBJECT."
-  (while (< start end)
-    (let ((next (next-single-property-change start 'rear-nonsticky object end))
-          (nonsticky (get-text-property start 'rear-nonsticky object)))
-      (unless (eq nonsticky t)
-        (let ((missing (cl-set-difference properties nonsticky)))
-          (when missing
-            (put-text-property start next 'rear-nonsticky
-                               (append missing nonsticky) object))))
-      (setq start next))))
-
 (declare-function org-fold-folded-p "org-fold" (&optional pos spec-or-alias))
 
 (defun emacsvox--org-copy-fold-p (pos)
@@ -795,35 +782,6 @@ Use t to retain protection from the text passed directly to `kill-new'."
                    (emacsvox--filter-kill
                     0 (length text) (lambda () (funcall transform text)) text))))))
     (apply original arguments)))
-
-(defun emacsvox--protect-yanked-range (start end kind &optional incoming)
-  "Retain missing speech protection KIND from START through END.
-For INCOMING private text, the destination's temporary overlay cannot
-substitute for the source mask.  Only a mark on the text survives undo."
-  (with-silent-modifications
-    (while (< start end)
-      (let ((next (next-char-property-change start end)))
-        (unless (if incoming
-                    (or (get-text-property start 'emacsvox-aural--password-source)
-                        (get-text-property start 'secret))
-                  (or (emacsvox-aural--password-at-p start)
-                      (get-char-property start 'secret)))
-          (put-text-property start next 'emacsvox-aural--password-source kind)
-          (emacsvox--overlay-nonsticky start next '(emacsvox-aural--password-source)))
-        (setq start next)))))
-
-(defun emacsvox--restore-inserted-masks (start mask)
-  "Apply protected ranges in MASK to matching text inserted at START."
-  (let ((offset 0) (limit (length mask)) from)
-    (while (setq from (text-property-not-all
-                       offset limit 'emacsvox-aural--masked-password nil mask))
-      (setq offset (next-single-property-change
-                    from 'emacsvox-aural--masked-password mask limit))
-      (emacsvox--protect-yanked-range
-       (+ start from) (+ start offset)
-       (let ((kind (get-text-property from 'emacsvox-aural--masked-password mask)))
-         (if (eq kind 'concealed) t kind))
-       t))))
 
 (defun emacsvox--restore-inserted-voices (start end source)
   "Restore explicit voices from SOURCE when it matches START through END.

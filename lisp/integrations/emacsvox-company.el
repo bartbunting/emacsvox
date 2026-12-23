@@ -52,6 +52,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-speak-messages)
@@ -69,7 +70,6 @@
 (declare-function emacsvox-advice-completion--protect-choice "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--may-have-mask-p "emacsvox-advice-completion")
 (declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
-(declare-function emacsvox--overlay-nonsticky "emacsvox-advice-editing")
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak"
                   (&optional arg compatibility-actions))

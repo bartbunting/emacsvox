@@ -45,6 +45,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-source)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
@@ -109,7 +110,6 @@ The next `vertico--exhibit' still updates Emacsvox's candidate bookkeeping."
 (declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 (declare-function emacsvox-advice-completion--protect-buffer-input "emacsvox-advice-completion")
-(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 (declare-function emacsvox--remember-minibuffer-choice "emacsvox-advice-input")
 (declare-function emacsvox--prepare-minibuffer-default "emacsvox-advice-input")
 (declare-function emacsvox--prompt-default-copies "emacsvox-advice-input")

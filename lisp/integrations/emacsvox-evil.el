@@ -35,6 +35,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-advice-completion)
 (autoload 'emacsvox--speak-navigation-character "emacsvox-advice")

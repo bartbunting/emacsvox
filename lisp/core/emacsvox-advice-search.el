@@ -37,10 +37,10 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 
 (declare-function emacsvox-advice--navigation-facts "emacsvox-advice")
-(declare-function emacsvox--overlay-nonsticky "emacsvox-advice-editing")
 (declare-function emacsvox--text-for-insertion "emacsvox-advice-editing" (text))
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (declare-function emacsvox-speak--highlight-text "emacsvox-speak" (text start end voice))

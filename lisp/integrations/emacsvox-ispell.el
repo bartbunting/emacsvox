@@ -45,6 +45,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 
 (defvar ispell-format-word-function)
 (defvar ispell-region-end)
@@ -159,11 +160,9 @@ highest-ranked corrections and announces the total."
       (emacsvox-aural-submit prompt :module 'ispell
                              :occasion (if completion 'navigation 'notification)))))
 
-(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox--correction-voice "emacsvox-advice-editing")
 (declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")
-(declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
 (declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
 (declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")

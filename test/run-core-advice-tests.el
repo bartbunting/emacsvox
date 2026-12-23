@@ -19,7 +19,8 @@
 (let* ((root (expand-file-name "../" (file-name-directory load-file-name)))
        (compiled (equal (getenv "EMACSVOX_CORE_ADVICE_TEST_LOAD") "compiled"))
        (extension (if compiled ".elc" ".el"))
-       (modules '(("emacsvox-advice-windows" . emacsvox--advice-kill-buffer-around)
+       (modules '(("emacsvox-input-protection" . emacsvox--mask-source-folds)
+                  ("emacsvox-advice-windows" . emacsvox--advice-kill-buffer-around)
                   ("emacsvox-advice-help" . ems-canonicalize-key-description)
                   ("emacsvox-advice-editing" . emacsvox--case-word-around)
                   ("emacsvox-advice-search" . emacsvox-isearch-setup)
@@ -70,7 +71,7 @@
   (load (expand-file-name (concat "lisp/core/emacsvox-advice" extension) root) nil t t)
   ;; ERT reports must not reach the speech backend after delivery stubs unwind.
   (setq-default emacsvox-speak-messages nil)
-  (dolist (name '(advice advice-audit core-migration completion input message search
+  (dolist (name '(advice advice-audit core-migration input-protection completion input message search
                  timer tooltip overlay navigation help region eval formatting
                  narrowing button register keymap speak))
     (load (expand-file-name (format "test/emacsvox-%s-tests.el" name) root) nil t t))

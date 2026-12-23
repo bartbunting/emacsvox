@@ -37,15 +37,13 @@
 
 (require 'cl-lib)
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-speak-completion)
 (require 'comint)
 (require 'shell)
-
-(declare-function emacsvox--overlay-nonsticky "emacsvox-advice-editing"
-                  (start end properties &optional object))
 
 (define-key comint-mode-map (kbd "C-o") #'switch-to-completions)
 

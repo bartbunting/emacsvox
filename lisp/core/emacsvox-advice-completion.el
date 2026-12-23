@@ -37,6 +37,7 @@
 
 (require 'cl-lib)
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-completion-field)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
@@ -196,7 +197,6 @@ A CHANGED range supplies its own visibility.  A refusal quotes no input."
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 (declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
-(declare-function emacsvox--overlay-nonsticky "emacsvox-advice-editing")
 
 (defun emacsvox-advice-completion--typed-text (word start end)
   "Keep masks and explicit voices from START through END on typed WORD."
@@ -233,9 +233,6 @@ Dabbrev has already found the start, including any skipped punctuation."
          (list emacsvox-aural-source-invisible-property
                emacsvox-aural--source-visibility-captured-property) copy))
       copy)))
-
-(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
-(declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
 
 (defun emacsvox-advice-completion--protect-prefix (prefix start end)
   "Restore private parts of PREFIX in the expansion at START through END.

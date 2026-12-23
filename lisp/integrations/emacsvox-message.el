@@ -32,6 +32,7 @@
 
 ;;;  requires
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-mail-quotes)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
@@ -321,7 +322,6 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
  message-mode-map (kbd "C-c C-f C-p")
  #'emacsvox-message-speak-compose-status)
 
-(declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
 (declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
 
 (defun emacsvox-message--mark-attribute (value start end)

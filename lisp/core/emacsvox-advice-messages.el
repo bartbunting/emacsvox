@@ -237,26 +237,6 @@ marks on runs that occur in the status without modifying the prompt."
         (emacsvox--announce-new-message text)))
     displayed))
 
-(defun emacsvox--mask-source-folds (text)
-  "Mark protected and folded runs when describing TEXT in its original view."
-  (let ((mask (emacsvox-aural--mask-passwords text)))
-    (when (or (text-property-not-all 0 (length mask) 'invisible nil mask)
-              (text-property-not-all
-               0 (length mask) emacsvox-aural-source-invisible-property nil mask))
-      (let ((spec buffer-invisibility-spec) (aliases char-property-alias-alist)
-            (inhibit-read-only t) (inhibit-modification-hooks t))
-        (with-temp-buffer
-          (setq buffer-invisibility-spec spec char-property-alias-alist aliases)
-          (insert mask)
-          (let ((start (point-min)))
-            (while (< start (point-max))
-              (let ((end (tts--next-invisibility-change start)))
-                (when (tts--invisible-at-p start)
-                  (put-text-property start end 'emacsvox-aural--masked-password 'hidden))
-                (setq start end))))
-          (setq mask (buffer-string)))))
-    mask))
-
 (defun emacsvox--logged-message-offset (text)
   "Find the last log entry and return the first surviving offset in TEXT.
 Emacs can truncate the leading lines of TEXT or append a repetition count."

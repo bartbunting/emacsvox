@@ -32,6 +32,7 @@
 
 ;;;  requires
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'sgml-mode)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-advice-editing)

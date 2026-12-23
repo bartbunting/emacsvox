@@ -122,6 +122,7 @@
   (require 'emacsvox-ocr-tests)
   (require 'emacsvox-mail-tests)
   (require 'emacsvox-core-migration-tests)
+  (require 'emacsvox-input-protection-tests)
   (require 'emacsvox-completion-field-tests)
   (require 'emacsvox-completion-tests)
   (require 'emacsvox-input-tests)
