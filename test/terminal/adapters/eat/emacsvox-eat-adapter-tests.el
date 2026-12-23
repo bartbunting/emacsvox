@@ -7,15 +7,13 @@
 (require 'emacsvox-eat-test-support)
 (require 'emacsvox-terminal-scenarios)
 
-(emacsvox-terminal-test--define-suite emacsvox-eat-shared #'emacsvox-eat-test--replay)
-
 (defun emacsvox-eat-test--enter-line (provider)
   "Enter line mode with PROVIDER as the first completion source."
   (eat-line-mode)
   (setq-local completion-at-point-functions (list provider)))
 
-(ert-deftest emacsvox-eat-shared-line-reset ()
-  (emacsvox-terminal-test--line-reset #'emacsvox-eat-test--replay #'emacsvox-eat-test--enter-line))
+(emacsvox-terminal-test--define-suite
+ emacsvox-eat-shared #'emacsvox-eat-test--replay #'emacsvox-eat-test--enter-line)
 
 (ert-deftest emacsvox-eat-line-completion-keeps-draft-private ()
   "Respect custom Tab and keep the provider outside scrollback and protected input."
@@ -39,6 +37,8 @@
                (execute-kbd-macro (kbd "TAB")))
              (should-not seen)
              (execute-kbd-macro (kbd "TAB"))
+             (should (string-suffix-p "Line mode. Tab found no match"
+                                      (emacsvox-terminal--explain-view)))
              (should (equal seen '("texin")))))
          '(:sent ""))))
 
@@ -115,7 +115,14 @@
                                :type (if (memq stage '(unrelated repeated))
                                          'user-error 'args-out-of-range))))
                  (when (eq stage 'repeated)
-                   (should (string-match-p "Press Tab to retry" (error-message-string problem)))))
+                   (should (string-match-p "Press Tab to retry" (error-message-string problem))))
+                 (should
+                  (string-suffix-p
+                   (pcase stage
+                     ('protected "Waiting for protected input to finish")
+                     ('repeated "Line mode. Output moved the input again. Press Tab to retry")
+                     (_ "Line mode. Tab completion failed"))
+                   (emacsvox-terminal--explain-view))))
                (should (= calls (if (eq stage 'repeated) 2 1)))))
            '(:sent "")))))
 

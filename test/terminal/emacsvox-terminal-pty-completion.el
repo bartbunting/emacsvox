@@ -49,6 +49,8 @@
     (should (= calls (if (eq stage 'no-match) 1 2))))
   (should (string-match-p "notice\nwork\\$ texindex" (buffer-string)))
   (should (equal (mapcar #'cadr emacsvox-terminal-pty--events) '("texindex")))
+  (should (string-suffix-p "Line mode. Tab completed the input"
+                           (emacsvox-terminal--explain-view)))
   (delete-region (car (emacsvox-terminal--draft-at-point)) (point)))
 
 (defun emacsvox-terminal-pty--moving-draft ()
@@ -90,6 +92,8 @@
       (execute-kbd-macro (kbd "TAB"))
       (should (equal (buffer-substring-no-properties start (point)) "evx-first "))
       (should (equal (mapcar #'cadr emacsvox-terminal-pty--events) '("evx-first ")))
+      (should (string-suffix-p "Line mode. Tab completed the input"
+                               (emacsvox-terminal--explain-view)))
       (delete-region start (point))
       (when term
         (dolist (input '("" "evx-no-match"))
@@ -97,6 +101,10 @@
           (let ((before (point)))
             (execute-kbd-macro (kbd "TAB"))
             (should-not completion-in-region-mode)
+            (should (string-suffix-p (if (string-empty-p input)
+                                         "Line mode. Tab ran indentation"
+                                       "Line mode. No match. Tab ran indentation")
+                                     (emacsvox-terminal--explain-view)))
             (should (string-match-p "\\`[ \t]+\\'" (buffer-substring before (point)))))
           (delete-region start (point))))
       (dolist (stage '(read return no-match))
@@ -111,6 +119,8 @@
             ;; Corfu can catch a display error and keep accepting keys.
             (should (frame-live-p corfu--frame))
             (should (frame-visible-p corfu--frame))
+            (should (string-suffix-p "Line mode. Tab opened Corfu"
+                                     (emacsvox-terminal--explain-view)))
             (execute-kbd-macro (kbd key))
             (should-not completion-in-region-mode)
             (should (equal (buffer-substring-no-properties start (point)) "evx-second "))

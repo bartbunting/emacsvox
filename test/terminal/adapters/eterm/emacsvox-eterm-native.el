@@ -36,15 +36,13 @@ the exact bytes that Term sends.  Its paste command also speaks once."
         (_ (push step adjusted))))
     (emacsvox-eterm-test--replay width height (nreverse adjusted))))
 
-(emacsvox-terminal-test--define-suite emacsvox-eterm-native #'emacsvox-eterm-test--scenario)
-
 (defun emacsvox-eterm-test--enter-line (provider)
   "Enter line mode with PROVIDER as the first completion source."
   (term-line-mode)
   (setq-local completion-at-point-functions (list provider #'comint-completion-at-point)))
 
-(ert-deftest emacsvox-eterm-native-line-reset ()
-  (emacsvox-terminal-test--line-reset #'emacsvox-eterm-test--scenario #'emacsvox-eterm-test--enter-line))
+(emacsvox-terminal-test--define-suite
+ emacsvox-eterm-native #'emacsvox-eterm-test--scenario #'emacsvox-eterm-test--enter-line)
 
 (provide 'emacsvox-eterm-native)
 ;;; emacsvox-eterm-native.el ends here

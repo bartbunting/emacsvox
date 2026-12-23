@@ -1168,6 +1168,26 @@ identify a field after the first letters or a whole line were sent."
              (lambda () (execute-kbd-macro (kbd "C-e q b")))
              '(:speech "Selected Two") '(:sent "\e[B"))))))
 
+(defun emacsvox-terminal-test--line-tab (replay enter)
+  "Check local Tab and explicit review using REPLAY and ENTER."
+  (funcall
+   replay 48 6
+   (list "work$ " '(:wait 100) '(:speech "work$ ")
+         (lambda ()
+           (funcall enter (lambda () (list (point-min) (point) '("texindex"))))
+           (insert "texin")
+           (execute-kbd-macro (kbd "C-u C-e q e"))
+           (execute-kbd-macro (kbd "TAB"))
+           (dotimes (_ 2) (execute-kbd-macro (kbd "C-e q e")))
+           (execute-kbd-macro (kbd "C-u C-e q e"))
+           (let ((draft (emacsvox-terminal--draft-at-point)))
+             (should (equal "texindex" (buffer-substring-no-properties (car draft) (cdr draft))))))
+         '(:speech "Recording one terminal interaction. Repeat with prefix to inspect"
+                   "Terminal profile. Main screen. Line mode. Tab completed the input"
+                   "Terminal profile. Main screen. Line mode. Tab completed the input"
+                   "Recording cancelled. No terminal input recorded")
+         '(:sent ""))))
+
 (defun emacsvox-terminal-test--line-reset (replay enter)
   "Use REPLAY and ENTER to invalidate a menu on a password prompt or process change."
   (dolist (boundary '(protected process))
@@ -1183,70 +1203,77 @@ identify a field after the first letters or a whole line were sent."
                      (progn
                        (execute-kbd-macro (kbd "TAB"))
                        (should completion-in-region-mode)
+                       (should (string-suffix-p "Line mode. Tab opened the completion list"
+                                                (emacsvox-terminal--explain-view)))
                        (pcase boundary
                          ('protected (emacsvox-terminal--clear-sensitive-screen-state t))
                          ('process (emacsvox-terminal--cancel-process)))
-                       (should-not completion-in-region-mode))
+                       (should-not completion-in-region-mode)
+                       (should-not (emacsvox-terminal--line-tab-result)))
                    (when completion-in-region-mode (completion-in-region-mode -1)))))
              '(:sent ""))))))
 
-(defmacro emacsvox-terminal-test--define-suite (prefix replay)
-  "Register each shared scenario as an ERT test under PREFIX using REPLAY."
-  (cons
-   'progn
-   (mapcar
-    (lambda (scenario)
-      (let* ((suffix (string-remove-prefix "emacsvox-terminal-test--" (symbol-name scenario)))
-             (name (intern (format "%s-%s" prefix suffix))))
-        `(ert-deftest ,name ()
-           (,scenario ,replay))))
-    '(emacsvox-terminal-test--cancel-draft
-      emacsvox-terminal-test--clear
-      emacsvox-terminal-test--clear-after-output
-      emacsvox-terminal-test--confirmation
-      emacsvox-terminal-test--editing
-      emacsvox-terminal-test--editor-switch
-      emacsvox-terminal-test--extra-reader
-      emacsvox-terminal-test--finder
-      emacsvox-terminal-test--finder-after-output
-      emacsvox-terminal-test--finder-preview
-      emacsvox-terminal-test--focus-return
-      emacsvox-terminal-test--interpreter-repaint
-      emacsvox-terminal-test--interrupted-redraw
-      emacsvox-terminal-test--joined-prompt-feedback
-      emacsvox-terminal-test--nested
-      emacsvox-terminal-test--opening-layout
-      emacsvox-terminal-test--pager
-      emacsvox-terminal-test--pane-with-output
-      emacsvox-terminal-test--paste
-      emacsvox-terminal-test--protected-input
-      emacsvox-terminal-test--question-and-progress
-      emacsvox-terminal-test--recording
-      emacsvox-terminal-test--recording-boundaries
-      emacsvox-terminal-test--results
-      emacsvox-terminal-test--results-after-gap
-      emacsvox-terminal-test--results-mixed
-      emacsvox-terminal-test--results-nested-exchange
-      emacsvox-terminal-test--results-no-newline
-      emacsvox-terminal-test--results-protected
-      emacsvox-terminal-test--results-while-paused
-      emacsvox-terminal-test--results-wrapped
-      emacsvox-terminal-test--region-reply-after-repaint
-      emacsvox-terminal-test--region-review
-      emacsvox-terminal-test--region-monitoring
-      emacsvox-terminal-test--region-resume
-      emacsvox-terminal-test--region-across-panes
-      emacsvox-terminal-test--region-preferences
-      emacsvox-terminal-test--region-after-entry
-      emacsvox-terminal-test--region-and-input
-      emacsvox-terminal-test--region-during-output
-      emacsvox-terminal-test--review-and-output
-      emacsvox-terminal-test--shell-arrows
-      emacsvox-terminal-test--stop-and-output
-      emacsvox-terminal-test--top
-      emacsvox-terminal-test--top-in-a-pane
-      emacsvox-terminal-test--visible-progress
-      emacsvox-terminal-test--wrapped-output))))
+(defmacro emacsvox-terminal-test--define-suite (prefix replay &optional enter)
+  "Register shared scenarios under PREFIX using REPLAY.
+An adapter supplying ENTER also runs the editable line scenarios."
+  (let ((line (when enter '(emacsvox-terminal-test--line-tab emacsvox-terminal-test--line-reset))))
+    (cons
+     'progn
+     (mapcar
+      (lambda (scenario)
+        (let* ((suffix (string-remove-prefix "emacsvox-terminal-test--" (symbol-name scenario)))
+               (name (intern (format "%s-%s" prefix suffix))))
+          `(ert-deftest ,name ()
+             (,scenario ,replay ,@(when (memq scenario line) (list enter))))))
+      (append
+       line
+       '(emacsvox-terminal-test--cancel-draft
+         emacsvox-terminal-test--clear
+         emacsvox-terminal-test--clear-after-output
+         emacsvox-terminal-test--confirmation
+         emacsvox-terminal-test--editing
+         emacsvox-terminal-test--editor-switch
+         emacsvox-terminal-test--extra-reader
+         emacsvox-terminal-test--finder
+         emacsvox-terminal-test--finder-after-output
+         emacsvox-terminal-test--finder-preview
+         emacsvox-terminal-test--focus-return
+         emacsvox-terminal-test--interpreter-repaint
+         emacsvox-terminal-test--interrupted-redraw
+         emacsvox-terminal-test--joined-prompt-feedback
+         emacsvox-terminal-test--nested
+         emacsvox-terminal-test--opening-layout
+         emacsvox-terminal-test--pager
+         emacsvox-terminal-test--pane-with-output
+         emacsvox-terminal-test--paste
+         emacsvox-terminal-test--protected-input
+         emacsvox-terminal-test--question-and-progress
+         emacsvox-terminal-test--recording
+         emacsvox-terminal-test--recording-boundaries
+         emacsvox-terminal-test--results
+         emacsvox-terminal-test--results-after-gap
+         emacsvox-terminal-test--results-mixed
+         emacsvox-terminal-test--results-nested-exchange
+         emacsvox-terminal-test--results-no-newline
+         emacsvox-terminal-test--results-protected
+         emacsvox-terminal-test--results-while-paused
+         emacsvox-terminal-test--results-wrapped
+         emacsvox-terminal-test--region-reply-after-repaint
+         emacsvox-terminal-test--region-review
+         emacsvox-terminal-test--region-monitoring
+         emacsvox-terminal-test--region-resume
+         emacsvox-terminal-test--region-across-panes
+         emacsvox-terminal-test--region-preferences
+         emacsvox-terminal-test--region-after-entry
+         emacsvox-terminal-test--region-and-input
+         emacsvox-terminal-test--region-during-output
+         emacsvox-terminal-test--review-and-output
+         emacsvox-terminal-test--shell-arrows
+         emacsvox-terminal-test--stop-and-output
+         emacsvox-terminal-test--top
+         emacsvox-terminal-test--top-in-a-pane
+         emacsvox-terminal-test--visible-progress
+         emacsvox-terminal-test--wrapped-output))))))
 
 (provide 'emacsvox-terminal-scenarios)
 ;;; emacsvox-terminal-scenarios.el ends here

@@ -51,8 +51,8 @@
   "Identity of the retained focus last selected for speech.")
 
 (defvar-local emacsvox-terminal--last-decision nil
-  "Latest reason, optionally paired with a content-free interruption.
-Keeping both together makes the next input or decision retire them together.")
+  "Latest reason, optionally paired with an interruption or local Tab result.
+Keep only categories.  The next input or decision retires both together.")
 
 (defvar-local emacsvox-terminal--last-status-text nil
   "Latest conservatively classified terminal status or progress row.")
@@ -69,7 +69,20 @@ Keeping both together makes the next input or decision retire them together.")
 
 (defun emacsvox-terminal--decision-interruption ()
   "Return the last decision's (CAUSE . SUBJECT) symbols, if any."
-  (cdr-safe emacsvox-terminal--last-decision))
+  (let ((detail (cdr-safe emacsvox-terminal--last-decision)))
+    (when (consp detail) detail)))
+
+(defun emacsvox-terminal--line-tab-result ()
+  "Return the last local Tab outcome until another decision supersedes it."
+  (when (eq (car-safe emacsvox-terminal--last-decision) 'line-tab)
+    (cdr emacsvox-terminal--last-decision)))
+
+(defun emacsvox-terminal--remember-line-tab (result)
+  "Keep local Tab RESULT for review, or clear it when RESULT is nil.
+No key went to the program, so leave the delivery recording alone."
+  (cond ((memq result '(completed unchanged no-match completion corfu indent miss-indent retry failed))
+         (setq emacsvox-terminal--last-decision (cons 'line-tab result)))
+        ((emacsvox-terminal--line-tab-result) (setq emacsvox-terminal--last-decision nil))))
 
 (defun emacsvox-terminal--diagnose-output (decision reason &optional interruption)
   "Record content-free output DECISION and REASON when diagnostics are enabled.

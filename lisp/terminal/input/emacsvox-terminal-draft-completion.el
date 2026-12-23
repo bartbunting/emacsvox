@@ -36,10 +36,14 @@
 (require 'emacsvox-terminal-session)
 
 (declare-function emacsvox-terminal--protected-row-p "emacsvox-terminal-frontier" ())
+(declare-function emacsvox-terminal--remember-line-tab "emacsvox-terminal-feedback" (result))
 (defvar ems--interactive-fn-name)
 
 (defvar emacsvox-terminal--draft-restriction nil
   "Buffer and generation while a provider examines the editable draft.")
+
+(defvar emacsvox-terminal--draft-outcome nil
+  "Local Tab outcome while the current lookup or its retry runs.")
 
 (defun emacsvox-terminal--draft-protected-p ()
   "Whether the terminal is handling protected input or could still echo it."
@@ -81,17 +85,38 @@ An adapter that replaces the draft can also lose the narrowing entirely."
             (narrow-to-region (car draft) (cdr draft))
             (funcall predicate)))))))
 
-(defun emacsvox-terminal--unchanged-draft-start (offset input)
-  "Locate INPUT in this session if point still has the same OFFSET.
-INPUT is a digest of the editable text.  Output can change the rest of
-the buffer without changing this text or the position within it."
+(defun emacsvox-terminal--lookup-bounds ()
+  "Return the current draft if it still belongs to this focused lookup."
   (when-let* (((emacsvox-terminal--current-draft-p emacsvox-terminal--draft-restriction))
               ((emacsvox-terminal--live-foreground-p))
-              ((not (emacsvox-terminal--call :redraw-pending)))
-              (bounds (emacsvox-terminal--draft-at-point))
-              ((= (+ (car bounds) offset) (point)))
-              ((equal input (secure-hash 'sha256 (current-buffer) (car bounds) (cdr bounds)))))
-    (car bounds)))
+              ((not (emacsvox-terminal--call :redraw-pending))))
+    (emacsvox-terminal--draft-at-point)))
+
+(defun emacsvox-terminal--draft-digest (bounds)
+  "Return a digest of the editable text within BOUNDS."
+  (secure-hash 'sha256 (current-buffer) (car bounds) (cdr bounds)))
+
+(defun emacsvox-terminal--recheck-draft (offset input)
+  "Locate the same INPUT digest and point OFFSET after a lookup.
+Return the new start, `edited' or `moved' for a changed field or point,
+or nil when the field is no longer available."
+  (when-let* ((bounds (emacsvox-terminal--lookup-bounds)))
+    (cond ((not (equal input (emacsvox-terminal--draft-digest bounds))) 'edited)
+          ((/= (+ (car bounds) offset) (point)) 'moved)
+          (t (car bounds)))))
+
+(defun emacsvox-terminal--draft-result (result offset input)
+  "Classify RESULT against the original point OFFSET and INPUT digest.
+Return the provider's value unless another edit would be unsafe."
+  (let* ((menu (and input (emacsvox-completion-field--active-menu)))
+         (after (and input (not menu) (emacsvox-terminal--recheck-draft offset input))))
+    (setq emacsvox-terminal--draft-outcome
+          (cond (menu)
+                ((not after) nil)
+                ((eq after 'edited) 'completed)
+                ((or result (eq after 'moved)) 'unchanged)
+                (t 'no-match)))
+    (or result (and input (or completion-in-region-mode (not (integerp after)))))))
 
 (defun emacsvox-terminal--query-draft (command &optional retried)
   "Retry COMMAND once if output moved the same draft during a lookup.
@@ -104,19 +129,20 @@ fallback edit when a completion provider returns nil."
   (let* ((draft (emacsvox-terminal--draft-at-point))
          (start (car draft)) (end (cdr draft))
          (offset (and start (- (point) start)))
-         (input (and offset (secure-hash 'sha256 (current-buffer) start end))))
+         (input (and offset (not (emacsvox-terminal--draft-protected-p))
+                     (emacsvox-terminal--draft-digest draft))))
     (condition-case problem
-        (or (emacsvox-completion-field--complete command #'emacsvox-terminal--draft-predicate)
-            (and input
-                 (or completion-in-region-mode
-                     (not (emacsvox-terminal--unchanged-draft-start offset input)))))
+        (emacsvox-terminal--draft-result
+         (emacsvox-completion-field--complete command #'emacsvox-terminal--draft-predicate)
+         offset input)
       ((args-out-of-range cl-assertion-failed)
        (unless (and input (not completion-in-region-mode)
                     (emacsvox-completion-field--stale-p problem start end)
-                    (when-let* ((new (emacsvox-terminal--unchanged-draft-start offset input)))
-                      (/= start new)))
+                    (let ((new (emacsvox-terminal--recheck-draft offset input)))
+                      (and (integerp new) (/= start new))))
          (signal (car problem) (cdr problem)))
        (when retried
+         (setq emacsvox-terminal--draft-outcome 'retry)
          (user-error "Output moved the draft again. Press Tab to retry"))
        (emacsvox-terminal--restore-draft-restriction)
        (emacsvox-terminal--query-draft command t)))))
@@ -126,14 +152,19 @@ fallback edit when a completion provider returns nil."
 COMMAND narrows to the draft and calls `completion-at-point'.  Its provider
 may recheck the field after COMMAND has restored the full terminal."
   (let ((ems--interactive-fn-name 'completion-at-point)
+        (emacsvox-terminal--draft-outcome 'failed)
         (emacsvox-terminal--draft-restriction
          (cons (current-buffer) emacsvox-terminal--generation)))
-    (save-restriction
-      (emacsvox-terminal--query-draft command))))
+    (unwind-protect
+        (save-restriction (emacsvox-terminal--query-draft command))
+      (when (and emacsvox-terminal--draft-outcome (emacsvox-terminal--lookup-bounds))
+        (emacsvox-terminal--remember-line-tab emacsvox-terminal--draft-outcome)))))
 
 (defun emacsvox-terminal--finish-draft ()
   "Release any completion interface enabled temporarily for this draft."
-  (emacsvox-completion-field--release))
+  (emacsvox-completion-field--release)
+  (when (emacsvox-terminal--attached-p)
+    (emacsvox-terminal--remember-line-tab nil)))
 
 (defun emacsvox-terminal--complete-input ()
   "Offer only the editable line at point to Emacs completion."

@@ -44,22 +44,23 @@
        emacsvox-terminal--active-process
        (eq (get-buffer-process (current-buffer)) emacsvox-terminal--active-process)))
 
-(defun emacsvox-eterm--try-completion (start)
-  "Offer shell completion for a nonblank draft from START."
-  (when (and (emacsvox-eterm--input-ready-p) (emacsvox-terminal--foreground-p)
-             (save-excursion (skip-chars-backward " \t\n" start) (> (point) start)))
-    (unless (memq #'comint-completion-at-point completion-at-point-functions)
-      (shell-completion-vars))
-    (let ((completion-fail-discreetly t))
-      (emacsvox-terminal--complete-input))))
+(defun emacsvox-eterm--try-completion ()
+  "Offer shell completion without reporting a miss before indentation."
+  (unless (memq #'comint-completion-at-point completion-at-point-functions)
+    (shell-completion-vars))
+  (let ((completion-fail-discreetly t))
+    (emacsvox-terminal--complete-input)))
 
 (defun emacsvox-eterm--complete-line ()
   "Try shell completion on the editable line, then fall back to indentation.
 A prefix argument or an active region requests indentation directly."
   (interactive)
-  (let ((draft (emacsvox-terminal--draft-at-point)))
-    (unless (and draft (not (or current-prefix-arg (use-region-p) buffer-read-only))
-                 (emacsvox-eterm--try-completion (car draft)))
+  (let* ((draft (emacsvox-terminal--draft-at-point))
+         (local (and draft (emacsvox-eterm--input-ready-p) (emacsvox-terminal--foreground-p)))
+         (generation emacsvox-terminal--generation)
+         (complete (and local (not (or current-prefix-arg (use-region-p) buffer-read-only))
+                        (save-excursion (skip-chars-backward " \t\n" (car draft)) (> (point) (car draft))))))
+    (unless (and complete (emacsvox-eterm--try-completion))
       ;; Emacs widens before calling the indentation function. Narrow
       ;; inside it so it cannot replace whitespace in the prompt.
       (let* ((tab-always-indent (if (eq tab-always-indent 'complete) t tab-always-indent))
@@ -70,7 +71,10 @@ A prefix argument or an active region requests indentation directly."
                   (when-let* ((current (emacsvox-terminal--draft-at-point)))
                     (with-restriction (car current) (cdr current)
                       (let ((indent-line-function indent)) (funcall indent))))))))
-        (call-interactively #'indent-for-tab-command)))))
+        (prog1 (call-interactively #'indent-for-tab-command)
+          (when (and local (eql generation emacsvox-terminal--generation)
+                     (emacsvox-eterm--input-ready-p) (emacsvox-terminal--draft-at-point))
+            (emacsvox-terminal--remember-line-tab (if complete 'miss-indent 'indent))))))))
 
 (defun emacsvox-eterm--raw-key-p ()
   "Recognise commands that forward the current event to Term."

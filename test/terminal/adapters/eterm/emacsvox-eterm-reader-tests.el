@@ -501,6 +501,8 @@
                  (comint-dynamic-complete-functions nil)
                  (indent-line-function (lambda () (ert-fail "Indented a provider edit"))))
              (execute-kbd-macro (kbd "TAB")))
+           (should (string-suffix-p "Line mode. Tab completed the input"
+                                    (emacsvox-terminal--explain-view)))
            (term-send-input))
          '(:sent "texin\n"))))
 
