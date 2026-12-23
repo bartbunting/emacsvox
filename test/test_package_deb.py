@@ -103,8 +103,15 @@ class DebianPackageTests(unittest.TestCase):
                                     (locate-library (symbol-name feature)))
               (error "Packaged pilot library escaped the nested source tree: %s" feature)))
           (require 'emacsvox-terminal)
-          (when (or (featurep 'emacsvox-eat) (featurep 'emacsvox-ghostel))
+          (when (or (featurep 'emacsvox-eterm) (featurep 'emacsvox-eat)
+                    (featurep 'emacsvox-ghostel))
             (error "Packaged terminal readers loaded an adapter"))
+          (require 'emacsvox-eterm)
+          (unless (and (file-equal-p (symbol-file 'emacsvox-eterm-setup-keys 'defun)
+                                     (expand-file-name "lisp/terminal/adapters/eterm/emacsvox-eterm.el"
+                                                       emacsvox-directory))
+                       (not (featurep 'emacsvox-eat)) (not (featurep 'emacsvox-ghostel)))
+            (error "Packaged Term adapter failed to load independently"))
           (require 'emacsvox-eat)
           (require 'emacsvox-ghostel)
           (unless (and (string-match-p "/lisp/terminal/emacsvox-terminal.el$"

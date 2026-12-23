@@ -60,6 +60,7 @@ class SourceArchiveTests(unittest.TestCase):
                 ["git", "ls-files", "--", "lisp/terminal/*.el"],
                 cwd=ROOT, env=environment, text=True).splitlines()
             self.assertIn("lisp/terminal/readers/editors/emacsvox-terminal-vim.el", sources)
+            self.assertIn("lisp/terminal/adapters/eterm/emacsvox-eterm.el", sources)
             self.assertIn("lisp/terminal/adapters/ghostel/emacsvox-ghostel.el", sources)
             for name in sources:
                 self.assertEqual((root / name).read_bytes(), (ROOT / name).read_bytes(), name)
