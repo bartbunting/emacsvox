@@ -68,9 +68,12 @@ Under =lisp/terminal/=, start with the responsibility you need.
   repeated list even if the columns have changed.
   [[file:../lisp/terminal/input/emacsvox-terminal-mux-input.el][Multiplexer input]] tracks which window received a prefix and how
   long its command can explain a redraw.
-- For unsent input, [[file:../lisp/terminal/input/emacsvox-terminal-line-editing.el][line editing]] reads recalled commands and local
-  deletions. [[file:../lisp/terminal/input/emacsvox-terminal-draft-completion.el][Draft completion]] restricts Emacs completion functions to
-  that input. It can retry once if output invalidates the returned
+- For unsent input, [[file:../lisp/terminal/input/emacsvox-terminal-line-editing.el][line editing]] reports a confirmed deletion or
+  the result of history navigation. It saves the category for review,
+  then passes the result and text to [[file:../lisp/terminal/speech/emacsvox-terminal-line-feedback.el][line feedback]]. That library uses
+  the ordinary deletion cues and limits how much history it reads.
+  [[file:../lisp/terminal/input/emacsvox-terminal-draft-completion.el][Draft completion]] restricts Emacs completion functions to editable
+  input. It can retry once if output invalidates the returned
   positions while the text and cursor offset stay the same.
   The [[file:../lisp/core/emacsvox-completion-field.el][completion field]] follows the active Emacs markers as input
   moves. [[file:../lisp/integrations/emacsvox-corfu-input.el][Corfu input]] supplies temporary menu bindings when needed.
@@ -179,7 +182,10 @@ For local line editing, supply =:draft-start= at the first editable
 position. EAT edits through the buffer end. Term and Ghostel also
 supply =:draft-end= to exclude any screen rows below the input.
 Call =emacsvox-terminal--draft-bounds= after each redraw. An
-unavailable edge means there is no usable draft.
+unavailable edge means there is no usable draft. Check
+=emacsvox-terminal--input-protected-p= before examining input. It
+covers a protected send, a prompt reported by the adapter and any
+delayed echo still flagged by the output reader.
 
 For Term, the [[file:../lisp/terminal/adapters/eterm/emacsvox-eterm-hooks.el][process hooks]] bracket =term-emulate-terminal=. Sample
 the process mark independently of the live review pointer and any
@@ -903,8 +909,10 @@ The baseline had 39 names assigned in more than one library. None
 remain in that category. Short names below omit =emacsvox-terminal--=. The
 [[file:../test/terminal/emacsvox-terminal-boundary-tests.el][boundary tests]] check assignments and dependency direction.
 
-- *Session* owns the buffer's =emacsvox-terminal--adapter=. Use its
-  accessors for terminal operations and optional capabilities.
+- *Session* owns the buffer's =emacsvox-terminal--adapter= and
+  =last-decision=. Use its accessors for terminal operations and
+  optional capabilities. Local Tab, Control-D and history navigation
+  supply a category for ~C-e q e~. The next decision replaces it.
 - *Process* starts and finishes a generation and confirms the process
   responsible for it. The *commands* library applies preference changes.
   *Transition* owns =feedback-origin= and coordinates cancellation on
@@ -1003,17 +1011,16 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   the caller, a control can mark its footer with =:exit-row=. On
   cancellation only a confirmed shell prompt in that area can be
   recovered. Output stays out of this check.
-- *Retained feedback* owns =last-decision=, =last-screen-diff=,
+- *Retained feedback* owns =last-screen-diff=,
   =last-changed-screen=, =last-likely-focus=, =last-focus-presentation-identity=,
   =last-status-text=, =last-metadata-change= and =last-bell-at=.
-  A local Tab stores only a result category in =last-decision= for
-  ~C-e q e~. The [[file:../lisp/terminal/speech/emacsvox-terminal-reasons.el][speech reasons]] describe program replies. Timing
-  covers input sent to the program.
+  The [[file:../lisp/terminal/speech/emacsvox-terminal-reasons.el][speech reasons]] describe program replies.
   Review can inspect an uncertain highlight without selecting it for
   speech. Losing focus also releases its identity for the next visit.
 - *Recording* owns =recording=, =recording-timer= and an optional
-  formatter for [[file:../test/README.org::*Turn an interaction into a priority test][one development inspection]]. Keep at most
-  64 events from one interaction. Discard the record on inspection,
+  formatter for [[file:../test/README.org::*Turn an interaction into a priority test][one development inspection]]. Timing starts when the
+  terminal sends input. Local edits and their speech stay out of the record.
+  Keep at most 64 events. Discard the record on inspection,
   focus loss, protected input, process replacement or expiry.
 - *Presentation* owns =last-bell-spoken-at=, =last-status-spoken-at=,
   =last-metadata-spoken-at= and =last-running-update=.

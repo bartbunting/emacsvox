@@ -786,7 +786,8 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-layout:: Identify terminal panes and regions.
 * emacsvox-terminal-layout-review:: Describe a retained terminal layout.
 * emacsvox-terminal-lifecycle:: Follow applications across terminal redraws.
-* emacsvox-terminal-line-editing:: Feedback for editable terminal input.
+* emacsvox-terminal-line-editing:: Identify local terminal edits.
+* emacsvox-terminal-line-feedback:: Speak local terminal edits.
 * emacsvox-terminal-lines:: Account for completed terminal lines.
 * emacsvox-terminal-marked-prompt:: Track shell prompt marks.
 * emacsvox-terminal-menu:: Rendered questions and menu choices.
