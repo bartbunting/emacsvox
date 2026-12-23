@@ -636,12 +636,33 @@
             (error "Lost a review key remapping"))))
       (unless (= visits 2) (error "The review hook ran %s times" visits)))))
 
+(ert-deftest emacsvox-terminal-line-editing-without-a-program ()
+  "Read just the editable range without a terminal process or input dispatcher."
+  (emacsvox-terminal-boundary--check-entry
+   '(progn
+      (require 'emacsvox-terminal-line-editing)
+      (with-temp-buffer
+        (insert "host$ echo here\nstatus")
+        (let ((emacsvox-terminal--adapter (list :draft-start (lambda () 7) :draft-end (lambda () 16)))
+              spoken)
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest _) (push text spoken))))
+            (emacsvox-terminal--present-history)
+            (let ((emacsvox-terminal--secure-input-active-p t))
+              (emacsvox-terminal--present-history)))
+          (unless (equal spoken '("echo here")) (error "Unexpected history speech %S" spoken))))
+      (dolist (feature '(emacsvox-terminal-input emacsvox-terminal-delivery
+                         emacsvox-terminal emacsvox-eterm emacsvox-eat emacsvox-ghostel))
+        (when (featurep feature) (error "Local edits loaded %s" feature))))))
+
 (ert-deftest emacsvox-terminal-eterm-activates-at-entry-point ()
   "Inspect Term input and review code without changing a running terminal."
   (emacsvox-terminal-boundary--check-entry
    '(let ((targets '((term-emulate-terminal emacsvox--advice-term-emulate-terminal-around)
                      (term-sentinel emacsvox-eterm--exiting)
                      (term-send-raw-string emacsvox-eterm--send-raw)
+                     (term-delchar-or-maybe-eof emacsvox-eterm--line-delete)
+                     (term-previous-matching-input emacsvox-eterm--history-messages)
                      (term-send-input emacsvox-eterm--send-input)
                      (term-send-invisible emacsvox-eterm--invisible)
                      (term-previous-input emacsvox--advice-term-previous-input-after))))

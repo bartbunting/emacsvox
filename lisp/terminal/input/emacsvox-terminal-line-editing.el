@@ -29,11 +29,15 @@
 ;; The line editor chooses between a local edit and an action such as
 ;; sending EOF.  Keep the native command and observe only the text it
 ;; actually removes from editable input.
+;; A recalled command is also local input, separate from the prompt
+;; and any status row below the editor.
 
 ;;; Code:
 
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-terminal-frontier)
+(require 'emacsvox-terminal-output)
+(require 'emacsvox-terminal-submission)
 
 (defun emacsvox-terminal--delete-in-draft (target original &rest arguments)
   "Report a local character deletion by TARGET through ORIGINAL.
@@ -55,6 +59,32 @@ reports the error itself.  A signed count must fit inside the draft."
              (emacsvox--present-deletion 'delete-char text)))
          t)
       (apply original arguments))))
+
+(defun emacsvox-terminal--history-navigation-around (original &rest arguments)
+  "Run history command ORIGINAL with ARGUMENTS and keep its counter visible.
+The recalled input gets its own announcement.  Silence just the history
+counter and the message about restoring the draft."
+  (let ((ems--message-filter
+         (concat "\\`\\(?:History item: [0-9]+\\|Input restored\\)\\'"
+                 (when ems--message-filter
+                   (concat "\\|" ems--message-filter)))))
+    (apply original arguments)))
+
+(defun emacsvox-terminal--present-history ()
+  "Read the editable line selected by terminal history navigation."
+  (when-let* (((not (emacsvox-terminal--draft-protected-p)))
+              (draft (emacsvox-terminal--draft-bounds))
+              (text (string-trim-right
+                     (buffer-substring-no-properties (car draft) (cdr draft)))))
+    (emacsvox-terminal--remember-line-tab nil)
+    (emacsvox-terminal--submit
+     (if (string-empty-p text) "Empty terminal history input"
+       (emacsvox-terminal--bounded-output (emacsvox-terminal--split-screen-rows text)))
+     (emacsvox-terminal--facts
+      'command-input 'focus-entered 'history-navigation
+      '(:command-input-origin history))
+     'navigation 'select-object 'replaceable
+     (emacsvox-terminal--delivery-key 'history-navigation))))
 
 (provide 'emacsvox-terminal-line-editing)
 ;;; emacsvox-terminal-line-editing.el ends here

@@ -114,6 +114,22 @@
              (execute-kbd-macro (kbd "C-t 1")))
            '(:speech "Copied region 1" "a       b") '(:sent "")))))
 
+(ert-deftest emacsvox-eterm-history-counter-does-not-compete-with-input ()
+  "Keep Term's position visible and read the selected command exactly once."
+  (emacsvox-eterm-test--replay
+   48 6
+   (list "work$ " '(:wait 200) '(:speech "work$ ")
+         (lambda ()
+           (term-line-mode)
+           (setq-local term-input-ring (make-ring 8))
+           (ring-insert term-input-ring "older command")
+           (ring-insert term-input-ring "newer command")
+           (emacsvox-terminal-test--history-messages
+            (lambda () (execute-kbd-macro (kbd "M-p M-p M-n")))
+            '("newer command" "older command" "newer command")
+            "History item: 1"))
+         '(:sent ""))))
+
 (ert-deftest emacsvox-eterm-history-reads-only-the-editable-command ()
   "Speak each selected command once, including all lines and excluding the prompt."
   (emacsvox-eterm-test--replay

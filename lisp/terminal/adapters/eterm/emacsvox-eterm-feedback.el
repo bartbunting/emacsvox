@@ -35,7 +35,16 @@
 ;;; Code:
 
 (require 'emacsvox-preamble)
-(require 'emacsvox-terminal-input)
+(require 'emacsvox-terminal-line-editing)
+
+(defun emacsvox-eterm--history-messages (original &rest arguments)
+  "Filter the counter from ORIGINAL only when the command reads the result.
+Term routes both directions and regular expression searches through
+the same function.  Leave other callers' messages alone."
+  (if (memq ems--interactive-fn-name
+            '(term-previous-input term-next-input term-previous-matching-input term-next-matching-input))
+      (apply #'emacsvox-terminal--history-navigation-around original arguments)
+    (apply original arguments)))
 
 (defun emacsvox-eterm--history (target)
   "Read the editable command recalled by TARGET."
@@ -120,6 +129,7 @@
 
 (defun emacsvox-eterm--install-feedback ()
   "Enable command feedback for the built-in terminal."
+  (advice-add 'term-previous-matching-input :around #'emacsvox-eterm--history-messages)
   (dolist (entry
            '((term-next-input :after emacsvox--advice-term-next-input-after)
              (term-next-matching-input :after emacsvox--advice-term-next-matching-input-after)

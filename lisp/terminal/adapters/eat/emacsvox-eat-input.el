@@ -82,16 +82,6 @@
   "Release completion when EAT leaves line mode, including automatic switches."
   (unless eat--line-mode (emacsvox-terminal--finish-draft)))
 
-(defun emacsvox-eat--history-navigation-around (original &rest arguments)
-  "Call history command ORIGINAL with ARGUMENTS without redundant messages.
-Keep EAT's counter and input-restored messages visible, but leave speech to
-the recalled input's navigation presentation.  Other messages remain audible."
-  (let ((ems--message-filter
-         (concat "\\`\\(?:History item: [0-9]+\\|Input restored\\)\\'"
-                 (when ems--message-filter
-                   (concat "\\|" ems--message-filter)))))
-    (apply original arguments)))
-
 (cl-loop
  for target in emacsvox-eat--history-navigation-targets
  for advice-function =
@@ -375,7 +365,7 @@ NO-NEWLINE and edits before the terminal end leave speech running."
      (eat-self-input . emacsvox--advice-eat-self-input-around))
    (mapcar
     (lambda (target)
-      (cons target #'emacsvox-eat--history-navigation-around))
+      (cons target #'emacsvox-terminal--history-navigation-around))
     emacsvox-eat--history-navigation-targets))
   "EAT targets and native around-advice used for bounded input state.")
 

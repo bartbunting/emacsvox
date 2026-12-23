@@ -40,6 +40,41 @@ SECOND selects the bottom or right region.  Each region has five rows."
                     (+ 1 (string-width (car (last active)))
                        (if (and second vertical) (1+ width) 0))))))
 
+(defun emacsvox-terminal-test--history-messages (recall expected status)
+  "Run RECALL and check the spoken input EXPECTED and visible STATUS."
+  (require 'emacsvox-advice)
+  (let ((emacsvox-speak-messages t)
+        (emacsvox-last-message nil)
+        (ems--message-filter "\\`unrelated filtered message\\'")
+        (inhibit-message nil)
+        (last-command nil)
+        message-text spoken notifications)
+    (cl-letf (((symbol-function 'current-message)
+               (lambda () message-text))
+              ((symbol-function 'message)
+               (lambda (format-string &rest arguments)
+                 (emacsvox--message-around
+                  (lambda ()
+                    (setq message-text
+                          (apply #'format-message format-string arguments)))
+                  nil)))
+              ((symbol-function 'emacsvox-icon) #'ignore)
+              ((symbol-function 'tts-notify)
+               (lambda (text &rest _) (push text notifications)))
+              ((symbol-function 'emacsvox-aural-submit)
+               (lambda (content &rest options)
+                 (if (eq (plist-get options :lane) 'notification)
+                     (push content notifications)
+                   (push content spoken)))))
+      (funcall recall)
+      (should (equal (nreverse spoken) expected))
+      (should-not notifications)
+      (should (equal message-text status))
+      (message "unrelated filtered message")
+      (should-not notifications)
+      (message "Unrelated message")
+      (should (equal notifications '("Unrelated message"))))))
+
 (defun emacsvox-terminal-test--check-exits (launch)
   "Run short commands with LAUNCH in one selected terminal.
 Check speech order, cues and exit metadata, including a final partial row."

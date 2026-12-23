@@ -58,22 +58,6 @@
    (emacsvox-terminal--facts 'command-interaction 'state-changed)
    'state-change 'button))
 
-(defun emacsvox-terminal--present-history ()
-  "Read the editable line selected by terminal history navigation."
-  (when-let* (((not (emacsvox-terminal--protected-row-p)))
-              ((not (eq (emacsvox-terminal--observation-hold) 'protected-input)))
-              (draft (emacsvox-terminal--draft-bounds))
-              (text (string-trim-right
-                     (buffer-substring-no-properties (car draft) (cdr draft)))))
-    (emacsvox-terminal--submit
-     (if (string-empty-p text) "Empty terminal history input"
-       (emacsvox-terminal--bounded-output (emacsvox-terminal--split-screen-rows text)))
-     (emacsvox-terminal--facts
-      'command-input 'focus-entered 'history-navigation
-      '(:command-input-origin history))
-     'navigation 'select-object 'replaceable
-     (emacsvox-terminal--delivery-key 'history-navigation))))
-
 (defun emacsvox-terminal--present-prompt-navigation ()
   "Present the line reached by explicit shell-prompt navigation."
   (let* ((line
