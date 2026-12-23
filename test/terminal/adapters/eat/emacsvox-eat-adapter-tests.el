@@ -54,6 +54,60 @@
            (should (member "notice" (plist-get emacsvox-terminal--screen-snapshot :rows))))
          '(:sent ""))))
 
+(ert-deftest emacsvox-eat-line-completion-moves-before-lookup ()
+  "A provider can capture the old bounds before waiting for a subprocess."
+  (dolist (stage '(query candidates))
+    (emacsvox-eat-test--replay
+     48 6
+     (list "work$ " '(:wait 100) '(:speech "work$ ")
+           (lambda ()
+             (eat-line-mode)
+             (insert "texin")
+             (let* ((calls 0)
+                    (completion-at-point-functions
+                     (list (lambda ()
+                             (let ((start (point-min)) (end (point)))
+                               (when (= 1 (cl-incf calls))
+                                 (emacsvox-eat-test--process-chunks '("\r\nnotice\r\nwork$ "))
+                                 (when (eq stage 'query)
+                                   (buffer-substring-no-properties start end)))
+                               (list start end '("texindex")))))))
+               (execute-kbd-macro (kbd "TAB"))
+               (should (= calls 2))
+               (should (equal (buffer-string) "work$ \nnotice\nwork$ texindex"))))
+           '(:sent "")))))
+
+(ert-deftest emacsvox-eat-line-completion-leaves-provider-errors-alone ()
+  "Never repeat an edit or hide a provider failure."
+  (dolist (stage '(no-move edited moved-point protected unrelated repeated))
+    (emacsvox-eat-test--replay
+     48 6
+     (list "work$ " '(:wait 100) '(:speech "work$ ")
+           (lambda ()
+             (eat-line-mode)
+             (insert "texin")
+             (let* ((calls 0)
+                    (completion-at-point-functions
+                     (list (lambda ()
+                             (cl-incf calls)
+                             (let ((start (point-min)) (end (point)))
+                               (unless (eq stage 'no-move)
+                                 (emacsvox-eat-test--process-chunks '("\r\nnotice\r\nwork$ ")))
+                               (pcase stage
+                                 ('edited (delete-char -1) (insert "d"))
+                                 ('moved-point (backward-char))
+                                 ('protected (setq emacsvox-terminal--secure-input-active-p t))
+                                 ('unrelated (user-error "Provider failed")))
+                               (signal 'args-out-of-range (list (current-buffer) start end)))))))
+               (let ((problem (should-error
+                               (emacsvox-terminal--complete-input (emacsvox-eat--draft-start))
+                               :type (if (memq stage '(unrelated repeated))
+                                         'user-error 'args-out-of-range))))
+                 (when (eq stage 'repeated)
+                   (should (string-match-p "Press Tab to retry" (error-message-string problem)))))
+               (should (= calls (if (eq stage 'repeated) 2 1)))))
+           '(:sent "")))))
+
 (ert-deftest emacsvox-eat-shared-process-exits ()
   "Check the real EAT sentinel, including reuse of the same buffer."
   (skip-unless (and (executable-find "sh") (executable-find "stty")))

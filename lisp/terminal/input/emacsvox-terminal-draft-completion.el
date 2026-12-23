@@ -34,6 +34,7 @@
 
 (require 'emacsvox-terminal-session)
 
+(declare-function emacsvox-terminal--protected-row-p "emacsvox-terminal-frontier" ())
 (defvar ems--interactive-fn-name)
 
 (defvar emacsvox-terminal--draft-completion-function #'funcall
@@ -48,14 +49,19 @@
 (defvar emacsvox-terminal--draft-restriction nil
   "Buffer and live bounds while a completion provider examines the draft.")
 
+(defun emacsvox-terminal--draft-position (reader)
+  "Read a numeric position from READER before a redraw replaces its marker."
+  (let ((position (funcall reader)))
+    (if (markerp position) (marker-position position) position)))
+
 (defun emacsvox-terminal--restore-draft-restriction ()
   "Exclude new terminal output before returning to a completion provider.
 Output inserted at the start of a narrowed region becomes part of it.
 An adapter that replaces the draft can also lose the narrowing entirely."
   (when (eq (car emacsvox-terminal--draft-restriction) (current-buffer))
     (pcase-let* ((`(,_ ,origin ,limit) emacsvox-terminal--draft-restriction)
-                 (start (funcall origin))
-                 (end (if limit (funcall limit) (point-max))))
+                 (start (emacsvox-terminal--draft-position origin))
+                 (end (emacsvox-terminal--draft-position limit)))
       (if (and start end (<= start end))
           (narrow-to-region start end)
         ;; Line mode ended during the redraw.
@@ -125,18 +131,62 @@ inserted exactly at the first character of the word."
                 (emacsvox-terminal--track-draft-field origin start beg))))))
     (funcall command)))
 
+(defun emacsvox-terminal--stale-completion-p (problem start end)
+  "Check whether PROBLEM refers to field positions within the old START and END."
+  (pcase problem
+    (`(args-out-of-range ,buffer ,from ,to)
+     (and (eq buffer (current-buffer)) (integerp from) (integerp to)
+          (<= start from to end)))
+    ;; `completion-in-region' checks that the field still contains point.
+    (`(cl-assertion-failed (<= ,_ (point) ,_) ,_ ,_ ,to)
+     (and (integerp to) (<= start to end)))))
+
+(defun emacsvox-terminal--query-draft (command origin limit &optional retried)
+  "Retry COMMAND once if output moved the same draft during a lookup.
+Some shell completion functions save numeric positions before waiting
+for another process.  Only retry a bounds failure in the unchanged field
+between ORIGIN and LIMIT, before the completion interface takes over.
+When RETRIED is non-nil, ask for another Tab if output moves it again."
+  (let* ((start (and origin (emacsvox-terminal--draft-position origin)))
+         (end (emacsvox-terminal--draft-position limit))
+         (generation emacsvox-terminal--generation)
+         (offset (and start end (<= (point-min) start (point) end (point-max))
+                      (- (point) start)))
+         (input (and offset (secure-hash 'sha256 (current-buffer) start end))))
+    (condition-case problem
+        (emacsvox-terminal--run-draft-command command origin)
+      ((args-out-of-range cl-assertion-failed)
+       (unless (and input (not completion-in-region-mode)
+                    (eq (current-buffer) (car emacsvox-terminal--draft-restriction))
+                    (emacsvox-terminal--stale-completion-p problem start end)
+                    (= generation emacsvox-terminal--generation)
+                    (emacsvox-terminal--live-foreground-p)
+                    (not (emacsvox-terminal--observation-hold))
+                    (not (emacsvox-terminal--protected-row-p))
+                    (when-let* ((new (emacsvox-terminal--draft-position origin))
+                                (last (emacsvox-terminal--draft-position limit)))
+                      (and (/= new start) (= (+ new offset) (point))
+                           (<= (point-min) new (point) last (point-max))
+                           (equal input (secure-hash 'sha256 (current-buffer) new last)))))
+         (signal (car problem) (cdr problem)))
+       (when retried
+         (user-error "Output moved the draft again. Press Tab to retry"))
+       (emacsvox-terminal--restore-draft-restriction)
+       (emacsvox-terminal--query-draft command origin limit t)))))
+
 (defun emacsvox-terminal--complete-draft (command &optional origin limit)
   "Run an interactive completion COMMAND restricted to the editable input.
 COMMAND narrows to the draft and calls `completion-at-point'.  Its provider
 may recheck the field after COMMAND has restored the full terminal.
 ORIGIN and LIMIT return the live bounds when output moves the draft.
 When LIMIT is nil the draft extends to the end of the buffer."
-  (let ((ems--interactive-fn-name 'completion-at-point)
-        (emacsvox-terminal--draft-restriction
-         (and origin (list (current-buffer) origin limit))))
+  (let* ((ems--interactive-fn-name 'completion-at-point)
+         (limit (or limit #'point-max))
+         (emacsvox-terminal--draft-restriction
+          (and origin (list (current-buffer) origin limit))))
     (save-restriction
       (funcall emacsvox-terminal--draft-completion-function
-               (lambda () (emacsvox-terminal--run-draft-command command origin))))))
+               (lambda () (emacsvox-terminal--query-draft command origin limit))))))
 
 (defun emacsvox-terminal--finish-draft ()
   "Release any completion interface enabled temporarily for this draft."
