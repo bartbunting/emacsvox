@@ -908,7 +908,8 @@ terminal/adapters/eterm/emacsvox-eterm-review.elc: terminal/adapters/eterm/emacs
 terminal/review/emacsvox-terminal-review.elc terminal/output/emacsvox-terminal-frontier.elc
 terminal/adapters/eterm/emacsvox-eterm-hooks.elc: terminal/emacsvox-terminal.elc \
 terminal/speech/emacsvox-terminal-line-feedback.elc terminal/adapters/eterm/emacsvox-eterm-pointer.elc
-terminal/adapters/eterm/emacsvox-eterm-input.elc: terminal/adapters/eterm/emacsvox-eterm-hooks.elc \
+terminal/adapters/eterm/emacsvox-eterm-input.elc: terminal/adapters/eterm/emacsvox-eterm-display.elc \
+terminal/input/emacsvox-terminal-input.elc terminal/input/emacsvox-terminal-draft-completion.elc \
 terminal/speech/emacsvox-terminal-line-feedback.elc
 terminal/adapters/eterm/emacsvox-eterm-keys.elc: core/emacsvox-keymap.elc
 terminal/adapters/eterm/emacsvox-eterm-feedback.elc: terminal/speech/emacsvox-terminal-line-feedback.elc

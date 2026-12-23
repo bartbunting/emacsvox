@@ -257,6 +257,7 @@ form while preserving genuine cursor queries, CSI 6 n."
 
 (defun emacsvox-eterm--install-hooks ()
   "Observe Term output, process exit and hidden input."
+  (emacsvox-eterm--install-display)
   ;; Emacs 31 recognises and ignores unsupported private queries itself.
   (when (< emacs-major-version 31)
     (advice-add 'term-handle-ansi-escape :before-while #'emacsvox-eterm--handle-control-p))

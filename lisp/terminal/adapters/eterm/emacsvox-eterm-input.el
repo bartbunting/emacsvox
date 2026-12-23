@@ -31,7 +31,9 @@
 
 ;;; Code:
 
-(require 'emacsvox-eterm-hooks)
+(require 'emacsvox-eterm-display)
+(require 'emacsvox-terminal-input)
+(require 'emacsvox-terminal-draft-completion)
 (require 'emacsvox-terminal-line-feedback)
 
 (defvar term-input-sender)

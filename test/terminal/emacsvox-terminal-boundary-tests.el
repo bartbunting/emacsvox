@@ -864,7 +864,11 @@
 (ert-deftest emacsvox-terminal-eterm-activates-at-entry-point ()
   "Inspect Term input and review code without changing a running terminal."
   (emacsvox-terminal-boundary--check-entry
-   '(let ((targets '((term-emulate-terminal emacsvox--advice-term-emulate-terminal-around)
+   '(let ((targets '((term--handle-colors-list emacsvox-eterm--mark-concealment)
+                     (term-move-to-column emacsvox-eterm--mark-wrap)
+                     (term-line-mode emacsvox-eterm--enter-line)
+                     (term-char-mode emacsvox-eterm--forget-lower-grid)
+                     (term-emulate-terminal emacsvox--advice-term-emulate-terminal-around)
                      (term-sentinel emacsvox-eterm--exiting)
                      (term-send-raw-string emacsvox-eterm--send-raw)
                      (term-delchar-or-maybe-eof emacsvox-eterm--line-delete)
@@ -873,6 +877,12 @@
                      (term-send-invisible emacsvox-eterm--invisible)
                      (term-previous-input emacsvox--advice-term-previous-input-after))))
       (require 'emacsvox-eterm-input)
+      (with-temp-buffer
+        (unless (equal "key" (emacsvox-eterm--send-raw #'identity "key"))
+          (error "Term input changed an unattached send")))
+      (dolist (library '(emacsvox-eterm-hooks emacsvox-eterm-pointer emacsvox-terminal
+                         emacsvox-terminal-review-mode emacsvox-terminal-echo))
+        (when (featurep library) (error "Term input loaded %s" library)))
       (require 'emacsvox-eterm-keys)
       (require 'emacsvox-eterm-review)
       (require 'emacsvox-eterm-feedback)

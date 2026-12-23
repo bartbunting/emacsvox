@@ -359,10 +359,12 @@ Leave automatic interpretation suspended until the grids agree again."
     :plain-face term :face-trait emacsvox-eterm--face-trait)
   "Operations implemented by Emacs Term for the shared terminal reader.")
 
-(advice-add 'term--handle-colors-list :after #'emacsvox-eterm--mark-concealment)
-(advice-add 'term-move-to-column :before #'emacsvox-eterm--mark-wrap)
-(advice-add 'term-line-mode :before #'emacsvox-eterm--enter-line)
-(advice-add 'term-char-mode :after #'emacsvox-eterm--forget-lower-grid)
+(defun emacsvox-eterm--install-display ()
+  "Observe concealed cells, wrapping and the rows below a Term draft."
+  (advice-add 'term--handle-colors-list :after #'emacsvox-eterm--mark-concealment)
+  (advice-add 'term-move-to-column :before #'emacsvox-eterm--mark-wrap)
+  (advice-add 'term-line-mode :before #'emacsvox-eterm--enter-line)
+  (advice-add 'term-char-mode :after #'emacsvox-eterm--forget-lower-grid))
 
 (provide 'emacsvox-eterm-display)
 ;;; emacsvox-eterm-display.el ends here

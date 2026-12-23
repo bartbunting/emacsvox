@@ -8,6 +8,9 @@
 (require 'emacsvox-eterm-display)
 (require 'emacsvox-eterm-pointer)
 
+;; The standalone suite uses the renderer without activating speech.
+(emacsvox-eterm--install-display)
+
 (defun emacsvox-eterm-test--with-display (test)
   "Run TEST with Term's real filter and no speech integration."
   (with-temp-buffer
