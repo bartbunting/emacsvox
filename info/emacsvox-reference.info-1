@@ -536,8 +536,10 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-comint:: Speech-enable COMINT.
 * emacsvox-company:: Speech-enable COMPANY.
 * emacsvox-compile:: Speech enable compile.
+* emacsvox-completion-field:: Follow a moving completion field.
 * emacsvox-consult:: Speech-enable CONSULT.
 * emacsvox-corfu:: Speech-enable Corfu.
+* emacsvox-corfu-input:: Corfu for temporary editable input.
 * emacsvox-cperl:: Speech enable CPerl.
 * emacsvox-custom:: Speech enable custom.
 * emacsvox-dbus:: DBus On Emacsvox.
@@ -580,9 +582,12 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-etable:: Speech enable table.el.
 * emacsvox-eterm:: Speech enable eterm.
 * emacsvox-eterm-display:: Capture Emacs Term screens.
+* emacsvox-eterm-feedback:: Term command feedback.
 * emacsvox-eterm-hooks:: Observe Emacs Term processes.
 * emacsvox-eterm-input:: Observe Emacs Term input.
+* emacsvox-eterm-keys:: Term review and raw input bindings.
 * emacsvox-eterm-pointer:: Live Term review position.
+* emacsvox-eterm-regions:: Term window commands for shared regions.
 * emacsvox-eterm-review:: Review the live Term buffer.
 * emacsvox-eudc:: Speech enable  LDAP.
 * emacsvox-evil:: Speech-enable EVIL.
@@ -781,6 +786,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-layout:: Identify terminal panes and regions.
 * emacsvox-terminal-layout-review:: Describe a retained terminal layout.
 * emacsvox-terminal-lifecycle:: Follow applications across terminal redraws.
+* emacsvox-terminal-line-editing:: Feedback for editable terminal input.
 * emacsvox-terminal-lines:: Account for completed terminal lines.
 * emacsvox-terminal-marked-prompt:: Track shell prompt marks.
 * emacsvox-terminal-menu:: Rendered questions and menu choices.
@@ -8604,7 +8610,7 @@ leaves it to other frontends on COMPANY-FRONTENDS to generate their own
 feedback.
 
 
-File: emacsvox-reference.info,  Node: emacsvox-compile,  Next: emacsvox-consult,  Prev: emacsvox-company,  Up: Emacsvox Commands And Options
+File: emacsvox-reference.info,  Node: emacsvox-compile,  Next: emacsvox-completion-field,  Prev: emacsvox-company,  Up: Emacsvox Commands And Options
 
 2.112 emacsvox-compile
 ======================
@@ -8622,9 +8628,20 @@ This module makes compiling code from inside Emacs speech friendly.
      Speech feedback about the compilation error.
 
 
-File: emacsvox-reference.info,  Node: emacsvox-consult,  Next: emacsvox-corfu,  Prev: emacsvox-compile,  Up: Emacsvox Commands And Options
+File: emacsvox-reference.info,  Node: emacsvox-completion-field,  Next: emacsvox-consult,  Prev: emacsvox-compile,  Up: Emacsvox Commands And Options
 
-2.113 emacsvox-consult
+2.113 emacsvox-completion-field
+===============================
+
+Emacs shares one completion session across buffers.  The end marker
+identifies a particular session even when a new one opens at the same
+position.  Keep the representation of that session here so readers and
+editors need no knowledge of the active completion interface.
+
+
+File: emacsvox-reference.info,  Node: emacsvox-consult,  Next: emacsvox-corfu,  Prev: emacsvox-completion-field,  Up: Emacsvox Commands And Options
+
+2.114 emacsvox-consult
 ======================
 
 CONSULT == A modern completing-read
@@ -8634,44 +8651,10 @@ CONSULT == A modern completing-read
    • Setup: Put consult commands on ‘C-/’
 
 
-File: emacsvox-reference.info,  Node: emacsvox-corfu,  Next: emacsvox-cperl,  Prev: emacsvox-consult,  Up: Emacsvox Commands And Options
+File: emacsvox-reference.info,  Node: emacsvox-corfu,  Next: emacsvox-corfu-input,  Prev: emacsvox-consult,  Up: Emacsvox Commands And Options
 
-2.114 emacsvox-corfu
+2.115 emacsvox-corfu
 ====================
 
 CORFU == Completion Overlay Region FUnction.  This module speech-enables
 corfu.
-
-
-File: emacsvox-reference.info,  Node: emacsvox-cperl,  Next: emacsvox-custom,  Prev: emacsvox-corfu,  Up: Emacsvox Commands And Options
-
-2.115 emacsvox-cperl
-====================
-
-Provide additional advice to CPerl mode
-
-
-File: emacsvox-reference.info,  Node: emacsvox-custom,  Next: emacsvox-dbus,  Prev: emacsvox-cperl,  Up: Emacsvox Commands And Options
-
-2.116 emacsvox-custom
-=====================
-
-Advise custom to speak.  most of the work is actually done by
-emacsvox-widget.el which speech-enables the widget libraries.
-
-2.116.1 Emacsvox-Custom Commands
---------------------------------
-
-2.116.1.1 emacsvox-custom-goto-group
-....................................
-
- -- Command: emacsvox-custom-goto-group
-
-     Jump to custom group when in a customization buffer.
-
-2.116.1.2 emacsvox-custom-goto-toolbar
-......................................
-
- -- Command: emacsvox-custom-goto-toolbar
-
-     Jump to custom toolbar when in a customization buffer.

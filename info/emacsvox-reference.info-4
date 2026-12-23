@@ -14,7 +14,7 @@ END-INFO-DIR-ENTRY
 
 File: emacsvox-reference.info,  Node: tts-voice-api,  Next: voice-defs,  Prev: tts-speak,  Up: Emacsvox Commands And Options
 
-2.501 tts-voice-api
+2.507 tts-voice-api
 ===================
 
 Define generic voice capabilities, inventory, configuration, selection
@@ -28,13 +28,13 @@ start speech processes.
 
 File: emacsvox-reference.info,  Node: voice-defs,  Next: voice-setup,  Prev: tts-voice-api,  Up: Emacsvox Commands And Options
 
-2.502 voice-defs
+2.508 voice-defs
 ================
 
 Contains just the voice definitions.  Voices are defined using the macro
 ‘defvoice’ from module voice-setup.
 
-2.502.1 An Overview Of Voice Design
+2.508.1 An Overview Of Voice Design
 -----------------------------------
 
 Aural CSS defines 4 primary device-independent dimensions.
@@ -46,7 +46,7 @@ possible settings.
 these dimensions to device-specific parameters and are responsible for
 generating the final device-specific codes.
 
-2.502.2 Creating Distinct Voices Via Aural CSS
+2.508.2 Creating Distinct Voices Via Aural CSS
 ----------------------------------------------
 
 Along each dimension, a setting of 5 is mapped to the default setting
@@ -63,7 +63,7 @@ there are 4 *overlay* voices, corresponding to the 4 dimensions; these
 each set one of the dimensions to ‘8’.  Thus, we have a total of 25
 unique voices defined in this module.
 
-2.502.3 Things to note
+2.508.3 Things to note
 ----------------------
 
    • These voices are designed to be distinctive when used in a given
@@ -74,7 +74,7 @@ unique voices defined in this module.
      content so that when used in context, one can easily pick-out
      distinct parts of the utterance.
 
-2.502.4 voice-defs Options
+2.508.4 voice-defs Options
 --------------------------
 
  -- Variable: User Option voice-animate-extra-settings
@@ -255,7 +255,7 @@ unique voices defined in this module.
 
 File: emacsvox-reference.info,  Node: voice-setup,  Next: xbacklight,  Prev: voice-defs,  Up: Emacsvox Commands And Options
 
-2.503 voice-setup
+2.509 voice-setup
 =================
 
 A voice is to audio as a font is to a visual display.  A personality is
@@ -276,7 +276,7 @@ mapping, and local compatibility-provider machinery.  When this minor
 mode is on, the voices of the current line are updated with every
 insertion or deletion.
 
-2.503.1 Voice-Lock And Aural CSS
+2.509.1 Voice-Lock And Aural CSS
 --------------------------------
 
 The CSS Speech Style Sheet specification defines a number of abstract
@@ -308,10 +308,10 @@ dectalk-voices.el and outloud-voices.el map ACSS dimensions to
 engine-specific codes.  Emacsvox modules use voice-setup-add-map when
 defining face->personality mappings.  For use from other modules.
 
-2.503.2 Voice-Setup Commands
+2.509.2 Voice-Setup Commands
 ----------------------------
 
-2.503.2.1 voice-setup-toggle-silence-personality
+2.509.2.1 voice-setup-toggle-silence-personality
 ................................................
 
  -- Command: voice-setup-toggle-silence-personality
@@ -321,7 +321,7 @@ defining face->personality mappings.  For use from other modules.
 
 File: emacsvox-reference.info,  Node: xbacklight,  Next: URL Templates,  Prev: voice-setup,  Up: Emacsvox Commands And Options
 
-2.504 xbacklight
+2.510 xbacklight
 ================
 
 Provide an emacs front-end to xbacklight.  This is a tool that controls
@@ -331,38 +331,38 @@ xbacklight
    This module is most easily used in conjunction with hydra: M-x
 package-install hydra
 
-2.504.1 Xbacklight Commands
+2.510.1 Xbacklight Commands
 ---------------------------
 
-2.504.1.1 xbacklight-black
+2.510.1.1 xbacklight-black
 ..........................
 
  -- Command: xbacklight-black
 
      Black screen.
 
-2.504.1.2 xbacklight-decrement
+2.510.1.2 xbacklight-decrement
 ..............................
 
  -- Command: xbacklight-decrement
 
      Decrease brightness.
 
-2.504.1.3 xbacklight-get
+2.510.1.3 xbacklight-get
 ........................
 
  -- Command: xbacklight-get
 
      Get  brightness level.
 
-2.504.1.4 xbacklight-increment
+2.510.1.4 xbacklight-increment
 ..............................
 
  -- Command: xbacklight-increment
 
      Increase brightness.
 
-2.504.1.5 xbacklight-set
+2.510.1.5 xbacklight-set
 ........................
 
  -- Command: xbacklight-set (brightness)
@@ -371,7 +371,7 @@ package-install hydra
 
      (fn BRIGHTNESS)
 
-2.504.1.6 xbacklight-white
+2.510.1.6 xbacklight-white
 ..........................
 
  -- Command: xbacklight-white
@@ -381,7 +381,7 @@ package-install hydra
 
 File: emacsvox-reference.info,  Node: URL Templates,  Prev: xbacklight,  Up: Emacsvox Commands And Options
 
-2.505 URL Templates
+2.511 URL Templates
 ===================
 
 This section documents a total of 66 URL Templates.
@@ -3720,10 +3720,14 @@ Function Index
                                                              (line   16)
 * emacsvox-eterm-copy-region-to-register <1>: emacsvox-eterm-review.
                                                              (line   17)
-* emacsvox-eterm-define-window:          emacsvox-eterm.     (line   15)
-* emacsvox-eterm-define-window <1>:      emacsvox-eterm.     (line   16)
-* emacsvox-eterm-describe-window:        emacsvox-eterm.     (line   24)
-* emacsvox-eterm-describe-window <1>:    emacsvox-eterm.     (line   25)
+* emacsvox-eterm-define-window:          emacsvox-eterm-regions.
+                                                             (line   16)
+* emacsvox-eterm-define-window <1>:      emacsvox-eterm-regions.
+                                                             (line   17)
+* emacsvox-eterm-describe-window:        emacsvox-eterm-regions.
+                                                             (line   25)
+* emacsvox-eterm-describe-window <1>:    emacsvox-eterm-regions.
+                                                             (line   26)
 * emacsvox-eterm-goto-line:              emacsvox-eterm-review.
                                                              (line   25)
 * emacsvox-eterm-goto-line <1>:          emacsvox-eterm-review.
@@ -3732,8 +3736,10 @@ Function Index
                                                              (line   34)
 * emacsvox-eterm-kill-ring-save-region <1>: emacsvox-eterm-review.
                                                              (line   35)
-* emacsvox-eterm-maybe-send-raw:         emacsvox-eterm.     (line   33)
-* emacsvox-eterm-maybe-send-raw <1>:     emacsvox-eterm.     (line   34)
+* emacsvox-eterm-maybe-send-raw:         emacsvox-eterm-keys.
+                                                             (line   16)
+* emacsvox-eterm-maybe-send-raw <1>:     emacsvox-eterm-keys.
+                                                             (line   17)
 * emacsvox-eterm-paste-register:         emacsvox-eterm-review.
                                                              (line   41)
 * emacsvox-eterm-paste-register <1>:     emacsvox-eterm-review.
@@ -3798,10 +3804,14 @@ Function Index
                                                              (line  167)
 * emacsvox-eterm-search-forward <1>:     emacsvox-eterm-review.
                                                              (line  168)
-* emacsvox-eterm-set-filter-window:      emacsvox-eterm.     (line   42)
-* emacsvox-eterm-set-filter-window <1>:  emacsvox-eterm.     (line   43)
-* emacsvox-eterm-set-focus-window:       emacsvox-eterm.     (line   51)
-* emacsvox-eterm-set-focus-window <1>:   emacsvox-eterm.     (line   52)
+* emacsvox-eterm-set-filter-window:      emacsvox-eterm-regions.
+                                                             (line   34)
+* emacsvox-eterm-set-filter-window <1>:  emacsvox-eterm-regions.
+                                                             (line   35)
+* emacsvox-eterm-set-focus-window:       emacsvox-eterm-regions.
+                                                             (line   43)
+* emacsvox-eterm-set-focus-window <1>:   emacsvox-eterm-regions.
+                                                             (line   44)
 * emacsvox-eterm-set-marker:             emacsvox-eterm-review.
                                                              (line  174)
 * emacsvox-eterm-set-marker <1>:         emacsvox-eterm-review.
@@ -3826,27 +3836,38 @@ Function Index
                                                              (line  212)
 * emacsvox-eterm-speak-pointer-word <1>: emacsvox-eterm-review.
                                                              (line  213)
-* emacsvox-eterm-speak-predefined-window: emacsvox-eterm.    (line   60)
-* emacsvox-eterm-speak-predefined-window <1>: emacsvox-eterm.
-                                                             (line   61)
+* emacsvox-eterm-speak-predefined-window: emacsvox-eterm-regions.
+                                                             (line   52)
+* emacsvox-eterm-speak-predefined-window <1>: emacsvox-eterm-regions.
+                                                             (line   53)
 * emacsvox-eterm-speak-screen:           emacsvox-eterm-review.
                                                              (line  219)
 * emacsvox-eterm-speak-screen <1>:       emacsvox-eterm-review.
                                                              (line  220)
-* emacsvox-eterm-speak-window:           emacsvox-eterm.     (line   67)
-* emacsvox-eterm-speak-window <1>:       emacsvox-eterm.     (line   68)
-* emacsvox-eterm-toggle-filter-window:   emacsvox-eterm.     (line   76)
-* emacsvox-eterm-toggle-filter-window <1>: emacsvox-eterm.   (line   77)
-* emacsvox-eterm-toggle-focus-window:    emacsvox-eterm.     (line   83)
-* emacsvox-eterm-toggle-focus-window <1>: emacsvox-eterm.    (line   84)
-* emacsvox-eterm-toggle-pointer-mode:    emacsvox-eterm.     (line   90)
-* emacsvox-eterm-toggle-pointer-mode <1>: emacsvox-eterm.    (line   91)
-* emacsvox-eterm-toggle-review:          emacsvox-eterm-review.
+* emacsvox-eterm-speak-window:           emacsvox-eterm-regions.
+                                                             (line   59)
+* emacsvox-eterm-speak-window <1>:       emacsvox-eterm-regions.
+                                                             (line   60)
+* emacsvox-eterm-toggle-filter-window:   emacsvox-eterm-regions.
+                                                             (line   68)
+* emacsvox-eterm-toggle-filter-window <1>: emacsvox-eterm-regions.
+                                                             (line   69)
+* emacsvox-eterm-toggle-focus-window:    emacsvox-eterm-regions.
+                                                             (line   75)
+* emacsvox-eterm-toggle-focus-window <1>: emacsvox-eterm-regions.
+                                                             (line   76)
+* emacsvox-eterm-toggle-pointer-mode:    emacsvox-eterm-review.
                                                              (line  229)
-* emacsvox-eterm-toggle-review <1>:      emacsvox-eterm-review.
+* emacsvox-eterm-toggle-pointer-mode <1>: emacsvox-eterm-review.
                                                              (line  230)
-* emacsvox-eterm-yank-window:            emacsvox-eterm.     (line  101)
-* emacsvox-eterm-yank-window <1>:        emacsvox-eterm.     (line  102)
+* emacsvox-eterm-toggle-review:          emacsvox-eterm-review.
+                                                             (line  238)
+* emacsvox-eterm-toggle-review <1>:      emacsvox-eterm-review.
+                                                             (line  239)
+* emacsvox-eterm-yank-window:            emacsvox-eterm-regions.
+                                                             (line   82)
+* emacsvox-eterm-yank-window <1>:        emacsvox-eterm-regions.
+                                                             (line   83)
 * emacsvox-eudc-send-mail:               emacsvox-eudc.      (line   15)
 * emacsvox-eudc-send-mail <1>:           emacsvox-eudc.      (line   16)
 * emacsvox-evil-toggle-evil:             emacsvox-evil.      (line   14)
@@ -5842,8 +5863,8 @@ Function Index
 * emacsvox-toggle-comint-output-monitor: emacsvox-comint.    (line   24)
 * emacsvox-toggle-comint-output-monitor <1>: emacsvox-comint.
                                                              (line   27)
-* emacsvox-toggle-eterm-autospeak:       emacsvox-eterm.     (line  110)
-* emacsvox-toggle-eterm-autospeak <1>:   emacsvox-eterm.     (line  111)
+* emacsvox-toggle-eterm-autospeak:       emacsvox-eterm.     (line   15)
+* emacsvox-toggle-eterm-autospeak <1>:   emacsvox-eterm.     (line   16)
 * emacsvox-toggle-header-line:           emacsvox-speak-status.
                                                              (line   79)
 * emacsvox-toggle-header-line <1>:       emacsvox-speak-status.
