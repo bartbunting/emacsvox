@@ -7,61 +7,37 @@
 (require 'emacsvox-eat-test-support)
 
 (ert-deftest emacsvox-eat-yank-feedback-is-target-aware ()
-  "A nested EAT yank cannot duplicate its interactive xterm paste feedback."
-  (let ((ems--interactive-fn-name 'eat-xterm-paste)
-        submissions)
-    (cl-letf (((symbol-function 'emacsvox-aural-compatibility-icon)
-               (lambda (icon) (list 'icon icon)))
-              ((symbol-function 'emacsvox-aural-submit)
-               (lambda (content &rest arguments)
-                 (push (list content arguments) submissions))))
-      ;; `eat-xterm-paste' can call `eat-yank' internally.  Only the outer
-      ;; command owns the interactive marker and may announce the operation.
-      (emacsvox--advice-eat-yank-after "never speak this secret")
-      (should (eq ems--interactive-fn-name 'eat-xterm-paste))
-      (emacsvox--advice-eat-xterm-paste-after
-       '(xterm-paste "never speak this secret")))
-    (should
-     (equal
-      submissions
-      '(("Pasted clipboard input"
-         (:facts
-          (:role command-input
-           :command-interaction-kind shell
-           :events (object-changed)
-           :command-input-origin copied)
-          :module terminal
-          :occasion edit
-          :compatibility-actions ((icon yank-object)))))))
-    (should-not
-     (string-match-p "never speak this secret"
-                     (format "%S" submissions)))))
-
-(ert-deftest emacsvox-eat-keyboard-yank-speaks-yanked-content ()
-  "An interactive EAT keyboard yank presents the text sent to EAT once."
-  (let ((ems--interactive-fn-name 'eat-yank)
-        (eat-terminal 'terminal)
-        submission)
-    (cl-letf (((symbol-function 'emacsvox-aural-compatibility-icon)
-               (lambda (icon) (list 'icon icon)))
-              ((symbol-function 'emacsvox-aural-submit)
-               (lambda (content &rest arguments)
-                 (setq submission (list content arguments)))))
-      (emacsvox--advice-eat-term-send-string-as-yank-after
-       eat-terminal (propertize "echo first\necho second" 'face 'bold))
-      (emacsvox--advice-eat-yank-after))
-    (should
-     (equal
-      submission
-      '("echo first\necho second"
-        (:facts
-         (:role command-input
-          :command-interaction-kind shell
-          :events (object-changed)
-          :command-input-origin copied)
-         :module terminal
-         :occasion edit
-         :compatibility-actions ((icon yank-object))))))))
+  "Read a keyboard yank once and keep a clipboard paste private even when nested."
+  (dolist (command '(eat-yank eat-xterm-paste eat-yank-from-kill-ring))
+    (let ((text "echo first\necho second") submissions)
+      (emacsvox-eat-test--replay
+       40 6
+       (list
+        (lambda ()
+          (let* ((kill-ring (list (propertize text 'face 'bold)))
+                 (kill-ring-yank-pointer kill-ring)
+                 (interprogram-paste-function nil)
+                 (interprogram-cut-function nil)
+                 (xterm-store-paste-on-kill-ring t))
+            (cl-letf (((symbol-function 'emacsvox-aural-compatibility-icon)
+                       (lambda (icon) (list 'icon icon)))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (&rest request) (push request submissions))))
+              (pcase command
+                ('eat-yank (call-interactively command))
+                ('eat-xterm-paste (funcall-interactively command (list 'xterm-paste text)))
+                ('eat-yank-from-kill-ring (funcall-interactively command text))))))
+        (list :sent text)))
+      (should
+       (equal submissions
+              `((,(pcase command
+                    ('eat-yank text)
+                    ('eat-xterm-paste "Pasted clipboard input")
+                    ('eat-yank-from-kill-ring "Pasted selected kill-ring input"))
+                 :facts (:role command-input :command-interaction-kind shell
+                         :events (object-changed) :command-input-origin copied)
+                 :module terminal :occasion edit :compatibility-actions ((icon yank-object))))))
+      (should-not (text-properties-at 0 (caar submissions))))))
 
 (ert-deftest emacsvox-eat-line-bracketed-paste-confirms-only-an-insertion ()
   "Handle the actual line-mode binding without speaking or sending the draft."
@@ -140,19 +116,51 @@
           (emacsvox-terminal--clear-transient-state)
           (eat-term-delete eat-terminal))))))
 
-(ert-deftest emacsvox-eat-paste-feedback-covers-every-public-entry-point ()
-  "Keyboard, kill-ring, xterm, and mouse paste paths have human labels."
-  (dolist (target emacsvox-eat--yank-targets)
-    (let ((expected (alist-get target emacsvox-eat--yank-labels))
-          (ems--interactive-fn-name target)
-          (kill-ring-yank-pointer nil)
-          content)
-      (cl-letf (((symbol-function 'emacsvox-aural-submit)
-                 (lambda (text &rest _) (setq content text))))
-        (funcall
-         (intern (format "emacsvox--advice-%s-after" target))))
-      (should (stringp expected))
-      (should (equal content expected)))))
+(ert-deftest emacsvox-eat-paste-stays-in-its-session ()
+  "Never read a keyboard yank to a terminal that replaced its destination."
+  (emacsvox-eat-test--replay
+   40 6
+   (list "host$ " '(:wait 200) '(:speech "host$ ")
+         (lambda ()
+           (let* ((kill-ring (list "sample"))
+                  (kill-ring-yank-pointer kill-ring)
+                  (interprogram-paste-function nil)
+                  sent)
+             (eat-term-set-parameter eat-terminal 'input-function
+                                     (lambda (_ text)
+                                       (push text sent)
+                                       (emacsvox-terminal--advance-generation)))
+             (call-interactively #'eat-yank)
+             (should (equal sent '("sample")))))
+         '(:speech))))
+
+(ert-deftest emacsvox-eat-paste-needs-a-successful-send ()
+  "Do not announce an inactive command, a failed paste or a programmatic send."
+  (emacsvox-eat-test--replay
+   40 6
+   (list
+    (lambda ()
+      (let ((eat-terminal nil)) (call-interactively #'eat-yank))
+      (eat-term-send-string-as-yank eat-terminal "programmatic")
+      (eat-term-set-parameter eat-terminal 'input-function (lambda (&rest _) (user-error "Failure")))
+      (let ((xterm-store-paste-on-kill-ring nil))
+        (should-error (funcall-interactively #'eat-xterm-paste '(xterm-paste "sample"))
+                      :type 'user-error)))
+    '(:sent "programmatic") '(:speech))))
+
+(ert-deftest emacsvox-eat-yank-stays-private-during-protected-input ()
+  "A keyboard yank can reach the sender while its echo is still protected."
+  (emacsvox-eat-test--replay
+   40 6
+   (list
+    (lambda ()
+      (let* ((kill-ring (list "sample"))
+             (kill-ring-yank-pointer kill-ring)
+             (interprogram-paste-function nil)
+             (emacsvox-terminal--output-skip-row-p 'protected))
+        (call-interactively #'eat-yank)
+        (should (emacsvox-terminal--protected-row-p))))
+    '(:sent "sample") '(:speech))))
 
 (ert-deftest emacsvox-eat-paste-echo-is-not-a-progress-update ()
   "Status words in echoed input stay quiet while real progress still speaks."
@@ -494,10 +502,14 @@
            '(:screen (:text "private candidate")))
           (emacsvox-terminal--completion-timer (run-at-time 60 nil #'ignore))
           (emacsvox-terminal--recent-input '(0 ?x 9999999999.0)))
-      (emacsvox-eat--before-terminal-paste eat-terminal "never speak this secret")
-      (should-not emacsvox-terminal--completion-snapshot)
-      (should-not emacsvox-terminal--completion-timer)
-      (should-not emacsvox-terminal--recent-input))))
+      (should (eq 'sent
+                  (emacsvox-eat--paste
+                   (lambda (_ _text)
+                     (should-not emacsvox-terminal--completion-snapshot)
+                     (should-not emacsvox-terminal--completion-timer)
+                     (should-not emacsvox-terminal--recent-input)
+                     'sent)
+                   eat-terminal "sample"))))))
 
 (defun emacsvox-eat-test--start-history ()
   "Set up an editable draft after a rendered prompt."

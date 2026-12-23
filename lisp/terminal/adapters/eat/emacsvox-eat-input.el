@@ -127,30 +127,26 @@
        (emacsvox-terminal--present-prompt-navigation
         (emacsvox-terminal--visible-line-at-point))))))
 
-(defconst emacsvox-eat--yank-targets
-  '(eat-yank eat-yank-from-kill-ring eat-xterm-paste
-    eat-mouse-yank-primary eat-mouse-yank-secondary)
-  "EAT commands that paste saved or selected terminal input.")
-
 (defconst emacsvox-eat--yank-labels
   '((eat-yank . "Pasted terminal input")
     (eat-yank-from-kill-ring . "Pasted selected kill-ring input")
     (eat-xterm-paste . "Pasted clipboard input")
-    (xterm-paste . "Pasted into terminal draft")
     (eat-mouse-yank-primary . "Pasted primary selection")
     (eat-mouse-yank-secondary . "Pasted secondary selection"))
-  "Human fallback feedback for EAT terminal paste commands.")
+  "Feedback for explicit EAT pastes when the text should stay private or is blank.")
 
-(defun emacsvox-eat--before-terminal-paste (terminal text)
-  "Invalidate input feedback in the buffer receiving a paste to TERMINAL.
-Mouse paste commands select their destination just before sending."
-  (when (eq terminal eat-terminal)
-    (emacsvox-terminal--prepare-paste text)))
-
-(defun emacsvox-eat--present-terminal-paste (target &optional text)
-  "Report a paste by TARGET, reading TEXT for an explicit keyboard yank."
-  (emacsvox-terminal--present-paste
-   (alist-get target emacsvox-eat--yank-labels) (and (eq target 'eat-yank) text)))
+(defun emacsvox-eat--paste (original terminal text)
+  "Observe TEXT when ORIGINAL sends it to TERMINAL after window selection.
+Only a direct keyboard yank can read the transformed text.  A clipboard
+command can call `eat-yank' internally and still needs its own label."
+  (if (not (eq terminal eat-terminal))
+      (funcall original terminal text)
+    (let* ((target ems--interactive-fn-name)
+           (label (alist-get target emacsvox-eat--yank-labels)))
+      (emacsvox-terminal--deliver-paste
+       text (lambda () (funcall original terminal text))
+       (when (and label (ems-interactive-p target))
+         (lambda () (emacsvox-terminal--present-paste label (and (eq target 'eat-yank) text))))))))
 
 (defun emacsvox--advice-eat-draft-paste-around (original event)
   "Confirm EVENT only when ORIGINAL inserts text into a live EAT draft.
@@ -158,29 +154,11 @@ Emacs handles the paste and the kill ring.  Never inspect the clipboard."
   (if (and (bound-and-true-p eat--line-mode) (bound-and-true-p eat-terminal)
            (eat-term-live-p eat-terminal) (>= (point) (eat-term-end eat-terminal))
            (ems-interactive-p 'xterm-paste))
-      (let ((buffer (current-buffer)) (size (buffer-size)))
+      (let ((session (emacsvox-terminal--input-session)) (size (buffer-size)))
         (prog1 (funcall original event)
-          (when (and (eq buffer (current-buffer)) (> (buffer-size) size))
-            (emacsvox-eat--present-terminal-paste 'xterm-paste))))
+          (when (and (emacsvox-terminal--current-input-p session) (> (buffer-size) size))
+            (emacsvox-terminal--present-paste "Pasted into terminal draft"))))
     (funcall original event)))
-
-(defun emacsvox--advice-eat-term-send-string-as-yank-after (terminal text)
-  "Read TEXT actually sent to TERMINAL for an interactive keyboard yank.
-A yank transformation may have removed private text from the kill-ring
-entry.  Consume the interactive marker here so the outer command stays quiet."
-  (when (and (eq terminal eat-terminal) (ems-interactive-p 'eat-yank))
-    (emacsvox-eat--present-terminal-paste 'eat-yank text)))
-
-(cl-loop
- for target in emacsvox-eat--yank-targets
- for advice-function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     ,(format "Present paste feedback after `%s'." target)
-     (when (ems-interactive-p ',target)
-       (emacsvox-eat--present-terminal-paste ',target)))))
 
 (defun emacsvox--advice-eat-send-password-around (original &rest arguments)
   "Protect input while passing ARGUMENTS directly to ORIGINAL."
@@ -276,8 +254,7 @@ entry.  Consume the interactive marker here so the outer command stays quiet."
   (append emacsvox-eat--history-navigation-targets
           emacsvox-eat--history-isearch-targets
           emacsvox-eat--prompt-navigation-targets
-          emacsvox-eat--yank-targets
-          '(eat-term-send-string-as-yank eat-reload eat-reset)
+          '(eat-reload eat-reset)
           emacsvox-eat--mode-targets
           '(eat))
   "Current Eat targets that receive native after advice.")
@@ -361,13 +338,13 @@ Return in scrollback can run a local newline without reaching this sender."
 
 (defconst emacsvox-eat--before-advice
   '((eat-reset . emacsvox--advice-eat-reset-before)
-    (eat-reload . emacsvox--advice-eat-reload-before)
-    (eat-term-send-string-as-yank . emacsvox-eat--before-terminal-paste))
+    (eat-reload . emacsvox--advice-eat-reload-before))
   "EAT targets and native before-advice used for state invalidation.")
 
 (defconst emacsvox-eat--around-advice
   (append
    '((eat-send-password . emacsvox--advice-eat-send-password-around)
+     (eat-term-send-string-as-yank . emacsvox-eat--paste)
      (eat-line-delchar-or-eof . emacsvox-eat--line-delete)
      (eat-line-send-input . emacsvox--advice-eat-line-send-input-around)
      (eat-line-send . emacsvox-eat--line-send)
@@ -423,10 +400,12 @@ Keep custom bindings and leave the ASCII Meta prefix available."
   (when (fboundp 'eat-self-input)
     (advice-remove
      'eat-self-input 'emacsvox--advice-eat-self-input-after))
-  ;; Older installations prepared each paste before EAT selected a window.
-  (dolist (target emacsvox-eat--yank-targets)
+  ;; A reload must retire both the old command hooks and the separate
+  ;; sender hooks.  One around advice now observes delivery in the target.
+  (dolist (target (cons 'eat-term-send-string-as-yank (mapcar #'car emacsvox-eat--yank-labels)))
     (when (fboundp target)
-      (advice-remove target #'emacsvox-eat--before-terminal-paste)))
+      (advice-remove target 'emacsvox-eat--before-terminal-paste)
+      (advice-remove target (intern (format "emacsvox--advice-%s-after" target)))))
   (dolist (target emacsvox-eat--advice-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
