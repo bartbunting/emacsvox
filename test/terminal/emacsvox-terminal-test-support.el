@@ -93,7 +93,11 @@ Check speech order, cues and exit metadata, including a final partial row."
                 (deadline (+ (float-time) 5)))
             (unwind-protect
                 (progn
-                  (while (and (process-live-p proc) (< (float-time) deadline))
+                  ;; A short-lived child can exit before Emacs runs its
+                  ;; sentinel and delivers the last row and notification.
+                  (while (and (or (process-live-p proc)
+                                  (not (eq (cadar events) 'notification)))
+                              (< (float-time) deadline))
                     (accept-process-output nil .02))
                   (should-not (process-live-p proc))
                   (should-not emacsvox-terminal--quiescence-timer)
