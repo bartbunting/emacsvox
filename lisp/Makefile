@@ -404,6 +404,7 @@ terminal/adapters/eterm/emacsvox-eterm-review.elc \
 terminal/adapters/eterm/emacsvox-eterm-hooks.elc \
 terminal/adapters/eterm/emacsvox-eterm-input.elc \
 terminal/adapters/eterm/emacsvox-eterm-keys.elc \
+terminal/adapters/eterm/emacsvox-eterm-feedback.elc \
 terminal/adapters/eterm/emacsvox-eterm.elc \
 terminal/adapters/ghostel/emacsvox-ghostel-display.elc \
 terminal/adapters/ghostel/emacsvox-ghostel-input.elc \
@@ -897,7 +898,9 @@ terminal/adapters/eterm/emacsvox-eterm-hooks.elc: terminal/emacsvox-terminal.elc
 terminal/adapters/eterm/emacsvox-eterm-pointer.elc
 terminal/adapters/eterm/emacsvox-eterm-input.elc: terminal/adapters/eterm/emacsvox-eterm-hooks.elc
 terminal/adapters/eterm/emacsvox-eterm-keys.elc: core/emacsvox-keymap.elc
-terminal/adapters/eterm/emacsvox-eterm.elc: terminal/adapters/eterm/emacsvox-eterm-input.elc \
+terminal/adapters/eterm/emacsvox-eterm-feedback.elc: terminal/input/emacsvox-terminal-input.elc
+terminal/adapters/eterm/emacsvox-eterm.elc: terminal/adapters/eterm/emacsvox-eterm-hooks.elc \
+terminal/adapters/eterm/emacsvox-eterm-input.elc terminal/adapters/eterm/emacsvox-eterm-feedback.elc \
 terminal/adapters/eterm/emacsvox-eterm-regions.elc \
 terminal/adapters/eterm/emacsvox-eterm-review.elc terminal/adapters/eterm/emacsvox-eterm-keys.elc
 terminal/adapters/ghostel/emacsvox-ghostel-display.elc: terminal/output/emacsvox-terminal-render.elc \

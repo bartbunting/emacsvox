@@ -641,6 +641,38 @@
 (ert-deftest emacsvox-terminal-pty-screen-regions ()
   (emacsvox-terminal-pty--run 'screen 'regions))
 
+(when (equal (getenv "EMACSVOX_TEST_TERMINAL") "eterm")
+  (ert-deftest emacsvox-terminal-pty-direct-term-startup ()
+    "Both Term launchers attach to their child and keep review local."
+    (dolist (launcher '(term ansi-term))
+      (ert-info ((symbol-name launcher))
+        (save-window-excursion
+          (let ((process-environment (copy-sequence process-environment))
+                (emacsvox-terminal-pty--events nil)
+                buffer process)
+            (setenv "PS1" "start$ ")
+            (should-not (get-buffer "*terminal*"))
+            (unwind-protect
+                (progn
+                  (funcall launcher "/bin/bash --noprofile --norc -i")
+                  (setq buffer (current-buffer) process (get-buffer-process buffer))
+                  (should (process-live-p process))
+                  (should (eq process emacsvox-terminal--active-process))
+                  (should (eq (current-local-map) term-raw-map))
+                  (emacsvox-terminal-pty--await
+                   "startup prompt" (lambda () (string-search "start$ " (buffer-string))))
+                  (should (eq (marker-buffer emacsvox-eterm-pointer) buffer))
+                  (should (eq (key-binding (kbd "C-t f")) 'emacsvox-eterm-set-filter-window))
+                  (should (eq (key-binding (kbd "C-t <right>")) 'emacsvox-eterm-pointer-right))
+                  (execute-kbd-macro (kbd "C-c C-j"))
+                  (should (eq (current-local-map) term-mode-map))
+                  (should (eq (key-binding (kbd "TAB")) 'emacsvox-eterm--complete-line))
+                  (execute-kbd-macro (kbd "C-c C-k"))
+                  (should (eq (current-local-map) term-raw-map))
+                  (should (eq process emacsvox-terminal--active-process)))
+              (when (and process (process-live-p process)) (delete-process process))
+              (when (buffer-live-p buffer) (kill-buffer buffer)))))))))
+
 (ert-deftest emacsvox-terminal-pty-direct-repaint ()
   (emacsvox-terminal-pty--run 'direct 'repaint))
 

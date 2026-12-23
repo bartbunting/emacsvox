@@ -648,6 +648,7 @@
       (require 'emacsvox-eterm-input)
       (require 'emacsvox-eterm-keys)
       (require 'emacsvox-eterm-review)
+      (require 'emacsvox-eterm-feedback)
       (dolist (entry targets)
         (when (advice-member-p (cadr entry) (car entry))
           (error "Term advice active before loading the entry point %s" (car entry))))

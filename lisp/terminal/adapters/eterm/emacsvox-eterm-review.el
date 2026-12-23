@@ -42,6 +42,12 @@
 (defvar eterm-char-mode)
 (defvar term-home-marker)
 
+(ems-generate-switcher
+ 'emacsvox-eterm-toggle-pointer-mode 'emacsvox-eterm-pointer-mode
+ "Toggle whether the live pointer stays independent when output arrives.
+When off, the pointer follows the program cursor.  With a prefix argument,
+also use the new setting for future Term buffers.")
+
 (defun emacsvox-eterm-speak-cursor ()
   "Speak the position of the program cursor."
   (interactive)

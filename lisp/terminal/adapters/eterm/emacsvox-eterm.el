@@ -27,28 +27,45 @@
 ;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
-;; Emacs Term uses the shared terminal reader for application output.
-;; The C-t prefix invokes the live pointer commands in emacsvox-eterm-review.
+
+;; Activate the built-in Term adapter.  Line and character modes share
+;; the terminal reader and the live review pointer under C-t.
 
 ;;; Code:
 
-(defvar eterm-char-mode)
-(eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'term)
 (require 'emacsvox-eterm-regions)
+(require 'emacsvox-eterm-hooks)
 (require 'emacsvox-eterm-input)
 (require 'emacsvox-eterm-keys)
 (require 'emacsvox-eterm-review)
-
-;;;  custom
+(require 'emacsvox-eterm-feedback)
 
 (defgroup emacsvox-eterm nil
   "Terminal emulator for the Emacsvox Desktop."
   :group 'emacsvox
   :prefix "emacsvox-eterm-")
 
-;;;   voice definitions  for eterm  highlight, underline etc
+(defvar-local emacsvox-eterm-autospeak t
+  "Allow automatic speech in new Term buffers.
+Use \\[emacsvox-toggle-eterm-autospeak] to change a running session.")
+
+(defun emacsvox-toggle-eterm-autospeak (&optional prefix)
+  "Toggle automatic feedback in this Term buffer.
+With PREFIX, also use the new value for future Term buffers."
+  (interactive "P")
+  (let ((enabled (emacsvox-terminal-toggle-autospeak)))
+    (when prefix (setq-default emacsvox-eterm-autospeak enabled))
+    enabled))
+
+(defvar-local eterm-line-mode nil
+  "Whether this Term buffer uses line mode.")
+
+(defvar-local eterm-char-mode t
+  "Whether this Term buffer uses character mode.")
+
+;;; Historical display settings and cached coordinates
 
 (defvar emacsvox-eterm-highlight-personality 'voice-bolden
   "Personality to show terminal highlighting.")
@@ -62,32 +79,29 @@
 (defvar emacsvox-eterm-default-personality 'paul
   "Default personality for terminal.")
 
-;;;   functions
+(defvar eterm-current-personality nil
+  "Current personality in this Term buffer.")
 
-;; nuke term cache info
+(defvar emacsvox-eterm-row nil
+  "Last Term row spoken.")
+
+(defvar emacsvox-eterm-column nil
+  "Last Term column spoken.")
+
 (defun emacsvox-eterm-nuke-cached-info ()
-  
+  "Invalidate the cached Term cursor coordinates."
   (setq term-current-row nil
         term-current-column nil))
 
-;;;   advice emulator
-
-(defvar eterm-current-personality nil
-  "Current personality for eterm. ")
+;;; Startup and input mode changes
 
 (defun emacsvox--advice-term-before (&rest _)
-  "Single window please!" (delete-other-windows))
-
-(advice-add
- 'term :before #'emacsvox--advice-term-before
- '((name . emacsvox)))
+  "Start Term in one window."
+  (delete-other-windows))
 
 (defun emacsvox--advice-ansi-term-before (&rest _)
-  "Single window please!" (delete-other-windows))
-
-(advice-add
- 'ansi-term :before #'emacsvox--advice-ansi-term-before
- '((name . emacsvox)))
+  "Start ANSI Term in one window."
+  (delete-other-windows))
 
 (defun emacsvox--advice-term-mode-around (original &rest arguments)
   "Set up Term review and speech around ORIGINAL with ARGUMENTS.
@@ -105,61 +119,6 @@ buffer-local variables."
       (emacsvox-eterm--init-pointer)
       (emacsvox-eterm--setup controls))))
 
-(advice-add
- 'term-mode :around #'emacsvox--advice-term-mode-around
- '((name . emacsvox)))
-
-(defvar emacsvox-eterm-row nil
-  "Record the eterm row last spoken")
-
-(defvar emacsvox-eterm-column nil
-  "Record the column last spoken")
-
-(defvar-local emacsvox-eterm-autospeak t
-  "Allow automatic speech in new Term buffers.
-Use \\[emacsvox-toggle-eterm-autospeak] to change a running session.")
-
-(defun emacsvox-toggle-eterm-autospeak (&optional prefix)
-  "Toggle automatic feedback in this Term buffer.
-With PREFIX, also use the new value for future Term buffers."
-  (interactive "P")
-  (let ((enabled (emacsvox-terminal-toggle-autospeak)))
-    (when prefix (setq-default emacsvox-eterm-autospeak enabled))
-    enabled))
-
-(defvar-local eterm-line-mode nil
-  "T if eterm is in line mode.")
-
-(defvar-local eterm-char-mode t
-  "Flag indicating if eterm is in char mode.")
-
-(ems-generate-switcher 'emacsvox-eterm-toggle-pointer-mode
-                       'emacsvox-eterm-pointer-mode
-                       "Toggle emacsvox eterm pointer mode.
-With optional interactive prefix  arg, turn it on.
-When emacsvox eterm is in pointer mode, the eterm read pointer
-stays where it is rather than automatically moving to the terminal cursor when
-there is terminal activity.")
-
-(defun emacsvox--advice-term-dynamic-complete-around
-    (original &rest arguments)
-  "Speak text inserted by ORIGINAL completion."
-  (let ((saved-point (point)))
-    (let ((result (apply original arguments)))
-      (unless (= saved-point (point))
-        (emacsvox-speak-region saved-point (point)))
-      result)))
-
-(advice-add
- 'term-dynamic-complete :around
- #'emacsvox--advice-term-dynamic-complete-around
- '((name . emacsvox)))
-
-(voice-setup-add-map
- '(
-   (term-underline voice-brighten-medium)
-   ))
-
 (defun emacsvox--advice-term-line-mode-after (&rest _)
   "Leave live review and confirm an explicit switch to line mode."
   (emacsvox-eterm--leave-review)
@@ -167,10 +126,6 @@ there is terminal activity.")
   (setq eterm-char-mode nil eterm-line-mode t)
   (when (ems-interactive-p 'term-line-mode)
     (emacsvox-terminal--present-mode 'line)))
-
-(advice-add
- 'term-line-mode :after #'emacsvox--advice-term-line-mode-after
- '((name . emacsvox)))
 
 (defun emacsvox--advice-term-char-mode-after (&rest _)
   "Leave live review and confirm an explicit switch to character mode."
@@ -182,111 +137,19 @@ there is terminal activity.")
   (when (ems-interactive-p 'term-char-mode)
     (emacsvox-terminal--present-mode 'char)))
 
-(advice-add
- 'term-char-mode :after #'emacsvox--advice-term-char-mode-after
- '((name . emacsvox)))
+(defun emacsvox-eterm--install ()
+  "Enable Term startup, input, output and command feedback."
+  (voice-setup-add-map '((term-underline voice-brighten-medium)))
+  (emacsvox-eterm--install-hooks)
+  (emacsvox-eterm--install-input)
+  (emacsvox-eterm--install-feedback)
+  (advice-add 'term :before #'emacsvox--advice-term-before '((name . emacsvox)))
+  (advice-add 'ansi-term :before #'emacsvox--advice-ansi-term-before '((name . emacsvox)))
+  (advice-add 'term-mode :around #'emacsvox--advice-term-mode-around '((name . emacsvox)))
+  (advice-add 'term-line-mode :after #'emacsvox--advice-term-line-mode-after '((name . emacsvox)))
+  (advice-add 'term-char-mode :after #'emacsvox--advice-term-char-mode-after '((name . emacsvox))))
 
-;;;   Advice term functions 
-
-(cl-loop
- for target in
- '(term-next-input
-   term-next-matching-input
-   term-previous-input
-   term-previous-matching-input)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Speak after interactive Term input-history movement."
-       (when (and (ems-interactive-p ',target) (emacsvox-terminal--foreground-p))
-         (emacsvox-terminal--present-history)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
-
-(cl-loop
- for target in '(term-previous-prompt term-next-prompt)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive Term prompt movement."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'item)
-         (if (eolp)
-             (emacsvox-speak-line)
-           (emacsvox-speak-line 1))))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
-
-(defun emacsvox--advice-term-dynamic-list-input-ring-after (&rest _)
-  "speak"
-  (message "Switch to the other window to browse the input history "))
-
-(advice-add
- 'term-dynamic-list-input-ring :after
- #'emacsvox--advice-term-dynamic-list-input-ring-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-term-kill-output-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'term-kill-output)
-    (emacsvox-icon 'delete-object)
-    (message "Nuked output of last command ")))
-
-(advice-add
- 'term-kill-output :after #'emacsvox--advice-term-kill-output-after
- '((name . emacsvox)))
-
-(cl-loop
- for (target message) in
- '((term-quit-subjob "Sent quit signal to subjob ")
-   (term-stop-subjob "Stopped the subjob")
-   (term-interrupt-subjob "Interrupted  the subjob"))
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Announce an interactive signal sent to a Term subjob."
-       (when (ems-interactive-p ',target)
-         (message ,message)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
-
-(defun emacsvox--advice-term-kill-input-before (&rest _)
-  "Speak"
-  (when (ems-interactive-p 'term-kill-input)
-    (let
-        ((pmark (process-mark (get-buffer-process (current-buffer)))))
-      (when (> (point) (marker-position pmark))
-        (emacsvox-icon 'delete-object)
-        (emacsvox-speak-region pmark (point))))))
-
-(advice-add
- 'term-kill-input :before #'emacsvox--advice-term-kill-input-before
- '((name . emacsvox)))
-
-(defun emacsvox--advice-term-dynamic-list-filename-completions-after
-    (&rest _)
-  "speak"
-  (when (ems-interactive-p 'term-dynamic-list-filename-completions)
-    (message
-     "Switch to the completions window to browse the possible\ncompletions for filename at point")))
-
-(advice-add
- 'term-dynamic-list-filename-completions :after
- #'emacsvox--advice-term-dynamic-list-filename-completions-after
- '((name . emacsvox)))
-
-(emacsvox-eterm--install-hooks)
-(emacsvox-eterm--install-input)
+(emacsvox-eterm--install)
 
 (provide 'emacsvox-eterm)
-
 ;;; emacsvox-eterm.el ends here
