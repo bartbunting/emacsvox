@@ -142,6 +142,19 @@
       (corfu-mode 1)
       (emacsvox-terminal--finish-draft)
       (should corfu-mode)
+      ;; An independent completion may have taken over the same buffer.
+      (save-window-excursion
+        (switch-to-buffer (current-buffer))
+        (insert "ev")
+        (let ((completion-at-point-functions
+               (list (lambda () (list (point-min) (point) '("eval" "event"))))))
+          (unwind-protect
+              (progn
+                (completion-at-point)
+                (should completion-in-region-mode)
+                (emacsvox-terminal--finish-draft)
+                (should completion-in-region-mode))
+            (when completion-in-region-mode (corfu-quit)))))
       (corfu-mode -1)
       (should-not (complete)))))
 

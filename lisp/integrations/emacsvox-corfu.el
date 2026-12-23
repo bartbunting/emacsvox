@@ -59,7 +59,6 @@
 (declare-function global-corfu-mode-enable-in-buffer "corfu" ())
 (declare-function corfu-mode "corfu" (&optional arg))
 (declare-function corfu-insert "corfu" ())
-(declare-function corfu-quit "corfu" ())
 (declare-function corfu--preview-current-p "corfu" ())
 (declare-function emacsvox-advice-completion--clear-voices "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--preview-choice "emacsvox-advice-completion")
@@ -168,14 +167,7 @@ reader can retry the original lookup if only its location changed."
       (if (eq checked (car-safe result)) (cons function (cdr result)) result))))
 
 (defun emacsvox-corfu--finish-draft ()
-  "Close this draft's popup and release only the provider enabled for it."
-  (when-let* ((completion-in-region-mode)
-              ((bound-and-true-p corfu-mode))
-              (map (cdr (assq 'completion-in-region-mode minor-mode-overriding-map-alist)))
-              ((or (eq map corfu-map) (eq (keymap-parent map) corfu-map)))
-              (end (nth 1 (bound-and-true-p completion-in-region--data)))
-              ((markerp end)) ((eq (marker-buffer end) (current-buffer))))
-    (corfu-quit))
+  "Release only the provider enabled for this draft."
   (when-let* ((provider emacsvox-corfu--draft-provider))
     (setq emacsvox-corfu--draft-provider nil)
     (when (and (bound-and-true-p corfu-mode) (eq provider completion-in-region-function)

@@ -198,9 +198,9 @@ may recheck the field after COMMAND has restored the full terminal."
 
 (defun emacsvox-terminal--finish-draft ()
   "Release any completion interface enabled temporarily for this draft."
-  (run-hooks 'emacsvox-terminal--draft-finish-hook)
   (when (emacsvox-terminal--draft-field-active-p) (completion-in-region-mode -1))
-  (emacsvox-terminal--forget-draft-field))
+  (emacsvox-terminal--forget-draft-field)
+  (run-hooks 'emacsvox-terminal--draft-finish-hook))
 
 (defun emacsvox-terminal--complete-input ()
   "Offer only the editable line at point to Emacs completion."
