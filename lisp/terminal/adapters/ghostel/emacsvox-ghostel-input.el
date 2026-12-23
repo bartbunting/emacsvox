@@ -141,7 +141,8 @@ At the end of the draft Ghostel handles EOF or a boundary error."
   "Read the prompt reached by a Ghostel navigation command."
   (when (and emacsvox-ghostel--active (emacsvox-terminal--foreground-p)
              (memq this-command '(ghostel-previous-prompt ghostel-next-prompt)))
-    (emacsvox-terminal--present-prompt-navigation)))
+    (emacsvox-terminal--present-prompt-navigation
+     (emacsvox-terminal--visible-line-at-point))))
 
 (defun emacsvox-ghostel--paste (original text)
   "Observe ORIGINAL pasting TEXT without retaining a clipboard copy."

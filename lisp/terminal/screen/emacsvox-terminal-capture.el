@@ -244,6 +244,10 @@ padding keeps string widths aligned with the rendered terminal columns."
           (cl-incf cursor-offset (- (aref offsets within) within)))))
     (list text styles cursor-offset)))
 
+(defun emacsvox-terminal--visible-line-at-point ()
+  "Return the visible part of the current buffer line, including in scrollback."
+  (car (emacsvox-terminal--display-content (pos-bol) (pos-eol) nil)))
+
 (defun emacsvox-terminal--rendered-cursor-end (cursor)
   "Return the boundary after the text preceding CURSOR.
 An observer working on plain buffer positions needs no conversion."

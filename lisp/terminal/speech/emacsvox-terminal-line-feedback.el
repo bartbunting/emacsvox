@@ -1,4 +1,4 @@
-;;; emacsvox-terminal-line-feedback.el --- Speak local terminal edits  -*- lexical-binding: t; -*-
+;;; emacsvox-terminal-line-feedback.el --- Speak terminal input commands and edits  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Bart Bunting
 ;; Copyright (C) 2026 Emacsvox contributors
@@ -26,8 +26,9 @@
 
 ;;; Commentary:
 
-;; Use the ordinary character reader for local deletion.  History uses
-;; the same output limits as the terminal and replaces older recalls.
+;; Use the ordinary character reader for local deletion.  Read the
+;; supplied prompt, history or yank text within terminal output limits.
+;; The adapter chooses which paste commands can report text.
 
 ;;; Code:
 
@@ -35,6 +36,36 @@
 (require 'emacsvox-terminal-line-editing)
 (require 'emacsvox-terminal-output)
 (require 'emacsvox-terminal-submission)
+
+(defun emacsvox-terminal--present-mode (mode)
+  "Announce a common input MODE or the adapter's descriptive string."
+  (emacsvox-terminal--submit
+   (pcase-exhaustive mode
+     ('char "Character input mode")
+     ('semi-char "Semi-character input mode")
+     ('line "Line input mode")
+     ((pred stringp) mode))
+   (emacsvox-terminal--facts 'command-interaction 'state-changed)
+   'state-change 'button))
+
+(defun emacsvox-terminal--present-prompt-navigation (line)
+  "Announce the visible LINE reached by explicit shell prompt navigation."
+  (emacsvox-terminal--submit
+   (or (emacsvox-terminal--bounded-output (list line)) "Blank terminal prompt line")
+   (emacsvox-terminal--facts 'command-prompt 'focus-entered 'prompt-navigation)
+   'navigation 'item 'replaceable
+   (emacsvox-terminal--delivery-key 'prompt-navigation)))
+
+(defun emacsvox-terminal--present-paste (&optional label text)
+  "Read bounded keyboard yank TEXT or announce LABEL for a paste."
+  (emacsvox-terminal--submit
+   (or (and (stringp text)
+            (emacsvox-terminal--bounded-output
+             (split-string (substring-no-properties text) "\n" nil)))
+       label "Pasted terminal input")
+   (emacsvox-terminal--facts
+    'command-input 'object-changed nil '(:command-input-origin copied))
+   'edit 'yank-object))
 
 (defun emacsvox-terminal--present-line-edit (result text)
   "Announce a confirmed local RESULT using TEXT only for this edit."

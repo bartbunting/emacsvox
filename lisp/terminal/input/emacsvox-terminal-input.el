@@ -47,32 +47,6 @@
               (screen (emacsvox-terminal--capture-view)))
     (emacsvox-terminal--begin-completion screen)))
 
-(defun emacsvox-terminal--present-mode (mode)
-  "Announce a common input MODE or the adapter's descriptive string."
-  (emacsvox-terminal--submit
-   (pcase-exhaustive mode
-     ('char "Character input mode")
-     ('semi-char "Semi-character input mode")
-     ('line "Line input mode")
-     ((pred stringp) mode))
-   (emacsvox-terminal--facts 'command-interaction 'state-changed)
-   'state-change 'button))
-
-(defun emacsvox-terminal--present-prompt-navigation ()
-  "Present the line reached by explicit shell-prompt navigation."
-  (let* ((line
-          (car (emacsvox-terminal--display-content
-                (line-beginning-position) (line-end-position) nil)))
-         (content (emacsvox-terminal--bounded-output (list line))))
-    (emacsvox-terminal--submit
-     (if (and content (not (string-empty-p (string-trim content))))
-         content
-       "Blank terminal prompt line")
-     (emacsvox-terminal--facts
-      'command-prompt 'focus-entered 'prompt-navigation)
-     'navigation 'item 'replaceable
-     (emacsvox-terminal--delivery-key 'prompt-navigation))))
-
 (defun emacsvox-terminal--resume-input ()
   "Restore the output boundary for a key or paste after a focus change.
 A renderer that replaces whole rows may next show the complete reply.
@@ -95,17 +69,6 @@ Start at the current input row before sending anything to the program."
   (emacsvox-terminal--cancel-completion)
   (emacsvox-terminal--remember-input-row-offset)
   (emacsvox-terminal--reset-editing))
-
-(defun emacsvox-terminal--present-paste (&optional label text)
-  "Read bounded keyboard yank TEXT or announce LABEL for a paste."
-  (emacsvox-terminal--submit
-   (or (and (stringp text)
-            (emacsvox-terminal--bounded-output
-             (split-string (substring-no-properties text) "\n" nil)))
-       label "Pasted terminal input")
-   (emacsvox-terminal--facts
-    'command-input 'object-changed nil '(:command-input-origin copied))
-   'edit 'yank-object))
 
 (defun emacsvox-terminal--interrupt-for-submit ()
   "Stop main speech before submitting foreground terminal input."

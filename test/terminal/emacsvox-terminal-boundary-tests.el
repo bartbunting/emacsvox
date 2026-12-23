@@ -762,6 +762,34 @@
                          emacsvox-terminal emacsvox-eterm emacsvox-eat emacsvox-ghostel))
         (when (featurep feature) (error "Line feedback loaded %s" feature))))))
 
+(ert-deftest emacsvox-terminal-input-feedback-without-a-program ()
+  "Announce an input command from its result without consulting a terminal."
+  (emacsvox-terminal-boundary--check-entry
+   '(let (spoken)
+      (require 'emacsvox-terminal-line-feedback)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
+                 (lambda (text facts occasion icon &optional policy _key)
+                   (push (list text (plist-get facts :role) occasion icon policy) spoken))))
+        (with-temp-buffer
+          (insert "unrelated buffer")
+          (emacsvox-terminal--present-mode 'semi-char)
+          (emacsvox-terminal--present-prompt-navigation "host> command")
+          (emacsvox-terminal--present-prompt-navigation "   ")
+          (emacsvox-terminal--present-paste)
+          (emacsvox-terminal--present-paste "Clipboard" "   ")
+          (emacsvox-terminal--present-paste nil "one\ntwo"))
+        (unless (equal (nreverse spoken)
+                       '(("Semi-character input mode" command-interaction state-change button nil)
+                         ("host> command" command-prompt navigation item replaceable)
+                         ("Blank terminal prompt line" command-prompt navigation item replaceable)
+                         ("Pasted terminal input" command-input edit yank-object nil)
+                         ("Clipboard" command-input edit yank-object nil)
+                         ("one\ntwo" command-input edit yank-object nil)))
+          (error "Unexpected terminal input feedback")))
+      (dolist (feature '(emacsvox-terminal-input emacsvox-terminal-scheduler
+                         emacsvox-terminal emacsvox-eterm emacsvox-eat emacsvox-ghostel))
+        (when (featurep feature) (error "Input feedback loaded %s" feature))))))
+
 (ert-deftest emacsvox-terminal-eterm-activates-at-entry-point ()
   "Inspect Term input and review code without changing a running terminal."
   (emacsvox-terminal-boundary--check-entry

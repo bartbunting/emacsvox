@@ -124,7 +124,8 @@
      ,(format "Present the prompt reached by interactive `%s'." target)
      (when (and (ems-interactive-p ',target)
                 (emacsvox-terminal--selected-buffer-p))
-       (emacsvox-terminal--present-prompt-navigation)))))
+       (emacsvox-terminal--present-prompt-navigation
+        (emacsvox-terminal--visible-line-at-point))))))
 
 (defconst emacsvox-eat--yank-targets
   '(eat-yank eat-yank-from-kill-ring eat-xterm-paste
