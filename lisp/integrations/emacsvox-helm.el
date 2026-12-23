@@ -387,8 +387,6 @@ the selection.  A counted move visits each intermediate row."
 
 ;;;  Advice helm-yank-selection
 
-(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
-
 (defun emacsvox-helm--buffer-label (args)
   "Keep title protection on the name in ARGS before Helm decorates or clips it."
   (cons (emacsvox--protect-buffer-name (car args)) (cdr args)))
@@ -488,7 +486,7 @@ the destination.  A filtered list may still supply marked values."
   (if (and (= (- end start) (length value))
            (equal value (buffer-substring-no-properties start end)))
       (emacsvox--text-for-insertion
-       (emacsvox-advice-completion--typed-text value start end))
+       (emacsvox--protect-typed-text value start end))
     value))
 
 (defun emacsvox-helm--value-for-copy (value overlay)

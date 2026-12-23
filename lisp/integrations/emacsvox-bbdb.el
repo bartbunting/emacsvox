@@ -140,13 +140,12 @@ ORIGINAL receives ARGUMENTS after BBDB has handled the address prefix."
     (emacsvox-icon 'large-movement)
     (emacsvox-speak-line)))
 
-(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--restore-input "emacsvox-advice-completion")
 
 (defun emacsvox-bbdb--input (beg end)
   "Keep the marks and voices of the address BBDB is completing."
   (when (and (emacsvox-aural--completion-range-p beg end) (< beg end))
-    (let ((text (emacsvox-advice-completion--typed-text
+    (let ((text (emacsvox--protect-typed-text
                  (buffer-substring-no-properties beg end) beg end)))
       (when (or (emacsvox-aural--marked-string-p text)
                 (text-property-not-all 0 (length text) 'personality nil text))

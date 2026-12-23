@@ -721,7 +721,6 @@ An already visited source buffer and any unsaved edits are preserved."
                  (not (buffer-modified-p buffer)))
         (kill-buffer buffer)))))
 
-(declare-function emacsvox--filter-kill "emacsvox-advice-editing")
 (declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
 
 (defun emacsvox-table-ui--view-text (start end)

@@ -38,6 +38,7 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-table-reader)
 (require 'emacsvox-text-tree)
@@ -1660,8 +1661,6 @@ Keep the buffer and its revision for comparing consecutive pages."
 (defvar emacsvox-org--marking-agenda nil
   "Non-nil while one command owns feedback for all its marks.")
 
-(declare-function emacsvox--org-copy-fold-p "emacsvox-advice-editing" (pos))
-
 (defun emacsvox-org--agenda-source-text (start end)
   "Copy START through END for a field explicitly reported in the agenda.
 The source can be folded.  Keep independent hiding and password masks."
@@ -1672,9 +1671,7 @@ The source can be folded.  Keep independent hiding and password masks."
      0 (length text) (list emacsvox-aural-facts-property emacsvox-aural-module-property) text)
     (while (< pos end)
       (let ((next (next-char-property-change pos end)))
-        (when (and (invisible-p pos)
-                   (fboundp 'emacsvox--org-copy-fold-p)
-                   (emacsvox--org-copy-fold-p pos))
+        (when (and (invisible-p pos) (emacsvox--org-copy-fold-p pos))
           (remove-list-of-text-properties
            (- pos start) (- next start)
            (list 'invisible emacsvox-aural-source-invisible-property) text))
@@ -4046,8 +4043,6 @@ Press `y' to play to next amark."
 
 
 ;;; Explicit table reading, separate from native editing feedback:
-
-(declare-function emacsvox--filter-kill "emacsvox-advice-editing")
 
 (defun emacsvox-org--table-link-text (link text start end)
   "Keep the source spans when reading or copying an unlabeled table LINK.

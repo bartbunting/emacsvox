@@ -37,8 +37,6 @@
 (require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 
-(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
-
 ;;; Forward variable declarations:
 
 (defvar forms--current-record)
@@ -111,7 +109,7 @@ rendered for computed labels so that review cannot run the code again."
 (defun emacsvox-forms--record-text (start end)
   "Copy START to END with its explicit voices and masks."
   (emacsvox--text-for-insertion
-   (emacsvox-advice-completion--typed-text
+   (emacsvox--protect-typed-text
     (buffer-substring-no-properties start end) start end)))
 
 (defun emacsvox-forms--carry-fields (&optional to-data)

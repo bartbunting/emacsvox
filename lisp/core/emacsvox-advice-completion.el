@@ -193,24 +193,6 @@ A CHANGED range supplies its own visibility.  A refusal quotes no input."
      :compatibility-actions
      (when icon (list (emacsvox-aural-compatibility-icon icon))))))
 
-(declare-function emacsvox--extract-kill "emacsvox-advice-editing")
-
-(defun emacsvox-advice-completion--typed-text (word start end)
-  "Keep masks and explicit voices from START through END on typed WORD."
-  (let ((copy (emacsvox--extract-kill (lambda (&rest _) word) start end)))
-    (when (and (<= (point-min) start end (point-max))
-               (= (length word) (- end start))
-               (text-property-not-all start end 'personality nil))
-      ;; Dabbrev can reuse this prefix and Hippie Expand can reinsert it.
-      ;; Leave the surrounding mode and temporary highlights in charge of faces.
-      (let ((source (emacsvox--text-for-insertion (buffer-substring start end))))
-        (pcase-dolist (`(,from ,to ,props) (object-intervals source))
-          (when-let* ((voice (plist-get props 'personality)))
-            (when (eq copy word) (setq copy (copy-sequence word)))
-            (put-text-property from to 'personality voice copy)
-            (emacsvox--overlay-nonsticky from to '(personality) copy)))))
-    copy))
-
 (defun emacsvox-advice-completion--restore-voices (prefix start end)
   "Restore the voices on PREFIX if it starts the result at START through END."
   (when (<= (point-min) start (+ start (length prefix)) end (point-max))
@@ -220,7 +202,7 @@ A CHANGED range supplies its own visibility.  A refusal quotes no input."
   "Keep masks and voices on the WORD Dabbrev quotes or restores.
 Dabbrev has already found the start, including any skipped punctuation."
   (save-match-data
-    (let ((copy (emacsvox-advice-completion--typed-text
+    (let ((copy (emacsvox--protect-typed-text
                  word (- (point) (length word)) (point))))
       ;; The quoted word appears in a separate message.  The original
       ;; fold stays in the document, including during a failed search.
@@ -379,7 +361,7 @@ that protect the value.  The destination determines visibility."
   "Keep the marks on the text Hippie Expand can restore from BEG to END."
   (save-match-data
     (setq he-search-string
-          (emacsvox-advice-completion--typed-text he-search-string beg end))))
+          (emacsvox--protect-typed-text he-search-string beg end))))
 
 (defun emacsvox-advice-completion--hippie-replace (word &rest _)
   "Keep the protection on both the original text and its replacement WORD."

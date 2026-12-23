@@ -36,6 +36,7 @@
 (require 'seq)
 (require 'subr-x)
 (require 'emacsvox-aural-source)
+(require 'emacsvox-input-protection)
 
 (defgroup emacsvox-table-reader nil
   "Read logical tables in place."
@@ -414,7 +415,6 @@ Capture just the cells being read, including those in the table browser."
                  entries))
     (string-join (nreverse entries) " ")))
 
-(declare-function emacsvox--filter-kill "emacsvox-advice-editing")
 (declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
 
 (defun emacsvox-table-reader--copy-span (start end)

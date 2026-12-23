@@ -53,6 +53,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-advice-editing)
 (require 'lispy "lispy" 'no-error)
 

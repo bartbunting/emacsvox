@@ -168,6 +168,123 @@ of highlighted text, leaving temporary overlays and faces to the mode."
     (setq start next))
   (= start end))
 
+;;; Source protection during copying
+
+(declare-function org-fold-folded-p "org-fold" (&optional pos spec-or-alias))
+
+(defun emacsvox--org-copy-fold-p (pos)
+  "Return non-nil if only an Org structure fold hides POS.
+An Org overlay can take precedence over an unrelated hidden span.  Check
+the original properties and lower overlays before allowing explicit review."
+  (and (derived-mode-p 'org-mode)
+       (fboundp 'org-fold-folded-p)
+       (let ((fold (org-fold-folded-p pos '(outline block drawer))))
+         (and fold
+              (eq fold (get-char-property pos 'invisible))
+              (let ((char-property-alias-alist nil))
+                (not (emacsvox-aural--invisible-value-p
+                      (get-text-property pos 'invisible))))
+              (cl-every
+               (lambda (overlay)
+                 (let ((value (overlay-get overlay 'invisible)))
+                   (or (eq value fold)
+                       (not (emacsvox-aural--invisible-value-p value)))))
+               (overlays-at pos))))))
+
+(defun emacsvox--kill-protection-at (pos)
+  "Return the protection or effective source visibility to keep at POS."
+  (cond
+   ((emacsvox-aural--concealed-at-p pos) 'concealed)
+   ((eq (get-text-property pos 'emacsvox-aural--password-source) 'hidden) 'hidden)
+   ((or (get-char-property pos 'secret) (emacsvox-aural--password-at-p pos)) t)
+   ((invisible-p pos) (if (emacsvox--org-copy-fold-p pos) 'org-fold 'folded))
+   ((or (get-char-property pos 'invisible)
+        (get-text-property pos emacsvox-aural-source-invisible-property))
+    'visible)))
+
+(defun emacsvox--filter-kill (start limit filter &optional string)
+  "Call FILTER once, keeping speech protection from START to LIMIT.
+The first filter extracts the region.  A later filter can change the
+resulting STRING just before Emacs puts it on the kill ring, including
+text from a previous cut.  Capture ranges before either filter runs."
+  (let* ((source (and string (emacsvox-aural--mask-passwords string)))
+         ;; Leave invalid buffer bounds for the original command to report.
+         (pos (if source start (max (point-min) start)))
+         (stop (if source limit (min (point-max) limit)))
+         ranges fallback)
+    ;; A copy can span many lines with identical text properties.  Keep
+    ;; selective display separately so it can overlap a redaction mark.
+    ;; A changed filter result no longer has these source positions.
+    (when (and (not source) selective-display (< pos stop))
+      (pcase-dolist (`(,from . ,to) (emacsvox-aural--selective-ranges pos stop))
+        (push (list (- from start) (- to start) 'folded) ranges)))
+    (while (< pos stop)
+      (let ((next (if source (next-property-change pos source stop)
+                    (next-char-property-change pos stop)))
+            (kind (if source
+                      (or (get-text-property pos 'emacsvox-aural--masked-password source)
+                          (pcase (get-text-property
+                                  pos emacsvox-aural-source-invisible-property source)
+                            ('org-fold 'org-fold)
+                            ('t 'folded)))
+                    (emacsvox--kill-protection-at pos))))
+        (when kind
+          (unless (eq kind 'visible)
+            (when (or (not fallback) (eq fallback 'folded))
+              ;; A transformed copy cannot safely identify an Org fold.
+              (setq fallback (if (eq kind 'org-fold) 'folded kind))))
+          (push (list (- pos start) (- next start) kind) ranges))
+        (setq pos next)))
+    (let* ((original (and ranges
+                          (cond (string (substring-no-properties string start limit))
+                                ((<= (point-min) start limit (point-max))
+                                 (buffer-substring-no-properties start limit)))))
+           (text (funcall filter)))
+      (when (and ranges (stringp text))
+        (setq text (copy-sequence text))
+        ;; A filter may change the offsets of the protected characters.
+        (unless (equal text original)
+          (setq ranges (when fallback (list (list 0 (length text) fallback)))))
+        (pcase-dolist (`(,from ,to ,kind) ranges)
+          (if (memq kind '(visible folded org-fold))
+              ;; A fold affects review of the copy.  Rereading pasted text
+              ;; takes a fresh visibility snapshot at its destination.
+              (let ((captured emacsvox-aural--source-visibility-captured-property)
+                    (hidden emacsvox-aural-source-invisible-property))
+                (add-text-properties
+                 from to (list captured t hidden
+                               (pcase kind ('folded t) ('org-fold 'org-fold))) text)
+                (emacsvox--overlay-nonsticky from to (list captured hidden) text))
+            (put-text-property from to 'emacsvox-aural--password-source kind text)
+            (emacsvox--overlay-nonsticky from to '(emacsvox-aural--password-source) text))))
+      text)))
+
+(defun emacsvox--plain-copy-source (start end)
+  "Capture speech protection when a command copies START to END as plain text."
+  (emacsvox--filter-kill
+   start end (lambda () (buffer-substring-no-properties start end))))
+
+(defun emacsvox--extract-kill (extract beg end &optional delete)
+  "Pass BEG, END and DELETE to EXTRACT, retaining source protection."
+  (let ((filter-buffer-substring-function extract))
+    (emacsvox--filter-kill
+     (min beg end) (max beg end) (lambda () (funcall extract beg end delete)))))
+
+(defun emacsvox--protect-typed-text (word start end)
+  "Keep masks and explicit voices from START through END on typed WORD."
+  (let ((copy (emacsvox--extract-kill (lambda (&rest _) word) start end)))
+    (when (and (<= (point-min) start end (point-max))
+               (= (length word) (- end start))
+               (text-property-not-all start end 'personality nil))
+      ;; The destination supplies faces and temporary highlights.
+      (let ((source (emacsvox--text-for-insertion (buffer-substring start end))))
+        (pcase-dolist (`(,from ,to ,props) (object-intervals source))
+          (when-let* ((voice (plist-get props 'personality)))
+            (when (eq copy word) (setq copy (copy-sequence word)))
+            (put-text-property from to 'personality voice copy)
+            (emacsvox--overlay-nonsticky from to '(personality) copy)))))
+    copy))
+
 ;;; Completion defaults and choices
 
 (defun emacsvox--completion-may-have-mask-p (text size)

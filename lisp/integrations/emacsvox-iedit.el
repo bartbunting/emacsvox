@@ -66,7 +66,6 @@
   "Current Iedit targets and their native advice functions.")
 (setq emacsvox-iedit--advice nil)
 
-(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 (declare-function iedit-find-current-occurrence-overlay "iedit-lib")
 (declare-function iedit-region-active "iedit-lib")
 (declare-function iedit-printable "iedit-lib")
@@ -88,7 +87,7 @@
   (if (and (stringp text) (<= (point-min) start end (point-max))
            (equal text (buffer-substring-no-properties start end)))
       (emacsvox--text-for-insertion
-       (emacsvox-advice-completion--typed-text text start end))
+       (emacsvox--protect-typed-text text start end))
     text))
 
 (defun emacsvox-iedit--current (text)

@@ -95,8 +95,6 @@
   consult-theme
   )
 
-(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
-
 (defun emacsvox-consult--buffer-choice (pair)
   "Keep explicit title masks on the name in Consult's buffer PAIR."
   (if (stringp (car-safe pair))
@@ -113,7 +111,7 @@ to distinguish duplicate lines.  The choice has its own visibility."
             (not (string-prefix-p (buffer-substring-no-properties start end) choice)))
         choice
       (let* ((line (substring choice 0 len))
-             (copy (emacsvox-advice-completion--typed-text line start end)))
+             (copy (emacsvox--protect-typed-text line start end)))
         (if (eq copy line) choice
           ;; A voice in the document must not override a mute on a choice.
           (pcase-dolist (`(,from ,to ,props) (object-intervals line))

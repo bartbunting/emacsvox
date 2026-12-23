@@ -168,9 +168,6 @@ Keep ordinary search history plain unless properties were already enabled."
 (declare-function emacsvox-advice-completion--protect-prefix
                   "emacsvox-advice-completion" (prefix start end))
 
-(declare-function emacsvox-advice-completion--typed-text
-                  "emacsvox-advice-completion" (word start end))
-
 (defvar emacsvox-replace--template nil
   "Text and speech marks from the current replacement prompt.")
 
@@ -182,7 +179,7 @@ A recalled search and replacement pair uses just one prompt."
          (sep (text-property-any start end 'separator t))
          (from (if sep (next-single-property-change sep 'separator nil end) start)))
     (emacsvox--text-for-insertion
-     (emacsvox-advice-completion--typed-text
+     (emacsvox--protect-typed-text
       (buffer-substring-no-properties from end) from end))))
 
 (defun emacsvox-replace--read-template (original &rest arguments)

@@ -34,6 +34,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 (require 'url-util)
 
@@ -119,7 +120,6 @@
 (declare-function elpher-page-address "elpher")
 (declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
 (declare-function emacsvox--observe-choice-copy "emacsvox-advice-editing")
-(declare-function emacsvox--filter-kill "emacsvox-advice-editing")
 (declare-function emacsvox--present-copy "emacsvox-advice-editing")
 (defvar emacsvox--message-presenter)
 

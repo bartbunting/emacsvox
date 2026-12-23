@@ -35,6 +35,7 @@
 
 (eval-when-compile  (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-source)
 (require 'ebuku nil t)
@@ -106,7 +107,6 @@ there is no earlier change to find."
 
 (declare-function emacsvox--present-copy "emacsvox-advice-editing")
 (declare-function emacsvox--observe-copy "emacsvox-advice-editing")
-(declare-function emacsvox--plain-copy-source "emacsvox-advice-editing")
 
 (defun emacsvox--advice-ebuku--copy-component-around (original component)
   "Keep speech masks when ORIGINAL copies COMPONENT from plain bookmark data."

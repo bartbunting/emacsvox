@@ -35,6 +35,7 @@
 
 (require 'cl-lib)
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-provider-workflows)

@@ -162,7 +162,6 @@ highest-ranked corrections and announces the total."
 
 (declare-function emacsvox--correction-voice "emacsvox-advice-editing")
 (declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")
-(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--report-expansion "emacsvox-advice-completion")
 
 (defun emacsvox-ispell--protect-insertion (start end _old)
@@ -227,7 +226,7 @@ Ispell prints this word directly when no candidate matches."
            (eq (current-buffer) (plist-get emacsvox-ispell--correction :buffer)))
       (pcase-let ((`(,word ,start ,end) result))
         (list (emacsvox--text-for-insertion
-               (emacsvox-advice-completion--typed-text word start end))
+               (emacsvox--protect-typed-text word start end))
               start end))
     result))
 

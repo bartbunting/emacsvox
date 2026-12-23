@@ -47,7 +47,6 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-input-protection)
 
-(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 ;;; Forward variable declarations:
@@ -111,7 +110,7 @@
   ;; The result is plain text with its own visibility.  Keep only the
   ;; explicit speech marks that belong to the selected words.
   (let ((this (emacsvox--text-for-insertion
-               (emacsvox-advice-completion--typed-text
+               (emacsvox--protect-typed-text
                 (buffer-substring-no-properties start end)
                 (min start end) (max start end))))
         (source (current-buffer))

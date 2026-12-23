@@ -1001,21 +1001,24 @@ core/emacsvox-advice-completion.elc core/emacsvox-advice-editing.elc \
 core/emacsvox-advice-help.elc core/emacsvox-advice-input.elc \
 core/emacsvox-advice-messages.elc core/emacsvox-advice-search.elc \
 core/emacsvox-advice.elc core/emacsvox-filtertext.elc \
-core/emacsvox-table-ui.elc \
+core/emacsvox-table-reader.elc core/emacsvox-table-ui.elc \
 integrations/emacsvox-auctex.elc integrations/emacsvox-bbdb.elc \
 integrations/emacsvox-bibtex.elc integrations/emacsvox-bookmark.elc \
 integrations/emacsvox-bs.elc integrations/emacsvox-buff-menu.elc \
 integrations/emacsvox-comint.elc integrations/emacsvox-company.elc \
 integrations/emacsvox-consult.elc integrations/emacsvox-corfu.elc \
-integrations/emacsvox-dictionary.elc integrations/emacsvox-elisp-refs.elc \
+integrations/emacsvox-dictionary.elc integrations/emacsvox-ebuku.elc \
+integrations/emacsvox-elisp-refs.elc integrations/emacsvox-elpher.elc \
 integrations/emacsvox-embark.elc integrations/emacsvox-evil.elc \
 integrations/emacsvox-eww.elc integrations/emacsvox-flyspell.elc \
 integrations/emacsvox-forms.elc integrations/emacsvox-helm.elc \
 integrations/emacsvox-ibuffer.elc integrations/emacsvox-icomplete.elc \
 integrations/emacsvox-ido.elc integrations/emacsvox-iedit.elc \
 integrations/emacsvox-ispell.elc integrations/emacsvox-ivy.elc \
+integrations/emacsvox-lispy.elc integrations/emacsvox-magit.elc \
 integrations/emacsvox-markdown.elc integrations/emacsvox-message.elc \
-integrations/emacsvox-nxml.elc integrations/emacsvox-re-builder.elc \
+integrations/emacsvox-nxml.elc integrations/emacsvox-org.elc \
+integrations/emacsvox-re-builder.elc integrations/emacsvox-sage.elc \
 integrations/emacsvox-sdcv.elc integrations/emacsvox-sgml-mode.elc \
 integrations/emacsvox-smartparens.elc integrations/emacsvox-vertico.elc \
 integrations/emacsvox-xref.elc: \

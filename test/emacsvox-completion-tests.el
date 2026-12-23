@@ -55,41 +55,73 @@
      emacsvox--advice-semantic-complete-symbol-around))
   "Completion commands migrated to directly registered native advice.")
 
+(defun emacsvox-completion-test--in-isolation (adapter check)
+  "Run CHECK with ADAPTER before any other reader can load its helpers."
+  (let* ((emacs (expand-file-name invocation-name invocation-directory))
+         (lisp (file-name-directory (locate-library "emacsvox-preamble")))
+         (form
+          `(progn
+             (setq load-prefer-newer ,load-prefer-newer)
+             (require 'ert)
+             (require 'emacsvox-preamble)
+             (require ',adapter)
+             ,check
+             (dolist (feature '(emacsvox-advice emacsvox-advice-input
+                                emacsvox-advice-editing emacsvox-advice-messages
+                                emacsvox-advice-completion))
+               (unless (eq feature ',adapter) (should-not (featurep feature)))))))
+    (with-temp-buffer
+      (unless (equal 0 (call-process emacs nil t nil "-Q" "--batch" "-L" lisp
+                                     "--eval" (prin1-to-string form)))
+        (ert-fail (format "%s in isolation: %s" adapter (buffer-string)))))))
+
 (ert-deftest emacsvox-completion-protects-choices-before-input-advice ()
   "Keep an early choice out of records, even before the command hooks load."
-  (let ((emacs (expand-file-name invocation-name invocation-directory))
-        (lisp (file-name-directory (locate-library "emacsvox-preamble"))))
-    ;; Each adapter gets a fresh Emacs so a previous one cannot load its helpers.
-    (pcase-dolist
-        (`(,adapter ,read-choice)
-         '((emacsvox-icomplete (emacsvox-icomplete--choice name nil))
-           (emacsvox-vertico (emacsvox-vertico--protect-choice name))
-           (emacsvox-ivy (progn (emacsvox-ivy--protect-input)
-                                (emacsvox-ivy--protect-choice name)))
-           (emacsvox-ido (progn
-                           (setq-local ido-cur-item 'list)
-                           (emacsvox-ido--protect-match (propertize name 'secret t) name)
-                           name))))
-      (let ((check
-             `(progn
-                (setq load-prefer-newer ,load-prefer-newer)
-                (require 'emacsvox-preamble)
-                (require ',adapter)
-                (dolist (feature '(emacsvox-advice emacsvox-advice-input
-                                   emacsvox-advice-editing emacsvox-advice-messages
-                                   emacsvox-advice-completion))
-                  (when (featurep feature) (error "Loaded %s" feature)))
-                (with-current-buffer (window-buffer (minibuffer-window))
-                  (insert (propertize "alpha" 'secret t))
-                  (let* ((name (copy-sequence "alpha"))
-                         (choice ,read-choice))
-                    (unless (and (equal "alpha" choice)
-                                 (equal "hidden password" (emacsvox-aural--feedback-copy choice)))
-                      (error "Choice lost its text or its protection")))))))
-        (with-temp-buffer
-          (unless (equal 0 (call-process emacs nil t nil "-Q" "--batch" "-L" lisp
-                                         "--eval" (prin1-to-string check)))
-            (ert-fail (format "%s before input advice: %s" adapter (buffer-string)))))))))
+  (pcase-dolist
+      (`(,adapter ,read-choice)
+       '((emacsvox-icomplete (emacsvox-icomplete--choice name nil))
+         (emacsvox-vertico (emacsvox-vertico--protect-choice name))
+         (emacsvox-ivy (progn (emacsvox-ivy--protect-input)
+                              (emacsvox-ivy--protect-choice name)))
+         (emacsvox-ido (progn
+                         (setq-local ido-cur-item 'list)
+                         (emacsvox-ido--protect-match (propertize name 'secret t) name)
+                         name))))
+    (emacsvox-completion-test--in-isolation
+     adapter
+     `(with-current-buffer (window-buffer (minibuffer-window))
+        (insert (propertize "alpha" 'secret t))
+        (let* ((name (copy-sequence "alpha"))
+               (choice ,read-choice))
+          (should (equal "alpha" choice))
+          (should (equal "hidden password" (emacsvox-aural--feedback-copy choice))))))))
+
+(ert-deftest emacsvox-completion-checks-insertions-before-editing-advice ()
+  "Check Corfu results and retain marks on copied text without editing commands."
+  (emacsvox-completion-test--in-isolation
+   'emacsvox-corfu
+   '(with-temp-buffer
+      (insert "apple")
+      (let ((bounds (list (point-min-marker) (point-max-marker))))
+        (should (emacsvox-corfu--readable-result-p bounds))
+        (put-text-property (point-min) (point-max) 'invisible t)
+        (should-not (emacsvox-corfu--readable-result-p bounds)))))
+  (pcase-dolist
+      (`(,adapter ,copy-text)
+       '((emacsvox-filtertext
+          (cl-letf (((symbol-function 'emacsvox-speak-mode-line) #'ignore))
+            (emacsvox-filtertext (point-min) (point-max))
+            (buffer-string)))
+         (emacsvox-advice-completion (emacsvox-advice-completion--abbreviation "apple"))))
+    (emacsvox-completion-test--in-isolation
+     adapter
+     `(with-temp-buffer
+        (insert (propertize "ap" 'personality 'voice-bolden) "ple")
+        (overlay-put (make-overlay 3 6) 'secret t)
+        (let ((text ,copy-text))
+          (should (equal "apple" text))
+          (should (eq 'voice-bolden (get-text-property 0 'personality text)))
+          (should (equal "ap hidden password" (emacsvox-aural--describe-passwords text))))))))
 
 (ert-deftest emacsvox-completion-advice-is-directly-registered ()
   "Migrated completion advice uses native advice directly."
