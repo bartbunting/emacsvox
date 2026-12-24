@@ -678,6 +678,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-org-agenda-editing:: Org agenda edits and bulk actions.
 * emacsvox-org-agenda-navigation:: Org agenda motion and entry previews.
 * emacsvox-org-agenda-reading:: Org agenda rows and source titles.
+* emacsvox-org-outline:: Org headings and structural navigation.
 * emacsvox-org-presentation:: Speech for Org documents and agendas.
 * emacsvox-org-srs:: Speech-enable Org-srs reviews.
 * emacsvox-org-tables:: Org table reading and editing.
@@ -4462,8 +4463,8 @@ File: emacsvox-reference.info,  Node: emacsvox-aural-provider-org,  Next: emacsv
 
 Register the lightweight Org compatibility fragment, curated preview
 data, and optional Presentation Options before personal aural data is
-loaded.  This file deliberately does not load Org itself; live semantic
-fact capture remains in emacsvox-org.el.
+loaded.  The Org integration captures facts from live buffers.  Keeping
+those operations there lets the provider load before Org.
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-provider-org-srs,  Next: emacsvox-aural-provider-workflows,  Prev: emacsvox-aural-provider-org,  Up: Emacsvox Commands And Options

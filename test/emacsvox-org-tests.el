@@ -23,6 +23,7 @@
               ("emacsvox-org-agenda-navigation" . emacsvox-org--agenda-navigate)
               ("emacsvox-org-agenda-editing" . emacsvox-org--agenda-edit)
               ("emacsvox-org-tables" . emacsvox-org--table-snapshot)
+              ("emacsvox-org-outline" . emacsvox-org-heading-facts)
               ("emacsvox-org" . emacsvox-org-mode-setup))))
   "Org libraries in load order and a definition from each.")
 
@@ -52,6 +53,9 @@
              (dolist (file ',(cdr files))
                (load file nil t t))
              (when (or (featurep 'emacsvox-org) (featurep 'org-agenda)
+                       (memq 'emacsvox-org-enable-aural-annotations org-mode-hook)
+                       (advice-member-p 'emacsvox--advice-org-next-visible-heading-after
+                                        'org-next-visible-heading)
                        (assq 'org-mode emacsvox-table-reader--adapters)
                        (advice-member-p 'emacsvox--advice-org-table-next-field-after
                                         'org-table-next-field)

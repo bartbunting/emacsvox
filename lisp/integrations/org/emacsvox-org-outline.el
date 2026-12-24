@@ -1,0 +1,314 @@
+;;; emacsvox-org-outline.el --- Org headings and structural navigation  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 1995 -- 2024, T. V. Raman
+;; Copyright (C) 2026 Emacsvox contributors
+;; All Rights Reserved.
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;; Author: T. V. Raman <tv.raman.tv@gmail.com>
+;; Maintainer: Emacsvox contributors
+;; Keywords: Emacsvox, org
+;; URL: https://github.com/bartbunting/emacsvox
+
+;; This file is part of Emacsvox.
+;;
+;; Emacsvox is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation; either version 2, or (at your option)
+;; any later version.
+;;
+;; Emacsvox is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; Identify heading levels and folded subtrees, annotate the buffer
+;; and read the result of outline, list and paragraph commands.
+;; The Org entry point installs the hooks and command advice.
+
+;;; Code:
+
+(require 'emacsvox-preamble)
+(require 'emacsvox-aural-source)
+(require 'emacsvox-text-tree)
+(require 'emacsvox-org-presentation)
+(require 'org)
+(require 'org-element)
+
+(defvar emacsvox-speak-messages)
+
+;;; Heading annotations and line reading
+
+(defvar-local emacsvox-org-aural-annotation-enabled nil
+  "Non-nil when semantic heading annotation is installed in this buffer.")
+
+(defun emacsvox-org-heading-folded-p ()
+  "Return non-nil when the whole subtree at this heading is folded."
+  (when (and (org-at-heading-p)
+             (org-fold-folded-p (line-end-position) 'outline))
+    ;; In contents view, Org hides the body but leaves child headings visible.
+    (save-excursion
+      (save-match-data
+        (let* ((heading-end (line-end-position))
+               (subtree-end (org-end-of-subtree t)))
+          (>= (org-fold-next-visibility-change heading-end subtree-end t)
+              subtree-end))))))
+
+(defun emacsvox-org-heading-facts (&optional event action)
+  "Return semantic facts for the Org heading at point.
+
+Optional EVENT records the registered event that caused its presentation.
+Optional ACTION identifies the user-visible Org operation."
+  (when (org-at-heading-p)
+    (let* ((folded (emacsvox-org-heading-folded-p))
+           (facts
+            (list
+             :role 'heading
+             :level (org-reduced-level (org-outline-level))
+             :visibility (if folded 'folded 'expanded))))
+      (when folded
+        (setq facts (plist-put facts :states '(folded))))
+      (when event
+        (setq facts (plist-put facts :events (list event))))
+      (when action
+        (setq facts (plist-put facts :org-action action)))
+      facts)))
+
+(defun emacsvox-org-refresh-aural-heading ()
+  "Refresh semantic text properties on the Org heading at point."
+  (when-let* ((facts (emacsvox-org-heading-facts)))
+    (let ((start (line-beginning-position))
+          (end (line-end-position)))
+      (with-silent-modifications
+        (remove-text-properties
+         start end
+         (list
+          emacsvox-aural-facts-property nil
+          emacsvox-aural-module-property nil))
+        (add-text-properties
+         start end
+         (list
+          emacsvox-aural-facts-property facts
+          emacsvox-aural-module-property 'org))))
+    facts))
+
+(defun emacsvox-org--aural-heading-matcher (limit)
+  "Annotate the next Org heading before LIMIT for font locking."
+  (when (re-search-forward org-heading-regexp limit t)
+    (save-excursion
+      (goto-char (match-beginning 0))
+      (emacsvox-org-refresh-aural-heading))
+    t))
+
+(defconst emacsvox-org--aural-font-lock-keywords
+  '((emacsvox-org--aural-heading-matcher))
+  "Font-lock matcher that attaches semantic facts to Org headings.")
+
+(defun emacsvox-org--text-tree-bounds ()
+  "Return the body of a complete example block, including fenced examples."
+  (let ((element (org-element-at-point)))
+    (when (eq (org-element-type element) 'example-block)
+      (save-excursion
+        (goto-char (org-element-property :post-affiliated element))
+        (forward-line 1)
+        (let ((start (point))
+              (limit (org-element-property :end element))
+              (case-fold-search t))
+          (when (re-search-forward "^[ \t]*#\\+end_example[ \t]*$" limit t)
+            (let ((end (line-beginning-position)))
+              (goto-char start)
+              ;; Some examples quote a complete Markdown fence for copying.
+              (if (re-search-forward "^[ ]*\\(?:`\\{3,\\}\\|~\\{3,\\}\\)" end t)
+                  (emacsvox-text-tree--fence-body
+                   start (save-excursion (goto-char end) (line-beginning-position 0)))
+                (cons start end)))))))))
+
+(defun emacsvox-org-enable-aural-annotations ()
+  "Enable semantic heading facts and Org module context in this buffer."
+  (setq-local emacsvox-aural-module 'org)
+  (setq-local emacsvox-text-tree--document-bounds #'emacsvox-org--text-tree-bounds)
+  (setq-local emacsvox-speak--reading-transform-function
+              #'emacsvox-org--reading-text)
+  (unless emacsvox-org-aural-annotation-enabled
+    (setq-local emacsvox-org-aural-annotation-enabled t)
+    (add-to-list
+     (make-local-variable 'font-lock-extra-managed-props)
+     emacsvox-aural-facts-property)
+    (add-to-list
+     (make-local-variable 'font-lock-extra-managed-props)
+     emacsvox-aural-module-property)
+    (font-lock-add-keywords
+     nil emacsvox-org--aural-font-lock-keywords 'append)
+    (font-lock-flush)))
+
+(defun emacsvox-org-speak-line-semantically
+    (occasion event &optional action fallback-icon)
+  "Speak the current line with Org facts for OCCASION and EVENT.
+
+Return the heading facts when point is on a heading, or nil after using the
+ordinary compatibility path for any other Org line.  ACTION describes the
+operation, and FALLBACK-ICON plays alongside a non-heading line."
+  (let ((facts (emacsvox-org-heading-facts event action)))
+    (when facts
+      (emacsvox-org-refresh-aural-heading))
+    (emacsvox-org--submit-text
+     (emacsvox-org--line-content)
+     (or
+      facts
+      (emacsvox-org--feedback-facts
+       'org-content event action))
+     occasion
+     (unless facts fallback-icon))
+    facts))
+
+;;; Movement and structural edits
+
+(defun emacsvox-org-speak-item  ()
+  "Speak the current Org item through one semantic presentation."
+  (interactive)
+  (unless (eq major-mode 'org-mode) (error "Not in an org buffer"))
+  (unless (org-at-item-p) (error "Not at an item"))
+  (save-excursion
+    (let ((start (org-beginning-of-item))
+          (end (org-end-of-item)))
+      (emacsvox-org--submit-text
+       (emacsvox-aural-source-substring start end)
+       (emacsvox-org--feedback-facts
+        'org-item 'focus-entered 'item-navigation)
+       'navigation 'item))))
+
+(defun emacsvox-org--item-moved (target)
+  "Read the item reached by interactive TARGET."
+  (when (ems-interactive-p target)
+    (setq emacsvox-org--context-feedback-pending nil)
+    (emacsvox-org-speak-item)))
+
+(defun emacsvox-org--outline-moved (target)
+  "Read the destination of interactive outline movement TARGET."
+  (when (ems-interactive-p target)
+    (emacsvox-org-speak-line-semantically
+     'navigation 'focus-entered
+     'structure-navigation 'large-movement)))
+
+(defun emacsvox-org--move-or-edit (target original arguments)
+  "Call ORIGINAL with ARGUMENTS and read the result of TARGET.
+Let a delegated edit report its own result."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((emacsvox-org--context-feedback-pending t))
+      (prog1 (apply original arguments)
+        (when emacsvox-org--context-feedback-pending
+          (emacsvox-org-speak-line-semantically
+           'navigation 'focus-entered
+           'structure-navigation 'large-movement))))))
+
+(defun emacsvox-org--paragraph-moved (target)
+  "Read the paragraph reached by interactive TARGET."
+  (when (ems-interactive-p target)
+    (save-excursion
+      (forward-paragraph 1)
+      (let ((end (point)))
+        (backward-paragraph 1)
+        (emacsvox-org--submit-text
+         (emacsvox-aural-source-substring (point) end)
+         (emacsvox-org--feedback-facts
+          'org-paragraph 'focus-entered 'paragraph-navigation)
+         'navigation 'paragraph)))))
+
+(defun emacsvox--advice-org-cycle-list-bullet-after (&rest _)
+  "Cue and speak after interactively cycling an Org list bullet."
+  (when (ems-interactive-p 'org-cycle-list-bullet)
+    (setq emacsvox-org--context-feedback-pending nil)
+    (emacsvox-org--submit-text
+     (emacsvox-org--line-content)
+     (emacsvox-org--feedback-facts
+      'org-item 'state-changed 'list-style-changed)
+     'state-change 'item)))
+
+(defun emacsvox-org--heading-edited (target)
+  "Read the heading changed by interactive TARGET."
+  (when (ems-interactive-p target)
+    (setq emacsvox-org--context-feedback-pending nil)
+    (emacsvox-org-speak-line-semantically
+     'edit 'object-changed 'heading-edited 'open-object)))
+
+(defun emacsvox-org--subtree-edited (target)
+  "Read the result of interactive subtree command TARGET."
+  (when (ems-interactive-p target)
+    (emacsvox-org--submit-text
+     (emacsvox-org--line-content)
+     (emacsvox-org--feedback-facts
+      'org-content 'object-changed 'subtree-changed)
+     'edit 'yank-object)))
+
+;;; Visibility and outline search
+
+(defun emacsvox-org--heading-visibility ()
+  "Return this heading's position and fold state for a visibility command."
+  (when (and (derived-mode-p 'org-mode) (org-at-heading-p))
+    (cons (line-beginning-position) (emacsvox-org-heading-folded-p))))
+
+(defun emacsvox-org--present-visibility (before &optional icon)
+  "Compare the current heading with BEFORE and read the result.
+Keep the existing fallback ICON for commands away from headings."
+  (let ((after (emacsvox-org--heading-visibility)))
+    (cond
+     ((not after)
+      (emacsvox-org-speak-line-semantically
+       'state-change 'state-changed (and icon 'visibility-changed) icon))
+     ((or (not (equal (car before) (car after))) (eq (cdr before) (cdr after)))
+      (emacsvox-org-speak-line-semantically 'inspection nil))
+     (t
+      (emacsvox-org-speak-line-semantically
+       'state-change 'state-changed 'visibility-changed)))))
+
+(defun emacsvox--advice-org-overview-after (&rest _)
+  "Announce an interactively requested Org overview."
+  (when (ems-interactive-p 'org-overview)
+    (emacsvox-org--submit-message-feedback
+     (emacsvox-org--feedback-facts
+      'org-content 'state-changed 'overview-shown)
+     'state-change nil "Showing top-level overview.")))
+
+(defun emacsvox--advice-org-content-after (&rest _)
+  "Announce interactively requested Org contents."
+  (when (ems-interactive-p 'org-content)
+    (emacsvox-org--submit-message-feedback
+     (emacsvox-org--feedback-facts
+      'org-content 'state-changed 'contents-shown)
+     'state-change nil "Showing table of contents.")))
+
+(defun emacsvox--advice-org-tree-to-indirect-buffer-after (&rest _)
+  "Announce a subtree cloned interactively into an indirect buffer."
+  (when (ems-interactive-p 'org-tree-to-indirect-buffer)
+    (emacsvox-org--submit-message-feedback
+     (emacsvox-org--feedback-facts
+      'org-content 'focus-entered 'indirect-buffer-opened)
+     'navigation nil
+     (format
+      "Cloned %s"
+      (with-current-buffer org-last-indirect-buffer
+        (save-excursion
+          (goto-char (point-min))
+          (buffer-substring
+           (line-beginning-position) (line-end-position))))))))
+
+(defun emacsvox-org--search-outline (target original arguments)
+  "Read the destination of TARGET after calling ORIGINAL with ARGUMENTS."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil))
+      (prog1
+          (apply original arguments)
+        (emacsvox-org-speak-line-semantically
+         'navigation 'focus-entered 'sparse-tree-opened
+         'large-movement)))))
+
+(provide 'emacsvox-org-outline)
+
+;;; emacsvox-org-outline.el ends here

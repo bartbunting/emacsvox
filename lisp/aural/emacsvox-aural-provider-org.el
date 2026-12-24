@@ -27,8 +27,8 @@
 
 ;; Register the lightweight Org compatibility fragment, curated preview data,
 ;; and optional Presentation Options before personal aural data is loaded.
-;; This file deliberately does not load Org itself; live semantic fact capture
-;; remains in emacsvox-org.el.
+;; The Org integration captures facts from live buffers.  Keeping those
+;; operations there lets the provider load before Org.
 
 ;;; Code:
 
