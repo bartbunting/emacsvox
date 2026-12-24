@@ -677,7 +677,7 @@ integrations/agent-shell/emacsvox-agent-shell-motion.elc integrations/agent-shel
 integrations/agent-shell/emacsvox-agent-shell-interaction.elc integrations/agent-shell/emacsvox-agent-shell-events.elc \
 integrations/agent-shell/emacsvox-agent-shell-tables.elc integrations/agent-shell/emacsvox-agent-shell-navigation.elc
 integrations/emacsvox-markdown.elc: core/tables/emacsvox-table-reader.elc core/emacsvox-text-tree.elc
-integrations/org/emacsvox-org.elc: core/tables/emacsvox-table-reader.elc
+
 integrations/org/emacsvox-org-agenda-reading.elc: core/emacsvox-input-protection.elc \
 aural/emacsvox-aural-submission.elc aural/emacsvox-aural-provider-org.elc \
 aural/emacsvox-aural-provider-workflows.elc
@@ -709,7 +709,10 @@ integrations/emacsvox-amark.elc aural/emacsvox-aural-source.elc \
 aural/emacsvox-aural-transport.elc
 integrations/org/emacsvox-org-export.elc: integrations/org/emacsvox-org-presentation.elc \
 aural/emacsvox-aural-source.elc
-integrations/org/emacsvox-org.elc: integrations/org/emacsvox-org-agenda-navigation.elc \
+integrations/org/emacsvox-org.elc: core/tables/emacsvox-table-reader.elc \
+aural/emacsvox-aural-provider-org.elc integrations/org/emacsvox-org-agenda-reading.elc \
+integrations/org/emacsvox-org-presentation.elc \
+integrations/org/emacsvox-org-agenda-navigation.elc \
 integrations/org/emacsvox-org-agenda-editing.elc \
 integrations/org/emacsvox-org-tables.elc \
 integrations/org/emacsvox-org-outline.elc \
@@ -1090,7 +1093,7 @@ integrations/emacsvox-ispell.elc integrations/emacsvox-ivy.elc \
 integrations/emacsvox-librivox.elc integrations/emacsvox-lispy.elc \
 integrations/magit/emacsvox-magit.elc integrations/emacsvox-markdown.elc \
 integrations/emacsvox-message.elc integrations/emacsvox-muggle-yank.elc \
-integrations/emacsvox-nxml.elc integrations/org/emacsvox-org.elc \
+integrations/emacsvox-nxml.elc \
 integrations/emacsvox-re-builder.elc integrations/emacsvox-reftex.elc \
 integrations/emacsvox-rst.elc integrations/emacsvox-sage.elc \
 integrations/emacsvox-sdcv.elc integrations/emacsvox-sgml-mode.elc \

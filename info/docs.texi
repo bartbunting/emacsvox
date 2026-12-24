@@ -18927,10 +18927,9 @@ t
 @node emacsvox-org
 @section emacsvox-org
 
-Speech-enable org ---
- Org allows you to keep organized notes and todo lists.
-Homepage: http://www.astro.uva.nl/~dominik/Tools/org/
-or http://orgmode.org/
+Activate speech for Org documents and agendas.  Keep the command
+lists, key bindings, hooks and advice priorities here.  The libraries
+beside this file read the buffer and report the results of commands.
 
 @subsection Emacsvox-Org Commands
 

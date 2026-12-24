@@ -26,21 +26,16 @@
 ;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
-;; Speech-enable org ---
-;;  Org allows you to keep organized notes and todo lists.
-;; Homepage: http://www.astro.uva.nl/~dominik/Tools/org/
-;; or http://orgmode.org/
-;;
+
+;; Activate speech for Org documents and agendas.  Keep the command
+;; lists, key bindings, hooks and advice priorities here.  The libraries
+;; beside this file read the buffer and report the results of commands.
+
 ;;; Code:
 
-;;  required modules
-
 (require 'cl-lib)
-(require 'subr-x)
 (require 'emacsvox-preamble)
-(require 'emacsvox-input-protection)
 (require 'emacsvox-table-reader)
-(require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-provider-org)
 (require 'org)
 (require 'org-table "org-table" 'no-error)
@@ -58,6 +53,7 @@
 (require 'emacsvox-org-babel)
 (require 'emacsvox-org-links)
 (require 'emacsvox-org-export)
+
 (defvar org-multi-keymap)
 (defvar emacsvox--navigation-boundary-messages)
 
@@ -86,57 +82,9 @@ its argument list, then the literal ARG values from the entry."
                          ,@(mapcar (lambda (option) `(quote ,option)) options)))
              (advice-add ',target ,where #',name '((name . emacsvox))))))))
 
-;;; Link movement and actions
-
-(dolist (command '(left-char right-char backward-char forward-char))
-  (let ((target command))
-    (advice-add
-     target :around
-     (lambda (move &optional count)
-       (emacsvox-org--link-character target move count))
-     ;; Resolve the destination before the standard character feedback runs.
-     '((name . emacsvox-org-link-motion) (depth . 10)))))
-
-(dolist (command '(left-word right-word backward-word forward-word))
-  (let ((target command))
-    (advice-add
-     target :around
-     (lambda (move &optional count)
-       (emacsvox-org--link-word target move count))
-     '((name . emacsvox-org-link-word-motion) (depth . 10)))))
-
-;; The character reader interrupts even when it speaks an isolated letter.
-;; Send the sound on the main stream after the reader has issued its interrupt.
-(dolist (command '(left-char right-char backward-char forward-char
-                   left-word right-word backward-word forward-word))
-  (let ((target command))
-    (advice-add
-     target :around
-     (lambda (move &optional count)
-       (emacsvox-org--link-entry target move count))
-     '((name . emacsvox-org-link-entry) (depth . -10)))))
-
-(advice-add
- 'org-open-at-point :around
- #'emacsvox--advice-org-open-at-point-around
- '((name . emacsvox)))
-
-(emacsvox-org--advise :around emacsvox-org--insert-link
-  org-insert-link org-insert-last-stored-link
-  org-insert-all-links org-cite-insert)
-
-(advice-add
- 'org-store-link :around #'emacsvox--advice-org-store-link-around
- '((name . emacsvox)))
-
-(emacsvox-org--advise :around emacsvox-org--preview-link
-  org-link-preview org-link-preview-refresh)
-
 ;;; Org buffers
 
 (add-hook 'org-mode-hook #'emacsvox-org-enable-aural-annotations)
-
-;;;  voice locking:
 
 (defconst emacsvox-org--face-voice-map
   '((org-agenda-calendar-daterange voice-animate)
@@ -241,6 +189,68 @@ its argument list, then the literal ARG values from the entry."
 
 (voice-setup-add-map emacsvox-org--face-voice-map)
 
+;;; Keys and mode setup
+
+(defun emacsvox-org-update-keys ()
+  "Update keys in org mode."
+
+  (cl-loop
+   for k in
+   '(("C-e" emacsvox-keymap)
+     ("C-j" org-insert-heading)
+     ("M-<down>" org-metadown)
+     ("M-<left>" org-metaleft)
+     ("M-<right>" org-metaright)
+     ("M-<up>" org-metaup)
+     ("M-RET" org-meta-return)
+     ("M-S-<down>" org-shiftmetadown)
+     ("M-S-<left>" org-shiftmetaleft)
+     ("M-S-<right>" org-shiftmetaright)
+     ("M-S-<up>" org-shiftmetaup)
+     ("M-S-RET" org-insert-todo-heading)
+     ("S-RET" org-table-previous-row)
+     ("S-<return>" org-table-previous-row)
+     ("S-<down>" org-shiftdown)
+     ("S-<left>" org-shiftleft)
+     ("S-<right>" org-shiftright)
+     ("S-<up>" org-shiftup)
+     ("S-TAB" org-shifttab))
+   do
+   (emacsvox-keymap-update org-mode-map k)))
+
+(defun emacsvox-org-mode-setup ()
+  "Placed on org-mode-hook to do Emacsvox setup."
+
+  (emacsvox-org-update-keys)
+  (cl-loop
+   for b in
+   '(("M-n" org-next-item)
+     ("M-p" org-previous-item)
+     ("C-o a" tvr-org-alphabetize)
+     ("C-o e" tvr-org-enumerate)
+     ("C-o i" tvr-org-itemize))
+   do
+   (emacsvox-keymap-update org-mode-map b))
+  (define-prefix-command 'org-multi-keymap)
+  (define-key org-mode-map (kbd "C-'") 'org-multi-keymap)
+  (define-key org-multi-keymap "n" #'org-next-link)
+  (define-key org-multi-keymap "'" #'org-open-at-point)
+  (define-key org-multi-keymap ";" #'emacsvox-org-amarks-play)
+  (define-key org-multi-keymap "p" #'org-previous-link)
+  (define-key org-mode-map (kbd "C-,") 'emacsvox-alt-keymap)
+  (define-key org-mode-map (kbd "C-c m") 'org-md-export-as-markdown)
+  (define-key global-map (kbd "C-c i") 'org-insert-link)
+  (define-key global-map (kbd "C-c l") 'org-store-link)
+  (define-key global-map (kbd "C-c b") 'org-switchb)
+  (define-key global-map (kbd "C-c c") 'org-capture)
+  (when (fboundp 'org-end-of-line)
+    (define-key org-mode-map emacsvox-prefix 'emacsvox-keymap)
+    (emacsvox-setup-programming-mode)
+    (when tts-caps (tts-toggle-caps))
+    (emacsvox-speak-load-directory-settings)))
+
+(add-hook 'org-mode-hook #'emacsvox-org-mode-setup)
+
 ;;; Structure and navigation
 
 (emacsvox-org--advise :after emacsvox-org--item-moved
@@ -324,19 +334,7 @@ its argument list, then the literal ARG values from the entry."
     "Go to the previous data row in the same column of the current table.
 Before doing so, re-align the table if necessary."
     (interactive)
-    (org-table-maybe-eval-formula)
-    (org-table-maybe-recalculate-line)
-    (when (and org-table-automatic-realign org-table-may-need-update)
-      (org-table-align))
-    (let ((column (org-table-current-column)))
-      ;; Check the destination before leaving the original field.  An
-      ;; unaligned table can have a shorter row above the current one.
-      (goto-char
-       (save-excursion
-         (org-table-goto-line (1- (org-table-current-line)))
-         (org-table-goto-column column)
-         (org-table-check-inside-data-field)
-         (point))))))
+    (emacsvox-org--previous-table-row)))
 
 (advice-add 'org-table-previous-row :around
             #'emacsvox--advice-org-table-previous-row-around
@@ -397,7 +395,7 @@ Before doing so, re-align the table if necessary."
   (org-table-fedit-toggle-coordinates "Table coordinate display changed")
   (org-table-show-reference "Table reference highlighted"))
 
-;;; Commands that depend on the object at point
+;;; Context-sensitive commands
 
 (emacsvox-org--advise :around emacsvox-org--cycle
   org-cycle org-shifttab)
@@ -503,6 +501,18 @@ Before doing so, re-align the table if necessary."
 (emacsvox-org--advise :after emacsvox-org--item-boundary
   org-beginning-of-item org-beginning-of-item-list
   org-end-of-item org-end-of-item-list)
+
+;;; Checkboxes and radio lists
+
+(advice-add
+ 'org-toggle-checkbox :around
+ #'emacsvox--advice-org-toggle-checkbox-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'org-toggle-radio-button :around
+ #'emacsvox--advice-org-toggle-radio-button-around
+ '((name . emacsvox)))
 
 ;;; Tasks and priorities
 
@@ -742,82 +752,73 @@ Before doing so, re-align the table if necessary."
   (org-mobile-pull sync-completed task-done "Org Mobile pull complete")
   (org-mobile-push sync-completed task-done "Org Mobile push complete"))
 
-;;;  Keymap update:
+;;; Link movement and actions
 
-(defun emacsvox-org-update-keys ()
-  "Update keys in org mode."
-  
-  (cl-loop
-   for k in
-   '(
-     ("C-e" emacsvox-keymap)
-     ("C-j" org-insert-heading)
-     ("M-<down>" org-metadown)
-     ("M-<left>"  org-metaleft)
-     ("M-<right>" org-metaright)
-     ("M-<up>" org-metaup)
-     ("M-RET" org-meta-return)
-     ("M-S-<down>" org-shiftmetadown)
-     ("M-S-<left>" org-shiftmetaleft)
-     ("M-S-<right>" org-shiftmetaright)
-     ("M-S-<up>" org-shiftmetaup)
-     ("M-S-RET" org-insert-todo-heading)
-     ("S-RET" org-table-previous-row)
-     ("S-<return>" org-table-previous-row)
-     ("S-<down>" org-shiftdown)
-     ("S-<left>" org-shiftleft)
-     ("S-<right>" org-shiftright)
-     ("S-<up>" org-shiftup)
-     ("S-TAB" org-shifttab))
-   do
-   (emacsvox-keymap-update  org-mode-map k)))
+(dolist (command '(left-char right-char backward-char forward-char))
+  (let ((target command))
+    (advice-add
+     target :around
+     (lambda (move &optional count)
+       (emacsvox-org--link-character target move count))
+     ;; Resolve the destination before the standard character feedback runs.
+     '((name . emacsvox-org-link-motion) (depth . 10)))))
 
-;;;  mode hook:
+(dolist (command '(left-word right-word backward-word forward-word))
+  (let ((target command))
+    (advice-add
+     target :around
+     (lambda (move &optional count)
+       (emacsvox-org--link-word target move count))
+     '((name . emacsvox-org-link-word-motion) (depth . 10)))))
 
-(defun emacsvox-org-mode-setup ()
-  "Placed on org-mode-hook to do Emacsvox setup."
-  
-  (emacsvox-org-update-keys)
-  (cl-loop
-   for b in  
-   '(("M-n" org-next-item)
-     ("M-p" org-previous-item)
-     ("C-o a" tvr-org-alphabetize)
-     ("C-o e" tvr-org-enumerate)
-     ("C-o i" tvr-org-itemize))
-   do
-   (emacsvox-keymap-update org-mode-map b))
-  (define-prefix-command 'org-multi-keymap)
-  (define-key org-mode-map (kbd "C-'") 'org-multi-keymap)
-  (define-key org-multi-keymap "n" #'org-next-link)
-  (define-key org-multi-keymap "'" #'org-open-at-point)
-  (define-key org-multi-keymap ";" #'emacsvox-org-amarks-play)
-  (define-key org-multi-keymap "p" #'org-previous-link)
-  (define-key org-mode-map (kbd "C-,") 'emacsvox-alt-keymap)
-  (define-key org-mode-map (kbd "C-c m") 'org-md-export-as-markdown)
-  (define-key global-map (kbd "C-c i") 'org-insert-link)
-  (define-key global-map (kbd "C-c l") 'org-store-link)
-  (define-key global-map (kbd "C-c b") 'org-switchb)
-  (define-key global-map  (kbd "C-c c") 'org-capture)
-  (when (fboundp 'org-end-of-line)
-    (define-key org-mode-map emacsvox-prefix  'emacsvox-keymap)
-    (emacsvox-setup-programming-mode)
-    (when tts-caps (tts-toggle-caps))
-    (emacsvox-speak-load-directory-settings)))
-
-(add-hook 'org-mode-hook #'emacsvox-org-mode-setup)
-
-;;; Checkboxes and radio lists
+;; The character reader interrupts even when it speaks an isolated letter.
+;; Send the sound on the main stream after the reader has issued its interrupt.
+(dolist (command '(left-char right-char backward-char forward-char
+                   left-word right-word backward-word forward-word))
+  (let ((target command))
+    (advice-add
+     target :around
+     (lambda (move &optional count)
+       (emacsvox-org--link-entry target move count))
+     '((name . emacsvox-org-link-entry) (depth . -10)))))
 
 (advice-add
- 'org-toggle-checkbox :around
- #'emacsvox--advice-org-toggle-checkbox-around
+ 'org-open-at-point :around
+ #'emacsvox--advice-org-open-at-point-around
  '((name . emacsvox)))
 
+(emacsvox-org--advise :around emacsvox-org--insert-link
+  org-insert-link org-insert-last-stored-link
+  org-insert-all-links org-cite-insert)
+
 (advice-add
- 'org-toggle-radio-button :around
- #'emacsvox--advice-org-toggle-radio-button-around
+ 'org-store-link :around #'emacsvox--advice-org-store-link-around
  '((name . emacsvox)))
+
+(emacsvox-org--advise :around emacsvox-org--preview-link
+  org-link-preview org-link-preview-refresh)
+
+;;; Link types
+
+(declare-function emacsvox-eww-open-mark "emacsvox-eww" (name &optional delete))
+
+(org-link-set-parameters
+ "amark"
+ :follow #'org-amark-follow-link
+ :store #'org-amark-store-link
+ :display 'org-link)
+
+(org-link-set-parameters
+ "ebook"
+ ;; Org passes the link prefix as a second argument.  Only the
+ ;; explicit EWW mark command should interpret a prefix as deletion.
+ :follow (lambda (name &optional _arg) (emacsvox-eww-open-mark name))
+ :store #'org-ebook-store-link
+ :display 'org-link)
+
+(org-link-set-parameters
+ "e-media"        ; stored from m-player or mtp
+ :follow #'emacsvox-org-e-media-follow-url)
 
 ;;; Capture, refiling and archiving
 
@@ -854,8 +855,7 @@ Before doing so, re-align the table if necessary."
 
 ;; Keep the hotlist command autoload here so it also activates capture feedback.
 
-(defcustom emacsvox-org-hotlist  (expand-file-name
-                                  "~/.org/hotlist.org")
+(defcustom emacsvox-org-hotlist (expand-file-name "~/.org/hotlist.org")
   "Emacsvox org hotlist location."
   :type 'file
   :group 'emacsvox-org)
@@ -871,7 +871,7 @@ arg just opens the file"
   (require 'org)
   (require 'ol-eww)
   (cond
-   (open (funcall-interactively #'find-file  emacsvox-org-hotlist))
+   (open (funcall-interactively #'find-file emacsvox-org-hotlist))
    (t
     (org-store-link nil)
     (org-capture nil "h"))))
@@ -945,7 +945,7 @@ arg just opens the file"
   (org-babel-check-src-block "Source block checked")
   (org-babel-sha1-hash "Source block hash calculated"))
 
-;;; Other commands that report their result in the echo area
+;;; Commands with echo area results
 
 (emacsvox-org--advise :around emacsvox-org--change-with-message
   (org-agenda-file-to-front org-content agenda-file-changed button
@@ -964,28 +964,7 @@ arg just opens the file"
   (org-babel-lob-ingest org-source-block source-block-changed save-object
                         "Babel library ingested"))
 
-;;; Link types
-
-(declare-function emacsvox-eww-open-mark "emacsvox-eww" (name &optional delete))
-
-(org-link-set-parameters
- "amark"
- :follow #'org-amark-follow-link
- :store #'org-amark-store-link
- :display 'org-link)
-
-(org-link-set-parameters
- "ebook"
- ;; Org passes the link prefix as a second argument.  Only the
- ;; explicit EWW mark command should interpret a prefix as deletion.
- :follow (lambda (name &optional _arg) (emacsvox-eww-open-mark name))
- :store #'org-ebook-store-link
- :display 'org-link)
-
-(org-link-set-parameters
- "e-media"        ; stored from m-player or mtp
- :follow #'emacsvox-org-e-media-follow-url)
-
+;; Enable entry keys in any Org buffers that are already open.
 (emacsvox-table-reader--register
  'org-mode #'emacsvox-org--table-snapshot #'emacsvox-org--table-submit)
 

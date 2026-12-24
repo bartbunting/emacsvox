@@ -187,6 +187,22 @@ occasion.  EVENT defaults to `focus-entered'."
   "Read the new cell even when another command requested the move."
   (emacsvox-org--present-table-after-movement))
 
+(defun emacsvox-org--previous-table-row ()
+  "Move up a data row in the current column, realigning the table if needed."
+  (org-table-maybe-eval-formula)
+  (org-table-maybe-recalculate-line)
+  (when (and org-table-automatic-realign org-table-may-need-update)
+    (org-table-align))
+  (let ((column (org-table-current-column)))
+    ;; Check the destination before leaving the original field.  An
+    ;; unaligned table can have a shorter row above the current one.
+    (goto-char
+     (save-excursion
+       (org-table-goto-line (1- (org-table-current-line)))
+       (org-table-goto-column column)
+       (org-table-check-inside-data-field)
+       (point)))))
+
 (defun emacsvox--advice-org-table-previous-row-around (move &rest arguments)
   "Report the upper edge in place or read the field reached by MOVE."
   (org-table-check-inside-data-field)
