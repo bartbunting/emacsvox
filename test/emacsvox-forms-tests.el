@@ -186,7 +186,7 @@
         (should (string-search "Colour" diagnostics))
         (should (eq (not (string-search "/large-movement." wire))
                     (equal key "C-c ,")))))
-    (should (looking-at "ue Oranges Jam"))))
+    (should (looking-at "ue Oranges Jam")))) ; codespell:ignore ue
 
 (ert-deftest emacsvox-forms-record-jumps-read-the-first-field ()
   "Jump by number, move in both directions and inspect a blank field."

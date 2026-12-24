@@ -189,7 +189,7 @@
       (call-interactively #'emacsvox-librivox-search-by-title)
       (should (equal shown '("Search: title=Café Offset: 20" 20)))
       (should (string-search (shell-quote-argument
-                              (emacsvox-librivox-audiobooks-uri "title=Caf%C3%A9" 20))
+                              (emacsvox-librivox-audiobooks-uri "title=Caf%C3%A9" 20)) ; codespell:ignore caf
                              request))
       (emacsvox-librivox-search-by-genre "Children's Books & Adventure")
       (should (string-search

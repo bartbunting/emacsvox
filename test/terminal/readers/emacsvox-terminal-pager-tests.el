@@ -343,7 +343,7 @@ Keep the full redacted display for review without reading the other region."
             (if stacked
                 (concat "\e[HINACTIVE\e[K\r\n" (emacsvox-eat-test--status-row "   0 bash")
                         "\e[3;1Hone\r\ntwo\r\n:")
-              "\e[HINACTIVE\e[7m \e[mone\e[K\r\ntwo\r\nthree\r\nfour\r\n:")
+              "\e[HINACTIVE\e[7m \e[mone\e[K\r\ntwo\r\nthree\r\nfour\r\n:") ; codespell:ignore mone
             '(:wait 100) '(:speech)
             (lambda ()
               (should (string-match-p "\nINACTIVE" (emacsvox-eat-test--review-text)))))

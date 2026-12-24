@@ -364,7 +364,7 @@ The fixture supplies the caller.  It need not guess the running program."
   "A late command echo cannot restart the two-second identification timer."
   (emacsvox-eat-test--replay
    40 6
-   (list "\e[?1049h\e[6;1H[0] 0:work*\e[Hhost$ pytho" '(:wait 100) '(:speech)
+   (list "\e[?1049h\e[6;1H[0] 0:work*\e[Hhost$ pytho" '(:wait 100) '(:speech) ; codespell:ignore pytho
          '(:key ?n) '(:key 13) '(:wait 1500) "n\r\n"
          '(:wait 700) ">>> " '(:wait 120) '(:speech)
          (lambda () (should-not (plist-get emacsvox-terminal--screen-snapshot :reader-field)))

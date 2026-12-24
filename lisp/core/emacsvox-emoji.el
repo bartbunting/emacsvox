@@ -69,7 +69,7 @@ presentation selectors and joined sequences."
                              (replace-regexp-in-string
                               "^GREEK \\(?:SMALL \\|CAPITAL \\)?\\(?:LETTER \\)?\\(?:FINAL \\)?"
                               "" stem)))))
-              (list :name (if (equal spoken "lamda") "lambda" spoken)
+              (list :name (if (equal spoken "lamda") "lambda" spoken) ; codespell:ignore lamda
                     :source 'unicode-greek :unicode-name name
                     :emacs-version emacs-version))))))))
 
