@@ -14,6 +14,10 @@ Emacsvox still requires Emacs 30.2 or newer and Transient 0.13.3 or
 newer. If you use Agent Shell, upgrade it to at least 1.0.4 before
 starting Emacsvox.
 
+Start a fresh Emacs after upgrading to Agent Shell 1.1.5 or newer.
+If you reload Agent Shell while Emacs is running, buffers opened
+before 1.1.5 can still report busy after a reply finishes.
+
 If you run from a source checkout, run =make bytecode-rebuild= after
 updating and start a fresh Emacs. Old compiled files can hide the
 new libraries. If your init file loads individual files by pathname,
@@ -40,6 +44,12 @@ In the voice editor, expand /Fallbacks/ and open a US English
 Eloquence or Clarus choice. Choose /Copy tuning to another synthesiser/
 to compare samples, review settings that cannot transfer and add a
 fallback to your draft. Your primary voice stays the same.
+
+** Recover speech with Omnivox
+
+When you run ~M-x tts-recover RET~, Emacsvox now handles a confirmed
+Omnivox shutdown only once. Previously, Emacs could exit unexpectedly
+or report a failure even when Omnivox had shut down successfully.
 
 ** Follow quoted replies in mail
 
