@@ -1,4 +1,4 @@
-;;; emacsvox-org-export.el --- Org export, preview and publishing feedback  -*- lexical-binding: t; -*-
+;;; emacsvox-org-export-feedback.el --- Org export, preview and publishing feedback  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 1995 -- 2024, T. V. Raman
 ;; Copyright (C) 2026 Emacsvox contributors
@@ -109,6 +109,6 @@
       #'emacsvox-org--present-eww-preview)
      (signal (car error-data) (cdr error-data)))))
 
-(provide 'emacsvox-org-export)
+(provide 'emacsvox-org-export-feedback)
 
-;;; emacsvox-org-export.el ends here
+;;; emacsvox-org-export-feedback.el ends here

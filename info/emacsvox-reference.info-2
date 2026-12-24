@@ -7982,7 +7982,7 @@ When one command delegates to another, let the command that knows the
 result speak it once.
 
 
-File: emacsvox-reference.info,  Node: emacsvox-org-editing,  Next: emacsvox-org-export,  Prev: emacsvox-org-context,  Up: Emacsvox Commands And Options
+File: emacsvox-reference.info,  Node: emacsvox-org-editing,  Next: emacsvox-org-export-feedback,  Prev: emacsvox-org-context,  Up: Emacsvox Commands And Options
 
 2.259 emacsvox-org-editing
 ==========================
@@ -8011,17 +8011,17 @@ movement delegated by Return to the table commands.
      (fn MODE)
 
 
-File: emacsvox-reference.info,  Node: emacsvox-org-export,  Next: emacsvox-org-links,  Prev: emacsvox-org-editing,  Up: Emacsvox Commands And Options
+File: emacsvox-reference.info,  Node: emacsvox-org-export-feedback,  Next: emacsvox-org-links,  Prev: emacsvox-org-editing,  Up: Emacsvox Commands And Options
 
-2.260 emacsvox-org-export
-=========================
+2.260 emacsvox-org-export-feedback
+==================================
 
 Read the choices in Org's export dispatcher and report the file or
 buffer it creates.  Remove the temporary EWW callback when the preview
 appears or opening the file fails.
 
 
-File: emacsvox-reference.info,  Node: emacsvox-org-links,  Next: emacsvox-org-outline,  Prev: emacsvox-org-export,  Up: Emacsvox Commands And Options
+File: emacsvox-reference.info,  Node: emacsvox-org-links,  Next: emacsvox-org-outline,  Prev: emacsvox-org-export-feedback,  Up: Emacsvox Commands And Options
 
 2.261 emacsvox-org-links
 ========================

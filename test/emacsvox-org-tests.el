@@ -31,7 +31,7 @@
               ("emacsvox-org-capture" . emacsvox-org--refile-location)
               ("emacsvox-org-babel" . emacsvox-org--babel-result-summary)
               ("emacsvox-org-links" . emacsvox-org--word-move)
-              ("emacsvox-org-export" . emacsvox-org--publish-finished)
+              ("emacsvox-org-export-feedback" . emacsvox-org--publish-finished)
               ("emacsvox-org" . emacsvox-org-mode-setup))))
   "Org libraries in load order and a definition from each.")
 
@@ -42,7 +42,7 @@
     (error "Org tests loaded the wrong implementation of %s" (cdr entry))))
 
 (ert-deftest emacsvox-org-libraries-load-without-activation ()
-  "Read a marked time before loading the desktop or enabling Org feedback."
+  "Read a marked time, then check that the helpers leave Org and its tools alone."
   (let* ((files (mapcar #'car (butlast emacsvox-org-test--libraries)))
          (form
           `(progn
@@ -83,11 +83,17 @@
                                 org-insert-link org-open-at-point
                                 org-export-to-file org-md-export-as-markdown))
                (when (advice-member-p 'emacsvox command)
-                 (error "The Org helpers advised %s" command))))))
+                 (error "The Org helpers advised %s" command)))
+             ;; The manual exporter must still load after the speech libraries.
+             (require 'emacsvox-org-export)
+             (unless (fboundp 'emacsvox-org-export)
+               (error "An Org helper shadowed the manual exporter")))))
     (with-temp-buffer
       (unless (zerop (call-process
                       (expand-file-name invocation-name invocation-directory) nil t nil
-                      "-Q" "--batch" "-L" emacsvox-lisp-directory "-l" "emacsvox-paths"
+                      "-Q" "--batch" "-L" emacsvox-lisp-directory
+                      "-L" (expand-file-name "../utils" emacsvox-lisp-directory)
+                      "-l" "emacsvox-paths"
                       "--eval" (prin1-to-string form)))
         (ert-fail (buffer-string))))))
 

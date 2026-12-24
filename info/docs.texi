@@ -62,7 +62,7 @@
 @c Loaded: integrations/magit/emacsvox-magit-rebase.elc integrations/magit/emacsvox-magit-repositories.elc integrations/magit/emacsvox-magit.elc integrations/notmuch/emacsvox-notmuch-events.elc integrations/notmuch/emacsvox-notmuch-operations.elc
 @c Loaded: integrations/notmuch/emacsvox-notmuch-search.elc integrations/notmuch/emacsvox-notmuch-show.elc integrations/notmuch/emacsvox-notmuch.elc integrations/omaps.elc integrations/org/emacsvox-org-agenda-editing.elc
 @c Loaded: integrations/org/emacsvox-org-agenda-navigation.elc integrations/org/emacsvox-org-agenda-reading.elc integrations/org/emacsvox-org-babel.elc integrations/org/emacsvox-org-capture.elc integrations/org/emacsvox-org-checkboxes.elc
-@c Loaded: integrations/org/emacsvox-org-context.elc integrations/org/emacsvox-org-editing.elc integrations/org/emacsvox-org-export.elc integrations/org/emacsvox-org-links.elc integrations/org/emacsvox-org-outline.elc
+@c Loaded: integrations/org/emacsvox-org-context.elc integrations/org/emacsvox-org-editing.elc integrations/org/emacsvox-org-export-feedback.elc integrations/org/emacsvox-org-links.elc integrations/org/emacsvox-org-outline.elc
 @c Loaded: integrations/org/emacsvox-org-presentation.elc integrations/org/emacsvox-org-tables.elc integrations/org/emacsvox-org-tasks.elc integrations/org/emacsvox-org.elc integrations/sox.elc
 @c Loaded: integrations/tetris.elc integrations/xbacklight.elc speech/dectalk-voices.elc speech/emacsvox-frame-speech.elc speech/emacsvox-windows-speech.elc
 @c Loaded: speech/espeak-voices.elc speech/mac-voices.elc speech/omnivox-audio-channels.elc speech/omnivox-audio-devices.elc speech/omnivox-choice-codec.elc
@@ -377,7 +377,7 @@ This chapter documents a total of 1836 commands and 289 options.
 * emacsvox-org-checkboxes:: Checkbox feedback for Org and Orgalist.
 * emacsvox-org-context:: Context-sensitive Org command feedback.
 * emacsvox-org-editing:: Editing and line movement in Org.
-* emacsvox-org-export:: Org export, preview and publishing feedback.
+* emacsvox-org-export-feedback:: Org export, preview and publishing feedback.
 * emacsvox-org-links:: Org link navigation and actions.
 * emacsvox-org-outline:: Org headings and structural navigation.
 * emacsvox-org-presentation:: Speech for Org documents and agendas.
@@ -19048,8 +19048,8 @@ Provide an input buffer in a specified mode.
 @end format
 @end deffn
 
-@node emacsvox-org-export
-@section emacsvox-org-export
+@node emacsvox-org-export-feedback
+@section emacsvox-org-export-feedback
 
 Read the choices in Org's export dispatcher and report the file
 or buffer it creates.  Remove the temporary EWW callback when the

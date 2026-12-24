@@ -52,7 +52,7 @@
 (require 'emacsvox-org-capture)
 (require 'emacsvox-org-babel)
 (require 'emacsvox-org-links)
-(require 'emacsvox-org-export)
+(require 'emacsvox-org-export-feedback)
 
 (defvar org-multi-keymap)
 (defvar emacsvox--navigation-boundary-messages)
