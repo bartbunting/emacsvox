@@ -150,6 +150,31 @@ try {
         throw 'Failed extraction left a managed Emacs or staging directory'
     }
 
+    # A reader can hold an extracted file open during the directory move.
+    & {
+        $stage = Join-Path $testRoot 'staged files'
+        $destination = Join-Path $testRoot 'installed files'
+        New-Item -ItemType Directory $stage | Out-Null
+        $file = Join-Path $stage 'worker.exe'
+        [IO.File]::WriteAllText($file, 'verified')
+        $reader = [IO.File]::OpenRead($file)
+        # Release the real lock on the first retry without racing a timer.
+        function Start-Sleep([int]$Milliseconds) { $reader.Dispose() }
+        try { Move-EmacsvoxStagedDirectory $stage $destination }
+        finally { $reader.Dispose() }
+        $installed = Join-Path $destination 'worker.exe'
+        if ((Test-Path -LiteralPath $stage) -or [IO.File]::ReadAllText($installed) -ne 'verified') {
+            throw 'Staged files did not move intact after the reader closed'
+        }
+        New-Item -ItemType Directory $stage | Out-Null
+        [IO.File]::WriteAllText($file, 'replacement')
+        $rejected = $false
+        try { Move-EmacsvoxStagedDirectory $stage $destination }
+        catch { $rejected = $true }
+        if (-not $rejected -or [IO.File]::ReadAllText($installed) -ne 'verified' -or
+            [IO.File]::ReadAllText($file) -ne 'replacement') { throw 'Existing installation was replaced' }
+    }
+
     # Prove exact Windows argument handling with real native Emacs, including
     # quotes, shell metacharacters, Unicode and a trailing backslash.
     $value = 'space " quote $() & trailing\'

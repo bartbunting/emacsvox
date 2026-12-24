@@ -79,7 +79,7 @@ if (-not (Test-Path -LiteralPath $application)) {
             Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file.Path) -Destination $target
         }
         Write-EmacsvoxJson (Join-Path $stage 'bundle-receipt.json') @{ Schema=1; ManifestSHA256=$manifestHash }
-        [IO.Directory]::Move($stage, $application)
+        Move-EmacsvoxStagedDirectory $stage $application
     }
     finally { if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force } }
 }

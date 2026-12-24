@@ -216,7 +216,7 @@ if (-not (Test-Path $omnivoxRoot)) {
         }
         # Move the verified complete archive before executing it: Windows may
         # retain an executable lock briefly after a version probe exits.
-        [IO.Directory]::Move($stage, $omnivoxRoot)
+        Move-EmacsvoxStagedDirectory $stage $omnivoxRoot
         try {
             $version = Invoke-EmacsvoxNative $omnivox @('--version')
             if ($version -ne "omnivox $($pins.EMACSVOX_WSL_OMNIVOX_VERSION)") { throw "Unexpected release version: $version" }

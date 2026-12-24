@@ -125,6 +125,22 @@ function Get-EmacsvoxArchive([string]$Url, [string]$Path, [string]$Hash, [switch
     return $Path
 }
 
+function Move-EmacsvoxStagedDirectory([string]$Stage, [string]$Destination) {
+    # An open file can briefly block the rename after extraction. Allow two
+    # seconds for access denied, sharing violations or lock violations to clear.
+    for ($attempt = 0; ; $attempt++) {
+        try { [IO.Directory]::Move($Stage, $Destination); return }
+        catch {
+            $code = $_.Exception.GetBaseException().HResult
+            if ($code -notin 0x80070005, 0x80070020, 0x80070021 -or $attempt -ge 20 -or
+                -not [IO.Directory]::Exists($Stage) -or (Test-Path -LiteralPath $Destination)) {
+                throw
+            }
+            Start-Sleep -Milliseconds 100
+        }
+    }
+}
+
 function Install-EmacsvoxPrebuiltEmacs {
     param([string]$Archive, [string]$Destination, [string]$Version, [string]$ArchiveHash)
     Assert-WindowsLocalPath $Destination
@@ -140,7 +156,7 @@ function Install-EmacsvoxPrebuiltEmacs {
         }
         # Move before executing: Windows can retain an executable lock briefly
         # after a probe exits. The receipt is written only after validation.
-        [IO.Directory]::Move($stage, $Destination)
+        Move-EmacsvoxStagedDirectory $stage $Destination
         try {
             $selected = Get-EmacsvoxNativeEmacs (Join-Path $Destination 'bin\emacs.exe')
             if ($selected.Version -ne $Version) { throw "Prebuilt Emacs reports $($selected.Version), expected $Version" }
