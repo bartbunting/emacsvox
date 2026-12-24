@@ -46,11 +46,16 @@
 (defvar tts--speech-process-generation-property)
 (defvar omnivox--control-inventory-property)
 (defvar omnivox--control-capabilities-property)
+(defvar omnivox--control-pending-property)
 (defvar omnivox--logical-registry-generation)
 (defvar omnivox--control-registration-property)
 (defvar omnivox-engine-inventory)
 (declare-function omnivox--send-control-request "omnivox-voices" (process request callback &optional timeout))
 (declare-function omnivox--take-control-request "omnivox-voices" (process identifier))
+(declare-function omnivox--control-request-p "omnivox-voices" (object) t)
+(declare-function omnivox--control-request-type "omnivox-voices" (request) t)
+(declare-function omnivox--choice-tuning-supported-p "omnivox-voices" (process))
+(declare-function omnivox--choice-current-registration "omnivox-voices" (process))
 (declare-function omnivox--install-control-filter "omnivox-voices" (process))
 (declare-function omnivox--process-routing-policy-current-p "omnivox-voices" (process))
 (declare-function omnivox--process-supports-p "omnivox-voices" (process feature))
@@ -353,9 +358,9 @@ No worker or output device exists until an explicit, identity-bound release."
     (cdr omnivox-library--current-engines)))
 
 (defun omnivox-library--wait-for-recovered-speech (process)
-  "Wait for PROCESS's initial voice registration, independently of other lanes.
-Recovery and foreground handover use this bounded wait; healthy speech and
-preference reload do not wait on management.  Ignore unrelated queries and previews."
+  "Wait for PROCESS's initial voice registration during recovery or handover.
+Ignore other streams, unrelated queries and previews.  Ordinary speech
+and preference reloads proceed without this wait."
   (omnivox-library--wait
    (lambda ()
      (let ((pending (process-get process omnivox--control-pending-property)) busy)

@@ -2158,7 +2158,13 @@ device, make sure it exists first.  For SwiftMac, use `left' or `right'."
 
 ;; Helper: tts-make-process:
 (defvar omnivox-library--birth-collector)
+(defvar omnivox-library--emergency-pending)
 (defvar omnivox-library--timeout)
+(declare-function omnivox-library--owned-p "omnivox-library-runtime" (process))
+(declare-function omnivox-library--prepare-emergency "omnivox-library-runtime" (program output))
+(declare-function omnivox-library--release-emergency "omnivox-library-runtime" (process))
+(declare-function omnivox-library--discard-emergency "omnivox-library-runtime" (process))
+(declare-function omnivox-library--retire-for-emergency "omnivox-library-runtime" (process))
 (declare-function omnivox-library--retire "omnivox-library-runtime" (process))
 (declare-function omnivox-library--reconcile-retirement "omnivox-library-runtime" (process))
 (declare-function omnivox-library--wait-for-recovered-speech "omnivox-library-runtime" (process))
