@@ -59,7 +59,6 @@
 (require 'emacsvox-org-links)
 (require 'emacsvox-org-export)
 (defvar org-multi-keymap)
-(defvar emacsvox-speak-messages)
 (defvar emacsvox--navigation-boundary-messages)
 
 ;;; Command registration
@@ -82,7 +81,7 @@ its argument list, then the literal ARG values from the entry."
           collect
           `(progn
              (defun ,name ,(if around '(original &rest arguments) '(&rest _))
-               ,(format "Call %s for %s." handler target)
+               ,(format "Run `%s' for this Org command." handler)
                (,handler ',target ,@(when around '(original arguments))
                          ,@(mapcar (lambda (option) `(quote ,option)) options)))
              (advice-add ',target ,where #',name '((name . emacsvox))))))))
@@ -552,7 +551,7 @@ Before doing so, re-align the table if necessary."
   (org-timer org-timer timer-set button "Timer value inserted")
   (org-timer-item org-timer timer-item-created item "Timer item inserted"))
 
-;;;  Agenda:
+;;; Agenda setup
 
 (advice-add 'org-agenda-do-in-region :around
             #'emacsvox--advice-org-agenda-do-in-region-around '((name . emacsvox)))
@@ -582,308 +581,166 @@ Before doing so, re-align the table if necessary."
       (when (derived-mode-p 'org-agenda-mode)
         (emacsvox-org--agenda-set-boundaries)))))
 
-;; AGENDA NAVIGATION
+;;; Agenda navigation
 
-(cl-loop
- for target in '(org-agenda-next-line org-agenda-previous-line
-                 org-agenda-next-item org-agenda-previous-item)
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Move through the agenda and announce the destination once."
-       (if (ems-interactive-p ',target)
-           (emacsvox-org--agenda-navigate ',target original arguments)
-         (apply original arguments)))
-     (advice-add ',target :around #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--agenda-navigate
+  org-agenda-next-line org-agenda-previous-line
+  org-agenda-next-item org-agenda-previous-item)
 
-(cl-loop
- for target in '(org-agenda-show-and-scroll-up org-agenda-show-scroll-down
-                 org-agenda-show org-agenda-show-mouse)
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Read the visible part of the source entry after interactive display."
-       (if (ems-interactive-p ',target)
-           (emacsvox-org--agenda-preview ',target original arguments)
-         (apply original arguments)))
-     (advice-add ',target :around #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--agenda-preview
+  org-agenda-show-and-scroll-up org-agenda-show-scroll-down
+  org-agenda-show org-agenda-show-mouse)
 
-(cl-loop
- for target in
- '(
-   org-agenda-next-date-line org-agenda-previous-date-line
-   org-agenda-end-of-line org-agenda-recenter
-   org-agenda-goto-mouse
-   org-agenda-goto-today
-   )
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive Org agenda navigation."
-       (when (ems-interactive-p ',target)
-         (emacsvox-org--submit-text
-          (emacsvox-org--line-content)
-          (emacsvox-org--feedback-facts
-           'org-agenda-entry 'focus-entered 'agenda-navigation)
-          'navigation 'select-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(emacsvox-org--advise :after emacsvox-org--agenda-moved
+  org-agenda-next-date-line org-agenda-previous-date-line
+  org-agenda-end-of-line org-agenda-recenter
+  org-agenda-goto-mouse
+  org-agenda-goto-today)
 
-(cl-loop
- for target in
- '(org-agenda-quit org-agenda-exit org-agenda-Quit)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactively closing an Org agenda."
-       (when (ems-interactive-p ',target)
-         (emacsvox-org--submit-text
-          (emacsvox-org--buffer-summary)
-          (emacsvox-org--feedback-facts
-           'org-agenda-entry 'state-changed 'agenda-closed)
-          'state-change 'close-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(emacsvox-org--advise :after emacsvox-org--agenda-closed
+  org-agenda-quit org-agenda-exit org-agenda-Quit)
 
-(cl-loop
- for target in
- '(org-agenda-goto org-agenda-switch-to
-   org-agenda-open-link org-agenda-clock-goto
-   org-agenda-tree-to-indirect-buffer org-agenda-goto-calendar
-   org-agenda-holidays org-agenda-phases-of-moon
-   org-agenda-sunrise-sunset)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactively opening an Org agenda item."
-       (when (ems-interactive-p ',target)
-         (emacsvox-org--submit-text
-          (emacsvox-org--line-content)
-          (emacsvox-org--feedback-facts
-           'org-agenda-entry 'focus-entered 'agenda-opened)
-          'navigation 'open-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
-
-(defun emacsvox--advice-org-agenda-after (&rest _)
-  "Cue and speak after interactively opening the Org agenda."
-  (when (ems-interactive-p 'org-agenda)
-    (emacsvox-org--submit-text
-     (emacsvox-org--line-content)
-     (emacsvox-org--feedback-facts
-      'org-agenda-entry 'focus-entered 'agenda-opened)
-     'navigation 'open-object)))
+(emacsvox-org--advise :after emacsvox-org--agenda-opened
+  org-agenda org-agenda-goto org-agenda-switch-to
+  org-agenda-open-link org-agenda-clock-goto
+  org-agenda-tree-to-indirect-buffer org-agenda-goto-calendar
+  org-agenda-holidays org-agenda-phases-of-moon
+  org-agenda-sunrise-sunset)
 
 (advice-add
- 'org-agenda :after #'emacsvox--advice-org-agenda-after
+ 'org-cycle-agenda-files :around
+ #'emacsvox--advice-org-cycle-agenda-files-around
  '((name . emacsvox)))
 
-(cl-loop
- for target in '(org-agenda-bulk-mark org-agenda-bulk-mark-all
-                 org-agenda-bulk-mark-regexp org-agenda-bulk-unmark
-                 org-agenda-bulk-unmark-all org-agenda-bulk-toggle
-                 org-agenda-bulk-toggle-all)
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Present the result of the whole interactive marking command once."
-       (if (or emacsvox-org--marking-agenda (not (ems-interactive-p ',target)))
-           (apply original arguments)
-         (emacsvox-org--change-agenda-marks ',target original arguments)))
-     (advice-add ',target :around #',function '((name . emacsvox))))))
+;;; Agenda changes
 
-(defvar org-agenda-loop-over-headlines-in-active-region)
+(emacsvox-org--advise :around emacsvox-org--change-agenda-marks
+  org-agenda-bulk-mark org-agenda-bulk-mark-all
+  org-agenda-bulk-mark-regexp org-agenda-bulk-unmark
+  org-agenda-bulk-unmark-all org-agenda-bulk-toggle
+  org-agenda-bulk-toggle-all)
 
-(cl-loop
- for target in '(org-agenda-todo org-agenda-todo-nextset org-agenda-todo-previousset)
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Read the result after Org has updated the agenda."
-       (if (not (ems-interactive-p ',target))
-           (apply original arguments)
-         (emacsvox-org--agenda-todo
-          original arguments
-          (and (eq ',target 'org-agenda-todo)
-               org-agenda-loop-over-headlines-in-active-region (org-region-active-p)))))
-     (advice-add ',target :around #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--agenda-todo-command
+  org-agenda-todo org-agenda-todo-nextset org-agenda-todo-previousset)
 
 (advice-add 'org-toggle-tag :around #'emacsvox--advice-org-toggle-tag-around '((name . emacsvox)))
 
 (advice-add 'org-agenda-set-tags :around
             #'emacsvox--advice-org-agenda-set-tags-around '((name . emacsvox)))
 
-(cl-loop
- for (target handler) in
- '((org-agenda-schedule emacsvox-org--agenda-plan)
-   (org-agenda-deadline emacsvox-org--agenda-plan)
-   (org-agenda-kill emacsvox-org--agenda-delete)
-   (org-agenda-toggle-archive-tag emacsvox-org--agenda-archive-tag)
-   (org-agenda-set-effort emacsvox-org--agenda-property)
-   (org-agenda-set-property emacsvox-org--agenda-property))
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Announce an agenda edit once, after Org finishes the selection."
-       (cond
-        ((eq (car emacsvox-org--agenda-edit-entry) ',target)
-         (funcall (cdr emacsvox-org--agenda-edit-entry) original arguments))
-        ((ems-interactive-p ',target)
-         (,handler ',target original arguments))
-        (t (apply original arguments))))
-     (advice-add ',target :around #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--agenda-edit-command
+  (org-agenda-schedule emacsvox-org--agenda-plan)
+  (org-agenda-deadline emacsvox-org--agenda-plan)
+  (org-agenda-kill emacsvox-org--agenda-delete)
+  (org-agenda-toggle-archive-tag emacsvox-org--agenda-archive-tag)
+  (org-agenda-set-effort emacsvox-org--agenda-property)
+  (org-agenda-set-property emacsvox-org--agenda-property))
 
-(cl-loop
- for (target action icon) in
- '((org-agenda-do-date-earlier planning-changed button)
-   (org-agenda-do-date-later planning-changed button)
-   (org-agenda-drag-line-forward agenda-entry-reordered button)
-   (org-agenda-drag-line-backward agenda-entry-reordered button)
-   (org-agenda-clock-in agenda-clock-changed button)
-   (org-agenda-clock-out agenda-clock-changed button)
-   (org-agenda-clock-cancel agenda-clock-changed button)
-   (org-agenda-bulk-action agenda-bulk-action button)
-   (org-agenda-ctrl-c-ctrl-c agenda-context-action button)
-   (org-agenda-add-note note-changed button)
-   (org-agenda-diary-entry note-changed button)
-   (org-agenda-columns column-view-changed open-object)
-   (org-agenda-undo agenda-undo button))
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Call an interactive agenda command quietly and present its entry."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((prior-message (current-message))
-               (emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--present-agenda-result
-              ',action ',icon prior-message nil)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+;; Report changes to the current entry.
 
-(cl-loop
- for (target action icon fallback) in
- '((org-agenda-archive agenda-entry-archived save-object
-                       "Agenda entry archived")
-   (org-agenda-archive-default-with-confirmation
-    agenda-entry-archived save-object "Agenda entry archived")
-   (org-agenda-archive-default agenda-entry-archived save-object
-                               "Agenda entry archived")
-   (org-agenda-archive-to-archive-sibling
-    agenda-entry-archived save-object "Agenda entry archived")
-   (org-agenda-filter agenda-filter-changed button
-                      "Agenda filter changed")
-   (org-agenda-filter-by-category agenda-filter-changed button
-                                  "Agenda category filter changed")
-   (org-agenda-filter-by-effort agenda-filter-changed button
-                                "Agenda effort filter changed")
-   (org-agenda-filter-by-regexp agenda-filter-changed button
-                                "Agenda regular expression filter changed")
-   (org-agenda-filter-by-tag agenda-filter-changed button
-                             "Agenda tag filter changed")
-   (org-agenda-filter-by-top-headline agenda-filter-changed button
-                                      "Agenda headline filter changed")
-   (org-agenda-filter-remove-all agenda-filter-changed button
-                                 "Agenda filters removed")
-   (org-agenda-limit-interactively agenda-filter-changed button
-                                   "Agenda limit changed")
-   (org-agenda-manipulate-query-add agenda-filter-changed button
-                                    "Agenda query changed")
-   (org-agenda-manipulate-query-add-re agenda-filter-changed button
-                                       "Agenda query changed")
-   (org-agenda-manipulate-query-subtract agenda-filter-changed button
-                                         "Agenda query changed")
-   (org-agenda-manipulate-query-subtract-re agenda-filter-changed button
-                                            "Agenda query changed")
-   (org-agenda-earlier agenda-view-changed large-movement
-                       "Earlier agenda view")
-   (org-agenda-later agenda-view-changed large-movement
-                     "Later agenda view")
-   (org-agenda-goto-date agenda-view-changed large-movement
-                         "Agenda date changed")
-   (org-agenda-date-prompt agenda-view-changed large-movement
-                           "Agenda date changed")
-   (org-agenda-day-view agenda-view-changed large-movement
-                        "Agenda day view")
-   (org-agenda-week-view agenda-view-changed large-movement
-                         "Agenda week view")
-   (org-agenda-year-view agenda-view-changed large-movement
-                         "Agenda year view")
-   (org-agenda-view-mode-dispatch agenda-view-changed large-movement
-                                  "Agenda view changed")
-   (org-agenda-toggle-deadlines agenda-display-changed button
-                                "Agenda deadline display changed")
-   (org-agenda-toggle-diary agenda-display-changed button
-                            "Agenda diary display changed")
-   (org-agenda-toggle-time-grid agenda-display-changed button
-                                "Agenda time grid display changed")
-   (org-agenda-dim-blocked-tasks agenda-display-changed button
-                                 "Agenda blocked task display changed")
-   (org-agenda-entry-text-mode agenda-display-changed button
-                               "Agenda entry text display changed")
-   (org-agenda-follow-mode agenda-display-changed button
-                           "Agenda follow mode changed")
-   (org-agenda-log-mode agenda-display-changed button
-                        "Agenda log mode changed")
-   (org-agenda-clockreport-mode agenda-display-changed button
-                                "Agenda clock report changed")
-   (org-agenda-append-agenda agenda-view-changed large-movement
-                             "Agenda view appended")
-   (org-agenda-redo agenda-refreshed select-object
-                    "Agenda refreshed")
-   (org-agenda-redo-all agenda-refreshed select-object
-                        "All agenda views refreshed")
-   (org-agenda-set-restriction-lock-from-agenda
-    agenda-restriction-changed button "Agenda restriction set")
-   (org-agenda-remove-restriction-lock
-    agenda-restriction-changed button "Agenda restriction removed")
-   (org-agenda-convert-date agenda-inspected button
-                            "Agenda date converted")
-   (org-agenda-show-tags agenda-inspected button
-                         "Agenda tags displayed")
-   (org-agenda-show-the-flagging-note agenda-inspected button
-                                      "Agenda flagging note displayed")
-   (org-agenda-write agenda-saved save-object "Agenda written")
-   (org-save-all-org-buffers agenda-saved save-object
-                             "Org buffers saved")
-   (org-mobile-pull sync-completed task-done "Org Mobile pull complete")
-   (org-mobile-push sync-completed task-done "Org Mobile push complete"))
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Call an interactive agenda command quietly and present its result."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((prior-message (current-message))
-               (emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--present-agenda-result
-              ',action ',icon prior-message t ,fallback)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--agenda-change
+  (org-agenda-do-date-earlier planning-changed button)
+  (org-agenda-do-date-later planning-changed button)
+  (org-agenda-drag-line-forward agenda-entry-reordered button)
+  (org-agenda-drag-line-backward agenda-entry-reordered button)
+  (org-agenda-clock-in agenda-clock-changed button)
+  (org-agenda-clock-out agenda-clock-changed button)
+  (org-agenda-clock-cancel agenda-clock-changed button)
+  (org-agenda-bulk-action agenda-bulk-action button)
+  (org-agenda-ctrl-c-ctrl-c agenda-context-action button)
+  (org-agenda-add-note note-changed button)
+  (org-agenda-diary-entry note-changed button)
+  (org-agenda-columns column-view-changed open-object)
+  (org-agenda-undo agenda-undo button))
+
+;; These commands report a message and may leave the entry or the agenda.
+
+(emacsvox-org--advise :around emacsvox-org--agenda-change
+  (org-agenda-archive agenda-entry-archived save-object
+                      "Agenda entry archived")
+  (org-agenda-archive-default-with-confirmation
+   agenda-entry-archived save-object "Agenda entry archived")
+  (org-agenda-archive-default agenda-entry-archived save-object
+                              "Agenda entry archived")
+  (org-agenda-archive-to-archive-sibling
+   agenda-entry-archived save-object "Agenda entry archived")
+  (org-agenda-filter agenda-filter-changed button
+                     "Agenda filter changed")
+  (org-agenda-filter-by-category agenda-filter-changed button
+                                 "Agenda category filter changed")
+  (org-agenda-filter-by-effort agenda-filter-changed button
+                               "Agenda effort filter changed")
+  (org-agenda-filter-by-regexp agenda-filter-changed button
+                               "Agenda regular expression filter changed")
+  (org-agenda-filter-by-tag agenda-filter-changed button
+                            "Agenda tag filter changed")
+  (org-agenda-filter-by-top-headline agenda-filter-changed button
+                                     "Agenda headline filter changed")
+  (org-agenda-filter-remove-all agenda-filter-changed button
+                                "Agenda filters removed")
+  (org-agenda-limit-interactively agenda-filter-changed button
+                                  "Agenda limit changed")
+  (org-agenda-manipulate-query-add agenda-filter-changed button
+                                   "Agenda query changed")
+  (org-agenda-manipulate-query-add-re agenda-filter-changed button
+                                      "Agenda query changed")
+  (org-agenda-manipulate-query-subtract agenda-filter-changed button
+                                        "Agenda query changed")
+  (org-agenda-manipulate-query-subtract-re agenda-filter-changed button
+                                           "Agenda query changed")
+  (org-agenda-earlier agenda-view-changed large-movement
+                      "Earlier agenda view")
+  (org-agenda-later agenda-view-changed large-movement
+                    "Later agenda view")
+  (org-agenda-goto-date agenda-view-changed large-movement
+                        "Agenda date changed")
+  (org-agenda-date-prompt agenda-view-changed large-movement
+                          "Agenda date changed")
+  (org-agenda-day-view agenda-view-changed large-movement
+                       "Agenda day view")
+  (org-agenda-week-view agenda-view-changed large-movement
+                        "Agenda week view")
+  (org-agenda-year-view agenda-view-changed large-movement
+                        "Agenda year view")
+  (org-agenda-view-mode-dispatch agenda-view-changed large-movement
+                                 "Agenda view changed")
+  (org-agenda-toggle-deadlines agenda-display-changed button
+                               "Agenda deadline display changed")
+  (org-agenda-toggle-diary agenda-display-changed button
+                           "Agenda diary display changed")
+  (org-agenda-toggle-time-grid agenda-display-changed button
+                               "Agenda time grid display changed")
+  (org-agenda-dim-blocked-tasks agenda-display-changed button
+                                "Agenda blocked task display changed")
+  (org-agenda-entry-text-mode agenda-display-changed button
+                              "Agenda entry text display changed")
+  (org-agenda-follow-mode agenda-display-changed button
+                          "Agenda follow mode changed")
+  (org-agenda-log-mode agenda-display-changed button
+                       "Agenda log mode changed")
+  (org-agenda-clockreport-mode agenda-display-changed button
+                               "Agenda clock report changed")
+  (org-agenda-append-agenda agenda-view-changed large-movement
+                            "Agenda view appended")
+  (org-agenda-redo agenda-refreshed select-object
+                   "Agenda refreshed")
+  (org-agenda-redo-all agenda-refreshed select-object
+                       "All agenda views refreshed")
+  (org-agenda-set-restriction-lock-from-agenda
+   agenda-restriction-changed button "Agenda restriction set")
+  (org-agenda-remove-restriction-lock
+   agenda-restriction-changed button "Agenda restriction removed")
+  (org-agenda-convert-date agenda-inspected button
+                           "Agenda date converted")
+  (org-agenda-show-tags agenda-inspected button
+                        "Agenda tags displayed")
+  (org-agenda-show-the-flagging-note agenda-inspected button
+                                     "Agenda flagging note displayed")
+  (org-agenda-write agenda-saved save-object "Agenda written")
+  (org-save-all-org-buffers agenda-saved save-object
+                            "Org buffers saved")
+  (org-mobile-pull sync-completed task-done "Org Mobile pull complete")
+  (org-mobile-push sync-completed task-done "Org Mobile push complete"))
 
 ;;;  Keymap update:
 
@@ -1106,25 +963,6 @@ arg just opens the file"
                    "File removed from the agenda")
   (org-babel-lob-ingest org-source-block source-block-changed save-object
                         "Babel library ingested"))
-
-(defun emacsvox--advice-org-cycle-agenda-files-around
-    (original &rest arguments)
-  "Cycle Org agenda files and present the selected buffer once."
-  (if (not (eq ems--interactive-fn-name 'org-cycle-agenda-files))
-      (apply original arguments)
-    (let ((emacsvox-speak-messages nil))
-      (prog1
-          (apply original arguments)
-        (emacsvox-org--submit-text
-         (emacsvox-org--buffer-summary)
-         (emacsvox-org--feedback-facts
-          'org-content 'focus-entered 'agenda-file-navigation)
-         'navigation 'large-movement)))))
-
-(advice-add
- 'org-cycle-agenda-files :around
- #'emacsvox--advice-org-cycle-agenda-files-around
- '((name . emacsvox)))
 
 ;;; Link types
 

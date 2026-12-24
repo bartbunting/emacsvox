@@ -44,37 +44,39 @@
 
 (defun emacsvox-org--agenda-navigate (command original arguments)
   "Run COMMAND and distinguish the destination from a failed item step."
-  (let ((start (line-beginning-position))
-        (item (memq command '(org-agenda-next-item org-agenda-previous-item)))
-        (display (symbol-function 'org-display-outline-path))
-        outline)
-    (prog1
-        (cl-letf (((symbol-function 'org-display-outline-path)
-                   (lambda (&rest options)
-                     (when (and emacsvox-speak-messages (not (nth 3 options)))
-                       (setq outline (car options)))
-                     (let ((emacsvox-speak-messages nil))
-                       (apply display options)))))
-          (if item (apply original arguments)
-            ;; Org calls ordinary line movement interactively.  Only the
-            ;; agenda command should speak the line and play the cue.
-            (cl-letf (((symbol-function 'emacsvox-speak-line) #'ignore)
-                      ((symbol-function 'emacsvox-speak-visual-line) #'ignore))
-              (apply original arguments))))
-      (let ((moved (/= start (line-beginning-position))))
-        (cond
-         ((= (line-beginning-position) (point-max))
-          ;; The next n will signal an error at this same boundary.
-          (unless (and (eq command 'org-agenda-next-line)
-                       (fboundp 'emacsvox--repeat-navigation-boundary-p)
-                       (emacsvox--repeat-navigation-boundary-p 'end-of-buffer))
-            (emacsvox-org--submit-text emacsvox-org--agenda-end '(:role org-content) 'navigation)))
-         ((and item (not moved) (> (car arguments) 0))
-          (emacsvox-org--submit-text
-           (if (eq command 'org-agenda-next-item)
-               emacsvox-org--agenda-end emacsvox-org--agenda-beginning)
-           '(:role org-content) 'navigation))
-         (t (emacsvox-org--agenda-row moved 'select-object outline)))))))
+  (if (not (ems-interactive-p command))
+      (apply original arguments)
+    (let ((start (line-beginning-position))
+          (item (memq command '(org-agenda-next-item org-agenda-previous-item)))
+          (display (symbol-function 'org-display-outline-path))
+          outline)
+      (prog1
+          (cl-letf (((symbol-function 'org-display-outline-path)
+                     (lambda (&rest options)
+                       (when (and emacsvox-speak-messages (not (nth 3 options)))
+                         (setq outline (car options)))
+                       (let ((emacsvox-speak-messages nil))
+                         (apply display options)))))
+            (if item (apply original arguments)
+              ;; Org calls ordinary line movement interactively.  Only the
+              ;; agenda command should speak the line and play the cue.
+              (cl-letf (((symbol-function 'emacsvox-speak-line) #'ignore)
+                        ((symbol-function 'emacsvox-speak-visual-line) #'ignore))
+                (apply original arguments))))
+        (let ((moved (/= start (line-beginning-position))))
+          (cond
+           ((= (line-beginning-position) (point-max))
+            ;; The next n will signal an error at this same boundary.
+            (unless (and (eq command 'org-agenda-next-line)
+                         (fboundp 'emacsvox--repeat-navigation-boundary-p)
+                         (emacsvox--repeat-navigation-boundary-p 'end-of-buffer))
+              (emacsvox-org--submit-text emacsvox-org--agenda-end '(:role org-content) 'navigation)))
+           ((and item (not moved) (> (car arguments) 0))
+            (emacsvox-org--submit-text
+             (if (eq command 'org-agenda-next-item)
+                 emacsvox-org--agenda-end emacsvox-org--agenda-beginning)
+             '(:role org-content) 'navigation))
+           (t (emacsvox-org--agenda-row moved 'select-object outline))))))))
 
 (defvar org-agenda-show-window)
 
@@ -137,23 +139,68 @@ Keep the buffer and its revision for comparing consecutive pages."
 
 (defun emacsvox-org--agenda-preview (command original arguments)
   "Track the source window while COMMAND keeps focus in the agenda."
-  (let* ((before
-          (when (or (eq command 'org-agenda-show-scroll-down)
-                    (and (eq command 'org-agenda-show-and-scroll-up)
-                         (eq this-command last-command)))
-            (emacsvox-org--agenda-page org-agenda-show-window)))
-         (window (and before org-agenda-show-window))
-         (visit (symbol-function 'org-agenda-goto)))
-    ;; Capture the window Org chose before focus returns to the agenda.
-    ;; Menu and mouse visits do not set `org-agenda-show-window'.
-    (prog1
-        (cl-letf (((symbol-function 'org-agenda-goto)
-                   (lambda (&rest options)
-                     (prog1 (apply visit options) (setq window (selected-window))))))
-          (apply original arguments))
-      (if (window-live-p window)
-          (emacsvox-org--agenda-read-page window before command)
-        (emacsvox-org--submit-text "No entry window" '(:role org-content) 'navigation)))))
+  (if (not (ems-interactive-p command))
+      (apply original arguments)
+    (let* ((before
+            (when (or (eq command 'org-agenda-show-scroll-down)
+                      (and (eq command 'org-agenda-show-and-scroll-up)
+                           (eq this-command last-command)))
+              (emacsvox-org--agenda-page org-agenda-show-window)))
+           (window (and before org-agenda-show-window))
+           (visit (symbol-function 'org-agenda-goto)))
+      ;; Capture the window Org chose before focus returns to the agenda.
+      ;; Menu and mouse visits do not set `org-agenda-show-window'.
+      (prog1
+          (cl-letf (((symbol-function 'org-agenda-goto)
+                     (lambda (&rest options)
+                       (prog1 (apply visit options) (setq window (selected-window))))))
+            (apply original arguments))
+        (if (window-live-p window)
+            (emacsvox-org--agenda-read-page window before command)
+          (emacsvox-org--submit-text "No entry window" '(:role org-content) 'navigation))))))
+
+;;; Entry and buffer changes
+
+(defun emacsvox-org--agenda-moved (target)
+  "Read the entry reached by the interactive agenda command TARGET."
+  (when (ems-interactive-p target)
+    (emacsvox-org--submit-text
+     (emacsvox-org--line-content)
+     (emacsvox-org--feedback-facts
+      'org-agenda-entry 'focus-entered 'agenda-navigation)
+     'navigation 'select-object)))
+
+(defun emacsvox-org--agenda-opened (target)
+  "Read the line shown by interactive agenda command TARGET."
+  (when (ems-interactive-p target)
+    (emacsvox-org--submit-text
+     (emacsvox-org--line-content)
+     (emacsvox-org--feedback-facts
+      'org-agenda-entry 'focus-entered 'agenda-opened)
+     'navigation 'open-object)))
+
+(defun emacsvox-org--agenda-closed (target)
+  "Read the buffer selected after interactive TARGET closes the agenda."
+  (when (ems-interactive-p target)
+    (emacsvox-org--submit-text
+     (emacsvox-org--buffer-summary)
+     (emacsvox-org--feedback-facts
+      'org-agenda-entry 'state-changed 'agenda-closed)
+     'state-change 'close-object)))
+
+(defun emacsvox--advice-org-cycle-agenda-files-around
+    (original &rest arguments)
+  "Cycle Org agenda files and present the selected buffer once."
+  (if (not (eq ems--interactive-fn-name 'org-cycle-agenda-files))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil))
+      (prog1
+          (apply original arguments)
+        (emacsvox-org--submit-text
+         (emacsvox-org--buffer-summary)
+         (emacsvox-org--feedback-facts
+          'org-content 'focus-entered 'agenda-file-navigation)
+         'navigation 'large-movement)))))
 
 (provide 'emacsvox-org-agenda-navigation)
 ;;; emacsvox-org-agenda-navigation.el ends here

@@ -83,53 +83,55 @@ selection includes its newline.  The loop saves and restores point."
 
 (defun emacsvox-org--change-agenda-marks (command original arguments)
   "Report marks changed by COMMAND when calling ORIGINAL with ARGUMENTS."
-  (let* ((emacsvox-org--marking-agenda t)
-         (emacsvox-speak-messages nil)
-         (start (line-beginning-position))
-         (single (pcase command
-                   ('org-agenda-bulk-mark
-                    (and (= (or (car arguments) 1) 1) (not (use-region-p))))
-                   ('org-agenda-bulk-unmark (not (car arguments)))
-                   ('org-agenda-bulk-toggle
-                    (or (emacsvox-org--agenda-mark start) (not (use-region-p))))))
-         (title (and single (emacsvox-org--agenda-task-title)))
-         (before (length org-agenda-bulk-marked-entries))
-         (invert (eq command 'org-agenda-bulk-toggle-all))
-         (old (and invert (copy-sequence org-agenda-bulk-marked-entries))))
-    (prog1
-        (condition-case err
-            (apply original arguments)
-          (user-error
-           (let ((added (- (length org-agenda-bulk-marked-entries) before)))
-             (if (and (> added 0) (equal (cadr err) "Nothing to mark at point"))
-                 (user-error "%d marked. %s" added (cadr err))
-               (signal (car err) (cdr err))))))
-      (let* ((total (length org-agenda-bulk-marked-entries))
-             (icon (cond ((and invert old (> total 0)
-                               (not (equal old org-agenda-bulk-marked-entries))) 'button)
-                         ((> total before) 'mark-object)
-                         ((< total before) 'deselect-object)))
-             (marked (and single (emacsvox-org--agenda-mark start)))
-             (result (cond
-                      ((and single icon)
-                       (string-trim-right (concat (if marked "Marked " "Unmarked ") title)))
-                      (icon (format "%d marked" total))
-                      (marked "Already marked")
-                      ((memq command '(org-agenda-bulk-unmark org-agenda-bulk-unmark-all))
-                       (if single "No entry to unmark here" "No entry to unmark"))
-                      (t "No new marks")))
-             (emacsvox-aural-submission-interruption-policy 'lane))
-        (emacsvox-org--submit-text
-         (if single
-             (propertize result emacsvox-aural-object-property (list 'org-agenda-entry start))
-           result)
-         (append (emacsvox-org--feedback-facts
-                  (if single 'org-agenda-entry 'org-content)
-                  (and icon 'state-changed) (and icon 'agenda-mark-changed))
-                 (when marked '(:states (marked))))
-         (if icon 'state-change 'inspection) icon)
-        (unless (= start (line-beginning-position))
-          (emacsvox-org--agenda-after-mark))))))
+  (if (or emacsvox-org--marking-agenda (not (ems-interactive-p command)))
+      (apply original arguments)
+    (let* ((emacsvox-org--marking-agenda t)
+           (emacsvox-speak-messages nil)
+           (start (line-beginning-position))
+           (single (pcase command
+                     ('org-agenda-bulk-mark
+                      (and (= (or (car arguments) 1) 1) (not (use-region-p))))
+                     ('org-agenda-bulk-unmark (not (car arguments)))
+                     ('org-agenda-bulk-toggle
+                      (or (emacsvox-org--agenda-mark start) (not (use-region-p))))))
+           (title (and single (emacsvox-org--agenda-task-title)))
+           (before (length org-agenda-bulk-marked-entries))
+           (invert (eq command 'org-agenda-bulk-toggle-all))
+           (old (and invert (copy-sequence org-agenda-bulk-marked-entries))))
+      (prog1
+          (condition-case err
+              (apply original arguments)
+            (user-error
+             (let ((added (- (length org-agenda-bulk-marked-entries) before)))
+               (if (and (> added 0) (equal (cadr err) "Nothing to mark at point"))
+                   (user-error "%d marked. %s" added (cadr err))
+                 (signal (car err) (cdr err))))))
+        (let* ((total (length org-agenda-bulk-marked-entries))
+               (icon (cond ((and invert old (> total 0)
+                                 (not (equal old org-agenda-bulk-marked-entries))) 'button)
+                           ((> total before) 'mark-object)
+                           ((< total before) 'deselect-object)))
+               (marked (and single (emacsvox-org--agenda-mark start)))
+               (result (cond
+                        ((and single icon)
+                         (string-trim-right (concat (if marked "Marked " "Unmarked ") title)))
+                        (icon (format "%d marked" total))
+                        (marked "Already marked")
+                        ((memq command '(org-agenda-bulk-unmark org-agenda-bulk-unmark-all))
+                         (if single "No entry to unmark here" "No entry to unmark"))
+                        (t "No new marks")))
+               (emacsvox-aural-submission-interruption-policy 'lane))
+          (emacsvox-org--submit-text
+           (if single
+               (propertize result emacsvox-aural-object-property (list 'org-agenda-entry start))
+             result)
+           (append (emacsvox-org--feedback-facts
+                    (if single 'org-agenda-entry 'org-content)
+                    (and icon 'state-changed) (and icon 'agenda-mark-changed))
+                   (when marked '(:states (marked))))
+           (if icon 'state-change 'inspection) icon)
+          (unless (= start (line-beginning-position))
+            (emacsvox-org--agenda-after-mark)))))))
 
 (defun emacsvox-org--agenda-todo (original arguments region)
   "Call ORIGINAL with ARGUMENTS, collecting each task processed in REGION."
@@ -375,6 +377,39 @@ REPORT receives the change count and the old and new values."
               (before (if deadline "Deadline removed" "Schedule removed"))
               (t (if deadline "No deadline" "Not scheduled")))
         (and (> changed 0) 'planning-changed))))))
+
+;;; Interactive agenda edits
+
+(defun emacsvox-org--agenda-todo-command (target original arguments)
+  "Read TARGET's final task state after calling ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (emacsvox-org--agenda-todo
+     original arguments
+     (and (eq target 'org-agenda-todo)
+          org-agenda-loop-over-headlines-in-active-region (org-region-active-p)))))
+
+(defun emacsvox-org--agenda-edit-command (target original arguments handler)
+  "Let HANDLER report the selection edited by interactive TARGET.
+Use the active selection's recorder for nested calls to ORIGINAL with ARGUMENTS."
+  (cond
+   ((eq (car emacsvox-org--agenda-edit-entry) target)
+    (funcall (cdr emacsvox-org--agenda-edit-entry) original arguments))
+   ((ems-interactive-p target)
+    (funcall handler target original arguments))
+   (t (apply original arguments))))
+
+(defun emacsvox-org--agenda-change
+    (target original arguments action icon &optional fallback)
+  "Report ACTION and ICON after interactive TARGET calls ORIGINAL with ARGUMENTS.
+Read the entry by default.  With FALLBACK, use Org's message or that text."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original arguments)
+    (let ((prior-message (current-message))
+          (emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (emacsvox-org--present-agenda-result
+         action icon prior-message (and fallback t) fallback)))))
 
 (provide 'emacsvox-org-agenda-editing)
 ;;; emacsvox-org-agenda-editing.el ends here
