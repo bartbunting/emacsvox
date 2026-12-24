@@ -6,9 +6,14 @@
 (require 'package)
 (package-initialize)
 (require 'orgalist)
-(load (expand-file-name "../lisp/integrations/emacsvox-orgalist.el"
-                        (file-name-directory (or load-file-name buffer-file-name)))
-      nil nil)
+(let ((file (expand-file-name
+             (if (equal (getenv "EMACSVOX_ORG_TEST_LOAD") "compiled")
+                 "../lisp/integrations/emacsvox-orgalist.elc"
+               "../lisp/integrations/emacsvox-orgalist.el")
+             (file-name-directory (or load-file-name buffer-file-name)))))
+  (load file nil t t)
+  (unless (file-equal-p file (symbol-file 'emacsvox-orgalist--install-advice 'defun))
+    (error "Orgalist tests loaded the wrong implementation")))
 
 (ert-deftest emacsvox-orgalist-advice-is-current-and-direct ()
   "Current Orgalist targets use native advice directly."
@@ -16,6 +21,34 @@
     (let ((function (intern (format "emacsvox--advice-%s-after" target))))
       (should (fboundp target))
       (should (advice-member-p function target)))))
+
+(ert-deftest emacsvox-orgalist-checkbox-without-org-activation ()
+  "Report the changed item without installing the Org desktop integration."
+  (let ((form
+         `(progn
+            (load ,(symbol-file 'orgalist-mode 'defun) nil t t)
+            (load ,(symbol-file 'emacsvox-orgalist--install-advice 'defun) nil t t)
+            (with-temp-buffer
+              (text-mode)
+              (orgalist-mode 1)
+              (insert "- [ ] Pear")
+              (let (spoken)
+                (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                           (lambda (text &rest _) (push text spoken))))
+                  (call-interactively #'orgalist-check-item))
+                (unless (equal spoken '("Checked Pear"))
+                  (error "Unexpected checkbox speech %S" spoken))))
+            (when (or (featurep 'emacsvox-org)
+                      (advice-member-p 'emacsvox--advice-org-toggle-checkbox-around
+                                       'org-toggle-checkbox))
+              (error "Orgalist activated Org commands")))))
+    (with-temp-buffer
+      (unless (zerop (call-process
+                      (expand-file-name invocation-name invocation-directory) nil t nil
+                      "-Q" "--batch" "-L" emacsvox-lisp-directory
+                      "--eval" "(setq load-prefer-newer t)" "-l" "emacsvox-preamble"
+                      "--eval" (prin1-to-string form)))
+        (ert-fail (buffer-string))))))
 
 (defun emacsvox-test--orgalist-words (wire)
   "Return the words in text packets on WIRE."

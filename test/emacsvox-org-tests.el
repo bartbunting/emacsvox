@@ -24,6 +24,7 @@
               ("emacsvox-org-agenda-editing" . emacsvox-org--agenda-edit)
               ("emacsvox-org-tables" . emacsvox-org--table-snapshot)
               ("emacsvox-org-outline" . emacsvox-org-heading-facts)
+              ("emacsvox-org-checkboxes" . emacsvox-org--checkbox-state)
               ("emacsvox-org" . emacsvox-org-mode-setup))))
   "Org libraries in load order and a definition from each.")
 
@@ -56,6 +57,8 @@
                        (memq 'emacsvox-org-enable-aural-annotations org-mode-hook)
                        (advice-member-p 'emacsvox--advice-org-next-visible-heading-after
                                         'org-next-visible-heading)
+                       (advice-member-p 'emacsvox--advice-org-toggle-checkbox-around
+                                        'org-toggle-checkbox)
                        (assq 'org-mode emacsvox-table-reader--adapters)
                        (advice-member-p 'emacsvox--advice-org-table-next-field-after
                                         'org-table-next-field)

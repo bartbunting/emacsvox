@@ -40,8 +40,8 @@
 
 (defvar orgalist--item-re)
 (defvar org-list-full-item-re)
-(declare-function emacsvox-org--checkbox-state "emacsvox-org")
-(declare-function emacsvox-org--present-checkbox "emacsvox-org")
+(declare-function emacsvox-org--checkbox-state "emacsvox-org-checkboxes")
+(declare-function emacsvox-org--present-checkbox "emacsvox-org-checkboxes")
 (declare-function emacsvox-org--feedback-facts "emacsvox-org-presentation")
 
 (defconst emacsvox-orgalist--advice-targets
@@ -108,7 +108,8 @@
 
 (defun emacsvox-orgalist--install-advice ()
   "Install native advice after Orgalist loads."
-  (require 'emacsvox-org)
+  (require 'emacsvox-org-presentation)
+  (require 'emacsvox-org-checkboxes)
   (advice-add 'orgalist-check-item :around #'emacsvox--advice-orgalist-check-item-around
               '((name . emacsvox)))
   (dolist (target emacsvox-orgalist--indent-commands)
