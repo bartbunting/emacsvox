@@ -131,26 +131,6 @@ selection includes its newline.  The loop saves and restores point."
         (unless (= start (line-beginning-position))
           (emacsvox-org--agenda-after-mark))))))
 
-(defun emacsvox-org--present-agenda-task (result action &optional detail)
-  "Read RESULT and the task title, followed by optional DETAIL.
-ACTION names the change, or is nil for an inspection."
-  (let* ((start (line-beginning-position))
-         (facts (append (emacsvox-org--feedback-facts
-                         'org-agenda-entry (and action 'state-changed) action)
-                        (when (emacsvox-org--agenda-mark start) '(:states (marked)))))
-         (title (emacsvox-org--agenda-task-title))
-         (text (concat result
-                       (when (and title (not (string-empty-p title))) (concat " " title))
-                       (when detail
-                         (propertize (concat ", " detail)
-                                     emacsvox-aural-facts-property '(:role org-content))))))
-    (emacsvox-org--submit-text
-     (propertize text emacsvox-aural-object-property (list 'org-agenda-entry start))
-     facts (if action 'state-change 'inspection) (and action 'button))))
-
-(defvar emacsvox-org--agenda-todo-result nil
-  "Function collecting final task states in an interactive agenda command.")
-
 (defun emacsvox-org--agenda-todo (original arguments region)
   "Call ORIGINAL with ARGUMENTS, collecting each task processed in REGION."
   (let* ((messages emacsvox-speak-messages)

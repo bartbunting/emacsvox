@@ -56,7 +56,7 @@
 (require 'emacsvox-org-checkboxes)
 (require 'emacsvox-org-editing)
 (require 'emacsvox-org-context)
-(defvar org-ans2 nil)
+(require 'emacsvox-org-tasks)
 (defvar org-multi-keymap)
 (defvar emacsvox-speak-messages)
 (defvar emacsvox--message-presenter)
@@ -571,139 +571,52 @@ Before doing so, re-align the table if necessary."
   org-beginning-of-item org-beginning-of-item-list
   org-end-of-item org-end-of-item-list)
 
-;;;  timestamps and calendar:
+;;; Tasks and priorities
 
-(cl-loop
- for target in
- '(org-timestamp-down-day org-timestamp-up-day)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after an interactive Org day adjustment."
-       (when (ems-interactive-p ',target)
-         (emacsvox-org--submit-text
-          (emacsvox-org--line-content)
-          (emacsvox-org--feedback-facts
-           'org-content 'object-changed 'timestamp-changed)
-          'edit 'select-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(advice-add
+ 'org-todo :around #'emacsvox--advice-org-todo-around
+ '((name . emacsvox)))
 
-(cl-loop
- for target in
- '(org-timestamp-down org-timestamp-up)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after an interactive Org timestamp adjustment."
-       (when (ems-interactive-p ',target)
-         (emacsvox-aural-submit
-          org-last-changed-timestamp
-          :facts
-          (emacsvox-org--feedback-facts
-           'org-content 'object-changed 'timestamp-changed)
-          :module 'org
-          :occasion 'edit
-          :compatibility-actions
-          (list
-           (emacsvox-aural-compatibility-icon 'select-object)))))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--priority
+  org-priority org-agenda-priority org-agenda-priority-up
+  org-agenda-priority-down org-priority-show org-show-priority)
 
-(defun emacsvox--advice-org-eval-in-calendar-after (&rest _)
-  "Submit the result of evaluating an Org calendar expression."
-  (emacsvox-org--submit-text
-   (format "%s" org-ans2)
-   (emacsvox-org--feedback-facts
-    'org-content 'focus-entered 'calendar-evaluated)
-   'inspection))
+;;; Dates, clocks and timers
+
+(emacsvox-org--advise :after emacsvox-org--day-changed
+  org-timestamp-down-day org-timestamp-up-day)
+
+(emacsvox-org--advise :after emacsvox-org--timestamp-changed
+  org-timestamp-down org-timestamp-up)
 
 (advice-add
  'org-eval-in-calendar :after
  #'emacsvox--advice-org-eval-in-calendar-after
  '((name . emacsvox)))
 
-;;;  Clocks and timers:
-
-(cl-loop
- for (target action icon fallback) in
- '((org-clock-in clock-started on "Clock started")
-   (org-clock-in-last clock-started on "Clock started")
-   (org-clock-out clock-stopped off "Clock stopped")
-   (org-clock-cancel clock-cancelled close-object "Clock cancelled")
-   (org-clock-display clock-display-opened open-object
-                      "Clock display changed")
-   (org-resolve-clocks clock-resolved button "Clock conflict resolved")
-   (org-clock-modify-effort-estimate effort-changed button
-                                     "Clock effort estimate changed"))
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Call an interactive Org clock command quietly and present its result."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((prior-message (current-message))
-               (emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--present-message-result
-              'org-clock 'state-changed ',action prior-message ,fallback
-              'state-change ',icon)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
-
-(defun emacsvox--advice-org-clock-goto-around
-    (original &rest arguments)
-  "Navigate to the active Org clock with one native presentation."
-  (if (not (eq ems--interactive-fn-name 'org-clock-goto))
-      (apply original arguments)
-    (let ((emacsvox-speak-messages nil))
-      (prog1
-          (apply original arguments)
-        (emacsvox-org--submit-text
-         (if (eobp)
-             (emacsvox-org--buffer-summary)
-           (emacsvox-org--line-content))
-         (emacsvox-org--feedback-facts
-          'org-clock 'focus-entered 'clock-navigation)
-         'navigation 'large-movement)))))
+(emacsvox-org--advise :around emacsvox-org--change-with-message
+  (org-clock-in org-clock clock-started on "Clock started")
+  (org-clock-in-last org-clock clock-started on "Clock started")
+  (org-clock-out org-clock clock-stopped off "Clock stopped")
+  (org-clock-cancel org-clock clock-cancelled close-object "Clock cancelled")
+  (org-clock-display org-clock clock-display-opened open-object
+                     "Clock display changed")
+  (org-resolve-clocks org-clock clock-resolved button "Clock conflict resolved")
+  (org-clock-modify-effort-estimate org-clock effort-changed button
+                                    "Clock effort estimate changed"))
 
 (advice-add
  'org-clock-goto :around #'emacsvox--advice-org-clock-goto-around
  '((name . emacsvox)))
 
-(cl-loop
- for (target action icon fallback) in
- '((org-timer-start timer-started on "Timer started")
-   (org-timer-pause-or-continue timer-paused button
-                                "Timer pause state changed")
-   (org-timer-stop timer-stopped off "Timer stopped")
-   (org-timer-set-timer timer-set on "Countdown timer set")
-   (org-timer timer-set button "Timer value inserted")
-   (org-timer-item timer-item-created item "Timer item inserted"))
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Call an interactive Org timer command quietly and present its result."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((prior-message (current-message))
-               (emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--present-message-result
-              'org-timer 'state-changed ',action prior-message ,fallback
-              'state-change ',icon)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--change-with-message
+  (org-timer-start org-timer timer-started on "Timer started")
+  (org-timer-pause-or-continue org-timer timer-paused button
+                               "Timer pause state changed")
+  (org-timer-stop org-timer timer-stopped off "Timer stopped")
+  (org-timer-set-timer org-timer timer-set on "Countdown timer set")
+  (org-timer org-timer timer-set button "Timer value inserted")
+  (org-timer-item org-timer timer-item-created item "Timer item inserted"))
 
 ;;;  Agenda:
 
@@ -1519,175 +1432,24 @@ execution."
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
-(defun emacsvox-org--present-todo (changed already repeat)
-  "Read a single task's state, including Org's ALREADY or REPEAT notice.
-Only use the change cue when CHANGED is non-nil."
-  (save-excursion
-    (org-back-to-heading t)
-    (let ((state (or (org-get-todo-state) "State unset")))
-      (cond
-       ((not changed)
-        (emacsvox-org--submit-text
-         (or (and emacsvox-speak-messages already) state)
-         (emacsvox-org-heading-facts) 'inspection))
-       ((and repeat emacsvox-speak-messages)
-        ;; Keep the heading voice on the keyword and the date's own faces
-        ;; on the planning information, in one uninterrupted submission.
-        (emacsvox-org--submit-message-feedback
-         (emacsvox-org--feedback-facts 'org-content 'state-changed 'todo-changed)
-         'state-change 'button
-         (concat (propertize state emacsvox-aural-facts-property
-                             (emacsvox-org-heading-facts 'state-changed 'todo-changed))
-                 ", " repeat)))
-       (t
-        (emacsvox-org--submit-message-feedback
-         (emacsvox-org-heading-facts 'state-changed 'todo-changed)
-         'state-change 'button state))))))
+;;; Other commands that report their result in the echo area
 
-(defun emacsvox--advice-org-todo-around (original &rest arguments)
-  "Report the final task states once for the interactive TODO command."
-  (if (not (ems-interactive-p 'org-todo))
-      (apply original arguments)
-    (let* ((group (and org-loop-over-headlines-in-active-region (org-region-active-p)))
-           (source (current-buffer))
-           (seen (make-hash-table :test #'eql))
-           (unchanged 0) states already repeat
-           ;; Org chooses the headings to process.  A repeating task can
-           ;; reach DONE and return to TODO in two calls for the same heading.
-           (org-trigger-hook
-            (cons (lambda (change)
-                    (when (and (eq (current-buffer) source)
-                               (eq (plist-get change :type) 'todo-state-change))
-                      (let ((pos (marker-position (plist-get change :position))))
-                        (unless (gethash pos seen)
-                          (puthash pos t seen)
-                          (if (equal (plist-get change :from) (plist-get change :to))
-                              (cl-incf unchanged)
-                            (push (emacsvox-org--todo-label) states))))))
-                  org-trigger-hook))
-           (outer (bound-and-true-p emacsvox--message-presenter))
-           (emacsvox--message-presenter
-            (lambda (args result)
-              (cond
-               ((equal (car args) "TODO state was already %s")
-                (setq already (apply #'format args)))
-               ((equal (car args) "TODO state changed to %s") t)
-               ((and (stringp (car args)) (eq (car args) org-log-post-message)
-                     (string-prefix-p "Entry repeats: " (car args)))
-                (setq repeat (string-trim-right (car args))))
-               ;; Blocked headings in a selection never run the trigger hook.
-               ((and group
-                     (equal (car args) "TODO state change from %s to %s blocked (by %s)"))
-                (cl-incf unchanged))
-               (outer (funcall outer args result))))))
-      ;; Org signals a blocked single task only for an interactive call.
-      ;; Its own recursive calls over a region must remain noninteractive.
-      (prog1 (apply #'funcall-interactively original arguments)
-        (setq emacsvox-org--context-feedback-pending nil)
-        (cond
-         (emacsvox-org--agenda-todo-result
-          (funcall emacsvox-org--agenda-todo-result states repeat))
-         (group (emacsvox-org--present-todo-totals states unchanged))
-         (t (emacsvox-org--present-todo states already repeat)))))))
-
-(advice-add
- 'org-todo :around #'emacsvox--advice-org-todo-around
- '((name . emacsvox)))
-
-(defun emacsvox-org--priority-score (original arguments)
-  "Read the score Org shows when calling ORIGINAL with ARGUMENTS."
-  (let* (score
-         (outer (bound-and-true-p emacsvox--message-presenter))
-         (emacsvox--message-presenter
-          (lambda (args result)
-            (if (equal (car args) "Priority is %d")
-                (setq score (apply #'format args))
-              (and outer (funcall outer args result))))))
-    (prog1 (apply original arguments)
-      (when score
-        (emacsvox-org--submit-text
-         score (if (derived-mode-p 'org-agenda-mode)
-                   '(:role org-agenda-entry)
-                 (or (emacsvox-org-heading-facts) '(:role org-content)))
-         'inspection)))))
-
-(defun emacsvox-org--task-priority ()
-  "Return the task's explicit priority in its configured face."
-  (let ((entry (if (derived-mode-p 'org-agenda-mode)
-                   (org-get-at-bol 'org-hd-marker) (point-marker))))
-    (when (and entry (marker-buffer entry))
-      (org-with-point-at entry
-        (unless (org-before-first-heading-p)
-          (org-back-to-heading t)
-          (when (looking-at org-priority-regexp)
-            (let ((value (match-string-no-properties 2)))
-              (propertize value 'face (org-get-priority-face (org-priority-to-value value))))))))))
-
-(defun emacsvox-org--change-priority (original arguments)
-  "Report the priority after calling ORIGINAL with ARGUMENTS."
-  (let ((before (emacsvox-org--task-priority))
-        (emacsvox-speak-messages nil))
-    (prog1 (apply original arguments)
-      (let* ((after (emacsvox-org--task-priority))
-             (changed (not (equal before after))))
-        (cond
-         ((derived-mode-p 'org-agenda-mode)
-          (emacsvox-org--present-agenda-task
-           (concat "Priority " (or after "removed")) (and changed 'priority-changed)))
-         (changed (emacsvox-org--present-document-state 'priority-changed 'button))
-         (t (emacsvox-org-speak-line-semantically 'inspection nil)))))))
-
-(cl-loop
- for target in '(org-priority org-agenda-priority org-agenda-priority-up
-                 org-agenda-priority-down org-priority-show org-show-priority)
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Distinguish showing a priority score from editing a priority."
-       (cond
-        ((not (ems-interactive-p ',target)) (apply original arguments))
-        ((or (memq ',target '(org-priority-show org-show-priority))
-             (equal (car arguments) '(4)))
-         (emacsvox-org--priority-score original arguments))
-        (t (emacsvox-org--change-priority original arguments))))
-     (advice-add ',target :around #',function '((name . emacsvox))))))
-
-(cl-loop
- for (target role action icon fallback) in
- '((org-agenda-file-to-front org-content agenda-file-changed button
-                             "Agenda file moved to the front")
-   (org-agenda-set-restriction-lock org-content
-                                    agenda-restriction-changed button
-                                    "Agenda restriction set")
-   (org-columns org-content column-view-changed open-object
-                "Org column view changed")
-   (org-copy-visible org-content special-edit mark-object
-                     "Visible Org text copied")
-   (org-evaluate-time-range org-content time-range-evaluated button
-                            "Org time range evaluated")
-   (org-remove-file org-content agenda-file-changed delete-object
-                    "File removed from the agenda")
-   (org-babel-lob-ingest org-source-block source-block-changed save-object
-                         "Babel library ingested"))
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Call an interactive miscellaneous Org command with owned feedback."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((prior-message (current-message))
-               (emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--present-message-result
-              ',role 'state-changed ',action prior-message ,fallback
-              'state-change ',icon)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--change-with-message
+  (org-agenda-file-to-front org-content agenda-file-changed button
+                            "Agenda file moved to the front")
+  (org-agenda-set-restriction-lock org-content
+                                   agenda-restriction-changed button
+                                   "Agenda restriction set")
+  (org-columns org-content column-view-changed open-object
+               "Org column view changed")
+  (org-copy-visible org-content special-edit mark-object
+                    "Visible Org text copied")
+  (org-evaluate-time-range org-content time-range-evaluated button
+                           "Org time range evaluated")
+  (org-remove-file org-content agenda-file-changed delete-object
+                   "File removed from the agenda")
+  (org-babel-lob-ingest org-source-block source-block-changed save-object
+                        "Babel library ingested"))
 
 (defun emacsvox--advice-org-cycle-agenda-files-around
     (original &rest arguments)

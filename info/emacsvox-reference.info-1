@@ -685,6 +685,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-org-presentation:: Speech for Org documents and agendas.
 * emacsvox-org-srs:: Speech-enable Org-srs reviews.
 * emacsvox-org-tables:: Org table reading and editing.
+* emacsvox-org-tasks:: Task states, priorities and time in Org.
 * emacsvox-orgalist:: Speech-enable ORGALIST.
 * emacsvox-outline:: Speech enable Outline.
 * emacsvox-output-settings:: Notification and spatial settings.

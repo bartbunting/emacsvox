@@ -47,6 +47,9 @@
 (defvar emacsvox-org--agenda-source-command nil
   "Source command whose result will be announced by the agenda.")
 
+(defvar emacsvox-org--agenda-todo-result nil
+  "Function collecting final task states in an interactive agenda command.")
+
 (defun emacsvox-org--feedback-facts (role event action)
   "Return Org facts for ROLE, EVENT, and user-visible ACTION."
   (append
@@ -251,6 +254,20 @@ compatibility ICON."
    (emacsvox-org--feedback-facts role event action)
    occasion icon))
 
+(defun emacsvox-org--change-with-message
+    (target original arguments role action icon fallback)
+  "Read the result of interactive TARGET after calling ORIGINAL with ARGUMENTS.
+Use ROLE, ACTION and ICON for the change and FALLBACK if Org stays silent."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original arguments)
+    (let ((prior-message (current-message))
+          (emacsvox-speak-messages nil))
+      (prog1
+          (apply original arguments)
+        (emacsvox-org--present-message-result
+         role 'state-changed action prior-message fallback
+         'state-change icon)))))
+
 (defconst emacsvox-org--agenda-beginning "Beginning of agenda")
 (defconst emacsvox-org--agenda-end "End of agenda")
 
@@ -265,6 +282,23 @@ compatibility ICON."
      (emacsvox-org--feedback-facts
       'org-agenda-entry (and moved 'focus-entered) (and moved 'agenda-navigation))
      (if moved 'navigation 'inspection) (and moved cue))))
+
+(defun emacsvox-org--present-agenda-task (result action &optional detail)
+  "Read RESULT and the task title, followed by optional DETAIL.
+ACTION names the change, or is nil for an inspection."
+  (let* ((start (line-beginning-position))
+         (facts (append (emacsvox-org--feedback-facts
+                         'org-agenda-entry (and action 'state-changed) action)
+                        (when (emacsvox-org--agenda-mark start) '(:states (marked)))))
+         (title (emacsvox-org--agenda-task-title))
+         (text (concat result
+                       (when (and title (not (string-empty-p title))) (concat " " title))
+                       (when detail
+                         (propertize (concat ", " detail)
+                                     emacsvox-aural-facts-property '(:role org-content))))))
+    (emacsvox-org--submit-text
+     (propertize text emacsvox-aural-object-property (list 'org-agenda-entry start))
+     facts (if action 'state-change 'inspection) (and action 'button))))
 
 (defun emacsvox-org--present-agenda-result
     (action icon prior-message prefer-message &optional fallback)

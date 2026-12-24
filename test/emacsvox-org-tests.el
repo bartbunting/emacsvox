@@ -27,6 +27,7 @@
               ("emacsvox-org-checkboxes" . emacsvox-org--checkbox-state)
               ("emacsvox-org-editing" . emacsvox-org--deletion-facts)
               ("emacsvox-org-context" . emacsvox-org--cycle)
+              ("emacsvox-org-tasks" . emacsvox-org--present-todo)
               ("emacsvox-org" . emacsvox-org-mode-setup))))
   "Org libraries in load order and a definition from each.")
 
@@ -65,7 +66,7 @@
              (dolist (command '(org-agenda-next-line org-agenda-set-tags org-toggle-tag
                                 org-next-visible-heading org-table-next-field
                                 org-toggle-checkbox org-delete-char
-                                org-cycle org-ctrl-c-ctrl-c))
+                                org-cycle org-ctrl-c-ctrl-c org-todo org-clock-in))
                (when (advice-member-p 'emacsvox command)
                  (error "The Org helpers advised %s" command))))))
     (with-temp-buffer

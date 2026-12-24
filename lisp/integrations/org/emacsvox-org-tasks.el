@@ -1,0 +1,228 @@
+;;; emacsvox-org-tasks.el --- Task states, priorities and time in Org  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Bart Bunting
+;; Copyright (C) 2026 Emacsvox contributors
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;; Author: Bart Bunting <bart@ursys.com.au>
+;; Maintainer: Emacsvox contributors
+;; Keywords: Emacsvox, org
+;; URL: https://github.com/bartbunting/emacsvox
+
+;; This file is part of Emacsvox.
+;;
+;; Emacsvox is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation; either version 2, or (at your option)
+;; any later version.
+;;
+;; Emacsvox is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; Report the actual result of a task edit, including repeated and
+;; blocked changes.  Read priorities from the source heading in both
+;; documents and agendas.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'subr-x)
+(require 'emacsvox-preamble)
+(require 'emacsvox-aural-source)
+(require 'emacsvox-aural-submission)
+(require 'emacsvox-org-presentation)
+(require 'emacsvox-org-outline)
+(require 'emacsvox-org-context)
+(require 'org)
+
+(defvar org-ans2 nil)
+(defvar emacsvox-speak-messages)
+(defvar emacsvox--message-presenter)
+
+;;; Task states
+
+(defun emacsvox-org--present-todo (changed already repeat)
+  "Read a single task's state, including Org's ALREADY or REPEAT notice.
+Only use the change cue when CHANGED is non-nil."
+  (save-excursion
+    (org-back-to-heading t)
+    (let ((state (or (org-get-todo-state) "State unset")))
+      (cond
+       ((not changed)
+        (emacsvox-org--submit-text
+         (or (and emacsvox-speak-messages already) state)
+         (emacsvox-org-heading-facts) 'inspection))
+       ((and repeat emacsvox-speak-messages)
+        ;; Keep the heading voice on the keyword and the date's own faces
+        ;; on the planning information, in one uninterrupted submission.
+        (emacsvox-org--submit-message-feedback
+         (emacsvox-org--feedback-facts 'org-content 'state-changed 'todo-changed)
+         'state-change 'button
+         (concat (propertize state emacsvox-aural-facts-property
+                             (emacsvox-org-heading-facts 'state-changed 'todo-changed))
+                 ", " repeat)))
+       (t
+        (emacsvox-org--submit-message-feedback
+         (emacsvox-org-heading-facts 'state-changed 'todo-changed)
+         'state-change 'button state))))))
+
+(defun emacsvox--advice-org-todo-around (original &rest arguments)
+  "Report the final task states once for the interactive TODO command."
+  (if (not (ems-interactive-p 'org-todo))
+      (apply original arguments)
+    (let* ((group (and org-loop-over-headlines-in-active-region (org-region-active-p)))
+           (source (current-buffer))
+           (seen (make-hash-table :test #'eql))
+           (unchanged 0) states already repeat
+           ;; Org chooses the headings to process.  A repeating task can
+           ;; reach DONE and return to TODO in two calls for the same heading.
+           (org-trigger-hook
+            (cons (lambda (change)
+                    (when (and (eq (current-buffer) source)
+                               (eq (plist-get change :type) 'todo-state-change))
+                      (let ((pos (marker-position (plist-get change :position))))
+                        (unless (gethash pos seen)
+                          (puthash pos t seen)
+                          (if (equal (plist-get change :from) (plist-get change :to))
+                              (cl-incf unchanged)
+                            (push (emacsvox-org--todo-label) states))))))
+                  org-trigger-hook))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (cond
+               ((equal (car args) "TODO state was already %s")
+                (setq already (apply #'format args)))
+               ((equal (car args) "TODO state changed to %s") t)
+               ((and (stringp (car args)) (eq (car args) org-log-post-message)
+                     (string-prefix-p "Entry repeats: " (car args)))
+                (setq repeat (string-trim-right (car args))))
+               ;; Blocked headings in a selection never run the trigger hook.
+               ((and group
+                     (equal (car args) "TODO state change from %s to %s blocked (by %s)"))
+                (cl-incf unchanged))
+               (outer (funcall outer args result))))))
+      ;; Org signals a blocked single task only for an interactive call.
+      ;; Its own recursive calls over a region must remain noninteractive.
+      (prog1 (apply #'funcall-interactively original arguments)
+        (setq emacsvox-org--context-feedback-pending nil)
+        (cond
+         (emacsvox-org--agenda-todo-result
+          (funcall emacsvox-org--agenda-todo-result states repeat))
+         (group (emacsvox-org--present-todo-totals states unchanged))
+         (t (emacsvox-org--present-todo states already repeat)))))))
+
+;;; Priorities in documents and agendas
+
+(defun emacsvox-org--priority-score (original arguments)
+  "Read the score Org shows when calling ORIGINAL with ARGUMENTS."
+  (let* (score
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (args result)
+            (if (equal (car args) "Priority is %d")
+                (setq score (apply #'format args))
+              (and outer (funcall outer args result))))))
+    (prog1 (apply original arguments)
+      (when score
+        (emacsvox-org--submit-text
+         score (if (derived-mode-p 'org-agenda-mode)
+                   '(:role org-agenda-entry)
+                 (or (emacsvox-org-heading-facts) '(:role org-content)))
+         'inspection)))))
+
+(defun emacsvox-org--task-priority ()
+  "Return the task's explicit priority in its configured face."
+  (let ((entry (if (derived-mode-p 'org-agenda-mode)
+                   (org-get-at-bol 'org-hd-marker) (point-marker))))
+    (when (and entry (marker-buffer entry))
+      (org-with-point-at entry
+        (unless (org-before-first-heading-p)
+          (org-back-to-heading t)
+          (when (looking-at org-priority-regexp)
+            (let ((value (match-string-no-properties 2)))
+              (propertize value 'face (org-get-priority-face (org-priority-to-value value))))))))))
+
+(defun emacsvox-org--change-priority (original arguments)
+  "Report the priority after calling ORIGINAL with ARGUMENTS."
+  (let ((before (emacsvox-org--task-priority))
+        (emacsvox-speak-messages nil))
+    (prog1 (apply original arguments)
+      (let* ((after (emacsvox-org--task-priority))
+             (changed (not (equal before after))))
+        (cond
+         ((derived-mode-p 'org-agenda-mode)
+          (emacsvox-org--present-agenda-task
+           (concat "Priority " (or after "removed")) (and changed 'priority-changed)))
+         (changed (emacsvox-org--present-document-state 'priority-changed 'button))
+         (t (emacsvox-org-speak-line-semantically 'inspection nil)))))))
+
+(defun emacsvox-org--priority (target original arguments)
+  "Distinguish a priority score from an edit by TARGET.
+Call ORIGINAL once with ARGUMENTS in either case."
+  (cond
+   ((not (ems-interactive-p target)) (apply original arguments))
+   ((or (memq target '(org-priority-show org-show-priority))
+        (equal (car arguments) '(4)))
+    (emacsvox-org--priority-score original arguments))
+   (t (emacsvox-org--change-priority original arguments))))
+
+;;; Dates and clock navigation
+
+(defun emacsvox-org--day-changed (target)
+  "Read the date line changed by interactive TARGET."
+  (when (ems-interactive-p target)
+    (emacsvox-org--submit-text
+     (emacsvox-org--line-content)
+     (emacsvox-org--feedback-facts
+      'org-content 'object-changed 'timestamp-changed)
+     'edit 'select-object)))
+
+(defun emacsvox-org--timestamp-changed (target)
+  "Read the timestamp adjusted by interactive TARGET."
+  (when (ems-interactive-p target)
+    (emacsvox-aural-submit
+     org-last-changed-timestamp
+     :facts
+     (emacsvox-org--feedback-facts
+      'org-content 'object-changed 'timestamp-changed)
+     :module 'org
+     :occasion 'edit
+     :compatibility-actions
+     (list
+      (emacsvox-aural-compatibility-icon 'select-object)))))
+
+(defun emacsvox--advice-org-eval-in-calendar-after (&rest _)
+  "Submit the result of evaluating an Org calendar expression."
+  (emacsvox-org--submit-text
+   (format "%s" org-ans2)
+   (emacsvox-org--feedback-facts
+    'org-content 'focus-entered 'calendar-evaluated)
+   'inspection))
+
+(defun emacsvox--advice-org-clock-goto-around
+    (original &rest arguments)
+  "Navigate to the active Org clock with one native presentation."
+  (if (not (eq ems--interactive-fn-name 'org-clock-goto))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil))
+      (prog1
+          (apply original arguments)
+        (emacsvox-org--submit-text
+         (if (eobp)
+             (emacsvox-org--buffer-summary)
+           (emacsvox-org--line-content))
+         (emacsvox-org--feedback-facts
+          'org-clock 'focus-entered 'clock-navigation)
+         'navigation 'large-movement)))))
+
+(provide 'emacsvox-org-tasks)
+
+;;; emacsvox-org-tasks.el ends here
