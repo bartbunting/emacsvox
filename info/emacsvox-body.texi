@@ -17436,22 +17436,62 @@ source@comma{} then again in a fresh Emacs with @code{EMACSVOX_MAGIT_TEST_LOAD=c
 after bringing byte-code current.  A live buffer created with the former
 highlight mirroring needs a Magit refresh to rebuild its source properties.
 
-@subsection Org agenda commands
+@subsection Org documents and agendas
 
-Start in @code{lisp/integrations/org/emacsvox-org.el} to find which commands
-Emacsvox advises. The entry point installs the hooks and supplies the
-messages “Beginning of agenda” and “End of agenda” for line movement.
-The core message handler suppresses repeated boundary announcements.
+Start in @code{lisp/integrations/org/emacsvox-org.el} and search for the Org
+command. This entry point installs the hooks@comma{} key bindings@comma{} link types
+and advice. Keep activation here so other integrations can use a reader
+without changing how Org commands behave. The helpers let Org load
+its agenda and capture code on demand.
 
-Follow the behaviour you want to change into the corresponding library.
+When a command shares a handler with others@comma{} add it to the matching
+@code{emacsvox-org--advise} group. Each entry names a command and can supply
+literal arguments such as an action and a cue. The handler receives the
+command name first. With @code{:around} advice@comma{} the original function and
+its argument list follow. Any literal arguments come last. Use
+@code{advice-add} directly when the command needs a different calling
+convention or a specific priority.
+
+Follow the handler into the library that reads the result.
+
+@itemize
+@item
+@code{emacsvox-org-outline.el} annotates headings and reports outline
+movement and folding. @code{emacsvox-org-editing.el} handles character
+edits@comma{} completion@comma{} list items and line movement.
+@item
+@code{emacsvox-org-tables.el} reads native table edits and supplies cells
+to the shared table reader. @code{emacsvox-org-checkboxes.el} compares
+checkbox states before and after an edit. Orgalist uses the same
+reader with its own item syntax.
+@item
+@code{emacsvox-org-context.el} chooses the feedback for commands such as
+@kbd{@key{TAB}} and @kbd{C-c C-c}. When @kbd{S-<right>} calls @code{org-todo}@comma{}
+the task handler clears @code{emacsvox-org--context-feedback-pending} so
+you hear the new state once.
+@item
+@code{emacsvox-org-tasks.el} reports task states@comma{} priorities@comma{} dates and
+clocks. @code{emacsvox-org-capture.el} follows capture@comma{} refiling and
+archiving from a document or an agenda.
+@item
+@code{emacsvox-org-babel.el} follows source editing and execution. It
+distinguishes a block result from a summary for a subtree or buffer.
+@item
+@code{emacsvox-org-links.el} handles movement through descriptive links
+and link actions. @code{emacsvox-org-export-feedback.el} reports export
+choices@comma{} created files and buffers@comma{} HTML previews and publishing
+results. The separate manual exporter is @code{utils/emacsvox-org-export.el}.
+@end itemize
+
+@code{emacsvox-org-presentation.el} prepares lines@comma{} task results and totals
+for both documents and agendas. The entry point supplies “Beginning of
+agenda” and “End of agenda” for line movement. The core message handler
+suppresses repeated boundary announcements.
 
 @itemize
 @item
 @code{emacsvox-org-agenda-reading.el} interprets marks@comma{} times@comma{} task titles
 and outline paths. It can read a row before the speech desktop starts.
-@item
-@code{emacsvox-org-presentation.el} prepares lines and submits feedback
-for both Org documents and agendas.
 @item
 @code{emacsvox-org-agenda-navigation.el} follows line and item movement.
 It compares successive pages in the preview window to read newly
@@ -17462,10 +17502,13 @@ tags@comma{} properties and dates. For a selection it counts the entries Org
 changes and preserves the original error if an edit stops early.
 @end itemize
 
-Run @code{test/emacsvox-org-tests.el} from source and repeat in a fresh Emacs
-with @code{EMACSVOX_ORG_TEST_LOAD=compiled} after building. The tests check
-that loading the helpers alone leaves agenda commands untouched. Run
-the preview and held-key tests in a graphical frame.
+Run @code{test/emacsvox-org-tests.el} and @code{test/emacsvox-orgalist-tests.el}
+from source. The tests check that the readers leave Org commands
+untouched until activation. After building@comma{} repeat in a fresh Emacs with
+@code{EMACSVOX_ORG_TEST_LOAD=compiled}. For table changes@comma{} also run
+@code{test/emacsvox-table-reader-tests.el} with
+@code{EMACSVOX_TABLE_READER_TEST_LOAD=compiled}. Run the preview@comma{} held-key
+and wrapping tests in a graphical frame.
 
 @subsection WSL2 Omnivox development staging
 

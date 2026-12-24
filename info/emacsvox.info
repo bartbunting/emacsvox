@@ -18,7 +18,7 @@ Indirect:
 emacsvox.info-1: 384
 emacsvox.info-2: 301370
 emacsvox.info-3: 603341
-emacsvox.info-4: 935552
+emacsvox.info-4: 937790
 
 Tag Table:
 (Indirect)
@@ -358,8 +358,8 @@ Ref: Public Windows installer previews871409
 Ref: Remote preview validation874473
 Ref: Internal ownership and renderer tests899375
 Ref: Upstream contract layers903459
-Node: Authoring Sound Packs935552
-Node: Concept Index939725
+Node: Authoring Sound Packs937790
+Node: Concept Index941963
 
 End Tag Table
 
