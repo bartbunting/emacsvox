@@ -28,6 +28,7 @@
               ("emacsvox-org-editing" . emacsvox-org--deletion-facts)
               ("emacsvox-org-context" . emacsvox-org--cycle)
               ("emacsvox-org-tasks" . emacsvox-org--present-todo)
+              ("emacsvox-org-capture" . emacsvox-org--refile-location)
               ("emacsvox-org" . emacsvox-org-mode-setup))))
   "Org libraries in load order and a definition from each.")
 
@@ -57,6 +58,7 @@
              (dolist (file ',(cdr files))
                (load file nil t t))
              (when (or (featurep 'emacsvox-org) (featurep 'org-agenda)
+                       (featurep 'org-capture)
                        (assq 'org-mode emacsvox-table-reader--adapters)
                        (memq 'emacsvox-org-enable-aural-annotations org-mode-hook)
                        (memq 'emacsvox-org-mode-setup org-mode-hook)
@@ -66,7 +68,8 @@
              (dolist (command '(org-agenda-next-line org-agenda-set-tags org-toggle-tag
                                 org-next-visible-heading org-table-next-field
                                 org-toggle-checkbox org-delete-char
-                                org-cycle org-ctrl-c-ctrl-c org-todo org-clock-in))
+                                org-cycle org-ctrl-c-ctrl-c org-todo org-clock-in
+                                org-capture-finalize org-refile org-agenda-refile))
                (when (advice-member-p 'emacsvox command)
                  (error "The Org helpers advised %s" command))))))
     (with-temp-buffer

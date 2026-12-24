@@ -1,0 +1,219 @@
+;;; emacsvox-org-capture.el --- Capture and refile feedback for Org  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Bart Bunting
+;; Copyright (C) 2026 Emacsvox contributors
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;; Author: Bart Bunting <bart@ursys.com.au>
+;; Maintainer: Emacsvox contributors
+;; Keywords: Emacsvox, org
+;; URL: https://github.com/bartbunting/emacsvox
+
+;; This file is part of Emacsvox.
+;;
+;; Emacsvox is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation; either version 2, or (at your option)
+;; any later version.
+;;
+;; Emacsvox is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; Follow the destinations Org actually visits or changes.  Combine
+;; storage and a visit in one announcement and distinguish a copy from
+;; a move, including commands issued in an agenda.
+
+;;; Code:
+
+(require 'subr-x)
+(require 'emacsvox-preamble)
+(require 'emacsvox-aural)
+(require 'emacsvox-org-presentation)
+(require 'emacsvox-org-outline)
+(require 'org)
+
+(defvar emacsvox-speak-messages)
+(defvar emacsvox--message-presenter)
+
+;;; Capturing notes
+
+(defvar emacsvox-org--capture-visit nil
+  "During finalization, a marker for a successful visit to the stored note.")
+
+(defun emacsvox--advice-org-capture-goto-last-stored-around (original &rest arguments)
+  "Read the last note once, together with the save result when finalizing."
+  (if (not (or emacsvox-org--capture-visit
+               (ems-interactive-p 'org-capture-goto-last-stored)
+               (and (equal current-prefix-arg '(16)) (ems-interactive-p 'org-capture))))
+      (apply original arguments)
+    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (equal (car args) "This is the last note stored by a capture process")
+                  (and outer (funcall outer args result))))))
+      (prog1 (apply original arguments)
+        (if emacsvox-org--capture-visit
+            (set-marker emacsvox-org--capture-visit (point))
+          (emacsvox-org--submit-text
+           (emacsvox-org--line-content)
+           (emacsvox-org--feedback-facts 'org-capture 'focus-entered 'capture-target)
+           'navigation 'large-movement))))))
+
+(defun emacsvox--advice-org-capture-goto-target-after (&rest _)
+  "Cue and speak after visiting an Org capture target."
+  (emacsvox-org--submit-text
+   (emacsvox-org--line-content)
+   (emacsvox-org--feedback-facts
+    'org-capture 'focus-entered 'capture-target)
+   'navigation 'large-movement))
+
+(declare-function org-capture-get "org-capture" (property &optional local))
+
+(defun emacsvox--advice-org-capture-finalize-around (original &rest arguments)
+  "Report a stored note and any successful jump to it in one submission."
+  (let* ((base (buffer-base-buffer))
+         (no-save (org-capture-get :no-save 'local))
+         (emacsvox-org--capture-visit (make-marker))
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (stored
+          (let ((emacsvox--message-presenter
+                 (lambda (args result)
+                   (or (and (eq (current-buffer) base)
+                            (equal (car args) "Saving file %s...")
+                            (equal (cadr args) buffer-file-name))
+                       (and outer (funcall outer args result))))))
+            (apply original arguments))))
+    (when (and stored (not org-note-abort))
+      ;; Org saves a newly opened target before closing it even with :no-save.
+      (let* ((pending (and no-save (buffer-live-p base) (buffer-modified-p base)))
+             (visited (and (eq (current-buffer) (marker-buffer emacsvox-org--capture-visit))
+                           (= (point) emacsvox-org--capture-visit)))
+             (facts (list :role 'org-capture
+                          :events (if visited '(object-changed focus-entered) '(object-changed))
+                          :org-action (if pending 'note-changed 'capture-saved))))
+        (emacsvox-org--submit-text
+         (string-join (delq nil (list (and pending "Captured in buffer")
+                                     (and visited (emacsvox-org--line-content)))) ", ")
+         facts 'notification (if pending 'task-done 'save-object))))
+    stored))
+
+(defun emacsvox--advice-org-capture-kill-after (&rest _)
+  "Cue after cancelling an Org capture."
+  (emacsvox-org--submit-actions
+   (emacsvox-org--feedback-facts
+    'org-capture 'state-changed 'capture-cancelled)
+   'notification 'close-object))
+
+;;; Refiling and archiving
+
+(defvar org-after-refile-insert-hook)
+(defvar org-refile-keep)
+
+(defun emacsvox-org--refile-location (marker source)
+  "Read the parent of the entry at MARKER, naming a new file outside SOURCE."
+  (with-current-buffer (marker-buffer marker)
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char marker)
+        (let ((parent (and (org-up-heading-safe) (emacsvox-org--line-content)))
+              (file (emacsvox-aural--spoken-buffer-name)))
+          (cond
+           ((or (not parent) (string-blank-p parent)) file)
+           ((eq source (current-buffer)) parent)
+           (t (concat parent " in " file))))))))
+
+(defun emacsvox-org--present-refile-visit ()
+  "Read the displayed destination even when Org has restored the agenda."
+  (let ((position (window-point)))
+    (with-current-buffer (window-buffer)
+      (save-excursion
+        (goto-char position)
+        (emacsvox-org--submit-text
+         (emacsvox-org--line-content)
+         (or (and (derived-mode-p 'org-mode)
+                  (emacsvox-org-heading-facts 'focus-entered 'refile-target))
+             (emacsvox-org--feedback-facts 'org-content 'focus-entered 'refile-target))
+         'navigation 'large-movement)))))
+
+(defun emacsvox--advice-org-refile-goto-last-stored-around (original &rest arguments)
+  "Read the last refile destination when visited directly."
+  (if (not (ems-interactive-p 'org-refile-goto-last-stored))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (emacsvox-org--present-refile-visit)))))
+
+(declare-function org-agenda-error "org-agenda" ())
+
+(defun emacsvox-org--refile (original arguments agenda)
+  "Call ORIGINAL with ARGUMENTS and distinguish visits, copies and moves.
+AGENDA is non-nil for a command issued from the agenda."
+  (let* ((prefix (car arguments))
+         (origin (window-buffer))
+         (start (window-point))
+         (source (if agenda
+                     (when-let* ((entry (org-get-at-bol 'org-hd-marker)))
+                       (marker-buffer entry))
+                   (current-buffer)))
+         inserted copy
+         ;; A numeric prefix can visit or move depending on the running
+         ;; clock.  An agenda refresh replaces the result in the echo area.
+         (org-after-refile-insert-hook
+          (cons (lambda () (setq inserted (point-marker) copy org-refile-keep))
+                (bound-and-true-p org-after-refile-insert-hook)))
+         (emacsvox-speak-messages nil))
+    (prog1
+        (if (and agenda (equal prefix '(4)))
+            ;; Agenda removes entries and restores the file's former point
+            ;; even for a visit.  Let Org visit from the unchanged agenda.
+            (let ((mark-active nil))
+              (unless (buffer-live-p source) (org-agenda-error))
+              (org-refile prefix source (nth 1 arguments)))
+          (apply original arguments))
+      (cond
+       ((member prefix '(0 (64)))
+        (emacsvox-org--submit-text
+         "Refile cache has been cleared"
+         (emacsvox-org--feedback-facts 'org-content nil 'refile-cache-cleared)
+         'notification))
+       (inserted
+        (emacsvox-org--submit-text
+         (concat (if copy "Copied to " "Refiled to ")
+                 (emacsvox-org--refile-location inserted source))
+         (emacsvox-org--feedback-facts
+          (if agenda 'org-agenda-entry 'org-content) 'object-changed
+          (cond (copy 'refile-copied) (agenda 'agenda-entry-refiled) (t 'refile-completed)))
+         'state-change 'yank-object))
+       ((or (member prefix '((4) (16)))
+            (and prefix (or (not (eq origin (window-buffer))) (/= start (window-point)))))
+        (emacsvox-org--present-refile-visit))))))
+
+(defun emacsvox-org--refile-command (target original arguments)
+  "Call ORIGINAL with ARGUMENTS and report the result for interactive TARGET."
+  (if (ems-interactive-p target)
+      (emacsvox-org--refile original arguments (eq target 'org-agenda-refile))
+    (apply original arguments)))
+
+(defun emacsvox-org--archive (target original arguments)
+  "Report a subtree archived by TARGET after calling ORIGINAL with ARGUMENTS."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original arguments)
+    (let ((prior-message (current-message))
+          (emacsvox-speak-messages nil))
+      (prog1
+          (apply original arguments)
+        (emacsvox-org--present-message-result
+         'org-content 'object-changed 'subtree-archived prior-message
+         "Org subtree archived" 'state-change 'save-object)))))
+
+(provide 'emacsvox-org-capture)
+
+;;; emacsvox-org-capture.el ends here

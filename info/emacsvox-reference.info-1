@@ -678,6 +678,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-org-agenda-editing:: Org agenda edits and bulk actions.
 * emacsvox-org-agenda-navigation:: Org agenda motion and entry previews.
 * emacsvox-org-agenda-reading:: Org agenda rows and source titles.
+* emacsvox-org-capture:: Capture and refile feedback for Org.
 * emacsvox-org-checkboxes:: Checkbox feedback for Org and Orgalist.
 * emacsvox-org-context:: Context-sensitive Org command feedback.
 * emacsvox-org-editing:: Editing and line movement in Org.
