@@ -73,6 +73,42 @@
         (tts--interrupt-process main t)
         (should (equal writes (list main)))))))
 
+(ert-deftest omnivox-recovery-exit-during-retirement-cleans-up-once ()
+  "Only the reply to our retirement request makes an early exit expected."
+  (dolist (case '(requested unsolicited wrong-worker))
+    (omnivox-recovery-tests--workers
+      (let* ((tts--tracked-dispatches (make-hash-table :test #'eql))
+             (emacsvox-aural-last-delivery-failure nil)
+             callbacks stopped failures
+             (tts-stopped-hook (list (lambda (owner) (push owner stopped))))
+             (emacsvox-aural-delivery-failed-hook
+              (list (lambda (failure) (push (plist-get failure :reason) failures)))))
+        (process-put main 'omnivox-library-owner '(:worker "owner"))
+        (puthash 17 (cons main (lambda (_id status) (push status callbacks)))
+                 tts--tracked-dispatches)
+        (set-process-sentinel main #'tts--speech-process-sentinel)
+        (cl-letf (((symbol-function 'tts-queue--send-typed)
+                   (lambda (source request _kind)
+                     (let* ((body (string-remove-prefix "OMNIVOX-LOCAL " request))
+                            (id (plist-get (json-parse-string body :object-type 'plist) :request_id))
+                            (reply (list :request_id (if (eq case 'unsolicited) 0 id)
+                                         :type "retired"
+                                         :worker (if (eq case 'wrong-worker) "other" "owner"))))
+                       (omnivox-library--handle-line
+                        source (concat "OMNIVOX-LOCAL " (json-serialize reply)))
+                       (delete-process source)))))
+          (if (eq case 'requested)
+              (progn
+                (omnivox-library--retire main)
+                (should-not failures)
+                (should-not emacsvox-aural-last-delivery-failure)
+                (should (equal callbacks '(cancelled))))
+            (should-error (omnivox-library--retire main))
+            (should (equal failures '(speech-process-exited)))
+            (should (equal callbacks '(failed)))))
+        (should (equal stopped (list main)))
+        (should (process-live-p notify))))))
+
 (ert-deftest omnivox-restart-prepares-foreground-before-retirement-and-notification ()
   (omnivox-recovery-tests--workers
     (process-put main omnivox--control-capabilities-property '(:type "capabilities"))

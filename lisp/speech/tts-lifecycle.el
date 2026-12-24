@@ -1197,10 +1197,14 @@ cannot deliver a second terminal result."
     (process-put process tts--speech-process-exit-handled-property t)
     (tts--finish-process-input process)
     (tts--dispatch-drain process)
-    (when (process-get process tts--speech-process-retiring-property)
+    (cond
+     ((process-get process tts--speech-process-retiring-property)
       (tts--release-process-input process))
-    (unless
-        (process-get process tts--speech-process-retiring-property)
+     ;; A confirmed exit can reach the sentinel before the caller resumes.
+     ;; Both paths use the same idempotent cleanup.
+     ((process-get process 'omnivox-library-exit-expected)
+      (tts--retire-process process))
+     (t
       (let ((current
              (or
               (eq process tts-speaker-process)
@@ -1243,7 +1247,7 @@ cannot deliver a second terminal result."
          (let ((description (plist-get failure :event)))
            (if (string-empty-p description)
                (plist-get failure :process-status)
-             description)))))))
+             description))))))))
 
 (defun tts--interrupt-process (process &optional notifications preserved preview)
   "Stop PROCESS and retire callbacks that can no longer complete.

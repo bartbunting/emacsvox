@@ -493,6 +493,11 @@ This check does not publish capability or routing readiness hooks."
                       :registration (omnivox--process-logical-registry-content process))))
       (when (process-live-p service) (delete-process service)))))
 
+(defun omnivox-library--retirement-reply-p (reply worker)
+  "Return non-nil when REPLY confirms retirement of WORKER."
+  (and (equal (plist-get reply :type) "retired")
+       (equal (plist-get reply :worker) worker)))
+
 (defun omnivox-library--request (process command &optional owner)
   "Send COMMAND on PROCESS and return its correlated response.
 OWNER sends the private prefix through the speech queue."
@@ -504,7 +509,15 @@ OWNER sends the private prefix through the speech queue."
          (line (concat (when owner omnivox-library--prefix)
                        (json-serialize (append (list :request_id id) command)
                                        :null-object :null :false-object :false) "\n")))
-    (puthash id (lambda (reply) (setq response reply)) pending)
+    (puthash id
+             (lambda (reply)
+               ;; The sentinel can run before accept-process-output returns.
+               ;; An unsolicited retirement notice still means worker failure.
+               (when (and owner (equal (plist-get command :command) "retire")
+                          (omnivox-library--retirement-reply-p reply (plist-get command :worker)))
+                 (process-put process 'omnivox-library-exit-expected t))
+               (setq response reply))
+             pending)
     (unwind-protect
         (progn
           (if owner (tts-queue--send-typed process line 'neutral) (process-send-string process line))
@@ -654,11 +667,10 @@ Old clients without a retained launch context and old hosts remain unsupported."
   "Retire PROCESS only after obtaining native tree and pipe cleanup evidence."
   (unless (process-get process 'omnivox-library-retired)
     (let* ((owner (or (process-get process 'omnivox-library-owner) (omnivox-library--owner process)))
-         (worker (plist-get owner :worker))
-         (receipt (omnivox-library--request process (list :command "retire" :worker worker) t)))
-    (unless (and (equal (plist-get receipt :type) "retired")
-                 (equal worker (plist-get receipt :worker)))
-      (error "Native retirement was not confirmed"))
+           (worker (plist-get owner :worker))
+           (receipt (omnivox-library--request process (list :command "retire" :worker worker) t)))
+      (unless (omnivox-library--retirement-reply-p receipt worker)
+        (error "Native retirement was not confirmed"))
       (process-put process 'omnivox-library-retired t)))
   (omnivox-native-guard--forget-confirmed process)
   (tts--retire-process process))
