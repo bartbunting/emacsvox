@@ -82,11 +82,12 @@ Use MANIFEST-SHA256 when supplied instead of ARCHIVE's real digest."
     root))
 
 (defun emacsvox-omnivox-components-tests--install-core
-    (windows-root)
-  "Install a fake Omnivox core below WINDOWS-ROOT and return its program."
+    (windows-root &optional arch)
+  "Install a fake Omnivox core for ARCH below WINDOWS-ROOT and return its program."
   (let ((program
          (expand-file-name
-          "Emacsvox/Omnivox/releases/1.7.0-windows-x64/omnivox.exe"
+          (format "Emacsvox/Omnivox/releases/1.7.0-windows-%s/omnivox.exe"
+                  (or arch "x64"))
           windows-root)))
     (emacsvox-wsl-install-tests--write-executable
      program
@@ -194,6 +195,32 @@ Use MANIFEST-SHA256 when supplied instead of ARCHIVE's real digest."
       (should (zerop (car arm-result)))
       (should (string-search "flite\tFlite\tavailable\t" arm-output))
       (should (string-search "piper\tPiper\tunavailable\t0\t" arm-output)))))
+
+(ert-deftest emacsvox-omnivox-component-rejects-mixed-requests-before-changes ()
+  "A bundled or unknown name must not partially install or remove Flite."
+  (emacsvox-omnivox-components-tests--with-fixture
+      (root installer environment windows-root archive)
+    (ignore root archive)
+    (let* ((program (emacsvox-omnivox-components-tests--install-core windows-root))
+           (flite (expand-file-name "flite" (file-name-directory program)))
+           (bad-names '("keynote" "unknown" "" "flite flite")))
+      (dolist (name bad-names)
+        (should (= 2 (car (emacsvox-wsl-install-tests--call
+                            installer environment "--install" "flite" name))))
+        (should-not (file-exists-p flite)))
+      (should (zerop (car (emacsvox-wsl-install-tests--call
+                            installer environment "--install" "flite" "flite"))))
+      (dolist (name bad-names)
+        (should (= 2 (car (emacsvox-wsl-install-tests--call
+                            installer environment "--uninstall" "flite" name))))
+        (should (file-executable-p (expand-file-name "omnivox-flite-helper.exe" flite)))))
+    (let* ((arm (emacsvox-wsl-install-tests--setenv
+                 environment "EMACSVOX_WSL_WINDOWS_ARCHITECTURE" "Arm64"))
+           (program (emacsvox-omnivox-components-tests--install-core windows-root "arm64"))
+           (result (emacsvox-wsl-install-tests--call installer arm "--install" "flite" "piper")))
+      (should (= 1 (car result)))
+      (should (string-search "Piper is not published" (cadr result)))
+      (should-not (file-exists-p (expand-file-name "flite" (file-name-directory program)))))))
 
 (ert-deftest emacsvox-omnivox-component-installer-verifies-and-stages ()
   "A verified module is checked through Omnivox before atomic installation."

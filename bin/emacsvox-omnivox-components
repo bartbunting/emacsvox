@@ -11,7 +11,6 @@ program_name=emacsvox-omnivox-components
 mode=list
 machine=false
 report_target=false
-requested_components=
 
 usage()
 {
@@ -59,26 +58,15 @@ case ${1-} in
         report_target=true
         shift
         ;;
-    --install)
-        mode=install
+    --install|--uninstall)
+        mode=${1#--}
         shift
-        [ "$#" -gt 0 ] || fail "--install requires at least one component" 2
-        requested_components=$*
-        set --
-        ;;
-    --uninstall)
-        mode=uninstall
-        shift
-        [ "$#" -gt 0 ] || fail "--uninstall requires at least one component" 2
-        requested_components=$*
-        set --
+        [ "$#" -gt 0 ] || fail "--$mode requires at least one component" 2
         ;;
     --test)
         mode='test'
         shift
         [ "$#" -eq 1 ] || fail "--test requires exactly one component" 2
-        requested_components=$1
-        set --
         ;;
     -h|--help)
         usage
@@ -89,17 +77,16 @@ case ${1-} in
         fail "unknown option: $1" 2
         ;;
 esac
-if [ "$#" -gt 0 ]; then
+if [ "$mode" = list ] && [ "$#" -gt 0 ]; then
     case $1 in
         --machine)
-            [ "$mode" = list ] || fail "--machine is valid only with --list" 2
             machine=true
             shift
             ;;
         *) fail "unexpected argument: $1" 2 ;;
     esac
+    [ "$#" -eq 0 ] || fail "unexpected extra arguments" 2
 fi
-[ "$#" -eq 0 ] || fail "unexpected extra arguments" 2
 
 script_directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd) ||
     fail "cannot resolve the installer directory"
@@ -476,8 +463,6 @@ verify_staged_component()
 install_component()
 {
     component_metadata "$1"
-    $component_supported ||
-        fail "$component_name is not published for $omnivox_platform"
     destination=$omnivox_install_directory/$component_directory
     installed_helper=$destination/$component_helper
     if [ -f "$installed_helper" ]; then
@@ -613,29 +598,32 @@ test_component()
 
 case $mode in
     list) list_status ;;
-    install)
-        require_core
+    install|uninstall)
+        # Reject invalid names before an earlier argument can change files.
+        for component in "$@"; do
+            component_metadata "$component"
+            if [ "$mode" = install ] && ! "$component_supported"; then
+                fail "$component_name is not published for $omnivox_platform"
+            fi
+        done
+        if [ "$mode" = install ]; then require_core; fi
         seen=' '
-        for component in $requested_components; do
+        for component in "$@"; do
             case $seen in
                 *" $component "*) continue ;;
             esac
             seen="$seen$component "
-            install_component "$component"
+            if [ "$mode" = install ]; then
+                install_component "$component"
+            else
+                uninstall_component "$component"
+            fi
         done
-        printf '\nRestart Omnivox to refresh its engine inventory.\n'
-        ;;
-    uninstall)
-        seen=' '
-        for component in $requested_components; do
-            case $seen in
-                *" $component "*) continue ;;
-            esac
-            seen="$seen$component "
-            uninstall_component "$component"
-        done
-        printf '\nThe verified download cache was kept for reinstall.\n'
+        printf '\n'
+        if [ "$mode" = uninstall ]; then
+            printf 'The verified download cache was kept for reinstall.\n'
+        fi
         printf 'Restart Omnivox to refresh its engine inventory.\n'
         ;;
-    test) test_component "$requested_components" ;;
+    test) test_component "$1" ;;
 esac
