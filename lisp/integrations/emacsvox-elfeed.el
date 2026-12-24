@@ -39,7 +39,14 @@
 (require 'emacsvox-we)
 (require 'elfeed "elfeed" 'no-error)
 
+(defvar elfeed-search-mode-map)
+(declare-function elfeed-search-selected "ext:elfeed-search" (&optional ignore-region))
 (declare-function elfeed-meta "ext:elfeed-db" (thing key &optional default))
+(declare-function elfeed-entry-title "ext:elfeed-db" (entry) t)
+(declare-function elfeed-entry-link "ext:elfeed-db" (entry) t)
+(declare-function elfeed-entry-tags "ext:elfeed-db" (entry) t)
+(declare-function elfeed-tag "ext:elfeed-db" (entry-or-entry-list &rest tags))
+(declare-function elfeed-untag "ext:elfeed-db" (entry-or-entry-list &rest tags))
 
 ;;;  Map Faces to voices
 
