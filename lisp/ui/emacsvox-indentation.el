@@ -248,7 +248,7 @@ Each column adds to this base. Shift arrows adjust it by five milliseconds."
 
 (defun emacsvox-indentation--duration-step ()
   "Set the milliseconds each column adds to fixed-pitch indentation.
-Zero gives every depth the same duration. Shift arrows adjust by one millisecond."
+Zero keeps the duration constant.  Shift arrows change it by one millisecond."
   (interactive)
   (emacsvox-indentation--tone-edit 'emacsvox-indentation--duration-step))
 
@@ -457,13 +457,15 @@ Linked menus may share STATE so changes of scope survive parent navigation."
 ;;;###autoload
 (transient-define-prefix emacsvox-indentation (&optional global)
   "Choose indentation feedback for the current buffer or global defaults.
-With prefix GLOBAL, start with global defaults.  Changes apply immediately;
-closing the menu keeps them.  Global changes preserve buffer-local choices.
-Save defaults explicitly to retain them across sessions. Pitch-tone volume
-uses the selected scope. Shared tone volume always affects all main-stream
-Omnivox tones, independently of that scope.
-Up/down selects a control; left/right changes sections.  Shift-left/right
-adjusts Volume by five percentage points.  Space previews the indentation settings."
+With prefix GLOBAL, start with global defaults.  Changes apply immediately
+and stay in effect when you close the menu.  Changing global defaults keeps
+your buffer-local choices.  Save the defaults to keep them across sessions.
+Pitch-tone volume uses the selected scope.  Shared tone volume always
+affects all main-stream Omnivox tones.
+
+Use Up and Down to select a control and Left and Right to change sections.
+Shift-Left and Shift-Right adjust the selected numeric control.  For shared
+tone volume each step is five percentage points.  Press Space to preview."
   :refresh-suffixes t
   ["Scope and feedback"
    ("g" (lambda () (if (cdr (emacsvox-indentation--state))
@@ -514,9 +516,9 @@ adjusts Volume by five percentage points.  Space previews the indentation settin
    ("l" (lambda () (emacsvox-indentation--tone-label 'emacsvox-indentation--tone-volume)) emacsvox-indentation--tone-volume :transient t)
    ("v" (lambda () (format "Shared tone volume: %d percent" (default-value 'tts-main-tone-volume)))
     emacsvox-indentation--volume :transient t)
-   ("-" "Volume down 5 percent" (lambda () "Lower all main-stream tones by five percentage points; speech volume stays unchanged."
+   ("-" "Volume down 5 percent" (lambda () "Lower main tones by five percentage points without changing speech volume."
       (interactive) (emacsvox-indentation--volume -5)) :transient t)
-   ("+" "Volume up 5 percent" (lambda () "Raise all main-stream tones by five percentage points; speech volume stays unchanged."
+   ("+" "Volume up 5 percent" (lambda () "Raise main tones by five percentage points without changing speech volume."
       (interactive) (emacsvox-indentation--volume 5)) :transient t)]
   ["Try and finish"
    ("SPC" "Preview four-column indentation" emacsvox-indentation--preview :transient t)

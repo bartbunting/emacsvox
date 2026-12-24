@@ -4491,13 +4491,15 @@ Transient.
      ‘C-e d I’
 
      Choose indentation feedback for the current buffer or global defaults.
-     With prefix GLOBAL, start with global defaults.  Changes apply immediately;
-     closing the menu keeps them.  Global changes preserve buffer-local choices.
-     Save defaults explicitly to retain them across sessions. Pitch-tone volume
-     uses the selected scope. Shared tone volume always affects all main-stream
-     Omnivox tones, independently of that scope.
-     Up/down selects a control; left/right changes sections.  Shift-left/right
-     adjusts Volume by five percentage points.  Space previews the indentation settings.
+     With prefix GLOBAL, start with global defaults.  Changes apply immediately
+     and stay in effect when you close the menu.  Changing global defaults keeps
+     your buffer-local choices.  Save the defaults to keep them across sessions.
+     Pitch-tone volume uses the selected scope.  Shared tone volume always
+     affects all main-stream Omnivox tones.
+
+     Use Up and Down to select a control and Left and Right to change sections.
+     Shift-Left and Shift-Right adjust the selected numeric control.  For shared
+     tone volume each step is five percentage points.  Press Space to preview.
 
 2.206.1.2 emacsvox-indentation-tone
 ...................................

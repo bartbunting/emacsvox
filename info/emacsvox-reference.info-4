@@ -4182,9 +4182,9 @@ Function Index
 * emacsvox-indentation <1>:              emacsvox-indentation.
                                                              (line   18)
 * emacsvox-indentation-tone:             emacsvox-indentation.
-                                                             (line   30)
+                                                             (line   32)
 * emacsvox-indentation-tone <1>:         emacsvox-indentation.
-                                                             (line   31)
+                                                             (line   33)
 * emacsvox-info-next-section:            emacsvox-info.      (line   14)
 * emacsvox-info-next-section <1>:        emacsvox-info.      (line   15)
 * emacsvox-info-previous-section:        emacsvox-info.      (line   21)
