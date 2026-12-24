@@ -284,7 +284,9 @@ bytecode-dev: check-emacs config-etc
 bytecode-check: check-emacs
 	@set -eu; \
 		if ! MAKEFLAGS= "$(MAKE_COMMAND)" --no-print-directory -C lisp EMACS="$(EMACS)" --question all; then \
-			echo "Emacsvox byte-code is missing or stale; run make bytecode." >&2; \
+			echo "Emacsvox byte-code is missing or stale." >&2; \
+			echo "After an upgrade or branch change, run make bytecode-rebuild." >&2; \
+			echo "For local edits, run make bytecode." >&2; \
 			exit 1; \
 		fi; \
 		$(EMACS) -Q --batch -l lisp/emacsvox-paths.el \
