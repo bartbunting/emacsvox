@@ -183,15 +183,22 @@ Cancellation suppresses CALLBACK.  Capability discovery is asynchronous too."
         (error (finish nil (error-message-string err))))
       (lambda () (finish nil nil t)))))
 
-(defun omnivox-library--wait (predicate process description &optional seconds)
-  "Wait boundedly for PREDICATE from PROCESS, describing failure with DESCRIPTION."
-  (let ((deadline (+ (float-time) (or seconds omnivox-library--timeout))))
+(defun omnivox-library--wait (predicate process description &optional seconds drain)
+  "Wait up to SECONDS for PREDICATE from PROCESS.
+Report failure with DESCRIPTION.
+With DRAIN, check for a final reply still in the pipe after PROCESS exits."
+  (let ((deadline (+ (float-time) (or seconds omnivox-library--timeout)))
+        exhausted)
     (while (not (funcall predicate))
-      (unless (and (process-live-p process)
+      (unless (and (not exhausted)
                    (not (process-get process 'omnivox-library-retired))
                    (< (float-time) deadline))
         (error "%s: process exited or deadline expired" description))
-      (accept-process-output process 0.05))))
+      (if (process-live-p process)
+          (accept-process-output process 0.05)
+        ;; Emacs can report exit before the filter receives the last reply.
+        ;; Check the predicate once more even if this read reports EOF.
+        (setq exhausted (not (and drain (accept-process-output process 0 nil t))))))))
 
 (defun omnivox-library--supported-p (program)
   "Check PROGRAM's ordinary help before using its local owner extension."
@@ -496,7 +503,7 @@ OWNER sends the private prefix through the speech queue."
     (unwind-protect
         (progn
           (if owner (tts-queue--send-typed process line 'neutral) (process-send-string process line))
-          (omnivox-library--wait (lambda () response) process (plist-get command :command))
+          (omnivox-library--wait (lambda () response) process (plist-get command :command) nil t)
           (when (equal (plist-get response :type) "error")
             (error "%s" (plist-get response :message)))
           response)

@@ -338,7 +338,7 @@
           (setenv "OMNIVOX_PROGRAM" server)
           (setenv "OMNIVOX_CONFIG_DIR" (funcall native-path config))
           (setenv "OMNIVOX_VOICE_ROOT" (funcall native-path (expand-file-name "voices" root)))
-          (setenv "OMNIVOX_LOG_DIRECTORY" logs)
+          (setenv "OMNIVOX_LOG_DIRECTORY" (expand-file-name "active" logs))
           (setenv "EMACSVOX_OMNIVOX_CONFIG_FILE" (expand-file-name "absent-launcher-config" root))
           (setenv "OMNIVOX_AUDIO_OUTPUT" "null")
           (setenv "OMNIVOX_ENGINE" "espeak")
@@ -378,6 +378,11 @@
       (dolist (process attempts)
         (when (process-live-p process) (omnivox-library--retire process)))
       (delete-directory root t)
+      ;; The launcher's log filter can still create its final retention list.
+      ;; Detach its private directory before walking the files for deletion.
+      (let ((active (expand-file-name "active" logs)))
+        (when (file-directory-p active)
+          (rename-file active (expand-file-name "finished" logs))))
       (delete-directory logs t))))
 
 (defun omnivox-library-tests--removal-review ()
@@ -690,6 +695,40 @@
           (should (equal (plist-get (omnivox-library--request process '(:command "inspect")) :state) "pending"))
           (should (zerop (hash-table-count (process-get process 'omnivox-library-pending)))))
       (delete-process process))))
+
+(ert-deftest omnivox-library-retirement-reads-the-final-reply-after-exit ()
+  "A worker can exit before Emacs passes its last bytes to the filter."
+  (dolist (worker '("owner" "other" nil))
+    (let ((process (make-pipe-process :name "final receipt" :noquery t))
+          chunks retired)
+      (unwind-protect
+          (cl-letf (((symbol-function 'tts-queue--send-typed)
+                     (lambda (source request _kind)
+                       (when worker
+                         (let* ((body (string-remove-prefix "OMNIVOX-LOCAL " request))
+                                (id (plist-get (json-parse-string body :object-type 'plist) :request_id))
+                                (reply (list :request_id id :type "retired" :worker worker)))
+                           (setq chunks (list "OMNIVOX-LOCAL " (concat (json-serialize reply) "\n")))))
+                       (delete-process source)))
+                    ((symbol-function 'accept-process-output)
+                     (lambda (source seconds &rest _)
+                       (should (eq source process))
+                       (should (zerop seconds))
+                       (when chunks
+                         (omnivox--control-process-filter source (pop chunks))
+                         chunks)))
+                    ((symbol-function 'tts--retire-process)
+                     (lambda (source) (setq retired source))))
+            (process-put process 'omnivox-library-owner '(:worker "owner"))
+            (if (equal worker "owner")
+                (progn (omnivox-library--retire process) (should (eq retired process)))
+              (should-error (omnivox-library--retire process))
+              (should-not retired)
+              (should-not (process-get process 'omnivox-library-retired)))
+            (should-not chunks)
+            (should (zerop (hash-table-count (process-get process 'omnivox-library-pending)))))
+        (tts--release-process-input process)
+        (when (process-live-p process) (delete-process process))))))
 
 (ert-deftest omnivox-library-retirement-is-bound-to-native-owner ()
   (let ((process (make-pipe-process :name "library owner correlation" :noquery t)))
