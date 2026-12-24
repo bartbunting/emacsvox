@@ -44,6 +44,9 @@
 (defvar emacsvox-org--context-feedback-pending nil
   "Non-nil while an interactive Org context command still needs feedback.")
 
+(defvar emacsvox-org--agenda-source-command nil
+  "Source command whose result will be announced by the agenda.")
+
 (defun emacsvox-org--feedback-facts (role event action)
   "Return Org facts for ROLE, EVENT, and user-visible ACTION."
   (append

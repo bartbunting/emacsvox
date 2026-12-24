@@ -45,9 +45,6 @@
 (defvar emacsvox--message-presenter)
 (defvar org-agenda-loop-over-headlines-in-active-region)
 
-(defvar emacsvox-org--agenda-source-command nil
-  "Source command whose result will be announced by the agenda.")
-
 (defvar emacsvox-org--agenda-region-buffer nil
   "Agenda in which Org is stepping through a selection.")
 

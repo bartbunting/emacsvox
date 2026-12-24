@@ -1,0 +1,142 @@
+;;; emacsvox-org-context.el --- Context-sensitive Org command feedback  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Bart Bunting
+;; Copyright (C) 2026 Emacsvox contributors
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;; Author: Bart Bunting <bart@ursys.com.au>
+;; Maintainer: Emacsvox contributors
+;; Keywords: Emacsvox, org
+;; URL: https://github.com/bartbunting/emacsvox
+
+;; This file is part of Emacsvox.
+;;
+;; Emacsvox is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation; either version 2, or (at your option)
+;; any later version.
+;;
+;; Emacsvox is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; Choose between outline, checkbox and table feedback after Org acts.
+;; When one command delegates to another, let the command that knows the
+;; result speak it once.
+
+;;; Code:
+
+(require 'emacsvox-preamble)
+(require 'emacsvox-org-presentation)
+(require 'emacsvox-org-outline)
+(require 'emacsvox-org-tables)
+(require 'emacsvox-org-checkboxes)
+(require 'org)
+(require 'org-element)
+
+(defvar emacsvox-speak-messages)
+
+;;; Tab and visibility
+
+(defun emacsvox-org--cycle (target original arguments)
+  "Call ORIGINAL with ARGUMENTS for TARGET, then read the cell or fold state."
+  (let ((before (and (eq ems--interactive-fn-name target)
+                     (emacsvox-org--heading-visibility))))
+    (prog1
+        ;; Org delegates Tab and Shift Tab to advised field commands.
+        (let ((emacsvox-org-table-after-movement-function #'ignore))
+          (apply original arguments))
+      (cond
+       ((org-at-table-p 'any)
+        (emacsvox-org--present-table-after-movement))
+       ((ems-interactive-p target)
+        ;; Let Org's own visibility message finish before the line.
+        (let ((tts-stop-immediately nil))
+          (emacsvox-org--present-visibility before)))))))
+
+(defun emacsvox-org--show-outline (target original arguments)
+  "Read the change in visibility after TARGET calls ORIGINAL with ARGUMENTS."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil)
+          (before (emacsvox-org--heading-visibility)))
+      (prog1 (apply original arguments)
+        (if (and (eq target 'org-ctrl-c-tab) (org-at-table-p 'any))
+            (emacsvox-org--present-table-change 'visibility-changed 'button)
+          (emacsvox-org--present-visibility before 'button))))))
+
+;;; Document and item changes
+
+(defun emacsvox-org--present-document-state (action icon)
+  "Present the current Org line after ACTION, with compatibility ICON."
+  (if (org-at-table-p 'any)
+      (emacsvox-org--present-table-change action icon)
+    (emacsvox-org-speak-line-semantically
+     'state-change 'state-changed action icon)))
+
+(defun emacsvox-org--option-toggled (target)
+  "Read the change made by TARGET unless the agenda will report it."
+  (when (and (ems-interactive-p target)
+             (not (eq emacsvox-org--agenda-source-command target)))
+    (emacsvox-org--submit-text
+     (emacsvox-org--line-content)
+     (emacsvox-org--feedback-facts
+      'org-content 'state-changed 'option-toggled)
+     'state-change 'button)))
+
+(defun emacsvox-org--change-document
+    (target original arguments action icon)
+  "Call ORIGINAL with ARGUMENTS for the interactive command TARGET.
+Report ACTION and ICON unless a delegated command already spoke."
+  (if (or (eq emacsvox-org--agenda-source-command target)
+          (not (eq ems--interactive-fn-name target)))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil)
+          (emacsvox-org--context-feedback-pending t))
+      (prog1 (apply original arguments)
+        ;; Shift arrows delegate to TODO, bullet and item commands.
+        (when emacsvox-org--context-feedback-pending
+          (emacsvox-org--present-document-state action icon))))))
+
+(defun emacsvox--advice-org-ctrl-c-ctrl-c-around
+    (original &rest arguments)
+  "Own interactive Org context-action feedback, including field-editor exit."
+  (if (not (eq ems--interactive-fn-name 'org-ctrl-c-ctrl-c))
+      (apply original arguments)
+    (let* ((finish (bound-and-true-p org-finish-function))
+           (item (and (not finish) (derived-mode-p 'org-mode) (org-at-item-p)))
+           (before (and item (emacsvox-org--checkbox-state)))
+           (radio (and item (or (bound-and-true-p org-list-checkbox-radio-mode)
+                                (org-at-radio-list-p))))
+           (siblings
+            (when (and item (not radio) (car arguments))
+              (let ((context (org-element-context)))
+                (when (org-element-type-p context 'plain-list)
+                  (let* ((struct (org-element-property :structure context))
+                         (items (org-list-get-all-items
+                                 (org-element-contents-begin context) struct
+                                 (org-list-prevs-alist struct))))
+                    (when (cdr items) (emacsvox-org--checkbox-snapshot items)))))))
+           (emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (let ((state (and before (emacsvox-org--checkbox-state))))
+          (cond
+           ((eq finish 'org-table-finish-edit-field)
+            (emacsvox-org--present-table-change 'table-editor-closed 'close-object))
+           (siblings (emacsvox-org--present-checkbox-group siblings))
+           ((and state
+                 (or (not (eq before state))
+                     (and (eq state 'partial) (equal (car arguments) '(16))
+                          (org-element-type-p (org-element-context) '(item paragraph)))))
+            (emacsvox-org--present-checkbox before state radio))
+           (t (emacsvox-org--present-document-state 'context-action 'button))))))))
+
+(provide 'emacsvox-org-context)
+
+;;; emacsvox-org-context.el ends here

@@ -679,6 +679,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-org-agenda-navigation:: Org agenda motion and entry previews.
 * emacsvox-org-agenda-reading:: Org agenda rows and source titles.
 * emacsvox-org-checkboxes:: Checkbox feedback for Org and Orgalist.
+* emacsvox-org-context:: Context-sensitive Org command feedback.
 * emacsvox-org-editing:: Editing and line movement in Org.
 * emacsvox-org-outline:: Org headings and structural navigation.
 * emacsvox-org-presentation:: Speech for Org documents and agendas.
@@ -8634,21 +8635,3 @@ saved by emacs along with other custom settings.  Function
 ‘emacsvox-company-frontend’ handles providing spoken feedback, and
 leaves it to other frontends on COMPANY-FRONTENDS to generate their own
 feedback.
-
-
-File: emacsvox-reference.info,  Node: emacsvox-compile,  Next: emacsvox-completion-field,  Prev: emacsvox-company,  Up: Emacsvox Commands And Options
-
-2.113 emacsvox-compile
-======================
-
-This module makes compiling code from inside Emacs speech friendly.
-
-2.113.1 Emacsvox-Compile Commands
----------------------------------
-
-2.113.1.1 emacsvox-compilation-speak-error
-..........................................
-
- -- Command: emacsvox-compilation-speak-error
-
-     Speech feedback about the compilation error.

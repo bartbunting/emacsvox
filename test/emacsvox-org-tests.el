@@ -26,6 +26,7 @@
               ("emacsvox-org-outline" . emacsvox-org-heading-facts)
               ("emacsvox-org-checkboxes" . emacsvox-org--checkbox-state)
               ("emacsvox-org-editing" . emacsvox-org--deletion-facts)
+              ("emacsvox-org-context" . emacsvox-org--cycle)
               ("emacsvox-org" . emacsvox-org-mode-setup))))
   "Org libraries in load order and a definition from each.")
 
@@ -55,25 +56,18 @@
              (dolist (file ',(cdr files))
                (load file nil t t))
              (when (or (featurep 'emacsvox-org) (featurep 'org-agenda)
-                       (memq 'emacsvox-org-enable-aural-annotations org-mode-hook)
-                       (advice-member-p 'emacsvox--advice-org-next-visible-heading-after
-                                        'org-next-visible-heading)
-                       (advice-member-p 'emacsvox--advice-org-toggle-checkbox-around
-                                        'org-toggle-checkbox)
-                       (advice-member-p 'emacsvox--advice-org-delete-char-around
-                                        'org-delete-char)
                        (assq 'org-mode emacsvox-table-reader--adapters)
-                       (advice-member-p 'emacsvox--advice-org-table-next-field-after
-                                        'org-table-next-field)
+                       (memq 'emacsvox-org-enable-aural-annotations org-mode-hook)
+                       (memq 'emacsvox-org-mode-setup org-mode-hook)
                        (memq 'emacsvox-org--agenda-mode-setup
-                             (bound-and-true-p org-agenda-mode-hook))
-                       (advice-member-p 'emacsvox--advice-org-agenda-next-line-around
-                                        'org-agenda-next-line)
-                       (advice-member-p 'emacsvox--advice-org-agenda-set-tags-around
-                                        'org-agenda-set-tags)
-                       (advice-member-p 'emacsvox--advice-org-toggle-tag-around
-                                        'org-toggle-tag))
-               (error "The Org helpers activated commands")))))
+                             (bound-and-true-p org-agenda-mode-hook)))
+               (error "The Org helpers activated buffer setup"))
+             (dolist (command '(org-agenda-next-line org-agenda-set-tags org-toggle-tag
+                                org-next-visible-heading org-table-next-field
+                                org-toggle-checkbox org-delete-char
+                                org-cycle org-ctrl-c-ctrl-c))
+               (when (advice-member-p 'emacsvox command)
+                 (error "The Org helpers advised %s" command))))))
     (with-temp-buffer
       (unless (zerop (call-process
                       (expand-file-name invocation-name invocation-directory) nil t nil

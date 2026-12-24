@@ -55,6 +55,7 @@
 (require 'emacsvox-org-outline)
 (require 'emacsvox-org-checkboxes)
 (require 'emacsvox-org-editing)
+(require 'emacsvox-org-context)
 (defvar org-ans2 nil)
 (defvar org-multi-keymap)
 (defvar emacsvox-speak-messages)
@@ -463,52 +464,73 @@ Before doing so, re-align the table if necessary."
   (org-table-fedit-toggle-coordinates "Table coordinate display changed")
   (org-table-show-reference "Table reference highlighted"))
 
-;;; Cycling and visibility in outlines and tables
+;;; Commands that depend on the object at point
 
-(cl-loop
- for target in '(org-cycle org-shifttab)
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Present the final table cell or the result of visibility cycling."
-       (let ((before (and (eq ems--interactive-fn-name ',target)
-                          (emacsvox-org--heading-visibility))))
-         (prog1
-             ;; Org delegates Tab and Shift Tab to advised field commands.
-             (let ((emacsvox-org-table-after-movement-function #'ignore))
-               (apply original arguments))
-           (cond
-            ((org-at-table-p 'any)
-             (emacsvox-org--present-table-after-movement))
-            ((ems-interactive-p ',target)
-             ;; Let Org's own visibility message finish before the line.
-             (let ((tts-stop-immediately nil))
-               (emacsvox-org--present-visibility before)))))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--cycle
+  org-cycle org-shifttab)
 
-(cl-loop
- for target in
- '(org-fold-reveal org-fold-show-children org-fold-show-subtree
-   org-cycle-force-archived org-ctrl-c-tab)
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Call an interactive Org visibility command and present its new state."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((emacsvox-speak-messages nil)
-               (before (emacsvox-org--heading-visibility)))
-           (prog1 (apply original arguments)
-             (if (and (eq ',target 'org-ctrl-c-tab) (org-at-table-p 'any))
-                 (emacsvox-org--present-table-change 'visibility-changed 'button)
-               (emacsvox-org--present-visibility before 'button))))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--show-outline
+  org-fold-reveal org-fold-show-children org-fold-show-subtree
+  org-cycle-force-archived org-ctrl-c-tab)
+
+(emacsvox-org--advise :after emacsvox-org--option-toggled
+  org-toggle-archive-tag org-toggle-comment)
+
+(emacsvox-org--advise :around emacsvox-org--change-document
+  (org-set-tags-command tags-changed button)
+  (org-schedule planning-changed button)
+  (org-deadline planning-changed button)
+  (org-set-effort effort-changed button)
+  (org-inc-effort effort-changed button)
+  (org-set-property property-changed button)
+  (org-set-property-and-value property-changed button)
+  (org-toggle-ordered-property property-changed button)
+  (org-update-statistics-cookies statistics-updated button)
+  (org-toggle-fixed-width display-changed button)
+  (org-toggle-pretty-entities display-changed button)
+  (org-toggle-timestamp-overlays display-changed button)
+  (org-insert-heading-respect-content heading-edited open-object)
+  (org-insert-todo-heading-respect-content heading-edited open-object)
+  (org-ctrl-c-ret heading-edited open-object)
+  (org-ctrl-c-star context-action button)
+  (org-ctrl-c-minus context-action button)
+  (org-list-make-subtree subtree-changed button)
+  (org-clone-subtree-with-time-shift subtree-changed yank-object)
+  (org-transpose-element subtree-changed button)
+  (org-sort subtree-changed button)
+  (org-date-from-calendar timestamp-changed select-object)
+  (org-timestamp timestamp-changed select-object)
+  (org-timestamp-inactive timestamp-changed select-object)
+  (org-shiftleft context-action button)
+  (org-shiftright context-action button)
+  (org-shiftup context-action button)
+  (org-shiftdown context-action button)
+  (org-shiftcontrolleft context-action button)
+  (org-shiftcontrolright context-action button)
+  (org-shiftcontrolup context-action button)
+  (org-shiftcontroldown context-action button)
+  (org-toggle-tags-groups tags-changed button)
+  (org-dblock-update context-action button)
+  (org-dynamic-block-insert-dblock context-action open-object)
+  (org-insert-drawer property-changed open-object)
+  (org-emphasize context-action button)
+  (org-comment-dwim option-toggled button)
+  (org-kill-note-or-show-branches context-action button)
+  (org-return-and-maybe-indent line-inserted select-object)
+  (org-open-line line-inserted select-object)
+  (org-add-note note-changed button)
+  (org-paste-special special-edit yank-object)
+  (org-increase-number-at-point special-edit button)
+  (org-decrease-number-at-point special-edit button)
+  (org-footnote-action special-edit button)
+  (org-latex-preview preview-changed button)
+  (org-narrow-to-block narrowed button)
+  (org-narrow-to-element narrowed button))
+
+(advice-add
+ 'org-ctrl-c-ctrl-c :around
+ #'emacsvox--advice-org-ctrl-c-ctrl-c-around
+ '((name . emacsvox)))
 
 ;;; Editing and line movement
 
@@ -548,30 +570,6 @@ Before doing so, re-align the table if necessary."
 (emacsvox-org--advise :after emacsvox-org--item-boundary
   org-beginning-of-item org-beginning-of-item-list
   org-end-of-item org-end-of-item-list)
-
-;;;  toggles:
-
-(cl-loop
- for target in
- '(
-   org-toggle-archive-tag org-toggle-comment)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after an interactive Org toggle."
-       (when (and (ems-interactive-p ',target)
-                  (not (eq emacsvox-org--agenda-source-command ',target)))
-         (emacsvox-org--submit-text
-          (emacsvox-org--line-content)
-          (emacsvox-org--feedback-facts
-           'org-content 'state-changed 'option-toggled)
-          'state-change 'button)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
-
-;;;  ToDo:
 
 ;;;  timestamps and calendar:
 
@@ -1596,15 +1594,6 @@ Only use the change cue when CHANGED is non-nil."
  'org-todo :around #'emacsvox--advice-org-todo-around
  '((name . emacsvox)))
 
-;;;  Metadata and context-sensitive state:
-
-(defun emacsvox-org--present-document-state (action icon)
-  "Present the current Org line after ACTION, with compatibility ICON."
-  (if (org-at-table-p 'any)
-      (emacsvox-org--present-table-change action icon)
-    (emacsvox-org-speak-line-semantically
-     'state-change 'state-changed action icon)))
-
 (defun emacsvox-org--priority-score (original arguments)
   "Read the score Org shows when calling ORIGINAL with ARGUMENTS."
   (let* (score
@@ -1666,75 +1655,6 @@ Only use the change cue when CHANGED is non-nil."
      (advice-add ',target :around #',function '((name . emacsvox))))))
 
 (cl-loop
- for (target action icon) in
- '((org-set-tags-command tags-changed button)
-   (org-schedule planning-changed button)
-   (org-deadline planning-changed button)
-   (org-set-effort effort-changed button)
-   (org-inc-effort effort-changed button)
-   (org-set-property property-changed button)
-   (org-set-property-and-value property-changed button)
-   (org-toggle-ordered-property property-changed button)
-   (org-update-statistics-cookies statistics-updated button)
-   (org-toggle-fixed-width display-changed button)
-   (org-toggle-pretty-entities display-changed button)
-   (org-toggle-timestamp-overlays display-changed button)
-   (org-insert-heading-respect-content heading-edited open-object)
-   (org-insert-todo-heading-respect-content heading-edited open-object)
-   (org-ctrl-c-ret heading-edited open-object)
-   (org-ctrl-c-star context-action button)
-   (org-ctrl-c-minus context-action button)
-   (org-list-make-subtree subtree-changed button)
-   (org-clone-subtree-with-time-shift subtree-changed yank-object)
-   (org-transpose-element subtree-changed button)
-   (org-sort subtree-changed button)
-   (org-date-from-calendar timestamp-changed select-object)
-   (org-timestamp timestamp-changed select-object)
-   (org-timestamp-inactive timestamp-changed select-object)
-   (org-shiftleft context-action button)
-   (org-shiftright context-action button)
-   (org-shiftup context-action button)
-   (org-shiftdown context-action button)
-   (org-shiftcontrolleft context-action button)
-   (org-shiftcontrolright context-action button)
-   (org-shiftcontrolup context-action button)
-   (org-shiftcontroldown context-action button)
-   (org-toggle-tags-groups tags-changed button)
-   (org-dblock-update context-action button)
-   (org-dynamic-block-insert-dblock context-action open-object)
-   (org-insert-drawer property-changed open-object)
-   (org-emphasize context-action button)
-   (org-comment-dwim option-toggled button)
-   (org-kill-note-or-show-branches context-action button)
-   (org-return-and-maybe-indent line-inserted select-object)
-   (org-open-line line-inserted select-object)
-   (org-add-note note-changed button)
-   (org-paste-special special-edit yank-object)
-   (org-increase-number-at-point special-edit button)
-   (org-decrease-number-at-point special-edit button)
-   (org-footnote-action special-edit button)
-   (org-latex-preview preview-changed button)
-   (org-narrow-to-block narrowed button)
-   (org-narrow-to-element narrowed button))
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Call an interactive Org state command quietly and present its result."
-       (if (or (eq emacsvox-org--agenda-source-command ',target)
-               (not (eq ems--interactive-fn-name ',target)))
-           (apply original arguments)
-         (let ((emacsvox-speak-messages nil)
-               (emacsvox-org--context-feedback-pending t))
-           (prog1 (apply original arguments)
-             ;; Shift arrows delegate to TODO, bullet and item commands.
-             (when emacsvox-org--context-feedback-pending
-               (emacsvox-org--present-document-state ',action ',icon))))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
-
-(cl-loop
  for (target role action icon fallback) in
  '((org-agenda-file-to-front org-content agenda-file-changed button
                              "Agenda file moved to the front")
@@ -1786,44 +1706,6 @@ Only use the change cue when CHANGED is non-nil."
 (advice-add
  'org-cycle-agenda-files :around
  #'emacsvox--advice-org-cycle-agenda-files-around
- '((name . emacsvox)))
-
-(defun emacsvox--advice-org-ctrl-c-ctrl-c-around
-    (original &rest arguments)
-  "Own interactive Org context-action feedback, including field-editor exit."
-  (if (not (eq ems--interactive-fn-name 'org-ctrl-c-ctrl-c))
-      (apply original arguments)
-    (let* ((finish (bound-and-true-p org-finish-function))
-           (item (and (not finish) (derived-mode-p 'org-mode) (org-at-item-p)))
-           (before (and item (emacsvox-org--checkbox-state)))
-           (radio (and item (or (bound-and-true-p org-list-checkbox-radio-mode)
-                                (org-at-radio-list-p))))
-           (siblings
-            (when (and item (not radio) (car arguments))
-              (let ((context (org-element-context)))
-                (when (org-element-type-p context 'plain-list)
-                  (let* ((struct (org-element-property :structure context))
-                         (items (org-list-get-all-items
-                                 (org-element-contents-begin context) struct
-                                 (org-list-prevs-alist struct))))
-                    (when (cdr items) (emacsvox-org--checkbox-snapshot items)))))))
-           (emacsvox-speak-messages nil))
-      (prog1 (apply original arguments)
-        (let ((state (and before (emacsvox-org--checkbox-state))))
-          (cond
-           ((eq finish 'org-table-finish-edit-field)
-            (emacsvox-org--present-table-change 'table-editor-closed 'close-object))
-           (siblings (emacsvox-org--present-checkbox-group siblings))
-           ((and state
-                 (or (not (eq before state))
-                     (and (eq state 'partial) (equal (car arguments) '(16))
-                          (org-element-type-p (org-element-context) '(item paragraph)))))
-            (emacsvox-org--present-checkbox before state radio))
-           (t (emacsvox-org--present-document-state 'context-action 'button))))))))
-
-(advice-add
- 'org-ctrl-c-ctrl-c :around
- #'emacsvox--advice-org-ctrl-c-ctrl-c-around
  '((name . emacsvox)))
 
 ;;;  Links and refiling:
