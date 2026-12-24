@@ -8,6 +8,67 @@ Maintained by Emacsvox Contributors.
 
 Released notes are preserved in [[file:NEWS-2026.11.0][NEWS for Emacsvox 2026.11.0]].
 
+** Before you upgrade
+
+Emacsvox still requires Emacs 30.2 or newer and Transient 0.13.3 or
+newer. If you use Agent Shell, upgrade it to at least 1.0.4 before
+starting Emacsvox.
+
+If you run from a source checkout, run =make bytecode-rebuild= after
+updating and start a fresh Emacs. Old compiled files can hide the
+new libraries. If your init file loads individual files by pathname,
+check your paths for terminals, tables, Agent Shell, Magit, Notmuch
+and Org. The usual =lisp/emacsvox-setup.el= entry point still works.
+
+If you use Ghostel 0.69.0, use a protected password prompt for secrets.
+Ghostel can display text that a program asks the terminal to conceal.
+Emacsvox can speak it, retain it in command output review and include
+it in speech logs. Turning off automatic speech still allows review.
+
+** Choose a reading language and preferred voices
+
+With Omnivox 1.20.0, press ~C-e H s l~ in a document and enter a
+language such as =fr=. Read a line with ~C-e l~. To restore the
+inherited language, repeat the command and leave the answer empty.
+Notifications keep their usual voices.
+
+Press ~C-e H s v~ to choose which voices to try first. If the voices
+are unavailable or your server cannot select a language, you can have
+Emacsvox tell you and continue in the usual voice or pause reading.
+
+In the voice editor, expand /Fallbacks/ and open a US English
+Eloquence or Clarus choice. Choose /Copy tuning to another synthesiser/
+to compare samples, review settings that cannot transfer and add a
+fallback to your draft. Your primary voice stays the same.
+
+** Follow quoted replies in mail
+
+Press ~C-e H o m~ to choose voices, tones or auditory icons for four
+levels of quoted text in Message, Notmuch and Gnus. You can share a
+choice across all three or change it for one mode.
+
+** Follow Agent Shell sessions and keep drafts separate
+
+You can review earlier answers without hearing your unfinished prompt.
+Sending a queued prompt preserves the draft and your position in it.
+Question choices announce their state and inline previews. List editing
+announces indentation and continuation in both prompt editors. Session
+headers include the title. Copying a rendered element confirms the
+action even with message speech off.
+
+With Agent Shell 1.0.7 or newer, run ~M-x agent-shell-list-buffers RET~.
+Use Up and Down to hear each session's name, title and status, then
+press ~RET~ to visit it. With Agent Shell 1.1.5 or newer, expand the
+usage heading after a turn to hear available figures such as context
+used, cost and when a limit resets.
+
+** Keep your column in a table
+
+In Tabulated List mode, moving between rows keeps the printed column
+even when headings repeat or are empty. Press ~C-e C-t C-r~ to enter
+table reading at the current cell. Use Control-Meta arrows to read
+individual cells, Up and Down for rows and ~q~ to leave table reading.
+
 ** Choose how to hear Greek letters
 
 Emacsvox now reads Greek letters by name, even in words. For example,
@@ -15,6 +76,13 @@ you hear /delta sigma/ for =ΔΣ=. This can keep a line in your usual
 voice. Press ~C-e H s A e~ and choose /Isolated letters only/ to preserve
 adjacent Greek letters or /Original text/ to leave all Greek to the
 speech engine.
+
+** Read drawn text trees in documents
+
+Move Up or Down through a tree in an Org example block, a plain-text Markdown
+fence or a standalone paragraph in Text mode. Hear the labels and changes of
+depth using your Trees settings. Editing and copying preserve the drawing.
+Try the [[file:../examples/tree-examples.org][text tree examples]].
 
 ** Hear which Emacs window is selected
 
@@ -38,7 +106,13 @@ and binaural tones. If your speech server cannot play icons, use
 ~M-x customize-option RET~ and enter ~emacsvox-play-program~ to choose
 a local player.
 
-** Use Ghostel with the terminal speech and review keys
+** Use the same speech and review commands in Term, EAT and Ghostel
+
+Start Emacs's built-in terminal with ~M-x term RET~. Term now uses
+the same automatic speech as EAT and Ghostel. Press ~C-e q o~ to
+repeat a shell reply or ~C-e q r~ to freeze the screen for review.
+Term keeps its live review pointer. Press ~C-t .~ to place it at
+the program cursor and ~C-t p~ to read the previous line.
 
 With Ghostel installed, run ~M-x ghostel RET~. Ghostel offers to
 download or build its native module if needed. Emacsvox enables
@@ -52,15 +126,39 @@ When you hear “Permission requested”, press ~C-e q t~ to hear the
 program's message. Background monitoring can give a cue without
 reading that message aloud.
 
-Ghostel 0.69.0 can display text that a program asks the terminal to
-conceal. Emacsvox can then speak it and speech logs can record it.
+** Edit a terminal draft and complete commands
 
-** Review shell replies in EAT and Ghostel
+In line mode, press ~TAB~ to complete a command or filename in Emacs.
+You hear a unique match. With Corfu enabled, use Up and Down to hear
+the choices and ~RET~ to accept one. With the menu closed, ~RET~ sends
+the line. Term falls back to indentation if there is no match. In
+character or semi-character mode, ~TAB~ goes to the program.
+
+Press ~M-p~ or ~M-n~ to hear the recalled draft. Within the draft,
+~C-d~ announces the deleted character. At an empty shell prompt it
+can close the shell. Term can also send end of file at the end of a
+nonempty draft.
+
+In Ghostel, press ~C-c C-l~ for line mode. Press ~C-c C-j~ to hear
+“Semi-character input mode” and pass the draft to the program. In
+Term, ~C-c C-j~ enters line mode and ~C-c C-k~ restores character mode.
+
+** Monitor a changing part of the terminal
+
+Press ~C-e q g d~ to define a numbered rectangle. You can read or
+copy it in any of the three terminals. For example, define region 1
+around a job's state and region 2 around its latest message. Press
+~C-e q g t 1 RET~ to watch the state, then ~C-e q g f 2 RET~ to hear
+the message whenever that state changes. Press ~C-e q g 0~ to stop
+monitoring without losing your regions.
+
+** Review shell replies
 
 Press ~C-e q o~ to hear the latest command output without disturbing
-your draft. In semi-character mode, press ~C-u C-e q o~ to browse
-recent replies. Use ~M-p~ and ~M-n~ to move between results, ~C-r~
-and ~C-s~ to search and ~q~ to return.
+your draft. To browse recent replies, press ~C-u C-e q o~ in
+semi-character mode or ~C-c C-u C-e q o~ in Term character mode.
+Use ~M-p~ and ~M-n~ to move between results, ~C-r~ and ~C-s~ to
+search and ~q~ to return.
 
 Emacsvox keeps up to 20 results in memory per terminal session, even
 with automatic speech off. When recent lines identify the shell,
@@ -69,15 +167,15 @@ GNU Screen. You hear about gaps Emacsvox detects.
 Protected input clears this history and closes both review buffers.
 
 The [[info:emacsvox#Terminal Speech][Terminal Speech]] chapter brings together screen review, settings,
-tmux, GNU Screen and application guides. The EAT and Ghostel chapters
-cover setup, keys and limitations for each package.
+tmux, GNU Screen and application guides. The Term, EAT and Ghostel
+chapters cover setup, keys and limitations for each terminal.
 
-** Adjust terminal speech in EAT and Ghostel
+** Adjust terminal speech
 
 ~C-e S~ changes speech for the current terminal. Press ~w~ to save
 foreground speech, background monitoring, prompt feedback, detail,
-running output and both progress settings for EAT and Ghostel.
-Local overrides remain in effect.
+running output and both progress settings for all three terminals.
+Local overrides and saved settings under the earlier EAT names still work.
 
 You hear percentages from visible progress bars and short status
 lines, including in recognised tmux and GNU Screen windows. Press
@@ -85,7 +183,7 @@ lines, including in recognised tmux and GNU Screen windows. Press
 is the default. Press ~C-e S i~ to set the interval for Periodic.
 Use ~C-e q t~ for the latest reading or question, even with progress off.
 
-** Follow a shell and full-screen applications in EAT and Ghostel
+** Follow a shell and full-screen applications
 
 Emacsvox now reads recognised shell prompts by default, including
 after =clear= and after command output in tmux or GNU Screen. When
@@ -130,7 +228,7 @@ automatic refreshes. Press ~C-e q b~ for the visible
 command and arguments along with the figures. Speech text logs can
 include the arguments you read.
 
-** Navigate tmux and GNU Screen in EAT and Ghostel
+** Navigate tmux and GNU Screen
 
 In =tmux=, press ~C-b "~ to hear “Split, bottom pane” or ~C-b %~
 to hear “Split, right pane”. Use ~C-b o~ to hear the pane you reach
@@ -177,7 +275,7 @@ At a recognised shell prompt in either program, Up and Down read the
 recalled command or restored draft when it fits on the same row.
 This uses the editing choice, even with output off.
 
-** Hear questions and check terminal feedback in EAT and Ghostel
+** Hear questions and check terminal feedback
 
 After a simple SSH login, completion and prompt feedback can follow
 the remote shell while the local prompt is still visible. Hear the
@@ -185,8 +283,16 @@ current choice, checkbox, field or button in =whiptail= and =dialog=.
 At Git’s English =git add -p= prompt, hear the file, hunk number and
 changed lines before deciding what to stage.
 
-Press ~C-e q b~ to read the active area or ~C-e q e~ to explain a
-speech decision. ~C-e q z~ pauses or resumes terminal feedback.
+Press ~C-e q b~ to read the active area. Press ~C-e q e~ after a
+silent action to check what Emacsvox recognised, including which
+program handled ~TAB~ or whether ~C-d~ deleted a character. The
+explanation omits the text itself. Press ~C-e q z~ to pause or
+resume terminal feedback.
+
+To time a delayed reply in line mode, type a command, press
+~C-u C-e q e~ and send the line with ~RET~. Repeat ~C-u C-e q e~
+within a minute to hear when Emacsvox saw an update and requested
+speech. The timing record omits the keys, screen text and spoken text.
 
 On the main screen, a pause during a matching multiline paste no
 longer makes Emacsvox read part of the echo. If a menu starts while
@@ -205,17 +311,3 @@ If you use the optional fixes for EAT 0.9.4 from the Emacsvox source
 checkout, you hear a warning when EAT first loads after its files
 change. Run ~make eat-patches-check~ in the checkout to check the
 installation. Upgrades never trigger automatic patching.
-
-** Agent Shell now requires version 1.0.4 or newer
-
-Update Agent Shell before enabling its Emacsvox integration. Question choices
-announce their state and inline previews. List editing announces indentation
-and continuation in both prompt editors. Session headers include the title,
-and copying a rendered element confirms the action with message speech off.
-
-** Read drawn text trees in documents
-
-Move Up or Down through a tree in an Org example block, a plain-text Markdown
-fence or a standalone paragraph in Text mode. Hear the labels and changes of
-depth using your Trees settings. Editing and copying preserve the drawing.
-Try the [[file:../examples/tree-examples.org][text tree examples]].
