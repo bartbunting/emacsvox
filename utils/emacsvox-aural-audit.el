@@ -76,7 +76,7 @@ The removed named helpers remain listed so calls cannot be reintroduced.")
      emacsvox-agent-shell--notify-background)
     (emacsvox-markdown.el
      emacsvox-markdown--call-with-aural-presentation)
-    (emacsvox-org.el
+    ("integrations/org/"
      emacsvox-org--call-with-aural-presentation
      emacsvox-org--present-feedback
      emacsvox-org--present-feedback-after)
@@ -94,6 +94,9 @@ The removed named helpers remain listed so calls cannot be reintroduced.")
      emacsvox-comint--present-feedback
      emacsvox-comint--present-feedback-after))
   "Migrated modules and calls that establish semantic icon context.
+
+A symbol names one Lisp file.  A directory relative to lisp/ covers
+every source file directly in that directory.
 
 A direct icon call in one of these modules must occur below one of its
 listed calls, or in an internal function whose name ends in
@@ -345,18 +348,17 @@ Repository ROOT is read without evaluation.  Each returned plist identifies
 the source file, containing function when statically known, and icon
 function.  Calls to a named compatibility adapter must themselves occur
 below a presentation boundary."
-  (let ((root (emacsvox-aural-audit--root root))
-        failures)
-    (dolist (entry emacsvox-aural-audit-migrated-icon-boundaries)
-      (let* ((basename (symbol-name (car entry)))
+  (let* ((root (emacsvox-aural-audit--root root))
+         (lisp (expand-file-name "lisp/" root))
+         (rules emacsvox-aural-audit-migrated-icon-boundaries)
+         failures)
+    (dolist (file (emacsvox-aural-audit--source-files root))
+      (let* ((entry (or (assq (intern-soft (file-name-nondirectory file)) rules)
+                        (assoc (file-name-directory (file-relative-name file lisp)) rules)))
              (boundaries (cdr entry))
-             (file (locate-file
-                    basename
-                    (emacsvox-paths--source-directories
-                     (expand-file-name "lisp" root))))
              forms
              (compatibility-icons (make-hash-table :test #'eq)))
-        (when (and file (file-readable-p file))
+        (when (and entry (file-readable-p file))
           (with-temp-buffer
             (insert-file-contents file)
             (emacs-lisp-mode)

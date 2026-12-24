@@ -140,6 +140,21 @@
       (should (zerop (plist-get tones :raw-literal-count)))
       (should (zerop (plist-get tones :raw-dynamic-count))))))
 
+(ert-deftest emacsvox-aural-audit-checks-org-helpers ()
+  "Check icon use in the Org entry point and every library beside it."
+  (emacsvox-test--with-aural-audit-root (root)
+    (dolist (file '("integrations/org/emacsvox-org.el"
+                    "integrations/org/emacsvox-org-example.el"
+                    "integrations/emacsvox-org-unrelated.el"))
+      (emacsvox-test--write-aural-audit-source
+       root "(defun read-item () (emacsvox-icon 'item))\n" file))
+    (should
+     (equal (sort (mapcar (lambda (entry) (plist-get entry :file))
+                          (emacsvox-aural-audit-context-free-icons root))
+                  #'string-lessp)
+            '("lisp/integrations/org/emacsvox-org-example.el"
+              "lisp/integrations/org/emacsvox-org.el")))))
+
 (ert-deftest emacsvox-aural-audit-rejects-context-free-migrated-icons ()
   "Migrated modules may emit icons only below their semantic boundary."
   (emacsvox-test--with-aural-audit-root (root)
