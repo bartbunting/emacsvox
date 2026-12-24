@@ -1,0 +1,398 @@
+;;; emacsvox-org-tables.el --- Org table reading and editing  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 1995 -- 2024, T. V. Raman
+;; Copyright (C) 2026 Emacsvox contributors
+;; All Rights Reserved.
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;; Author: T. V. Raman <tv.raman.tv@gmail.com>
+;; Maintainer: Emacsvox contributors
+;; Keywords: Emacsvox, org
+;; URL: https://github.com/bartbunting/emacsvox
+
+;; This file is part of Emacsvox.
+;;
+;; Emacsvox is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation; either version 2, or (at your option)
+;; any later version.
+;;
+;; Emacsvox is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; Read cells for native Org commands and the shared table reader.
+;; The Org entry point installs the advice and registers the reader.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'subr-x)
+(require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
+(require 'emacsvox-table-reader)
+(require 'emacsvox-org-presentation)
+(require 'org)
+(require 'org-element)
+(require 'org-table "org-table" 'no-error)
+
+(defvar emacsvox-speak-messages)
+
+(defcustom emacsvox-org-table-after-movement-function
+  #'emacsvox-org-table-speak-current-element
+  "The function to call after moving in a table"
+  :type
+  '(choice
+    (const :tag "speak cell contents only"
+           emacsvox-org-table-speak-current-element)
+    (const :tag "speak column header" emacsvox-org-table-speak-column-header)
+    (const :tag "speak row header" emacsvox-org-table-speak-row-header)
+    (const :tag "speak cell contents and column header"
+           emacsvox-org-table-speak-column-header-and-element)
+    (const :tag "speak cell contents and row header"
+           emacsvox-org-table-speak-row-header-and-element)
+    (const :tag "speak column contents and both headers"
+           emacsvox-org-table-speak-both-headers-and-element))
+  :group 'emacsvox-org)
+
+(defvar emacsvox-org--table-presentation-occasion 'inspection
+  "Occasion captured by an Org table presentation command.")
+
+(defun emacsvox-org--table-facts
+    (presentation &optional action event cell)
+  "Return semantic facts for Org table PRESENTATION at CELL or at point.
+
+ACTION defaults to navigation or inspection according to the captured
+occasion.  EVENT defaults to `focus-entered'."
+  (append
+   (emacsvox-org--feedback-facts
+    'org-table (or event 'focus-entered)
+    (or
+     action
+     (if (eq emacsvox-org--table-presentation-occasion 'navigation)
+         'table-navigation
+       'table-inspection)))
+   (when (or cell (and (org-at-table-p 'any) (not (org-at-table-hline-p))))
+     (list
+      :org-table-row (if cell (1+ (plist-get cell :row-index)) (org-table-current-line))
+      :org-table-column (if cell (1+ (plist-get cell :column-index)) (org-table-current-column))
+      :org-table-presentation presentation))))
+
+(defun emacsvox-org--submit-table-text (text presentation)
+  "Display and submit Org table TEXT described by PRESENTATION."
+  (emacsvox-org--submit-message-feedback
+   (emacsvox-org--table-facts presentation)
+   emacsvox-org--table-presentation-occasion nil
+   (cond ((org-at-table-hline-p) "Table separator")
+         (text)
+         (t (emacsvox-table-reader--empty-cell-text "space")))))
+
+(defun emacsvox-org--present-table-after-movement ()
+  "Present the configured Org table information after navigation."
+  (let ((emacsvox-org--table-presentation-occasion 'navigation))
+    (funcall emacsvox-org-table-after-movement-function)))
+
+(defun emacsvox-org--table-field-text ()
+  "Return the spoken field value without moving point."
+  (let ((field (save-excursion (string-trim (org-table-get-field)))))
+    (if (string-empty-p field)
+        (emacsvox-table-reader--empty-cell-text "space")
+      field)))
+
+(defun emacsvox-org--table-cell-content ()
+  "Return the spoken field or separator, or nil outside a table."
+  (when (org-at-table-p 'any)
+    (if (org-at-table-hline-p) "Table separator" (emacsvox-org--table-field-text))))
+
+(defun emacsvox-org-table-speak-current-element ()
+  "Speak the current Org table cell."
+  (interactive)
+  (emacsvox-org--submit-table-text (emacsvox-org--table-field-text) 'cell))
+
+(defun emacsvox-org--table-header (row column face)
+  "Return a nonempty title at ROW and COLUMN with FACE, or nil."
+  (when-let* ((title (org-table-get row column))
+              ((not (string-blank-p title))))
+    (propertize (string-trim title) 'face face)))
+
+(defun emacsvox-org-table-speak-column-header ()
+  "Speak the current Org table column header."
+  (interactive)
+  (emacsvox-org--submit-table-text
+   (emacsvox-org--table-header 1 nil 'bold)
+   'column-header))
+
+(defun emacsvox-org-table-speak-row-header ()
+  "Speak the current Org table row header."
+  (interactive)
+  (emacsvox-org--submit-table-text
+   (emacsvox-org--table-header nil 1 'italic)
+   'row-header))
+
+(defun emacsvox-org-table-speak-coordinates ()
+  "Speak the current Org table coordinates."
+  (interactive)
+  (emacsvox-org--submit-table-text
+   (format "row %d, column %d"
+           (org-table-current-line)
+           (org-table-current-column))
+   'coordinates))
+
+(defun emacsvox-org--table-with-headers (row column)
+  "Read the current field with distinct ROW and COLUMN headers when requested."
+  ;; Compare coordinates.  Two different cells can contain the same word.
+  (let ((row-header (when (and row (> (org-table-current-column) 1))
+                      (emacsvox-org--table-header nil 1 'italic)))
+        (column-header (when (and column (> (org-table-current-line) 1))
+                         (emacsvox-org--table-header 1 nil 'bold))))
+    (emacsvox-org--submit-table-text
+     (string-join (delq nil (list row-header column-header (emacsvox-org--table-field-text))) " ")
+     (cond ((and row-header column-header) 'cell-with-both-headers)
+           (row-header 'cell-with-row-header)
+           (column-header 'cell-with-column-header)
+           (t 'cell)))))
+
+(defun emacsvox-org-table-speak-both-headers-and-element ()
+  "Speak both headers and the current Org table cell."
+  (interactive)
+  (emacsvox-org--table-with-headers t t))
+
+(defun emacsvox-org-table-speak-row-header-and-element ()
+  "Speak the row header and current Org table cell."
+  (interactive)
+  (emacsvox-org--table-with-headers t nil))
+
+(defun emacsvox-org-table-speak-column-header-and-element ()
+  "Speak the column header and current Org table cell."
+  (interactive)
+  (emacsvox-org--table-with-headers nil t))
+
+(defun emacsvox-org--move-in-field (target move arguments)
+  "Read the destination of an interactive TARGET after MOVE with ARGUMENTS."
+  (if (ems-interactive-p target)
+      (prog1
+          ;; Intermediate field moves also use the table reader.
+          (let ((emacsvox-org-table-after-movement-function #'ignore))
+            (apply move arguments))
+        (save-excursion (emacsvox-org--present-table-after-movement)))
+    (apply move arguments)))
+
+(defun emacsvox-org--table-moved (_target)
+  "Read the new cell even when another command requested the move."
+  (emacsvox-org--present-table-after-movement))
+
+(defun emacsvox--advice-org-table-previous-row-around (move &rest arguments)
+  "Report the upper edge in place or read the field reached by MOVE."
+  (org-table-check-inside-data-field)
+  (if (= (org-table-current-line) 1)
+      (emacsvox-org--submit-message-feedback
+       (emacsvox-org--table-facts 'cell 'table-navigation 'operation-failed)
+       'navigation nil "First row")
+    (prog1 (apply move arguments)
+      (emacsvox-org--present-table-after-movement))))
+
+(defun emacsvox--advice-orgtbl-mode-after (&rest _)
+  "Report the new state after interactively toggling Org table mode."
+  (when (ems-interactive-p 'orgtbl-mode)
+    (let* ((state (if orgtbl-mode 'on 'off))
+           (text (format "Turned %s org table mode." state)))
+      (emacsvox-org--submit-message-feedback
+       (emacsvox-org--feedback-facts
+        'org-table 'state-changed 'table-mode-toggled)
+       'state-change state text))))
+
+;;;  Table editing and inspection:
+
+(defun emacsvox-org--present-table-change (action icon)
+  "Present the current table cell after ACTION, with compatibility ICON."
+  (setq emacsvox-org--context-feedback-pending nil)
+  (emacsvox-org--submit-text
+   (or (emacsvox-org--table-cell-content)
+       (and (not (eobp)) (emacsvox-org--line-content))
+       "Table changed")
+   (emacsvox-org--table-facts 'cell action 'state-changed)
+   'state-change icon))
+
+(defun emacsvox-org--present-table-message
+    (action prior-message fallback)
+  "Present an Org table inspection ACTION.
+
+Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
+  (let ((current (emacsvox-org--new-current-message prior-message)))
+    (emacsvox-org--submit-text
+     (or current fallback)
+     (emacsvox-org--table-facts 'cell action 'focus-entered)
+     'inspection)))
+
+(defun emacsvox-org--edit-table (target original arguments action icon)
+  "Report ACTION and ICON at the final cell after interactive TARGET.
+Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil))
+      (prog1
+          ;; Copy Down visits the old cell before replacing its contents.
+          (let ((emacsvox-org-table-after-movement-function #'ignore))
+            (apply original arguments))
+        (emacsvox-org--present-table-change action icon)))))
+
+(defun emacsvox-org--inspect-table (target original arguments fallback)
+  "Call ORIGINAL with ARGUMENTS for TARGET and read its result or FALLBACK."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original arguments)
+    (let ((prior-message (current-message))
+          (emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (emacsvox-org--present-table-message
+         'table-inspected prior-message fallback)))))
+
+(defun emacsvox-org--present-table-editor-line
+    (action occasion &optional icon)
+  "Present the current table editor line for ACTION and OCCASION.
+
+Use optional compatibility ICON before the line."
+  (emacsvox-org--submit-text
+   (if (eobp) (emacsvox-org--buffer-summary) (emacsvox-org--line-content))
+   (emacsvox-org--feedback-facts
+    'org-edit-buffer
+    (if (eq occasion 'state-change) 'state-changed 'focus-entered)
+    action)
+   occasion icon))
+
+(defun emacsvox--advice-org-table-edit-formulas-around
+    (original &rest arguments)
+  "Open the interactive Org formula editor quietly and present its formula."
+  (if (not (eq ems--interactive-fn-name 'org-table-edit-formulas))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil))
+      (prog1
+          (apply original arguments)
+        (emacsvox-org--present-table-editor-line
+         'table-editor-opened 'navigation 'open-object)))))
+
+(defun emacsvox--advice-org-table-edit-field-around
+    (original &rest arguments)
+  "Open or alter the interactive Org field editor with owned feedback."
+  (if (not (eq ems--interactive-fn-name 'org-table-edit-field))
+      (apply original arguments)
+    (let ((source (current-buffer))
+          (emacsvox-speak-messages nil))
+      (prog1
+          (apply original arguments)
+        (if (eq source (current-buffer))
+            (emacsvox-org--present-table-change
+             'display-changed 'button)
+          (emacsvox-org--present-table-editor-line
+           'table-editor-opened 'navigation 'open-object))))))
+
+(defun emacsvox-org--close-formula-editor (target original arguments)
+  "Read the source cell after interactive TARGET calls ORIGINAL with ARGUMENTS."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (emacsvox-org--present-table-change 'table-editor-closed 'close-object)))))
+
+(defun emacsvox-org--edit-formula-reference (target original arguments)
+  "Read the formula line after interactive TARGET calls ORIGINAL with ARGUMENTS."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (emacsvox-org--present-table-editor-line
+         'table-reference-changed 'state-change 'button)))))
+
+(defun emacsvox-org--inspect-formula (target original arguments fallback)
+  "Read TARGET's message or FALLBACK after calling ORIGINAL with ARGUMENTS."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original arguments)
+    (let ((prior-message (current-message))
+          (emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (emacsvox-org--submit-text
+         (or (emacsvox-org--new-current-message prior-message) fallback)
+         (emacsvox-org--feedback-facts
+          'org-edit-buffer 'focus-entered 'table-inspected)
+         'inspection)))))
+
+;;; Explicit table reading, separate from native editing feedback:
+
+(defun emacsvox-org--table-link-text (link text start end)
+  "Keep the source spans when reading or copying an unlabeled table LINK.
+START and END bound the link in TEXT, excluding trailing space."
+  (let* ((raw (org-element-property :raw-link link))
+         (target (pcase (org-element-property :format link)
+                   ('bracket (org-link-unescape (substring text (+ start 2) (- end 2))))
+                   ('angle (substring text (1+ start) (1- end)))
+                   (_ (substring text start end)))))
+    (if (equal raw target) target
+      ;; Expansion of a link abbreviation can change all the offsets.
+      (emacsvox--filter-kill start end (lambda () raw) text))))
+
+(defun emacsvox-org--table-objects-text (text objects offset)
+  "Read Org OBJECTS from cell TEXT, starting at zero-based OFFSET.
+Org parses a separate string without the original voices or visibility.
+Use the parsed positions to take each spoken part from the same source."
+  (mapconcat
+   (lambda (object)
+     (if (stringp object)
+         (substring text offset (cl-incf offset (length object)))
+       (let* ((start (1- (org-element-begin object)))
+              (blank (or (org-element-property :post-blank object) 0))
+              (contents (org-element-contents object)))
+         (setq offset (1- (org-element-end object)))
+         (concat
+          (cond
+           (contents
+            (emacsvox-org--table-objects-text
+             text contents (1- (org-element-contents-begin object))))
+           ((memq (org-element-type object) '(code verbatim))
+            (substring text (1+ start) (- offset blank 1)))
+           ((eq (org-element-type object) 'link)
+            (emacsvox-org--table-link-text object text start (- offset blank))))
+          (make-string blank ?\s)))))
+   objects ""))
+
+(defun emacsvox-org--table-plain-text (text)
+  "Return logical Org cell TEXT, using link labels and literal code values.
+Formulas are not evaluated.  Unrecognized syntax remains literal."
+  (if (not (string-match-p "[][*/_=~+]" text)) text
+    (emacsvox-org--table-objects-text
+     text (org-element-parse-secondary-string
+           text '(bold italic underline strike-through code verbatim link))
+     0)))
+
+(defun emacsvox-org--table-snapshot ()
+  "Return a fresh logical Org table cell, excluding source/example blocks."
+  (when (and (org-at-table-p)
+             (org-element-lineage (org-element-at-point) '(table) t))
+    (emacsvox-table-reader--source-cell
+     (cons (org-table-begin) (org-table-end)) nil
+     #'emacsvox-org--table-plain-text
+     (lambda (line) (string-match-p "\\`[ \t]*|[-+|]+[ \t]*\\'" line)))))
+
+(defun emacsvox-org--table-submit (text occasion presentation icon)
+  "Submit reader TEXT under Org OCCASION, PRESENTATION and ICON."
+  (let* ((emacsvox-org--table-presentation-occasion occasion)
+         (facts (emacsvox-org--table-facts
+                 (if (memq presentation '(context dimensions)) 'coordinates 'cell)
+                 (if (eq occasion 'navigation) 'table-navigation 'table-inspection)
+                 (if (eq occasion 'state-change) 'state-changed 'focus-entered)
+                 emacsvox-table-reader--presentation-cell)))
+    ;; Existing cell/header options keep their registered meanings.  Whole
+    ;; row/column speech carries coordinates without pretending to be a cell.
+    (when (memq presentation '(row column))
+      (setq facts (cl-loop for (key value) on facts by #'cddr
+                           unless (eq key :org-table-presentation)
+                           append (list key value))))
+    (emacsvox-table-reader--submit-source text 'org facts occasion icon)))
+
+(provide 'emacsvox-org-tables)
+
+;;; emacsvox-org-tables.el ends here

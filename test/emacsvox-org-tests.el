@@ -22,7 +22,8 @@
               ("emacsvox-org-presentation" . emacsvox-org--line-content)
               ("emacsvox-org-agenda-navigation" . emacsvox-org--agenda-navigate)
               ("emacsvox-org-agenda-editing" . emacsvox-org--agenda-edit)
-              ("emacsvox-org" . emacsvox-org-heading-facts))))
+              ("emacsvox-org-tables" . emacsvox-org--table-snapshot)
+              ("emacsvox-org" . emacsvox-org-mode-setup))))
   "Org libraries in load order and a definition from each.")
 
 ;; Loading only the entry point could reuse earlier definitions in this Emacs.
@@ -31,7 +32,7 @@
   (unless (file-equal-p (car entry) (symbol-file (cdr entry) 'defun))
     (error "Org tests loaded the wrong implementation of %s" (cdr entry))))
 
-(ert-deftest emacsvox-org-agenda-libraries-load-without-activation ()
+(ert-deftest emacsvox-org-libraries-load-without-activation ()
   "Read a marked time before loading the desktop or enabling Org feedback."
   (let* ((files (mapcar #'car (butlast emacsvox-org-test--libraries)))
          (form
@@ -51,6 +52,9 @@
              (dolist (file ',(cdr files))
                (load file nil t t))
              (when (or (featurep 'emacsvox-org) (featurep 'org-agenda)
+                       (assq 'org-mode emacsvox-table-reader--adapters)
+                       (advice-member-p 'emacsvox--advice-org-table-next-field-after
+                                        'org-table-next-field)
                        (memq 'emacsvox-org--agenda-mode-setup
                              (bound-and-true-p org-agenda-mode-hook))
                        (advice-member-p 'emacsvox--advice-org-agenda-next-line-around
@@ -59,7 +63,7 @@
                                         'org-agenda-set-tags)
                        (advice-member-p 'emacsvox--advice-org-toggle-tag-around
                                         'org-toggle-tag))
-               (error "The agenda libraries activated Org commands")))))
+               (error "The Org helpers activated commands")))))
     (with-temp-buffer
       (unless (zerop (call-process
                       (expand-file-name invocation-name invocation-directory) nil t nil

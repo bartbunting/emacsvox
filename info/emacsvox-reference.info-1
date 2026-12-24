@@ -680,6 +680,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-org-agenda-reading:: Org agenda rows and source titles.
 * emacsvox-org-presentation:: Speech for Org documents and agendas.
 * emacsvox-org-srs:: Speech-enable Org-srs reviews.
+* emacsvox-org-tables:: Org table reading and editing.
 * emacsvox-orgalist:: Speech-enable ORGALIST.
 * emacsvox-outline:: Speech enable Outline.
 * emacsvox-output-settings:: Notification and spatial settings.

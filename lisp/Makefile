@@ -511,6 +511,7 @@ integrations/org/emacsvox-org-agenda-reading.elc \
 integrations/org/emacsvox-org-presentation.elc \
 integrations/org/emacsvox-org-agenda-navigation.elc \
 integrations/org/emacsvox-org-agenda-editing.elc \
+integrations/org/emacsvox-org-tables.elc \
 integrations/org/emacsvox-org.elc \
 integrations/emacsvox-org-srs.elc \
 integrations/emacsvox-orgalist.elc \
@@ -674,8 +675,11 @@ integrations/org/emacsvox-org-presentation.elc: integrations/org/emacsvox-org-ag
 emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
 integrations/org/emacsvox-org-agenda-navigation.elc \
 integrations/org/emacsvox-org-agenda-editing.elc: integrations/org/emacsvox-org-presentation.elc
+integrations/org/emacsvox-org-tables.elc: integrations/org/emacsvox-org-presentation.elc \
+core/emacsvox-input-protection.elc core/tables/emacsvox-table-reader.elc
 integrations/org/emacsvox-org.elc: integrations/org/emacsvox-org-agenda-navigation.elc \
-integrations/org/emacsvox-org-agenda-editing.elc
+integrations/org/emacsvox-org-agenda-editing.elc \
+integrations/org/emacsvox-org-tables.elc
 
 terminal/mux/emacsvox-terminal-area.elc: terminal/screen/emacsvox-terminal-snapshot.elc
 terminal/screen/emacsvox-terminal-coverage.elc: terminal/mux/emacsvox-terminal-area.elc

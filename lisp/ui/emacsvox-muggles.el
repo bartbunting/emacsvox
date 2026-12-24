@@ -89,14 +89,14 @@
 ;; Don't burp if absent during compilation.
 (declare-function org-table-previous-row "emacsvox-org" nil)
 (declare-function emacsvox-org-table-speak-current-element
-                  "emacsvox-org" nil)
-(declare-function emacsvox-org-table-speak-coordinates "emacsvox-org" nil)
+                  "emacsvox-org-tables" nil)
+(declare-function emacsvox-org-table-speak-coordinates "emacsvox-org-tables" nil)
 (declare-function emacsvox-org-table-speak-both-headers-and-element
-                  "emacsvox-org" nil)
+                  "emacsvox-org-tables" nil)
 (declare-function
- emacsvox-org-table-speak-row-header-and-element "emacsvox-org" nil)
+ emacsvox-org-table-speak-row-header-and-element "emacsvox-org-tables" nil)
 (declare-function emacsvox-org-table-speak-column-header-and-element
-                  "emacsvox-org" nil)
+                  "emacsvox-org-tables" nil)
 
 ;;;  Brightness:
 
