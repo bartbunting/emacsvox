@@ -24,6 +24,38 @@ VENDOR = importlib.util.module_from_spec(VENDOR_SPEC)
 VENDOR_SPEC.loader.exec_module(VENDOR)
 
 
+class WindowsReleasePinsTests(unittest.TestCase):
+    def test_omnivox_installers_and_sources_use_one_release(self):
+        """Check the actual release inputs, including the clean Windows build."""
+        core = BUNDLE.pins(REPO / 'etc/wsl-install.conf')
+        components = BUNDLE.pins(REPO / 'etc/omnivox-components.conf')
+        sources = SOURCES.source_lock(REPO)
+        toolchain = REPO / 'servers/omnivox-release/toolchain.lock'
+        piper = dict(line.split('=', 1) for line in toolchain.read_text().splitlines()
+                     if line.startswith('omnivox_piper_'))
+
+        version = core['EMACSVOX_WSL_OMNIVOX_VERSION']
+        url = core['EMACSVOX_WSL_OMNIVOX_RELEASE_URL']
+        self.assertTrue(url.endswith(f'/v{version}'))
+        self.assertEqual(components['EMACSVOX_OMNIVOX_COMPONENTS_VERSION'], version)
+        self.assertEqual(piper['omnivox_piper_version'], version)
+        self.assertEqual(piper['omnivox_piper_commit'], sources['OmnivoxSourceCommit'])
+        for key, name in {**core, **components}.items():
+            if '_OMNIVOX_' in key and key.endswith('_ARCHIVE'):
+                target = key.split('_OMNIVOX_')[1].removesuffix('_ARCHIVE')
+                suffix = target.lower().replace('_', '-')
+                self.assertEqual(name, f'omnivox-{version}-{suffix}.zip', key)
+        archive = components['EMACSVOX_OMNIVOX_PIPER_WINDOWS_X64_ARCHIVE']
+        self.assertEqual(piper['omnivox_piper_archive'], archive)
+        self.assertEqual(piper['omnivox_piper_archive_url'], f'{url}/{archive}')
+        self.assertEqual(piper['omnivox_piper_archive_sha256'],
+                         components['EMACSVOX_OMNIVOX_PIPER_WINDOWS_X64_SHA256'])
+        downloads = {item['Path']: item['URL'] for item in sources['Archives']}
+        for component in ('piper', 'tgspeechbox'):
+            source = f'omnivox-{version}-{component}-source.tar.gz'
+            self.assertEqual(downloads.get(source), f'{url}/{source}')
+
+
 class WindowsSourcesTests(unittest.TestCase):
     def setUp(self):
         fixture = fixture_module.WindowsSetupTests()
