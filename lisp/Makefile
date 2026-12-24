@@ -518,6 +518,7 @@ integrations/org/emacsvox-org-editing.elc \
 integrations/org/emacsvox-org-context.elc \
 integrations/org/emacsvox-org-tasks.elc \
 integrations/org/emacsvox-org-capture.elc \
+integrations/org/emacsvox-org-babel.elc \
 integrations/org/emacsvox-org.elc \
 integrations/emacsvox-org-srs.elc \
 integrations/emacsvox-orgalist.elc \
@@ -699,6 +700,8 @@ integrations/org/emacsvox-org-outline.elc integrations/org/emacsvox-org-context.
 aural/emacsvox-aural-source.elc aural/emacsvox-aural-submission.elc
 integrations/org/emacsvox-org-capture.elc: integrations/org/emacsvox-org-presentation.elc \
 integrations/org/emacsvox-org-outline.elc aural/emacsvox-aural.elc
+integrations/org/emacsvox-org-babel.elc: integrations/org/emacsvox-org-presentation.elc \
+aural/emacsvox-aural-source.elc
 integrations/org/emacsvox-org.elc: integrations/org/emacsvox-org-agenda-navigation.elc \
 integrations/org/emacsvox-org-agenda-editing.elc \
 integrations/org/emacsvox-org-tables.elc \
@@ -707,7 +710,8 @@ integrations/org/emacsvox-org-checkboxes.elc \
 integrations/org/emacsvox-org-editing.elc \
 integrations/org/emacsvox-org-context.elc \
 integrations/org/emacsvox-org-tasks.elc \
-integrations/org/emacsvox-org-capture.elc
+integrations/org/emacsvox-org-capture.elc \
+integrations/org/emacsvox-org-babel.elc
 
 terminal/mux/emacsvox-terminal-area.elc: terminal/screen/emacsvox-terminal-snapshot.elc
 terminal/screen/emacsvox-terminal-coverage.elc: terminal/mux/emacsvox-terminal-area.elc

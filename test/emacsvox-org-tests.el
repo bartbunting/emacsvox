@@ -29,6 +29,7 @@
               ("emacsvox-org-context" . emacsvox-org--cycle)
               ("emacsvox-org-tasks" . emacsvox-org--present-todo)
               ("emacsvox-org-capture" . emacsvox-org--refile-location)
+              ("emacsvox-org-babel" . emacsvox-org--babel-result-summary)
               ("emacsvox-org" . emacsvox-org-mode-setup))))
   "Org libraries in load order and a definition from each.")
 
@@ -69,7 +70,8 @@
                                 org-next-visible-heading org-table-next-field
                                 org-toggle-checkbox org-delete-char
                                 org-cycle org-ctrl-c-ctrl-c org-todo org-clock-in
-                                org-capture-finalize org-refile org-agenda-refile))
+                                org-capture-finalize org-refile org-agenda-refile
+                                org-edit-special org-babel-execute-src-block))
                (when (advice-member-p 'emacsvox command)
                  (error "The Org helpers advised %s" command))))))
     (with-temp-buffer
@@ -4544,6 +4546,31 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
       (should (eq (plist-get (cdar submissions) :occasion) 'notification))
       (should (search-forward "#+RESULTS:" nil t))
       (should (search-forward ": 42" nil t)))))
+
+(ert-deftest emacsvox-org-babel-execution-selects-the-relevant-result ()
+  "Prefer the block result for one block and the summary for a whole buffer."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "#+begin_src emacs-lisp\n42\n#+end_src\n\n#+RESULTS:\n: 42\n")
+    (goto-char (point-min))
+    (dolist (step '((org-babel-execute-src-block "42")
+                    (org-babel-execute-buffer "Two blocks executed")))
+      (let ((ems--interactive-fn-name (car step))
+            (advice (intern (format "emacsvox--advice-%s-around" (car step))))
+            (notice "Earlier message"))
+        (cl-letf (((symbol-function 'current-message) (lambda () notice)))
+          (let ((spoken (emacsvox-test--capture-org-submissions
+                          (funcall advice (lambda () (setq notice "Two blocks executed"))))))
+            (should (equal (mapcar #'car spoken) (cdr step)))))))))
+
+(ert-deftest emacsvox-org-babel-inspection-ignores-stale-messages ()
+  "Use the command's fallback when an inspection leaves an old message."
+  (let ((ems--interactive-fn-name 'org-babel-check-src-block))
+    (cl-letf (((symbol-function 'current-message) (lambda () "Earlier message")))
+      (let ((spoken (emacsvox-test--capture-org-submissions
+                      (emacsvox--advice-org-babel-check-src-block-around #'ignore))))
+        (should (equal (mapcar #'car spoken) '("Source block checked")))
+        (should (eq (plist-get (cdar spoken) :occasion) 'inspection))))))
 
 (ert-deftest emacsvox-org-babel-navigation-identifies-source-block ()
   "Babel block navigation submits the destination as source-block semantics."

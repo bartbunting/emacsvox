@@ -58,6 +58,7 @@
 (require 'emacsvox-org-context)
 (require 'emacsvox-org-tasks)
 (require 'emacsvox-org-capture)
+(require 'emacsvox-org-babel)
 (defvar org-multi-keymap)
 (defvar emacsvox-speak-messages)
 (defvar emacsvox--navigation-boundary-messages)
@@ -1136,245 +1137,54 @@ arg just opens the file"
       #'emacsvox-org--present-eww-preview)
      (signal (car error-data) (cdr error-data)))))
 
-;;;  Edit Special Advice:
+;;; Source editing and Babel
 
-(cl-loop
- for target in
- '(org-edit-src-exit org-edit-src-abort)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactively closing an Org edit buffer."
-       (when (ems-interactive-p ',target)
-         (emacsvox-org--submit-text
-          (emacsvox-org--line-content)
-          (emacsvox-org--feedback-facts
-           'org-edit-buffer 'state-changed 'edit-closed)
-          'state-change 'close-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(emacsvox-org--advise :after emacsvox-org--source-closed
+  org-edit-src-exit org-edit-src-abort)
 
-(cl-loop
- for target in
- '(org-edit-src-code org-edit-special org-switchb)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactively opening an Org edit buffer."
-       (when (ems-interactive-p ',target)
-         (emacsvox-org--submit-text
-          (emacsvox-org--buffer-summary)
-          (emacsvox-org--feedback-facts
-           'org-edit-buffer 'state-changed 'edit-opened)
-          'state-change 'open-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(emacsvox-org--advise :after emacsvox-org--source-opened
+  org-edit-src-code org-edit-special org-switchb)
 
-;;;  Babel source blocks:
+(emacsvox-org--advise :around emacsvox-org--babel-execute
+  (org-babel-execute-src-block nil)
+  (org-babel-execute-maybe nil)
+  (org-babel-execute-buffer t)
+  (org-babel-execute-subtree t))
 
-(defun emacsvox-org--babel-result-summary ()
-  "Return a concise summary of the current Babel result, or nil."
-  (save-excursion
-    (when-let* ((position (org-babel-where-is-src-block-result)))
-      (goto-char position)
-      (forward-line)
-      (while
-          (and
-           (not (eobp))
-           (or
-            (looking-at-p "[[:space:]]*$")
-            (looking-at-p
-             "[[:space:]]*#\\+\\(?:begin_\\|end_\\)\\(?:example\\|results\\)")))
-        (forward-line))
-      (unless (eobp)
-        (let ((summary
-               (string-trim
-                (emacsvox-aural-source-substring
-                 (line-beginning-position) (line-end-position)))))
-          (if (string-match "\\`:[[:space:]]*\\(.*\\)\\'" summary)
-              (match-string 1 summary)
-            summary))))))
-
-(defun emacsvox-org--present-babel-result
-    (prior-message &optional aggregate)
-  "Present a Babel execution result produced after PRIOR-MESSAGE.
-
-When AGGREGATE is non-nil, prefer Org's summary message for a multi-block
-execution."
-  (emacsvox-org--submit-text
-   (or
-    (and aggregate (emacsvox-org--new-current-message prior-message))
-    (emacsvox-org--babel-result-summary)
-    (emacsvox-org--new-current-message prior-message)
-    (if aggregate "Source blocks executed" "Source block executed"))
-   (emacsvox-org--feedback-facts
-    'org-babel-result 'object-changed 'source-block-executed)
-   'notification 'task-done))
-
-(cl-loop
- for (target aggregate) in
- '((org-babel-execute-src-block nil)
-   (org-babel-execute-maybe nil)
-   (org-babel-execute-buffer t)
-   (org-babel-execute-subtree t))
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Execute interactive Org Babel code quietly and present its result."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((prior-message (current-message))
-               (emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--present-babel-result
-              prior-message ,aggregate)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
-
-(cl-loop
- for (target role action icon) in
- '((org-babel-next-src-block org-source-block
-                             source-block-navigation select-object)
-   (org-babel-previous-src-block org-source-block
+(emacsvox-org--advise :around emacsvox-org--babel-navigate
+  (org-babel-next-src-block org-source-block
+                            source-block-navigation select-object)
+  (org-babel-previous-src-block org-source-block
+                                source-block-navigation select-object)
+  (org-babel-goto-named-src-block org-source-block
+                                  source-block-navigation large-movement)
+  (org-babel-goto-src-block-head org-source-block
                                  source-block-navigation select-object)
-   (org-babel-goto-named-src-block org-source-block
-                                   source-block-navigation large-movement)
-   (org-babel-goto-src-block-head org-source-block
-                                  source-block-navigation select-object)
-   (org-babel-goto-named-result org-babel-result
-                                source-result-navigation large-movement)
-   (org-babel-open-src-block-result org-babel-result
-                                    source-result-navigation open-object))
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Navigate interactively among Org Babel sources or results."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--submit-text
-              (if (eobp)
-                  (emacsvox-org--buffer-summary)
-                (emacsvox-org--line-content))
-              (emacsvox-org--feedback-facts
-               ',role 'focus-entered ',action)
-              'navigation ',icon)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+  (org-babel-goto-named-result org-babel-result
+                               source-result-navigation large-movement)
+  (org-babel-open-src-block-result org-babel-result
+                                   source-result-navigation open-object))
 
-(cl-loop
- for target in
- '(org-babel-load-in-session org-babel-switch-to-session
-   org-babel-switch-to-session-with-code
-   org-babel-do-key-sequence-in-edit-buffer)
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Open an interactive Org Babel edit or session buffer quietly."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--submit-text
-              (emacsvox-org--buffer-summary)
-              (emacsvox-org--feedback-facts
-               'org-source-block 'focus-entered 'source-session-opened)
-              'navigation 'open-object)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--babel-session
+  org-babel-load-in-session org-babel-switch-to-session
+  org-babel-switch-to-session-with-code
+  org-babel-do-key-sequence-in-edit-buffer)
 
-(cl-loop
- for target in
- '(org-babel-tangle org-babel-tangle-file)
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Tangle interactive Org Babel code quietly and present its output."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((prior-message (current-message))
-               (emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--submit-text
-              (or
-               (emacsvox-org--new-current-message prior-message)
-               "Source blocks tangled")
-              (emacsvox-org--feedback-facts
-               'org-source-block 'object-changed 'source-tangled)
-              'notification 'save-object)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--babel-tangle
+  org-babel-tangle org-babel-tangle-file)
 
-(cl-loop
- for (target action icon) in
- '((org-babel-remove-result-one-or-many
-    source-results-removed delete-object)
-   (org-babel-demarcate-block source-block-changed button)
-   (org-babel-insert-header-arg source-block-changed button)
-   (org-babel-mark-block source-block-marked mark-object))
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Alter an interactive Org Babel block quietly and present its source."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--submit-text
-              (if (eobp) "Source block changed" (emacsvox-org--line-content))
-              (emacsvox-org--feedback-facts
-               'org-source-block 'state-changed ',action)
-              'state-change ',icon)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--babel-edit
+  (org-babel-remove-result-one-or-many
+   source-results-removed delete-object)
+  (org-babel-demarcate-block source-block-changed button)
+  (org-babel-insert-header-arg source-block-changed button)
+  (org-babel-mark-block source-block-marked mark-object))
 
-(cl-loop
- for (target fallback) in
- '((org-babel-view-src-block-info "Source block information")
-   (org-babel-expand-src-block "Source block expanded")
-   (org-babel-check-src-block "Source block checked")
-   (org-babel-sha1-hash "Source block hash calculated"))
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Inspect an interactive Org Babel block with native feedback."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((prior-message (current-message))
-               (emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--submit-text
-              (or
-               (emacsvox-org--new-current-message prior-message)
-               ,fallback)
-              (emacsvox-org--feedback-facts
-               'org-source-block 'focus-entered 'source-inspected)
-              'inspection)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+(emacsvox-org--advise :around emacsvox-org--babel-inspect
+  (org-babel-view-src-block-info "Source block information")
+  (org-babel-expand-src-block "Source block expanded")
+  (org-babel-check-src-block "Source block checked")
+  (org-babel-sha1-hash "Source block hash calculated"))
 
 ;;; Other commands that report their result in the echo area
 
