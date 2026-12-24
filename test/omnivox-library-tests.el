@@ -38,6 +38,8 @@
 
 (ert-deftest omnivox-library-native-owner-rejects-remote-and-unrelated-targets ()
   (let ((system-type 'windows-nt)
+        ;; Keep native compilation from looking up Windows paths on a POSIX host.
+        (native-comp-enable-subr-trampolines nil)
         (omnivox-native-guard--enabled nil) (omnivox--library-startup nil)
         (omnivox--emergency-output nil) (omnivox-library--support-cache nil))
     (dolist (program '("omnivox.exe" "C:omnivox.exe" "C:/Speech/other.exe"
