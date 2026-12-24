@@ -762,6 +762,23 @@ Use MANIFEST-SHA256 when supplied instead of ARCHIVE's real digest."
        (delete-process tts-speaker-process)
        (delete-process tts-notify-process))))
 
+(ert-deftest emacsvox-omnivox-components-single-voice-feedback ()
+  "Speak a single voice correctly in release checks and live details."
+  (dolist (output '("Found 1 voices:\n" "Found 1 voice:\n"))
+    (should
+     (equal (emacsvox-omnivox-components--result-message
+             "Keynote Gold" 'test t output "finished\n")
+            "Keynote Gold release check found 1 voice. Read last result for details")))
+  (emacsvox-omnivox-components-tests--with-inventory
+    (setf (plist-get (emacsvox-omnivox-components--engine "eloquence") :voices)
+          '((:voice-id "reed")))
+    (let* ((rows (emacsvox-omnivox-components--detail-rows "eloquence"))
+           (summary (aref (cadr (assq 'summary rows)) 1)))
+      (should (string-search "main 1 voice" summary))
+      (should-not (string-search "1 voices" summary))
+      (should (string-search "notification 2 voices" summary))
+      (should (string-suffix-p "1 voice" (aref (cadr (assq 'main rows)) 1))))))
+
 (ert-deftest emacsvox-omnivox-components-mbrola-missing-and-live-status ()
   "Missing MBROLA stays discoverable; its configuration never implies availability."
   (let ((process-environment (copy-sequence process-environment)))
@@ -1076,6 +1093,7 @@ Use MANIFEST-SHA256 when supplied instead of ARCHIVE's real digest."
                   (accept-process-output nil 0.05)))
               (should-not emacsvox-omnivox-components--process)
               (should (stringp notice))
+              (should (string-search "found 2 voices" notice))
               (should (equal (tabulated-list-get-id) "flite"))
               (should (< (length notice) 100))
               (should-not (string-search "long diagnostic" notice))

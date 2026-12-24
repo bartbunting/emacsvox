@@ -58,6 +58,10 @@
 (declare-function omnivox-voice-inventory "omnivox-inventory" ())
 (declare-function omnivox-refresh-voice-inventory "omnivox-discovery" ())
 (declare-function omnivox--process-supports-p "omnivox-voices" (process feature))
+(declare-function omnivox-library "omnivox-library" (&optional engine))
+(declare-function omnivox-catalogue "omnivox-catalogue" (&optional engine))
+(declare-function omnivox-espeak-variants "omnivox-espeak-variants" ())
+(declare-function omnivox-engine-configuration "omnivox-engine-configuration" (&optional engine))
 (declare-function tts-notify "tts-speak" (text &optional dont-log))
 (declare-function emacsvox-aural-voice-workbench--open-engine
                   "emacsvox-aural-voice-workbench" (engine parent))
@@ -395,6 +399,13 @@ when you intend to use changed engine files in this session."
       (number-to-string (length (plist-get engine :voices)))
     "Unknown"))
 
+(defun emacsvox-omnivox-components--voice-quantity (count)
+  "Format a discovered voice COUNT string for speech."
+  (pcase count
+    ("1" "1 voice")
+    ("Unknown" "voice count unknown")
+    (_ (concat count " voices"))))
+
 (defun emacsvox-omnivox-components--entries (records)
   "Return tabulated entries for component RECORDS."
   (mapcar
@@ -439,10 +450,11 @@ when you intend to use changed engine files in this session."
   (let* ((record (emacsvox-omnivox-components--record))
          (text
           (format
-           "%s. %s. %s voices."
+           "%s. %s. %s."
            (plist-get record :name)
            (emacsvox-omnivox-components--state record)
-           (emacsvox-omnivox-components--voice-count (plist-get record :id)))))
+           (emacsvox-omnivox-components--voice-quantity
+            (emacsvox-omnivox-components--voice-count (plist-get record :id))))))
     (emacsvox-omnivox-components--speak text)))
 
 (defun emacsvox-omnivox-components--running-omnivox-p ()
@@ -483,19 +495,24 @@ This releases persistent Windows helper executables before engine removal."
        line)))
    (reverse (split-string output "[\r\n]+" t "[[:space:]]+"))))
 
+(defun emacsvox-omnivox-components--reported-count (output)
+  "Return the voice count string in the release check OUTPUT, if present."
+  (when (string-match "Found \\([0-9]+\\) voices?:" output)
+    (match-string 1 output)))
+
 (defun emacsvox-omnivox-components--result-message
     (name operation success output event)
   "Describe the result for NAME and OPERATION.
 
 SUCCESS is non-nil for a successful process.  Prefer useful details from
 OUTPUT to the generic process sentinel EVENT."
-  (let ((last-line
-         (emacsvox-omnivox-components--last-output-line output)))
+  (let ((last-line (emacsvox-omnivox-components--last-output-line output))
+        (count (and success (eq operation 'test)
+                    (emacsvox-omnivox-components--reported-count output))))
     (cond
-     ((and success (eq operation 'test)
-           (string-match "Found \\([0-9]+\\) voices:" output))
-      (format "%s release check found %s voices. Read last result for details"
-              name (match-string 1 output)))
+     (count
+      (format "%s release check found %s. Read last result for details"
+              name (emacsvox-omnivox-components--voice-quantity count)))
      ((and success (eq operation 'test))
       (format "%s release voice check succeeded%s. Read last result for details"
               name (if last-line (format ": %s" last-line) "")))
@@ -545,8 +562,8 @@ OUTPUT to the generic process sentinel EVENT."
                 (with-current-buffer output (buffer-string))
               ""))
            (expected (process-get process 'emacsvox-expected-voice-count))
-           (found (and (string-match "Found \\([0-9]+\\) voices:" output-text)
-                       (string-to-number (match-string 1 output-text))))
+           (found (when-let* ((count (emacsvox-omnivox-components--reported-count output-text)))
+                    (string-to-number count)))
            (_checked-files
             (when (and success expected (or (null found) (< found expected)))
               (setq success nil
@@ -597,6 +614,7 @@ OUTPUT to the generic process sentinel EVENT."
         ((string-match-p "restart failed" message-text)
          (format "%s %s %s; speech restart failed. Read last result."
                  name operation (if success "completed" "failed")))
+        ((and success (eq operation 'test) found) message-text)
         ((and (eq operation 'uninstallation)
               (or success (string-search "helper is still in use" output-text)))
          message-text)
@@ -959,9 +977,10 @@ OUTPUT to the generic process sentinel EVENT."
               (append rows
                       (list
                        (list lane (vector label
-                                          (format "%s; %s voices"
+                                          (format "%s; %s"
                                                   (emacsvox-omnivox-components--lane-state id lane)
-                                                  (emacsvox-omnivox-components--voice-count id lane))))
+                                                  (emacsvox-omnivox-components--voice-quantity
+                                                   (emacsvox-omnivox-components--voice-count id lane)))))
                        (list (intern (format "%s-target" lane))
                              (vector "Current worker"
                                      (emacsvox-omnivox-components--process-description
@@ -1049,12 +1068,15 @@ OUTPUT to the generic process sentinel EVENT."
     (cond
      ((and (equal main "Unknown") (equal notification "Unknown")) state)
      ((not (equal main-state notification-state))
-      (format "%s; main: %s, %s voices; notification: %s, %s voices"
-              state main-state main notification-state notification))
+      (format "%s; main: %s, %s; notification: %s, %s"
+              state main-state (emacsvox-omnivox-components--voice-quantity main)
+              notification-state (emacsvox-omnivox-components--voice-quantity notification)))
      ((and (equal main notification)
            (not (equal state "Streams differ")))
-      (format "%s; %s voice%s on both streams" state main (if (equal main "1") "" "s")))
-     (t (format "%s; main %s voices; notification %s voices" state main notification)))))
+      (format "%s; %s on both streams" state (emacsvox-omnivox-components--voice-quantity main)))
+     (t (format "%s; main %s; notification %s"
+                state (emacsvox-omnivox-components--voice-quantity main)
+                (emacsvox-omnivox-components--voice-quantity notification))))))
 
 (defconst emacsvox-omnivox-components--detail-sections
   '((startup-section "Startup settings" settings-state settings check-settings restart-settings)
