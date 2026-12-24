@@ -678,6 +678,8 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-org-agenda-editing:: Org agenda edits and bulk actions.
 * emacsvox-org-agenda-navigation:: Org agenda motion and entry previews.
 * emacsvox-org-agenda-reading:: Org agenda rows and source titles.
+* emacsvox-org-checkboxes:: Checkbox feedback for Org and Orgalist.
+* emacsvox-org-editing:: Editing and line movement in Org.
 * emacsvox-org-outline:: Org headings and structural navigation.
 * emacsvox-org-presentation:: Speech for Org documents and agendas.
 * emacsvox-org-srs:: Speech-enable Org-srs reviews.

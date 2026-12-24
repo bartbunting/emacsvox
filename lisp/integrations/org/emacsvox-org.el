@@ -39,7 +39,6 @@
 (require 'subr-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-input-protection)
-(require 'emacsvox-advice-editing)
 (require 'emacsvox-table-reader)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
@@ -55,6 +54,7 @@
 (require 'emacsvox-org-tables)
 (require 'emacsvox-org-outline)
 (require 'emacsvox-org-checkboxes)
+(require 'emacsvox-org-editing)
 (defvar org-ans2 nil)
 (defvar org-multi-keymap)
 (defvar emacsvox-speak-messages)
@@ -510,87 +510,11 @@ Before doing so, re-align the table if necessary."
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
-(defun emacsvox-org--deletion-facts (n)
-  "Identify the start of a signed deletion of N characters before Org edits."
-  (save-excursion
-    (save-match-data
-      (when (< n 0) (goto-char (+ (point) n)))
-      (append
-       (cond
-        ((and (derived-mode-p 'org-mode) (org-at-heading-p))
-         (emacsvox-org-heading-facts 'object-changed 'heading-edited))
-        ((org-at-table-p)
-         (append
-          (emacsvox-org--feedback-facts 'org-table 'object-changed nil)
-          (when (and (not (org-at-table-hline-p))
-                     (not (memq (char-after) '(?| ?\n nil)))
-                     (> (org-table-current-column) 0))
-            (list :org-table-row (org-table-current-line)
-                  :org-table-column (org-table-current-column)))))
-        (t (emacsvox-org--feedback-facts
-            (if (and (derived-mode-p 'org-mode) (org-at-item-p)) 'org-item 'org-content)
-            'object-changed nil)))
-       '(:edit-operation deletion)))))
-
-(defun emacsvox--advice-org-delete-char-around (original n)
-  "Present the characters removed by ORIGINAL with count N.
-Ignore the later whitespace edits Org makes when aligning tags."
-  (if (or (not (eq ems--interactive-fn-name 'org-delete-char)) (zerop n))
-      (funcall original n)
-    (let ((facts (emacsvox-org--deletion-facts n)))
-      (emacsvox--deletion-around
-       'org-delete-char original (list n) nil
-       (lambda (removed)
-         (if-let* ((text (emacsvox--deletion-text removed)))
-             (emacsvox-org--submit-text text facts 'edit)
-           (emacsvox-org--submit-actions facts 'edit)))
-       t))))
+;;; Editing and line movement
 
 (advice-add
  'org-delete-char :around #'emacsvox--advice-org-delete-char-around
  '((name . emacsvox)))
-
-;;;  completion:
-
-(defun emacsvox-org--visible-completion-content ()
-  "Return the next visible completion candidate, or nil.
-When a Completions window is visible, move to its next candidate just as the
-legacy Org completion feedback did."
-  (when-let* ((buffer (get-buffer "*Completions*"))
-              (window (get-buffer-window buffer)))
-    (with-selected-window window
-      (next-completion 1)
-      (emacsvox-aural-source-substring
-       (line-beginning-position) (line-end-position)))))
-
-(defun emacsvox--advice-org-complete-around (original &rest arguments)
-  "Call legacy Org completion once, then natively present its result."
-  (let ((prior (save-excursion (skip-syntax-backward "^ >") (point)))
-        (tts-stop-immediately t))
-    (let ((result (apply original arguments)))
-      (if (> (point) prior)
-          (let ((minibuffer-content
-                 (emacsvox-get-minibuffer-contents)))
-            (emacsvox-org--submit-text
-             (if (> (length minibuffer-content) 0)
-                 minibuffer-content
-               (emacsvox-org--line-content))
-             (emacsvox-org--feedback-facts
-              'org-content 'object-changed nil)
-             'edit))
-        (if-let* ((candidate
-                   (emacsvox-org--visible-completion-content)))
-            (emacsvox-org--submit-text
-             candidate
-             '(:role candidate :events (focus-entered))
-             'navigation
-             'help)
-          (emacsvox-org--submit-text
-           (emacsvox-org--line-content)
-           (emacsvox-org--feedback-facts
-            'org-content 'focus-entered nil)
-           'navigation)))
-      result)))
 
 ;; Current Org uses `completion-at-point', which Emacsvox advises centrally.
 ;; Avoid creating an advised placeholder when the legacy command is absent.
@@ -598,6 +522,32 @@ legacy Org completion feedback did."
   (advice-add
    'org-complete :around #'emacsvox--advice-org-complete-around
    '((name . emacsvox))))
+
+(advice-add
+ 'org-return :after #'emacsvox--advice-org-return-after
+ '((name . emacsvox)))
+
+(advice-add
+ 'end-of-line :after #'emacsvox--advice-end-of-line-after
+ '((name . emacsvox)))
+
+(advice-add
+ 'org-beginning-of-line :after
+ #'emacsvox--advice-org-beginning-of-line-after
+ '((name . emacsvox)))
+
+(advice-add
+ 'org-end-of-line :after #'emacsvox--advice-org-end-of-line-after
+ '((name . emacsvox)))
+
+(advice-add
+ 'org-fill-paragraph :after
+ #'emacsvox--advice-org-fill-paragraph-after
+ '((name . emacsvox)))
+
+(emacsvox-org--advise :after emacsvox-org--item-boundary
+  org-beginning-of-item org-beginning-of-item-list
+  org-end-of-item org-end-of-item-list)
 
 ;;;  toggles:
 
@@ -1090,27 +1040,6 @@ legacy Org completion feedback did."
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
-;;;  deleting chars:
-
-(defun emacsvox--advice-org-return-after (&rest _)
-  "Speak the destination after interactive Org return."
-  (when (ems-interactive-p 'org-return)
-    (cond
-     ((org-at-table-p 'any)
-      ;; `org-return' delegates table movement to `org-table-next-row',
-      ;; whose adapter owns the resulting cell announcement.
-      nil)
-     (t
-      (emacsvox-org--submit-text
-       (emacsvox-org--line-content)
-       (emacsvox-org--feedback-facts
-        'org-content 'object-changed 'line-inserted)
-       'edit 'select-object)))))
-
-(advice-add
- 'org-return :after #'emacsvox--advice-org-return-after
- '((name . emacsvox)))
-
 ;;;  Keymap update:
 
 (defun emacsvox-org-update-keys ()
@@ -1176,19 +1105,6 @@ legacy Org completion feedback did."
 
 (add-hook 'org-mode-hook #'emacsvox-org-mode-setup)
 
-;; advice end-of-line here to call org specific action
-
-(defun emacsvox--advice-end-of-line-after (&rest _)
-  "Call org specific actions in org mode."
-  (when
-      (and (ems-interactive-p 'end-of-line) (eq major-mode 'org-mode)
-           (fboundp 'org-end-of-line))
-    (org-end-of-line)))
-
-(advice-add
- 'end-of-line :after #'emacsvox--advice-end-of-line-after
- '((name . emacsvox)))
-
 ;;; Checkboxes and radio lists
 
 (advice-add
@@ -1200,62 +1116,6 @@ legacy Org completion feedback did."
  'org-toggle-radio-button :around
  #'emacsvox--advice-org-toggle-radio-button-around
  '((name . emacsvox)))
-
-;;;  fix misc commands:
-
-(cl-loop
- for target in
- '(
-   org-beginning-of-item org-beginning-of-item-list
-   org-end-of-item org-end-of-item-list)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Speak after interactive Org item navigation."
-       (when (ems-interactive-p ',target)
-         (emacsvox-org--submit-text
-          (emacsvox-org--line-content)
-          (emacsvox-org--feedback-facts
-           'org-item 'focus-entered 'item-boundary)
-          'navigation 'select-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
-
-(defun emacsvox--advice-org-beginning-of-line-after (&rest _)
-  "Speak after interactive movement to the beginning of an Org line."
-  (when (ems-interactive-p 'org-beginning-of-line)
-    (emacsvox-org--submit-text
-     (emacsvox-org--line-content)
-     (emacsvox-org--feedback-facts
-      'org-content 'focus-entered 'line-start)
-     'navigation 'left)))
-
-(advice-add
- 'org-beginning-of-line :after
- #'emacsvox--advice-org-beginning-of-line-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-org-end-of-line-after (&rest _)
-  "Speak after interactive movement to the end of an Org line."
-  (when (ems-interactive-p 'org-end-of-line)
-    (emacsvox-org--submit-text
-     (emacsvox-org--line-content)
-     (emacsvox-org--feedback-facts
-      'org-content 'focus-entered 'line-end)
-     'navigation 'right)))
-
-(advice-add
- 'org-end-of-line :after #'emacsvox--advice-org-end-of-line-after
- '((name . emacsvox)))
-
-;;;  global input wizard
-
-(defun emacsvox-org-popup-input ()
-  "Pops up an org input area."
-  (interactive)
-  (emacsvox-org-popup-input-buffer 'org-mode))
 
 ;;;  org capture
 
@@ -1660,21 +1520,6 @@ execution."
               'inspection)))))
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
-
-;;;  Fillers:
-
-(defun emacsvox--advice-org-fill-paragraph-after (&rest _)
-  "Report an interactively filled Org paragraph."
-  (when (ems-interactive-p 'org-fill-paragraph)
-    (emacsvox-org--submit-message-feedback
-     (emacsvox-org--feedback-facts
-      'org-paragraph 'object-changed 'paragraph-filled)
-     'edit 'fill-object "Filled current paragraph")))
-
-(advice-add
- 'org-fill-paragraph :after
- #'emacsvox--advice-org-fill-paragraph-after
- '((name . emacsvox)))
 
 (defun emacsvox-org--present-todo (changed already repeat)
   "Read a single task's state, including Org's ALREADY or REPEAT notice.
@@ -2202,70 +2047,6 @@ AGENDA is non-nil for a command issued from the agenda."
               "Org subtree archived" 'state-change 'save-object)))))
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
-
-;;; TVR: Conveniences
-
-(defun tvr-org-itemize ()
-  "Start a numbered  list."
-  (interactive)
-  (forward-line 0)
-  (insert "  -  ")
-  (emacsvox-org--submit-text
-   (emacsvox-org--line-content)
-   (emacsvox-org--feedback-facts
-    'org-item 'object-changed 'list-item-created)
-   'edit 'item))
-
-(defun tvr-org-enumerate ()
-  "Start a numbered  list."
-  (interactive)
-  (forward-line 0)
-  (insert "  1.  ")
-  (emacsvox-org--submit-text
-   (emacsvox-org--line-content)
-   (emacsvox-org--feedback-facts
-    'org-item 'object-changed 'list-item-created)
-   'edit 'item))
-
-(defun tvr-org-alphabetize ()
-  "Start an alphabetized   list."
-  (interactive)
-  (forward-line 0)
-  (insert "  A.  ")
-  (emacsvox-org--submit-text
-   (emacsvox-org--line-content)
-   (emacsvox-org--feedback-facts
-    'org-item 'object-changed 'list-item-created)
-   'edit 'item))
-
-;;;  specialized input buffers:
-
-;; Taken from a message on the org mailing list.
-
-(defun emacsvox-org-popup-input-buffer (mode)
-  "Provide an input buffer in a specified mode."
-  (interactive
-   (list
-    (intern
-     (completing-read
-      "Mode: "
-      (mapcar
-       #'(lambda (e)
-           (list (symbol-name e)))
-       (apropos-internal "-mode$" 'commandp))
-      nil t))))
-  (let ((buffer-name (generate-new-buffer-name "*input*")))
-    (pop-to-buffer (make-indirect-buffer (current-buffer) buffer-name))
-    (narrow-to-region (point) (point))
-    (funcall mode)
-    (let ((map (copy-keymap (current-local-map))))
-      (define-key map (kbd "C-c C-c")
-                  #'(lambda ()
-                      (interactive)
-                      (kill-buffer nil)
-                      (delete-window)))
-      (use-local-map map))
-    (shrink-window-if-larger-than-buffer)))
 
 ;;; md export:
 

@@ -25,6 +25,7 @@
               ("emacsvox-org-tables" . emacsvox-org--table-snapshot)
               ("emacsvox-org-outline" . emacsvox-org-heading-facts)
               ("emacsvox-org-checkboxes" . emacsvox-org--checkbox-state)
+              ("emacsvox-org-editing" . emacsvox-org--deletion-facts)
               ("emacsvox-org" . emacsvox-org-mode-setup))))
   "Org libraries in load order and a definition from each.")
 
@@ -59,6 +60,8 @@
                                         'org-next-visible-heading)
                        (advice-member-p 'emacsvox--advice-org-toggle-checkbox-around
                                         'org-toggle-checkbox)
+                       (advice-member-p 'emacsvox--advice-org-delete-char-around
+                                        'org-delete-char)
                        (assq 'org-mode emacsvox-table-reader--adapters)
                        (advice-member-p 'emacsvox--advice-org-table-next-field-after
                                         'org-table-next-field)
