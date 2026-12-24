@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Emacsvox contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { keyboardSource } = require('../keyboard');
 
@@ -9,7 +10,12 @@ function keyboardField(postMessage, controlOption = false, commandHyper = false)
   const listeners = {};
   const field = {value: '', addEventListener(name, fn) { listeners[name] = fn; }};
   const html = decodeURIComponent(keyboardSource.uri.split(',')[1]);
-  vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], {
+  // The bundled page contains exactly one inline script.
+  const page = html.split('<script>');
+  assert.equal(page.length, 2, 'Expected one keyboard script');
+  const parts = page[1].split('</script>');
+  assert.equal(parts.length, 2, 'Expected the end of the keyboard script');
+  vm.runInNewContext(parts[0], {
     document: {getElementById: () => field},
     window: {ReactNativeWebView: {postMessage}, emacsControlOption: controlOption, emacsCommandHyper: commandHyper},
   });
