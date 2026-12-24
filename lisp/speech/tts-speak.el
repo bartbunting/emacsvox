@@ -2489,12 +2489,6 @@ Do not create a replacement inside a temporary speaker binding.")
                           (process-get tts-speaker-process 'omnivox-library-owner))
                  (omnivox-library--wait-for-recovered-speech tts-speaker-process))))))))
 
-(defun tts--speech-process-usable-p (process)
-  "Whether PROCESS is live and has not reported native worker retirement."
-  (and (process-live-p process)
-       (not (and (processp process)
-                 (process-get process 'omnivox-library-retired)))))
-
 (defun tts-restart ()
   "Restart TTS server."
   (interactive)

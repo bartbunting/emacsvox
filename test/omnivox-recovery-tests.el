@@ -37,6 +37,42 @@
       (should recovered)
       (should (equal letters (list (cons replacement "A")))))))
 
+(ert-deftest omnivox-recovery-confirmed-owner-needs-no-final-stop ()
+  "Native retirement can close the input pipe before Emacs sees the exit."
+  (omnivox-recovery-tests--workers
+    (let* ((tts--tracked-dispatches (make-hash-table :test #'eql))
+           cancellations callbacks stopped writes
+           (tts-stopped-hook (list (lambda (owner) (push owner stopped)))))
+      (process-put main 'omnivox-library-retired t)
+      (should (process-live-p main))
+      (puthash 17 (cons main (lambda (id status) (push (list id status) callbacks)))
+               tts--tracked-dispatches)
+      (cl-letf (((symbol-function 'emacsvox-aural-cancel-pending-deliveries)
+                 (lambda (owner) (push owner cancellations)))
+                ((symbol-function 'emacsvox-aural-delivery-send)
+                 (lambda (&rest args) (push args writes))))
+        (omnivox-library--retire main)
+        (omnivox-library--retire main))
+      (should-not writes)
+      (should (equal cancellations (list main)))
+      (should (equal callbacks '((17 cancelled))))
+      (should (equal stopped (list main)))
+      (should-not (process-live-p main))
+      (should (process-live-p notify)))))
+
+(ert-deftest omnivox-recovery-interrupt-skips-retired-streams ()
+  "An interrupt must not send to a retired worker or stop its fallback."
+  (omnivox-recovery-tests--workers
+    (let ((tts-stopped-hook nil) writes)
+      (process-put notify 'omnivox-library-retired t)
+      (cl-letf (((symbol-function 'emacsvox-aural--delivery-send-typed)
+                 (lambda (owner &rest _) (push owner writes))))
+        (tts--interrupt-process main t)
+        (should (equal writes (list main)))
+        (process-put main 'omnivox-library-retired t)
+        (tts--interrupt-process main t)
+        (should (equal writes (list main)))))))
+
 (ert-deftest omnivox-restart-prepares-foreground-before-retirement-and-notification ()
   (omnivox-recovery-tests--workers
     (process-put main omnivox--control-capabilities-property '(:type "capabilities"))

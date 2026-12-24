@@ -33,7 +33,7 @@
 (defvar tts-notification-device)
 (defvar omnivox-library--timeout)
 (declare-function tts--omnivox-program-p "tts-speak" (&optional program))
-(declare-function tts--speech-process-usable-p "tts-speak" (process))
+(declare-function tts--speech-process-usable-p "tts-lifecycle" (process))
 (declare-function tts--confirm-owned-retirement "tts-speak" (process))
 (declare-function tts--retire-process "tts-lifecycle" (process))
 (declare-function tts-notify-initialize "tts-speak" ())

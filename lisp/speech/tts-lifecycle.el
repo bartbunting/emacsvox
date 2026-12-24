@@ -1163,6 +1163,12 @@ cannot deliver a second terminal result."
       (tts--call-tracked-dispatch-callback
        (cdr entry) (car entry) status))))
 
+(defun tts--speech-process-usable-p (process)
+  "Whether PROCESS is live and has not reported native worker retirement."
+  (and (process-live-p process)
+       (not (and (processp process)
+                 (process-get process 'omnivox-library-retired)))))
+
 (defun tts--speech-process-terminal-p (process)
   "Return non-nil when PROCESS has reached a terminal status."
   (memq (process-status process) '(exit signal closed failed)))
@@ -1255,7 +1261,7 @@ excludes that observer."
         (progn
           (when
               (and notifications
-                   (process-live-p tts-notify-process)
+                   (tts--speech-process-usable-p tts-notify-process)
                    (not (eq process tts-notify-process)))
             (tts-notify-stop))
           ;; Retirement owns these callbacks already.  A stopped observer may itself
@@ -1267,7 +1273,7 @@ excludes that observer."
               (process-put process 'tts--dispatch-cancellation-epoch
                            (1+ (or (process-get process 'tts--dispatch-cancellation-epoch) 0))))
             (unwind-protect
-                (when (process-live-p process)
+                (when (tts--speech-process-usable-p process)
                   (let* ((guard (or (car preview)
                                     (and preserved (tts--preparation-queue-guard preserved))))
                          (receipt (emacsvox-aural--delivery-send-typed
@@ -1316,7 +1322,9 @@ the same owner is harmless."
             (progn
               (attempt "pending deliveries"
                        #'emacsvox-aural-cancel-pending-deliveries process)
-              (when (process-live-p process)
+              ;; A native owner can close its pipe after acknowledging
+              ;; retirement, before Emacs observes its exit.
+              (when (tts--speech-process-usable-p process)
                 (attempt "stop command"
                          #'emacsvox-aural-delivery-send process "s\n" 'stop))
               (attempt "tracked callbacks"
