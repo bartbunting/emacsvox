@@ -683,6 +683,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-org-checkboxes:: Checkbox feedback for Org and Orgalist.
 * emacsvox-org-context:: Context-sensitive Org command feedback.
 * emacsvox-org-editing:: Editing and line movement in Org.
+* emacsvox-org-links:: Org link navigation and actions.
 * emacsvox-org-outline:: Org headings and structural navigation.
 * emacsvox-org-presentation:: Speech for Org documents and agendas.
 * emacsvox-org-srs:: Speech-enable Org-srs reviews.

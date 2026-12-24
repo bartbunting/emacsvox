@@ -30,6 +30,7 @@
               ("emacsvox-org-tasks" . emacsvox-org--present-todo)
               ("emacsvox-org-capture" . emacsvox-org--refile-location)
               ("emacsvox-org-babel" . emacsvox-org--babel-result-summary)
+              ("emacsvox-org-links" . emacsvox-org--word-move)
               ("emacsvox-org" . emacsvox-org-mode-setup))))
   "Org libraries in load order and a definition from each.")
 
@@ -60,6 +61,10 @@
                (load file nil t t))
              (when (or (featurep 'emacsvox-org) (featurep 'org-agenda)
                        (featurep 'org-capture)
+                       (org-link-get-parameter "ebook" :follow)
+                       (advice-member-p 'emacsvox-org-link-motion 'forward-char)
+                       (advice-member-p 'emacsvox-org-link-word-motion 'forward-word)
+                       (advice-member-p 'emacsvox-org-link-entry 'forward-word)
                        (assq 'org-mode emacsvox-table-reader--adapters)
                        (memq 'emacsvox-org-enable-aural-annotations org-mode-hook)
                        (memq 'emacsvox-org-mode-setup org-mode-hook)
@@ -71,7 +76,8 @@
                                 org-toggle-checkbox org-delete-char
                                 org-cycle org-ctrl-c-ctrl-c org-todo org-clock-in
                                 org-capture-finalize org-refile org-agenda-refile
-                                org-edit-special org-babel-execute-src-block))
+                                org-edit-special org-babel-execute-src-block
+                                org-insert-link org-open-at-point))
                (when (advice-member-p 'emacsvox command)
                  (error "The Org helpers advised %s" command))))))
     (with-temp-buffer

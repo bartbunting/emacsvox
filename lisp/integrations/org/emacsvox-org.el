@@ -41,11 +41,8 @@
 (require 'emacsvox-input-protection)
 (require 'emacsvox-table-reader)
 (require 'emacsvox-aural-submission)
-(require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-org)
-(require 'emacsvox-amark)
 (require 'org)
-(require 'org-element)
 (require 'org-table "org-table" 'no-error)
 (require 'emacsvox-org-agenda-reading)
 (require 'emacsvox-org-presentation)
@@ -59,6 +56,7 @@
 (require 'emacsvox-org-tasks)
 (require 'emacsvox-org-capture)
 (require 'emacsvox-org-babel)
+(require 'emacsvox-org-links)
 (defvar org-multi-keymap)
 (defvar emacsvox-speak-messages)
 (defvar emacsvox--navigation-boundary-messages)
@@ -89,99 +87,23 @@ its argument list, then the literal ARG values from the entry."
                          ,@(mapcar (lambda (option) `(quote ,option)) options)))
              (advice-add ',target ,where #',name '((name . emacsvox))))))))
 
-;;; Character and word navigation:
-
-(defun emacsvox-org--hidden-link-markup-p (pos)
-  "Return non-nil when POS is hidden by descriptive link display."
-  (and (eq (get-char-property pos 'invisible) 'org-link)
-       (invisible-p pos)
-       (not (get-char-property pos 'display))))
-
-(defun emacsvox-org--cue-link-entry (from)
-  "Play the button cue when motion from FROM enters a visible Org link."
-  ;; Org assigns the same link property to its target and its label.
-  (let ((link (get-text-property (point) 'htmlize-link)))
-    (when (and link (not (invisible-p (point)))
-               (not (eq link (get-text-property from 'htmlize-link))))
-      (let ((emacsvox-aural-submission-facts '(:role org-link :events (focus-entered))))
-        (emacsvox-aural-present-legacy-icon
-         'button (emacsvox-aural-capture-context 'org 'navigation))))))
-
-(defun emacsvox-org--skip-link-markup (backward)
-  "Move out of hidden Org link markup in the direction given by BACKWARD."
-  (when (emacsvox-org--hidden-link-markup-p (point))
-    (if backward
-        (let ((begin (previous-single-char-property-change
-                      (1+ (point)) 'invisible nil (point-min))))
-          (when (= begin (point-min))
-            ;; The label is the first visible character in the buffer.
-            (goto-char (next-single-char-property-change (point) 'invisible))
-            (signal 'beginning-of-buffer nil))
-          (goto-char (1- begin)))
-      (goto-char (next-single-char-property-change (point) 'invisible)))))
+;;; Link movement and actions
 
 (dolist (command '(left-char right-char backward-char forward-char))
   (let ((target command))
     (advice-add
      target :around
      (lambda (move &optional count)
-       (if (and (eq ems--interactive-fn-name target)
-                (derived-mode-p 'org-mode)
-                org-link-descriptive
-                (= 1 (abs (or count 1))))
-           (progn
-             ;; Line navigation can leave point on the opening bracket.
-             (emacsvox-org--skip-link-markup nil)
-             (let ((start (point)))
-               (prog1 (funcall move count)
-                 (emacsvox-org--skip-link-markup (< (point) start)))))
-         (funcall move count)))
+       (emacsvox-org--link-character target move count))
      ;; Resolve the destination before the standard character feedback runs.
      '((name . emacsvox-org-link-motion) (depth . 10)))))
-
-(defun emacsvox-org--next-word-markup ()
-  "Return hidden link markup between point and the end of the next word."
-  (let* ((end (save-excursion (forward-word 1) (point)))
-         (pos (text-property-any (point) end 'invisible 'org-link)))
-    (and pos (emacsvox-org--hidden-link-markup-p pos) pos)))
-
-(defun emacsvox-org--word-move (move count)
-  "Call MOVE for COUNT word steps, skipping hidden link targets."
-  (let ((step (if (< count 0) -1 1))
-        (remaining (abs count))
-        (ems--interactive-fn-name nil)
-        (result t))
-    (while (and result (> remaining 0))
-      (let ((start (point)))
-        (setq result (funcall move step))
-        (cond
-         ((> (point) start)
-          ;; Forward word feedback reads the next word from this destination.
-          ;; Its source can start with punctuation or a newline before a link.
-          (let (markup)
-            (while (setq markup (emacsvox-org--next-word-markup))
-              (goto-char (next-single-char-property-change markup 'invisible)))
-            (skip-syntax-forward " ")))
-         ((< (point) start)
-          (while (and result (emacsvox-org--hidden-link-markup-p (point)))
-            (goto-char (previous-single-char-property-change
-                        (1+ (point)) 'invisible nil (point-min)))
-            (setq result (backward-word 1)))
-          (emacsvox-org--skip-link-markup nil)))
-        (when (= (point) start) (setq result nil))
-        (cl-decf remaining)))
-    result))
 
 (dolist (command '(left-word right-word backward-word forward-word))
   (let ((target command))
     (advice-add
      target :around
      (lambda (move &optional count)
-       (if (and (eq ems--interactive-fn-name target)
-                (derived-mode-p 'org-mode) org-link-descriptive
-                (/= (or count 1) 0))
-           (emacsvox-org--word-move move (or count 1))
-         (funcall move count)))
+       (emacsvox-org--link-word target move count))
      '((name . emacsvox-org-link-word-motion) (depth . 10)))))
 
 ;; The character reader interrupts even when it speaks an isolated letter.
@@ -192,13 +114,24 @@ its argument list, then the literal ARG values from the entry."
     (advice-add
      target :around
      (lambda (move &optional count)
-       (if (and (eq ems--interactive-fn-name target)
-                (derived-mode-p 'org-mode) org-link-descriptive)
-           (let ((from (point)))
-             (prog1 (funcall move count)
-               (emacsvox-org--cue-link-entry from)))
-         (funcall move count)))
+       (emacsvox-org--link-entry target move count))
      '((name . emacsvox-org-link-entry) (depth . -10)))))
+
+(advice-add
+ 'org-open-at-point :around
+ #'emacsvox--advice-org-open-at-point-around
+ '((name . emacsvox)))
+
+(emacsvox-org--advise :around emacsvox-org--insert-link
+  org-insert-link org-insert-last-stored-link
+  org-insert-all-links org-cite-insert)
+
+(advice-add
+ 'org-store-link :around #'emacsvox--advice-org-store-link-around
+ '((name . emacsvox)))
+
+(emacsvox-org--advise :around emacsvox-org--preview-link
+  org-link-preview org-link-preview-refresh)
 
 ;;; Org buffers
 
@@ -1086,8 +1019,6 @@ arg just opens the file"
     (org-store-link nil)
     (org-capture nil "h"))))
 
-(declare-function emacsvox-eww-current-title "emacsvox-eww" nil)
-
 ;;;  Speech-enable export prompt:
 
 (defun emacsvox--advice-org-export--dispatch-action-before
@@ -1224,106 +1155,6 @@ arg just opens the file"
  #'emacsvox--advice-org-cycle-agenda-files-around
  '((name . emacsvox)))
 
-;;; Links
-
-(defun emacsvox--advice-org-open-at-point-around
-    (original &rest arguments)
-  "Open an Org link with destination content and one transition cue.
-
-When the link changes buffers, the destination integration owns its content
-while Org owns the single `open-object' cue confirming the transition."
-  (if (not (eq ems--interactive-fn-name 'org-open-at-point))
-      (apply original arguments)
-    (let ((source-buffer (current-buffer))
-          (source-point (point))
-          (prior-message (current-message))
-          (emacsvox-speak-messages nil))
-      (prog1
-          (apply original arguments)
-        (let ((facts
-               (emacsvox-org--feedback-facts
-                'org-link 'focus-entered 'link-opened)))
-          (if (not (eq source-buffer (current-buffer)))
-              (emacsvox-org--submit-actions
-               facts 'navigation 'open-object)
-            (let ((message
-                   (emacsvox-org--new-current-message prior-message)))
-              (cond
-               ((/= source-point (point))
-                (emacsvox-org--submit-text
-                 (emacsvox-org--line-content)
-                 facts 'navigation 'large-movement))
-               (message
-                (emacsvox-org--submit-text
-                 message facts 'notification 'open-object))))))))))
-
-(advice-add
- 'org-open-at-point :around
- #'emacsvox--advice-org-open-at-point-around
- '((name . emacsvox)))
-
-(cl-loop
- for target in
- '(org-insert-link org-insert-last-stored-link
-   org-insert-all-links org-cite-insert)
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Insert an interactive Org link quietly and present its containing line."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((emacsvox-speak-messages nil))
-           (prog1
-               ;; Org uses the interactive call to request a description.
-               (apply #'funcall-interactively original arguments)
-             (emacsvox-org--submit-text
-              (emacsvox-org--line-content)
-              (emacsvox-org--feedback-facts
-               'org-link 'object-changed 'link-inserted)
-              'edit 'mark-object)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
-
-(defun emacsvox--advice-org-store-link-around
-    (original &rest arguments)
-  "Store an interactive Org link quietly and present its description."
-  (if (not (eq ems--interactive-fn-name 'org-store-link))
-      (apply original arguments)
-    (let ((prior-message (current-message))
-          (emacsvox-speak-messages nil))
-      (prog1
-          (apply original arguments)
-        (emacsvox-org--present-message-result
-         'org-link 'state-changed 'link-stored prior-message
-         "Org link stored" 'state-change 'mark-object)))))
-
-(advice-add
- 'org-store-link :around #'emacsvox--advice-org-store-link-around
- '((name . emacsvox)))
-
-(cl-loop
- for target in
- '(org-link-preview org-link-preview-refresh)
- for function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(progn
-     (defun ,function (original &rest arguments)
-       "Preview an interactive Org link quietly and present its state."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((prior-message (current-message))
-               (emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--present-message-result
-              'org-link 'state-changed 'link-previewed prior-message
-              "Org link preview changed" 'state-change 'button)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
-
 ;;; md export:
 
 (defun emacsvox--advice-org-md-export-as-markdown-after (&rest _)
@@ -1340,57 +1171,15 @@ while Org owns the single `open-object' cue confirming the transition."
  #'emacsvox--advice-org-md-export-as-markdown-after
  '((name . emacsvox)))
 
-;;; Amark:
+;;; Link types
+
+(declare-function emacsvox-eww-open-mark "emacsvox-eww" (name &optional delete))
 
 (org-link-set-parameters
  "amark"
  :follow #'org-amark-follow-link
  :store #'org-amark-store-link
  :display 'org-link)
-
-(defun org-amark-store-link ()
-  "Store a link to a AMark.
-Is enabled in the AMark Browser and M-Player Interaction buffers."
-  (when-let*
-      ((m (memq major-mode '(emacsvox-m-player-mode emacsvox-amark-mode)))
-       (amark
-        (if  (button-at (point))
-            (button-get (button-at (point)) 'mark)
-          (call-interactively #'emacsvox-amark-find)))
-       (link
-        (concat
-         "amark:" (emacsvox-amark-path amark)
-         "#" (emacsvox-amark-position amark))))
-    (org-link-store-props
-     :type "amark" :link link
-     :description (emacsvox-amark-name amark) )
-    link))
-
-(defun org-amark-follow-link (name)
-  "Follow an AMark link."
-  (when-let*
-      ((match (string-match "\\(.*\\)#\\(.*\\)" name))
-       (filename (match-string 1 name))
-       (position  (match-string 2 name)))
-    (emacsvox-amark-play
-     (make-emacsvox-amark :path filename  :position position))))
-
-;;; Play Amarks:
-
-(defun emacsvox-org-amarks-play ()
-  "Loop through and play list of Amarks from org buffer.
-Hit C-g to break out of the loop.
-Press `y' to play to next amark."
-  (interactive)
-  (org-element-map
-   (org-element-parse-buffer)
-   'link
-   (lambda (link)
-     (when (string= (org-element-property :type link) "amark")
-       (org-amark-follow-link
-        (org-element-property :path link))))))
-
-;;; EWW Marks:
 
 (org-link-set-parameters
  "ebook"
@@ -1400,51 +1189,10 @@ Press `y' to play to next amark."
  :store #'org-ebook-store-link
  :display 'org-link)
 
-(defun org-ebook-store-link ()
-  "Store a link to an EWW mark from an EBook. "
-  (when-let*
-      ((m (eq major-mode 'emacsvox-eww-marks-mode))
-       (b (button-at (point)))
-       (desc  (buffer-substring (button-start b) (button-end b)))
-       (link
-        (concat
-         "ebook:" (button-label b))))
-    (org-link-store-props
-     :type "ebook" :link link :description desc )
-    link))
-
-;;; e-media:
-
-(defsubst org--ems-yt-p (url)
-  "Predicate to check for YT urls."
-  (string-match
-   (format
-    "^%s"
-    (regexp-opt
-     '("https://www.youtube.com/"
-       "https://youtube.com/"
-       "https://youtu.be/"
-       "https://yewtu.be/"
-       "http://www.youtube.com/"
-       "http://youtube.com/"
-       "http://youtu.be/"
-       "http://yewtu.be/")))
-   url))
-
 (org-link-set-parameters
  "e-media"        ; stored from m-player or mtp
  :follow #'emacsvox-org-e-media-follow-url)
 
-(declare-function
- emacsvox-eww-play-media-at-point "emacsvox-eww" (&optional playlist-p))
-(declare-function emacsvox-eww-open-mark "emacsvox-eww" (name &optional delete))
-(declare-function empv-play "empv" (source))
-
-(defun emacsvox-org-e-media-follow-url (url)
-  "Handle e-media URL, either mtv or mplayer based on URL."
-  (cond
-   ((org--ems-yt-p url) (empv-play url))
-   (t (emacsvox-eww-play-media-at-point url))))
 ;;; org publish
 
 (defun emacsvox-org--publish-finished (_source output)
