@@ -8,6 +8,8 @@
 ;; It starts isolated eSpeak processes with --audio-output null. No installed
 ;; server or personal configuration is changed. Build byte-code first; set
 ;; EMACSVOX_CHARACTER_TEST_SOURCE=1 only when deliberately exercising source.
+;; With reading-language support and Canadian French Clarus, also check
+;; foreground voice selection, notification independence and restoration.
 
 ;;; Code:
 (unless noninteractive (error "Run acceptance in a fresh batch Emacs"))
@@ -66,6 +68,45 @@
     (unless (and (stringp id) (not (string-empty-p id)))
       (error "No English eSpeak voice is available for Max variant acceptance"))
     (concat id "+max")))
+
+(defun omnivox-character-acceptance--reading-language (usual-id)
+  "Verify Canadian French reading and the return to eSpeak USUAL-ID."
+  (let* ((inventory (process-get tts-speaker-process omnivox--control-inventory-property))
+         (engine (cl-find "clarus" (plist-get inventory :engines)
+                          :key (lambda (e) (plist-get e :id)) :test #'equal))
+         (french "fr-ca:adult-female-1"))
+    (cond
+     ((not (omnivox--process-supports-p tts-speaker-process "presentation_timeline_v8"))
+      (princ "Reading language skipped. The server lacks timeline version 8.\n"))
+     ((not (cl-find french (plist-get engine :voices) :test #'equal
+                    :key (lambda (v) (plist-get (plist-get v :id) :voice_id))))
+      (princ "Reading language skipped. Canadian French Clarus is unavailable.\n"))
+     (t
+      (let ((tts-voice-capabilities-function #'omnivox-voice-capabilities)
+            (emacsvox-language-voice-preferences
+             `(("fr-CA" pause ((exact "fr-CA" (("clarus" ,french))))))))
+        (cl-labels
+            ((check (lane engine-id voice function &rest args)
+               (let* ((omnivox-last-realized-routes (make-hash-table :test #'equal))
+                      result
+                      (tts--tracked-completion-function
+                       (lambda (_ status) (setq result status))))
+                 (apply function args)
+                 (omnivox-character-acceptance--wait (lambda () result))
+                 (should (eq result 'completed))
+                 (let ((route (omnivox-last-realized-voice 'default)))
+                   (should (eq lane (plist-get route :lane)))
+                   (should (equal engine-id (plist-get route :engine-id)))
+                   (should (equal voice (plist-get route :voice-id)))))))
+          (with-temp-buffer
+            (emacsvox-set-reading-language "fr-CA")
+            (check 'main "clarus" french #'tts-speak "Bonjour.")
+            (check 'main "clarus" french #'emacsvox-speak-this-char ?q)
+            (check 'notification "espeak" usual-id #'tts-notify "Notice" t)
+            (emacsvox-set-reading-language "")
+            (check 'main "espeak" usual-id #'tts-speak "Back to English.")))
+        (princ "Clarus reading, notifications and eSpeak restoration passed.\n"))))))
+
 (let* ((tts-program "omnivox") (tts-quiet nil)
        (tts-speaker-process (omnivox-character-acceptance--process "character-main" 3001))
        (tts-notify-process (omnivox-character-acceptance--process "character-notify" 3002))
@@ -111,6 +152,7 @@
                                        (plist-get (process-get process omnivox--choice-registration-property)
                                                   :registry-generation)))
                                 (list tts-speaker-process tts-notify-process))))
+          (omnivox-character-acceptance--reading-language voice-id)
           (dolist (lane (list tts-speaker-process tts-notify-process))
             (let ((tts-speaker-process lane))
               (dolist (text '("q" "Q" "'"))
