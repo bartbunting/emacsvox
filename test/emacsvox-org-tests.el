@@ -31,6 +31,7 @@
               ("emacsvox-org-capture" . emacsvox-org--refile-location)
               ("emacsvox-org-babel" . emacsvox-org--babel-result-summary)
               ("emacsvox-org-links" . emacsvox-org--word-move)
+              ("emacsvox-org-export" . emacsvox-org--publish-finished)
               ("emacsvox-org" . emacsvox-org-mode-setup))))
   "Org libraries in load order and a definition from each.")
 
@@ -60,7 +61,9 @@
              (dolist (file ',(cdr files))
                (load file nil t t))
              (when (or (featurep 'emacsvox-org) (featurep 'org-agenda)
-                       (featurep 'org-capture)
+                       (featurep 'org-capture) (featurep 'ox-md)
+                       (memq 'emacsvox-org--publish-finished
+                             (bound-and-true-p org-publish-after-publishing-hook))
                        (org-link-get-parameter "ebook" :follow)
                        (advice-member-p 'emacsvox-org-link-motion 'forward-char)
                        (advice-member-p 'emacsvox-org-link-word-motion 'forward-word)
@@ -77,7 +80,8 @@
                                 org-cycle org-ctrl-c-ctrl-c org-todo org-clock-in
                                 org-capture-finalize org-refile org-agenda-refile
                                 org-edit-special org-babel-execute-src-block
-                                org-insert-link org-open-at-point))
+                                org-insert-link org-open-at-point
+                                org-export-to-file org-md-export-as-markdown))
                (when (advice-member-p 'emacsvox command)
                  (error "The Org helpers advised %s" command))))))
     (with-temp-buffer

@@ -57,10 +57,10 @@
 (require 'emacsvox-org-capture)
 (require 'emacsvox-org-babel)
 (require 'emacsvox-org-links)
+(require 'emacsvox-org-export)
 (defvar org-multi-keymap)
 (defvar emacsvox-speak-messages)
 (defvar emacsvox--navigation-boundary-messages)
-(defvar emacsvox-eww-post-hook)
 
 ;;; Command registration
 
@@ -1019,54 +1019,25 @@ arg just opens the file"
     (org-store-link nil)
     (org-capture nil "h"))))
 
-;;;  Speech-enable export prompt:
-
-(defun emacsvox--advice-org-export--dispatch-action-before
-    (_prompt _allowed-keys entries _options first-key _expertp)
-  "Present the export choices selected by FIRST-KEY from ENTRIES."
-  (let ((choices
-         (if first-key
-             (cl-caddr (assoc first-key entries))
-           entries)))
-    (emacsvox-org--submit-text
-     (mapconcat
-      (lambda (entry)
-        (format "%c: %s" (cl-first entry) (cl-second entry)))
-      choices "\n")
-     (emacsvox-org--feedback-facts
-      'org-export 'focus-entered 'export-menu-opened)
-     'inspection)))
+;;; Export, preview and publishing
 
 (advice-add
  'org-export--dispatch-action :before
  #'emacsvox--advice-org-export--dispatch-action-before
  '((name . emacsvox)))
 
-;;;  Preview HTML With EWW:
+(advice-add
+ 'org-md-export-as-markdown :after
+ #'emacsvox--advice-org-md-export-as-markdown-after
+ '((name . emacsvox)))
 
-(defun emacsvox-org--present-eww-preview ()
-  "Present the current Org HTML preview and remove this one-shot callback."
-  (remove-hook
-   'emacsvox-eww-post-hook
-   #'emacsvox-org--present-eww-preview)
-  (emacsvox-org--submit-text
-   (emacsvox-aural-source-substring (point-min) (point-max))
-   (emacsvox-org--feedback-facts
-    'org-export 'focus-entered 'preview-changed)
-   'navigation))
+(add-hook
+ 'org-publish-after-publishing-hook
+ #'emacsvox-org--publish-finished)
 
-(defun emacsvox-org-eww-file (file _link)
-  "Preview exported HTML FILE in EWW with one native presentation."
-  (add-hook
-   'emacsvox-eww-post-hook
-   #'emacsvox-org--present-eww-preview)
-  (condition-case error-data
-      (funcall-interactively #'eww-open-file file)
-    (error
-     (remove-hook
-      'emacsvox-eww-post-hook
-      #'emacsvox-org--present-eww-preview)
-     (signal (car error-data) (cdr error-data)))))
+(advice-add
+ 'org-export-to-file :after #'emacsvox--advice-org-export-to-file-after
+ '((name . emacsvox)))
 
 ;;; Source editing and Babel
 
@@ -1155,22 +1126,6 @@ arg just opens the file"
  #'emacsvox--advice-org-cycle-agenda-files-around
  '((name . emacsvox)))
 
-;;; md export:
-
-(defun emacsvox--advice-org-md-export-as-markdown-after (&rest _)
-  "Cue and speak after an interactive Org Markdown export."
-  (when (ems-interactive-p 'org-md-export-as-markdown)
-    (emacsvox-org--submit-text
-     (emacsvox-org--buffer-summary)
-     (emacsvox-org--feedback-facts
-      'org-export 'object-changed 'export-completed)
-     'notification 'task-done)))
-
-(advice-add
- 'org-md-export-as-markdown :after
- #'emacsvox--advice-org-md-export-as-markdown-after
- '((name . emacsvox)))
-
 ;;; Link types
 
 (declare-function emacsvox-eww-open-mark "emacsvox-eww" (name &optional delete))
@@ -1192,32 +1147,6 @@ arg just opens the file"
 (org-link-set-parameters
  "e-media"        ; stored from m-player or mtp
  :follow #'emacsvox-org-e-media-follow-url)
-
-;;; org publish
-
-(defun emacsvox-org--publish-finished (_source output)
-  "Report that Org produced published file OUTPUT."
-  (emacsvox-org--submit-message-feedback
-   (emacsvox-org--feedback-facts
-    'org-export 'object-changed 'publish-completed)
-   'notification 'save-object
-   (format "Published %s" (abbreviate-file-name output))))
-
-(add-hook
- 'org-publish-after-publishing-hook
- #'emacsvox-org--publish-finished)
-
-(defun emacsvox--advice-org-export-to-file-after (_backend file &rest _)
-  "Cue and report the Org export output FILE."
-  (emacsvox-org--submit-message-feedback
-   (emacsvox-org--feedback-facts
-    'org-export 'object-changed 'export-completed)
-   'notification 'save-object
-   (format "Wrote %s" (abbreviate-file-name file))))
-
-(advice-add
- 'org-export-to-file :after #'emacsvox--advice-org-export-to-file-after
- '((name . emacsvox)))
 
 (emacsvox-table-reader--register
  'org-mode #'emacsvox-org--table-snapshot #'emacsvox-org--table-submit)

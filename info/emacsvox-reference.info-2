@@ -7982,7 +7982,7 @@ When one command delegates to another, let the command that knows the
 result speak it once.
 
 
-File: emacsvox-reference.info,  Node: emacsvox-org-editing,  Next: emacsvox-org-links,  Prev: emacsvox-org-context,  Up: Emacsvox Commands And Options
+File: emacsvox-reference.info,  Node: emacsvox-org-editing,  Next: emacsvox-org-export,  Prev: emacsvox-org-context,  Up: Emacsvox Commands And Options
 
 2.259 emacsvox-org-editing
 ==========================
@@ -8011,19 +8011,29 @@ movement delegated by Return to the table commands.
      (fn MODE)
 
 
-File: emacsvox-reference.info,  Node: emacsvox-org-links,  Next: emacsvox-org-outline,  Prev: emacsvox-org-editing,  Up: Emacsvox Commands And Options
+File: emacsvox-reference.info,  Node: emacsvox-org-export,  Next: emacsvox-org-links,  Prev: emacsvox-org-editing,  Up: Emacsvox Commands And Options
 
-2.260 emacsvox-org-links
+2.260 emacsvox-org-export
+=========================
+
+Read the choices in Org's export dispatcher and report the file or
+buffer it creates.  Remove the temporary EWW callback when the preview
+appears or opening the file fails.
+
+
+File: emacsvox-reference.info,  Node: emacsvox-org-links,  Next: emacsvox-org-outline,  Prev: emacsvox-org-export,  Up: Emacsvox Commands And Options
+
+2.261 emacsvox-org-links
 ========================
 
 Move through the visible labels of descriptive links and report link
 operations.  The Org entry point sets the order of the movement advice
 and registers the link types.
 
-2.260.1 Emacsvox-Org-Links Commands
+2.261.1 Emacsvox-Org-Links Commands
 -----------------------------------
 
-2.260.1.1 emacsvox-org-amarks-play
+2.261.1.1 emacsvox-org-amarks-play
 ..................................
 
  -- Command: emacsvox-org-amarks-play
@@ -8035,17 +8045,17 @@ and registers the link types.
 
 File: emacsvox-reference.info,  Node: emacsvox-org-outline,  Next: emacsvox-org-presentation,  Prev: emacsvox-org-links,  Up: Emacsvox Commands And Options
 
-2.261 emacsvox-org-outline
+2.262 emacsvox-org-outline
 ==========================
 
 Identify heading levels and folded subtrees, annotate the buffer and
 read the result of outline, list and paragraph commands.  The Org entry
 point installs the hooks and command advice.
 
-2.261.1 Emacsvox-Org-Outline Commands
+2.262.1 Emacsvox-Org-Outline Commands
 -------------------------------------
 
-2.261.1.1 emacsvox-org-speak-item
+2.262.1.1 emacsvox-org-speak-item
 .................................
 
  -- Command: emacsvox-org-speak-item
@@ -8055,7 +8065,7 @@ point installs the hooks and command advice.
 
 File: emacsvox-reference.info,  Node: emacsvox-org-presentation,  Next: emacsvox-org-srs,  Prev: emacsvox-org-outline,  Up: Emacsvox Commands And Options
 
-2.262 emacsvox-org-presentation
+2.263 emacsvox-org-presentation
 ===============================
 
 Prepare the line at point for document and agenda commands.  Keep speech
@@ -8065,45 +8075,45 @@ an agenda and its source document.
 
 File: emacsvox-reference.info,  Node: emacsvox-org-srs,  Next: emacsvox-org-tables,  Prev: emacsvox-org-presentation,  Up: Emacsvox Commands And Options
 
-2.263 emacsvox-org-srs
+2.264 emacsvox-org-srs
 ======================
 
 Speak the question, revealed answer, rating result, and session
 lifecycle of Org-srs.  Confirmation is command based by default so
 screen-reader navigation does not accidentally reveal an answer.
 
-2.263.1 Emacsvox-Org-Srs Commands
+2.264.1 Emacsvox-Org-Srs Commands
 ---------------------------------
 
-2.263.1.1 emacsvox-org-srs-rate-again
+2.264.1.1 emacsvox-org-srs-rate-again
 .....................................
 
  -- Command: emacsvox-org-srs-rate-again
 
      Rate the current Org-srs item as again.
 
-2.263.1.2 emacsvox-org-srs-rate-easy
+2.264.1.2 emacsvox-org-srs-rate-easy
 ....................................
 
  -- Command: emacsvox-org-srs-rate-easy
 
      Rate the current Org-srs item as easy.
 
-2.263.1.3 emacsvox-org-srs-rate-good
+2.264.1.3 emacsvox-org-srs-rate-good
 ....................................
 
  -- Command: emacsvox-org-srs-rate-good
 
      Rate the current Org-srs item as good.
 
-2.263.1.4 emacsvox-org-srs-rate-hard
+2.264.1.4 emacsvox-org-srs-rate-hard
 ....................................
 
  -- Command: emacsvox-org-srs-rate-hard
 
      Rate the current Org-srs item as hard.
 
-2.263.1.5 emacsvox-org-srs-review-mode
+2.264.1.5 emacsvox-org-srs-review-mode
 ......................................
 
  -- Command: emacsvox-org-srs-review-mode (&optional arg)
@@ -8127,14 +8137,14 @@ screen-reader navigation does not accidentally reveal an answer.
 
      (fn &optional ARG)
 
-2.263.1.6 emacsvox-org-srs-speak-current
+2.264.1.6 emacsvox-org-srs-speak-current
 ........................................
 
  -- Command: emacsvox-org-srs-speak-current
 
      Repeat the current Org-srs question or revealed answer.
 
-2.263.2 emacsvox-org-srs Options
+2.264.2 emacsvox-org-srs Options
 --------------------------------
 
  -- Variable: User Option emacsvox-org-srs-announce-pending-count
@@ -8167,65 +8177,65 @@ screen-reader navigation does not accidentally reveal an answer.
 
 File: emacsvox-reference.info,  Node: emacsvox-org-tables,  Next: emacsvox-org-tasks,  Prev: emacsvox-org-srs,  Up: Emacsvox Commands And Options
 
-2.264 emacsvox-org-tables
+2.265 emacsvox-org-tables
 =========================
 
 Read cells for native Org commands and the shared table reader.  The Org
 entry point installs the advice and registers the reader.
 
-2.264.1 Emacsvox-Org-Tables Commands
+2.265.1 Emacsvox-Org-Tables Commands
 ------------------------------------
 
-2.264.1.1 emacsvox-org-table-speak-both-headers-and-element
+2.265.1.1 emacsvox-org-table-speak-both-headers-and-element
 ...........................................................
 
  -- Command: emacsvox-org-table-speak-both-headers-and-element
 
      Speak both headers and the current Org table cell.
 
-2.264.1.2 emacsvox-org-table-speak-column-header
+2.265.1.2 emacsvox-org-table-speak-column-header
 ................................................
 
  -- Command: emacsvox-org-table-speak-column-header
 
      Speak the current Org table column header.
 
-2.264.1.3 emacsvox-org-table-speak-column-header-and-element
+2.265.1.3 emacsvox-org-table-speak-column-header-and-element
 ............................................................
 
  -- Command: emacsvox-org-table-speak-column-header-and-element
 
      Speak the column header and current Org table cell.
 
-2.264.1.4 emacsvox-org-table-speak-coordinates
+2.265.1.4 emacsvox-org-table-speak-coordinates
 ..............................................
 
  -- Command: emacsvox-org-table-speak-coordinates
 
      Speak the current Org table coordinates.
 
-2.264.1.5 emacsvox-org-table-speak-current-element
+2.265.1.5 emacsvox-org-table-speak-current-element
 ..................................................
 
  -- Command: emacsvox-org-table-speak-current-element
 
      Speak the current Org table cell.
 
-2.264.1.6 emacsvox-org-table-speak-row-header
+2.265.1.6 emacsvox-org-table-speak-row-header
 .............................................
 
  -- Command: emacsvox-org-table-speak-row-header
 
      Speak the current Org table row header.
 
-2.264.1.7 emacsvox-org-table-speak-row-header-and-element
+2.265.1.7 emacsvox-org-table-speak-row-header-and-element
 .........................................................
 
  -- Command: emacsvox-org-table-speak-row-header-and-element
 
      Speak the row header and current Org table cell.
 
-2.264.2 emacsvox-org-tables Options
+2.265.2 emacsvox-org-tables Options
 -----------------------------------
 
  -- Variable: User Option emacsvox-org-table-after-movement-function
@@ -8238,7 +8248,7 @@ entry point installs the advice and registers the reader.
 
 File: emacsvox-reference.info,  Node: emacsvox-org-tasks,  Next: emacsvox-orgalist,  Prev: emacsvox-org-tables,  Up: Emacsvox Commands And Options
 
-2.265 emacsvox-org-tasks
+2.266 emacsvox-org-tasks
 ========================
 
 Report the actual result of a task edit, including repeated and blocked
@@ -8248,7 +8258,7 @@ agendas.
 
 File: emacsvox-reference.info,  Node: emacsvox-orgalist,  Next: emacsvox-outline,  Prev: emacsvox-org-tasks,  Up: Emacsvox Commands And Options
 
-2.266 emacsvox-orgalist
+2.267 emacsvox-orgalist
 =======================
 
 Speech-enable orgalist -- create org-like lists everywhere.
@@ -8256,15 +8266,15 @@ Speech-enable orgalist -- create org-like lists everywhere.
 
 File: emacsvox-reference.info,  Node: emacsvox-outline,  Next: emacsvox-output-settings,  Prev: emacsvox-orgalist,  Up: Emacsvox Commands And Options
 
-2.267 emacsvox-outline
+2.268 emacsvox-outline
 ======================
 
 Provide additional advice to outline-mode
 
-2.267.1 Emacsvox-Outline Commands
+2.268.1 Emacsvox-Outline Commands
 ---------------------------------
 
-2.267.1.1 emacsvox-outline-speak-backward-heading
+2.268.1.1 emacsvox-outline-speak-backward-heading
 .................................................
 
  -- Command: emacsvox-outline-speak-backward-heading
@@ -8272,7 +8282,7 @@ Provide additional advice to outline-mode
      Analogous to outline-backward-same-level
      except that the outline section is  spoken
 
-2.267.1.2 emacsvox-outline-speak-forward-heading
+2.268.1.2 emacsvox-outline-speak-forward-heading
 ................................................
 
  -- Command: emacsvox-outline-speak-forward-heading
@@ -8280,7 +8290,7 @@ Provide additional advice to outline-mode
      Analogous to outline-forward-same-level,
      except that the outline section is  spoken
 
-2.267.1.3 emacsvox-outline-speak-next-heading
+2.268.1.3 emacsvox-outline-speak-next-heading
 .............................................
 
  -- Command: emacsvox-outline-speak-next-heading
@@ -8288,7 +8298,7 @@ Provide additional advice to outline-mode
      Analogous to outline-next-visible-heading,
      except that the outline section is  spoken
 
-2.267.1.4 emacsvox-outline-speak-previous-heading
+2.268.1.4 emacsvox-outline-speak-previous-heading
 .................................................
 
  -- Command: emacsvox-outline-speak-previous-heading
@@ -8296,7 +8306,7 @@ Provide additional advice to outline-mode
      Analogous to outline-previous-visible-heading,
      except that the outline section is  spoken
 
-2.267.1.5 emacsvox-outline-speak-this-heading
+2.268.1.5 emacsvox-outline-speak-this-heading
 .............................................
 
  -- Command: emacsvox-outline-speak-this-heading
@@ -8306,15 +8316,15 @@ Provide additional advice to outline-mode
 
 File: emacsvox-reference.info,  Node: emacsvox-output-settings,  Next: emacsvox-package,  Prev: emacsvox-outline,  Up: Emacsvox Commands And Options
 
-2.268 emacsvox-output-settings
+2.269 emacsvox-output-settings
 ==============================
 
 Global output policy; live routing and persistence are separate actions.
 
-2.268.1 Emacsvox-Output-Settings Commands
+2.269.1 Emacsvox-Output-Settings Commands
 -----------------------------------------
 
-2.268.1.1 emacsvox-output-settings
+2.269.1.1 emacsvox-output-settings
 ..................................
 
  -- Command: emacsvox-output-settings
@@ -8324,7 +8334,7 @@ Global output policy; live routing and persistence are separate actions.
 
 File: emacsvox-reference.info,  Node: emacsvox-package,  Next: emacsvox-paths,  Prev: emacsvox-output-settings,  Up: Emacsvox Commands And Options
 
-2.269 emacsvox-package
+2.270 emacsvox-package
 ======================
 
 PACKAGE == package.el Manage Emacs packages.  This module speech-enables
@@ -8332,10 +8342,10 @@ package.el with a few convenience commands.
 
    Required modules:
 
-2.269.1 Emacsvox-Package Commands
+2.270.1 Emacsvox-Package Commands
 ---------------------------------
 
-2.269.1.1 emacsvox-package-next-line
+2.270.1.1 emacsvox-package-next-line
 ....................................
 
  -- Command: emacsvox-package-next-line
@@ -8343,7 +8353,7 @@ package.el with a few convenience commands.
      Move to the next package and read its summary.
      A prefix gives the number of rows to move.  Zero reviews the current row.
 
-2.269.1.2 emacsvox-package-previous-line
+2.270.1.2 emacsvox-package-previous-line
 ........................................
 
  -- Command: emacsvox-package-previous-line
@@ -8351,7 +8361,7 @@ package.el with a few convenience commands.
      Move to the previous package and read its summary.
      A prefix gives the number of rows to move.  Zero reviews the current row.
 
-2.269.1.3 emacsvox-package-summarize-line
+2.270.1.3 emacsvox-package-summarize-line
 .........................................
 
  -- Command: emacsvox-package-summarize-line
@@ -8361,7 +8371,7 @@ package.el with a few convenience commands.
 
 File: emacsvox-reference.info,  Node: emacsvox-paths,  Next: emacsvox-perl,  Prev: emacsvox-package,  Up: Emacsvox Commands And Options
 
-2.270 emacsvox-paths
+2.271 emacsvox-paths
 ====================
 
 Read the shared data-only directory registry without loading Emacsvox or
@@ -8372,7 +8382,7 @@ path.
 
 File: emacsvox-reference.info,  Node: emacsvox-perl,  Next: emacsvox-pipewire,  Prev: emacsvox-paths,  Up: Emacsvox Commands And Options
 
-2.271 emacsvox-perl
+2.272 emacsvox-perl
 ===================
 
 Provide additional advice to perl-mode
@@ -8380,7 +8390,7 @@ Provide additional advice to perl-mode
 
 File: emacsvox-reference.info,  Node: emacsvox-pipewire,  Next: emacsvox-popup,  Prev: emacsvox-perl,  Up: Emacsvox Commands And Options
 
-2.272 emacsvox-pipewire
+2.273 emacsvox-pipewire
 =======================
 
 PIPEWIRE == Pipewire Interaction from Emacs.
@@ -8388,7 +8398,7 @@ PIPEWIRE == Pipewire Interaction from Emacs.
 
 File: emacsvox-reference.info,  Node: emacsvox-popup,  Next: emacsvox-preamble,  Prev: emacsvox-pipewire,  Up: Emacsvox Commands And Options
 
-2.273 emacsvox-popup
+2.274 emacsvox-popup
 ====================
 
 POPUP == popup.el from MELPA
@@ -8396,7 +8406,7 @@ POPUP == popup.el from MELPA
 
 File: emacsvox-reference.info,  Node: emacsvox-preamble,  Next: emacsvox-proced,  Prev: emacsvox-popup,  Up: Emacsvox Commands And Options
 
-2.274 emacsvox-preamble
+2.275 emacsvox-preamble
 =======================
 
 Module that is preloaded by every emacsvox module.  1.  Defines key
@@ -8406,7 +8416,7 @@ executables.
 
 File: emacsvox-reference.info,  Node: emacsvox-proced,  Next: emacsvox-project,  Prev: emacsvox-preamble,  Up: Emacsvox Commands And Options
 
-2.275 emacsvox-proced
+2.276 emacsvox-proced
 =====================
 
 PROCED == Process Editor A new Task Manager for Emacs.  Proced is part
@@ -8414,10 +8424,10 @@ of emacs 23.
 
    Required modules:
 
-2.275.1 Emacsvox-Proced Commands
+2.276.1 Emacsvox-Proced Commands
 --------------------------------
 
-2.275.1.1 emacsvox-proced-jump-to-process
+2.276.1.1 emacsvox-proced-jump-to-process
 .........................................
 
  -- Command: emacsvox-proced-jump-to-process (name)
@@ -8426,42 +8436,42 @@ of emacs 23.
 
      (fn NAME)
 
-2.275.1.2 emacsvox-proced-next-field
+2.276.1.2 emacsvox-proced-next-field
 ....................................
 
  -- Command: emacsvox-proced-next-field
 
      Navigate to next field.
 
-2.275.1.3 emacsvox-proced-next-line
+2.276.1.3 emacsvox-proced-next-line
 ...................................
 
  -- Command: emacsvox-proced-next-line
 
      Move to the next process and speak a summary.
 
-2.275.1.4 emacsvox-proced-previous-field
+2.276.1.4 emacsvox-proced-previous-field
 ........................................
 
  -- Command: emacsvox-proced-previous-field
 
      Navigate to previous field.
 
-2.275.1.5 emacsvox-proced-previous-line
+2.276.1.5 emacsvox-proced-previous-line
 .......................................
 
  -- Command: emacsvox-proced-previous-line
 
      Move to the previous process and speak a summary.
 
-2.275.1.6 emacsvox-proced-speak-args
+2.276.1.6 emacsvox-proced-speak-args
 ....................................
 
  -- Command: emacsvox-proced-speak-args
 
      Speak command  invocation  for this process.
 
-2.275.1.7 emacsvox-proced-speak-field
+2.276.1.7 emacsvox-proced-speak-field
 .....................................
 
  -- Command: emacsvox-proced-speak-field (field-name)
@@ -8470,14 +8480,14 @@ of emacs 23.
 
      (fn FIELD-NAME)
 
-2.275.1.8 emacsvox-proced-speak-that-field
+2.276.1.8 emacsvox-proced-speak-that-field
 ..........................................
 
  -- Command: emacsvox-proced-speak-that-field
 
      Speak desired field via single keystroke.
 
-2.275.1.9 emacsvox-proced-speak-this-field
+2.276.1.9 emacsvox-proced-speak-this-field
 ..........................................
 
  -- Command: emacsvox-proced-speak-this-field (&optional position)
@@ -8489,7 +8499,7 @@ of emacs 23.
 
 File: emacsvox-reference.info,  Node: emacsvox-project,  Next: emacsvox-projectile,  Prev: emacsvox-proced,  Up: Emacsvox Commands And Options
 
-2.276 emacsvox-project
+2.277 emacsvox-project
 ======================
 
 Speech-enable project.el
@@ -8497,7 +8507,7 @@ Speech-enable project.el
 
 File: emacsvox-reference.info,  Node: emacsvox-projectile,  Next: emacsvox-pronounce,  Prev: emacsvox-project,  Up: Emacsvox Commands And Options
 
-2.277 emacsvox-projectile
+2.278 emacsvox-projectile
 =========================
 
 PROJECTILE == ‘M-x package-install projectile’.  Project management in
@@ -8506,7 +8516,7 @@ Emacs.
 
 File: emacsvox-reference.info,  Node: emacsvox-pronounce,  Next: emacsvox-py,  Prev: emacsvox-projectile,  Up: Emacsvox Commands And Options
 
-2.278 emacsvox-pronounce
+2.279 emacsvox-pronounce
 ========================
 
 This module implements user customizable pronunciation dictionaries for
@@ -8517,7 +8527,7 @@ implements the user interface to the custom dictionary as well as
 providing the internal API used by the rest of emacsvox in using the
 dictionary.
 
-2.278.1 Algorithm:
+2.279.1 Algorithm:
 ------------------
 
 The persistent dictionary is a hash table where the hash keys are
@@ -8526,17 +8536,17 @@ association lists defining the dictionary.  Users of this module can
 retrieve a dictionary made up of all applicable association lists for a
 given file.
 
-2.278.2 Emacsvox-Pronounce Commands
+2.279.2 Emacsvox-Pronounce Commands
 -----------------------------------
 
-2.278.2.1 emacsvox-pronounce-clear
+2.279.2.1 emacsvox-pronounce-clear
 ..................................
 
  -- Command: emacsvox-pronounce-clear
 
      Clear all current pronunciation dictionaries.
 
-2.278.2.2 emacsvox-pronounce-define-pronunciation
+2.279.2.2 emacsvox-pronounce-define-pronunciation
 .................................................
 
  -- Command: emacsvox-pronounce-define-pronunciation
@@ -8545,7 +8555,7 @@ given file.
      Default term to define is delimited by region.
      First loads any persistent dictionaries if not already loaded.
 
-2.278.2.3 emacsvox-pronounce-define-template-pronunciation
+2.279.2.3 emacsvox-pronounce-define-template-pronunciation
 ..........................................................
 
  -- Command: emacsvox-pronounce-define-template-pronunciation
@@ -8554,7 +8564,7 @@ given file.
      Default term to define is delimited by region.
      First loads any persistent dictionaries if not already loaded.
 
-2.278.2.4 emacsvox-pronounce-dispatch
+2.279.2.4 emacsvox-pronounce-dispatch
 .....................................
 
  -- Command: emacsvox-pronounce-dispatch
@@ -8562,7 +8572,7 @@ given file.
 
      Pronounce Frontend
 
-2.278.2.5 emacsvox-pronounce-edit-pronunciations
+2.279.2.5 emacsvox-pronounce-edit-pronunciations
 ................................................
 
  -- Command: emacsvox-pronounce-edit-pronunciations (key)
@@ -8572,7 +8582,7 @@ given file.
 
      (fn KEY)
 
-2.278.2.6 emacsvox-pronounce-load-dictionaries
+2.279.2.6 emacsvox-pronounce-load-dictionaries
 ..............................................
 
  -- Command: emacsvox-pronounce-load-dictionaries (&optional filename)
@@ -8583,7 +8593,7 @@ given file.
 
      (fn &optional FILENAME)
 
-2.278.2.7 emacsvox-pronounce-merge-dictionaries
+2.279.2.7 emacsvox-pronounce-merge-dictionaries
 ...............................................
 
  -- Command: emacsvox-pronounce-merge-dictionaries (from into)
@@ -8592,21 +8602,21 @@ given file.
 
      (fn FROM INTO)
 
-2.278.2.8 emacsvox-pronounce-refresh-pronunciations
+2.279.2.8 emacsvox-pronounce-refresh-pronunciations
 ...................................................
 
  -- Command: emacsvox-pronounce-refresh-pronunciations
 
      Refresh pronunciation table for current buffer.
 
-2.278.2.9 emacsvox-pronounce-save-dictionaries
+2.279.2.9 emacsvox-pronounce-save-dictionaries
 ..............................................
 
  -- Command: emacsvox-pronounce-save-dictionaries
 
      Saves  pronunciation dictionaries.
 
-2.278.2.10 emacsvox-pronounce-toggle-dictionaries
+2.279.2.10 emacsvox-pronounce-toggle-dictionaries
 .................................................
 
  -- Command: emacsvox-pronounce-toggle-dictionaries (&optional state)
@@ -8615,14 +8625,14 @@ given file.
 
      (fn &optional STATE)
 
-2.278.2.11 emacsvox-pronounce-toggle-voice
+2.279.2.11 emacsvox-pronounce-toggle-voice
 ..........................................
 
  -- Command: emacsvox-pronounce-toggle-voice
 
      Toggle use of pronunciation personality.
 
-2.278.3 emacsvox-pronounce Options
+2.279.3 emacsvox-pronounce Options
 ----------------------------------
 
  -- Variable: User Option emacsvox-pronounce-dictionaries-file
@@ -8671,7 +8681,7 @@ given file.
 
 File: emacsvox-reference.info,  Node: emacsvox-py,  Next: emacsvox-pydoc,  Prev: emacsvox-pronounce,  Up: Emacsvox Commands And Options
 
-2.279 emacsvox-py
+2.280 emacsvox-py
 =================
 
 This speech-enables python-mode available on sourceforge and ELPA
@@ -8679,7 +8689,7 @@ This speech-enables python-mode available on sourceforge and ELPA
 
 File: emacsvox-reference.info,  Node: emacsvox-pydoc,  Next: emacsvox-python,  Prev: emacsvox-py,  Up: Emacsvox Commands And Options
 
-2.280 emacsvox-pydoc
+2.281 emacsvox-pydoc
 ====================
 
 PYDOC == Python Documentation Viewer
@@ -8687,7 +8697,7 @@ PYDOC == Python Documentation Viewer
 
 File: emacsvox-reference.info,  Node: emacsvox-python,  Next: emacsvox-racket,  Prev: emacsvox-pydoc,  Up: Emacsvox Commands And Options
 
-2.281 emacsvox-python
+2.282 emacsvox-python
 =====================
 
 This speech-enables python-mode bundled with Emacs
@@ -8695,7 +8705,7 @@ This speech-enables python-mode bundled with Emacs
 
 File: emacsvox-reference.info,  Node: emacsvox-racket,  Next: emacsvox-re-builder,  Prev: emacsvox-python,  Up: Emacsvox Commands And Options
 
-2.282 emacsvox-racket
+2.283 emacsvox-racket
 =====================
 
 racket-mode implements an IDE for racket, a dialect of scheme.
@@ -8703,7 +8713,7 @@ racket-mode implements an IDE for racket, a dialect of scheme.
 
 File: emacsvox-reference.info,  Node: emacsvox-re-builder,  Next: emacsvox-reading-lines,  Prev: emacsvox-racket,  Up: Emacsvox Commands And Options
 
-2.283 emacsvox-re-builder
+2.284 emacsvox-re-builder
 =========================
 
 Speech-enable re-builder.  Will be used to advantage in efficiently
@@ -8715,14 +8725,14 @@ setting up outline regexp wizards
 
 File: emacsvox-reference.info,  Node: emacsvox-reading-lines,  Next: emacsvox-reading-settings,  Prev: emacsvox-re-builder,  Up: Emacsvox Commands And Options
 
-2.284 emacsvox-reading-lines
+2.285 emacsvox-reading-lines
 ============================
 
 Resolve explicit reading preferences and add continuation feedback to
 the existing cancellable presentation timeline.  Loading defines no
 hooks.
 
-2.284.1 emacsvox-reading-lines Options
+2.285.1 emacsvox-reading-lines Options
 --------------------------------------
 
  -- Variable: User Option emacsvox-reading-lines-defaults
@@ -8748,15 +8758,15 @@ hooks.
 
 File: emacsvox-reference.info,  Node: emacsvox-reading-settings,  Next: emacsvox-reftex,  Prev: emacsvox-reading-lines,  Up: Emacsvox Commands And Options
 
-2.285 emacsvox-reading-settings
+2.286 emacsvox-reading-settings
 ===============================
 
 Browse explained choices, preview drafts and apply or save explicitly.
 
-2.285.1 Emacsvox-Reading-Settings Commands
+2.286.1 Emacsvox-Reading-Settings Commands
 ------------------------------------------
 
-2.285.1.1 emacsvox-reading-settings
+2.286.1.1 emacsvox-reading-settings
 ...................................
 
  -- Command: emacsvox-reading-settings
@@ -8769,7 +8779,7 @@ Browse explained choices, preview drafts and apply or save explicitly.
 
 File: emacsvox-reference.info,  Node: emacsvox-reftex,  Next: emacsvox-related,  Prev: emacsvox-reading-settings,  Up: Emacsvox Commands And Options
 
-2.286 emacsvox-reftex
+2.287 emacsvox-reftex
 =====================
 
 This module speech-enables refteex - reftex is a minor mode that makes
@@ -8778,7 +8788,7 @@ navigation of TeX documents possible via a table of contents buffer.
 
 File: emacsvox-reference.info,  Node: emacsvox-related,  Next: emacsvox-rg,  Prev: emacsvox-reftex,  Up: Emacsvox Commands And Options
 
-2.287 emacsvox-related
+2.288 emacsvox-related
 ======================
 
 RELATED == Switch among related buffers (melpa).  Speech-enable
@@ -8787,7 +8797,7 @@ interactive commands.
 
 File: emacsvox-reference.info,  Node: emacsvox-rg,  Next: emacsvox-rmail,  Prev: emacsvox-related,  Up: Emacsvox Commands And Options
 
-2.288 emacsvox-rg
+2.289 emacsvox-rg
 =================
 
 RG == Emacs front-end to ripgrep (rg).
@@ -8795,22 +8805,22 @@ RG == Emacs front-end to ripgrep (rg).
 
 File: emacsvox-reference.info,  Node: emacsvox-rmail,  Next: emacsvox-rpm-spec,  Prev: emacsvox-rg,  Up: Emacsvox Commands And Options
 
-2.289 emacsvox-rmail
+2.290 emacsvox-rmail
 ====================
 
 emacsvox extensions to rmail
 
-2.289.1 Emacsvox-Rmail Commands
+2.290.1 Emacsvox-Rmail Commands
 -------------------------------
 
-2.289.1.1 emacsvox-rmail-speak-current-message-labels
+2.290.1.1 emacsvox-rmail-speak-current-message-labels
 .....................................................
 
  -- Command: emacsvox-rmail-speak-current-message-labels
 
      Speak labels of current message
 
-2.289.1.2 emacsvox-rmail-summarize-current-message
+2.290.1.2 emacsvox-rmail-summarize-current-message
 ..................................................
 
  -- Command: emacsvox-rmail-summarize-current-message
@@ -8820,7 +8830,7 @@ emacsvox extensions to rmail
 
 File: emacsvox-reference.info,  Node: emacsvox-rpm-spec,  Next: emacsvox-rst,  Prev: emacsvox-rmail,  Up: Emacsvox Commands And Options
 
-2.290 emacsvox-rpm-spec
+2.291 emacsvox-rpm-spec
 =======================
 
 speech-enable rpm-spec-mode -part of Emacs 21 on RH 7.3
@@ -8828,7 +8838,7 @@ speech-enable rpm-spec-mode -part of Emacs 21 on RH 7.3
 
 File: emacsvox-reference.info,  Node: emacsvox-rst,  Next: emacsvox-ruby,  Prev: emacsvox-rpm-spec,  Up: Emacsvox Commands And Options
 
-2.291 emacsvox-rst
+2.292 emacsvox-rst
 ==================
 
 RST == rst-mode for editing rst text files.  This module speech-enables
@@ -8837,7 +8847,7 @@ rst-mode.
 
 File: emacsvox-reference.info,  Node: emacsvox-ruby,  Next: emacsvox-rust-mode,  Prev: emacsvox-rst,  Up: Emacsvox Commands And Options
 
-2.292 emacsvox-ruby
+2.293 emacsvox-ruby
 ===================
 
 Provide additional advice to Ruby mode
@@ -8845,7 +8855,7 @@ Provide additional advice to Ruby mode
 
 File: emacsvox-reference.info,  Node: emacsvox-rust-mode,  Next: emacsvox-sage,  Prev: emacsvox-ruby,  Up: Emacsvox Commands And Options
 
-2.293 emacsvox-rust-mode
+2.294 emacsvox-rust-mode
 ========================
 
 Speech-enable rust-mode
@@ -8853,17 +8863,17 @@ Speech-enable rust-mode
 
 File: emacsvox-reference.info,  Node: emacsvox-sage,  Next: emacsvox-sdcv,  Prev: emacsvox-rust-mode,  Up: Emacsvox Commands And Options
 
-2.294 emacsvox-sage
+2.295 emacsvox-sage
 ===================
 
 Speech-enable ‘sage-shell-mode’.  This is a major mode for interacting
 with ‘sage’, <http://www.sagemath.org/> An Open-source Mathematical
 Software System.
 
-2.294.1 Emacsvox-Sage Commands
+2.295.1 Emacsvox-Sage Commands
 ------------------------------
 
-2.294.1.1 emacsvox-sage-describe-symbol
+2.295.1.1 emacsvox-sage-describe-symbol
 .......................................
 
  -- Command: emacsvox-sage-describe-symbol (s)
@@ -8872,21 +8882,21 @@ Software System.
 
      (fn S)
 
-2.294.1.2 emacsvox-sage-get-output
+2.295.1.2 emacsvox-sage-get-output
 ..................................
 
  -- Command: emacsvox-sage-get-output
 
      Return most recent Sage output
 
-2.294.1.3 emacsvox-sage-get-output-as-latex
+2.295.1.3 emacsvox-sage-get-output-as-latex
 ...........................................
 
  -- Command: emacsvox-sage-get-output-as-latex
 
      Return most recent Sage output as LaTeX markup.
 
-2.294.1.4 emacsvox-sage-speak-output
+2.295.1.4 emacsvox-sage-speak-output
 ....................................
 
  -- Command: emacsvox-sage-speak-output
@@ -8896,7 +8906,7 @@ Software System.
 
 File: emacsvox-reference.info,  Node: emacsvox-sdcv,  Next: emacsvox-ses,  Prev: emacsvox-sage,  Up: Emacsvox Commands And Options
 
-2.295 emacsvox-sdcv
+2.296 emacsvox-sdcv
 ===================
 
 SDCV == Stardict Dictionary Interface This module sets up Emacsvox for
@@ -8908,44 +8918,44 @@ module sdcv to use all the installed dictionaries found on the system.
 
 File: emacsvox-reference.info,  Node: emacsvox-ses,  Next: emacsvox-settings,  Prev: emacsvox-sdcv,  Up: Emacsvox Commands And Options
 
-2.296 emacsvox-ses
+2.297 emacsvox-ses
 ==================
 
 ses implements a simple spread sheet and is part of Emacs This module
 speech-enables ses
 
-2.296.1 Emacsvox-Ses Commands
+2.297.1 Emacsvox-Ses Commands
 -----------------------------
 
-2.296.1.1 emacsvox-ses-backward-column-and-summarize
+2.297.1.1 emacsvox-ses-backward-column-and-summarize
 ....................................................
 
  -- Command: emacsvox-ses-backward-column-and-summarize
 
      Move to previous column and summarize.
 
-2.296.1.2 emacsvox-ses-backward-row-and-summarize
+2.297.1.2 emacsvox-ses-backward-row-and-summarize
 .................................................
 
  -- Command: emacsvox-ses-backward-row-and-summarize
 
      Move to previous row  and summarize.
 
-2.296.1.3 emacsvox-ses-forward-column-and-summarize
+2.297.1.3 emacsvox-ses-forward-column-and-summarize
 ...................................................
 
  -- Command: emacsvox-ses-forward-column-and-summarize
 
      Move to next column and summarize.
 
-2.296.1.4 emacsvox-ses-forward-row-and-summarize
+2.297.1.4 emacsvox-ses-forward-row-and-summarize
 ................................................
 
  -- Command: emacsvox-ses-forward-row-and-summarize
 
      Move to next row and summarize.
 
-2.296.1.5 emacsvox-ses-summarize-cell
+2.297.1.5 emacsvox-ses-summarize-cell
 .....................................
 
  -- Command: emacsvox-ses-summarize-cell (cell-name)
@@ -8954,7 +8964,7 @@ speech-enables ses
 
      (fn CELL-NAME)
 
-2.296.1.6 emacsvox-ses-summarize-current-cell
+2.297.1.6 emacsvox-ses-summarize-current-cell
 .............................................
 
  -- Command: emacsvox-ses-summarize-current-cell (&rest ignore)
@@ -8966,29 +8976,29 @@ speech-enables ses
 
 File: emacsvox-reference.info,  Node: emacsvox-settings,  Next: emacsvox-settings-changes,  Prev: emacsvox-ses,  Up: Emacsvox Commands And Options
 
-2.297 emacsvox-settings
+2.298 emacsvox-settings
 =======================
 
 Search settings and action destinations with captured source context.
 
-2.297.1 Emacsvox-Settings Commands
+2.298.1 Emacsvox-Settings Commands
 ----------------------------------
 
-2.297.1.1 emacsvox-settings-buffer
+2.298.1.1 emacsvox-settings-buffer
 ..................................
 
  -- Command: emacsvox-settings-buffer
 
      Find settings relevant to the captured source buffer.
 
-2.297.1.2 emacsvox-settings-search
+2.298.1.2 emacsvox-settings-search
 ..................................
 
  -- Command: emacsvox-settings-search
 
      Find a focused setting and select its control without activating it.
 
-2.297.1.3 emacsvox-settings-search-actions
+2.298.1.3 emacsvox-settings-search-actions
 ..........................................
 
  -- Command: emacsvox-settings-search-actions
@@ -9000,23 +9010,23 @@ Search settings and action destinations with captured source context.
 
 File: emacsvox-reference.info,  Node: emacsvox-settings-changes,  Next: emacsvox-settings-integrations,  Prev: emacsvox-settings,  Up: Emacsvox Commands And Options
 
-2.298 emacsvox-settings-changes
+2.299 emacsvox-settings-changes
 ===============================
 
 A read-only snapshot of loaded Custom options and their separate draft
 stores.
 
-2.298.1 Emacsvox-Settings-Changes Commands
+2.299.1 Emacsvox-Settings-Changes Commands
 ------------------------------------------
 
-2.298.1.1 emacsvox-settings-changes
+2.299.1.1 emacsvox-settings-changes
 ...................................
 
  -- Command: emacsvox-settings-changes
 
      Review current values, saved defaults and drafts without changing them.
 
-2.298.1.2 emacsvox-settings-changes-mode
+2.299.1.2 emacsvox-settings-changes-mode
 ........................................
 
  -- Command: emacsvox-settings-changes-mode
@@ -9032,7 +9042,7 @@ stores.
      -----------------------------------------------------
      RET		emacsvox-settings-changes-speak
 
-2.298.1.3 emacsvox-settings-changes-refresh
+2.299.1.3 emacsvox-settings-changes-refresh
 ...........................................
 
  -- Command: emacsvox-settings-changes-refresh
@@ -9042,15 +9052,15 @@ stores.
 
 File: emacsvox-reference.info,  Node: emacsvox-settings-integrations,  Next: emacsvox-settings-workflows,  Prev: emacsvox-settings-changes,  Up: Emacsvox Commands And Options
 
-2.299 emacsvox-settings-integrations
+2.300 emacsvox-settings-integrations
 ====================================
 
 Discover actual integration options and invoke existing source controls.
 
-2.299.1 Emacsvox-Settings-Integrations Commands
+2.300.1 Emacsvox-Settings-Integrations Commands
 -----------------------------------------------
 
-2.299.1.1 emacsvox-settings-for-buffer
+2.300.1.1 emacsvox-settings-for-buffer
 ......................................
 
  -- Command: emacsvox-settings-for-buffer
@@ -9060,7 +9070,7 @@ Discover actual integration options and invoke existing source controls.
      Use its focused integration menu when available, otherwise general buffer
      settings.  Changes retain the scope shown by each control.
 
-2.299.1.2 emacsvox-settings-integrations
+2.300.1.2 emacsvox-settings-integrations
 ........................................
 
  -- Command: emacsvox-settings-integrations
@@ -9070,16 +9080,16 @@ Discover actual integration options and invoke existing source controls.
 
 File: emacsvox-reference.info,  Node: emacsvox-settings-workflows,  Next: emacsvox-setup,  Prev: emacsvox-settings-integrations,  Up: Emacsvox Commands And Options
 
-2.300 emacsvox-settings-workflows
+2.301 emacsvox-settings-workflows
 =================================
 
 Link focused menus to existing editors, retaining their persistence
 semantics.
 
-2.300.1 Emacsvox-Settings-Workflows Commands
+2.301.1 Emacsvox-Settings-Workflows Commands
 --------------------------------------------
 
-2.300.1.1 emacsvox-settings-diagnostics
+2.301.1.1 emacsvox-settings-diagnostics
 .......................................
 
  -- Command: emacsvox-settings-diagnostics
@@ -9087,7 +9097,7 @@ semantics.
      Inspect speech and presentation.  Doctor offers individual repairs.
      Diagnostic logs can include private text.  Words marked as secret are masked.
 
-2.300.1.2 emacsvox-settings-dictionaries
+2.301.1.2 emacsvox-settings-dictionaries
 ........................................
 
  -- Command: emacsvox-settings-dictionaries
@@ -9096,14 +9106,14 @@ semantics.
      These dictionaries have their own Save file, separate from Customize and
      Omnivox punctuation.  Opening the menu changes nothing.
 
-2.300.1.3 emacsvox-settings-feedback
+2.301.1.3 emacsvox-settings-feedback
 ....................................
 
  -- Command: emacsvox-settings-feedback
 
      Explain and edit current or recent feedback, preserving source context.
 
-2.300.1.4 emacsvox-settings-history
+2.301.1.4 emacsvox-settings-history
 ...................................
 
  -- Command: emacsvox-settings-history
@@ -9111,14 +9121,14 @@ semantics.
      Manage retained feedback globally; lowering the limit deletes old records.
      Changes apply immediately.  Save defaults separately through Customize.
 
-2.300.1.5 emacsvox-settings-presentation
+2.301.1.5 emacsvox-settings-presentation
 ........................................
 
  -- Command: emacsvox-settings-presentation
 
      Manage presentation features and explicitly scoped rule drafts.
 
-2.300.1.6 emacsvox-settings-preview-labels
+2.301.1.6 emacsvox-settings-preview-labels
 ..........................................
 
  -- Command: emacsvox-settings-preview-labels
@@ -9126,7 +9136,7 @@ semantics.
      Choose physical voice comparison labels; navigation changes nothing.
      Enter applies the selected policy and returns.  Cancel retains the old policy.
 
-2.300.1.7 emacsvox-settings-reading
+2.301.1.7 emacsvox-settings-reading
 ...................................
 
  -- Command: emacsvox-settings-reading
@@ -9134,7 +9144,7 @@ semantics.
      Discover advanced reading defaults without changing them on entry.
      Each item opens Customize, where Apply and Save remain explicit.
 
-2.300.1.8 emacsvox-settings-reading-chunks
+2.301.1.8 emacsvox-settings-reading-chunks
 ..........................................
 
  -- Command: emacsvox-settings-reading-chunks
@@ -9142,7 +9152,7 @@ semantics.
      Choose source speech boundaries for this session, regardless of parent scope.
      Arrow navigation does not apply a choice. Use preview to compare phrasing.
 
-2.300.1.9 emacsvox-settings-reading-columns
+2.301.1.9 emacsvox-settings-reading-columns
 ...........................................
 
  -- Command: emacsvox-settings-reading-columns
@@ -9151,7 +9161,7 @@ semantics.
      Edited ranges are remembered by file or mode and saved on Emacs exit.
      Direction is session-only. Opening, preview and navigation do not edit the store.
 
-2.300.1.10 emacsvox-settings-reading-controls
+2.301.1.10 emacsvox-settings-reading-controls
 .............................................
 
  -- Command: emacsvox-settings-reading-controls
@@ -9160,7 +9170,7 @@ semantics.
      Menu feedback remains spoken while quiet is enabled. r restores source speech
      and the global default. These controls do not save startup settings.
 
-2.300.1.11 emacsvox-settings-reading-repeats
+2.301.1.11 emacsvox-settings-reading-repeats
 ............................................
 
  -- Command: emacsvox-settings-reading-repeats
@@ -9168,14 +9178,14 @@ semantics.
      Manage repeat cleanup globally for this session; no startup Save.
      Browsing leaves settings unchanged. Restore opening list reverses edits.
 
-2.300.1.12 emacsvox-settings-setups
+2.301.1.12 emacsvox-settings-setups
 ...................................
 
  -- Command: emacsvox-settings-setups
 
      Open saved setups or resume unfinished edits; each editor has its own Save.
 
-2.300.1.13 emacsvox-settings-switches
+2.301.1.13 emacsvox-settings-switches
 .....................................
 
  -- Command: emacsvox-settings-switches
@@ -9184,7 +9194,7 @@ semantics.
      Global Voice Lock and Caps Lock announcements have separate Customize saves.
      Other switches last for the session or buffer; Help explains each scope.
 
-2.300.1.14 emacsvox-settings-voice-presentation
+2.301.1.14 emacsvox-settings-voice-presentation
 ...............................................
 
  -- Command: emacsvox-settings-voice-presentation
@@ -9192,7 +9202,7 @@ semantics.
      Set comparison labels and overall Omnivox pitch contrast globally.
      Changes apply now; Save defaults explicitly to keep them across restarts.
 
-2.300.2 emacsvox-settings-workflows Options
+2.301.2 emacsvox-settings-workflows Options
 -------------------------------------------
 
  -- Variable: User Option emacsvox-caps-lock-mode
@@ -9220,7 +9230,7 @@ semantics.
 
 File: emacsvox-reference.info,  Node: emacsvox-setup,  Next: emacsvox-sgml-mode,  Prev: emacsvox-settings-workflows,  Up: Emacsvox Commands And Options
 
-2.301 emacsvox-setup
+2.302 emacsvox-setup
 ====================
 
 Entry point for Emacsvox.  The simplest and most basic way to start
@@ -9236,7 +9246,7 @@ tvr/emacs-startup.el in the Emacsvox Git repository for my setup.
 
 File: emacsvox-reference.info,  Node: emacsvox-sgml-mode,  Next: emacsvox-sh-script,  Prev: emacsvox-setup,  Up: Emacsvox Commands And Options
 
-2.302 emacsvox-sgml-mode
+2.303 emacsvox-sgml-mode
 ========================
 
 emacsvox extensions to sgml mode
@@ -9244,7 +9254,7 @@ emacsvox extensions to sgml mode
 
 File: emacsvox-reference.info,  Node: emacsvox-sh-script,  Next: emacsvox-shr,  Prev: emacsvox-sgml-mode,  Up: Emacsvox Commands And Options
 
-2.303 emacsvox-sh-script
+2.304 emacsvox-sh-script
 ========================
 
 This module speech-enables sh-script.el
@@ -9252,7 +9262,7 @@ This module speech-enables sh-script.el
 
 File: emacsvox-reference.info,  Node: emacsvox-shr,  Next: emacsvox-slime,  Prev: emacsvox-sh-script,  Up: Emacsvox Commands And Options
 
-2.304 emacsvox-shr
+2.305 emacsvox-shr
 ==================
 
 Provide link navigation feedback for all SHR clients, including HTML
@@ -9263,7 +9273,7 @@ data-table cells for shared reading in HTML mail.
 
 File: emacsvox-reference.info,  Node: emacsvox-slime,  Next: emacsvox-smartparens,  Prev: emacsvox-shr,  Up: Emacsvox Commands And Options
 
-2.305 emacsvox-slime
+2.306 emacsvox-slime
 ====================
 
 SLIME == Superior Lisp Interaction Mode For Emacs Slime is a powerful
@@ -9274,7 +9284,7 @@ developing AsTeR.
 
 File: emacsvox-reference.info,  Node: emacsvox-smartparens,  Next: emacsvox-solitaire,  Prev: emacsvox-slime,  Up: Emacsvox Commands And Options
 
-2.306 emacsvox-smartparens
+2.307 emacsvox-smartparens
 ==========================
 
 SMARTPARENS == Automatic insertion, wrapping and paredit-like navigation
@@ -9286,29 +9296,29 @@ aurally highlighted.
 
 File: emacsvox-reference.info,  Node: emacsvox-solitaire,  Next: emacsvox-sound-library,  Prev: emacsvox-smartparens,  Up: Emacsvox Commands And Options
 
-2.307 emacsvox-solitaire
+2.308 emacsvox-solitaire
 ========================
 
 Auditory interface to solitaire
 
-2.307.1 Emacsvox-Solitaire Commands
+2.308.1 Emacsvox-Solitaire Commands
 -----------------------------------
 
-2.307.1.1 emacsvox-solitaire-show-column
+2.308.1.1 emacsvox-solitaire-show-column
 ........................................
 
  -- Command: emacsvox-solitaire-show-column
 
      Present first-class tones for each cell in the current column.
 
-2.307.1.2 emacsvox-solitaire-show-row
+2.308.1.2 emacsvox-solitaire-show-row
 .....................................
 
  -- Command: emacsvox-solitaire-show-row
 
      Present first-class tones for each cell in the current row.
 
-2.307.1.3 emacsvox-solitaire-speak-coordinates
+2.308.1.3 emacsvox-solitaire-speak-coordinates
 ..............................................
 
  -- Command: emacsvox-solitaire-speak-coordinates (&optional icon
@@ -9320,14 +9330,14 @@ Auditory interface to solitaire
 
      (fn &optional ICON OCCASION EVENT)
 
-2.307.1.4 emacsvox-solitaire-speak-row
+2.308.1.4 emacsvox-solitaire-speak-row
 ......................................
 
  -- Command: emacsvox-solitaire-speak-row
 
      Speak current row.
 
-2.307.1.5 emacsvox-solitaire-speak-stones
+2.308.1.5 emacsvox-solitaire-speak-stones
 .........................................
 
  -- Command: emacsvox-solitaire-speak-stones
@@ -9337,7 +9347,7 @@ Auditory interface to solitaire
 
 File: emacsvox-reference.info,  Node: emacsvox-sound-library,  Next: emacsvox-sounds,  Prev: emacsvox-solitaire,  Up: Emacsvox Commands And Options
 
-2.308 emacsvox-sound-library
+2.309 emacsvox-sound-library
 ============================
 
 Audio files in the library are candidates, not semantic cues.  Explicit
@@ -9345,10 +9355,10 @@ assignment copies immutable audio into a pack before publishing its
 manifest.  Browsing and preview do not assign, activate a pack, or
 persist settings.
 
-2.308.1 Emacsvox-Sound-Library Commands
+2.309.1 Emacsvox-Sound-Library Commands
 ---------------------------------------
 
-2.308.1.1 emacsvox-sound-library
+2.309.1.1 emacsvox-sound-library
 ................................
 
  -- Command: emacsvox-sound-library (&optional pack cue)
@@ -9357,7 +9367,7 @@ persist settings.
 
      (fn &optional PACK CUE)
 
-2.308.1.2 emacsvox-sound-library-assign
+2.309.1.2 emacsvox-sound-library-assign
 .......................................
 
  -- Command: emacsvox-sound-library-assign
@@ -9366,14 +9376,14 @@ persist settings.
      Choose a pack on the first assignment; further assignments use that pack.
      W saves all pending cues together. q discards them; reopen to change packs.
 
-2.308.1.3 emacsvox-sound-library-current
+2.309.1.3 emacsvox-sound-library-current
 ........................................
 
  -- Command: emacsvox-sound-library-current
 
      Preview the currently assigned cue in the captured target pack.
 
-2.308.1.4 emacsvox-sound-library-delete
+2.309.1.4 emacsvox-sound-library-delete
 .......................................
 
  -- Command: emacsvox-sound-library-delete
@@ -9381,14 +9391,14 @@ persist settings.
      Delete this library file after confirmation, refusing known assignments.
      Imported originals elsewhere and immutable pack copies remain untouched.
 
-2.308.1.5 emacsvox-sound-library-help
+2.309.1.5 emacsvox-sound-library-help
 .....................................
 
  -- Command: emacsvox-sound-library-help
 
      Explain available recordings, assignments, preview and explicit saving.
 
-2.308.1.6 emacsvox-sound-library-import
+2.309.1.6 emacsvox-sound-library-import
 .......................................
 
  -- Command: emacsvox-sound-library-import (file collection)
@@ -9397,7 +9407,7 @@ persist settings.
 
      (fn FILE COLLECTION)
 
-2.308.1.7 emacsvox-sound-library-mode
+2.309.1.7 emacsvox-sound-library-mode
 .....................................
 
  -- Command: emacsvox-sound-library-mode
@@ -9428,42 +9438,42 @@ persist settings.
      <remap> <emacsvox-aural-ui-next-row>	 emacsvox-sound-library-next
      <remap> <emacsvox-aural-ui-previous-row> emacsvox-sound-library-previous
 
-2.308.1.8 emacsvox-sound-library-next
+2.309.1.8 emacsvox-sound-library-next
 .....................................
 
  -- Command: emacsvox-sound-library-next
 
      Move to the next recording and use the Library preview setting.
 
-2.308.1.9 emacsvox-sound-library-open-directory
+2.309.1.9 emacsvox-sound-library-open-directory
 ...............................................
 
  -- Command: emacsvox-sound-library-open-directory
 
      Open the candidate library directory for adding or organising recordings.
 
-2.308.1.10 emacsvox-sound-library-preview
+2.309.1.10 emacsvox-sound-library-preview
 .........................................
 
  -- Command: emacsvox-sound-library-preview
 
      Preview the selected recording without changing any cue or pack.
 
-2.308.1.11 emacsvox-sound-library-previous
+2.309.1.11 emacsvox-sound-library-previous
 ..........................................
 
  -- Command: emacsvox-sound-library-previous
 
      Move to the previous recording and use the Library preview setting.
 
-2.308.1.12 emacsvox-sound-library-refresh
+2.309.1.12 emacsvox-sound-library-refresh
 .........................................
 
  -- Command: emacsvox-sound-library-refresh
 
      Rescan candidates and assignments without applying or saving anything.
 
-2.308.1.13 emacsvox-sound-library-reset
+2.309.1.13 emacsvox-sound-library-reset
 .......................................
 
  -- Command: emacsvox-sound-library-reset
@@ -9471,7 +9481,7 @@ persist settings.
      Prepare removal of the local cue assignment, revealing its parent or fallback.
      Original audio stays intact. W saves all pending changes; q discards them.
 
-2.308.1.14 emacsvox-sound-library-save
+2.309.1.14 emacsvox-sound-library-save
 ......................................
 
  -- Command: emacsvox-sound-library-save
@@ -9480,7 +9490,7 @@ persist settings.
      An inactive pack stays inactive. Assigned audio is copied into the pack;
      removing or renaming the library source cannot break that saved sound.
 
-2.308.1.15 emacsvox-sound-library-search
+2.309.1.15 emacsvox-sound-library-search
 ........................................
 
  -- Command: emacsvox-sound-library-search (text)
@@ -9489,7 +9499,7 @@ persist settings.
 
      (fn TEXT)
 
-2.308.1.16 emacsvox-sound-library-select
+2.309.1.16 emacsvox-sound-library-select
 ........................................
 
  -- Command: emacsvox-sound-library-select
@@ -9499,21 +9509,21 @@ persist settings.
      SPC replays the candidate; C compares the saved cue.
      a chooses another cue; q discards all proposals.
 
-2.308.1.17 emacsvox-sound-library-speak-current
+2.309.1.17 emacsvox-sound-library-speak-current
 ...............................................
 
  -- Command: emacsvox-sound-library-speak-current
 
      Speak the recording’s name, collection, duration and known assignments.
 
-2.308.1.18 emacsvox-sound-library-unassigned
+2.309.1.18 emacsvox-sound-library-unassigned
 ............................................
 
  -- Command: emacsvox-sound-library-unassigned
 
      Toggle recordings without saved assignments, keeping pending rows visible.
 
-2.308.2 emacsvox-sound-library Options
+2.309.2 emacsvox-sound-library Options
 --------------------------------------
 
  -- Variable: User Option emacsvox-sound-library-directory
@@ -9541,13 +9551,13 @@ persist settings.
 
 File: emacsvox-reference.info,  Node: emacsvox-sounds,  Next: emacsvox-speak,  Prev: emacsvox-sound-library,  Up: Emacsvox Commands And Options
 
-2.309 emacsvox-sounds
+2.310 emacsvox-sounds
 =====================
 
 This module provides the interface for generating auditory icons.  It
 also defines sound themes for auditory icons.
 
-2.309.1 Design goal:
+2.310.1 Design goal:
 --------------------
 
    • Auditory icons should be used to provide additional feedback, not
@@ -9584,7 +9594,7 @@ also defines sound themes for auditory icons.
      ‘emacsvox-sound-pack.el’ manifest, are discovered dynamically.
    • Contrast this with ‘prompts’ -- they dont belong to any theme.
 
-2.309.2 Designing Auditory Icons
+2.310.2 Designing Auditory Icons
 --------------------------------
 
 Here are some notes on what I have learnt while designing and using
@@ -9605,10 +9615,10 @@ auditory icons over the years:
    If ‘emacsvox-play-program’ is set to ‘nil’, we serve icons, otherwise
 play them using a local player.
 
-2.309.3 Emacsvox-Sounds Commands
+2.310.3 Emacsvox-Sounds Commands
 --------------------------------
 
-2.309.3.1 emacsvox-sounds-select-theme
+2.310.3.1 emacsvox-sounds-select-theme
 ......................................
 
  -- Command: emacsvox-sounds-select-theme (&optional theme)
@@ -9618,7 +9628,7 @@ play them using a local player.
 
      (fn &optional THEME)
 
-2.309.3.2 emacsvox-toggle-icons
+2.310.3.2 emacsvox-toggle-icons
 ...............................
 
  -- Command: emacsvox-toggle-icons (&optional prefix)
@@ -9629,7 +9639,7 @@ play them using a local player.
 
      (fn &optional PREFIX)
 
-2.309.4 emacsvox-sounds Options
+2.310.4 emacsvox-sounds Options
 -------------------------------
 
  -- Variable: User Option emacsvox-play-program
@@ -9645,7 +9655,7 @@ play them using a local player.
 
 File: emacsvox-reference.info,  Node: emacsvox-speak,  Next: emacsvox-speak-characters,  Prev: emacsvox-sounds,  Up: Emacsvox Commands And Options
 
-2.310 emacsvox-speak
+2.311 emacsvox-speak
 ====================
 
 This module defines the core speech services used by emacsvox.  It
@@ -9654,10 +9664,10 @@ of emacsvox from becoming dependent on the speech server modules Tracked
 buffer reading lives in 'emacsvox-tracked-reading'.  Column filtering
 and saved filters live in 'emacsvox-speak-filters'.
 
-2.310.1 Emacsvox-Speak Commands
+2.311.1 Emacsvox-Speak Commands
 -------------------------------
 
-2.310.1.1 emacsvox-open-info
+2.311.1.1 emacsvox-open-info
 ............................
 
  -- Command: emacsvox-open-info
@@ -9665,7 +9675,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      Open Emacsvox Info Manual.
 
-2.310.1.2 emacsvox-read-next-line
+2.311.1.2 emacsvox-read-next-line
 .................................
 
  -- Command: emacsvox-read-next-line (&optional arg)
@@ -9676,7 +9686,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn &optional ARG)
 
-2.310.1.3 emacsvox-read-previous-line
+2.311.1.3 emacsvox-read-previous-line
 .....................................
 
  -- Command: emacsvox-read-previous-line (&optional arg)
@@ -9687,7 +9697,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn &optional ARG)
 
-2.310.1.4 emacsvox-shell-command
+2.311.1.4 emacsvox-shell-command
 ................................
 
  -- Command: emacsvox-shell-command (command)
@@ -9696,7 +9706,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn COMMAND)
 
-2.310.1.5 emacsvox-silence
+2.311.1.5 emacsvox-silence
 ..........................
 
  -- Command: emacsvox-silence
@@ -9707,7 +9717,7 @@ and saved filters live in 'emacsvox-speak-filters'.
      streams. Runs ‘emacsvox-silence-hook’ which can be used to
      configure which media players get silenced or paused/resumed.
 
-2.310.1.6 emacsvox-speak-buffer
+2.311.1.6 emacsvox-speak-buffer
 ...............................
 
  -- Command: emacsvox-speak-buffer (&optional arg)
@@ -9719,7 +9729,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn &optional ARG)
 
-2.310.1.7 emacsvox-speak-buffer-interactively
+2.311.1.7 emacsvox-speak-buffer-interactively
 .............................................
 
  -- Command: emacsvox-speak-buffer-interactively
@@ -9730,7 +9740,7 @@ and saved filters live in 'emacsvox-speak-filters'.
       ‘r’ to speak the rest.
      any other key to speak entire buffer.
 
-2.310.1.8 emacsvox-speak-current-kill
+2.311.1.8 emacsvox-speak-current-kill
 .....................................
 
  -- Command: emacsvox-speak-current-kill (&optional count)
@@ -9745,7 +9755,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn &optional COUNT)
 
-2.310.1.9 emacsvox-speak-current-mark
+2.311.1.9 emacsvox-speak-current-mark
 .....................................
 
  -- Command: emacsvox-speak-current-mark (count)
@@ -9759,7 +9769,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn COUNT)
 
-2.310.1.10 emacsvox-speak-extent
+2.311.1.10 emacsvox-speak-extent
 ................................
 
  -- Command: emacsvox-speak-extent (beg end &optional no-case)
@@ -9772,7 +9782,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn BEG END &optional NO-CASE)
 
-2.310.1.11 emacsvox-speak-help
+2.311.1.11 emacsvox-speak-help
 ..............................
 
  -- Command: emacsvox-speak-help
@@ -9783,7 +9793,7 @@ and saved filters live in 'emacsvox-speak-filters'.
      and choices.  In that Help buffer, q returns to the question and
      C-g cancels it.
 
-2.310.1.12 emacsvox-speak-line
+2.311.1.12 emacsvox-speak-line
 ..............................
 
  -- Command: emacsvox-speak-line (&optional arg)
@@ -9812,7 +9822,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn &optional ARG)
 
-2.310.1.13 emacsvox-speak-line-interactively
+2.311.1.13 emacsvox-speak-line-interactively
 ............................................
 
  -- Command: emacsvox-speak-line-interactively
@@ -9823,7 +9833,7 @@ and saved filters live in 'emacsvox-speak-filters'.
       ‘r’ to speak the rest.
      any other key to speak entire line.
 
-2.310.1.14 emacsvox-speak-load-directory-settings
+2.311.1.14 emacsvox-speak-load-directory-settings
 .................................................
 
  -- Command: emacsvox-speak-load-directory-settings (&optional dir)
@@ -9836,7 +9846,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn &optional DIR)
 
-2.310.1.15 emacsvox-speak-other-buffer
+2.311.1.15 emacsvox-speak-other-buffer
 ......................................
 
  -- Command: emacsvox-speak-other-buffer (buffer)
@@ -9847,7 +9857,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn BUFFER)
 
-2.310.1.16 emacsvox-speak-overlay-properties
+2.311.1.16 emacsvox-speak-overlay-properties
 ............................................
 
  -- Command: emacsvox-speak-overlay-properties
@@ -9855,7 +9865,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      Speak display, before-string or after-string property if any.
 
-2.310.1.17 emacsvox-speak-page
+2.311.1.17 emacsvox-speak-page
 ..............................
 
  -- Command: emacsvox-speak-page (&optional arg)
@@ -9867,7 +9877,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn &optional ARG)
 
-2.310.1.18 emacsvox-speak-page-interactively
+2.311.1.18 emacsvox-speak-page-interactively
 ............................................
 
  -- Command: emacsvox-speak-page-interactively
@@ -9877,7 +9887,7 @@ and saved filters live in 'emacsvox-speak-filters'.
       ‘r’ to speak the rest.
      any other key to speak entire page.
 
-2.310.1.19 emacsvox-speak-paragraph
+2.311.1.19 emacsvox-speak-paragraph
 ...................................
 
  -- Command: emacsvox-speak-paragraph (&optional arg)
@@ -9889,7 +9899,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn &optional ARG)
 
-2.310.1.20 emacsvox-speak-paragraph-interactively
+2.311.1.20 emacsvox-speak-paragraph-interactively
 .................................................
 
  -- Command: emacsvox-speak-paragraph-interactively
@@ -9900,7 +9910,7 @@ and saved filters live in 'emacsvox-speak-filters'.
       ‘r’ to speak the rest.
      any other key to speak entire paragraph.
 
-2.310.1.21 emacsvox-speak-rectangle
+2.311.1.21 emacsvox-speak-rectangle
 ...................................
 
  -- Command: emacsvox-speak-rectangle (start end)
@@ -9912,7 +9922,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn START END)
 
-2.310.1.22 emacsvox-speak-region
+2.311.1.22 emacsvox-speak-region
 ................................
 
  -- Command: emacsvox-speak-region (start end)
@@ -9922,7 +9932,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn START END)
 
-2.310.1.23 emacsvox-speak-row-position
+2.311.1.23 emacsvox-speak-row-position
 ......................................
 
  -- Command: emacsvox-speak-row-position
@@ -9931,7 +9941,7 @@ and saved filters live in 'emacsvox-speak-filters'.
      The source must be displayed.  Row counts use the current window’s layout and
      are computed only on request, without adding counts to ordinary navigation.
 
-2.310.1.24 emacsvox-speak-sentence
+2.311.1.24 emacsvox-speak-sentence
 ..................................
 
  -- Command: emacsvox-speak-sentence (&optional arg)
@@ -9942,7 +9952,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn &optional ARG)
 
-2.310.1.25 emacsvox-speak-sexp
+2.311.1.25 emacsvox-speak-sexp
 ..............................
 
  -- Command: emacsvox-speak-sexp (&optional arg)
@@ -9953,7 +9963,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn &optional ARG)
 
-2.310.1.26 emacsvox-speak-sexp-interactively
+2.311.1.26 emacsvox-speak-sexp-interactively
 ............................................
 
  -- Command: emacsvox-speak-sexp-interactively
@@ -9963,7 +9973,7 @@ and saved filters live in 'emacsvox-speak-filters'.
       ‘r’ to speak the rest.
      any other key to speak entire sexp.
 
-2.310.1.27 emacsvox-speak-spaces
+2.311.1.27 emacsvox-speak-spaces
 ................................
 
  -- Command: emacsvox-speak-spaces
@@ -9971,7 +9981,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      Speak the number of spaces and tabs around point on this line.
 
-2.310.1.28 emacsvox-speak-spaces-at-point
+2.311.1.28 emacsvox-speak-spaces-at-point
 .........................................
 
  -- Command: emacsvox-speak-spaces-at-point
@@ -9979,14 +9989,14 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      Name the white space at point and its position within the run.
 
-2.310.1.29 emacsvox-speak-spell-current-word
+2.311.1.29 emacsvox-speak-spell-current-word
 ............................................
 
  -- Command: emacsvox-speak-spell-current-word
 
      Spell word at  point.
 
-2.310.1.30 emacsvox-speak-version
+2.311.1.30 emacsvox-speak-version
 .................................
 
  -- Command: emacsvox-speak-version
@@ -9994,7 +10004,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      Announce version information for running emacsvox.
 
-2.310.1.31 emacsvox-speak-visual-line
+2.311.1.31 emacsvox-speak-visual-line
 .....................................
 
  -- Command: emacsvox-speak-visual-line
@@ -10007,7 +10017,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn)
 
-2.310.1.32 emacsvox-speak-voice-annotate-paragraphs
+2.311.1.32 emacsvox-speak-voice-annotate-paragraphs
 ...................................................
 
  -- Command: emacsvox-speak-voice-annotate-paragraphs
@@ -10016,7 +10026,7 @@ and saved filters live in 'emacsvox-speak-filters'.
      Here, paragraph is taken to mean a chunk of text preceded by a blank line.
      Useful to do this before you listen to an entire buffer.
 
-2.310.1.33 emacsvox-speak-word
+2.311.1.33 emacsvox-speak-word
 ..............................
 
  -- Command: emacsvox-speak-word (&optional arg)
@@ -10030,7 +10040,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      (fn &optional ARG)
 
-2.310.1.34 emacsvox-speak-word-interactively
+2.311.1.34 emacsvox-speak-word-interactively
 ............................................
 
  -- Command: emacsvox-speak-word-interactively
@@ -10040,14 +10050,14 @@ and saved filters live in 'emacsvox-speak-filters'.
       ‘r’ to speak the rest.
      any other key to speak entire word.
 
-2.310.1.35 emacsvox-submit-bug
+2.311.1.35 emacsvox-submit-bug
 ..............................
 
  -- Command: emacsvox-submit-bug
 
      Function to submit a bug to the Emacsvox list
 
-2.310.1.36 emacsvox-zap-tts
+2.311.1.36 emacsvox-zap-tts
 ...........................
 
  -- Command: emacsvox-zap-tts
@@ -10055,7 +10065,7 @@ and saved filters live in 'emacsvox-speak-filters'.
 
      Send this command to the TTS directly.
 
-2.310.2 emacsvox-speak Options
+2.311.2 emacsvox-speak Options
 ------------------------------
 
  -- Variable: User Option emacsvox-silence-hook
