@@ -64,6 +64,7 @@
 (defvar emacsvox-agent-shell--last-completed-answer)
 (defvar emacsvox-agent-shell--latest-turn-outcome)
 (defvar agent-shell-ui--fold-toggle-state)
+(defvar comint-last-prompt)
 (declare-function shell-maker-history "shell-maker" ())
 (declare-function agent-shell-markdown-source-block-at-point
                   "agent-shell-markdown" (&optional pos))

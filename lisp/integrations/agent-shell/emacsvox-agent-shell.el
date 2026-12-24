@@ -67,6 +67,7 @@
 (require 'agent-shell nil 'noerror)
 (require 'shell-maker nil 'noerror)
 
+(declare-function agent-shell-list-edit--at-item "agent-shell-list-edit" ())
 (declare-function agent-shell-markdown-source-block-at-point
                   "agent-shell-markdown" (&optional pos))
 ;; These public entry points are `cl-defun' keyword APIs.  A value of t keeps
