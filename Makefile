@@ -735,7 +735,11 @@ windows-omnivox:
 				--target $(OMNIVOX_TARGET); \
 			python3 tools/build_rutts.py --release \
 				--target $(OMNIVOX_TARGET); \
-			if [ "$(OMNIVOX_BUILD_KIND)" = local-dirty-worktree ]; then \
+			if [ -f tools/bundled_helpers.py ]; then \
+				python3 tools/build_clarus.py --release --target $(OMNIVOX_TARGET); \
+				python3 -B tools/build_local_helpers.py --bundle --target $(OMNIVOX_TARGET) \
+					keynote klatter glottis; \
+			elif [ "$(OMNIVOX_BUILD_KIND)" = local-dirty-worktree ] && [ -f tools/build_clarus.py ]; then \
 				python3 tools/build_clarus.py --release --target $(OMNIVOX_TARGET); \
 			fi; \
 			if [ "$(OMNIVOX_INCLUDE_TGSPEECHBOX)" = 1 ]; then \

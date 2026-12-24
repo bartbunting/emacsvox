@@ -54,35 +54,60 @@ for expected in \
 done
 
 companions="rhvoice flite rutts"
-case "$(sed -n 's/^clarus_companion=//p' "$current/PROVENANCE")" in
-    local-development-build)
+clarus_state=$(sed -n 's/^clarus_companion=//p' "$current/PROVENANCE")
+english_state=$(sed -n 's/^english_helpers=//p' "$current/PROVENANCE")
+case "$clarus_state:${english_state:-not-included}" in
+    local-omnivox-build:local-omnivox-build)
+        grep -Eq '^english_helpers_lock_sha256=[0-9a-f]{64}$' "$current/PROVENANCE" ||
+            { echo "Missing English helper lock digest" >&2; exit 1; }
+        companions="$companions clarus keynote klatter glottis"
+        ;;
+    local-development-build:not-included)
         grep -Fxq 'build_kind=local-dirty-worktree' "$current/PROVENANCE" ||
-            { echo "Clarus requires a development runtime" >&2; exit 1; }
+            { echo "Legacy Clarus requires a development runtime" >&2; exit 1; }
         companions="$companions clarus"
-        python3 - "$current/clarus" <<'PY'
+        ;;
+    not-included:not-included | :not-included) ;;
+    *) echo "Inconsistent Clarus and English helper states" >&2; exit 1 ;;
+esac
+for engine in clarus keynote klatter glottis; do
+    case " $companions " in
+        *" $engine "*) continue ;;
+    esac
+    if [ -e "$current/$engine" ]; then
+        echo "Unexpected $engine payload" >&2
+        exit 1
+    fi
+done
+if [ "$clarus_state" = local-omnivox-build ] || [ "$clarus_state" = local-development-build ]; then
+    python3 - "$current" "$english_state" <<'PY'
 import hashlib
 import json
 from pathlib import Path
 import sys
 
-root = Path(sys.argv[1])
-record = json.loads((root / "SOURCE-PROVENANCE.json").read_text())
-if (record["target"] != "x86_64-pc-windows-gnu"
-        or record["source"] != json.loads((root / "source-inputs.json").read_text())
-        or record["executable_sha256"] != hashlib.sha256(
-            (root / "omnivox-clarus-helper.exe").read_bytes()).hexdigest()):
-    sys.exit("Staged Clarus provenance is wrong")
+notices = {"clarus": ("LICENSE", "NOTICE", "notices/LICENCES", "source-inputs.json")}
+if sys.argv[2] == "local-omnivox-build":
+    notices.update({
+        "keynote": ("KEYNOTE-NOTICE.txt",),
+        "klatter": ("KLATTER-LICENSE.md", "CMUDICT-LICENSE.txt"),
+        "glottis": ("GLOTTIS-LICENSE-APACHE", "GLOTTIS-LICENSE-MIT", "LIBM-LICENSE.txt"),
+    })
+for engine, names in notices.items():
+    root = Path(sys.argv[1]) / engine
+    for name in (*names, "OMNIVOX-LICENSE"):
+        if not (root / name).is_file() or not (root / name).stat().st_size:
+            sys.exit(f"Missing staged {engine} notice: {name}")
+    record = json.loads((root / "SOURCE-PROVENANCE.json").read_bytes())
+    source = record["source"]
+    program = root / f"omnivox-{engine}-helper.exe"
+    if (record["target"] != "x86_64-pc-windows-gnu"
+            or not source.get("revision")
+            or (engine == "clarus" and source != json.loads((root / "source-inputs.json").read_bytes()))
+            or record["executable_sha256"] != hashlib.sha256(program.read_bytes()).hexdigest()):
+        sys.exit(f"Staged {engine} provenance is wrong")
 PY
-        ;;
-    not-included | '')
-        # Older installations have no Clarus provenance field.
-        if [ -e "$current/clarus" ]; then
-            echo "Unexpected Clarus payload" >&2
-            exit 1
-        fi
-        ;;
-    *) echo "Unknown Clarus companion state" >&2; exit 1 ;;
-esac
+fi
 for companion in $companions; do
     expected_companion_digest=$(
         sed -n "s/^${companion}_companion_tree_sha256=//p" \

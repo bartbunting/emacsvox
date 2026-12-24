@@ -51,10 +51,14 @@ cleanup()
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
+# Ignore personal helper registrations and saved engine disablement in probes.
+OMNIVOX_CONFIG_DIR=$(wslpath -w "$smoke_directory")
+export OMNIVOX_CONFIG_DIR
+unset OMNIVOX_CLARUS_HELPER
+
 run_staged()
 {
     env -u OMNIVOX_FLITE_HELPER -u OMNIVOX_FLITE_VOICES \
-        -u OMNIVOX_CLARUS_HELPER \
         -u OMNIVOX_RUTTS_HELPER \
         -u OMNIVOX_TGSPEECHBOX_HELPER -u OMNIVOX_TGSPEECHBOX_DATA \
         -u OMNIVOX_TGSPEECHBOX_SAMPLE_RATE \
@@ -128,14 +132,15 @@ done
 
 flite_wav=$smoke_directory/flite.wav
 rutts_wav=$smoke_directory/rutts.wav
-companion_wavs="$flite_wav $rutts_wav"
+# Keep one argument per file, including spaces in the Windows temp path.
+set -- "$flite_wav" "$rutts_wav"
 run_staged --engine flite --dump-wav cmu_us_slt \
     "$(wslpath -w "$flite_wav")" "Flite is ready." >/dev/null
 run_staged --engine rutts --dump-wav male \
     "$(wslpath -w "$rutts_wav")" "Привет, мир!" >/dev/null
 
 live_clarus_voice=not-included
-if grep -Fxq 'clarus_companion=local-development-build' "$current/PROVENANCE"; then
+if grep -Eq '^clarus_companion=(local-development-build|local-omnivox-build)$' "$current/PROVENANCE"; then
     live_clarus_voice=en-us:adult-male-1
     clarus_voices=$(run_staged --engine clarus --list-voices-alist)
     for voice in "$live_clarus_voice" ja-jp:adult-female-1; do
@@ -147,7 +152,27 @@ if grep -Fxq 'clarus_companion=local-development-build' "$current/PROVENANCE"; t
     clarus_wav=$smoke_directory/clarus.wav
     run_staged --engine clarus --dump-wav "$live_clarus_voice" \
         "$(wslpath -w "$clarus_wav")" "Clarus is ready." >/dev/null
-    companion_wavs="$companion_wavs $clarus_wav"
+    set -- "$@" "$clarus_wav"
+fi
+
+live_english_helpers=not-included
+if grep -Fxq 'english_helpers=local-omnivox-build' "$current/PROVENANCE"; then
+    for engine in keynote klatter glottis; do
+        case "$engine" in
+            glottis) voice=female ;;
+            *) voice=en-us ;;
+        esac
+        voices=$(run_staged --engine "$engine" --list-voices-alist)
+        if ! printf '%s\n' "$voices" | grep -Fq "\"$voice\""; then
+            echo "Staged $engine helper did not report $voice" >&2
+            exit 1
+        fi
+        wav=$smoke_directory/$engine.wav
+        run_staged --engine "$engine" --dump-wav "$voice" \
+            "$(wslpath -w "$wav")" "The quick brown fox jumps over a log." >/dev/null
+        set -- "$@" "$wav"
+    done
+    live_english_helpers=keynote,klatter,glottis
 fi
 
 tgspeechbox_companion_state=$(
@@ -173,7 +198,7 @@ case "$tgspeechbox_companion_state" in
                 --engine tgspeechbox --dump-wav en-us/beth \
                 "$(wslpath -w "$tgspeechbox_wav")" \
                 "TG Speech Box is ready." >/dev/null
-            companion_wavs="$companion_wavs $tgspeechbox_wav"
+            set -- "$@" "$tgspeechbox_wav"
         done
         live_tgspeechbox_voice=en-us/beth
         live_tgspeechbox_sample_rates=44100,22050
@@ -210,7 +235,7 @@ case "$piper_companion_state:$piper_model_state" in
         run_staged_piper "$piper_model" --engine piper --dump-wav \
             "$piper_voice" "$(wslpath -w "$piper_wav")" \
             "Piper is ready." >/dev/null
-        companion_wavs="$companion_wavs $piper_wav"
+        set -- "$@" "$piper_wav"
         live_piper_voice=$piper_voice
         ;;
     official-omnivox-release:external-user-supplied-not-configured)
@@ -225,7 +250,7 @@ case "$piper_companion_state:$piper_model_state" in
         ;;
 esac
 
-for wav in $companion_wavs; do
+for wav in "$@"; do
     if [ ! -f "$wav" ] || [ "$(wc -c < "$wav")" -le 44 ] ||
        [ "$(dd if="$wav" bs=1 count=4 2>/dev/null)" != RIFF ]; then
         echo "Staged companion did not create valid WAV output: $wav" >&2
@@ -238,6 +263,7 @@ printf '%s\n' \
     'live_flite_voice=cmu_us_slt' \
     'live_rutts_voices=male,female' \
     "live_clarus_voice=$live_clarus_voice" \
+    "live_english_helpers=$live_english_helpers" \
     "live_tgspeechbox_voice=$live_tgspeechbox_voice" \
     "live_tgspeechbox_sample_rates=$live_tgspeechbox_sample_rates" \
     "live_piper_voice=$live_piper_voice" \

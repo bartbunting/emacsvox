@@ -113,6 +113,7 @@ class WindowsStagingTests(unittest.TestCase):
         self.write(self.output / "tgspeechbox-build.json", json.dumps({
             "compiler": "pinned fixture compiler", "compiler_sha256": "a" * 64}))
         self.write(self.binaries / "flite/voice sample.txt", "payload with spaces\n")
+        self.write(self.omnivox / "tools/build_clarus.py", "# Earlier development checkout\n")
         for name in ("omnivox-clarus-helper.exe", "LICENSE", "OMNIVOX-LICENSE", "NOTICE",
                      "notices/LICENCES", "notices/language.txt", "SOURCE-PROVENANCE.json"):
             self.write(self.binaries / "clarus" / name, name + " fixture\n")
@@ -146,7 +147,7 @@ class WindowsStagingTests(unittest.TestCase):
     def current(self):
         return (self.runtime / "current").resolve(strict=True)
 
-    def assert_payload(self, development=False):
+    def assert_payload(self, development=False, bundled=False):
         current = self.current()
         provenance = fields(current / "PROVENANCE")
         self.assertEqual(current.name, provenance["build_id"])
@@ -164,16 +165,28 @@ class WindowsStagingTests(unittest.TestCase):
         self.assertTrue((current / "tgspeechbox").is_dir())
         self.assertEqual("pinned-release-container", provenance["tgspeechbox_build_environment"])
         self.assertEqual(not development, (current / "piper").exists())
-        self.assertEqual(development, (current / "clarus").is_dir())
-        self.assertEqual("local-development-build" if development else "not-included",
-                         provenance["clarus_companion"])
+        self.assertEqual(development or bundled, (current / "clarus").is_dir())
+        old_state = "local-development-build" if development else "not-included"
+        self.assertEqual("local-omnivox-build" if bundled else old_state, provenance["clarus_companion"])
+        self.assertEqual("local-omnivox-build" if bundled else "not-included", provenance["english_helpers"])
         self.assertFalse((current / "omnivox.unstripped.exe").exists())
         self.assertEqual((self.binaries / "omnivox.unstripped.exe").read_bytes(),
                          (self.release / "cache/diagnostics" / current.name / "omnivox.unstripped.exe").read_bytes())
         expected = {"omnivox.exe", "libstdc++-6.dll", "libgcc_s_seh-1.dll",
                     "OmnivoxEloquenceHelper32.exe", "OmnivoxDectalkHelper32.exe",
                     "WINDOWS-HELPERS-COPYING", "OMNIVOX-LICENSE", "PROVENANCE"}
-        for name in ("rhvoice", "flite", "rutts", "tgspeechbox", "clarus" if development else "piper"):
+        companions = ["rhvoice", "flite", "rutts", "tgspeechbox"]
+        if not development:
+            companions.append("piper")
+        if development or bundled:
+            companions.append("clarus")
+        if bundled:
+            companions.extend(["keynote", "klatter", "glottis"])
+            self.assertEqual(digest(self.omnivox / "local-helpers/Cargo.lock"),
+                             provenance["english_helpers_lock_sha256"])
+            for engine in ("keynote", "klatter", "glottis"):
+                self.assertRegex(provenance[engine + "_companion_tree_sha256"], "^[a-f0-9]{64}$")
+        for name in companions:
             source = self.piper if name == "piper" else self.binaries / name
             for path in source.rglob("*"):
                 if path.is_file():
@@ -271,8 +284,36 @@ class WindowsStagingTests(unittest.TestCase):
         self.assertNotEqual(first, second)
         (self.binaries / "clarus/NOTICE").unlink()
         result = self.stage("windows-omnivox-dev", success=False)
-        self.assertIn("Missing Clarus development file", result.stderr)
+        self.assertIn("Missing Clarus file", result.stderr)
         self.assertEqual(second, self.current())
+        self.assertNotIn("activate", self.events())
+
+    def test_bundled_helpers_use_the_matching_verifier_before_switching(self):
+        # The Omnivox checkout supplies its own pinned input and notice verifier.
+        self.write(self.omnivox / "tools/bundled_helpers.py",
+                   'def verify_payload(root, engine, target):\n'
+                   '    assert target == "x86_64-pc-windows-gnu"\n'
+                   '    assert root.name == engine\n'
+                   '    assert (root / f"omnivox-{engine}-helper.exe").is_file()\n'
+                   '    assert (root / "OMNIVOX-LICENSE").is_file(), "missing notice"\n')
+        self.write(self.omnivox / "local-helpers/Cargo.lock", "versions\n")
+        for engine in ("keynote", "klatter", "glottis"):
+            for name in (f"omnivox-{engine}-helper.exe", "OMNIVOX-LICENSE", "SOURCE-PROVENANCE.json"):
+                self.write(self.binaries / engine / name, f"{engine} {name}\n")
+        self.stage()
+        self.assert_payload(bundled=True)
+        self.stage("windows-omnivox-dev")
+        self.assert_payload(development=True, bundled=True)
+        previous = self.current()
+        for engine in ("keynote", "klatter", "glottis"):
+            self.write(self.binaries / engine / "OMNIVOX-LICENSE", "changed notice\n")
+            self.stage("windows-omnivox-dev")
+            self.assertNotEqual(previous, self.current())
+            previous = self.current()
+        (self.binaries / "klatter/OMNIVOX-LICENSE").unlink()
+        result = self.stage(success=False)
+        self.assertIn("missing notice", result.stderr)
+        self.assertEqual(previous, self.current())
         self.assertNotIn("activate", self.events())
 
     def test_corrupt_existing_payload_is_rejected(self):

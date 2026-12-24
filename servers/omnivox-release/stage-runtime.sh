@@ -75,23 +75,52 @@ flite_companion_digest="$(cd "$flite_companion" && \
 rutts_companion_digest="$(cd "$rutts_companion" && \
 	find . -type f -print0 | LC_ALL=C sort -z | \
 	xargs -0 sha256sum | sha256sum | cut -d ' ' -f1)"
-# Clarus is available for local development pending redistribution review.
+# The matching Omnivox tree owns the pins and the complete notice inventory.
+# Older releases predate these helpers. Retain their staging contract.
+helper_root="${OMNIVOX_RELEASE_TARGET_DIR}/${OMNIVOX_TARGET}/release"
 clarus_state=not-included
 clarus_companion_digest=not-included
-if [ "${OMNIVOX_BUILD_KIND}" = local-dirty-worktree ]; then
+english_state=not-included
+english_lock_digest=not-included
+keynote_digest=not-included
+klatter_digest=not-included
+glottis_digest=not-included
+helper_digest() {
+	(cd "$helper_root/$1" && find . -type f -print0 | LC_ALL=C sort -z | \
+		xargs -0 sha256sum | sha256sum | cut -d ' ' -f1)
+}
+if [ -f "$OMNIVOX_DIR/tools/bundled_helpers.py" ]; then
+	python3 -B - "$OMNIVOX_DIR/tools" "$helper_root" "$OMNIVOX_TARGET" <<'PY'
+from pathlib import Path
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from bundled_helpers import verify_payload
+
+for engine in ("clarus", "keynote", "klatter", "glottis"):
+    verify_payload(Path(sys.argv[2]) / engine, engine, sys.argv[3])
+PY
+	clarus_state=local-omnivox-build
+	english_state=local-omnivox-build
+	english_lock_digest=$(sha256sum "$OMNIVOX_DIR/local-helpers/Cargo.lock" | cut -d ' ' -f1)
+	test -n "$english_lock_digest"
+	keynote_digest=$(helper_digest keynote)
+	klatter_digest=$(helper_digest klatter)
+	glottis_digest=$(helper_digest glottis)
+elif [ "$OMNIVOX_BUILD_KIND" = local-dirty-worktree ] && [ -f "$OMNIVOX_DIR/tools/build_clarus.py" ]; then
 	clarus_state=local-development-build
-	clarus_companion="${OMNIVOX_RELEASE_TARGET_DIR}/${OMNIVOX_TARGET}/release/clarus"
+fi
+if [ "$clarus_state" != not-included ]; then
+	clarus_companion="$helper_root/clarus"
 	for required in omnivox-clarus-helper.exe LICENSE OMNIVOX-LICENSE NOTICE \
 		notices/LICENCES source-inputs.json SOURCE-PROVENANCE.json; do
 		if [ ! -s "$clarus_companion/$required" ]; then
-			echo "Missing Clarus development file: $required" >&2
+			echo "Missing Clarus file: $required" >&2
 			exit 1
 		fi
 	done
 	cmp "$clarus_companion/source-inputs.json" "${OMNIVOX_DIR}/omnivox-clarus-helper/source-inputs.json"
-	clarus_companion_digest="$(cd "$clarus_companion" && \
-		find . -type f -print0 | LC_ALL=C sort -z | \
-		xargs -0 sha256sum | sha256sum | cut -d ' ' -f1)"
+	clarus_companion_digest=$(helper_digest clarus)
 fi
 tgspeechbox_companion_digest=not-included
 tgspeechbox_build_environment=not-included
@@ -352,7 +381,8 @@ build_id="$( {
 	printf '%s\n' "$rhvoice_companion_digest" \
 		"$flite_companion_digest" \
 		"$rutts_companion_digest" \
-		"$clarus_companion_digest" \
+		"$clarus_companion_digest" "$english_lock_digest" \
+		"$keynote_digest" "$klatter_digest" "$glottis_digest" \
 		"$tgspeechbox_companion_digest" \
 		"$tgspeechbox_cxx" \
 		"$tgspeechbox_cxx_digest"
@@ -465,8 +495,13 @@ stage_companion flite "$flite_companion" \
 	"$flite_companion_digest"
 stage_companion rutts "$rutts_companion" \
 	"$rutts_companion_digest"
-if [ "$clarus_state" = local-development-build ]; then
+if [ "$clarus_state" != not-included ]; then
 	stage_companion clarus "$clarus_companion" "$clarus_companion_digest"
+fi
+if [ "$english_state" = local-omnivox-build ]; then
+	stage_companion keynote "$helper_root/keynote" "$keynote_digest"
+	stage_companion klatter "$helper_root/klatter" "$klatter_digest"
+	stage_companion glottis "$helper_root/glottis" "$glottis_digest"
 fi
 if [ "${OMNIVOX_INCLUDE_TGSPEECHBOX}" = 1 ]; then
 	stage_companion tgspeechbox "$tgspeechbox_companion" \
@@ -601,6 +636,11 @@ fi
 		'rutts_rulex=not-included' \
 		"clarus_companion=$clarus_state" \
 		"clarus_companion_tree_sha256=$clarus_companion_digest" \
+		"english_helpers=$english_state" \
+		"english_helpers_lock_sha256=$english_lock_digest" \
+		"keynote_companion_tree_sha256=$keynote_digest" \
+		"klatter_companion_tree_sha256=$klatter_digest" \
+		"glottis_companion_tree_sha256=$glottis_digest" \
 		"tgspeechbox_companion=$tgspeechbox_companion_state" \
 		"tgspeechbox_companion_tree_sha256=$tgspeechbox_companion_digest" \
 		"tgspeechbox_target=$tgspeechbox_target" \
@@ -633,8 +673,11 @@ fi
 	sha256sum $payload_files
 	find rhvoice flite rutts -type f -print0 | LC_ALL=C sort -z | \
 		xargs -0 sha256sum
-	if [ "$clarus_state" = local-development-build ]; then
+	if [ "$clarus_state" != not-included ]; then
 		find clarus -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+	fi
+	if [ "$english_state" = local-omnivox-build ]; then
+		find keynote klatter glottis -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
 	fi
 	if [ "${OMNIVOX_INCLUDE_TGSPEECHBOX}" = 1 ]; then
 		find tgspeechbox -type f -print0 | LC_ALL=C sort -z | \
