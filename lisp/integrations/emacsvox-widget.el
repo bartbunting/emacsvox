@@ -867,21 +867,16 @@ widget before summarizing."
 (define-widget 'personality 'item
   "Individual voice in a voice selector.")
 
-;; We rely on dectalk-voice-table as our default voice table.
-;; Names defined in this --- and other voice tables --- are
-;; generic --and  not device specific.
-;; 
+;; The DECtalk table supplies the generic voice names for this widget.
+(defvar dectalk-voice-table)
 
 (defun emacsvox-widget-create-voice-selector ()
   "Create a suitable voice selector widget."
-  
-  (let ((w
-         (widget-create 'voice
-                        :tag "voices")))
-    (widget-put w :args 
-                (cl-loop for key being the hash-keys of dectalk-voice-table 
-                         collect
-                         (list 'personality :value key)))
+  (require 'dectalk-voices)
+  (let ((w (widget-create 'voice :tag "voices")))
+    (widget-put w :args
+                (cl-loop for key being the hash-keys of dectalk-voice-table
+                         collect (list 'personality :value key)))
     w))
 
 (provide  'emacsvox-widget)

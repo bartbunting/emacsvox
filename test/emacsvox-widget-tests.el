@@ -16,6 +16,16 @@
   ;; Exercise source even when a compiled integration module exists.
   (load module nil nil))
 
+(ert-deftest emacsvox-widget-voice-selector-offers-generic-voices ()
+  "Offer generic voices without selecting DECtalk as the speech engine."
+  (with-temp-buffer
+    (let* ((engine tts-program)
+           (selector (emacsvox-widget-create-voice-selector))
+           (choices (widget-get selector :args)))
+      (should (member '(personality :value paul) choices))
+      (should (member '(personality :value betty) choices))
+      (should (equal tts-program engine)))))
+
 (defconst emacsvox-test--widget-target-arglists
   '((widget-echo-help (pos))
     (widget-beginning-of-line (&optional n))
