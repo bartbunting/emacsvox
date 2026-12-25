@@ -11,12 +11,39 @@
 (require 'emacsvox-dired-tests)
 
 (defvar emacsvox-m-player-options)
+(defvar emacsvox-m-player-url)
+(defvar ido-case-fold)
+(defvar org-stored-links)
 
 (let ((module
        (expand-file-name
         "../lisp/integrations/emacsvox-amark.el"
         (file-name-directory (or load-file-name buffer-file-name)))))
   (load module nil nil))
+
+(ert-deftest emacsvox-m-player-hotkey-folds-case-only-during-selection ()
+  "The file selector sees the hotkey override even when Ido loads later."
+  (require 'emacsvox-m-player)
+  (let ((ido-case-fold nil) seen)
+    (cl-letf (((symbol-function 'emacsvox-multimedia)
+               (lambda () (interactive) (setq seen ido-case-fold)))
+              ((symbol-function 'emacsvox-icon) #'ignore))
+      (emacsvox-m-player-hotkey nil))
+    (should seen)
+    (should-not ido-case-fold)))
+
+(ert-deftest emacsvox-m-player-can-store-a-link-before-opening-org ()
+  "Store the playback position even when Org has yet to load."
+  (require 'emacsvox-m-player)
+  (let ((emacsvox-m-player-url "https://example.invalid/track#10")
+        (saved (bound-and-true-p org-stored-links)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'emacsvox-m-player-get-position)
+                   (lambda () '(42))))
+          (emacsvox-m-player-store-link)
+          (should (equal (car org-stored-links)
+                         '("e-media:https://example.invalid/track#42" "URL"))))
+      (when (boundp 'org-stored-links) (setq org-stored-links saved)))))
 
 (ert-deftest emacsvox-amark-play-passes-seek-option-to-player ()
   "Playing an AMark dynamically adds its seek position."

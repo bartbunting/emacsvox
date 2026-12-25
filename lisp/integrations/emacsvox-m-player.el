@@ -81,8 +81,10 @@
 (defvar emacsvox-media-extensions)
 (defvar emacsvox-media-history)
 (defvar ems--media-data)
+(defvar ido-case-fold)
 (defvar locate-command)
 (defvar locate-make-command-line)
+(defvar org-stored-links)
 (defvar sox-sox)
 
 ;;   Required modules:
@@ -1520,6 +1522,7 @@ As the default, use current position."
   (interactive)
   
   (when emacsvox-m-player-url
+    (require 'ol)
     (cl-pushnew
      `(
        ,(format "e-media:%s#%s"

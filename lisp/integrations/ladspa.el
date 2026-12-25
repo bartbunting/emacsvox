@@ -68,6 +68,9 @@
 (defvar ladspa-libs  nil
   "List of installed Ladspa libraries.")
 
+(defvar ladspa-plugins nil
+  "List of installed plugins with their metadata.")
+
 (defun ladspa-libs (&optional refresh)
   "Return list of installed Ladspa libs."
   
@@ -86,9 +89,6 @@
     ladspa-libs)))
 
 ;;;  Ladspa Plugins:
-
-(defvar ladspa-plugins nil
-  "List of installed plugins with their metadata.")
 
 (defun ladspa-control (c-str)
   "Construct a ladspa control instance from c-str."
