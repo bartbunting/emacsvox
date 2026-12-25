@@ -469,6 +469,7 @@
 (defvar eww-itemprop-cache)
 (defvar eww-property-cache)
 (defvar eww-role-cache)
+(defvar outline-search-function)
 
 ;;  Required modules:
 

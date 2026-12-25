@@ -63,6 +63,7 @@
 
 (defvar emacsvox-dbus-screen-lock-handle)
 (defvar emacsvox-screen-saver-saved-conf)
+(defvar emacsvox-speak-network-interfaces-list)
 
 ;;   Required modules:
 
