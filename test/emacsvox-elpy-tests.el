@@ -45,20 +45,36 @@
 
 (ert-deftest emacsvox-elpy-started-and-completed-operations-are-distinct ()
   "Elpy does not claim asynchronous checks or submissions have completed."
-  (let (submissions)
-    (cl-letf
-        (((symbol-function 'emacsvox-elpy--present-operation)
-          (lambda (&rest arguments)
-            (push arguments submissions))))
-      (setq ems--interactive-fn-name 'elpy-check)
-      (emacsvox--advice-elpy-check-after)
-      (setq ems--interactive-fn-name 'elpy-autopep8-fix-code)
-      (emacsvox--advice-elpy-autopep8-fix-code-after))
-    (should
-     (equal
-      (nreverse submissions)
-      '((elpy-check started)
-        (elpy-autopep8-fix-code completed))))))
+  (with-temp-buffer
+    (let ((ems--interactive-fn-name 'elpy-check) submissions)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest args)
+                   (let ((facts (plist-get args :facts)))
+                     (push (list text (plist-get facts :code-operation-kind)
+                                 (plist-get facts :events))
+                           submissions)))))
+        (emacsvox--advice-elpy-check-after)
+        (setq ems--interactive-fn-name 'elpy-autopep8-fix-code)
+        (emacsvox--advice-elpy-autopep8-fix-code-after))
+      (should (equal (nreverse submissions)
+                     `((,(buffer-name) elpy-check (operation-started))
+                       (,(buffer-name) elpy-autopep8-fix-code (operation-completed))))))))
+
+(ert-deftest emacsvox-elpy-destination-includes-the-buffer-and-header ()
+  "Announce the selected buffer and its header in one navigation event."
+  (with-temp-buffer
+    (let ((ems--interactive-fn-name 'elpy-find-file)
+          (header-line-format "Project overview")
+          submissions)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest args) (push (cons text args) submissions))))
+        (emacsvox--advice-elpy-find-file-after))
+      (should (= 1 (length submissions)))
+      (pcase-let ((`(,text . ,args) (car submissions)))
+        (should (string-search (buffer-name) text))
+        (should (string-search "Project overview" text))
+        (should (eq 'navigation (plist-get args :occasion)))
+        (should (eq 'destination (plist-get (plist-get args :facts) :syntax-role)))))))
 
 (ert-deftest emacsvox-elpy-edit-feedback-carries-direction ()
   "Elpy indentation edits use source-edit semantics rather than navigation."

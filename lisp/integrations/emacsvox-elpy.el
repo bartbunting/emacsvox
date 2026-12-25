@@ -38,6 +38,8 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-python)
 
+(declare-function emacsvox-speak--destination-text "emacsvox-speak-status" ())
+
 ;;;  Advice Interactive Commands:
 
 (defconst emacsvox-elpy--started-targets
@@ -84,7 +86,7 @@
 (defun emacsvox-elpy--present-operation (target outcome)
   "Present Elpy operation TARGET with OUTCOME and current buffer context."
   (emacsvox-elpy--submit-text
-   (emacsvox-python--buffer-summary)
+   (emacsvox-aural--spoken-buffer-name nil 'voice-lighten-medium)
    (emacsvox-python--operation-facts target outcome)
    'state-change))
 
@@ -115,7 +117,7 @@
      ,(format "Present the destination selected by `%s'." target)
      (when (ems-interactive-p ',target)
        (emacsvox-elpy--submit-text
-        (emacsvox-python--buffer-summary)
+        (emacsvox-speak--destination-text)
         '(:role code-construct
           :events (focus-entered)
           :syntax-role destination)
