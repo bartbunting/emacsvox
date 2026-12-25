@@ -1,13 +1,17 @@
 ;;; emacsvox-ein-tests.el --- EIN advice tests -*- lexical-binding: t; -*-
 
 ;;; Code:
+(require 'cl-lib)
 (require 'ert)
 (require 'package)
 (package-initialize)
-(dolist (feature
-         '(ein ein-cell ein-classes ein-notebook ein-notebooklist
-               ein-pytools ein-traceback ein-worksheet))
-  (require feature))
+;; No server runs in these tests.  Keep EIN's shutdown hook from loading
+;; Jupyter and probing the system for kernels when the test process exits.
+(let ((kill-emacs-hook kill-emacs-hook))
+  (dolist (feature
+           '(ein ein-cell ein-classes ein-notebook ein-notebooklist
+                 ein-pytools ein-traceback ein-worksheet))
+    (require feature)))
 (load (expand-file-name "../lisp/integrations/emacsvox-ein.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
