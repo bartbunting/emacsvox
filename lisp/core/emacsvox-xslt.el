@@ -35,6 +35,8 @@
 
 ;;; Forward variable declarations:
 
+(defvar emacsvox-we-xsl-p)
+(defvar emacsvox-we-xsl-transform)
 (defvar emacsvox-xslt)
 (defvar emacsvox-xslt-keep-errors)
 (defvar emacsvox-xslt-options)
@@ -63,7 +65,7 @@
   (expand-file-name
    (read-file-name "XSL Transformation: "
                    emacsvox-xslt-directory
-                   emacsvox-we-xsl-transform)))
+                   (bound-and-true-p emacsvox-we-xsl-transform))))
 
 (defvar emacsvox-xslt-options
   "--html --nonet --novalid --encoding utf-8"
@@ -81,12 +83,10 @@ This is useful when handling bad HTML.")
   "Execute body with XSL turned off."
   (declare (indent 1) (debug t))
   `(progn
-     
-     (when emacsvox-we-xsl-p
+     (when (bound-and-true-p emacsvox-we-xsl-p)
        (setq emacsvox-we-xsl-p nil)
        (add-hook 'emacsvox-eww-post-hook
                  #'(lambda ()
-                     
                      (setq emacsvox-we-xsl-p t))
                  'append))
      ,@body))

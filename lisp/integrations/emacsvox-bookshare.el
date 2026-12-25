@@ -72,12 +72,15 @@
 (defvar emacsvox-bookshare-browser-function)
 (defvar emacsvox-bookshare-directory)
 (defvar emacsvox-bookshare-html-to-text-command)
+(defvar emacsvox-bookshare-last-action-uri)
 (defvar emacsvox-bookshare-md5-cached-token)
 (defvar emacsvox-bookshare-this-book)
 (defvar emacsvox-bookshare-toc-xslt)
 (defvar emacsvox-bookshare-user-id)
 (defvar emacsvox-bookshare-xslt)
 (defvar emacsvox-speak-directory-settings)
+(defvar emacsvox-we-url-executor)
+(defvar emacsvox-we-xsl-filter)
 (defvar emacsvox-xslt)
 (defvar emacsvox-xslt-directory)
 (defvar eww-data)
@@ -1217,7 +1220,7 @@ Make sure it's downloaded and unpacked first."
        'emacsvox-eww-post-hook
        #'(lambda ()
            
-           (setq emacsvox-we-url-executor 'emacsvox-bookshare-url-executor)
+           (setq-local emacsvox-we-url-executor #'emacsvox-bookshare-url-executor)
            (emacsvox-speak-mode-line)
            (emacsvox-icon 'open-object)))
       (emacsvox-xslt-view-file
@@ -1235,6 +1238,7 @@ Make sure it's downloaded and unpacked first."
         (url nil))
     (unless (= (length fields) 2)
       (error "No fragment identifier in this link."))
+    (require 'emacsvox-we)
     (setq url (cl-first fields)
           id (cl-second fields))
     (emacsvox-xslt-url
@@ -1308,7 +1312,7 @@ Make sure it's downloaded and unpacked first."
      'emacsvox-eww-post-hook
      #'(lambda ()
          
-         (setq emacsvox-we-url-executor 'emacsvox-bookshare-url-executor)))
+         (setq-local emacsvox-we-url-executor #'emacsvox-bookshare-url-executor)))
     (emacsvox-xslt-view-file
      xsl
      (cl-first (directory-files directory 'full "\\.xml\\'")))))

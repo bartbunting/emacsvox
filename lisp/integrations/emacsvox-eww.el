@@ -448,10 +448,13 @@
 
 ;;; Forward variable declarations:
 
+(defvar emacsvox-bookshare-this-book)
 (defvar emacsvox-eww-autospeak)
+(defvar emacsvox-eww-cache-updated)
 (defvar emacsvox-eww-el-cache)
 (defvar emacsvox-eww-el-nav-history)
 (defvar emacsvox-eww-filter-renderers)
+(defvar emacsvox-eww-marks)
 (defvar emacsvox-eww-pre-process-hook)
 (defvar emacsvox-eww-post-hook)
 (defvar emacsvox-feeds--post-hook)
