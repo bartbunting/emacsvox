@@ -83,8 +83,8 @@
 (defvar calc-last-kill)
 (defvar texmathp-why)
 (declare-function texmathp "ext:texmathp" ())
-(declare-function nvm--installed-versions "ext:nvm")
-(declare-function nvm-use "ext:nvm")
+(declare-function nvm--installed-versions "ext:nvm" ())
+(declare-function nvm-use "ext:nvm" (version &optional callback))
 
 ;;   Required modules:
 (require 'emacsvox-preamble)
