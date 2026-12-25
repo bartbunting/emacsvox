@@ -8,6 +8,25 @@
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
 
+(ert-deftest gweb-google-query-stays-in-the-originating-buffer ()
+  "Offer the word at point and keep the encoded query in this buffer."
+  (with-temp-buffer
+    (insert "river bank")
+    (set-mark (point-min))
+    (goto-char 3)
+    (let ((mark-active t)
+          (gweb-history nil)
+          initial)
+      (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                ((symbol-function 'completing-read)
+                 (lambda (_prompt _table _predicate _match input &rest _)
+                   (setq initial input)
+                   "river bank")))
+        (should (equal "river+bank" (gweb-google-autocomplete)))
+        (should (equal "river" initial))
+        (should (local-variable-p 'emacsvox-google-query))
+        (should (equal "river+bank" emacsvox-google-query))))))
+
 (ert-deftest gweb-completion-advice-is-current-and-direct ()
   "Current completion targets use native Gweb advice directly."
   (dolist (entry gweb--completion-advice)

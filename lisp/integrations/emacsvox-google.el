@@ -40,6 +40,7 @@
 
 (defvar emacsvox-google-query)
 (defvar emacsvox-websearch-google-options)
+(defvar gmaps-current-radius)
 
 ;;   Required modules:
 

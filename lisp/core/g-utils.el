@@ -61,6 +61,8 @@
   "Function that processes HTML.
 Receives buffer containing HTML as its argument.")
 
+(defvar g-cookie-options)
+
 (defcustom g-cookie-jar
   nil
   "Cookie jar used for Google services.

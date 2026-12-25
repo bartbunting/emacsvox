@@ -42,6 +42,7 @@
 
 ;;; Forward variable declarations:
 
+(defvar emacsvox-user-directory)
 (defvar gmaps-api-key)
 (defvar gmaps-current-filter)
 (defvar gmaps-current-location)
@@ -74,6 +75,13 @@
   alias                                 ; short-form entered by user
   zip
   lat-lng)
+
+(defvar gmaps-locations-loaded-p nil
+  "Whether the locations cache has been loaded.")
+
+(defvar gmaps-locations-file
+  (expand-file-name "gmaps-locations" emacsvox-user-directory)
+  "File for saved locations.")
 
 (defsubst gmaps-locations-load ()
   "Load saved GMaps locations."
@@ -121,13 +129,6 @@
   "Return ZIP code  for a given address."
   (gmaps--location-zip (gmaps-address-location address)))
 
-(defvar gmaps-locations-loaded-p nil
-  "Record if Locations cache  is loaded.")
-(defvar emacsvox-user-directory)
-
-(defvar gmaps-locations-file
-  (expand-file-name "gmaps-locations" emacsvox-user-directory)
-  "File where we save Locations.")
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 
 (defun gmaps-locations-save ()

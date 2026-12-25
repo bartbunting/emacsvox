@@ -34,6 +34,7 @@
 
 ;;; Forward variable declarations:
 
+(defvar calendar-mark-ring)
 (defvar emacsvox-eww-masquerade)
 (defvar emacsvox-google-toolbelt)
 (defvar emacsvox-websearch-google-lite)

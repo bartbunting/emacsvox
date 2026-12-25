@@ -54,6 +54,8 @@
 
 ;;;  Variables
 
+(defvar emacsvox-google-query)
+
 (defvar gweb-referer "https://github.com/bartbunting/emacsvox"
   "Referer URL to send to the API.")
 (defvar gweb-history nil
@@ -128,7 +130,7 @@ Uses corpus found in gweb-completion-corpus"
            (or prompt "Google: ")
            'gweb-suggest-completer      ; collection
            nil nil                      ; predicate required-match
-           (if mark-active (word-at-point))                         ; initial input
+           (and mark-active (thing-at-point 'word))
            'gweb-history))
     (g-url-encode query)))
 
@@ -137,9 +139,8 @@ Uses corpus found in gweb-completion-corpus"
   
   (tts-stop 'all)
   (let ((gweb-completion-corpus ""))
-    (setq
-     emacsvox-google-query
-     (gweb--autocomplete-helper (or prompt "Google: ")))))
+    (setq-local emacsvox-google-query
+                (gweb--autocomplete-helper (or prompt "Google: ")))))
 
 (defun gweb-youtube-autocomplete (&optional prompt)
   "Autocomplete using Youtube Search corpus."
