@@ -211,13 +211,16 @@ for the platform: eSpeak NG on Linux, AVSpeechSynthesizer on macOS, and WinRT
 on Windows. Emacsvox requires Omnivox 1.18.0 or newer for named punctuation
 profiles, palette-aware character speech and editable engine configuration,
 alongside voice-library management, eSpeak variants, engine-specific voice
-controls, individual fallback tuning and complete voice previews. The guided
-installers pin the 1.19.0 core and matching optional engines. Upgrade an existing
-Omnivox installation separately; updating Emacsvox does not replace your selected
-speech server. The
-[[file:docs/manual/chapters/speech-backends.org][Speech Backends guide]] owns the
-current support matrix, prerequisites, source installation, selection, and
-audible smoke test.
+controls, individual fallback tuning and complete voice previews.
+
+The guided installers use Omnivox 1.20.0 and matching optional engines.
+This version adds Clarus, Keynote Gold, Klatter and Glottis TTS. You can
+also choose a reading language for each buffer. Updating Emacsvox source
+leaves your speech server in place. Rerun the guided installer or use
+your usual Omnivox upgrade procedure.
+
+The [[file:docs/manual/chapters/speech-backends.org][Speech Backends guide]] covers platform requirements, installation from
+source, choosing a server and checking speech.
 
 For Emacs running in WSL2, build and stage the content-addressed Windows
 runtime from this checkout with:

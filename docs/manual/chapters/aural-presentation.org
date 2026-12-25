@@ -1772,10 +1772,10 @@ shortcuts remain available.
 #+cindex: reading language, per buffer
 #+cindex: preferred voices by language
 
-Choose a reading language when you want Omnivox to use a suitable voice
-for the text in a document. To limit which voices appear in the browser,
-use the language filter described below. Filtering the list leaves your
-reading voice unchanged.
+With Omnivox 1.20.0 or newer, choose a reading language to use a
+suitable voice for the text in a document. To limit which voices
+appear in the browser, use the language filter described below.
+Filtering the list leaves your reading voice unchanged.
 
 1. Open a French document that uses the default language. Press
    ~C-e H s l~ (lower-case L) and check that the prompt asks for the

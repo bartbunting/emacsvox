@@ -632,7 +632,7 @@ deb neither builds GNU Emacs nor adds an apt repository.  If your
 distribution also lacks a supported Emacs, the source installer offers
 an optional Emacs 31 build.
 
-   For local speech, use Omnivox 1.18.0 or newer.  Omnivox 1.19.0
+   For local speech, use Omnivox 1.18.0 or newer.  Omnivox 1.20.0
 supplies an amd64 deb for supported Ubuntu systems.  If Omnivox is
 unavailable from your apt repositories, add its downloaded deb to the
 same apt command or select an existing installation.
@@ -787,7 +787,7 @@ reported prerequisites, run:
 
    If you chose ‘--build-emacs’, include that option in the installation
 command.  It prepares the pinned stable Emacs for your user.  The
-installer then downloads and verifies the matching Omnivox 1.19.0
+installer then downloads and verifies the matching Omnivox 1.20.0
 Windows archive, records its path without editing a shell startup file,
 compiles Emacsvox, runs a diagnostic, and plays the final speech-server
 check.  Later runs reuse the Emacs build and verified downloads.
@@ -964,7 +964,7 @@ Emacsvox with your selected Emacs 30.2 or newer.
 
    On a matching GNU/Linux x86-64 host, or for a manual Mac
 installation, use the archive instructions in that section.  They verify
-the published 1.19.0 archive, keep its runtime data beside the
+the published 1.20.0 archive, keep its runtime data beside the
 executable, and add its versioned installation directory to ‘PATH’.
 Then run:
 
@@ -2904,9 +2904,9 @@ the current buffer unless their Help specifies a global prefix form.
           installation uses a newer supported release.
 
           The editor's ‘s’ saves pronunciation data.  With Omnivox
-          1.19.0, ‘R’ applies saved punctuation while speech continues,
-          reporting main and notification results separately.  Failed
-          reload leaves the working policy in place.  Use ‘M-x
+          1.19.0 or newer, ‘R’ applies saved punctuation while speech
+          continues, reporting main and notification results separately.
+          Failed reload leaves the working policy in place.  Use ‘M-x
           omnivox-reload-preferences’ on a supporting host to reload
           capital pitch, chunk size and saved speech defaults together
           with punctuation.  For changes that the host cannot reload,
@@ -5528,10 +5528,10 @@ voices across engines.  Direct view shortcuts remain available.
 8.9.1 Choose a reading language
 -------------------------------
 
-Choose a reading language when you want Omnivox to use a suitable voice
-for the text in a document.  To limit which voices appear in the
-browser, use the language filter described below.  Filtering the list
-leaves your reading voice unchanged.
+With Omnivox 1.20.0 or newer, choose a reading language to use a
+suitable voice for the text in a document.  To limit which voices appear
+in the browser, use the language filter described below.  Filtering the
+list leaves your reading voice unchanged.
 
   1. Open a French document that uses the default language.  Press ‘C-e
      H s l’ (lower-case L) and check that the prompt asks for the

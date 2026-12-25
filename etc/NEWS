@@ -29,12 +29,33 @@ Ghostel can display text that a program asks the terminal to conceal.
 Emacsvox can speak it, retain it in command output review and include
 it in speech logs. Turning off automatic speech still allows review.
 
+** Upgrade Omnivox for more voices
+
+The guided installers now use Omnivox 1.20.0. Updating Emacsvox
+source leaves your speech server in place. Rerun the installer or
+upgrade Omnivox separately. Press ~M-x tts-speak-version RET~ to
+check the server you are using.
+
+Open ~C-e H v b~ and choose an engine. Press ~v~ to browse its
+voices. Clarus supplies 120 voices in 15 language packs. Keynote
+Gold and Klatter each have one English voice. Glottis TTS has eight.
+All four come with the core download. In WSL, press ~RET~ on the
+engine, choose /Manage installed release/ and then select
+/Check release engine/. You hear how many voices the bundled
+helper finds with default settings.
+
+On GNU/Linux, you can now choose separate outputs for main speech
+and notifications with PulseAudio. Run
+~export OMNIVOX_AUDIO_OUTPUT=pulse~ before starting Emacs from
+that shell. Press ~C-e H o n~ to review the outputs.
+
 ** Choose a reading language and preferred voices
 
 With Omnivox 1.20.0, press ~C-e H s l~ in a document and enter a
-language such as =fr=. Read a line with ~C-e l~. To restore the
-inherited language, repeat the command and leave the answer empty.
-Notifications keep their usual voices.
+language such as =fr=. Press ~RET~, close the menu with ~C-q~ and
+read a line with ~C-e l~. To restore the inherited language, repeat
+the command and leave the answer empty. Notifications keep their
+usual voices.
 
 Press ~C-e H s v~ to choose which voices to try first. If the voices
 are unavailable or your server cannot select a language, you can have

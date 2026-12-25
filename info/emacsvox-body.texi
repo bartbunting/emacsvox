@@ -510,7 +510,7 @@ through Emacs's package manager. The deb neither builds GNU Emacs nor
 adds an apt repository. If your distribution also lacks a supported
 Emacs@comma{} the source installer offers an optional Emacs 31 build.
 
-For local speech@comma{} use Omnivox 1.18.0 or newer. Omnivox 1.19.0 supplies
+For local speech@comma{} use Omnivox 1.18.0 or newer. Omnivox 1.20.0 supplies
 an amd64 deb for supported Ubuntu systems. If Omnivox is unavailable
 from your apt repositories@comma{} add its downloaded deb to the same apt
 command or select an existing installation.
@@ -666,7 +666,7 @@ prints one @code{apt} command for you to review and run. The installer never inv
 
 If you chose @code{--build-emacs}@comma{} include that option in the installation command.
 It prepares the pinned stable Emacs for your user. The installer then downloads
-and verifies the matching Omnivox 1.19.0 Windows archive@comma{} records its path
+and verifies the matching Omnivox 1.20.0 Windows archive@comma{} records its path
 without editing a shell startup file@comma{} compiles Emacsvox@comma{} runs a diagnostic@comma{}
 and plays the final speech-server check. Later runs reuse the Emacs build and
 verified downloads.
@@ -834,7 +834,7 @@ not inherit the shell's @code{PATH}. Homebrew installs Omnivox only; continue be
 to build and start Emacsvox with your selected Emacs 30.2 or newer.
 
 On a matching GNU/Linux x86-64 host@comma{} or for a manual Mac installation@comma{} use the
-archive instructions in that section. They verify the published 1.19.0 archive@comma{}
+archive instructions in that section. They verify the published 1.20.0 archive@comma{}
 keep its runtime data beside the executable@comma{} and add its versioned installation
 directory to @code{PATH}. Then run:
 
@@ -2789,7 +2789,7 @@ save a shared file with a format another selected executable cannot read.
 Capability and configuration-format checks matter even when the main installation
 uses a newer supported release.
 
-The editor's @kbd{s} saves pronunciation data. With Omnivox 1.19.0@comma{}
+The editor's @kbd{s} saves pronunciation data. With Omnivox 1.19.0 or newer@comma{}
 @kbd{R} applies saved punctuation while speech continues@comma{} reporting main and
 notification results separately. Failed reload leaves the working policy in
 place. Use @kbd{M-x omnivox-reload-preferences} on a supporting host to reload
@@ -5316,10 +5316,10 @@ shortcuts remain available.
 @cindex reading language, per buffer
 @cindex preferred voices by language
 
-Choose a reading language when you want Omnivox to use a suitable voice
-for the text in a document. To limit which voices appear in the browser@comma{}
-use the language filter described below. Filtering the list leaves your
-reading voice unchanged.
+With Omnivox 1.20.0 or newer@comma{} choose a reading language to use a
+suitable voice for the text in a document. To limit which voices
+appear in the browser@comma{} use the language filter described below.
+Filtering the list leaves your reading voice unchanged.
 
 @enumerate
 @item
@@ -8112,12 +8112,13 @@ or @kbd{M-x emacsvox-table-reader-speak-dimensions}. The matching
 @code{emacsvox-table-reader-copy-cell}@comma{} @code{emacsvox-table-reader-copy-row} and
 @code{emacsvox-table-reader-copy-column} commands copy logical values.
 
-Speech and copies use complete entry text even when a displayed column is
-truncated. Column headings come from the application@comma{} not the first item.
-Coordinates count visible data rows; hidden rows are excluded and empty cells
-say “blank.” Movement stops at the first or last row. A refresh ends reading;
-enter again to inspect the refreshed list. Custom table printers@comma{} image-only
-cells@comma{} and duplicate column names are not supported by this reader.
+Speech and copies use the complete entry text even when a displayed
+column is truncated. The application supplies the column headings.
+Moving between rows keeps you in the same printed column even when
+headings repeat or are empty. Coordinates count visible data rows.
+Empty cells say “blank.” Movement stops at the first or last row.
+A refresh ends table reading. Enter again to inspect the refreshed
+list. Custom table printers and image-only cells remain unsupported.
 
 @subsection Choose table reading preferences
 
@@ -13146,7 +13147,7 @@ speech and confirm that you hear both its tone and spoken message.
 @tab Recommended route
 @tab Requirements and limits
 @item GNU/Linux x86-64 with an Ubuntu 24.04-compatible runtime
-@tab Omnivox 1.19.0 release archive using eSpeak NG
+@tab Omnivox 1.20.0 release archive using eSpeak NG
 @tab Requires compatible glibc@comma{} libstdc++@comma{} libgcc@comma{} and ALSA runtime libraries.
 @item Other GNU/Linux systems
 @tab Source-built Omnivox using eSpeak NG
@@ -13158,13 +13159,13 @@ speech and confirm that you hear both its tone and spoken message.
 @tab Omnivox through the official Homebrew tap@comma{} using AVSpeechSynthesizer
 @tab Homebrew selects the Intel archive; install Emacs separately.
 @item Emacs in WSL2 on x86-64 Windows
-@tab Omnivox 1.19.0 Windows x64 release archive using WinRT
+@tab Omnivox 1.20.0 Windows x64 release archive using WinRT
 @tab Keep its eSpeak data and notices beside the executable; the guided installer preserves this layout.
 @item Emacs in WSL2 on Windows on ARM
-@tab Omnivox 1.19.0 Windows ARM64 release archive using WinRT
+@tab Omnivox 1.20.0 Windows ARM64 release archive using WinRT
 @tab The guided installer selects ARM64 automatically. Speech plays through Windows.
 @item Native Windows x64 Emacs 30.2 or newer
-@tab Guided PowerShell installation with Omnivox 1.19.0 using WinRT
+@tab Guided PowerShell installation with Omnivox 1.20.0 using WinRT
 @tab Install on a local Windows drive. Native Windows ARM64 is not supported.
 @end multitable
 
@@ -13188,19 +13189,25 @@ keyboard and VoiceOver on a phone@comma{} see @ref{iphone-speech-preview, , the 
 Omnivox 1.18.0 is the minimum supported release. It supplies named punctuation
 profiles@comma{} palette-aware character speech and editable engine configuration@comma{}
 alongside managed voice libraries@comma{} eSpeak variants@comma{} engine-specific voice
-controls@comma{} individual fallback tuning and complete voice previews. A newer
-compatible release may be used. The manual archive examples and guided
-installers pin the 1.19.0 core and matching optional engines exactly; the
-macOS Homebrew tap follows its maintained stable formula.
+controls@comma{} individual fallback tuning and complete voice previews.
 
-Updating Emacsvox source alone does not upgrade Omnivox. Rerunning a guided
-installer can install its pinned Omnivox release; Homebrew and manual
-installations use their own update procedures. Check which route owns the
-selected installation before changing it. Voice-library management uses the
-bundled local management route. Remote and direct-native launches do not
-acquire the WSL launcher's file or release-management capabilities merely by
-connecting to an Omnivox worker. The individual procedures identify their
-required host and capabilities.
+The archive examples and guided installers use Omnivox 1.20.0 and
+matching optional engines. The macOS Homebrew tap follows its stable
+formula. With 1.20.0 or newer you can @ref{reading-language, , choose a reading language}
+for each buffer.
+
+The 1.20.0 archives for GNU/Linux@comma{} macOS and Windows include Clarus
+with 120 voices in 15 language packs. Keynote Gold and Klatter each
+supply one English voice and Glottis TTS supplies eight. The platform
+defaults stay the same. Open @kbd{C-e H v b}@comma{} select an engine and press
+@kbd{v} to browse its voices.
+
+Updating Emacsvox source leaves your speech server in place. Press
+@kbd{M-x tts-speak-version @key{RET}} to check the running version. If you used a
+guided installer@comma{} rerun it to install its pinned release. For Homebrew
+or a manual installation@comma{} use the same method you used to install
+Omnivox. The voice library requires local management support. The WSL
+launcher's file and release controls are specific to that installation.
 
 @node Installing An Omnivox Release Binary
 @section Install Omnivox From A Release Binary
@@ -13280,7 +13287,7 @@ or notarisation. If local policy refuses the verified binary@comma{} use
 
 Use this route for GNU/Linux x86-64 with an Ubuntu 24.04-compatible runtime@comma{}
 macOS on Apple silicon@comma{} or macOS on Intel. The
-@uref{https://github.com/bartbunting/omnivox/releases/tag/v1.19.0, Omnivox 1.19.0 release} supplies:
+@uref{https://github.com/bartbunting/omnivox/releases/tag/v1.20.0, Omnivox 1.20.0 release} supplies:
 
 @multitable @columnfractions .28 .27 .45
 @headitem Host
@@ -13288,13 +13295,13 @@ macOS on Apple silicon@comma{} or macOS on Intel. The
 @tab Archive
 @item GNU/Linux x86-64
 @tab @code{linux-x64}
-@tab @code{omnivox-1.19.0-linux-x64.tar.gz}
+@tab @code{omnivox-1.20.0-linux-x64.tar.gz}
 @item macOS Apple silicon
 @tab @code{macos-arm64}
-@tab @code{omnivox-1.19.0-macos-arm64.tar.gz}
+@tab @code{omnivox-1.20.0-macos-arm64.tar.gz}
 @item macOS Intel
 @tab @code{macos-x64}
-@tab @code{omnivox-1.19.0-macos-x64.tar.gz}
+@tab @code{omnivox-1.20.0-macos-x64.tar.gz}
 @end multitable
 
 On a Mac@comma{} @code{uname -m} identifies @code{arm64} for Apple silicon or @code{x86_64} for Intel.
@@ -13302,9 +13309,9 @@ Create a download directory@comma{} select the platform@comma{} and fetch the ar
 published checksums:
 
 @example
-mkdir -p "$HOME/Downloads/omnivox-1.19.0"
-cd "$HOME/Downloads/omnivox-1.19.0"
-omnivox_version=1.19.0
+mkdir -p "$HOME/Downloads/omnivox-1.20.0"
+cd "$HOME/Downloads/omnivox-1.20.0"
+omnivox_version=1.20.0
 platform=linux-x64
 archive="omnivox-$@{omnivox_version@}-$@{platform@}.tar.gz"
 release_url="https://github.com/bartbunting/omnivox/releases/download/v$@{omnivox_version@}"
@@ -13350,7 +13357,7 @@ omnivox --check
 omnivox --list-voices
 @end example
 
-For this archive@comma{} verify version 1.19.0 and listen for both tone and speech.
+For this archive@comma{} verify version 1.20.0 and listen for both tone and speech.
 Mac archives are neither code-signed nor notarised. If security policy refuses
 the verified binary@comma{} use the source route rather than weakening policy. On
 GNU/Linux@comma{} missing libraries or incompatible glibc also call for a source build.
@@ -13368,7 +13375,7 @@ the Emacsvox checkout@comma{} first inspect without changing anything:
 ./bin/emacsvox-wsl-install --check
 @end example
 
-The doctor detects Windows architecture@comma{} selects its Omnivox 1.19.0 archive@comma{}
+The doctor detects Windows architecture@comma{} selects its Omnivox 1.20.0 archive@comma{}
 and reports Emacs and per-user paths. Missing Linux packages are reported with
 an @code{apt} command for you to review and run. Working @code{powershell.exe} and
 @code{wslpath} interoperation are required. Resolve prerequisites@comma{} then run:
@@ -13408,9 +13415,9 @@ that archive's checksum.
 Download from WSL:
 
 @example
-mkdir -p "$HOME/Downloads/omnivox-1.19.0"
-cd "$HOME/Downloads/omnivox-1.19.0"
-omnivox_version=1.19.0
+mkdir -p "$HOME/Downloads/omnivox-1.20.0"
+cd "$HOME/Downloads/omnivox-1.20.0"
+omnivox_version=1.20.0
 archive="omnivox-$@{omnivox_version@}-windows-x64.zip"
 release_url="https://github.com/bartbunting/omnivox/releases/download/v$@{omnivox_version@}"
 curl -fLO "$release_url/$archive"
@@ -13448,14 +13455,14 @@ Verify through the checkout's launcher:
 ./servers/omnivox --check
 @end example
 
-Confirm version 1.19.0 and listen for both tone and speech.
+Confirm version 1.20.0 and listen for both tone and speech.
 The Windows archive is not
 code-signed. Do not weaken Windows security or local policy to install it.
 
-The generic 1.19.0 archive includes TGSpeechBox profiles/language data and a
-portable RHVoice helper. RHVoice's runtime and voice/language packages are
-separate. Optional Piper@comma{} Flite@comma{} and RuTTS companions are not required for
-WinRT; matching 1.19.0 companions are published separately.
+The Windows archive also supplies TGSpeechBox@comma{} its profiles and language
+data@comma{} and a portable RHVoice helper. Install the RHVoice runtime and
+voice packages separately. WinRT works without the optional Piper@comma{}
+Flite and RuTTS companions.
 
 The clean source-build route verifies/stages the official Piper companion and
 builds RHVoice@comma{} Flite@comma{} and RuTTS from matching source. Piper models and the
@@ -13483,10 +13490,11 @@ Open @kbd{C-e H v b} to browse engines. The equivalent command is:
 M-x emacsvox-omnivox-manage-components RET
 @end example
 
-Opening uses the current
-speech inventory without waiting for file checks or fresh discovery. Optional
-engines missing from that inventory stay visible as @emph{not reported} so management
-controls remain reachable. @kbd{v} browses voices; @kbd{@key{RET}} opens details.
+The browser opens with the current inventory. Optional engines missing
+from that inventory appear as @emph{not reported}. In WSL the same rule
+applies to Clarus@comma{} Keynote Gold@comma{} Klatter and Glottis TTS@comma{} so you can
+check the installed release even when an engine is disabled. Press @kbd{v}
+to browse voices or @kbd{@key{RET}} to open details.
 
 Details begin with a short status and voice actions@comma{} with @emph{Browse voices}
 selected. When main and notification speech report the same result@comma{} it is
@@ -13702,26 +13710,40 @@ launcher's options.
 @anchor{Manage the installed Omnivox release}Manage the installed Omnivox release
 
 
-This manager changes versioned release files@comma{} not the running workers or a
-voice library's active configuration. On WSL@comma{} choose @emph{Manage installed release}
-and check @emph{Installation being managed} and @emph{Location}. That target can differ
-from a development build or remote speech server. @emph{Installed engine files}
-reports presence; @emph{Check release engine} tests runtime initialisation and
-voice discovery for that release.
+On WSL@comma{} open an engine's details and choose @emph{Manage installed release}.
+Check @emph{Installation being managed} and @emph{Location}. This installation
+can differ from the development build or remote server you are using.
+@emph{Installed engine files} tells you which files are present.
+Choose @emph{Check release engine} to count voices without playing a sample.
+The check runs in the background. A short notice tells you the result.
+Choose @emph{Read last result} for the full output.
 
-Release installation and removal keep current speech running and do not select
-another speech server. They do not automatically restart workers. A helper in
-use causes removal to fail visibly; close sessions using that release before
-retrying. This differs from the library's explicit Apply and the file editor's
-@emph{Restart local speech}. Legacy direct-operation restart preferences do not
-change the boundary of this explicit installed-release view.
+For Clarus@comma{} Keynote Gold@comma{} Klatter and Glottis TTS the view says
+@emph{Bundled with Omnivox}. These four engines come with the core and
+have no separate install or uninstall action. The check uses the
+bundled helper and default settings. You can run the same checks in
+a shell from your Emacsvox directory.
+
+@example
+./bin/emacsvox-omnivox-components --test clarus
+./bin/emacsvox-omnivox-components --test keynote
+./bin/emacsvox-omnivox-components --test klatter
+./bin/emacsvox-omnivox-components --test glottis
+@end example
+
+The check can find voices even if you disabled the engine in your
+current session. Choose @emph{Back to current engine} to check the running
+workers. Your personal settings still apply. An existing registration
+in @code{helpers.d} for Keynote Gold@comma{} Klatter or Glottis TTS takes precedence
+over the bundled copy@comma{} even when that registration is disabled.
 
 Use @emph{Install engine} and confirm to verify and install a version-matched
-component. Progress belongs to the release view while current-worker status
-stays separate. @emph{Refresh release files} runs a bounded asynchronous file check;
-@emph{Check release engine} discovers voices without auditioning. Refresh after a
-changed target before retrying. Completion gives a short notice without
-selecting another buffer; @emph{Read last result} opens retained complete output.
+component. If the target changes@comma{} choose @emph{Refresh release files} before
+trying again. Installing and removing components leave speech running
+on the same server. The installed release view never restarts speech@comma{}
+even if you enabled automatic restart for older commands. If you are
+using that release@comma{} choose @emph{Restart local speech} in the file editor
+when you are ready to interrupt both streams and use the new files.
 
 In details@comma{} press @kbd{@key{TAB}} for the next action or section and @kbd{S-@key{TAB}} for
 the previous one. Press @kbd{@key{RET}} to run an action or toggle a section.
@@ -13931,7 +13953,7 @@ checkout path and continue in one PowerShell window.
 Set @code{$Platform} for the host. The normal Intel/AMD x64 example is:
 
 @example
-$Version = "1.19.0"
+$Version = "1.20.0"
 $Platform = "windows-x64" # Use windows-arm64 only on Windows on ARM.
 $DownloadDir = Join-Path $env:USERPROFILE "Downloads\omnivox-$Version"
 $Archive = "omnivox-$Version-$Platform.zip"
@@ -13989,7 +14011,7 @@ if ($LASTEXITCODE -ne 0) @{ throw "Omnivox voice discovery failed" @}
 if ($LASTEXITCODE -ne 0) @{ throw "Omnivox audio check failed" @}
 @end example
 
-Confirm version 1.19.0@comma{} at least one Windows voice@comma{} and both tone and
+Confirm version 1.20.0@comma{} at least one Windows voice@comma{} and both tone and
 speech. Keep executable@comma{} @code{espeak-ng-data}@comma{} and @code{third-party-licenses} together.
 Do not copy/load @code{omnivox-voices.el} from the archive; that is the upstream
 Emacspeak adapter@comma{} not Emacsvox's bundled one.
@@ -14055,7 +14077,7 @@ Once speech works@comma{} put the same selection before setup in your init file:
 
 @lisp
 (setenv "TTS_PROGRAM"
-        "C:/Users/NAME/AppData/Local/Emacsvox/Omnivox/releases/1.19.0-windows-x64/omnivox.exe")
+        "C:/Users/NAME/AppData/Local/Emacsvox/Omnivox/releases/1.20.0-windows-x64/omnivox.exe")
 (load-file "C:/path/to/emacsvox/lisp/emacsvox-setup.el")
 @end lisp
 
@@ -14263,11 +14285,25 @@ expected speech@comma{} and recovery remain in @ref{Installation, , Installation
 
 @subsection Choose physical output devices
 
-Omnivox 1.19.0 can send main speech and notifications to different physical
-outputs on Windows and macOS@. Emacsvox enables the device menus when the local
-worker reports @code{audio_device_selection_v1}. Under WSL@comma{} select the Windows
-worker to use this menu. Linux@comma{} WSLg and remote workers do not offer it.
-Listening checks for physical device switching and recovery on macOS remain open.
+You can send main speech and notifications to different outputs on
+Windows and macOS with Omnivox 1.19.0 or newer. On macOS@comma{} switching
+physical devices and recovering from a lost device still need
+listening tests.
+
+On GNU/Linux with Omnivox 1.20.0 or newer@comma{} you can select outputs
+from your PulseAudio server. To list them and use PulseAudio when
+you next start Emacs from the same shell@comma{} run
+
+@example
+export OMNIVOX_AUDIO_OUTPUT=pulse
+omnivox --list-audio-devices
+@end example
+
+Emacsvox offers this menu when the local worker reports
+@code{audio_device_selection_v1}. The menu is unavailable with the default
+Linux backend or a remote worker. WSLg may expose only one virtual
+output. Under WSL@comma{} use the Windows worker to select a physical Windows
+device.
 
 Open @kbd{C-e H o n} and choose @emph{Main output device} (@kbd{D}) or @emph{Notification output
 device} (@kbd{M}). The equivalent command is @kbd{M-x omnivox-output-devices @key{RET}};
@@ -17594,7 +17630,7 @@ run the @code{Piper Native Validation} workflow for that commit. Download the
 @code{piper-sha256sums.txt}@comma{} then stage it with a reviewed model:
 
 @example
-OMNIVOX_PIPER_DEVELOPMENT_ARCHIVE=/absolute/path/to/omnivox-1.19.0-piper-windows-x64.zip \
+OMNIVOX_PIPER_DEVELOPMENT_ARCHIVE=/absolute/path/to/omnivox-1.20.0-piper-windows-x64.zip \
   OMNIVOX_PIPER_DEVELOPMENT_ARCHIVE_SHA256=64-character-sha256 \
   OMNIVOX_PIPER_MODEL=/absolute/path/to/voice.onnx \
   make windows-omnivox-piper-dev
