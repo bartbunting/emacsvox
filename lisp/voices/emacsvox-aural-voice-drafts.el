@@ -34,6 +34,9 @@
 (require 'emacsvox-aural-voice-runtime)
 (require 'map)
 
+(declare-function emacsvox-aural-effective-voice-palette "emacsvox-aural-providers" ())
+(declare-function tts-apply-voice-configuration "tts-voice-api" (&optional callback))
+
 (define-error 'emacsvox-aural-voice-draft-conflict "Voice draft destination changed")
 
 (cl-defstruct (emacsvox-aural-voice-draft (:constructor emacsvox-aural-voice-drafts--make))

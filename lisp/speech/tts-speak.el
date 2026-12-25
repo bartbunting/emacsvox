@@ -45,10 +45,17 @@
 ;;;  Forward Declarations:
 
 (defvar emacsvox-last-message)
+(defvar emacsvox-play-program)
+(defvar emacsvox-pronounce-personality)
+(defvar emacsvox-pronounce-table)
+(defvar emacsvox-servers-directory)
 (defvar emacsvox-speak-messages)
+(defvar emacsvox-use-icons)
 (defvar org-fold-core-style)
 (defvar org-link-descriptive)
+(defvar tts-character-to-speech-table)
 (defvar tts-default-voice)
+(defvar tts-notification-device)
 (defvar tts-notify-process)
 (defvar tts-speaker-process)
 (defvar tts-punctuation-mode)
@@ -61,11 +68,13 @@
 (defvar emacsvox-aural--source-visibility-captured-property)
 (defvar emacsvox-aural--current-submission-id)
 (defvar omnivox-default-voice-id)
+(defvar voice-lock-mode)
 
 (declare-function omnivox--negotiate-process "omnivox-voices" (process))
 (declare-function omnivox--process-supports-p "omnivox-voices" (process feature))
 
 (declare-function ems--fastload "emacsvox-preamble" (file))
+(declare-function emacsvox-speak-line "emacsvox-speak" (&optional arg))
 (declare-function emacsvox-aural-diagnostic-log-event
                   "emacsvox-aural-submission" (event &rest fields))
 (declare-function emacsvox-aural--call-with-named-queue

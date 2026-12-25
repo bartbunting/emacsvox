@@ -33,6 +33,7 @@
 (require 'emacsvox-aural-voice-data)
 (require 'emacsvox-aural-schemes)
 
+(declare-function emacsvox-aural-effective-voice-palette "emacsvox-aural-providers" ())
 (declare-function tts-apply-voice-configuration "tts-voice-api" (&optional callback))
 (declare-function tts-voice-inventory "tts-voice-api" ())
 (declare-function voice-setup--generated-acss-p "voice-setup" (voice))

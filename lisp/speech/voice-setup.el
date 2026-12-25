@@ -91,7 +91,14 @@
 (require 'tts-speak)
 (eval-when-compile (require 'easy-mmode))
 
+(declare-function ems--fastload "emacsvox-preamble" (file))
+(declare-function dectalk-configure-tts "dectalk-voices" ())
+(declare-function espeak-configure-tts "espeak-voices" ())
+(declare-function mac-configure-tts "mac-voices" ())
 (declare-function omnivox-configure-tts "omnivox-voices" ())
+(declare-function outloud-configure-tts "outloud-voices" ())
+(declare-function plain-configure-tts "plain-voices" ())
+(declare-function swiftmac-configure-tts "swiftmac-voices" ())
 (declare-function
  emacsvox-aural-routing-static-family
  "emacsvox-aural-routing-profiles" (logical-voice requested-family
