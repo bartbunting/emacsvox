@@ -109,9 +109,47 @@
 ;;; Forward variable declarations:
 
 (defvar chess-display-index)
+(defvar chess-display-last-selected)
+(defvar chess-display-mode-map)
 (defvar chess-module-game)
 (defvar emacsvox-chess-blacks)
 (defvar emacsvox-chess-whites)
+
+;; The direction constants come from chess-pos when Chess is available.
+(defvar chess-direction-north)
+(defvar chess-direction-north-northeast)
+(defvar chess-direction-northeast)
+(defvar chess-direction-east-northeast)
+(defvar chess-direction-east)
+(defvar chess-direction-east-southeast)
+(defvar chess-direction-southeast)
+(defvar chess-direction-south-southeast)
+(defvar chess-direction-south)
+(defvar chess-direction-south-southwest)
+(defvar chess-direction-southwest)
+(defvar chess-direction-west-southwest)
+(defvar chess-direction-west)
+(defvar chess-direction-west-northwest)
+(defvar chess-direction-northwest)
+(defvar chess-direction-north-northwest)
+
+(declare-function chess-display-index-pos "ext:chess-display" (display index))
+(declare-function chess-game-index "ext:chess-game" (game))
+(declare-function chess-game-ply "ext:chess-game" (game &optional index))
+(declare-function chess-game-pos "ext:chess-game" (game &optional index))
+(declare-function chess-ply-keyword "ext:chess-ply" (ply keyword))
+(declare-function chess-ply-pos "ext:chess-ply" (ply))
+(declare-function chess-ply-source "ext:chess-ply" (ply))
+(declare-function chess-ply-target "ext:chess-ply" (ply))
+(declare-function chess-coord-to-index "ext:chess-pos" (coord))
+(declare-function chess-index-file "ext:chess-pos" (index))
+(declare-function chess-index-rank "ext:chess-pos" (index))
+(declare-function chess-index-to-coord "ext:chess-pos" (index))
+(declare-function chess-next-index "ext:chess-pos" (index direction))
+(declare-function chess-pos-piece "ext:chess-pos" (position index))
+(declare-function chess-pos-search "ext:chess-pos" (position piece-or-color))
+(declare-function chess-search-position "ext:chess-pos"
+                  (position target piece &optional check-only no-castling))
 
 ;;   Required modules:
 
@@ -122,6 +160,9 @@
 (require 'chess-display nil 'noerror)
 
 ;;; Helpers:
+
+(defvar emacsvox-chess-last-target nil
+  "Target square of the most recent move.")
 
 (defvar emacsvox-chess-piece-names
   '((?q . "queen")
@@ -611,8 +652,6 @@ Argument `piece' specifies  piece-or-color as in command
      (t (error "Rank or file")))))
 
 ;;; Speaking Moves:
-(defvar emacsvox-chess-last-target nil
-  "Target square of most recent move.")
 
 (defun emacsvox-chess-describe-move (game &optional move-index)
   "Speak the move by examining game.  Optional argument `move-index'
