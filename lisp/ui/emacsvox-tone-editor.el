@@ -324,14 +324,17 @@ timing and shared volume stay intact."
 
 (defun emacsvox-tone-editor--save ()
   "Save and apply this tone as described by the parent menu.
-Wrapped-row and tree editors stage values in the parent draft; save in that parent.
-Line cues save conditional personal rules. Spelling, capitalization and global
-indentation use Customize. Buffer-local indentation cannot be saved here. Capitalization migrates unchanged old
-menu-generated rules on Save; contextual presentation rules remain intact.
-This saves pitch, duration, individual volume, waveform, Pulse width, sweep
-and envelope controls.
-Trees stages an enabled depth tone. Other providers preserve cue enablement.
-Timing, voices, earcons and shared tone volume stay unchanged."
+The wrapped-row and tree editors update the parent draft.  Save it
+in the parent menu.
+Line cues save conditional personal rules.  Spelling, capitalization
+and global indentation use Customize.  You cannot save buffer-local
+indentation here.  Saving capitalization migrates unchanged rules from
+older menus and preserves contextual presentation rules.
+
+Save includes pitch, duration, individual volume, waveform, Pulse width,
+sweep and envelope controls.  The Trees menu enables the depth tone in
+its draft.  Other editors keep the current cue setting.  Timing, voices,
+earcons and shared tone volume stay unchanged."
   (interactive) (emacsvox-tone-editor--apply t))
 
 (defun emacsvox-tone-editor--action-help (command key)
@@ -418,9 +421,10 @@ start and end values keep constant pitch. Preview and Apply remain separate."
 (put 'emacsvox-tone-editor--end-pitch 'emacsvox-tone-field :end-pitch)
 
 (defun emacsvox-tone-editor--duration ()
-  "Set total tone duration; Shift arrows change it by 5 ms.
-Total duration includes all envelope stages. Range: 5–1000 ms. Oversized attack, decay and
-release stages are shortened proportionally; they never extend this duration."
+  "Set the total tone duration from 5 to 1000 ms.
+Shift arrows adjust it by 5 ms.  All envelope stages fit within this
+duration.  If attack, decay and release exceed it, the editor shortens
+them proportionally."
   (interactive) (emacsvox-tone-editor--number :duration))
 (put 'emacsvox-tone-editor--duration 'emacsvox-tone-field :duration)
 
@@ -551,9 +555,10 @@ does not preview or apply the draft; use Space after returning to hear it."
 Only ADSR uses the curve. Selecting changes only the draft and returns."
   (interactive) (emacsvox-tone-editor--choose :curve 'linear))
 (defun emacsvox-tone-editor--exponential ()
-  "Use curved ADSR ramps: a slower initial rise and faster initial decay or release.
-Stage durations, endpoint levels and total tone duration stay the same.
-Only ADSR uses this curve; the draft retains it when you choose Classic."
+  "Use curved ADSR ramps for a slower initial rise and faster initial decay.
+Release also starts faster.  Stage durations, endpoint levels and total
+tone duration stay the same.  Only ADSR uses this curve.  The draft
+retains it when you choose Classic."
   (interactive) (emacsvox-tone-editor--choose :curve 'exponential))
 (transient-define-prefix emacsvox-tone-editor-curve ()
   "Choose the ADSR curve from a list.

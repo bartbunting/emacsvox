@@ -54,7 +54,9 @@
   (emacsvox-output-settings--set symbol (not (default-value symbol))
                                  (format "%s %s" label (if (default-value symbol) "off" "on"))))
 (defun emacsvox-output-settings--enabled ()
-  "Turn spatial placement on or off globally; speech and cue switches remain separate." (interactive)
+  "Toggle spatial placement globally.
+Speech and cue switches remain independent."
+  (interactive)
   (emacsvox-output-settings--toggle 'emacsvox-aural-spatial-enabled "Spatial presentation"))
 (defun emacsvox-output-settings--speech ()
   "Allow speech to use left and right positions when spatial presentation is on." (interactive)

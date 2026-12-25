@@ -8963,7 +8963,7 @@ Apply and save beep defaults through Customize; preserve contextual rules.
 @findex emacsvox-capitalization
 
 @format
-Choose capitalization indication, presentation, splitting, and global beep defaults.
+Set capitalization cues, presentation, splitting and global beep defaults.
 @end format
 @end deffn
 
@@ -8996,8 +8996,8 @@ tools may intercept.  Loading this module starts no watcher.
 Announce keyboard Caps Lock changes while an X11 Emacs frame has focus.
 
 This global option requires the xset program.  It supports X11, including
-WSLg’s X display; native Wayland, Windows, macOS and terminal frames are unsupported.
-The desktop must expose its current Caps Lock indicator to X11.
+WSLg’s X display.  Native Wayland, Windows, macOS and terminal frames
+are unsupported.  The desktop must expose its Caps Lock indicator to X11.
 
 Say "Caps Lock on" or "Caps Lock off" on the main speech stream when
 the reported state changes.  Ordinary reading can interrupt this feedback.
@@ -20263,8 +20263,9 @@ Arrow navigation does not apply a choice. Use preview to compare phrasing.
 
 @format
 Filter whole-line speech in the captured source, regardless of parent scope.
-Edited ranges are remembered by file or mode and saved on Emacs exit.
-Direction is session-only. Opening, preview and navigation do not edit the store.
+Emacs remembers edited ranges by file or mode and saves them on exit.
+Direction lasts for this session.  Opening the menu, previewing and
+navigating leave the stored ranges unchanged.
 @end format
 @end deffn
 

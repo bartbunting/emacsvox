@@ -236,7 +236,7 @@
    'state-change 'select-object))
 
 (defun emacsvox-aural-menu--save-navigation ()
-  "Keep navigation, announcement order, and description preferences across restarts."
+  "Save navigation, announcement order and description preferences."
   (interactive)
   (customize-save-variable 'emacsvox-transient-navigation-style
                            emacsvox-transient-navigation-style)
@@ -835,7 +835,8 @@ q returns to this menu item. Saving an assignment does not activate its pack."
 
 (defun emacsvox-aural-menu--voice-languages ()
   "Choose the languages shown in voice lists and searches across connections.
-Each language includes its regional voices. Save to keep the list across sessions."
+Each language includes its regional voices.  Save to keep the list
+across sessions."
   (interactive)
   (emacsvox-aural-menu--open-browser #'emacsvox-choose-voice-languages 'emacsvox-aural-menu--voice-languages))
 

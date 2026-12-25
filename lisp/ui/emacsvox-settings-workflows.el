@@ -689,9 +689,10 @@ This switch is temporary and is not saved with dictionaries."
 
 (defun emacsvox-settings-workflows--dictionary-save ()
   "Save file, directory and mode dictionaries to an Emacs dictionary file.
-Choose the file explicitly; its configured basename is offered in the Emacsvox
-user directory.  Buffer-only entries are not included.  This is separate from Customize and
-host punctuation saving, and requires no speech restart."
+Choose a file.  The prompt offers the configured name in the Emacsvox
+user directory.  The file excludes buffer-only entries.  Saving is
+independent of Customize and host punctuation settings.  You can keep
+speech running."
   (interactive)
   (with-current-buffer (emacsvox-aural-menu--source (emacsvox-aural-menu--context))
     (call-interactively #'emacsvox-pronounce-save-dictionaries))
@@ -1253,8 +1254,9 @@ will be written on normal Emacs exit. Reopening begins a new undo boundary."
 ;;;###autoload
 (transient-define-prefix emacsvox-settings-reading-columns ()
   "Filter whole-line speech in the captured source, regardless of parent scope.
-Edited ranges are remembered by file or mode and saved on Emacs exit.
-Direction is session-only. Opening, preview and navigation do not edit the store."
+Emacs remembers edited ranges by file or mode and saves them on exit.
+Direction lasts for this session.  Opening the menu, previewing and
+navigating leave the stored ranges unchanged."
   :refresh-suffixes t
   ["Column filtering (source buffer)"
    ("e" (lambda () (emacsvox-settings-workflows--column-label)) emacsvox-settings-workflows--column-edit :transient t)
@@ -1308,13 +1310,14 @@ audible phrasing depends on the engine. Tracked-reading limits are separate."
   (interactive) (emacsvox-settings-workflows--chunk-set-whitespace t))
 
 (defun emacsvox-settings-workflows--chunk-edit ()
-  "Set source separator syntax classes for this session, not literal characters.
-Use . for punctuation, - or space for whitespace, w for words, _ for symbols,
-parentheses for opening or closing delimiters, double quote for strings,
-$ for paired delimiters, backslash for escape, apostrophe for character quote,
-< or > for comment start or end, ! for generic comment, and | for generic string.
-The source mode's syntax table defines membership. Empty means no separators.
-There is no startup Save; Restore opening setting reverses this visit's edits."
+  "Choose separator syntax classes for the source buffer in this session.
+Each class uses the source mode's syntax table.  Use . for punctuation,
+- or space for whitespace, w for words, _ for symbols, parentheses for
+opening or closing delimiters, double quote for strings, $ for paired
+delimiters, backslash for escape, apostrophe for character quote, < or >
+for comment start or end, ! for generic comment, and | for generic string.
+An empty setting means no separators.  Restore opening setting reverses
+this visit's edits.  You cannot save this setting for startup."
   (interactive)
   (let* ((source (emacsvox-settings-workflows--reading-source))
          (value (emacsvox-transient--read #'read-string "Separator syntax classes: "

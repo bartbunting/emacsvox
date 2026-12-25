@@ -231,7 +231,8 @@ An unavailable worker requires explicit recovery after confirmed native cleanup.
     (omnivox-output-devices--render state)))
 
 (defun omnivox-output-devices-save ()
-  "Save this host and lane's confirmed applied output, without applying a candidate."
+  "Save the confirmed output for this host and lane.
+Saving leaves any pending selection unapplied."
   (interactive)
   (let* ((state (omnivox-output-devices--state)) (role (plist-get state :role))
          (record (omnivox-audio-devices--record role))
@@ -262,22 +263,28 @@ An unavailable worker requires explicit recovery after confirmed native cleanup.
        (when (omnivox-output-devices--visible-p state) (omnivox-output-devices--refresh state))) t)))
 
 (transient-define-prefix omnivox-output-devices--choices ()
-  "Browse outputs without changing audio. Enter selects; Apply is in the parent menu."
+  "Browse outputs without changing audio.
+Press Enter to select a device, then Apply in the parent menu."
   ["Choose an output" :class transient-column :setup-children omnivox-output-devices--children]
   ["Return" ("q" "Back without selecting" transient-quit-one)
    ("C-q" "Close menus" transient-quit-all)])
 
 (transient-define-prefix omnivox-output-devices--menu ()
-  "Choose this lane's physical device, then Apply; Save keeps the applied choice.
-Arrows only browse. Enter on Choose opens a list; Enter there stages a candidate.
-Apply moves speech, tones and sounds together without restarting healthy engines.
-Main and notification devices are independent. An unavailable explicit device
-never falls back. Follow system default explicitly chooses default following.
-Refresh reconciles unanswered Apply operations. Cancel stops pending preparation;
-already applied changes remain active. A dead worker requires confirmed cleanup
-and explicit recovery. Save records only a confirmed live choice in Customize.
-Device-choice Help includes its unique identity, including duplicate names.
-Leaving this menu never applies or saves a candidate."
+  "Choose a physical device for this lane, then select Apply.
+Arrows only browse.  Press Enter on Choose to open the list and Enter
+on a device to stage it.  Apply moves speech, tones and sounds together
+without restarting healthy engines.  Save records only the confirmed
+live choice in Customize.
+
+Main and notification devices are independent.  If an explicit device
+is unavailable, the lane never falls back to another device.  Choose
+Follow system default to track the system device.  Device Help identifies
+each device even when names repeat.
+
+Refresh checks the outcome of an unanswered Apply.  Cancel stops pending
+preparation and leaves applied changes active.  If a worker exits, confirm
+cleanup and start recovery explicitly.  Leaving this menu never applies
+or saves a candidate."
   :refresh-suffixes t
   [:description (lambda () (if (eq (plist-get (omnivox-output-devices--state) :role) 'speaker)
                                "Main output" "Notification output"))
