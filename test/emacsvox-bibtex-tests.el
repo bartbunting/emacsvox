@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'cl-lib)
 (require 'bibtex)
 
 (let ((module
@@ -69,6 +70,14 @@
      (fboundp
       (intern (format "emacsvox--advice-%s-after" target))))))
 
+(defun emacsvox-bibtex-test--speech (out)
+  "Join the queued text in OUT across capitalization tones.
+Sound file names can contain the same year as a field."
+  (mapconcat #'identity
+             (cl-loop for line in (split-string (car out) "\n")
+                      when (string-match "^q {\\(.*\\) }$" line)
+                      collect (match-string 1 line))))
+
 (ert-deftest emacsvox-bibtex-moves-read-the-field-and-its-help-once ()
   "The field destination and any Help share one reading, including on Tab."
   (require 'emacsvox-test-speech)
@@ -79,20 +88,20 @@
         (let ((bibtex-help-message t) (emacsvox-speak-messages messages)
               (emacsvox-last-message nil))
           (let* ((out (emacsvox-test--command-output 'bibtex-next-field prefix))
+                 (speech (emacsvox-bibtex-test--speech out))
                  (plan (car (nth 1 out)))
                  (context (emacsvox-aural-concrete-plan-context plan))
                  (facts (emacsvox-aural-concrete-plan-facts plan)))
             (should (if prefix (looking-at "2026") (looking-back "2026" (pos-bol))))
-            ;; The sound file path can also contain the publication year.
-            (should (string-match-p "^q {.*2026" (car out)))
+            (should (string-search "2026" speech))
             (should (string-search "/large-movement." (car out)))
             (should (= 1 (length (nth 1 out))))
             (should (eq (plist-get context :module) 'bibtex))
             (should (eq (plist-get facts :role) 'field))
             (should (emacsvox-aural-concrete-plan-object-id plan))
             (if (and messages (display-graphic-p))
-                (should (string-search "Year of publication" (car out)))
-              (should-not (string-search "Year of publication" (car out))))
+                (should (string-search "Year of publication" speech))
+              (should-not (string-search "Year of publication" speech)))
             (let ((tab (emacsvox-test--command-output 'bibtex-find-text
                                                       (unless prefix '(4)))))
               (should (string-search "/button." (car tab)))
@@ -119,12 +128,13 @@
     (goto-char 3)
     (dolist (messages '(t t nil))
       (let* ((emacsvox-speak-messages messages)
-             (out (emacsvox-test--command-output 'bibtex-end-of-entry)))
+             (out (emacsvox-test--command-output 'bibtex-end-of-entry))
+             (speech (emacsvox-bibtex-test--speech out)))
         (should (= (point) 3))
-        (should-not (string-search "Preface" (car out)))
+        (should-not (string-search "Preface" speech))
         (should-not (string-search "/large-movement." (car out)))
         (if messages
-            (should (string-search "Not on a known BibTeX entry" (car out)))
+            (should (string-search "Not on a known BibTeX entry" speech))
           (should-not (nth 1 out)))))))
 
 (ert-deftest emacsvox-bibtex-editing-feedback-is-target-aware ()
@@ -232,9 +242,10 @@
     (emacsvox-test--command-output 'bibtex-copy-field-as-kill)
     (search-forward "Orange")
     (let* ((ems--large-text-size 8)
-           (out (emacsvox-test--command-output 'bibtex-yank)))
-      (should (string-search (format "Pasted %d characters" (- (point) (mark))) (car out)))
-      (should-not (string-match-p "^q {.*2026" (car out))))
+           (speech (emacsvox-bibtex-test--speech
+                    (emacsvox-test--command-output 'bibtex-yank))))
+      (should (string-search (format "Pasted %d characters" (- (point) (mark))) speech))
+      (should-not (string-search "2026" speech)))
     (let ((last-command 'bibtex-yank))
       (emacsvox-bibtex-test--paste (emacsvox-test--command-output 'bibtex-yank-pop))
       (should (string-search "Apple" (buffer-substring (mark) (point)))))))
