@@ -464,8 +464,16 @@
                      (emacsvox-aural-voice-workbench-speak-current)))
     (emacsvox-aural-voice-workbench-physical-view)
     (should (= (length tabulated-list-entries) 3))
-    (emacsvox-aural-voice-workbench-engine-view)
-    (should (= (length tabulated-list-entries) 7))
+    (dolist (supported '(nil t))
+      (cl-letf (((symbol-function 'emacsvox-omnivox-components--release-supported-p)
+                 (lambda () supported)))
+        (emacsvox-aural-voice-workbench-engine-view)
+        (should (= (length tabulated-list-entries) (if supported 11 7)))
+        (dolist (id '("clarus" "keynote" "klatter" "glottis"))
+          (let ((row (assoc id tabulated-list-entries)))
+            (if supported
+                (should (equal (aref (cadr row) 1) "not reported"))
+              (should-not row))))))
     (should (equal (aref (cadr (assoc "piper" tabulated-list-entries)) 1) "not reported"))
     (should (string-prefix-p "Prototype;"
                              (aref (cadr (assoc "mbrola" tabulated-list-entries)) 1)))

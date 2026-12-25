@@ -17,7 +17,7 @@ usage()
     cat <<'EOF'
 Usage: bin/emacsvox-omnivox-components [OPTION] [COMPONENT...]
 
-List, install, uninstall, or test optional Omnivox engine components for the
+List and test Omnivox engines or manage optional components for the
 supported WSL2 Windows speech-server installation. Changes are per-user and
 every download is pinned by the Emacsvox release manifest.
 
@@ -30,9 +30,13 @@ Options:
   --test COMPONENT       list voices through the selected engine
   -h, --help             show this help and exit
 
+The core includes Clarus, Keynote Gold, Klatter and Glottis TTS. Check
+their voices with --test clarus, --test keynote, --test klatter or --test glottis.
+These four checks use the bundled helpers and default settings. They leave
+your settings and running speech sessions unchanged.
+
 Piper installs its native companion but still requires a separately reviewed
-voice model. Eloquence, DECtalk, and RHVoice
-require user-supplied runtimes; this installer never downloads them.
+voice model. You supply the runtimes for Eloquence, DECtalk and RHVoice.
 EOF
 }
 
@@ -272,6 +276,8 @@ component_metadata()
                 component_size=$EMACSVOX_OMNIVOX_TGSPEECHBOX_WINDOWS_ARM64_SIZE
             fi
             ;;
+        clarus|keynote|klatter|glottis)
+            fail "$component_id is bundled with Omnivox and cannot be managed separately" 2 ;;
         *) fail "unknown Omnivox component: $component_id" 2 ;;
     esac
 }
@@ -315,6 +321,20 @@ list_status()
     else
         emit_status espeak eSpeak core-missing 0 'Core eSpeak data is absent'
     fi
+    for engine in clarus keynote klatter glottis; do
+        case $engine in
+            clarus) name=Clarus ;;
+            keynote) name='Keynote Gold' ;;
+            klatter) name=Klatter ;;
+            glottis) name='Glottis TTS' ;;
+        esac
+        helper=$omnivox_install_directory/$engine/omnivox-$engine-helper.exe
+        if [ -f "$helper" ] && [ -s "$helper" ]; then
+            emit_status "$engine" "$name" installed 0 'Bundled with Omnivox'
+        else
+            emit_status "$engine" "$name" core-missing 0 'Bundled engine helper is missing'
+        fi
+    done
     if [ -f "$omnivox_install_directory/rhvoice/omnivox-rhvoice-helper.exe" ]; then
         emit_status rhvoice RHVoice runtime-required 0 'Bridge installed; runtime and voices are user supplied'
     else
@@ -384,8 +404,13 @@ download_verified()
 }
 
 staging_directory=
+check_directory=
 cleanup()
 {
+    if [ -n "$check_directory" ]; then
+        rmdir -- "$check_directory" || :
+        check_directory=
+    fi
     if [ -n "$staging_directory" ]; then
         case $staging_directory in
             "$omnivox_install_directory"/.component-install-*)
@@ -587,13 +612,34 @@ uninstall_component()
 test_component()
 {
     engine=$1
+    helper=
     case $engine in
         windows) engine=native ;;
+        clarus|keynote|klatter|glottis)
+            helper=$omnivox_install_directory/$engine/omnivox-$engine-helper.exe
+            if [ ! -f "$helper" ] || [ ! -s "$helper" ]; then
+                fail "Missing bundled $engine helper: $helper"
+            fi
+            ;;
         espeak|rhvoice|eloquence|dectalk|flite|rutts|piper|tgspeechbox) ;;
         *) fail "unknown Omnivox engine: $engine" 2 ;;
     esac
     require_core
-    "$omnivox_program" --engine "$engine" --list-voices
+    set --
+    if [ -n "$helper" ]; then
+        # Local manifests and overrides can select a different executable.
+        # Check this release without changing the running workers' settings.
+        check_directory=$(mktemp -d "$windows_local_app_data_wsl/Emacsvox/Omnivox/.engine-check.XXXXXXXX")
+        windows_config=$(wslpath -w "$check_directory") ||
+            fail "could not translate the temporary engine configuration path"
+        set -- --config-dir "$windows_config"
+        if [ "$engine" = clarus ]; then
+            OMNIVOX_CLARUS_HELPER=$(wslpath -w "$helper") ||
+                fail "could not translate the bundled Clarus helper path"
+            export OMNIVOX_CLARUS_HELPER WSLENV="${WSLENV:+$WSLENV:}OMNIVOX_CLARUS_HELPER"
+        fi
+    fi
+    "$omnivox_program" --engine "$engine" --list-voices "$@"
 }
 
 case $mode in

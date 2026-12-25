@@ -250,15 +250,22 @@ when you intend to use changed engine files in this session."
           :voices nil)))
 
 (defun emacsvox-omnivox-components--browse-engines (engines)
-  "Include optional engines missing from live ENGINES as unchecked rows."
-  (let ((result (copy-sequence engines)))
-    (dolist (id emacsvox-omnivox-components--managed-ids)
+  "Keep release actions reachable for engines missing from live ENGINES."
+  (let ((result (copy-sequence engines))
+        (ids (append emacsvox-omnivox-components--managed-ids
+                     (when (emacsvox-omnivox-components--release-supported-p)
+                       '("clarus" "keynote" "klatter" "glottis")))))
+    (dolist (id ids)
       (unless (cl-find id result :key (lambda (engine) (plist-get engine :engine-id)) :test #'equal)
         (setq result
               (append result
                       (list (list :engine-id id
-                                  :display-name (pcase id ("rutts" "RuTTS") ("tgspeechbox" "TGSpeechBox")
-                                                      (_ (capitalize id)))
+                                  :display-name (pcase id
+                                                  ("rutts" "RuTTS")
+                                                  ("tgspeechbox" "TGSpeechBox")
+                                                  ("keynote" "Keynote Gold")
+                                                  ("glottis" "Glottis TTS")
+                                                  (_ (capitalize id)))
                                   :availability "not reported" :voices nil))))))
     (unless (cl-find "mbrola" result :key (lambda (engine) (plist-get engine :engine-id))
                      :test #'equal)
@@ -871,7 +878,11 @@ OUTPUT to the generic process sentinel EVENT."
   (pcase (plist-get record :state)
     ("runtime-required" "Bridge found; Check release engine tests its required runtime")
     ("model-required" "Engine files found; Check release engine tests voice discovery")
-    ("installed" "Engine files found")
+    ("installed" (let ((detail (plist-get record :detail)))
+                   (if (and (eql (plist-get record :size) 0)
+                            (not (string-empty-p (or detail ""))))
+                       detail
+                     "Engine files found")))
     ("available" "Not installed; download available")
     ((or "core-missing" "core-update-required") "Required engine files missing")
     ("not-managed" "Not supplied by this release installer")
@@ -1364,11 +1375,12 @@ OUTPUT to the generic process sentinel EVENT."
       "Missing files, load failures, disabled engines and unchecked workers\n"
       "remain distinct. Diagnostics contains worker paths, check times,\n"
       "runtime discovery, and health. Sections remember their expanded state.\n\n"
-      "Manage installed release explicitly opens the release installer.\n"
-      "That view identifies its installation and location before offering\n"
-      "Install engine, Uninstall engine, and Check release engine. It keeps\n"
-      "current speech running. In that view, g refreshes release files and\n"
-      "q returns to the current engine.\n\n"
+      "In WSL, Manage installed release shows the installation and its\n"
+      "location. Check release engine counts voices without changing\n"
+      "current speech. For Clarus, Keynote Gold, Klatter and Glottis TTS\n"
+      "it checks the bundled helper with default settings. Only optional\n"
+      "components offer Install engine or Uninstall engine. Press g to\n"
+      "refresh release files and q to return to the current engine.\n\n"
       "Available describes discovery from the current running worker.\n"
       "Opening details refreshes older evidence in the background.\n"
       "Previously available refers to a stopped or replaced worker.\n"

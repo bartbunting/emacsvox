@@ -102,6 +102,14 @@ Use MANIFEST-SHA256 when supplied instead of ARCHIVE's real digest."
       "  \"$OMNIVOX_FLITE_HELPER\" --list-voices\n"
       "  exit $?\n"
       "fi\n"
+      "if [ \"$1\" = --engine ] && [ \"$3\" = --list-voices ]; then\n"
+      "  config=$OMNIVOX_CONFIG_DIR\n"
+      "  if [ \"$4\" = --config-dir ]; then config=$5; fi\n"
+      "  [ -d \"$config\" ] && [ ! -e \"$config/config.json\" ] || exit 4\n"
+      "  helper=$(dirname \"$0\")/$2/omnivox-$2-helper.exe\n"
+      "  if [ \"$2\" = clarus ]; then helper=${OMNIVOX_CLARUS_HELPER:-$helper}; fi\n"
+      "  exec \"$helper\"\n"
+      "fi\n"
       "printf 'fixture voice\\n'\n"))
     (let ((data-file
            (expand-file-name "espeak-ng-data/phontab"
@@ -195,6 +203,66 @@ Use MANIFEST-SHA256 when supplied instead of ARCHIVE's real digest."
       (should (zerop (car arm-result)))
       (should (string-search "flite\tFlite\tavailable\t" arm-output))
       (should (string-search "piper\tPiper\tunavailable\t0\t" arm-output)))))
+
+(ert-deftest emacsvox-omnivox-component-bundled-engines ()
+  "Both release architectures expose bundled voices without separate downloads."
+  (emacsvox-omnivox-components-tests--with-fixture
+      (root installer environment windows-root archive)
+    (ignore root archive)
+    (dolist (arch '("x64" "arm64"))
+      (let* ((env (emacsvox-wsl-install-tests--setenv
+                   environment "EMACSVOX_WSL_WINDOWS_ARCHITECTURE" arch))
+             (env (emacsvox-wsl-install-tests--setenv
+                   env "OMNIVOX_CLARUS_HELPER" "/another/clarus.exe"))
+             (env (emacsvox-wsl-install-tests--setenv env "OMNIVOX_CONFIG_DIR" windows-root))
+             (program (emacsvox-omnivox-components-tests--install-core windows-root arch))
+             (config (expand-file-name "config.json" windows-root))
+             (engines '(("clarus" "Clarus") ("keynote" "Keynote Gold")
+                        ("klatter" "Klatter") ("glottis" "Glottis TTS")))
+             (missing (emacsvox-wsl-install-tests--call installer env "--machine")))
+        (should (zerop (car missing)))
+        (with-temp-file config (insert "old engine settings"))
+        (pcase-dolist (`(,id ,name) engines)
+          (should (string-search (format "%s\t%s\tcore-missing\t0\t" id name)
+                                 (cadr missing)))
+          (should (= 1 (car (emacsvox-wsl-install-tests--call installer env "--test" id))))
+          (emacsvox-wsl-install-tests--write-executable
+           (expand-file-name (format "%s/omnivox-%s-helper.exe" id id)
+                             (file-name-directory program))
+           (format "#!/bin/sh\necho '%s voice'\n" name)))
+        (with-temp-buffer
+          (emacsvox-omnivox-components-mode)
+          (let ((listing (emacsvox-wsl-install-tests--call installer env "--machine-target")))
+            (should (zerop (car listing)))
+            (emacsvox-omnivox-components--accept-listing (cadr listing)))
+          (pcase-dolist (`(,id ,name) engines)
+            (let ((rows (emacsvox-omnivox-components--release-rows id)))
+              (should (equal "Bundled with Omnivox" (aref (cadr (assq 'release-files rows)) 1)))
+              (should (equal "Not checked" (emacsvox-omnivox-components--lane-state id 'main)))
+              (should (equal "Unknown" (emacsvox-omnivox-components--voice-count id)))
+              (should (assq 'test rows))
+              (should-not (assq 'install rows))
+              (should-not (assq 'uninstall rows)))
+            (dolist (action '("--install" "--uninstall"))
+              (should (= 2 (car (emacsvox-wsl-install-tests--call installer env action id)))))
+            (should (equal (emacsvox-wsl-install-tests--call installer env "--test" id)
+                           (list 0 (concat name " voice\n")))))
+          (should (equal (with-temp-buffer (insert-file-contents config) (buffer-string))
+                         "old engine settings")))))))
+
+(ert-deftest emacsvox-omnivox-component-failed-bundled-check-cleans-up ()
+  "Return a helper failure without leaving a temporary configuration behind."
+  (emacsvox-omnivox-components-tests--with-fixture
+      (root installer environment windows-root archive)
+    (ignore root archive)
+    (let* ((program (emacsvox-omnivox-components-tests--install-core windows-root))
+           (base (expand-file-name "Emacsvox/Omnivox" windows-root))
+           (before (directory-files base)))
+      (emacsvox-wsl-install-tests--write-executable
+       (expand-file-name "keynote/omnivox-keynote-helper.exe" (file-name-directory program))
+       "#!/bin/sh\nexit 6\n")
+      (should (= 6 (car (emacsvox-wsl-install-tests--call installer environment "--test" "keynote"))))
+      (should (equal before (directory-files base))))))
 
 (ert-deftest emacsvox-omnivox-component-rejects-mixed-requests-before-changes ()
   "A bundled or unknown name must not partially install or remove Flite."
@@ -805,6 +873,33 @@ Use MANIFEST-SHA256 when supplied instead of ARCHIVE's real digest."
       (should-not (string-search "1 voices" summary))
       (should (string-search "notification 2 voices" summary))
       (should (string-suffix-p "1 voice" (aref (cadr (assq 'main rows)) 1))))))
+
+(ert-deftest emacsvox-omnivox-components-browse-bundled-engines-before-restart ()
+  "Keep the WSL release checks reachable from an older worker's inventory."
+  (let* ((live '(:engine-id "clarus" :display-name "My Clarus"
+                 :availability "available" :voices ((:voice-id "active"))))
+         (inventory (list live))
+         (supported t))
+    (cl-letf (((symbol-function 'emacsvox-omnivox-components--release-supported-p)
+               (lambda () supported))
+              ((symbol-function 'emacsvox-omnivox-components--request-records)
+               (lambda () (ert-fail "Browsing started a release check"))))
+      (let ((rows (emacsvox-omnivox-components--browse-engines inventory)))
+        (should (eq (car rows) live))
+        (should (= 1 (cl-count "clarus" rows :test #'equal
+                               :key (lambda (row) (plist-get row :engine-id))))))
+      (pcase-dolist (`(,id ,name) '(("clarus" "Clarus") ("keynote" "Keynote Gold")
+                                   ("klatter" "Klatter") ("glottis" "Glottis TTS")))
+        (let ((row (cl-find id (emacsvox-omnivox-components--browse-engines nil)
+                            :test #'equal :key (lambda (r) (plist-get r :engine-id)))))
+          (should (equal (plist-get row :display-name) name))
+          (should (equal (plist-get row :availability) "not reported"))
+          (should-not (plist-get row :voices))))
+      (setq supported nil)
+      (let ((rows (emacsvox-omnivox-components--browse-engines inventory)))
+        (should (eq (car rows) live))
+        (should-not (cl-find "keynote" rows :test #'equal
+                             :key (lambda (row) (plist-get row :engine-id))))))))
 
 (ert-deftest emacsvox-omnivox-components-mbrola-missing-and-live-status ()
   "Missing MBROLA stays discoverable; its configuration never implies availability."
