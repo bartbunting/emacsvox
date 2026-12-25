@@ -469,6 +469,7 @@ not delimit this text."
 
 ;;;  Additional Commands:
 
+(defvar evil-mode)
 (declare-function evil-mode "evil-core" (&optional flag))
 
 (defun emacsvox-evil-toggle-evil ()

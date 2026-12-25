@@ -80,6 +80,11 @@
 (defvar emacsvox-maths)
 (defvar emacsvox-maths-inferior-program)
 (defvar emacsvox-maths-server-program)
+(defvar calc-last-kill)
+(defvar texmathp-why)
+(declare-function texmathp "ext:texmathp" ())
+(declare-function nvm--installed-versions "ext:nvm")
+(declare-function nvm-use "ext:nvm")
 
 ;;   Required modules:
 (require 'emacsvox-preamble)

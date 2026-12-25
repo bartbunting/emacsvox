@@ -35,6 +35,9 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 
+(defvar rust-mode-map)
+(defvar rust-rustfmt-buffername)
+
 ;;;  Map Faces:
 
 (voice-setup-add-map

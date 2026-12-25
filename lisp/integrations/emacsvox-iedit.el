@@ -66,6 +66,7 @@
   "Current Iedit targets and their native advice functions.")
 (setq emacsvox-iedit--advice nil)
 
+(defvar iedit-hiding)
 (declare-function iedit-find-current-occurrence-overlay "iedit-lib")
 (declare-function iedit-region-active "iedit-lib")
 (declare-function iedit-printable "iedit-lib")
