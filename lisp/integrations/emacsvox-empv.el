@@ -129,7 +129,7 @@
 (require 'iimage nil t)
 (defvar empv--process)
 (declare-function empv--send-command "ext:empv" (command &optional callback event?))
-(declare-function empv--yt-search-query "ext:empv" (search))
+(declare-function empv--yt-search-query "ext:empv" (search) t)
 (declare-function empv-play "ext:empv" (uri))
 (declare-function empv-seek "ext:empv" (target &optional type))
 (declare-function empv-youtube "ext:empv" (term))

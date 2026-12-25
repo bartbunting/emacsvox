@@ -72,6 +72,18 @@
       (emacsvox--advice-empv-toggle-after))
     (should (equal (nreverse events) '(all button)))))
 
+(ert-deftest emacsvox-empv-search-feedback-identifies-the-query ()
+  "Announce the query from EMPV's search record with its result count."
+  (let ((search (empv--make-yt-search :query "Orchard"))
+        events)
+    (cl-letf (((symbol-function 'emacsvox-icon)
+               (lambda (icon) (push icon events)))
+              ((symbol-function 'tts-notify)
+               (lambda (text) (push text events))))
+      (emacsvox--advice-empv--youtube-tabulated-entries-put-after
+       search '(first second)))
+    (should (equal (nreverse events) '(scroll "Orchard: 2 results")))))
+
 (ert-deftest emacsvox-empv-play-history-uses-url-argument ()
   "EMPV history advice records the URL passed by native advice."
   (let ((emacsvox-empv-history nil)
