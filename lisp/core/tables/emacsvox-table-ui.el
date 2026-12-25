@@ -1406,6 +1406,7 @@ Each entry uses the existing form so loading a file adds to the table."
     (emacsvox--save-generated-settings
      (expand-file-name file emacsvox-user-directory)
      (lambda ()
+       (insert ";;; Auto-generated. -*- lexical-binding: t; -*-\n")
        (maphash
         (lambda (key value)
           (insert (format "\n(setf\n (gethash %S %s)\n (quote %S))"

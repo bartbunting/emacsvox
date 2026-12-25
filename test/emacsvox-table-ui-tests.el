@@ -630,6 +630,10 @@
             (funcall save file)
             (should (buffer-live-p editor))
             (should-not (buffer-modified-p editor))
+            (with-temp-buffer
+              (insert-file-contents file)
+              (should (eq t (alist-get 'lexical-binding
+                                       (hack-local-variables-prop-line)))))
             (clrhash settings)
             (puthash "Other" '(6) settings)
             (funcall restore file)
