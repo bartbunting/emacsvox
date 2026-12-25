@@ -107,7 +107,7 @@ exact Omnivox source commit recorded beside its Piper companion in
 both pins together for a later Omnivox release.  The development target does
 not weaken the clean-worktree requirement of =make windows-omnivox=.
 
-With Omnivox 1.20, the full build targets include Clarus, Keynote Gold,
+With Omnivox 1.20.0, the full build targets include Clarus, Keynote Gold,
 Klatter and Glottis TTS. The first build caches the checksum-verified
 Zig compiler and upstream sources. The Windows helpers include all 15
 Clarus language packs and ten English voices across the other engines.
@@ -116,9 +116,6 @@ the runtime. It records a digest for each helper directory and the separate
 English helper lockfile. The live check uses an empty configuration to
 list voices and synthesise a sample with each engine. Existing personal
 registrations still apply when you launch Emacsvox normally.
-
-The pinned 1.19 release predates these helpers. Its clean build continues
-to use the matching source and Piper companion.
 
 For Piper testing at a newer committed Omnivox revision, obtain the
 =omnivox-piper-windows-x64= artifact from that exact revision's successful

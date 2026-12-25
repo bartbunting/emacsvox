@@ -2,9 +2,9 @@
   "Schema": 1,
   "RuntimeSHA256": {
     "Emacs": "02856997d64c42e1e267b12b03ed67ff19a0599983e2f5871637077f7d12a92e",
-    "Omnivox": "ebfe31e2e848ac3c4bec0aae74bf446ea57262fb4e6540ace9e708ffbd7395ed"
+    "Omnivox": "881694d99a51cc866fea9c90548232908800c7d2f0c01ece979ee02da2b9bb20"
   },
-  "OmnivoxSourceCommit": "0376ecfa11e39598327f7d98a30946a0ca657d41",
+  "OmnivoxSourceCommit": "7a1ab4ea222e123d68864967ee0bcd19567c1b1a",
   "Review": {
     "GNUWindowsSignatureFingerprint": "ECE77CF417C76C1ACFCE7C2B5B6135511580F007",
     "EmacsDependencyBinaryArchive": "emacs-31-deps.zip",
@@ -14,7 +14,8 @@
     "InnoNoticeURL": "https://raw.githubusercontent.com/jrsoftware/issrc/is-7_1_0/license.txt",
     "InnoNoticeSHA256": "2e5346868c2a18434489824e11d65c3031620f792fefc415d05f19cd441abf5c",
     "RustDependencyResolution": "librsvg and Wasmtime cargo metadata --locked --offline passed after applying the MSYS2 PKGBUILD changes; no DLL rebuild claimed",
-    "OmnivoxTGSpeechBoxSource": "Bundled helper provenance matches the TGSpeechBox corresponding-source archive: Omnivox 0376ecfa11e39598327f7d98a30946a0ca657d41; TGSpeechBox 25b0e1ae65fb87705f0870c724dc8c91f3abbeba. Runtime retains TGSpeechBox and eSpeak notices."
+    "OmnivoxTGSpeechBoxSource": "The bundled TGSpeechBox helper matches the source archive for Omnivox 7a1ab4ea222e123d68864967ee0bcd19567c1b1a and TGSpeechBox 25b0e1ae65fb87705f0870c724dc8c91f3abbeba. The runtime includes the TGSpeechBox and eSpeak notices.",
+    "OmnivoxBundledHelpers": "The TGSpeechBox source archive includes Clarus cca7e8878479d2bbd3abaaedf2e59380eaabd10c, BeSTspeech C89 6c1ab44fb85969ba4eff3f3e706ecb84c2c0c1bc for Keynote Gold, Klatter 7142b0b67af46c13b3b922f39f1a12362db47337 and Glottis TTS 5ff823f8615c7968413ceb4efe1eda949fcefa62. Verified the executable digests, source revisions and notices for all four bundled helpers."
   },
   "EmacsPackages": [
     {
@@ -7376,14 +7377,14 @@
       "SHA256": "3b74e671b98377f49abbbbba5c39156d18f9367117bb22f1051368af03278a4a"
     },
     {
-      "Path": "omnivox-1.19.0-piper-source.tar.gz",
-      "URL": "https://github.com/bartbunting/omnivox/releases/download/v1.19.0/omnivox-1.19.0-piper-source.tar.gz",
-      "SHA256": "0464a8fabb3eec54cae30716c66ed594b0e7a9b95a37728fb388b91c4997f3cd"
+      "Path": "omnivox-1.20.0-piper-source.tar.gz",
+      "URL": "https://github.com/bartbunting/omnivox/releases/download/v1.20.0/omnivox-1.20.0-piper-source.tar.gz",
+      "SHA256": "bd171c8696aaa9c93c0fd46b15e9910bcedb6d835e5e0702971d01cbbc3df1da"
     },
     {
-      "Path": "omnivox-1.19.0-tgspeechbox-source.tar.gz",
-      "URL": "https://github.com/bartbunting/omnivox/releases/download/v1.19.0/omnivox-1.19.0-tgspeechbox-source.tar.gz",
-      "SHA256": "1ea021066c0d27003f8697c199954cba725aeaabd5fa4c68780984686073db6c"
+      "Path": "omnivox-1.20.0-tgspeechbox-source.tar.gz",
+      "URL": "https://github.com/bartbunting/omnivox/releases/download/v1.20.0/omnivox-1.20.0-tgspeechbox-source.tar.gz",
+      "SHA256": "32c059a78fc6ce45d703e7326432efd44c229237a2de013cc54ca81a3744d0d8"
     },
     {
       "Path": "wasmtime-tests/component-model-dac78059d47dadf3221a71548463fadb294412e3.tar.gz",

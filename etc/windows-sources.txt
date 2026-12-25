@@ -84,25 +84,32 @@ upstream package recipes. The generated config.toml replaces crates.io with
 the verified local vendor directory. This helper needs Python 3.11 or newer.
 The package manager and other build dependencies remain separate prerequisites.
 
-Omnivox 1.19.0
+Omnivox 1.20.0
 --------------
 
-The linked omnivox-1.19.0-piper-source.tar.gz is the published corresponding-source
-archive for commit 0376ecfa11e39598327f7d98a30946a0ca657d41. Despite its name,
-it includes the complete Omnivox source, locked vendored Cargo dependencies,
-eSpeak NG and Sonic sources, and the native helper sources/build instructions.
-It also includes additional optional Piper/ONNX build inputs; those engines
-and voice models are not thereby installed by the Emacsvox setup program.
-Its Cargo.lock matches the Windows runtime's lock after CRLF normalization.
+Both Omnivox archives match commit 7a1ab4ea222e123d68864967ee0bcd19567c1b1a.
+Use omnivox-1.20.0-piper-source.tar.gz for the complete Omnivox source,
+locked vendored Cargo dependencies, eSpeak NG and Sonic sources, native
+helper sources and build instructions. It also supplies optional Piper and
+ONNX build inputs. The Emacsvox setup program leaves Piper and its voice
+models for you to install separately.
+
+The archive's Cargo.lock matches the Windows runtime's lock after CRLF
+normalization.
 Follow that archive's README and SOURCE-MANIFEST.json, and its pinned Rust
 and Windows build-tool instructions. Omnivox supplies its own notices in the
 installed runtime's third-party-licenses directory.
 
-The linked omnivox-1.19.0-tgspeechbox-source.tar.gz supplies the bundled
-TGSpeechBox engine source and build inputs at revision
-25b0e1ae65fb87705f0870c724dc8c91f3abbeba, with the same Omnivox commit and
-vendored Cargo dependencies. Its README includes offline build instructions.
-The installed TGSpeechBox directory retains its own licence and eSpeak notices.
+Use omnivox-1.20.0-tgspeechbox-source.tar.gz for the bundled speech helpers.
+It includes TGSpeechBox at revision 25b0e1ae65fb87705f0870c724dc8c91f3abbeba.
+The installed TGSpeechBox directory retains its licence and eSpeak notices.
+
+The same archive supplies Clarus with its language data and the BeSTspeech
+C89 sources and tables for Keynote Gold under inputs/bundled/. The vendored
+dependencies include Klatter, the CMU dictionary, Glottis TTS and libm.
+Follow the archive's README for offline builds. For Clarus, obtain the Zig
+toolchain for your build host separately. The build checks it against
+omnivox/omnivox-clarus-helper/source-inputs.json.
 
 Emacsvox and the installer
 -------------------------
