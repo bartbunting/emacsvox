@@ -36,10 +36,16 @@
 (require 'emacsvox-speak-filters)
 (defvar omnivox-average-pitch-contrast)
 (defvar emacsvox-aural-preview-label-verbosity)
+(defvar emacsvox-aural-training-mode)
+(declare-function emacsvox-aural-training-mode "emacsvox-aural-explanation" (&optional arg))
+(declare-function emacsvox-aural-describe-spatial-capabilities "emacsvox-aural-explanation" ())
+(declare-function emacsvox-aural-list-semantics "emacsvox-aural-semantics" ())
+(declare-function emacsvox-settings--custom-quit "emacsvox-settings" ())
 (declare-function emacsvox-aural-set-history-limit "emacsvox-aural-recent-feedback" (limit))
 (declare-function emacsvox-aural-toggle-interface-history-recording "emacsvox-aural-recent-feedback" ())
 (declare-function emacsvox-aural-feedback-outline-mode "emacsvox-aural-feedback-details" (&optional arg))
 (declare-function emacsvox-aural-change-feedback--remap-at-point "emacsvox-aural-change-feedback" ())
+(declare-function emacsvox-aural-change-feedback--tune-at-point "emacsvox-aural-change-feedback" ())
 (declare-function emacsvox-aural-remap-earcon-at-point "emacsvox-aural-tools" (&optional record))
 (declare-function emacsvox-edit-aural-rules "emacsvox-aural-editor" (scope &optional fragment source-buffer))
 (declare-function emacsvox-aural-home-drafts "emacsvox-aural-home" ())
@@ -281,13 +287,14 @@ This is a reference view; inspecting vocabulary changes no settings."
 (defun emacsvox-settings-workflows--training-label ()
   "Describe session-wide training explanations."
   (format "Training explanations (session): %s"
-          (if emacsvox-aural-training-mode "on" "off")))
+          (if (bound-and-true-p emacsvox-aural-training-mode) "on" "off")))
 
 (defun emacsvox-settings-workflows--training ()
   "Toggle automatic presentation explanations for this Emacs session.
 Training adds explanations to supported feedback.  It affects all buffers,
 uses the existing training lifecycle, and does not save a startup default."
   (interactive)
+  (require 'emacsvox-aural-explanation)
   (emacsvox-aural-training-mode (if emacsvox-aural-training-mode -1 1))
   (emacsvox-transient--submit-text
    (emacsvox-settings-workflows--training-label)

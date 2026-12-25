@@ -43,6 +43,7 @@
 (declare-function emacsvox-aural-voice-editor-new "emacsvox-aural-voice-editor" (palette voice &optional source text))
 (declare-function emacsvox-aural-voice-editor--copy "emacsvox-aural-voice-editor" (palette voice name source text))
 
+(declare-function emacsvox-aural-current-profile-id "emacsvox-aural-profile-service" ())
 (declare-function emacsvox-aural-profile-set-startup-palette "emacsvox-aural-profile-service" (palette &optional new-profile))
 (declare-function emacsvox-aural-voice-workbench--selector-realization "emacsvox-aural-voice-workbench" (selector))
 (declare-function emacsvox-aural-voice-workbench--selector-description "emacsvox-aural-voice-workbench" (selector))
