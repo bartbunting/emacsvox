@@ -125,6 +125,23 @@
           (:role code-operation :events (operation-started)
            :code-operation-kind ein:worksheet-execute-cell-km)))))))
 
+(ert-deftest emacsvox-ein-output-reports-only-cells-with-output-state ()
+  "Read the actual visibility of a code cell and skip text cells."
+  (let (cell submissions)
+    (cl-letf (((symbol-function 'ein:worksheet-get-current-cell)
+               (lambda (&rest _) cell))
+              ((symbol-function 'emacsvox-ein--submit-message)
+               (lambda (text facts)
+                 (push (list text (plist-get facts :visibility)) submissions))))
+      (dolist (current (list (make-instance 'ein:codecell :collapsed t)
+                             (make-instance 'ein:codecell :collapsed nil)
+                             (make-instance 'ein:markdowncell) nil))
+        (setq cell current)
+        (let ((ems--interactive-fn-name 'ein:worksheet-toggle-output-km))
+          (emacsvox--advice-ein:worksheet-toggle-output-km-after))))
+    (should (equal (nreverse submissions)
+                   '(("Hid cell output" folded) ("Showing cell output" expanded))))))
+
 (ert-deftest emacsvox-ein-output-all-uses-prefix-state ()
   "The all-output command reports the requested global visibility."
   (let ((ems--interactive-fn-name
