@@ -38,6 +38,15 @@
 (require 'emacsvox-preamble)
 (require 'exwm "exwm" 'no-error)
 
+(defvar exwm--floating-frame)
+(defvar exwm--input-mode)
+(defvar exwm-mode-map)
+(defvar exwm-workspace--current)
+(defvar exwm-workspace--list)
+(declare-function exwm-layout--fullscreen-p "ext:exwm-layout" ())
+(declare-function exwm-workspace--position "ext:exwm-workspace" (frame))
+(declare-function exwm-workspace-switch "ext:exwm-workspace" (frame-or-index &optional force))
+
 ;;; Advise internal helpers:
 
 (defun emacsvox--advice-exwm-workspace--prompt-for-workspace-before

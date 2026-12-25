@@ -34,6 +34,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(declare-function haskell-indentation-mode "ext:haskell-indentation" (&optional arg))
 
 ;;;  Map Faces:
 

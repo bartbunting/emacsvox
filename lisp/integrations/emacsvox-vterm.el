@@ -43,6 +43,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'ansi-color)
 
 ;;; Cached VTerm state:
 

@@ -36,6 +36,7 @@
 (require 'emacsvox-preamble)
 (require 'calibredb nil 'no-error)
 (require 'emacsvox-epub)
+(defvar calibredb-search-mode-map)
 (declare-function calibredb-getattr "calibredb" t)
 (declare-function calibredb-find-candidate-at-point "calibredb" t)
 

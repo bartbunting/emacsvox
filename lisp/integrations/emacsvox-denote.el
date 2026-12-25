@@ -40,6 +40,7 @@
 
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
 (declare-function emacsvox-speak--destination-text "emacsvox-speak-status")
+(declare-function denote-retrieve-filename-keywords "ext:denote" (file))
 (require 'denote nil 'noerror)
 
 ;;;  Map Faces:

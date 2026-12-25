@@ -47,6 +47,11 @@
 (require 'emacsvox-preamble)
 (require 'vdiff "vdiff" 'no-error)
 
+(defvar vdiff-mode-map)
+(defvar vdiff-mode-prefix-map)
+(declare-function vdiff--overlay-at-pos "ext:vdiff" (&optional pos noerror))
+(declare-function vdiff-switch-buffer "ext:vdiff" (line))
+
 ;;;  Map Faces:
 
 (voice-setup-add-map

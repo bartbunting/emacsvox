@@ -37,6 +37,11 @@
 (require 'emacsvox-preamble)
 (require 'hydra "hydra" 'no-error)
 
+(defvar hydra-head-format)
+(defvar hydra-hint-display-type)
+(defvar hydra-is-helpful)
+(declare-function lv-window "ext:lv" ())
+
 ;;;  Map Hydra Colors To Voices:
 
 (voice-setup-add-map
