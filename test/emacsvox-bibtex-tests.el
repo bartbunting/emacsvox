@@ -83,7 +83,8 @@
                  (context (emacsvox-aural-concrete-plan-context plan))
                  (facts (emacsvox-aural-concrete-plan-facts plan)))
             (should (if prefix (looking-at "2026") (looking-back "2026" (pos-bol))))
-            (should (string-search "2026" (car out)))
+            ;; The sound file path can also contain the publication year.
+            (should (string-match-p "^q {.*2026" (car out)))
             (should (string-search "/large-movement." (car out)))
             (should (= 1 (length (nth 1 out))))
             (should (eq (plist-get context :module) 'bibtex))
@@ -233,7 +234,7 @@
     (let* ((ems--large-text-size 8)
            (out (emacsvox-test--command-output 'bibtex-yank)))
       (should (string-search (format "Pasted %d characters" (- (point) (mark))) (car out)))
-      (should-not (string-search "2026" (car out))))
+      (should-not (string-match-p "^q {.*2026" (car out))))
     (let ((last-command 'bibtex-yank))
       (emacsvox-bibtex-test--paste (emacsvox-test--command-output 'bibtex-yank-pop))
       (should (string-search "Apple" (buffer-substring (mark) (point)))))))
