@@ -247,7 +247,8 @@
             (let* ((source (expand-file-name (car entry) self-document-lisp-directory))
                    (load-path (append (emacsvox-paths--source-directories
                                        self-document-lisp-directory) load-path)))
-              (with-temp-file source (insert (cdr entry)))
+              (with-temp-file source
+                (insert ";;; -*- lexical-binding: t; -*-\n" (cdr entry)))
               (should (byte-compile-file source))))
           ;; Compilation loaded the dependency.  The isolated loader must find
           ;; it again when the adapter is encountered before its dependency.

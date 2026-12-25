@@ -105,6 +105,10 @@
          (package-activated-list nil)
          (package-load-list '(all))
          (load-path (copy-sequence load-path))
+         ;; Package activation checks load history as well as features.
+         (load-history (cl-remove-if
+                        (lambda (entry) (member '(provide . transient) (cdr entry)))
+                        load-history))
          (transient-version nil)
          (builtin (symbol-function 'package-built-in-p))
          (featurep (symbol-function 'featurep))
@@ -115,16 +119,19 @@
             (let ((path (expand-file-name (format "%s-99.0" name) directory)))
               (make-directory path)
               (with-temp-file (expand-file-name (format "%s-pkg.el" name) path)
+                (insert ";;; -*- lexical-binding: t; -*-\n")
                 (prin1 `(define-package ,(symbol-name name) "99.0" "Fixture"
                           ',(when (eq name 'transient) '((ev-test-dependency "1.0"))))
                        (current-buffer)))
               (with-temp-file (expand-file-name (format "%s-autoloads.el" name) path)
+                (insert ";;; -*- lexical-binding: t; -*-\n")
                 (prin1 `(add-to-list 'load-path ,path) (current-buffer))
                 (when (eq name 'ev-test-unrelated)
                   (insert "\n(error \"Unrelated package activated\")")))
               (when (eq name 'transient)
                 (with-temp-file (expand-file-name "transient.el" path)
-                  (insert "(setq transient-version \"0.13.3\")\n(provide 'transient)\n")))))
+                  (insert ";;; -*- lexical-binding: t; -*-\n"
+                          "(setq transient-version \"0.13.3\")\n(provide 'transient)\n")))))
           ;; Emulate an unloaded Transient without unloading the test runner's
           ;; live package.  Package discovery and dependency activation are real.
           (cl-letf (((symbol-function 'featurep)
