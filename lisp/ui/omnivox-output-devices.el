@@ -231,8 +231,7 @@ An unavailable worker requires explicit recovery after confirmed native cleanup.
     (omnivox-output-devices--render state)))
 
 (defun omnivox-output-devices-save ()
-  "Save the confirmed output for this host and lane.
-Saving leaves any pending selection unapplied."
+  "Save this host and lane's confirmed output without applying a new choice."
   (interactive)
   (let* ((state (omnivox-output-devices--state)) (role (plist-get state :role))
          (record (omnivox-audio-devices--record role))
@@ -263,14 +262,13 @@ Saving leaves any pending selection unapplied."
        (when (omnivox-output-devices--visible-p state) (omnivox-output-devices--refresh state))) t)))
 
 (transient-define-prefix omnivox-output-devices--choices ()
-  "Browse outputs without changing audio.
-Press Enter to select a device, then Apply in the parent menu."
+  "Browse devices.  Enter selects.  Apply in the parent menu changes audio."
   ["Choose an output" :class transient-column :setup-children omnivox-output-devices--children]
   ["Return" ("q" "Back without selecting" transient-quit-one)
    ("C-q" "Close menus" transient-quit-all)])
 
 (transient-define-prefix omnivox-output-devices--menu ()
-  "Choose a physical device for this lane, then select Apply.
+  "Choose and Apply a device for this lane.  Save keeps the applied choice.
 Arrows only browse.  Press Enter on Choose to open the list and Enter
 on a device to stage it.  Apply moves speech, tones and sounds together
 without restarting healthy engines.  Save records only the confirmed

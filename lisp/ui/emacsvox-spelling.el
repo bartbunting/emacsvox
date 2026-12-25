@@ -240,12 +240,11 @@ Preview does not change Flyspell, edit your text, or save settings."
     (if sample (emacsvox-spelling--preview) (emacsvox-spelling--preview-tone))))
 
 (defun emacsvox-spelling--edit-tone ()
-  "Edit a private draft of the global spelling tone.
-You can change the waveform and envelope.  Preview leaves live feedback
-and saved defaults unchanged.  Apply changes the session.  Save and apply
-also saves tone defaults.  Back discards unapplied edits.  Timing stays
-in Spelling feedback.  Voice, earcons and shared tone volume are outside
-this editor."
+  "Edit the global spelling tone's waveform and envelope in a private draft.
+Preview leaves live feedback and saved defaults unchanged.  Apply changes
+the session.  Save and apply also saves tone defaults.  Back discards
+unapplied edits.  Timing stays in Spelling feedback.  Voice, earcons and
+shared tone volume are outside this editor."
   (interactive)
   (emacsvox-tone-editor--open
    (emacsvox-aural-menu--context)

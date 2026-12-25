@@ -421,10 +421,10 @@ start and end values keep constant pitch. Preview and Apply remain separate."
 (put 'emacsvox-tone-editor--end-pitch 'emacsvox-tone-field :end-pitch)
 
 (defun emacsvox-tone-editor--duration ()
-  "Set the total tone duration from 5 to 1000 ms.
-Shift arrows adjust it by 5 ms.  All envelope stages fit within this
-duration.  If attack, decay and release exceed it, the editor shortens
-them proportionally."
+  "Set total tone duration.  Shift arrows change it by 5 ms.
+Choose from 5 to 1000 ms.  All envelope stages fit within this duration.
+If attack, decay and release exceed it, the editor shortens them
+proportionally."
   (interactive) (emacsvox-tone-editor--number :duration))
 (put 'emacsvox-tone-editor--duration 'emacsvox-tone-field :duration)
 
@@ -555,10 +555,9 @@ does not preview or apply the draft; use Space after returning to hear it."
 Only ADSR uses the curve. Selecting changes only the draft and returns."
   (interactive) (emacsvox-tone-editor--choose :curve 'linear))
 (defun emacsvox-tone-editor--exponential ()
-  "Use curved ADSR ramps for a slower initial rise and faster initial decay.
-Release also starts faster.  Stage durations, endpoint levels and total
-tone duration stay the same.  Only ADSR uses this curve.  The draft
-retains it when you choose Classic."
+  "Use a slower initial rise and faster initial decay and release in ADSR.
+Stage durations, endpoint levels and total tone duration stay the same.
+Only ADSR uses this curve.  The draft retains it when you choose Classic."
   (interactive) (emacsvox-tone-editor--choose :curve 'exponential))
 (transient-define-prefix emacsvox-tone-editor-curve ()
   "Choose the ADSR curve from a list.

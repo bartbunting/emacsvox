@@ -236,7 +236,7 @@
    'state-change 'select-object))
 
 (defun emacsvox-aural-menu--save-navigation ()
-  "Save navigation, announcement order and description preferences."
+  "Save navigation, announcement order and descriptions across restarts."
   (interactive)
   (customize-save-variable 'emacsvox-transient-navigation-style
                            emacsvox-transient-navigation-style)
