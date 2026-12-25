@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'ert-x)
 (require 'rst)
 
 (let ((module
@@ -330,19 +331,15 @@
 (ert-deftest emacsvox-rst-confirm-only-a-found-configuration ()
   "Keep the original path or nil, without speaking the unrelated source line."
   (require 'emacsvox-test-speech)
-  (with-temp-buffer
-    (rst-mode)
-    (insert "Original line")
-    (let* ((buffer-file-name (expand-file-name "test.rst" temporary-file-directory))
-           (config (expand-file-name "docutils.conf" temporary-file-directory))
-           (exists (symbol-function 'file-exists-p)))
+  (ert-with-temp-directory directory
+    (with-temp-buffer
+      (rst-mode)
+      (insert "Original line")
       (setq-local emacsvox-speak-messages nil)
-      (dolist (file (list nil nil config config))
-        (cl-letf (((symbol-function 'file-exists-p)
-                   (lambda (name)
-                     (if (equal (file-name-nondirectory name) "docutils.conf")
-                         (equal file name)
-                       (funcall exists name)))))
+      (let ((buffer-file-name (expand-file-name "test.rst" directory))
+            (config (expand-file-name "docutils.conf" directory)))
+        (dolist (file (list nil nil config config))
+          (when file (with-temp-file file))
           (let ((out (emacsvox-test--command-output
                       (lambda ()
                         (interactive)
