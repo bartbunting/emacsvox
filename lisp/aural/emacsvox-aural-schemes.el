@@ -1526,8 +1526,9 @@ When REPLACE is non-nil, replace an existing personal entry of the same ID."
 
 (defun emacsvox-aural-migrate-user-data (data)
   "Apply registered migrations to user DATA, preserving supported envelopes.
-Versions 9 through 13 remain unchanged; earlier versions migrate to version 9.
-Native palettes require 10, tone volume 11, tone shape 12 and extended shapes 13."
+Keep versions 9 through 13 and migrate earlier versions to version 9.
+Native palettes require version 10, tone volume 11, tone shape 12
+and extended shapes 13."
   (let ((current (copy-tree data))
         (seen nil))
     (while (not (memq (plist-get current :schema-version) '(9 10 11 12 13)))

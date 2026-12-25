@@ -144,7 +144,7 @@ PALETTE and PROFILE optionally select inactive data for inspection."
            (emacsvox-aural-voice-runtime--owned (car entry))))))))
 
 (defun emacsvox-aural-voice-runtime--validate-selection (&optional palette)
-  "Reject known unresolved definitions and rule references before selecting PALETTE."
+  "Reject unresolved definitions and rule references when selecting PALETTE."
   (setq palette (emacsvox-aural-voice-runtime--palette palette))
   (emacsvox-aural-voice-runtime--validate palette)
   (when-let* ((missing (emacsvox-aural-validate-voice-palette palette)))

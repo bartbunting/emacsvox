@@ -174,7 +174,8 @@ Existing schema 4 palettes remain version 4 after native operations are removed.
 
 (defun emacsvox-aural-voice-data--put-choices (data name choices snapshot-id)
   "Propose complete CHOICES for direct NAME in DATA.
-SNAPSHOT-ID identifies a fresh immutable local set. Publish through the save service."
+SNAPSHOT-ID identifies a new immutable local set.
+Publish through the save service."
   (let* ((data (copy-tree data))
          (entry (assq name (plist-get data :entries)))
          (choices (emacsvox-aural-routing--validate-choices choices nil t))

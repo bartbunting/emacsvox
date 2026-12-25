@@ -1412,7 +1412,8 @@ When RENAME is non-nil, remove the direct SOURCE entry in the same save."
              table)))
 
 (defun emacsvox-aural-voice-palettes--check-voice-rename (palette voice)
-  "Reject renaming an inherited, standard or externally referenced VOICE in PALETTE."
+  "Check whether VOICE in PALETTE can be renamed.
+Reject inherited and standard voices and those referenced elsewhere."
   (let* ((record (emacsvox-aural-voice-palette palette))
          (data (emacsvox-aural-voice-palette-data-form record)))
     (when (emacsvox-aural-voice-palette-built-in record)
