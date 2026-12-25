@@ -7,6 +7,19 @@
 (load "emacsvox-wizards" nil nil)
 (load "emacsvox-extras" nil nil)
 
+(ert-deftest emacsvox-wizards-sorts-saved-options-before-opening-customize ()
+  "The first Customize command can open an alphabetical list of saved options."
+  (let (options)
+    (cl-letf (((get 'fill-column 'saved-value) '(72))
+              ((get 'case-fold-search 'saved-value) '(t))
+              ((symbol-function 'emacsvox-icon) #'ignore)
+              ((symbol-function 'emacsvox-speak-mode-line) #'ignore)
+              ((symbol-function 'custom-buffer-create)
+               (lambda (items &rest _) (setq options items))))
+      (emacsvox-wizards-customize-saved "^\\(fill-column\\|case-fold-search\\)$"))
+    (should (equal options '((case-fold-search custom-variable)
+                             (fill-column custom-variable))))))
+
 (ert-deftest emacsvox-wizards-color-at-point-without-color-names ()
   "Report Emacs's colours when the optional naming library is absent."
   (let ((features (remq 'name-this-color features))

@@ -82,7 +82,6 @@
 (require 'color)
 (eval-when-compile
   (require 'calendar)
-  (require 'cus-edit)
   (require 'desktop)
   (require 'emacsvox-table-ui)
   (require 'emacsvox-xslt)
@@ -2260,7 +2259,7 @@ updating custom settings for a specific package or group of packages."
     (ems-with-messages-silenced
      (emacsvox-icon 'progress)
      (custom-buffer-create
-      (custom-sort-items found t nil)
+      (sort found :key #'car :lessp #'string-lessp)
       (format "*Customize %d Saved options Matching %s*" (length
                                                           found) pattern)))
     (emacsvox-icon 'task-done)
