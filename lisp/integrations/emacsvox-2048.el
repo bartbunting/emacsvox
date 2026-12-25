@@ -48,6 +48,9 @@
 (require 'emacsvox-preamble)
 (require '2048-game "2048-game" 'no-error)
 
+(declare-function 2048-init-tile "ext:2048-game" (number))
+(declare-function 2048-print-board "ext:2048-game" ())
+
 ;;;  Push And Pop states:
 
 (cl-defstruct emacsvox-2048-game-state

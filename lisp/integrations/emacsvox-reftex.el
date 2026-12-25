@@ -39,7 +39,12 @@
 (require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 
+(defvar reftex-index-follow-mode)
 (defvar reftex-section-regexp)
+(defvar reftex-toc-follow-mode)
+(defvar reftex-toc-include-context)
+(defvar reftex-toc-include-file-boundaries)
+(defvar reftex-toc-include-labels)
 (declare-function reftex-context-substring "reftex-parse")
 (declare-function reftex-nicify-text "reftex")
 

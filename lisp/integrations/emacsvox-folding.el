@@ -215,6 +215,8 @@
 
 ;;; Diminish:
 
+(declare-function diminish "ext:diminish" (mode &optional to-what))
+
 (when (featurep 'diminish)
   (diminish 'folding-mode ""))
 

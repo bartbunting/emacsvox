@@ -34,6 +34,7 @@
 
 ;;; Forward variable declarations:
 
+(defvar eshell-last-command-status)
 (defvar eshell-last-input-start)
 (defvar eshell-last-input-end)
 (defvar eshell-last-output-end)

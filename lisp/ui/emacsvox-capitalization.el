@@ -535,7 +535,7 @@ session defaults; S saves them through Customize for future sessions."
 
 ;;;###autoload
 (transient-define-prefix emacsvox-capitalization (&optional global)
-  "Choose capitalization indication, presentation, splitting, and global beep defaults."
+  "Set capitalization cues, presentation, splitting and global beep defaults."
   :refresh-suffixes t
   ["Capitalisation"
    ("g" (lambda () (concat "Scope: " (emacsvox-aural-menu--scope-label))) emacsvox-aural-menu--toggle-scope :transient t)

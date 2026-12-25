@@ -64,6 +64,7 @@
 
 (defvar Info-directory-list)
 (defvar Info-file-list-for-emacs)
+(defvar generic-extras-enable-list)
 (declare-function info-initialize "info" ())
 
 ;;;   Customize groups

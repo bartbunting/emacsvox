@@ -55,6 +55,18 @@
 (require 'emacsvox-preamble)
 (require 'mines "mines" 'no-error)
 
+(defvar mines-flagged-cell-char)
+(defvar mines-game-over)
+(defvar mines-grid)
+(defvar mines-mode-map)
+(defvar mines-number-cols)
+(defvar mines-number-mines)
+(defvar mines-state)
+(declare-function mines-current-pos "ext:mines" ())
+(declare-function mines-get-neighbours "ext:mines" (idx))
+(declare-function mines-goto "ext:mines" (idx))
+(declare-function mines-index-2-matrix "ext:mines" (idx))
+
 ;;;  Interactive Commands:
 
 (defun emacsvox-mines-speak-cell ()

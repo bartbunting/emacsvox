@@ -79,6 +79,20 @@
       (cl-letf (((symbol-function 'dom-inner-text) nil))
         (should (equal expected (emacsvox-dom-inner-text node)))))))
 
+(ert-deftest emacsvox-xslt-works-before-web-editing-loads ()
+  "Standalone XML commands can select a stylesheet and display the result."
+  (cl-letf (((symbol-value 'emacsvox-we-xsl-transform))
+            ((symbol-value 'emacsvox-we-xsl-p))
+            ((symbol-function 'read-file-name)
+             (lambda (_prompt directory default &rest _)
+               (should-not default)
+               (expand-file-name "test.xsl" directory))))
+    (makunbound 'emacsvox-we-xsl-transform)
+    (makunbound 'emacsvox-we-xsl-p)
+    (should (equal (emacsvox-xslt-read) (emacsvox-xslt-get "test.xsl")))
+    (should (eq 'displayed (emacsvox-xslt-without-xsl 'displayed)))
+    (should-not (boundp 'emacsvox-we-xsl-p))))
+
 (ert-deftest emacsvox-bookshare-dom-text-decodes-entities ()
   "Bookshare extracts and decodes XML metadata text."
   (should

@@ -1223,12 +1223,12 @@
         'select-object)))))
 
 (ert-deftest emacsvox-dired-file-type-dereference-uses-file-capital-l ()
-  "Prefix inspection asks `file' to dereference rather than list its magic."
+  "Prefix inspection passes the dereference option to `file'."
   (let ((emacsvox-dired-file-cmd-options "-b --mime-type")
-        process-call
-        submission)
-    (with-temp-buffer
-      (let ((source (current-buffer)))
+        source process-call submission)
+    (ert-with-temp-file file
+      (with-temp-buffer
+        (setq source (current-buffer))
         (cl-letf
             (((symbol-function 'call-process)
               (lambda (program infile destination display &rest arguments)
@@ -1238,21 +1238,13 @@
                 (insert "text/plain\n")
                 0))
              ((symbol-function 'dired-get-filename)
-              (lambda (&rest _)
-                (and (eq (current-buffer) source) "/tmp/example.txt")))
-             ((symbol-function 'file-exists-p) (lambda (_) t))
-             ((symbol-function 'file-symlink-p) (lambda (_) nil))
-             ((symbol-function 'file-directory-p) (lambda (_) nil))
-             ((symbol-function 'file-regular-p) (lambda (_) t))
+              (lambda (&rest _) (and (eq (current-buffer) source) file)))
              ((symbol-function 'emacsvox-dired--submit-message)
               (lambda (&rest arguments)
                 (setq submission arguments))))
-          (emacsvox-dired-show-file-type "/tmp/example.txt" t))))
-    (should
-     (equal
-      process-call
-      '("file" nil t nil
-        ("-L" "-b" "--mime-type" "--" "/tmp/example.txt"))))
+          (emacsvox-dired-show-file-type file t)))
+      (should (equal process-call
+                     `("file" nil t nil ("-L" "-b" "--mime-type" "--" ,file)))))
     (should
      (equal
       submission

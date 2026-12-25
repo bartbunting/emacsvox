@@ -167,8 +167,7 @@
     (should (zerop (call-process "make" nil t nil "--no-print-directory" "-Bn" "-C"
                                  (expand-file-name "lisp" emacsvox-native-tests-root)
                                  "batch-incremental" "nonterminal")))
-    ;; Loading Ido in another integration changes the binding of ido-case-fold
-    ;; while compiling MPlayer.  Its code must be independent of build order.
+    ;; Keep MPlayer in a separate compiler like other integrations.
     ;; An already loaded Help map also adds bindings to its generated docstring.
     (dolist (file '("integrations/emacsvox-m-player.el" "ui/emacsvox-aural-ui.el"))
       (goto-char (point-min))

@@ -257,6 +257,8 @@
 
 ;;;  Browsing Documentation:
 
+(declare-function slime-buffer-name "ext:slime" (type &optional hidden))
+
 (defun emacsvox-slime--documentation-feedback ()
   "Speak Slime's description buffer."
   (sit-for 0.1)

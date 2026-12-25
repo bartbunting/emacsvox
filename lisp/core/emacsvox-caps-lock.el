@@ -363,8 +363,8 @@ events do not produce reminders; an explicit speech stop remains silent."
 (define-minor-mode emacsvox-caps-lock-mode
   "Announce keyboard Caps Lock changes while an X11 Emacs frame has focus.
 This global option requires the xset program.  It supports X11, including
-WSLg's X display; native Wayland, Windows, macOS and terminal frames are unsupported.
-The desktop must expose its current Caps Lock indicator to X11.
+WSLg's X display.  Native Wayland, Windows, macOS and terminal frames
+are unsupported.  The desktop must expose its Caps Lock indicator to X11.
 
 Say \"Caps Lock on\" or \"Caps Lock off\" on the main speech stream when
 the reported state changes.  Ordinary reading can interrupt this feedback.

@@ -9,6 +9,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'ert-x)
 (require 'tts-speak)
 (require 'voice-setup)
 (require 'emacsvox-speak)
@@ -783,14 +784,16 @@
 
 (ert-deftest emacsvox-voice-revision-retains-the-smoothen-name ()
   "Revision feedback follows the palette rather than hard-coded ACSS."
-  (let ((emacsvox-git t))
-    (cl-letf (((symbol-function 'file-exists-p) (lambda (_) t))
-              ((symbol-function 'shell-command-to-string)
-               (lambda (_) "abcdef123\n")))
-      (let ((revision (emacsvox-get-revision)))
-        (should (equal revision "abcdef1"))
-        (should (eq (get-text-property 0 'personality revision)
-                    'voice-smoothen))))))
+  (ert-with-temp-directory directory
+    (let ((emacsvox-directory (file-name-as-directory directory))
+          (emacsvox-git t))
+      (make-directory (expand-file-name ".git" directory))
+      (cl-letf (((symbol-function 'shell-command-to-string)
+                 (lambda (_) "abcdef123\n")))
+        (let ((revision (emacsvox-get-revision)))
+          (should (equal revision "abcdef1"))
+          (should (eq (get-text-property 0 'personality revision)
+                      'voice-smoothen)))))))
 
 (ert-deftest emacsvox-voice-lock-startup-inherits-the-initial-setting ()
   "New buffers use the default or saved Voice Lock setting before any toggle."

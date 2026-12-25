@@ -5026,29 +5026,29 @@ Function Index
 * emacsvox-settings-reading-columns <1>: emacsvox-settings-workflows.
                                                              (line   79)
 * emacsvox-settings-reading-controls:    emacsvox-settings-workflows.
-                                                             (line   87)
-* emacsvox-settings-reading-controls <1>: emacsvox-settings-workflows.
                                                              (line   88)
+* emacsvox-settings-reading-controls <1>: emacsvox-settings-workflows.
+                                                             (line   89)
 * emacsvox-settings-reading-repeats:     emacsvox-settings-workflows.
-                                                             (line   96)
-* emacsvox-settings-reading-repeats <1>: emacsvox-settings-workflows.
                                                              (line   97)
+* emacsvox-settings-reading-repeats <1>: emacsvox-settings-workflows.
+                                                             (line   98)
 * emacsvox-settings-search:              emacsvox-settings.  (line   21)
 * emacsvox-settings-search <1>:          emacsvox-settings.  (line   22)
 * emacsvox-settings-search-actions:      emacsvox-settings.  (line   28)
 * emacsvox-settings-search-actions <1>:  emacsvox-settings.  (line   29)
 * emacsvox-settings-setups:              emacsvox-settings-workflows.
-                                                             (line  104)
-* emacsvox-settings-setups <1>:          emacsvox-settings-workflows.
                                                              (line  105)
+* emacsvox-settings-setups <1>:          emacsvox-settings-workflows.
+                                                             (line  106)
 * emacsvox-settings-switches:            emacsvox-settings-workflows.
-                                                             (line  111)
-* emacsvox-settings-switches <1>:        emacsvox-settings-workflows.
                                                              (line  112)
+* emacsvox-settings-switches <1>:        emacsvox-settings-workflows.
+                                                             (line  113)
 * emacsvox-settings-voice-presentation:  emacsvox-settings-workflows.
-                                                             (line  120)
-* emacsvox-settings-voice-presentation <1>: emacsvox-settings-workflows.
                                                              (line  121)
+* emacsvox-settings-voice-presentation <1>: emacsvox-settings-workflows.
+                                                             (line  122)
 * emacsvox-shell-command:                emacsvox-speak.     (line   48)
 * emacsvox-shell-command <1>:            emacsvox-speak.     (line   49)
 * emacsvox-show-property-at-point:       emacsvox-wizards.   (line  148)

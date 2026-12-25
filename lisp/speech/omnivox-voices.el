@@ -2032,13 +2032,16 @@ OBSERVE-REGISTRATION allows a bounded late registration acknowledgement."
 (defun omnivox-apply-voice-configuration (&optional callback)
   "Apply routing policy and one logical registry generation to every stream.
 
-CALLBACK receives one terminal aggregate with a result for each distinct live
-speaker or notification process.  A process policy is acknowledged before its
-logical registry is replaced, so partial failure is explicit and retryable.
-Timeout closes the apply without confirming its outcome.  An already sent
-layered registration retains a bounded reply observer: a valid late acknowledgement
-updates that connection's speech snapshot, but cannot reopen the apply.
-Reapply to confirm the desired configuration after an unconfirmed change."
+CALLBACK receives one final result with an entry for each distinct live
+speaker or notification process.  Each process acknowledges its policy
+before replacing its logical registry.  You can identify and retry
+partial failures.
+
+Timeout closes the apply without confirming its outcome.  A layered
+registration already sent can still receive a reply for a limited time.
+A valid late acknowledgement updates that connection's speech snapshot
+without reopening the apply.  Reapply to confirm the desired configuration
+after an unconfirmed change."
   (let* ((processes (omnivox--voice-configuration-processes))
          ;; Capture roles before preparation can dispatch lifecycle callbacks.
          (roles (mapcar (lambda (process)

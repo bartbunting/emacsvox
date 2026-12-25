@@ -34,6 +34,8 @@
 (require 'subr-x)
 (require 'emacsvox-aural-transport)
 
+(defvar emacsvox-git-revision)
+
 (defconst emacsvox-aural-recording--limit 262144)
 (defconst emacsvox-aural-recording--operation-limit 4096)
 (defconst emacsvox-aural-recording--depth-limit 128)

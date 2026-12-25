@@ -345,23 +345,19 @@ starting an independent SoX process."
 
 (defun emacsvox-ein--toggle-output-feedback (target &rest _)
   "Report the visibility of the current EIN cell output."
-  (let* ((all
-          (eq target 'ein:worksheet-set-output-visibility-all-km))
-         (collapsed
-          (if all
-              (and current-prefix-arg t)
-            (when-let* ((cell
-                         (ein:worksheet-get-current-cell :noerror t)))
-              (slot-value cell 'collapsed)))))
-    (emacsvox-ein--submit-message
-     (format
-      "%s%s output"
-      (if collapsed "Hid" "Showing")
-      (if all " all cell" " cell"))
-     (list
-      :role 'notebook-cell
-      :events '(visibility-changed)
-      :visibility (if collapsed 'folded 'expanded)))))
+  (let* ((all (eq target 'ein:worksheet-set-output-visibility-all-km))
+         (cell (unless all (ein:worksheet-get-current-cell :noerror t)))
+         (slot 'collapsed))
+    ;; EIN defines the output state on code cells only.
+    (when (or all (and cell (slot-exists-p cell slot)))
+      (let ((collapsed (if all current-prefix-arg (slot-value cell slot))))
+        (emacsvox-ein--submit-message
+         (format "%s%s output"
+                 (if collapsed "Hid" "Showing")
+                 (if all " all cell" " cell"))
+         (list :role 'notebook-cell
+               :events '(visibility-changed)
+               :visibility (if collapsed 'folded 'expanded)))))))
 
 (emacsvox-ein--register-after-group
  '(ein:worksheet-toggle-output-km

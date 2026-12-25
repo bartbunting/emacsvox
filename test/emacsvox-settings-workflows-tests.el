@@ -825,6 +825,13 @@
       (should (equal before (emacsvox-aural-read-user-data)))
       (should-not (file-exists-p custom-file)))))
 
+(ert-deftest emacsvox-settings-workflows-training-before-first-use ()
+  "Report training as off before its module has initialized the mode."
+  (cl-letf (((symbol-value 'emacsvox-aural-training-mode)))
+    (makunbound 'emacsvox-aural-training-mode)
+    (should (string-suffix-p "off" (emacsvox-settings-workflows--training-label)))
+    (should-not (boundp 'emacsvox-aural-training-mode))))
+
 (ert-deftest emacsvox-settings-workflows-training-is-explicit-and-temporary ()
   "Training navigation is passive; activation installs and removes its hooks."
   (emacsvox-test--with-settings

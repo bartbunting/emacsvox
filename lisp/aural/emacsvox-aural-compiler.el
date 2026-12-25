@@ -40,6 +40,7 @@
 (require 'emacsvox-aural-voice-runtime)
 (require 'emacsvox-aural-spatial)
 
+(defvar tts-speaker-process)
 (declare-function tts-get-voice-command "tts-speak" (voice))
 (declare-function tts-voice-capabilities "tts-voice-api" ())
 (declare-function tts-voice-family-id

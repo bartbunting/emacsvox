@@ -36,6 +36,7 @@
         (progn
           (with-temp-file source
             (insert
+             ";;; -*- lexical-binding: t; -*-\n"
              "(defun emacsvox-test--doctor-fixture () 'loaded)\n"))
           (byte-compile-file source)
           (load compiled nil nil t)

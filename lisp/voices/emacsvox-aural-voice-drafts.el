@@ -34,6 +34,9 @@
 (require 'emacsvox-aural-voice-runtime)
 (require 'map)
 
+(declare-function emacsvox-aural-effective-voice-palette "emacsvox-aural-providers" ())
+(declare-function tts-apply-voice-configuration "tts-voice-api" (&optional callback))
+
 (define-error 'emacsvox-aural-voice-draft-conflict "Voice draft destination changed")
 
 (cl-defstruct (emacsvox-aural-voice-draft (:constructor emacsvox-aural-voice-drafts--make))
@@ -129,12 +132,13 @@ SOURCES identifies palettes to watch for edits made after opening."
            (aural-file emacsvox-aural-schemes-file)
            (routing-file emacsvox-aural-routing-profiles-file))
   "Freeze DRAFT, destination PALETTE and new CHOICE-SETS for one save.
-SELECT requests activation after complete persistence; nil saves to collection.
-SOURCES lists palettes whose effective definitions must remain unchanged.
-USER-RULES-TRANSFORM prepares coordinated rule edits before validating the result.
-AURAL-FILE and ROUTING-FILE identify the two existing stores.
-CHECK optionally validates additional captured inputs before preparation and
-each publication step.  It must not mutate configuration."
+SELECT requests activation after saving completes.  If nil, save to the
+collection only.  SOURCES lists palettes whose effective definitions
+must remain unchanged.  USER-RULES-TRANSFORM prepares coordinated rule
+edits before validation.  AURAL-FILE and ROUTING-FILE identify the two
+existing stores.  CHECK optionally validates additional captured inputs
+before preparation and each publication step.  It must leave the
+configuration unchanged."
   (when check (funcall check))
   (when-let* ((previous (emacsvox-aural-voice-draft-proposal draft)))
     (when (memq (emacsvox-aural-voice-save-state previous)

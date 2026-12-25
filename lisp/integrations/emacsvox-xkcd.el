@@ -40,6 +40,10 @@
 (require 'json)
 (require 'xkcd "xkcd" 'no-error)
 
+(defvar xkcd-alt)
+(defvar xkcd-cur)
+(declare-function xkcd-get-json "ext:xkcd" (url &optional num))
+
 ;;;  Fix error when loading images on the console:
 
 (defun emacsvox--advice-xkcd-insert-image-around (orig-fun &rest args)

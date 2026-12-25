@@ -76,6 +76,7 @@
          (unwind-protect
              (progn
                (with-temp-file ,control
+                 (insert ";;; -*- lexical-binding: t; -*-\n")
                  (prin1 (list 'setq 'forms-file ,data 'forms-number-of-fields 3
                               'forms-read-only ,read-only
                               'forms-use-text-properties (not ,no-properties)
@@ -299,7 +300,8 @@
       (unwind-protect
           (progn
             (with-temp-file control
-              (insert "(setq forms-file (read-file-name \"Data file: \")\n"
+              (insert ";;; -*- lexical-binding: t; -*-\n"
+                      "(setq forms-file (read-file-name \"Data file: \")\n"
                       "      forms-number-of-fields 1 forms-format-list '(1))\n"))
             (cl-letf (((symbol-function 'read-file-name)
                        (lambda (&rest _)
@@ -387,6 +389,7 @@
             (goto-char 1)
             (insert "Extra\tPink\n"))
           (with-temp-file control
+            (insert ";;; -*- lexical-binding: t; -*-\n")
             (prin1 (list 'setq 'forms-file file 'forms-number-of-fields 2
                          'forms-format-list ''("Fruit: " 1 "\nColour: " 2 "\n")
                          'forms-read-only t

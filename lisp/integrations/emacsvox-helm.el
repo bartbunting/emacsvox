@@ -40,6 +40,7 @@
 (require 'emacsvox-google)
 (require 'emacsvox-preamble)
 (require 'emacsvox-input-protection)
+(defvar helm-mode)
 (declare-function helm-buffer-get "ext:helm-lib" ())
 (declare-function emacsvox--mark-printed-value "emacsvox-advice-editing"
                   (start end value &optional sensitive))

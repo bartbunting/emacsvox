@@ -20,6 +20,28 @@
                  (not (featurep 'empv)))
       (error "Emacsvox EMPV did not load independently"))))
 
+(ert-deftest emacsvox-empv-position-pairs-independent-replies ()
+  "Report each position once even when replies arrive out of order."
+  (let (requests messages)
+    (cl-letf (((symbol-function 'empv--send-command)
+               (lambda (command callback)
+                 (should (equal (car command) "get_property"))
+                 (push (cons (cadr command) callback) requests)))
+              ((symbol-function 'message)
+               (lambda (format-string &rest args)
+                 (push (apply #'format format-string args) messages))))
+      (emacsvox-empv-time-pos)
+      (let ((first requests))
+        (setq requests nil)
+        (emacsvox-empv-time-pos)
+        (funcall (alist-get 'percent-pos first) 40.5)
+        (funcall (alist-get 'time-pos requests) 125)
+        (should-not messages)
+        (funcall (alist-get 'time-pos first) 85.6)
+        (should (equal messages '("01:25.  40%")))
+        (funcall (alist-get 'percent-pos requests) nil)
+        (should (equal messages '("02:05.  00%" "01:25.  40%")))))))
+
 (ert-deftest emacsvox-empv-setup-installs-keymaps ()
   "Loading EMPV should install Emacsvox's integration bindings."
   (should
@@ -49,6 +71,18 @@
       (emacsvox--advice-empv-pause-after)
       (emacsvox--advice-empv-toggle-after))
     (should (equal (nreverse events) '(all button)))))
+
+(ert-deftest emacsvox-empv-search-feedback-identifies-the-query ()
+  "Announce the query from EMPV's search record with its result count."
+  (let ((search (empv--make-yt-search :query "Orchard"))
+        events)
+    (cl-letf (((symbol-function 'emacsvox-icon)
+               (lambda (icon) (push icon events)))
+              ((symbol-function 'tts-notify)
+               (lambda (text) (push text events))))
+      (emacsvox--advice-empv--youtube-tabulated-entries-put-after
+       search '(first second)))
+    (should (equal (nreverse events) '(scroll "Orchard: 2 results")))))
 
 (ert-deftest emacsvox-empv-play-history-uses-url-argument ()
   "EMPV history advice records the URL passed by native advice."

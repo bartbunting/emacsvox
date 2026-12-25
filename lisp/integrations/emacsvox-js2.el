@@ -162,6 +162,9 @@
 
 ;;;  js2-mode hook
 
+(defvar js2-mode-map)
+(declare-function js2-imenu-extras-setup "ext:js2-imenu-extras" ())
+
 (defun emacsvox-js2-hook ()
   "Hook to setup emacsvox."
   

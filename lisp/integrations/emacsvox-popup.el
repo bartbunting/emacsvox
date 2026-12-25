@@ -37,6 +37,7 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-search)
 (require 'popup "popup" 'no-error)
+(defvar popup-menu-keymap)
 
 ;;;  Map Faces:
 

@@ -43,6 +43,7 @@
 (declare-function emacsvox-aural-voice-editor-new "emacsvox-aural-voice-editor" (palette voice &optional source text))
 (declare-function emacsvox-aural-voice-editor--copy "emacsvox-aural-voice-editor" (palette voice name source text))
 
+(declare-function emacsvox-aural-current-profile-id "emacsvox-aural-profile-service" ())
 (declare-function emacsvox-aural-profile-set-startup-palette "emacsvox-aural-profile-service" (palette &optional new-profile))
 (declare-function emacsvox-aural-voice-workbench--selector-realization "emacsvox-aural-voice-workbench" (selector))
 (declare-function emacsvox-aural-voice-workbench--selector-description "emacsvox-aural-voice-workbench" (selector))
@@ -1411,7 +1412,8 @@ When RENAME is non-nil, remove the direct SOURCE entry in the same save."
              table)))
 
 (defun emacsvox-aural-voice-palettes--check-voice-rename (palette voice)
-  "Reject renaming an inherited, standard or externally referenced VOICE in PALETTE."
+  "Check whether VOICE in PALETTE can be renamed.
+Reject inherited and standard voices and those referenced elsewhere."
   (let* ((record (emacsvox-aural-voice-palette palette))
          (data (emacsvox-aural-voice-palette-data-form record)))
     (when (emacsvox-aural-voice-palette-built-in record)

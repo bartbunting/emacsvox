@@ -1067,11 +1067,11 @@ Viewport editors retain normal editing. Use w to save for future sessions."
 
 (defun emacsvox-settings-integrations--agent-input-feedback ()
   "Choose speech, an earcon, or both for inline Editing and Browsing feedback.
-Editing uses agent-input-on; browsing uses agent-input-off. Earcons require auditory
-icons to be enabled. With Earcon or Both, moving out of input plays the browsing
-sound while preserving destination speech. Submission confirmations remain
-separate. The global default applies immediately; local overrides take
-precedence. Use w to save."
+Editing uses agent-input-on and Browsing uses agent-input-off.  Earcons
+require auditory icons.  With Earcon or Both, leaving input plays the
+browsing sound and preserves destination speech.  Submission confirmations
+remain separate.  The global default applies immediately.  Local overrides
+take precedence.  Use w to save."
   (interactive)
   (emacsvox-settings-integrations--choose 'emacsvox-settings-integrations--agent-input-feedback))
 

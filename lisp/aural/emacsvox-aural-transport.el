@@ -51,6 +51,10 @@
 (declare-function omnivox-scale-average-pitch
                   "omnivox-voices" (value))
 (declare-function tts--protocol-dispatch "tts-speak" ())
+(declare-function tts--dispatch-data-bytes "tts-lifecycle" (value))
+(declare-function tts--dispatch-copy-data "tts-lifecycle" (value &optional copy-leaf))
+(declare-function tts--dispatch-bind-semantics "tts-lifecycle" (owner semantics))
+(declare-function tts--dispatch-owner-semantics-bound "tts-lifecycle" (owner) t)
 (declare-function tts--interrupt-process "tts-lifecycle"
                   (process &optional notifications preserved preview))
 (declare-function tts--preparation-check "tts-lifecycle" (&optional preparation))
@@ -78,6 +82,7 @@
 (defvar tts--marker-event-function)
 (defvar tts--tracked-completion-function)
 (defvar tts--current-preparation)
+(defvar tts--dispatch-origin)
 (defvar tts-notify-process)
 (defvar emacsvox-aural--current-submission-id)
 (defvar emacsvox-aural--presented-plan-collector)

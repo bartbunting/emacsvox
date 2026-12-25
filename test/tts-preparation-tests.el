@@ -603,6 +603,13 @@
        (tts--cancel-process-tracked-dispatches process 'cancelled)
        (tts-preparation-test--empty process)))))
 
+(ert-deftest tts-preparation-independent-callback-clears-dispatch-origin ()
+  "An independent callback must not inherit the interrupted speech origin."
+  (let ((tts--dispatch-origin 'ordinary))
+    (should-not (emacsvox-aural--call-independent-callback
+                 (lambda () tts--dispatch-origin)))
+    (should (eq tts--dispatch-origin 'ordinary))))
+
 (ert-deftest tts-preparation-pending-handoff-stop-preserves-newer-generation ()
   (dolist (newer '(nil t))
     (tts-handoff-test--with-process
