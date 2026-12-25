@@ -127,6 +127,13 @@
 (require 'gweb)
 (require 'empv nil t)
 (require 'iimage nil t)
+(defvar empv--process)
+(declare-function empv--send-command "ext:empv" (command &optional callback event?))
+(declare-function empv--yt-search-query "ext:empv" (search))
+(declare-function empv-play "ext:empv" (uri))
+(declare-function empv-seek "ext:empv" (target &optional type))
+(declare-function empv-youtube "ext:empv" (term))
+(declare-function empv-youtube-results--current-item "ext:empv" ())
 (declare-function emacsvox-google-canonicalize-result-url
                   "emacsvox-google" (url))
 (declare-function emacsvox-google-result-url-prefix "emacsvox-google" nil)
@@ -290,10 +297,18 @@ If already playing, then read an empv key and invoke its command."
 (defun emacsvox-empv-time-pos ()
   "Speak time and percent position."
   (interactive)
-  (empv--let-properties '(time-pos percent-pos)
-                        (message "%s.  %.2d%%"
-                                 (ems--format-clock (or .time-pos 0))
-                                 (or .percent-pos 0))))
+  ;; EMPV's property macro may be unavailable at compile time.  Keep the
+  ;; two asynchronous replies together for each position request.
+  (let (seconds percent)
+    (cl-flet ((report ()
+                (when (and seconds percent)
+                  (message "%s.  %.2d%%" (ems--format-clock seconds) percent))))
+      (empv--send-command
+       '("get_property" time-pos)
+       (lambda (value) (setq seconds (or value 0)) (report)))
+      (empv--send-command
+       '("get_property" percent-pos)
+       (lambda (value) (setq percent (or value 0)) (report))))))
 
 (defsubst emacsvox-empv-post-nav ()
   "Post nav action"

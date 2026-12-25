@@ -20,6 +20,28 @@
                  (not (featurep 'empv)))
       (error "Emacsvox EMPV did not load independently"))))
 
+(ert-deftest emacsvox-empv-position-pairs-independent-replies ()
+  "Report each position once even when replies arrive out of order."
+  (let (requests messages)
+    (cl-letf (((symbol-function 'empv--send-command)
+               (lambda (command callback)
+                 (should (equal (car command) "get_property"))
+                 (push (cons (cadr command) callback) requests)))
+              ((symbol-function 'message)
+               (lambda (format-string &rest args)
+                 (push (apply #'format format-string args) messages))))
+      (emacsvox-empv-time-pos)
+      (let ((first requests))
+        (setq requests nil)
+        (emacsvox-empv-time-pos)
+        (funcall (alist-get 'percent-pos first) 40.5)
+        (funcall (alist-get 'time-pos requests) 125)
+        (should-not messages)
+        (funcall (alist-get 'time-pos first) 85.6)
+        (should (equal messages '("01:25.  40%")))
+        (funcall (alist-get 'percent-pos requests) nil)
+        (should (equal messages '("02:05.  00%" "01:25.  40%")))))))
+
 (ert-deftest emacsvox-empv-setup-installs-keymaps ()
   "Loading EMPV should install Emacsvox's integration bindings."
   (should
