@@ -24,6 +24,11 @@ new libraries. If your init file loads individual files by pathname,
 check your paths for terminals, tables, Agent Shell, Magit, Notmuch
 and Org. The usual =lisp/emacsvox-setup.el= entry point still works.
 
+If you use the optional EAT 0.9.4 display fixes, Emacsvox warns you
+when EAT first loads after its files change. Run ~make eat-patches-check~
+in the Emacsvox checkout to check the installation. Upgrades never
+apply patches automatically.
+
 If you use Ghostel 0.69.0, use a protected password prompt for secrets.
 Ghostel can display text that a program asks the terminal to conceal.
 Emacsvox can speak it, retain it in command output review and include
@@ -186,208 +191,163 @@ and binaural tones. If your speech server cannot play icons, use
 ~M-x customize-option RET~ and enter ~emacsvox-play-program~ to choose
 a local player.
 
-** Use the same speech and review commands in Term, EAT and Ghostel
+** One terminal reader for Term, EAT and Ghostel
 
-Start Emacs's built-in terminal with ~M-x term RET~. Term now uses
-the same automatic speech as EAT and Ghostel. Press ~C-e q o~ to
-repeat a shell reply or ~C-e q r~ to freeze the screen for review.
-Term keeps its live review pointer. Press ~C-t .~ to place it at
-the program cursor and ~C-t p~ to read the previous line.
+Emacs's built-in Term, EAT and the newly supported Ghostel now share
+one speech reader. It follows you from the shell prompt into a
+full-screen program and back again. Whichever terminal you use,
+~C-e q~ starts a review command and ~C-e S~ opens the same speech
+settings. Each session keeps its own recent replies and review
+position.
 
-With Ghostel installed, run ~M-x ghostel RET~. Ghostel offers to
-download or build its native module if needed. Emacsvox enables
-speech when Ghostel loads. Press ~C-e q b~ to hear the active area
-or ~C-e q w~ to check a split. In semi-character mode, ~C-q C-e~
-sends a literal Control-e to the terminal.
+Start Term with ~M-x term RET~. If you have EAT or Ghostel installed,
+use ~M-x eat RET~ or ~M-x ghostel RET~. Ghostel offers to download
+or build its native module if needed.
 
-When a program reports progress to Ghostel, you can hear significant
-percentage changes, requests for input, completion and failure.
-When you hear “Permission requested”, press ~C-e q t~ to hear the
-program's message. Background monitoring can give a cue without
-reading that message aloud.
+Try =echo hello= at a Bash prompt. You hear “hello” followed by
+the prompt. Start typing your next command and press ~C-e q o~.
+You hear “hello” again and can carry on typing where you left off.
 
-** Edit a terminal draft and complete commands
+*** Complete a command in Emacs or at the shell
 
-In line mode, press ~TAB~ to complete a command or filename in Emacs.
-You hear a unique match. With Corfu enabled, use Up and Down to hear
-the choices and ~RET~ to accept one. With the menu closed, ~RET~ sends
-the line. Term falls back to indentation if there is no match. In
-character or semi-character mode, ~TAB~ goes to the program.
+In character or semi-character mode, ~TAB~ goes to the program.
+Use this for a remote shell or a router. Emacsvox reads the completed
+word or the choices the program displays. Press ~C-e q c~ to hear
+the choices again.
 
-Press ~M-p~ or ~M-n~ to hear the recalled draft. Within the draft,
-~C-d~ announces the deleted character. At an empty shell prompt it
-can close the shell. Term can also send end of file at the end of a
+In line mode, ~TAB~ now completes a command or filename in your Emacs
+draft. You hear a unique match. If Corfu offers several matches,
+use Up and Down to hear them and ~RET~ to accept one. With the menu
+closed, ~RET~ sends the line.
+
+- In Term, ~C-c C-j~ enters line mode and ~C-c C-k~ returns to
+  character mode. Term still indents if ~TAB~ finds no match.
+- In EAT and Ghostel, ~C-c C-l~ enters line mode and ~C-c C-j~
+  returns to semi-character mode. In that mode, ~C-q C-e~ sends
+  a literal Control-e to the program.
+
+In a draft, ~M-p~ and ~M-n~ read recalled commands and ~C-d~
+announces the character you delete. At an empty prompt, ~C-d~ can
+close the shell. In Term this can also happen at the end of a
 nonempty draft.
 
-In Ghostel, press ~C-c C-l~ for line mode. Press ~C-c C-j~ to hear
-“Semi-character input mode” and pass the draft to the program. In
-Term, ~C-c C-j~ enters line mode and ~C-c C-k~ restores character mode.
+Check the draft before switching back. Term and Ghostel can pass
+unsent text to the program. When Ghostel announces “Semi-character
+input mode”, newlines already in the draft can run commands.
 
-** Monitor a changing part of the terminal
+When EAT accepts a bracketed paste into a draft, you hear “Pasted
+into terminal draft” once, without the clipboard text.
 
-Press ~C-e q g d~ to define a numbered rectangle. You can read or
-copy it in any of the three terminals. For example, define region 1
-around a job's state and region 2 around its latest message. Press
-~C-e q g t 1 RET~ to watch the state, then ~C-e q g f 2 RET~ to hear
-the message whenever that state changes. Press ~C-e q g 0~ to stop
-monitoring without losing your regions.
+*** Follow a command from start to finish
 
-** Review shell replies
+While a command runs, you hear new lines in short groups. When a
+progress bar advances, you hear the percentage at milestones. If a
+question replaces the bar, you hear the question. Press ~C-e q t~
+to check the latest status, even with automatic progress speech off.
 
-Press ~C-e q o~ to hear the latest command output without disturbing
-your draft. To browse recent replies, press ~C-u C-e q o~ in
-semi-character mode or ~C-c C-u C-e q o~ in Term character mode.
-Use ~M-p~ and ~M-n~ to move between results, ~C-r~ and ~C-s~ to
-search and ~q~ to return.
+Some programs can report progress, completion or failure directly to
+Ghostel without changing the screen. If you hear “Permission requested”,
+press ~C-e q t~ for the message. Background monitoring can give a
+cue without reading it aloud.
 
-Emacsvox keeps up to 20 results in memory per terminal session, even
-with automatic speech off. When recent lines identify the shell,
-review follows a tmux pane swap or a change of window number in
-GNU Screen. You hear about gaps Emacsvox detects.
-Protected input clears this history and closes both review buffers.
+You now hear recognised prompts by default, even after =clear= or a
+reply without a final newline. In interactive Python you hear “Python”.
+In =psql= you hear “psql” and the database name. At normal or verbose
+detail, “Continuation” tells you when to enter another line.
 
-The [[info:emacsvox#Terminal Speech][Terminal Speech]] chapter brings together screen review, settings,
-tmux, GNU Screen and application guides. The Term, EAT and Ghostel
-chapters cover setup, keys and limitations for each terminal.
+Press ~C-e S~ to adjust speech for this terminal. Use ~p~ for prompt
+text, a ready cue or silence. Use ~r~ to choose short groups, the
+latest line or all observed lines in order. Use ~g~ for progress
+feedback and ~i~ for the interval between periodic updates.
 
-** Adjust terminal speech
+Press ~w~ in this menu to save those choices, foreground speech,
+background monitoring and detail as defaults for all three terminals.
+Local overrides and settings saved under the earlier EAT names still
+work.
 
-~C-e S~ changes speech for the current terminal. Press ~w~ to save
-foreground speech, background monitoring, prompt feedback, detail,
-running output and both progress settings for all three terminals.
-Local overrides and saved settings under the earlier EAT names still work.
+*** Review a reply or inspect the screen
 
-You hear percentages from visible progress bars and short status
-lines, including in recognised tmux and GNU Screen windows. Press
-~C-e S g~ to choose Off, Milestones, Periodic or Detailed. Milestones
-is the default. Press ~C-e S i~ to set the interval for Periodic.
-Use ~C-e q t~ for the latest reading or question, even with progress off.
+For the last reply, press ~C-e q o~. To browse earlier replies, press
+~C-u C-e q o~ in semi-character mode or ~C-c C-u C-e q o~ in Term
+character mode. Move between results with ~M-p~ and ~M-n~, search
+with ~C-r~ and ~C-s~, then press ~q~ to return.
 
-** Follow a shell and full-screen applications
+Emacsvox keeps up to 20 results in memory per terminal, even with
+automatic speech off. The browser reports gaps in the output.
+When Emacsvox recognises protected input, it clears this history and
+closes both review buffers. See the Ghostel privacy warning under
+/Before you upgrade/.
 
-Emacsvox now reads recognised shell prompts by default, including
-after =clear= and after command output in tmux or GNU Screen. When
-output ends without a newline, you can hear the reply and the
-recognised prompt separately. Press ~C-e S p~ to choose a ready cue,
-the prompt text or silence. Saved choices still apply.
+For a program that updates the screen in place, use ~C-e q l~ for
+the cursor row or ~C-e q b~ for the active area. Press ~C-e q r~ to
+freeze a copy. Read it with Up and Down while the program continues,
+then press ~q~ to return. Term also keeps its live review pointer.
+Press ~C-t .~ to place it at the program cursor and ~C-t p~ to
+read the previous line.
 
-With Read prompt selected, you hear “Python” in interactive Python
-and “psql” with the visible database name in psql. Results and errors
-come first. At normal or verbose detail, “Continuation” tells you
-when to enter another line. If a query opens =less=, press ~q~ to
-return to the database prompt.
+*** Listen for a change in one part of the screen
 
-By default, you hear new lines in short groups while a command runs,
-including inside recognised tmux and GNU Screen windows.
-You hear a completed line or question that replaces a percentage.
-Press ~C-e S r~ to choose occasional updates from the latest line
-or all observed lines in order.
+You can now read, copy and monitor numbered rectangles in all three
+terminals. Suppose a job shows its state in one place and its latest
+message in another. Use ~C-e q g d~ to define region 1 around the
+state and region 2 around the message.
 
-Editing and output follow recognised tmux and GNU Screen windows
-automatically. Choose each separately with ~C-e S t~ and ~C-e S o~.
+Choose region 1 as the filter with ~C-e q g t 1 RET~ and region 2
+as the focus with ~C-e q g f 2 RET~. Emacsvox watches the state and
+reads the message whenever the state changes. Press ~C-e q g 0~
+to stop monitoring and keep the regions.
 
-You can hear pages and single lines in =less=, matches in =fzf= and
-selected controls in =alsamixer=. The Automatic profile follows Vim,
-GNU nano and the shell as you switch panes. Use ~C-e q a~ to choose
-a profile if Emacsvox cannot identify the program.
+*** Follow the selected shell in tmux and GNU Screen
 
-When you open a file in GNU nano, you hear “Nano”, the file name
-and the current line. Use ~C-Left~ and ~C-Right~ to hear the word
-you reach. Follow search matches, replacement questions and save
-prompts. Press ~C-e q b~ to check the visible document or question.
-Use ~C-e q a 4~ to choose Nano manually and ~C-e q a 3~ to restore
-Automatic. The first three profile keys are unchanged.
+Split a =tmux= window with ~C-b %~ and change panes with ~C-b o~.
+You hear the pane you reach and its window name. Press ~C-e q w~
+for the layout or ~C-e q e~ for your position without the name.
 
-On Linux, =top= opens with the total and running task counts and the
-first visible process. Right and Left scroll sideways and announce
-the first column. Down and Up keep reading the process at the top
-of the list when the PID scrolls out of view.
-In =htop= you hear the highlighted process. Both read the visible
-name, PID, CPU and memory percentages and stay quiet during
-automatic refreshes. Press ~C-e q b~ for the visible
-command and arguments along with the figures. Speech text logs can
-include the arguments you read.
-
-** Navigate tmux and GNU Screen
-
-In =tmux=, press ~C-b "~ to hear “Split, bottom pane” or ~C-b %~
-to hear “Split, right pane”. Use ~C-b o~ to hear the pane you reach
-and the window name, or “Only one pane” when there is nowhere to move.
-Press ~C-b z~ to zoom a pane or restore the split.
-
-Change windows with ~C-b n~ or ~C-b p~ in =tmux=, or ~C-a n~ or
-~C-a p~ in GNU Screen with a numbered caption. You hear the number,
-visible name and your position in a split. Press ~C-e q w~ to hear
-the visible layout and selection. A prefix argument adds rows and
-columns. Window names can contain private text. Press ~C-e q e~
-to check your position without the name.
-
-In =tmux=, ~C-b $~ reads the current session name for editing and
-~C-b ,~ reads the window name. Hear the confirmation on ~C-b x~ or
-~C-b &~. Use ~C-e q b~ to repeat it and lowercase ~n~ to cancel.
-In the menus on ~C-b <~ and ~C-b >~, listen for the warning on Kill
-and Respawn. These can act immediately. Press ~q~ to leave.
-
-Press ~C-b w~ to choose a window or pane, ~C-b s~ for sessions or
-~C-b =~ for paste buffers. Moving to another paste buffer can read
-its first visible preview line. Press ~RET~ to paste or ~q~ to leave.
-Use ~C-b ?~ to browse key bindings one line at a time. When a command
-leaves no visible result, you may hear “Refresh requested” or a
-similar acknowledgement.
-
-In GNU Screen with a numbered caption, press ~C-a "~ to choose a
-window or ~C-a A~ to edit its name. Hear the question on ~C-a k~
-and press ~n~ to cancel. ~C-a ?~ announces the help page and its
-keys. Press ~C-e q b~ to read the bindings or ~C-e q r~ to browse
-by row. Press ~q~ to leave review, then ~SPC~ for the next page
-or ~RET~ to close help.
-
-Browse earlier output with ~C-b [~ in =tmux= or ~C-a [~ in Screen.
-Hear the line, word or character you reach and a cue for a visible
-selection change. In Screen or with Emacs copy keys in =tmux=, use
-~C-r~ to search backwards as you type. Repeat it for an earlier match.
-
-When one program runs inside the other, you hear its name on entering
-an inner control or changing numbered windows. In a =tmux= chooser,
-listen for changes to tags, sort order and previews.
-
-At a recognised shell prompt in either program, Up and Down read the
-recalled command or restored draft when it fits on the same row.
-This uses the editing choice, even with output off.
-
-** Hear questions and check terminal feedback
-
-After a simple SSH login, completion and prompt feedback can follow
-the remote shell while the local prompt is still visible. Hear the
-current choice, checkbox, field or button in =whiptail= and =dialog=.
-At Git’s English =git add -p= prompt, hear the file, hunk number and
-changed lines before deciding what to stage.
-
-Press ~C-e q b~ to read the active area. Press ~C-e q e~ after a
-silent action to check what Emacsvox recognised, including which
-program handled ~TAB~ or whether ~C-d~ deleted a character. The
-explanation omits the text itself. Press ~C-e q z~ to pause or
-resume terminal feedback.
-
-To time a delayed reply in line mode, type a command, press
-~C-u C-e q e~ and send the line with ~RET~. Repeat ~C-u C-e q e~
-within a minute to hear when Emacsvox saw an update and requested
-speech. The timing record omits the keys, screen text and spoken text.
-
-On the main screen, a pause during a matching multiline paste no
-longer makes Emacsvox read part of the echo. If a menu starts while
-you are away, you hear a newly drawn choice without the earlier question.
-
-** Check line mode and optional display fixes in EAT
+Emacsvox follows editing and output in the selected pane or window.
+When enough recent output stays visible, ~C-e q o~ follows the shell
+even after a pane swap or a change of window number in GNU Screen.
+Adjust editing and output separately with ~C-e S t~ and ~C-e S o~.
+Both choices stay local to the terminal.
 
 In EAT line mode, choose On with ~C-e S o 2~ to let ~RET~ send an
-empty line at a recognised tmux prompt in read-only text. Automatic
-leaves this key to EAT.
+empty line from read-only text at a recognised =tmux= prompt.
+Automatic leaves this key to EAT.
 
-When EAT inserts a bracketed paste in a line-mode draft, you hear
-“Pasted into terminal draft” once without hearing the clipboard text.
+To browse earlier output, enter copy mode with ~C-b [~ in =tmux= or
+~C-a [~ in GNU Screen. You hear the text you reach and changes to
+the selection. Emacsvox also reads menu choices and prompts. Take care
+in the =tmux= menus on ~C-b <~ and ~C-b >~. Kill and Respawn can act
+immediately. See the guides to [[info:emacsvox#tmux Controls][tmux]] and [[info:emacsvox#GNU Screen Controls][GNU Screen]] for window selection,
+copying and search.
 
-If you use the optional fixes for EAT 0.9.4 from the Emacsvox source
-checkout, you hear a warning when EAT first loads after its files
-change. Run ~make eat-patches-check~ in the checkout to check the
-installation. Upgrades never trigger automatic patching.
+*** Work with full-screen programs
+
+When =psql= opens =less=, you can hear pages and individual lines.
+Press ~q~ to return to the database prompt. In =fzf= you hear the
+selected match, and in =alsamixer=, =whiptail= and =dialog= you
+hear the current control. At an English =git add -p= prompt you hear
+the file, hunk number and changed lines before choosing what to stage.
+
+The Automatic profile follows the shell, Vim and GNU nano as you
+switch panes. In nano you hear the file name, current line, search
+matches and save prompts. If Emacsvox misses a change, press
+~C-e q a~ to choose a profile or restore Automatic.
+
+On Linux, =top= reads the first visible process and =htop= reads
+the highlighted one. Both stay quiet during automatic refreshes.
+Press ~C-e q b~ for the command and arguments along with the PID,
+CPU and memory figures. Speech logs can include the arguments.
+
+*** Find out why a key was silent
+
+Press ~C-e q e~ before sending another key. You can check who
+handled ~TAB~ or whether ~C-d~ deleted a character. The explanation
+omits the text itself. Press ~C-e q z~ to pause or resume feedback.
+
+To time a delayed reply in line mode, type the command, press
+~C-u C-e q e~ and send it with ~RET~. Repeat ~C-u C-e q e~ within
+a minute to hear when Emacsvox saw an update and requested speech.
+The timing record omits keys, screen text and spoken text.
+
+The [[info:emacsvox#Terminal Speech][Terminal Speech]] chapter covers the shared commands. See
+[[info:emacsvox#Running Terminal Based Applications][Term]], [[info:emacsvox#EAT Terminal Access][EAT]] and [[info:emacsvox#Ghostel Terminal Access][Ghostel]] for setup, input modes and limitations.
