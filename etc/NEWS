@@ -93,12 +93,61 @@ press ~RET~ to visit it. With Agent Shell 1.1.5 or newer, expand the
 usage heading after a turn to hear available figures such as context
 used, cost and when a limit resets.
 
-** Keep your column in a table
+** Read tables in documents, messages and application lists
 
-In Tabulated List mode, moving between rows keeps the printed column
-even when headings repeat or are empty. Press ~C-e C-t C-r~ to enter
-table reading at the current cell. Use Control-Meta arrows to read
-individual cells, Up and Down for rows and ~q~ to leave table reading.
+You can follow a column, hear a whole row or copy a value without
+leaving the buffer. The same reader works in Org and Markdown tables,
+rendered Agent Shell replies, supported HTML data tables in Notmuch
+and applications that use Tabulated List mode.
+
+In Tabulated List mode, Emacsvox now follows the column by position.
+If two columns are headed /Total/, moving down from the second total
+keeps you in that column. This also works when headings are empty.
+
+*** Compare values down a column
+
+In an Org table of expenses, put point on the first amount and press
+~C-e C-t C-r~. You hear the table size and the current cell. Press
+Control-Meta-Down to hear the next amount. When a figure stands out,
+press ~r~ to hear the whole row and find out what the amount is for.
+Press ~c~ to read the column or ~k c~ to copy it.
+
+In any of these buffers, Control-Meta arrows read one cell at a time.
+Plain Up and Down keep your column and read the whole row by default.
+Press ~q~ to restore the usual keys at the current cell. Reading an
+Org table leaves its alignment and formulas untouched.
+
+In Agent Shell and Notmuch, reading starts automatically when you
+enter a supported table. In Org, Markdown and application lists, you
+can start reading and move in one step with a Control-Meta arrow.
+You can change these defaults in Tables settings.
+
+*** Choose what to hear
+
+Press ~C-e H s T~ to choose which titles to hear, whether the value
+comes first and how much to hear as you move. Preview the speech
+with ~SPC~. Use ~A~ to apply your choices in this buffer, ~M~ to save
+them for this major mode or ~W~ to save common defaults.
+
+In Org and Markdown, you now hear a single cue for folded text in
+the cell, row or column you read. Folds elsewhere stay quiet.
+
+You can now give Org's own table commands and the shared reader the
+same phrase for empty cells, such as “No value”. Run
+~M-x customize-option RET~ and enter
+=emacsvox-table-reader-empty-cell-phrase=. The phrase affects speech
+only. A copied cell stays empty.
+
+See [[info:emacsvox#Reading Markdown And Org Tables][table reading and preferences]] for copying cells, rows and columns
+and for keys that keep their usual meaning in an application.
+
+*** Browse CSV data
+
+Run ~M-x emacsvox-table-view-csv-buffer RET~ to open a separate view
+of the current buffer. It now keeps voices and speech masks when it
+decodes quoted fields. The same ~r~, ~c~ and ~k c~ commands work here.
+In this view, both Down and Control-Meta-Down read a whole row.
+Press ~q~ to close the view.
 
 ** Choose how to hear Greek letters
 
