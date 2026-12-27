@@ -456,6 +456,24 @@ accumulator until a line/prompt boundary or final flush."
     emacsvox-comint-output-monitor
     (eq (current-buffer) (window-buffer (selected-window))))))
 
+(declare-function emacsvox-frame-speech-endpoint "emacsvox-frame-speech" (&optional frame))
+(declare-function emacsvox-frame-speech--origin "emacsvox-frame-speech" ())
+(declare-function emacsvox-frame-speech--with-origin "emacsvox-frame-speech"
+                  (owner function &rest args))
+
+(defun emacsvox-comint--call-in-output-buffer (buffer function &rest args)
+  "Call FUNCTION with ARGS in BUFFER for process feedback.
+Between commands, output in the selected window follows its frame's
+speech attachment.  Preserve explicit destinations and leave background
+monitors on their usual route."
+  (with-current-buffer buffer
+    (if-let* (((eq buffer (window-buffer (selected-window))))
+              ((featurep 'emacsvox-frame-speech))
+              ((not (emacsvox-frame-speech--origin)))
+              (endpoint (emacsvox-frame-speech-endpoint)))
+        (apply #'emacsvox-frame-speech--with-origin endpoint function args)
+      (apply function args))))
+
 (defun emacsvox-comint--check-pending-masks (text start end)
   "Check masks and folds between START and END on the pending prefix of TEXT.
 A filter may recognise a secret only once it has seen the next chunk.
@@ -558,6 +576,24 @@ replace pending progress output."
   "Return non-nil when PROCESS has reached a terminal status."
   (memq (process-status process) '(exit signal closed failed)))
 
+(defun emacsvox-comint--present-process-exit (process)
+  "Flush pending output and announce the exit of PROCESS in its buffer."
+  (emacsvox-comint--flush-pending-output)
+  (when (emacsvox-comint--automatic-feedback-p)
+    (let* ((status (process-status process))
+           (exit-status (and (memq status '(exit signal))
+                             (process-exit-status process)))
+           (normal (or (eq status 'closed)
+                       (and (eq status 'exit) (zerop exit-status)))))
+      (emacsvox-comint--present-feedback
+       (emacsvox-comint-facts
+        'command-interaction 'command-process-exited 'process-exit
+        (when (integerp exit-status)
+          (list :command-exit-status exit-status)))
+       'notification
+       (if normal 'close-object 'warn-user)
+       #'ignore))))
+
 (defun emacsvox-comint--handle-process-exit (process _event)
   "Flush and announce one terminal event for PROCESS."
   (when
@@ -567,26 +603,8 @@ replace pending progress output."
     (process-put process 'emacsvox-comint-exit-presented t)
     (when-let* ((buffer (process-buffer process))
                 ((buffer-live-p buffer)))
-      (with-current-buffer buffer
-        (emacsvox-comint--flush-pending-output)
-        (when (emacsvox-comint--automatic-feedback-p)
-          (let* ((status (process-status process))
-                 (exit-status
-                  (and
-                   (memq status '(exit signal))
-                   (process-exit-status process)))
-                 (normal
-                  (or
-                   (eq status 'closed)
-                   (and (eq status 'exit) (zerop exit-status)))))
-            (emacsvox-comint--present-feedback
-             (emacsvox-comint-facts
-              'command-interaction 'command-process-exited 'process-exit
-              (when (integerp exit-status)
-                (list :command-exit-status exit-status)))
-             'notification
-             (if normal 'close-object 'warn-user)
-             #'ignore)))))))
+      (emacsvox-comint--call-in-output-buffer
+       buffer #'emacsvox-comint--present-process-exit process))))
 
 (defun emacsvox-comint-install-process-sentinel ()
   "Wrap the current Comint process sentinel with aural lifecycle handling."
@@ -1083,8 +1101,9 @@ When CLEARING, keep an uncertain final line as Comint does."
                             (ignore-errors
                               (emacsvox-comint--inserted-output
                                process start)))))
-            (with-current-buffer (marker-buffer start)
-              (emacsvox-comint--present-process-output text output start)))
+            (emacsvox-comint--call-in-output-buffer
+             (marker-buffer start) #'emacsvox-comint--present-process-output
+             text output start))
           result)
       (when start (set-marker start nil)))))
 

@@ -1129,6 +1129,53 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
               'filter-result))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
+(ert-deftest emacsvox-comint-output-follows-the-selected-frame-between-commands ()
+  "Keep delayed Shell speech with the visible frame and respect explicit origins."
+  (require 'emacsvox-frame-speech)
+  (emacsvox-test--with-comint-output
+   'shell-mode nil
+   (lambda ()
+     (let* ((frame (selected-frame))
+            (source (get-buffer-process (current-buffer)))
+            (desktop (make-pipe-process :name "desktop" :noquery t))
+            (attached (make-pipe-process :name "attached" :noquery t))
+            (tts-speaker-process desktop) (tts-notify-process nil)
+            (tts-program "log-null") (tts-quiet nil)
+            (emacsvox-play-program nil) (emacsvox-use-icons nil)
+            (emacsvox-comint-autospeak t) (emacsvox-comint-output-monitor nil)
+            (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+            (emacsvox-aural-presentation-history nil)
+            packets)
+       (unwind-protect
+           (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                     ((symbol-function 'process-send-string)
+                      (lambda (proc text) (push (cons proc text) packets))))
+             (emacsvox-frame-speech-attach frame attached)
+             (cl-flet ((destinations
+                        (word)
+                        (dolist (worker (list desktop attached))
+                          (emacsvox-aural-flush-pending-deliveries worker))
+                        (cl-loop for (worker . text) in packets
+                                 when (string-search word text) collect worker)))
+               (comint-output-filter source "Pears\n")
+               (should (equal (destinations "Pears") (list attached)))
+               (emacsvox-frame-speech-call nil #'comint-output-filter source "Plums\n")
+               (should (equal (destinations "Plums") (list desktop)))
+               (save-window-excursion
+                 (with-temp-buffer
+                   (set-window-buffer (selected-window) (current-buffer))
+                   (with-current-buffer (process-buffer source)
+                     (let ((emacsvox-comint-output-monitor t))
+                       (comint-output-filter source "Apples\n")))))
+               (should (equal (destinations "Apples") (list desktop)))
+               (comint-output-filter source "Cherries")
+               (delete-process source)
+               (emacsvox-comint--handle-process-exit source "closed")
+               (should (equal (destinations "Cherries") (list attached)))))
+         (emacsvox-frame-speech-detach frame)
+         (delete-process desktop)
+         (delete-process attached))))))
+
 (ert-deftest emacsvox-comint-process-exit-flushes-output-and-announces-once ()
   "Terminal process state flushes partial output before one close event."
   (let ((buffer (generate-new-buffer " *emacsvox-comint-exit*"))
