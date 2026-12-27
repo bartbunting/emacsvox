@@ -131,7 +131,7 @@ test('time one numbered key on the main channel, including cancellation and reco
   const start = await wire.prepareTiming(false);
   const sample = start(key => keys.push(key));
   await Promise.resolve();
-  assert.deepEqual(keys, ['\x1b[57343;1u']);
+  assert.deepEqual(keys, [1]);
   clock = 105;
   for (const [msg, muted] of [['N q {timing sample 1 }', false], ['M q {timing sample 1 }', true],
                               ['M q {timing sample 2 }', false]]) wire.record(msg, muted);

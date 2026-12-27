@@ -298,7 +298,11 @@ function Session({settings, save, active, reconnect, history, setHistory}) {
     trial.waiting = true;
     clearTimeout(trial.inputTimer);
     try {
-      const measurement = trial.run(bytes => terminalRef.current.sendKeys(trial.frame, bytes));
+      const measurement = trial.run(async serial => {
+        if (!await terminalRef.current?.sendTimingKey(trial.frame, serial)) {
+          throw new Error('Could not send the test key.');
+        }
+      });
       setTimingPhase('measuring');
       setTiming('Waiting for the speech sample.');
       const result = await measurement;

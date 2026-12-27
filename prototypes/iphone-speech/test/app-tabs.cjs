@@ -74,7 +74,14 @@ for (const [input, hasShiftReturnShortcut] of [['field', true], ['terminal', tru
     await act(() => {
       app = create(React.createElement(App), {createNodeMock: ({type}) => ({
         focusKeyboard: () => focus.push(type), injectJavaScript: () => focus.push(type),
-        sendKeys: (frame, bytes) => keys.push([frame, bytes]),
+        sendKeys: (frame, bytes) => {
+          if (app.root.findByType('NativeTerminal').props.keyboardEnabled) keys.push([frame, bytes]);
+        },
+        sendTimingKey: (frame, serial) => {
+          assert.equal(app.root.findByType('NativeTerminal').props.keyboardEnabled, false);
+          keys.push([frame, serial]);
+          return true;
+        },
         openWebLink: (...args) => { links.push(args); return new Promise(done => { dismiss = done; }); },
       })});
     });
@@ -216,7 +223,7 @@ for (const [input, hasShiftReturnShortcut] of [['field', true], ['terminal', tru
       const field = keyboardField(data => app.root.findByType('WebView').props.onMessage({nativeEvent: {data}}));
       // WebKit can deliver Return as an inserted newline instead of a keydown.
       await act(() => { field.field.value = '\n'; field.listeners.input({isComposing: false}); });
-      assert.deepEqual(keys.at(-1), ['same-frame', '\x1b[57343;1u']);
+      assert.deepEqual(keys.at(-1), ['same-frame', 1]);
       clock = 60;
       await act(() => {
         ws.onmessage({data: 'M q {timing sample 1 }'});
@@ -258,7 +265,7 @@ for (const [input, hasShiftReturnShortcut] of [['field', true], ['terminal', tru
       await act(() => { field.down('Enter', {code: 'Enter'}); });
       await act(() => listeners.keyTiming({...trial, event: 'speech', time: 87}));
       assert.ok(shows('Local speech. Key to speech start callback 27 milliseconds.'));
-      assert.deepEqual(keys.at(-1), ['same-frame', '\x1b[57343;1u']);
+      assert.deepEqual(keys.at(-1), ['same-frame', 1]);
       await select('Terminal');
       const link = 'https://example.org/a%20b#c';
       await act(() => {

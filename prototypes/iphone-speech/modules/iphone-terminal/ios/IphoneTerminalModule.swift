@@ -57,6 +57,9 @@ public final class IphoneTerminalModule: Module {
       AsyncFunction("sendKeys") { (view: PhoneTerminalView, frame: String, text: String) in
         view.sendKeys(text, to: frame)
       }
+      AsyncFunction("sendTimingKey") { (view: PhoneTerminalView, frame: String, serial: Int) -> Bool in
+        view.sendTimingKey(serial, to: frame)
+      }.runOnQueue(.main)
       AsyncFunction("visibleRows") { (view: PhoneTerminalView, frame: String) -> [String] in
         view.visibleRows(for: frame)
       }
@@ -349,6 +352,14 @@ final class PhoneTerminalView: ExpoView, TerminalViewDelegate {
     guard terminal.isUserInteractionEnabled, configuration["frame"] == frame,
           !text.isEmpty, text.utf8.count <= 1024 else { return }
     send(source: terminal, data: Array(text.utf8)[...])
+  }
+
+  // Diagnostics keeps the terminal mounted with ordinary keyboard input disabled.
+  func sendTimingKey(_ serial: Int, to frame: String) -> Bool {
+    guard (1...255).contains(serial), configuration["frame"] == frame, session != nil,
+          window?.windowScene?.activationState == .foregroundActive else { return false }
+    send(source: terminal, data: Array("\u{1b}[57343;\(serial)u".utf8)[...])
+    return true
   }
 
   func openWebLink(_ url: String, frame: String, external: Bool, from presenter: UIViewController, done: @escaping (Bool) -> Void) {

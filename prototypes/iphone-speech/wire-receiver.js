@@ -58,7 +58,7 @@ function openWire(native, send, failed) {
     try { await native.armKeyTiming(id, serial); }
     catch (error) { if (trial === sample) cancelTiming(); throw error; }
     if (trial !== sample) throw new Error('Timing cancelled.');
-    return sendKey => new Promise((resolve, reject) => {
+    return sendTimingKey => new Promise((resolve, reject) => {
       if (trial !== sample || sample.resolve) return reject(new Error('Timing cancelled.'));
       sample.started = native.timingClock();
       Object.assign(sample, {resolve, reject});
@@ -70,7 +70,7 @@ function openWire(native, send, failed) {
         record(sample.record, false);
         record('M d', false);
       } else {
-        Promise.resolve().then(() => { if (trial === sample) return sendKey('\x1b[57343;' + serial + 'u'); })
+        Promise.resolve().then(() => { if (trial === sample) return sendTimingKey(serial); })
           .catch(() => { if (trial === sample) cancelTiming('Could not send the test key.'); });
       }
     });
