@@ -178,6 +178,7 @@ ui/emacsvox-aural-home.elc \
 ui/emacsvox-aural-editor.elc \
 ui/emacsvox-aural-overrides.elc \
 ui/emacsvox-aural-doctor.elc \
+ui/emacsvox-speech-status.elc \
 ui/emacsvox-aural-profiles.elc \
 ui/emacsvox-aural-voice-palettes.elc \
 ui/emacsvox-aural-voice-workbench-views.elc \
@@ -1178,6 +1179,8 @@ ui/emacsvox-aural-editor.elc
 ui/emacsvox-aural-doctor.elc: \
 ui/emacsvox-aural-ui.elc aural/emacsvox-aural-explanation.elc \
 aural/emacsvox-aural-profile-service.elc
+ui/emacsvox-speech-status.elc: \
+ui/emacsvox-aural-ui.elc aural/emacsvox-aural-inspection.elc
 ui/emacsvox-aural-profiles.elc: \
 aural/emacsvox-aural-schemes.elc ui/emacsvox-aural-ui.elc \
 aural/emacsvox-aural-inspection.elc aural/emacsvox-aural-description.elc \

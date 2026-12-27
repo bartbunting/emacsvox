@@ -3037,9 +3037,13 @@ File: emacsvox.info,  Node: Backend Diagnostics And Ownership,  Prev: Compatibil
 16.9 Backend Diagnostics And Responsibilities
 =============================================
 
-To read messages and errors from the local speech server, press ‘C-e H D
-m’ for main speech or ‘C-e H D n’ for notifications.  You can also run
-‘M-x tts-show-diagnostics <RET>’ and choose ‘Speaker’ or ‘Notify’.
+To identify the running copy of Omnivox and check which voice spoke,
+press ‘C-e H D v’ for *note speech status: speech-status.  You can do
+this with logging off.
+
+   To read messages and errors from the local speech server, press ‘C-e
+H D m’ for main speech or ‘C-e H D n’ for notifications.  You can also
+run ‘M-x tts-show-diagnostics <RET>’ and choose ‘Speaker’ or ‘Notify’.
 Emacsvox tells you if there is no local diagnostic buffer for that
 choice.
 

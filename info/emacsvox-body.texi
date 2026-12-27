@@ -3921,7 +3921,7 @@ Choose a focused menu for your task:
 @item @kbd{C-e H p}
 @tab Profiles@comma{} palettes@comma{} changed settings@comma{} and retained drafts.
 @item @kbd{C-e H D}
-@tab Doctor@comma{} spatial capabilities@comma{} and speech diagnostics.
+@tab Speech status@comma{} Aural Doctor@comma{} spatial capabilities and diagnostic logs.
 @end multitable
 
 Editors keep their own controls for detailed changes. In an editor's table@comma{}
@@ -7072,6 +7072,9 @@ For a problem with otherwise working speech@comma{} choose the closest symptom:
 
 @itemize
 @item
+@ref{speech-status, , The voice or pronunciation changed}. Compare your buffer's settings
+with what started playing on each speech stream.
+@item
 @ref{Saved Voice Change Not Audible, , I saved a voice change but cannot hear it}. Check selection@comma{} the named
 voice@comma{} overrides and engine support in that order.
 @item
@@ -7111,6 +7114,41 @@ unresolved reference.
 * Recover unfinished changes: Recovering Aural Changes.  Resume drafts and distinguish saved settings from confirmed application.
 * An Apply result is unconfirmed: Unconfirmed Speech Changes.  Interpret timeouts and partial results without treating them as rollback.
 @end menu
+
+@subsection Check which voice spoke
+
+@anchor{speech-status}
+@findex emacsvox-speech-status
+@cindex speech status, recent voices and dictionary matches
+
+Read a short example in the affected buffer. Press @kbd{C-e H D v} for
+@emph{Speech status and recent voices} or run @kbd{M-x emacsvox-speech-status @key{RET}}.
+The read-only table opens with a short introduction. In the first
+column@comma{} Up and Down read whole rows. Left and Right move between columns.
+Press @kbd{@key{SPC}} to repeat a row@comma{} @kbd{g} to check again or @kbd{q} to return.
+
+The @emph{Buffer} rows describe your reading settings. Under @emph{Main} and
+@emph{Notification}@comma{} check @emph{Last speech} for the engine and physical voice
+that started playing. @emph{Why this voice} explains the selection and any
+reported problem with the first choice. If a line switched languages
+and ended in your usual voice@comma{} look in @emph{Earlier speech} for the switch.
+Each worker reports up to four recent starts. Menu announcements also
+count@comma{} so bind the command to a key if they displace your example.
+
+Compare @emph{Last settings} with @emph{Worker now}. For example@comma{} a French document
+can use a French word dictionary while notifications keep their usual
+settings. @emph{Dictionaries used} lists the Omnivox dictionaries that matched
+the speech by application and language. @emph{Eligible dictionaries} lists
+those the worker could use now. Omnivox bypasses those dictionaries
+for isolated letters. Emacsvox sends some character names as ordinary
+speech. Its own pronunciation tables are separate.
+
+@emph{Running copy} identifies the worker's version and executable. @emph{Output}
+shows the channel and available device information. Null output consumes
+speech silently. A playback start cannot confirm what you heard.
+Older servers@comma{} remote speech and emergency speech provide fewer details.
+The report omits speech text@comma{} dictionary entries and replacements. Review
+local paths and device names before sharing it.
 
 @node Saved Voice Change Not Audible
 @subsection A saved voice change is not audible
@@ -14600,6 +14638,9 @@ Omnivox engine/model workflow@comma{} not a primary Emacsvox server.
 
 @node Backend Diagnostics And Ownership
 @section Backend Diagnostics And Responsibilities
+
+To identify the running copy of Omnivox and check which voice spoke@comma{}
+press @kbd{C-e H D v} for @ref{speech-status, , speech status}. You can do this with logging off.
 
 To read messages and errors from the local speech server@comma{} press
 @kbd{C-e H D m} for main speech or @kbd{C-e H D n} for notifications. You can

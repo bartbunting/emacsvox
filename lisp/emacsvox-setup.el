@@ -184,6 +184,7 @@
     "ui/emacsvox-aural-editor.el"
     "ui/emacsvox-aural-overrides.el"
     "ui/emacsvox-aural-doctor.el"
+    "ui/emacsvox-speech-status.el"
     "ui/emacsvox-aural-profiles.el"
     "ui/emacsvox-aural-voice-palettes.el"
     "ui/emacsvox-voice-languages.el"

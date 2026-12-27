@@ -667,6 +667,22 @@
     (execute-kbd-macro (kbd "q"))
     (should (eq (oref transient--prefix command) 'emacsvox-aural-menu))))
 
+(ert-deftest emacsvox-settings-diagnostics-speech-status-returns-to-item ()
+  "The report retains the original buffer and the Diagnostics selection."
+  (emacsvox-test--with-settings
+    (with-current-buffer source (setq-local tts-punctuation-mode-override 'most))
+    (execute-kbd-macro (kbd "D v"))
+    (should (derived-mode-p 'emacsvox-speech-status-mode))
+    (should (eq emacsvox-aural-ui-source-buffer source))
+    (should (string-match-p "Punctuation most" (buffer-string)))
+    (execute-kbd-macro (kbd "<down> SPC g q"))
+    (should (eq (oref transient--prefix command) 'emacsvox-settings-diagnostics))
+    (with-selected-window transient--window
+      (should (eq (oref (button-get (button-at (point)) 'button-data) command)
+                  'emacsvox-settings-workflows--speech-status)))
+    (execute-kbd-macro (kbd "q q"))
+    (should (eq (current-buffer) source))))
+
 (ert-deftest emacsvox-settings-diagnostics-retained-output ()
   "Both retained server buffers keep their contents and original maps on return."
   (emacsvox-test--with-settings

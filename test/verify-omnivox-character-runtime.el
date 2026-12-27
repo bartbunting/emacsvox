@@ -10,6 +10,8 @@
 ;; EMACSVOX_CHARACTER_TEST_SOURCE=1 only when deliberately exercising source.
 ;; With reading-language support and Canadian French Clarus, also check
 ;; foreground voice selection, notification independence and restoration.
+;; With speech diagnostics, compare observed starts on both workers with
+;; character receipts and check that isolated letters bypass word dictionaries.
 
 ;;; Code:
 (unless noninteractive (error "Run acceptance in a fresh batch Emacs"))
@@ -166,6 +168,19 @@
                                  (equal (plist-get route :choice-id) "max")
                                  (equal (plist-get route :voice-id) voice-id))
                       (error "Unexpected character route: %S" route))
+                    (when (omnivox--process-supports-p lane "speech_diagnostics_v1")
+                      (let* ((reply (omnivox-character-acceptance--control lane "speech_diagnostics_v1"))
+                             (latest (car (plist-get reply :recent)))
+                             (settings (plist-get latest :settings)))
+                        (should (equal (plist-get latest :engine_id) (plist-get route :engine-id)))
+                        (should (equal (plist-get latest :voice_id) voice-id))
+                        ;; Emacsvox sends the apostrophe's name as ordinary speech.
+                        (if (equal text "'")
+                            (should (equal (plist-get latest :kind) "timeline"))
+                          (should (equal (plist-get latest :kind) "letter"))
+                          (should (plist-member settings :dictionaries_enabled))
+                          (should-not (plist-get settings :dictionaries_enabled))
+                          (should-not (plist-get settings :dictionaries)))))
                     (princ (format "lane=%s character=%S actual=%s completed\n"
                                    (plist-get route :lane) text (plist-get route :voice-id))))
                   (unless (= 0 (process-get lane 'tts--dispatch-metadata-bytes))

@@ -41,6 +41,7 @@
                     omnivox-library-apply-tests
                     omnivox-library-tests
                     omnivox-preferences-tests
+                    emacsvox-speech-status-tests
                     omnivox-recovery-tests
                     omnivox-punctuation-tests
                     omnivox-punctuation-profiles-tests

@@ -8,6 +8,15 @@ Maintained by Emacsvox Contributors.
 
 Released notes are preserved in [[file:NEWS-2026.12.0][NEWS for Emacsvox 2026.12.0]].
 
+** Check which voice spoke
+
+Press ~C-e H D v~ or run ~M-x emacsvox-speech-status RET~ after
+reading a line. Compare your buffer's settings with recent main and
+notification speech. A supporting local Omnivox reports the running
+executable, voice, reason for fallback, punctuation, dictionary matches
+and output. The report leaves out spoken text and dictionary entries.
+Older servers show the details available to Emacsvox.
+
 ** Hear symbols in filenames and code
 
 Press ~C-e H s p m~ to choose /Most/ for the current buffer. Close
@@ -23,4 +32,5 @@ editing the host dictionaries, run ~M-x omnivox-reload-preferences RET~.
 
 Choosing /Most/ needs no file change. Saving overrides for /Most/, a
 profile based on it or host word dictionaries requires configuration
-version 5. Omnivox 1.20.0 and earlier cannot read that version.
+version 5. Published Omnivox releases through 1.20.0 cannot read that
+version.

@@ -1299,6 +1299,9 @@ keys in a particular Aural interface, use its ‘?’ Help.
    For a problem with otherwise working speech, choose the closest
 symptom:
 
+   • *note The voice or pronunciation changed: speech-status.  Compare
+     your buffer's settings with what started playing on each speech
+     stream.
    • *note I saved a voice change but cannot hear it: Saved Voice Change
      Not Audible.  Check selection, the named voice, overrides and
      engine support in that order.
@@ -1340,10 +1343,43 @@ Aural Doctor can locate that unresolved reference.
 * Recover unfinished changes: Recovering Aural Changes.  Resume drafts and distinguish saved settings from confirmed application.
 * An Apply result is unconfirmed: Unconfirmed Speech Changes.  Interpret timeouts and partial results without treating them as rollback.
 
+8.13.1 Check which voice spoke
+------------------------------
+
+Read a short example in the affected buffer.  Press ‘C-e H D v’ for
+_Speech status and recent voices_ or run ‘M-x emacsvox-speech-status
+<RET>’.  The read-only table opens with a short introduction.  In the
+first column, Up and Down read whole rows.  Left and Right move between
+columns.  Press ‘<SPC>’ to repeat a row, ‘g’ to check again or ‘q’ to
+return.
+
+   The _Buffer_ rows describe your reading settings.  Under _Main_ and
+_Notification_, check _Last speech_ for the engine and physical voice
+that started playing.  _Why this voice_ explains the selection and any
+reported problem with the first choice.  If a line switched languages
+and ended in your usual voice, look in _Earlier speech_ for the switch.
+Each worker reports up to four recent starts.  Menu announcements also
+count, so bind the command to a key if they displace your example.
+
+   Compare _Last settings_ with _Worker now_.  For example, a French
+document can use a French word dictionary while notifications keep their
+usual settings.  _Dictionaries used_ lists the Omnivox dictionaries that
+matched the speech by application and language.  _Eligible dictionaries_
+lists those the worker could use now.  Omnivox bypasses those
+dictionaries for isolated letters.  Emacsvox sends some character names
+as ordinary speech.  Its own pronunciation tables are separate.
+
+   _Running copy_ identifies the worker's version and executable.
+_Output_ shows the channel and available device information.  Null
+output consumes speech silently.  A playback start cannot confirm what
+you heard.  Older servers, remote speech and emergency speech provide
+fewer details.  The report omits speech text, dictionary entries and
+replacements.  Review local paths and device names before sharing it.
+
 
 File: emacsvox.info,  Node: Saved Voice Change Not Audible,  Next: Settings Lost After Restart,  Up: Presentation Troubleshooting
 
-8.13.1 A saved voice change is not audible
+8.13.2 A saved voice change is not audible
 ------------------------------------------
 
 Use one representative item and repeat the same navigation or reading
@@ -1383,7 +1419,7 @@ unrelated rules or voices.
 
 File: emacsvox.info,  Node: Settings Lost After Restart,  Next: Feedback Differs Between Buffers,  Prev: Saved Voice Change Not Audible,  Up: Presentation Troubleshooting
 
-8.13.2 A setting disappeared after restarting
+8.13.3 A setting disappeared after restarting
 ---------------------------------------------
 
 First establish whether the change was ever meant to survive restarting.
@@ -1425,7 +1461,7 @@ restart as the first way to investigate an unfinished draft.
 
 File: emacsvox.info,  Node: Feedback Differs Between Buffers,  Next: Aural Doctor Inspection,  Prev: Settings Lost After Restart,  Up: Presentation Troubleshooting
 
-8.13.3 Feedback differs between buffers
+8.13.4 Feedback differs between buffers
 ---------------------------------------
 
 Different applications deliberately announce different information.
@@ -1469,7 +1505,7 @@ and Agent Shell.
 
 File: emacsvox.info,  Node: Aural Doctor Inspection,  Next: Inspecting Changed Settings,  Prev: Feedback Differs Between Buffers,  Up: Presentation Troubleshooting
 
-8.13.4 Inspect the system with Aural Doctor
+8.13.5 Inspect the system with Aural Doctor
 -------------------------------------------
 
 Open Aural Doctor with ‘C-e H D d’.  It checks live bindings, loaded
@@ -1495,7 +1531,7 @@ Problems.
 
 File: emacsvox.info,  Node: Inspecting Changed Settings,  Next: Reporting Speech Problems,  Prev: Aural Doctor Inspection,  Up: Presentation Troubleshooting
 
-8.13.5 Review changed settings before editing again
+8.13.6 Review changed settings before editing again
 ---------------------------------------------------
 
 Press ‘C-e H d’ to inspect changes without making another one.  The
@@ -1520,7 +1556,7 @@ owning editor or menu to change, save, apply or restart anything.
 
 File: emacsvox.info,  Node: Reporting Speech Problems,  Next: Recovering Aural Changes,  Prev: Inspecting Changed Settings,  Up: Presentation Troubleshooting
 
-8.13.6 Prepare a useful problem report
+8.13.7 Prepare a useful problem report
 --------------------------------------
 
 Record the application and buffer type, the exact keys or action, what
@@ -1552,7 +1588,7 @@ investigation without repeating unsafe or inconclusive steps.
 
 File: emacsvox.info,  Node: Recovering Aural Changes,  Next: Unconfirmed Speech Changes,  Prev: Reporting Speech Problems,  Up: Presentation Troubleshooting
 
-8.13.7 Recover Unfinished Changes
+8.13.8 Recover Unfinished Changes
 ---------------------------------
 
 Press ‘C-e H p d’ to reopen an unfinished draft in its editor.  If
@@ -1577,7 +1613,7 @@ below before retrying or making another edit.
 
 File: emacsvox.info,  Node: Unconfirmed Speech Changes,  Prev: Recovering Aural Changes,  Up: Presentation Troubleshooting
 
-8.13.8 An Apply result is unconfirmed
+8.13.9 An Apply result is unconfirmed
 -------------------------------------
 
 Apply waits for acknowledgements from each speech stream.  After an

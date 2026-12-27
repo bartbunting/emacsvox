@@ -77,6 +77,7 @@
     ("Feedback history limit" emacsvox-settings-workflows emacsvox-settings-history "l")
     ("Aural interface history recording" emacsvox-settings-workflows emacsvox-settings-history "i")
     ("Aural Doctor and recovery" emacsvox-settings-workflows emacsvox-settings-diagnostics "d")
+    ("Speech status and recent voices" emacsvox-settings-workflows emacsvox-settings-diagnostics "v")
     ("Spatial capabilities" emacsvox-settings-workflows emacsvox-settings-diagnostics "s")
     ("Main speech diagnostics" emacsvox-settings-workflows emacsvox-settings-diagnostics "m")
     ("Notification speech diagnostics" emacsvox-settings-workflows emacsvox-settings-diagnostics "n")

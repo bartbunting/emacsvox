@@ -49,6 +49,7 @@
 (declare-function emacsvox-aural-remap-earcon-at-point "emacsvox-aural-tools" (&optional record))
 (declare-function emacsvox-edit-aural-rules "emacsvox-aural-editor" (scope &optional fragment source-buffer))
 (declare-function emacsvox-aural-home-drafts "emacsvox-aural-home" ())
+(declare-function emacsvox-speech-status "emacsvox-speech-status" ())
 
 (defun emacsvox-settings-workflows--open (feature command suffix &optional at-item)
   "Open COMMAND from FEATURE, returning to SUFFIX; optionally use captured AT-ITEM."
@@ -796,6 +797,15 @@ This report changes no routing or saved settings; q returns to this menu."
      (pop-to-buffer (emacsvox-aural-describe-spatial-capabilities)))
    'emacsvox-settings-workflows--spatial))
 
+(defun emacsvox-settings-workflows--speech-status ()
+  "Compare this buffer's policy with each running speech worker.
+See recent voices, fallback, dictionary matches and output without reading
+the speech logs.  Older workers show fewer details.  Press q to return."
+  (interactive)
+  (emacsvox-settings-workflows--open
+   'emacsvox-speech-status #'emacsvox-speech-status
+   'emacsvox-settings-workflows--speech-status))
+
 (defun emacsvox-settings-workflows--diagnostic-buffer (name suffix)
   "Show existing speech diagnostics for NAME, returning to SUFFIX."
   (let (buffer map)
@@ -1476,6 +1486,7 @@ Diagnostic logs can include private text.  Words marked as secret are masked."
   ["Inspect without changing settings"
    ("d" "Aural Doctor: findings and explicit repairs" emacsvox-settings-workflows--doctor :transient transient--do-suspend)
    ("s" "Spatial capabilities and policy" emacsvox-settings-workflows--spatial :transient transient--do-suspend)
+   ("v" "Speech status and recent voices" emacsvox-settings-workflows--speech-status :transient transient--do-suspend)
    ("m" "Main speech diagnostics" emacsvox-settings-workflows--main-diagnostics :transient transient--do-suspend)
    ("n" "Notification speech diagnostics" emacsvox-settings-workflows--notification-diagnostics :transient transient--do-suspend)]
   ["Logging"

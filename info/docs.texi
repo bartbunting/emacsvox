@@ -1,7 +1,7 @@
 @c Auto-generated, do not hand-edit.
 @c Generator Emacs: GNU Emacs 31.0.90
 @c Manifest: lisp/Makefile OBJECTS via documentation-modules.
-@c Modules: 530 loaded; 0 intentionally omitted.
+@c Modules: 531 loaded; 0 intentionally omitted.
 @c Loaded: aural/emacsvox-aural-compatibility-voice.elc aural/emacsvox-aural-compiler.elc aural/emacsvox-aural-concrete.elc aural/emacsvox-aural-description.elc aural/emacsvox-aural-explanation.elc
 @c Loaded: aural/emacsvox-aural-history.elc aural/emacsvox-aural-inspection.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-profile-service.elc
 @c Loaded: aural/emacsvox-aural-provider-markdown.elc aural/emacsvox-aural-provider-notmuch.elc aural/emacsvox-aural-provider-org-srs.elc aural/emacsvox-aural-provider-org.elc aural/emacsvox-aural-provider-workflows.elc
@@ -104,10 +104,11 @@
 @c Loaded: ui/emacsvox-aural-voice-workbench-routing.elc ui/emacsvox-aural-voice-workbench-views.elc ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc
 @c Loaded: ui/emacsvox-indentation.elc ui/emacsvox-interaction.elc ui/emacsvox-line-cues.elc ui/emacsvox-mail-quote-settings.elc ui/emacsvox-muggles-ui.elc
 @c Loaded: ui/emacsvox-omnivox-components.elc ui/emacsvox-output-settings.elc ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc
-@c Loaded: ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc
-@c Loaded: ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc
-@c Loaded: ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc ui/omnivox-library.elc ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc
-@c Loaded: voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
+@c Loaded: ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc ui/emacsvox-sound-library.elc ui/emacsvox-speech-status.elc ui/emacsvox-spelling.elc
+@c Loaded: ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc
+@c Loaded: ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc ui/omnivox-library.elc ui/omnivox-output-devices.elc
+@c Loaded: ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc
+@c Loaded: voices/voice-defs.elc
 @c Omitted: none.
 @node Emacsvox Commands And Options
 
@@ -115,7 +116,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1836 commands and 289 options.
+This chapter documents a total of 1838 commands and 289 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -438,6 +439,7 @@ This chapter documents a total of 1836 commands and 289 options.
 * emacsvox-speak-status:: Buffer and system status speech.
 * emacsvox-speak-time:: Time and date speech.
 * emacsvox-speak-windows:: Window reading and buffer selection.
+* emacsvox-speech-status:: Inspect speech in the current buffer.
 * emacsvox-speedbar:: speedbar -.
 * emacsvox-spelling:: Spelling feedback settings.
 * emacsvox-sql:: Speech enable sql-mode.
@@ -22856,6 +22858,43 @@ Default Value:
 @end verbatim
 
 @end defvar
+
+@node emacsvox-speech-status
+@section emacsvox-speech-status
+
+Check which voices spoke and which Omnivox dictionaries matched.
+The report asks running workers before announcing itself.  It works
+with logging off and omits speech text, dictionary entries and replacements.
+Review local paths and device names before sharing it.
+
+@subsection Emacsvox-Speech-Status Commands
+
+@subsubsection emacsvox-speech-status
+@deffn {Command} emacsvox-speech-status
+@findex emacsvox-speech-status
+
+@format
+Compare this buffer’s reading settings with recent Omnivox playback.
+Report each worker’s executable, voice, fallback, dictionaries and output.
+Use the arrow keys to browse, SPC to repeat, g to refresh and q to return.
+Older workers show available observations.  No speech log is required.
+@end format
+@end deffn
+
+@subsubsection emacsvox-speech-status-mode
+@deffn {Command} emacsvox-speech-status-mode
+@findex emacsvox-speech-status-mode
+
+@format
+Inspect speech settings and playback.  Use g to refresh and q to return.
+
+In addition to any hooks its parent mode
+‘emacsvox-aural-tabulated-mode’ might have run, this mode runs the
+hook ‘emacsvox-speech-status-mode-hook’, as the final or penultimate
+step during initialization.
+
+@end format
+@end deffn
 
 @node emacsvox-speedbar
 @section emacsvox-speedbar

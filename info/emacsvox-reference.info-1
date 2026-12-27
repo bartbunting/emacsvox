@@ -420,7 +420,7 @@ useful in understanding how emacsvox works with a given package; thus,
 when learning to use the Emacs Web Browser (EWW), read the *Note
 (emacs)EWW:: documentation, then *Note emacsvox-eww::.
 
-   This chapter documents a total of 1836 commands and 289 options.
+   This chapter documents a total of 1838 commands and 289 options.
 
 * Menu:
 
@@ -744,6 +744,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-speak-status:: Buffer and system status speech.
 * emacsvox-speak-time:: Time and date speech.
 * emacsvox-speak-windows:: Window reading and buffer selection.
+* emacsvox-speech-status:: Inspect speech in the current buffer.
 * emacsvox-speedbar:: speedbar -.
 * emacsvox-spelling:: Spelling feedback settings.
 * emacsvox-sql:: Speech enable sql-mode.

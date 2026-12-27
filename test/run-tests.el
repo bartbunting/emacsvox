@@ -80,6 +80,7 @@
   (require 'omnivox-punctuation-tests)
 (require 'omnivox-punctuation-profiles-tests)
 (require 'omnivox-preferences-tests)
+(require 'emacsvox-speech-status-tests)
 (require 'omnivox-recovery-tests)
 (require 'omnivox-discovery-refresh-tests)
   (require 'omnivox-engine-configuration-tests)

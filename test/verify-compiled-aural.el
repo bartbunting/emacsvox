@@ -181,6 +181,7 @@
          "ui/emacsvox-aural-editor"
          "ui/emacsvox-aural-overrides"
          "ui/emacsvox-aural-doctor"
+         "ui/emacsvox-speech-status"
          "ui/emacsvox-aural-profiles"
          "ui/emacsvox-aural-voice-palettes"
          "ui/emacsvox-aural-change-feedback"
@@ -283,6 +284,7 @@
          emacsvox-aural-editor-normalized-rules
          emacsvox-aural-overrides--collect
          emacsvox-aural-doctor--finding
+         emacsvox-speech-status
          emacsvox-aural-profiles--ids
          emacsvox-aural-voice-palettes--active-id
          emacsvox-aural-change-feedback

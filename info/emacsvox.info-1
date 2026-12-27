@@ -4075,7 +4075,8 @@ Menu           Destinations
                semantic vocabulary.
 ‘C-e H p’      Profiles, palettes, changed settings, and retained
                drafts.
-‘C-e H D’      Doctor, spatial capabilities, and speech diagnostics.
+‘C-e H D’      Speech status, Aural Doctor, spatial capabilities and
+               diagnostic logs.
 
    Editors keep their own controls for detailed changes.  In an editor's
 table, ‘<RET>’ opens a selected destination, details, or expandable

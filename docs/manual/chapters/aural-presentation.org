@@ -379,7 +379,7 @@ Choose a focused menu for your task:
 | ~C-e H o~ | Sounds, output volumes, notifications, and spatial controls. |
 | ~C-e H r~ | Presentation Options, scoped rules, training, and semantic vocabulary. |
 | ~C-e H p~ | Profiles, palettes, changed settings, and retained drafts. |
-| ~C-e H D~ | Doctor, spatial capabilities, and speech diagnostics. |
+| ~C-e H D~ | Speech status, Aural Doctor, spatial capabilities and diagnostic logs. |
 
 Editors keep their own controls for detailed changes. In an editor's table,
 ~RET~ opens a selected destination, details, or expandable group.
@@ -3427,6 +3427,8 @@ For the keys in a particular Aural interface, use its ~?~ Help.
 
 For a problem with otherwise working speech, choose the closest symptom:
 
+- [[speech-status][The voice or pronunciation changed]]. Compare your buffer's settings
+  with what started playing on each speech stream.
 - [[*A saved voice change is not audible][I saved a voice change but cannot hear it]]. Check selection, the named
   voice, overrides and engine support in that order.
 - [[*A setting disappeared after restarting][A setting disappeared after restarting]]. Establish what was saved and
@@ -3450,6 +3452,43 @@ A missing custom voice name is a configuration error. Ordinary speech keeps
 the text by using an unstyled voice and records a diagnostic; it does not
 invent the missing palette entry. Explain and Aural Doctor can locate that
 unresolved reference.
+
+*** Check which voice spoke
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+<<speech-status>>
+#+findex: emacsvox-speech-status
+#+cindex: speech status, recent voices and dictionary matches
+
+Read a short example in the affected buffer. Press ~C-e H D v~ for
+/Speech status and recent voices/ or run ~M-x emacsvox-speech-status RET~.
+The read-only table opens with a short introduction. In the first
+column, Up and Down read whole rows. Left and Right move between columns.
+Press ~SPC~ to repeat a row, ~g~ to check again or ~q~ to return.
+
+The /Buffer/ rows describe your reading settings. Under /Main/ and
+/Notification/, check /Last speech/ for the engine and physical voice
+that started playing. /Why this voice/ explains the selection and any
+reported problem with the first choice. If a line switched languages
+and ended in your usual voice, look in /Earlier speech/ for the switch.
+Each worker reports up to four recent starts. Menu announcements also
+count, so bind the command to a key if they displace your example.
+
+Compare /Last settings/ with /Worker now/. For example, a French document
+can use a French word dictionary while notifications keep their usual
+settings. /Dictionaries used/ lists the Omnivox dictionaries that matched
+the speech by application and language. /Eligible dictionaries/ lists
+those the worker could use now. Omnivox bypasses those dictionaries
+for isolated letters. Emacsvox sends some character names as ordinary
+speech. Its own pronunciation tables are separate.
+
+/Running copy/ identifies the worker's version and executable. /Output/
+shows the channel and available device information. Null output consumes
+speech silently. A playback start cannot confirm what you heard.
+Older servers, remote speech and emergency speech provide fewer details.
+The report omits speech text, dictionary entries and replacements. Review
+local paths and device names before sharing it.
 
 *** A saved voice change is not audible
 :PROPERTIES:
