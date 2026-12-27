@@ -285,6 +285,46 @@ func checkMixedPlayback(_ root: String, voices: String) throws {
   played.last!()
   precondition(output.started.isEmpty)
 
+  // Tab waits behind character echo. Some writes end with didFinish alone,
+  // even while the last PCM callback is still handing samples to the mixer.
+  try send(["l {r}", "q {src/}", "emacsvox_tracked_dispatch 126"])
+  precondition(readings.last?.text == "r")
+  let letter = NSObject(), directory = NSObject()
+  var endings: [WireSpeechInput.End] = []
+  let echo = WireSpeechInput(letter) { [finish = end!] reason in
+    endings.append(reason)
+    finish(reason == .didFinish)
+  }
+  echo.buffer(frames: 1) {
+    echo.finish(.didFinish, for: letter)
+    precondition(endings.isEmpty)
+    ready?((14, 1))
+  }
+  precondition(queued.last == 14 && endings == [.didFinish])
+  precondition(readings.last?.text == "r")
+  played.last!()
+  precondition(readings.last?.text?.hasPrefix("src") == true)
+  let tab = WireSpeechInput(directory) { [finish = end!] reason in
+    endings.append(reason)
+    finish(reason == .emptyBuffer)
+  }
+  tab.finish(.didFinish, for: letter)
+  precondition(tab.progress.otherUtterances == 1 && tab.progress.end == nil)
+  echo.buffer(frames: 0) { preconditionFailure("published a late end buffer") }
+  tab.buffer(frames: 1024) { ready?((15, 1024)) }
+  tab.buffer(frames: 0) { preconditionFailure("published an end buffer") }
+  tab.finish(.didFinish, for: directory)
+  precondition(queued.last == 15 && endings == [.didFinish, .emptyBuffer])
+  precondition(!replies.contains("__EMACSVOX_TRACKED__ 126 completed"))
+  played.last!()
+  precondition(replies.last == "__EMACSVOX_TRACKED__ 126 completed" && output.started.isEmpty)
+
+  let cancelled = WireSpeechInput(letter) { endings.append($0) }
+  cancelled.finish(.didCancel, for: letter)
+  cancelled.finish(.didFinish, for: letter)
+  cancelled.buffer(frames: 1) { preconditionFailure("published cancelled speech") }
+  precondition(endings == [.didFinish, .emptyBuffer, .didCancel])
+
   // An unavailable voice retries only the unheard suffix, including its tone.
   played.removeAll()
   output.started.removeAll()

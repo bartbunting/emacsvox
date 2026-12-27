@@ -25,14 +25,7 @@ final class WireMixer {
     let ticket: WireSpeechTrace.Ticket?
     let attempt: WireSynthesisAttempt, synth: AVSpeechSynthesizer
     let expectsAudio: Bool
-    private let callbackLock = NSLock()
-    private var callbackSeen = false
-    func receivedCallback() { callbackLock.lock(); callbackSeen = true; callbackLock.unlock() }
-    var waitingForFirstCallback: Bool {
-      callbackLock.lock()
-      defer { callbackLock.unlock() }
-      return !callbackSeen
-    }
+    var input: WireSpeechInput?                               // main queue, retains the weak delegate
     var level = WireTraceLevel(), inputFrames = 0, inputBuffers = 0 // render queue
     var deadline = ProcessInfo.processInfo.systemUptime + 3   // main queue
     var inputFull = false                                     // main queue
@@ -75,6 +68,7 @@ final class WireMixer {
     wakeProducer()
     if let capture = current {
       current = nil
+      capture.input = nil
       capture.attempt.finish(OvSpeechCancelled)
       capture.synth.stopSpeaking(at: .immediate)
     }
@@ -149,16 +143,30 @@ final class WireMixer {
     trace.append(ticket, "Part \(part), requested anchors \(bookmarks?.marks.map(\.offset) ?? []), SSML \(bookmarks?.needsBookmarks == true). Apple speechString \(utterance.speechString.debugDescription)")
     if let bookmarks, bookmarks.needsBookmarks { trace.append(ticket, "SSML request \(bookmarks.ssml.debugDescription)") }
     capture.writingPart = part
-    capture.deadline = ProcessInfo.processInfo.systemUptime + 3
-    let collect: AVSpeechSynthesizer.BufferCallback = { [weak self, weak capture] buffer in
+    let started = ProcessInfo.processInfo.systemUptime
+    capture.deadline = started + 3
+    let input = WireSpeechInput(utterance) { [weak self, weak capture] reason in
       guard let self, let capture else { return }
-      capture.receivedCallback()
-      let pcm = buffer as? AVAudioPCMBuffer
-      let stride = Int(pcm?.format.streamDescription.pointee.mBytesPerFrame ?? 0)
+      self.work.async {
+        guard capture.part == part, !capture.ended else { return }
+        self.trace.append(ticket, "Part \(part) ended with \(reason.rawValue) after \(Int((ProcessInfo.processInfo.systemUptime - started) * 1000)) ms.")
+        switch reason {
+        case .emptyBuffer, .didFinish:
+          self.receive(.success(nil), capture, stride: 0)
+        case .didCancel, .invalidBuffer:
+          _ = self.post(nil, capture, end: true)
+        }
+      }
+    }
+    capture.input = input
+    capture.synth.delegate = input
+    let collect = input.collect { [weak self, weak capture] buffer in
+      guard let self, let capture else { return }
+      let stride = Int(buffer.format.streamDescription.pointee.mBytesPerFrame)
       // Apple can deliver PCM on main. Leave that queue free for Stop.
       if Thread.isMainThread {
         guard self.current === capture, capture.writingPart == part, !capture.inputFull else { return }
-        let bytes = Int(pcm?.frameLength ?? 0) * Int(pcm?.format.channelCount ?? 0) * 4
+        let bytes = Int(buffer.frameLength) * Int(buffer.format.channelCount) * 4
         self.capacity.lock()
         capture.inputFull = bytes > 64 * 1024 * 1024 - self.pendingInputBytes
         if !capture.inputFull { self.pendingInputBytes += bytes }
@@ -203,7 +211,11 @@ final class WireMixer {
   private func watch(_ capture: Capture) {
     let remaining = capture.deadline - ProcessInfo.processInfo.systemUptime
     if remaining <= 0 {
-      end(capture, ok: false, synthesisFailed: capture.waitingForFirstCallback)
+      let progress = capture.input?.progress ?? WireSpeechInput.Progress()
+      trace.append(capture.ticket, "Part \(capture.writingPart) timed out. Last buffer frames \(progress.lastFrames ?? 0), " +
+        "end \(progress.end?.rawValue ?? "none"), replies for other utterances \(progress.otherUtterances), speaking \(capture.synth.isSpeaking).")
+      let silent = capture.writingPart == 0 && progress.lastFrames == nil && progress.end == nil
+      end(capture, ok: false, synthesisFailed: silent)
       return
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { [weak self, weak capture] in
@@ -215,6 +227,7 @@ final class WireMixer {
   private func end(_ capture: Capture, ok: Bool, synthesisFailed: Bool = false) {
     guard current === capture else { return }
     current = nil
+    capture.input = nil
     capture.attempt.finish(synthesisFailed ? OvSpeechFailed : (ok ? OvSpeechSucceeded : OvSpeechCancelled))
     if !ok { wakeProducer(); capture.synth.stopSpeaking(at: .immediate) }
     capture.finished(ok)
