@@ -6812,6 +6812,8 @@ boundaries; the application chapters give the complete workflows.
 @anchor{Shell/comint Term EAT and Ghostel}Shell/comint@comma{} Term@comma{} EAT and Ghostel
 
 
+@anchor{Shell/comint and EAT}
+
 Shell/comint's settings belong to the captured buffer for its lifetime and
 have no Save action. Background reading needs automatic speech enabled; see
 @ref{Desktop Applications,Terminal applications,,emacsvox,} for the controls. Search at @kbd{C-e H /} finds @code{comint}

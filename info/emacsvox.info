@@ -173,6 +173,7 @@ Node: Output Volumes359599
 Node: Integration Speech Settings360738
 Ref: Integration speech settings360941
 Ref: Shell/comint Term EAT and Ghostel361844
+Ref: Shell/comint and EAT361881
 Ref: Agent Shell Org and EWW363034
 Ref: Notmuch and shared choice-list navigation364210
 Node: Presentation Profiles365092

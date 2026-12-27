@@ -3166,6 +3166,8 @@ boundaries; the application chapters give the complete workflows.
 :TEXINFO_NODE: no
 :END:
 
+<<Shell/comint and EAT>>
+
 Shell/comint's settings belong to the captured buffer for its lifetime and
 have no Save action. Background reading needs automatic speech enabled; see
 [[info:emacsvox#Desktop Applications][Terminal applications]] for the controls. Search at ~C-e H /~ finds =comint=
