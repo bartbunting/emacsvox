@@ -294,9 +294,13 @@
           (when-let* ((request (map-elt (cdr entry) :permission-request-id)))
             (let ((data `((:request-id . ,request) (:tool-call-id . ,(car entry))
                           (:tool-call . ,(cdr entry)))))
+              ;; A subscription survives a switch to another buffer.  Use the
+              ;; receiving frame's window, even when the desktop started sync.
               (iphone-frame-speech--packet
                owner "permission" (iphone-frame-speech--permission-id request)
-               (emacsvox-agent-shell--permission-announcement (list (cons :data data)))))))))))
+               (if (emacsvox-agent-shell--session-in-window-p buffer (frame-selected-window frame))
+                   (emacsvox-agent-shell--permission-announcement (list (cons :data data)))
+                 "Permission request. Review the operation in Agent Shell.")))))))))
 
 (defun iphone-frame-speech-control (id action serial)
   "Stop, resynchronise or detach the phone frame owning ID."

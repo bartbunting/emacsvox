@@ -290,6 +290,7 @@ async function main() {
     if (routed) {
       await until('pending request restored from Agent Shell state', () => after.some(p => p.type === 'permission' && p.id === pendingRequest));
       assert.equal(after.filter(p => p.type === 'permission' && p.id === pendingRequest).length, 1);
+      assert.match(after.find(p => p.type === 'permission' && p.id === pendingRequest).text, /Inspect test/);
       const beforeOldReply = desktop.length;
       await observe(`(with-selected-frame ${pc} (with-current-buffer iphone-test--reply-buffer
         (funcall iphone-test--acp-reply '((outcome . "injected")))))`);
@@ -299,8 +300,12 @@ async function main() {
         const prompt = `(with-selected-frame ${phone}
           (when-let* ((w (active-minibuffer-window)))
             (with-current-buffer (window-buffer w) (minibuffer-contents-no-properties))))`;
+        // An emacsclient inspection can switch frames between C-x and b.
+        // Wait for the terminal to display the prompt before inspecting Emacs.
+        const start = after.length;
         ws.send('key \x18b');
-        await until('phone buffer prompt', async () => await observe(prompt) !== 'nil').catch(async error => {
+        await until('phone buffer prompt', () => after.slice(start).some(packet =>
+          packet.type === 'screen' && /Switch to buffer/i.test(packet.text))).catch(async error => {
           const state = await observe(`(with-selected-frame ${phone}
             (list (buffer-name (window-buffer)) last-command (minibuffer-depth) (current-message)))`);
           throw new Error(error.message + ', terminal state ' + state + ', screen ' +
@@ -621,8 +626,9 @@ async function main() {
         await until('SSH edit buffer', async () => (await observe('(buffer-name (window-buffer ' + phoneWindow + '))')) === '"Phone resume draft"');
         packets.length = 0;
         await observe('(with-selected-window ' + phoneWindow + ' (iphone-test-permission) nil)');
-        await until('practice permission reaches the subscribed frame', () =>
-          packets.some(p => p.type === 'permission' && /lighthouse notes.*Allow once.*Reject/.test(p.text)));
+        await until('practice permission reaches the subscribed frame', () => packets.some(p => p.type === 'permission'));
+        const background = packets.find(p => p.type === 'permission');
+        assert.equal(background.text, 'Permission request. Review the operation in Agent Shell.');
         assert.ok(field.down('j', {code:'KeyJ'}));
         await until('character echo during permission', () => packets.some(p => p.type === 'letter' && p.text === 'j'));
         assert.ok(!packets.some(p => p.type === 'stop' && p.scope === 'all'));
@@ -631,7 +637,8 @@ async function main() {
         await observe('(with-current-buffer "Phone resume draft" (save-excursion (goto-char (point-max)) (insert " other edits")))');
         const resumed = await attachSSH();
         await until('pending permission on resuming the edit buffer', () => resumed.some(p => p.type === 'permission'));
-        assert.equal(resumed.filter(p => p.type === 'permission').length, 1);
+        assert.deepEqual(resumed.filter(p => p.type === 'permission'), [background],
+          'reconnecting to a draft keeps the pending command and its choices private');
         assert.equal(await observe('(buffer-name (window-buffer ' + phoneWindow + '))'), '"Phone resume draft"');
         assert.equal(await observe('(window-point ' + phoneWindow + ')'), '2');
         sshKeys('k');
@@ -654,6 +661,11 @@ async function main() {
         sshKeys('\x1bxiphone-test-permission\r');
         await until('phone reviews the pending choices', async () => (await observe(
           '(with-selected-window ' + phoneWindow + ' (get-text-property (point) \'agent-shell-permission-button))')) === 't');
+        const beforeSync = resumed.length;
+        await observe(`(iphone-frame-speech-control (frame-parameter (window-frame ${phoneWindow}) 'emacsvox-phone-id) 'sync 0)`);
+        await until('the focused conversation restores the operation and choices', () =>
+          resumed.slice(beforeSync).some(p => p.type === 'permission' && p.id === newRequest &&
+            /lighthouse notes.*Allow once.*Reject/.test(p.text)));
         sshKeys('y');
         await until('phone answers the practice request', () =>
           resumed.some(p => p.type === 'resolved' && p.id === newRequest));
