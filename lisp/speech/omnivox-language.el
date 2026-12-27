@@ -68,6 +68,14 @@ set to range, fr also matches fr-CA.  ON-MISSING is usual or pause."
                                                    (string :tag "Voice ID")))))))
   :group 'tts)
 
+(defun omnivox-language--pronunciation-context (process)
+  "Return the application command for a capable PROCESS on connect or reset.
+The reading language travels separately with each foreground timeline."
+  (when (and (processp process)
+             (member "pronunciation_dictionaries_v1"
+                     (plist-get (process-get process 'omnivox--control-capabilities) :features)))
+    "tts_set_pronunciation_context emacs -\n"))
+
 (defun omnivox-language--tag-p (tag)
   "Return non-nil for a supported nonempty language TAG."
   (let ((case-fold-search nil))

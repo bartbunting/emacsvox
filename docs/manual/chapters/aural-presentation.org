@@ -2459,9 +2459,10 @@ Global rate changes also affect the current buffer. A named voice's relative rat
 modifies this base as described in [[info:emacsvox#Voice Adjustments][Voice Adjustments]].
 
 In Speech settings, press ~p~ for the punctuation menu. Choose ~n~ for
-none, ~s~ for some or ~a~ for all punctuation. That menu's ~p~ offers the
-built-in levels and available named profiles. In buffer scope, ~r~ restores
-automatic mode policy. Press ~q~ to return to Speech settings.
+none, ~s~ for some, ~m~ for [[most-punctuation][most]] or ~a~ for all punctuation.
+That menu's ~p~ offers the built-in levels and available named profiles.
+In buffer scope, ~r~ restores automatic mode policy. Press ~q~ to return
+to Speech settings.
 
 To change how a character sounds, press ~e~ in the punctuation menu. In
 the Omnivox pronunciation editor, lowercase ~s~ saves overrides on the

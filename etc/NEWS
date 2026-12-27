@@ -71,6 +71,23 @@ Eloquence or Clarus choice. Choose /Copy tuning to another synthesiser/
 to compare samples, review settings that cannot transfer and add a
 fallback to your draft. Your primary voice stays the same.
 
+** Hear symbols in filenames and code
+
+Press ~C-e H s p m~ to choose /Most/ for the current buffer. Close
+the menus with ~C-q~ and read a line with ~C-e l~. A supporting
+Omnivox names symbols in filenames and leaves sentence endings and
+decimal points to the voice. Press ~C-e H s p r~ to restore the
+automatic choice. Older servers use /Some/ for /Most/.
+
+Emacsvox also identifies itself as =emacs= to Omnivox servers that
+support word pronunciations by application. A buffer's reading language
+can select a different pronunciation for foreground speech. After
+editing the host dictionaries, run ~M-x omnivox-reload-preferences RET~.
+
+Choosing /Most/ needs no file change. Saving overrides for /Most/, a
+profile based on it or host word dictionaries requires configuration
+version 5. Omnivox 1.20.0 and earlier cannot read that version.
+
 ** Recover speech with Omnivox
 
 When you run ~M-x tts-recover RET~, Emacsvox now handles a confirmed

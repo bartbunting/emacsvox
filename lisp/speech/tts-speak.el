@@ -228,7 +228,7 @@ use their existing isolated-letter behavior."
   (emacsvox-aural--delivery-send-typed
    tts-speaker-process
    (format "tts_sync_state %s %s %s %s\n"
-           (omnivox-punctuation-profiles--fallback tts-punctuation-mode)
+           (omnivox-punctuation-profiles--wire-level tts-punctuation-mode tts-speaker-process)
            (if tts-split-caps 1 0)
            ;; Capitalization presentation is now carried by concrete aural
            ;; actions.  Disable legacy server-side scanning to avoid a second
@@ -318,17 +318,21 @@ use their existing isolated-letter behavior."
   (let ((profile (omnivox-punctuation-profiles--command mode tts-speaker-process)))
     (emacsvox-aural--delivery-send-typed
      tts-speaker-process
-     (concat (format "tts_set_punctuations %s\n" (omnivox-punctuation-profiles--fallback mode))
+     (concat (format "tts_set_punctuations %s\n"
+                     (omnivox-punctuation-profiles--wire-level mode tts-speaker-process))
              profile "d\n")
      (if profile '(neutral neutral clear) '(neutral clear)))))
 
 ;;;;  reset
 
 (defun tts--protocol-reset ()
-  (let ((route (omnivox-audio-channels--reset-command tts-speaker-process)))
+  (let ((route (omnivox-audio-channels--reset-command tts-speaker-process))
+        (context (omnivox-language--pronunciation-context tts-speaker-process)))
     (emacsvox-aural--delivery-send-typed
-     tts-speaker-process (concat "tts_reset \n" route)
-     (if route '(clear neutral) 'clear))))
+     tts-speaker-process (concat "tts_reset \n" route context)
+     (cond ((and route context) '(clear neutral neutral))
+           ((or route context) '(clear neutral))
+           (t 'clear)))))
 
 ;;;   user customizations:
 
@@ -463,8 +467,8 @@ also set the global default and use it in the current buffer."
   presentation)
 
 (defconst tts-punctuation-mode-alist
-  '("some" "all" "none")
-  "List of  punctuation modes.")
+  '("some" "most" "all" "none")
+  "Built-in punctuation levels.")
 
 (defcustom tts-punctuation-mode-policy-alist
   '((agent-shell-mode . all)
@@ -496,17 +500,18 @@ also set the global default and use it in the current buffer."
     (text-mode . some))
   "Automatic punctuation modes, ordered from specific to general.
 
-Each entry maps a major mode to `all', `some', `none', or
-(profile ID FALLBACK), with a named Omnivox profile string and built-in fallback.  The first entry
+Each entry maps a major mode to `none', `some', `most', `all', or
+(profile ID FALLBACK), with a named Omnivox profile string and built-in
+fallback.  Older servers use `some' for `most'.  The first entry
 for which `derived-mode-p' succeeds supplies the buffer policy.  A buffer
 override set through `tts-set-punctuations' takes precedence.  When no entry
 matches, the default value of `tts-punctuation-mode' is used."
   :type '(alist
           :key-type (symbol :tag "Major mode")
           :value-type
-          (choice (const all) (const some) (const none)
+          (choice (const all) (const most) (const some) (const none)
                   (list :tag "Named Omnivox profile" (const profile) (string :tag "ID")
-                        (choice :tag "Built-in fallback" (const all) (const some) (const none)))))
+                        (choice :tag "Built-in fallback" (const all) (const most) (const some) (const none)))))
   :group 'tts)
 
 (defvar-local tts-punctuation-mode-override nil
@@ -1557,10 +1562,10 @@ The result is a plist containing `:mode', `:source-kind', and `:source'."
 
 (defun tts-set-punctuations (mode &optional prefix)
   "Set punctuation mode to MODE.
-Values are `some', `all', `none', or (profile ID FALLBACK).
-Named profiles require matching worker catalogues; otherwise use FALLBACK.
-Interactive PREFIX arg means set   the global default value, and then set the
-current local  value to the result."
+Values are `none', `some', `most', `all', or (profile ID FALLBACK).
+Most names symbols in code and filenames while preserving sentence endings.
+Older servers use `some' for `most'.  An unavailable profile uses FALLBACK.
+With PREFIX also make this the global default."
   (interactive (list (omnivox-punctuation-profiles--read) current-prefix-arg))
   (omnivox-punctuation-profiles--fallback mode)
   (cond
@@ -1599,7 +1604,7 @@ Interactive PREFIX arg makes the new setting global."
   (cond
    ((eq 'all (omnivox-punctuation-profiles--fallback tts-punctuation-mode))
     (tts-set-punctuations-to-some prefix))
-   ((memq (omnivox-punctuation-profiles--fallback tts-punctuation-mode) '(some none))
+   ((memq (omnivox-punctuation-profiles--fallback tts-punctuation-mode) '(some most none))
     (tts-set-punctuations-to-all prefix)))
   (when (called-interactively-p 'interactive)
     (emacsvox-icon 'button)
@@ -1646,7 +1651,7 @@ important to be interrupted.")
   "Notify speaker  process handle.")
 
 (defvar-local tts-punctuation-mode 'all
-  "Punctuation state (some, all or none).
+  "Punctuation level (none, some, most or all) or named profile.
 Set by \\[tts-set-punctuations].")
 
 (defvar tts-servers-alist nil

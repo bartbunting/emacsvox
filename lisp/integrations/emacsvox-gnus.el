@@ -78,6 +78,7 @@ When nil, use the general punctuation policy."
   :type '(choice
           (const  :tag "Use General Policy" nil)
           (const  :tag "some" some)
+          (const  :tag "most" most)
           (const  :tag "all" all))
   :group 'emacsvox-gnus)
 

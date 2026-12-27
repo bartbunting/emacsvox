@@ -525,6 +525,10 @@ as the default across restarts; mode policies still take precedence."
    ("s" (lambda () (emacsvox-aural-menu--punctuation-choice 'some "Some"))
     (lambda () "Speak selected punctuation." (interactive)
       (emacsvox-aural-menu--set-punctuation 'some)) :transient t)
+   ("m" (lambda () (emacsvox-aural-menu--punctuation-choice 'most "Most"))
+    (lambda () "Name symbols in code and filenames while keeping sentence endings quiet.
+Older speech servers use Some." (interactive)
+      (emacsvox-aural-menu--set-punctuation 'most)) :transient t)
    ("a" (lambda () (emacsvox-aural-menu--punctuation-choice 'all "All"))
     (lambda () "Speak all punctuation." (interactive)
       (emacsvox-aural-menu--set-punctuation 'all)) :transient t)

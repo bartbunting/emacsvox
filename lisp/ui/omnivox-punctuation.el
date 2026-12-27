@@ -68,8 +68,14 @@
             (plist-get reply :review)))
       (when (process-live-p service) (delete-process service)))))
 
-(defun omnivox-punctuation--tables (data &optional levels)
-  "Decode punctuation tables in host plist DATA for LEVELS or built-ins."
+(defun omnivox-punctuation--builtins (review)
+  "Offer only the built-in tables supplied by the speech host in REVIEW."
+  (if (plist-member (plist-get review :defaults) :most)
+      omnivox-punctuation-profiles--levels
+    '("none" "some" "all")))
+
+(defun omnivox-punctuation--tables (data levels)
+  "Decode punctuation tables in host plist DATA for LEVELS."
   (mapcar
    (lambda (level)
      (let ((table (make-hash-table :test #'equal))
@@ -81,22 +87,24 @@
              (error "Invalid host punctuation entry"))
            (puthash key value table)))
        (cons level table)))
-   (or levels '("none" "some" "all"))))
+   levels))
 
 (defun omnivox-punctuation--accept (review)
   "Replace this buffer's saved baseline and draft with host REVIEW."
   (unless (and (stringp (plist-get review :path))
                (string-match-p "\\`[a-f0-9]\\{64\\}\\'" (or (plist-get review :sha256) "")))
     (error "Missing punctuation file identity"))
-  (let ((defaults (omnivox-punctuation--tables (plist-get review :defaults)))
-        (draft (omnivox-punctuation--tables (plist-get review :overrides)))
-        (profiles (plist-get review :profiles)) metadata)
+  (let* ((levels (omnivox-punctuation--builtins review))
+         (defaults (omnivox-punctuation--tables (plist-get review :defaults) levels))
+         (draft (omnivox-punctuation--tables (plist-get review :overrides) levels))
+         (profiles (plist-get review :profiles)) metadata)
     (while profiles
       (let* ((id (substring (symbol-name (pop profiles)) 1))
              (entry (pop profiles)) (base (plist-get entry :base)))
-        (unless (and (stringp base)
+        (unless (and (member base levels)
                      (omnivox-punctuation-profiles--mode-p (list 'profile id (intern base))))
           (error "Invalid saved punctuation profile"))
+        (setq id (omnivox-punctuation-profiles--label id))
         (push (cons id base) metadata)
         (setq defaults (append defaults (list (cons id (copy-hash-table (cdr (assoc base defaults))))))
               draft (append draft (omnivox-punctuation--tables
@@ -246,9 +254,17 @@
   (unless (omnivox-punctuation--dirty-p) (user-error "No punctuation changes to save"))
   (let ((tables (make-hash-table :test #'equal)) (profiles (make-hash-table :test #'equal)))
     (dolist (entry omnivox-punctuation--draft)
-      (if-let* ((base (cdr (assoc (car entry) omnivox-punctuation--profiles))))
-          (puthash (car entry) (list :base base :overrides (cdr entry)) profiles)
-        (puthash (car entry) (cdr entry) tables)))
+      (let* ((name (car entry))
+             (base (cdr (assoc name omnivox-punctuation--profiles))))
+        (cond
+         (base
+          (puthash (if (equal name (omnivox-punctuation-profiles--label "most")) "most" name)
+                   (list :base base :overrides (cdr entry)) profiles))
+         ;; Editing an older level alone should not raise the minimum server
+         ;; version.  An explicit empty object clears the last Most override.
+         ((or (not (equal name "most")) (> (hash-table-count (cdr entry)) 0)
+              (plist-member (plist-get omnivox-punctuation--review :overrides) :most))
+          (puthash name (cdr entry) tables)))))
     ;; Errors deliberately leave the draft and original revision intact.
     (omnivox-punctuation--accept
      (omnivox-punctuation--request
@@ -266,11 +282,15 @@
 (defun omnivox-punctuation-new-profile (id base)
   "Create draft profile ID inheriting built-in BASE; Save does not activate it."
   (interactive (list (read-string "Profile ID (lowercase): ")
-                     (completing-read "Inherit built-in level: " '("none" "some" "all") nil t)))
+                     (completing-read "Inherit built-in level: "
+                                      (omnivox-punctuation--builtins omnivox-punctuation--review) nil t)))
   (unless (plist-member omnivox-punctuation--review :profiles)
     (user-error "Update Omnivox to create named punctuation profiles"))
-  (unless (and (stringp base) (omnivox-punctuation-profiles--mode-p (list 'profile id (intern base))))
+  (unless (member base (omnivox-punctuation--builtins omnivox-punctuation--review))
+    (user-error "Choose a built-in level available on this speech host"))
+  (unless (omnivox-punctuation-profiles--mode-p (list 'profile id (intern base)))
     (user-error "Use 1–32 lowercase letters, digits, hyphens or underscores, starting with a letter"))
+  (setq id (omnivox-punctuation-profiles--label id))
   (when (member id omnivox-punctuation--levels) (user-error "Profile already exists"))
   (when (>= (length omnivox-punctuation--profiles) 32) (user-error "At most 32 profiles are supported"))
   (push (cons id base) omnivox-punctuation--profiles)
@@ -366,12 +386,15 @@
     (princ "a adds a character; d restores the selected default in this level.\n")
     (princ "s saves all levels and profiles. Saving never restarts speech.\n")
     (princ "R reloads saved punctuation independently.\n")
-    (princ "M-x omnivox-reload-preferences also reloads capital pitch, chunking and Reset defaults.\n")
+    (princ "M-x omnivox-reload-preferences also reloads word dictionaries, capital pitch, chunking and Reset defaults.\n")
     (princ "Failed reload keeps working speech. A pending outcome can finish later.\n")
     (princ "r explicitly restarts both speech workers after confirmation.\n")
     (princ "g refreshes from the file and asks before discarding edits.\n")
     (princ "q returns to the previous view and retains your unfinished draft.\n\n")
     (princ "Preserve leaves the character for the engine's pronunciation and pauses.\n")
+    (when (plist-member (plist-get omnivox-punctuation--review :defaults) :most)
+      (princ "Most names symbols in code and filenames. With its default names,\n")
+      (princ "sentence endings, decimal points and apostrophes inside words stay quiet.\n"))
     (princ "Org normally selects some. Configure both straight and curly apostrophes\n")
     (princ "there to name them in prose. Each built-in level is independent.\n")
     (princ "After reload, tts-set-punctuations offers available foreground profiles.\n")
