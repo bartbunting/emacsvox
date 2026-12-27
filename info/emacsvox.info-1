@@ -2779,8 +2779,8 @@ the current buffer unless their Help specifies a global prefix form.
 ‘C-e d DIGIT’
      Choose one of ten predefined rates with ‘0’ through ‘9’.
 ‘C-e d p’
-     Choose ‘some’, ‘all’, or ‘none’ with ‘tts-set-punctuations’.  A
-     supporting host also offers named profiles, described below.
+     Choose ‘none’, ‘some’, ‘most’ or ‘all’ with ‘tts-set-punctuations’.
+     A supporting host also offers named profiles, described below.
 ‘C-e d s’
      Toggle splitting of mixed-capital identifiers into words.
 ‘C-e d c / C-e d C’
@@ -2832,19 +2832,38 @@ the current buffer unless their Help specifies a global prefix form.
      session.  ‘M-x emacsvox-set-indentation-presentation’ remains a
      direct alternative.
 
-     The following punctuation sections are reference material for
-     changing individual pronunciations.  They are not prerequisites for
-     ordinary reading.  Reusable palettes/profiles, engine-specific
-     tuning, and the wider output model belong to *note Aural
-     Presentation: Aural Presentation.  For isolated-letter rate, quiet
-     speech and text filters, follow *note Adjust reading controls:
-     reading-controls-and-filters.
+  2. Hear symbols in filenames and code
 
-  2. Edit Punctuation Pronunciations
+     Try _Most_ when you want to hear brackets and operators without
+     naming every comma or full stop.  In a temporary text buffer, type
+     this line.
 
-     A punctuation level decides how much punctuation is spoken; the
-     pronunciation editor changes how particular characters are read.
-     Open it with ‘C-e H s p e’ or ‘M-x omnivox-punctuation’.
+          Open file_name.rs. It costs $2.50!
+
+     Press ‘C-e H s p m’ to select _Most_ for this buffer.  Close the
+     menus with ‘C-q’ and read the line with ‘C-e l’.  With the Omnivox
+     defaults, listen for “line” between “file” and “name” and “dot”
+     before “rs”.  Omnivox leaves the sentence endings and decimal point
+     to the voice.  Character review still reads the original
+     characters.
+
+     Press ‘C-e H s p r’ and close the menus to restore the automatic
+     choice for this mode.  If you previously selected a particular
+     level or profile, choose it again with ‘C-e d p’.  To hear names
+     for commas, question marks and apostrophes, select _All_.
+
+     _Most_ needs a supporting speech server.  With Omnivox releases
+     through 1.20.0, Emacsvox uses _Some_ instead.  It keeps your
+     selection and checks each speech worker separately.  Choosing
+     _Most_ leaves the host configuration file unchanged.
+
+  3. Edit Punctuation Pronunciations
+
+     To change how one character sounds at a particular level, open the
+     pronunciation editor with ‘C-e H s p e’ or ‘M-x
+     omnivox-punctuation’.  For example, you can ask Omnivox to say
+     “underscore” in place of “line” at _Most_ and leave the other
+     levels alone.
 
      This interface needs the bundled local launcher and the host's
      punctuation-editor capability.  Older hosts report that an update
@@ -2857,8 +2876,8 @@ the current buffer unless their Help specifies a global prefix form.
      default/override origin.  The initial level is _some_.
 
      ‘l’
-          Choose none, some, or all, each with independent overrides;
-          supporting hosts also offer named profiles.
+          Choose a level or named profile.  The host supplies the
+          available choices.
      ‘RET’
           Speak a name, preserve the character, or restore its shipped
           default.
@@ -2894,27 +2913,30 @@ the current buffer unless their Help specifies a global prefix form.
        1. Save And Activate Changes
 
           Saving rejects a file or target changed since review and
-          retains the draft for reconciliation.  Other configuration is
-          preserved.  A named-profile-capable host writes Omnivox
-          configuration version 4, unreadable by 1.16.0 and earlier.
-          The older built-in-only editor writes version 3, requiring
-          1.15.0 or newer.  Do not save a shared file with a format
-          another selected executable cannot read.  Capability and
-          configuration-format checks matter even when the main
-          installation uses a newer supported release.
+          retains the draft for reconciliation.  Saving preserves
+          unrelated settings.  Before editing a shared file, keep a
+          backup and check the oldest Omnivox that uses it.  The
+          original editor writes version 3, which requires Omnivox
+          1.15.0.  Named profiles require version 4 and Omnivox 1.17.0
+          or newer.
+
+          Saving a _Most_ override, a profile based on _Most_ or a word
+          dictionary uses version 5.  Omnivox releases through 1.20.0
+          cannot read that file.  Restore your backup before returning
+          to an older server.
 
           The editor's ‘s’ saves pronunciation data.  With Omnivox
           1.19.0 or newer, ‘R’ applies saved punctuation while speech
           continues, reporting main and notification results separately.
           Failed reload leaves the working policy in place.  Use ‘M-x
           omnivox-reload-preferences’ on a supporting host to reload
-          capital pitch, chunk size and saved speech defaults together
-          with punctuation.  For changes that the host cannot reload,
-          use ‘r’ to restart after confirmation.  Omnivox 1.18.0 needs
-          this restart for saved punctuation.  Engine, model, routing
-          and device changes have their own controls.  In the parent
-          Punctuation menu, ‘S’ saves the selected level or profile
-          through Customize.
+          word pronunciations, capital pitch, chunk size and saved
+          speech defaults together with punctuation.  For changes that
+          the host cannot reload, use ‘r’ to restart after confirmation.
+          Omnivox 1.18.0 needs this restart for saved punctuation.
+          Engine, model, routing and device changes have their own
+          controls.  In the parent Punctuation menu, ‘S’ saves the
+          selected level or profile through Customize.
 
           Reload keeps your current voice, rate and selected profile.
           Removing a profile that a worker is using rejects that
@@ -2935,15 +2957,55 @@ the current buffer unless their Help specifies a global prefix form.
           reports its own result; preferences may differ temporarily
           between main and notification speech.
 
-       2. Work With Named Profiles
+       2. Choose where a word pronunciation applies
 
-          With host support, ‘N’ creates a profile inheriting ‘none’,
-          ‘some’, or ‘all’.  Use a lowercase ID such as ‘prose’ or
-          ‘proofreading’.  ‘l’ switches levels and profiles; ‘X’ removes
-          the selected profile from the draft.  Profiles inherit
-          base-level edits and override individual characters.  ‘s’
-          saves all drafts without changing speech; ‘R’ reloads
-          supporting workers and ‘r’ restarts them.
+          For a word or phrase specific to a buffer, file, directory or
+          major mode, open the Emacs dictionaries with ‘C-e H s p d’.
+          See *note Use Emacs word and phrase dictionaries: Use Emacs
+          word and phrase dictionaries.
+
+          If you also read the word in other applications, you can teach
+          a supporting desktop Omnivox to say it the same way in every
+          application.  You can make exceptions by application and
+          language.  For example, you can have Omnivox say “sequel” for
+          SQL in English and “ess cue ell” in Emacs when reading
+          Australian English.
+
+          The Omnivox configuration guide
+          (https://github.com/bartbunting/omnivox/blob/main/docs/guides/configuration.md#word-pronunciations)
+          shows how to add this example to ‘speech.pronunciations’ in
+          version 5 of the host's ‘config.json’.  Use ‘emacs’ as the
+          application name.  Each entry matches one whole word with the
+          same capitalisation.
+
+          After editing the file, run ‘M-x omnivox-reload-preferences
+          <RET>’.  Punctuation reload alone cannot apply dictionary
+          changes.  Choose a *note reading language: reading-language.
+          with ‘C-e H s l’, close the menus with ‘C-q’ and read a line
+          containing the word.  Only foreground reading uses the
+          buffer's language.  Notifications still use general and Emacs
+          entries.
+
+          To undo a correction, remove the entry and reload preferences.
+          Remove the dictionary too if it has no entries left.
+
+       3. Work With Named Profiles
+
+          With host support, ‘N’ creates a profile based on an available
+          built-in level.  Use a lowercase ID such as ‘prose’ or
+          ‘proofreading’.  Profiles inherit changes to the base level
+          and override individual characters.
+
+          Older Emacsvox editors cannot open the punctuation settings
+          once a profile inherits _Most_.  If you share a file, check
+          each editor first.  Press ‘N’, enter a profile ID and press
+          ‘<RET>’.  Check that _Most_ is among the base levels, then
+          press ‘C-g’ to cancel.
+
+          Press ‘l’ to switch levels and profiles or ‘X’ to remove the
+          selected profile from the draft.  Press ‘s’ to save all drafts
+          without changing speech.  Press ‘R’ to reload supporting
+          workers or ‘r’ to restart them.
 
           ‘tts-set-punctuations’ offers the foreground worker's profiles
           when independent reload is supported.  Each worker uses its
@@ -2956,9 +3018,15 @@ the current buffer unless their Help specifies a global prefix form.
           missing profiles and for inconsistent worker definitions on
           older hosts.  Status identifies fallback use.
           ‘tts-reset-punctuation-mode’ restores mode policy.  Explicitly
-          choosing a built-in level overrides a profile.  Character
-          inspection is independent, and there is no built-in ‘most’
-          level.
+          choosing a built-in level overrides a profile.  If you already
+          have a profile named ‘most’, choose _most (profile)_ to keep
+          using it.  The separate _most_ choice selects the built-in
+          level.  Character inspection is independent of both choices.
+
+          For reusable voice palettes, engine settings and sound, see
+          *note Aural Presentation: Aural Presentation.  For
+          isolated-letter rate, quiet speech and text filters, see *note
+          Adjust reading controls: reading-controls-and-filters.
 
 
 File: emacsvox.info,  Node: Miscellaneous,  Prev: Speech Output Control,  Up: Speech System

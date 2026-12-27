@@ -2671,8 +2671,8 @@ Enter a rate with @code{tts-set-rate}. The menu alternative is @emph{Rate} in @k
 @item C-e d DIGIT
 Choose one of ten predefined rates with @kbd{0} through @kbd{9}.
 @item C-e d p
-Choose @code{some}@comma{} @code{all}@comma{} or @code{none} with @code{tts-set-punctuations}. A supporting
-host also offers named profiles@comma{} described below.
+Choose @code{none}@comma{} @code{some}@comma{} @code{most} or @code{all} with @code{tts-set-punctuations}.
+A supporting host also offers named profiles@comma{} described below.
 @item C-e d s
 Toggle splitting of mixed-capital identifiers into words.
 @item C-e d c / C-e d C
@@ -2722,19 +2722,44 @@ indentation defaults and tone volume; closing without saving keeps defaults
 changed only for this session. @kbd{M-x emacsvox-set-indentation-presentation}
 remains a direct alternative.
 
-The following punctuation sections are reference material for changing individual
-pronunciations. They are not prerequisites for ordinary reading. Reusable
-palettes/profiles@comma{} engine-specific tuning@comma{} and the wider output model belong to
-@ref{Aural Presentation, , Aural Presentation}. For isolated-letter rate@comma{} quiet speech and text
-filters@comma{} follow @ref{reading-controls-and-filters, , Adjust reading controls}.
+@item
+@anchor{Hear symbols in filenames and code}Hear symbols in filenames and code
+
+
+@anchor{most-punctuation}
+@cindex punctuation, most
+
+Try @emph{Most} when you want to hear brackets and operators without naming
+every comma or full stop. In a temporary text buffer@comma{} type this line.
+
+@example
+Open file_name.rs. It costs $2.50!
+@end example
+
+Press @kbd{C-e H s p m} to select @emph{Most} for this buffer. Close the menus
+with @kbd{C-q} and read the line with @kbd{C-e l}. With the Omnivox defaults@comma{}
+listen for “line” between “file” and “name” and “dot” before “rs”.
+Omnivox leaves the sentence endings and decimal point to the voice.
+Character review still reads the original characters.
+
+Press @kbd{C-e H s p r} and close the menus to restore the automatic choice
+for this mode. If you previously selected a particular level or profile@comma{}
+choose it again with @kbd{C-e d p}. To hear names for commas@comma{} question marks
+and apostrophes@comma{} select @emph{All}.
+
+@emph{Most} needs a supporting speech server. With Omnivox releases through
+1.20.0@comma{} Emacsvox uses @emph{Some} instead. It keeps your selection and checks
+each speech worker separately. Choosing @emph{Most} leaves the host
+configuration file unchanged.
 
 @item
 @anchor{Edit Punctuation Pronunciations}Edit Punctuation Pronunciations
 
 
-A punctuation level decides how much punctuation is spoken; the pronunciation
-editor changes how particular characters are read. Open it with @kbd{C-e H s p e}
-or @kbd{M-x omnivox-punctuation}.
+To change how one character sounds at a particular level@comma{} open the
+pronunciation editor with @kbd{C-e H s p e} or @kbd{M-x omnivox-punctuation}.
+For example@comma{} you can ask Omnivox to say “underscore” in place of “line”
+at @emph{Most} and leave the other levels alone.
 
 This interface needs the bundled local launcher and the host's punctuation-editor
 capability. Older hosts report that an update is required; remote and
@@ -2747,7 +2772,7 @@ The initial level is @emph{some}.
 
 @table @kbd
 @item l
-Choose none@comma{} some@comma{} or all@comma{} each with independent overrides; supporting hosts also offer named profiles.
+Choose a level or named profile. The host supplies the available choices.
 @item RET
 Speak a name@comma{} preserve the character@comma{} or restore its shipped default.
 @item a
@@ -2782,18 +2807,21 @@ curly@comma{} and modifier apostrophes at @emph{all} without a configuration fil
 @anchor{activate-host-punctuation}
 
 Saving rejects a file or target changed since review and retains the draft for
-reconciliation. Other configuration is preserved. A named-profile-capable host
-writes Omnivox configuration version 4@comma{} unreadable by 1.16.0 and earlier. The
-older built-in-only editor writes version 3@comma{} requiring 1.15.0 or newer. Do not
-save a shared file with a format another selected executable cannot read.
-Capability and configuration-format checks matter even when the main installation
-uses a newer supported release.
+reconciliation. Saving preserves unrelated settings. Before editing a
+shared file@comma{} keep a backup and check the oldest Omnivox that uses it.
+The original editor writes version 3@comma{} which requires Omnivox 1.15.0.
+Named profiles require version 4 and Omnivox 1.17.0 or newer.
+
+Saving a @emph{Most} override@comma{} a profile based on @emph{Most} or a word dictionary
+uses version 5. Omnivox releases through 1.20.0 cannot read that file.
+Restore your backup before returning to an older server.
 
 The editor's @kbd{s} saves pronunciation data. With Omnivox 1.19.0 or newer@comma{}
 @kbd{R} applies saved punctuation while speech continues@comma{} reporting main and
 notification results separately. Failed reload leaves the working policy in
 place. Use @kbd{M-x omnivox-reload-preferences} on a supporting host to reload
-capital pitch@comma{} chunk size and saved speech defaults together with punctuation.
+word pronunciations@comma{} capital pitch@comma{} chunk size and saved speech defaults
+together with punctuation.
 For changes that the host cannot reload@comma{} use @kbd{r} to restart after
 confirmation. Omnivox 1.18.0 needs this restart for
 saved punctuation. Engine@comma{} model@comma{} routing and device changes have their
@@ -2815,14 +2843,51 @@ to change a current setting immediately. Each worker reports its own result;
 preferences may differ temporarily between main and notification speech.
 
 @item
+@anchor{Choose where a word pronunciation applies}Choose where a word pronunciation applies
+
+
+@cindex dictionaries, Omnivox
+
+For a word or phrase specific to a buffer@comma{} file@comma{} directory or major mode@comma{}
+open the Emacs dictionaries with @kbd{C-e H s p d}. See
+@ref{Use Emacs word and phrase dictionaries, , Use Emacs word and phrase dictionaries}.
+
+If you also read the word in other applications@comma{} you can teach a
+supporting desktop Omnivox to say it the same way in every application.
+You can make exceptions by application and language. For example@comma{} you
+can have Omnivox say “sequel” for SQL in English and “ess cue ell” in
+Emacs when reading Australian English.
+
+The @uref{https://github.com/bartbunting/omnivox/blob/main/docs/guides/configuration.md#word-pronunciations, Omnivox configuration guide} shows how to add this example to
+@code{speech.pronunciations} in version 5 of the host's @code{config.json}.
+Use @code{emacs} as the application name. Each entry matches one whole word
+with the same capitalisation.
+
+After editing the file@comma{} run @kbd{M-x omnivox-reload-preferences @key{RET}}.
+Punctuation reload alone cannot apply dictionary changes. Choose a
+@ref{reading-language, , reading language} with @kbd{C-e H s l}@comma{} close the menus with @kbd{C-q} and read
+a line containing the word. Only foreground reading uses the buffer's
+language. Notifications still use general and Emacs entries.
+
+To undo a correction@comma{} remove the entry and reload preferences. Remove
+the dictionary too if it has no entries left.
+
+@item
 @anchor{Work With Named Profiles}Work With Named Profiles
 
 
-With host support@comma{} @kbd{N} creates a profile inheriting @code{none}@comma{} @code{some}@comma{} or @code{all}.
-Use a lowercase ID such as @code{prose} or @code{proofreading}. @kbd{l} switches levels and
-profiles; @kbd{X} removes the selected profile from the draft. Profiles inherit
-base-level edits and override individual characters. @kbd{s} saves all drafts
-without changing speech; @kbd{R} reloads supporting workers and @kbd{r} restarts them.
+With host support@comma{} @kbd{N} creates a profile based on an available built-in level.
+Use a lowercase ID such as @code{prose} or @code{proofreading}. Profiles inherit
+changes to the base level and override individual characters.
+
+Older Emacsvox editors cannot open the punctuation settings once a
+profile inherits @emph{Most}. If you share a file@comma{} check each editor first.
+Press @kbd{N}@comma{} enter a profile ID and press @kbd{@key{RET}}. Check that @emph{Most} is
+among the base levels@comma{} then press @kbd{C-g} to cancel.
+
+Press @kbd{l} to switch levels and profiles or @kbd{X} to remove the selected
+profile from the draft. Press @kbd{s} to save all drafts without changing
+speech. Press @kbd{R} to reload supporting workers or @kbd{r} to restart them.
 
 @code{tts-set-punctuations} offers the foreground worker's profiles when independent
 reload is supported. Each worker uses its own definition; an unavailable
@@ -2833,7 +2898,13 @@ Explicit selection applies to the buffer. A preference in
 retaining @code{some} as fallback for missing profiles and for inconsistent worker
 definitions on older hosts. Status identifies fallback use. @code{tts-reset-punctuation-mode}
 restores mode policy. Explicitly choosing a built-in level overrides a profile.
-Character inspection is independent@comma{} and there is no built-in @code{most} level.
+If you already have a profile named @code{most}@comma{} choose @emph{most (profile)} to
+keep using it. The separate @emph{most} choice selects the built-in level.
+Character inspection is independent of both choices.
+
+For reusable voice palettes@comma{} engine settings and sound@comma{} see
+@ref{Aural Presentation, , Aural Presentation}. For isolated-letter rate@comma{} quiet speech and text
+filters@comma{} see @ref{reading-controls-and-filters, , Adjust reading controls}.
 @end enumerate
 @end enumerate
 
@@ -6037,9 +6108,10 @@ Global rate changes also affect the current buffer. A named voice's relative rat
 modifies this base as described in @ref{Voice Adjustments,Voice Adjustments,,emacsvox,}.
 
 In Speech settings@comma{} press @kbd{p} for the punctuation menu. Choose @kbd{n} for
-none@comma{} @kbd{s} for some or @kbd{a} for all punctuation. That menu's @kbd{p} offers the
-built-in levels and available named profiles. In buffer scope@comma{} @kbd{r} restores
-automatic mode policy. Press @kbd{q} to return to Speech settings.
+none@comma{} @kbd{s} for some@comma{} @kbd{m} for @ref{most-punctuation, , most} or @kbd{a} for all punctuation.
+That menu's @kbd{p} offers the built-in levels and available named profiles.
+In buffer scope@comma{} @kbd{r} restores automatic mode policy. Press @kbd{q} to return
+to Speech settings.
 
 To change how a character sounds@comma{} press @kbd{e} in the punctuation menu. In
 the Omnivox pronunciation editor@comma{} lowercase @kbd{s} saves overrides on the

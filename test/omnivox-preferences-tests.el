@@ -102,6 +102,7 @@
 
 (ert-deftest omnivox-preferences-host-reload-negotiates-scope-independently ()
   (omnivox-profiles-tests--workers
+    (process-put tts-speaker-process 'omnivox-punctuation-profiles-v2 t)
     (process-put tts-speaker-process 'omnivox--control-capabilities
                  '(:features ("host_preferences_v1" "host_preferences_reload_v1")))
     (process-put tts-notify-process 'omnivox--control-capabilities
@@ -122,6 +123,7 @@
       (should (equal (mapcar (lambda (r) (plist-get r :outcome)) results)
                      '("applied" "unsupported")))
       (should (= 1 (cl-count "reload_host_preferences_v1" requests :key (lambda (r) (plist-get r :type)) :test #'equal)))
+      (should (member '(:type "get_punctuation_profiles_v2") requests))
       (should-not (member "reload_punctuation_v1" (mapcar (lambda (r) (plist-get r :type)) requests))))))
 
 (ert-deftest omnivox-preferences-host-does-not-mistake-another-scope-for-success ()

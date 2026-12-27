@@ -626,13 +626,13 @@ This checks framing eligibility only; it does not infer inline voice semantics."
             ("tts_set_punctuation_profile"
              (and args (string-match-p "\\`[a-z][a-z0-9_-]\\{0,31\\}\\'" args)
                   (not (member args '("none" "some" "all")))))
-            ("tts_set_punctuations" (member args '("none" "some" "all")))
+            ("tts_set_punctuations" (member args '("none" "some" "most" "all")))
             ("tts_split_caps" (member args '("0" "1")))
             ("tts_set_capitalization_presentation"
              (member args '("none" "spoken" "tone" "spoken-tone" "custom")))
             ("tts_sync_state"
              (and (= (length fields) 4)
-                  (member (nth 0 fields) '("none" "some" "all"))
+                  (member (nth 0 fields) '("none" "some" "most" "all"))
                   (member (nth 1 fields) '("0" "1"))
                   (member (nth 2 fields) '("0" "1"))
                   (emacsvox-aural--legacy-frame-float-p (nth 3 fields))))

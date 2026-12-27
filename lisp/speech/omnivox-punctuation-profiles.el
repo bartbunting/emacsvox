@@ -31,22 +31,40 @@
 (require 'seq)
 (defvar tts-speaker-process)
 (defvar tts-notify-process)
-(declare-function omnivox--send-control-request "omnivox-voices" (process request callback))
+(declare-function omnivox--send-control-request "omnivox-voices" (process request callback &optional timeout))
+
+(defconst omnivox-punctuation-profiles--levels '("none" "some" "most" "all"))
+
+(defun omnivox-punctuation-profiles--label (id)
+  "Distinguish the pre-existing profile ID most from the built-in level."
+  (if (equal id "most") "most (profile)" id))
 
 (defun omnivox-punctuation-profiles--mode-p (mode)
   "Whether MODE is a valid saved named selection with a built-in fallback."
   (and (listp mode) (= (length mode) 3) (eq (car mode) 'profile)
        (stringp (cadr mode))
-       (string-match-p "\\`[a-z][a-z0-9_-]\\{0,31\\}\\'" (cadr mode))
+       (let ((case-fold-search nil))
+         (string-match-p "\\`[a-z][a-z0-9_-]\\{0,31\\}\\'" (cadr mode)))
        (not (member (cadr mode) '("none" "some" "all")))
-       (memq (nth 2 mode) '(none some all))))
+       (memq (nth 2 mode) '(none some most all))))
 
 (defun omnivox-punctuation-profiles--fallback (mode)
-  "Return the built-in wire level for MODE, rejecting malformed preferences."
-  (cond ((memq mode '(none some all)) mode)
-        ((member mode '("none" "some" "all")) (intern mode))
+  "Return the saved built-in level for MODE, rejecting malformed preferences."
+  (cond ((memq mode '(none some most all)) mode)
+        ((member mode omnivox-punctuation-profiles--levels) (intern mode))
         ((omnivox-punctuation-profiles--mode-p mode) (nth 2 mode))
         (t (user-error "Invalid punctuation selection"))))
+
+(defun omnivox-punctuation-profiles--wire-level (mode process)
+  "Use Some for Most until PROCESS advertises four punctuation levels."
+  (let ((level (omnivox-punctuation-profiles--fallback mode)))
+    (if (and (eq level 'most)
+             (not (and (processp process) (process-live-p process)
+                       (member "punctuation_most_v1"
+                               (plist-get (process-get process 'omnivox--control-capabilities)
+                                          :features)))))
+        'some
+      level)))
 
 (defun omnivox-punctuation-profiles--workers ()
   "Return the current pair, preserving identity during notification rebinding."
@@ -87,26 +105,40 @@
 
 (defun omnivox-punctuation-profiles--receive (process response)
   "Validate and retain PROCESS's frozen profile catalogue RESPONSE."
-  (let ((profiles (plist-get response :profiles)) ids)
-    (when (and (equal (plist-get response :type) "punctuation_profiles_v1")
+  (let ((profiles (plist-get response :profiles))
+        (v2 (process-get process 'omnivox-punctuation-profiles-v2)) ids)
+    (when (and (equal (plist-get response :type)
+                      (if v2 "punctuation_profiles_v2" "punctuation_profiles_v1"))
                (sequencep profiles) (<= (length profiles) 32)
                (cl-every
                 (lambda (entry)
                   (let ((id (plist-get entry :id)) (fallback (plist-get entry :fallback))
                         (hash (plist-get entry :sha256)))
-                    (and (stringp fallback)
+                    (and (member fallback omnivox-punctuation-profiles--levels)
+                         (or v2 (not (equal fallback "most")))
                          (omnivox-punctuation-profiles--mode-p (list 'profile id (intern fallback)))
                          (not (member id ids)) (push id ids)
                          (stringp hash) (string-match-p "\\`[a-f0-9]\\{64\\}\\'" hash)))) profiles))
       (process-put process 'omnivox-punctuation-profiles (append profiles nil))
       (omnivox-punctuation-profiles--workers))))
 
+(defun omnivox-punctuation-profiles--request (process)
+  "Return the catalogue query negotiated for PROCESS, including after reload."
+  (if (process-get process 'omnivox-punctuation-profiles-v2)
+      '(:type "get_punctuation_profiles_v2")
+    '(:type "get_punctuation_profiles_v1")))
+
 (defun omnivox-punctuation-profiles--negotiate (process capabilities)
   "Request PROCESS's catalogue only when CAPABILITIES advertise support."
   (process-put process 'omnivox-punctuation-profiles nil)
-  (when (member "punctuation_profiles_v1" (plist-get capabilities :features))
-    (omnivox--send-control-request process '(:type "get_punctuation_profiles_v1")
-                                   #'omnivox-punctuation-profiles--receive)))
+  (let* ((features (plist-get capabilities :features))
+         (v2 (and (member "punctuation_profiles_v2" features)
+                  (member "punctuation_most_v1" features) t)))
+    (process-put process 'omnivox-punctuation-profiles-v2 v2)
+    (when (or v2 (member "punctuation_profiles_v1" features))
+      (omnivox--send-control-request
+       process (omnivox-punctuation-profiles--request process)
+       #'omnivox-punctuation-profiles--receive))))
 
 (defun omnivox-punctuation-profiles--command (mode process)
   "Return an optional negotiated profile command for MODE on PROCESS."
@@ -123,20 +155,28 @@
 
 (defun omnivox-punctuation-profiles--describe (mode)
   "Describe MODE and any fallback caused by missing or disagreeing workers."
-  (if (omnivox-punctuation-profiles--mode-p mode)
-      (format "%s (%s)" (cadr mode)
-              (if (omnivox-punctuation-profiles--command mode tts-speaker-process)
-                  "named profile" (format "using %s fallback; profile unavailable or workers differ" (nth 2 mode))))
-    (symbol-name (omnivox-punctuation-profiles--fallback mode))))
+  (let ((level (omnivox-punctuation-profiles--wire-level mode tts-speaker-process)))
+    (cond ((omnivox-punctuation-profiles--mode-p mode)
+           (format "%s (%s)" (cadr mode)
+                   (if (omnivox-punctuation-profiles--command mode tts-speaker-process)
+                       "named profile"
+                     (format "using %s fallback, profile unavailable or workers differ" level))))
+          ((not (eq level (omnivox-punctuation-profiles--fallback mode)))
+           "most (using some, server lacks most)")
+          (t (symbol-name level)))))
 
 (defun omnivox-punctuation-profiles--read ()
   "Read a built-in level or available named profile with its saved fallback."
-  (let* ((profiles (omnivox-punctuation-profiles--catalogue tts-speaker-process))
+  (let* ((profiles (mapcar (lambda (entry)
+                             (cons (omnivox-punctuation-profiles--label (plist-get entry :id))
+                                   entry))
+                           (omnivox-punctuation-profiles--catalogue tts-speaker-process)))
          (choice (completing-read "Punctuation: "
-                                  (append '("none" "some" "all")
-                                          (mapcar (lambda (entry) (plist-get entry :id)) profiles)) nil t))
-         (profile (seq-find (lambda (entry) (equal choice (plist-get entry :id))) profiles)))
-    (if profile (list 'profile choice (intern (plist-get profile :fallback))) (intern choice))))
+                                  (append omnivox-punctuation-profiles--levels
+                                          (mapcar #'car profiles)) nil t))
+         (profile (cdr (assoc choice profiles))))
+    (if profile (list 'profile (plist-get profile :id) (intern (plist-get profile :fallback)))
+      (intern choice))))
 
 (provide 'omnivox-punctuation-profiles)
 ;;; omnivox-punctuation-profiles.el ends here

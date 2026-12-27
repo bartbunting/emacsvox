@@ -68,7 +68,7 @@ SCOPE is `host' for all host preferences, or nil for punctuation only."
              (when (member outcome '("applied" "unchanged"))
                (condition-case nil
                    (omnivox--send-control-request
-                    process '(:type "get_punctuation_profiles_v1")
+                    process (omnivox-punctuation-profiles--request process)
                     #'omnivox-punctuation-profiles--receive 1)
                  (error nil)))
              (funcall callback (list :role role :process process :outcome outcome

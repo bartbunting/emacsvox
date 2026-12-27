@@ -8951,10 +8951,10 @@ This module defines the generic TTS interface.
      ‘C-e d p’
 
      Set punctuation mode to MODE.
-     Values are ‘some’, ‘all’, ‘none’, or (profile ID FALLBACK).
-     Named profiles require matching worker catalogues; otherwise use FALLBACK.
-     Interactive PREFIX arg means set   the global default value, and then set the
-     current local  value to the result.
+     Values are ‘none’, ‘some’, ‘most’, ‘all’, or (profile ID FALLBACK).
+     Most names symbols in code and filenames while preserving sentence endings.
+     Older servers use ‘some’ for ‘most’.  An unavailable profile uses FALLBACK.
+     With PREFIX also make this the global default.
 
      (fn MODE &optional PREFIX)
 
@@ -9241,8 +9241,9 @@ This module defines the generic TTS interface.
  -- Variable: User Option tts-punctuation-mode-policy-alist
      Automatic punctuation modes, ordered from specific to general.
 
-     Each entry maps a major mode to ‘all’, ‘some’, ‘none’, or
-     (profile ID FALLBACK), with a named Omnivox profile string and built-in fallback.  The first entry
+     Each entry maps a major mode to ‘none’, ‘some’, ‘most’, ‘all’, or
+     (profile ID FALLBACK), with a named Omnivox profile string and built-in
+     fallback.  Older servers use ‘some’ for ‘most’.  The first entry
      for which ‘derived-mode-p’ succeeds supplies the buffer policy.  A buffer
      override set through ‘tts-set-punctuations’ takes precedence.  When no entry
      matches, the default value of ‘tts-punctuation-mode’ is used.

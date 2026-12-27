@@ -2216,6 +2216,8 @@ registration reads the current choices, never a captured startup preference."
         (omnivox--record-control-error process response))
     (process-put process omnivox--control-capabilities-property response)
     (omnivox--update-unicode-preprocessing)
+    (when-let* ((context (omnivox-language--pronunciation-context process)))
+      (tts-queue--send-typed process context 'neutral))
     (omnivox-punctuation-profiles--negotiate process response)
     (omnivox-audio-devices--negotiate process)
     (process-put

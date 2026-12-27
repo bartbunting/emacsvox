@@ -16,8 +16,8 @@ Indirect:
 emacsvox-reference.info-1: 397
 emacsvox-reference.info-2: 300767
 emacsvox-reference.info-3: 612770
-emacsvox-reference.info-4: 918198
-emacsvox-reference.info-5: 1369139
+emacsvox-reference.info-4: 918291
+emacsvox-reference.info-5: 1369232
 
 Tag Table:
 (Indirect)
@@ -605,15 +605,15 @@ Node: tetris897053
 Node: tts-lifecycle897210
 Node: tts-queue-state898035
 Node: tts-speak898365
-Node: tts-voice-api918198
-Node: voice-defs918809
-Node: voice-setup924187
-Node: xbacklight927336
-Node: URL Templates928511
-Node: Reference Concept Index933810
-Node: Key Index933994
-Node: Function Index974853
-Node: Variable Index1369139
+Node: tts-voice-api918291
+Node: voice-defs918902
+Node: voice-setup924280
+Node: xbacklight927429
+Node: URL Templates928604
+Node: Reference Concept Index933903
+Node: Key Index934087
+Node: Function Index974946
+Node: Variable Index1369232
 
 End Tag Table
 

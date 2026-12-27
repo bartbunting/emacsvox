@@ -305,10 +305,10 @@ rate modifies this base as described in *note Voice Adjustments:
 (emacsvox)Voice Adjustments.
 
    In Speech settings, press ‘p’ for the punctuation menu.  Choose ‘n’
-for none, ‘s’ for some or ‘a’ for all punctuation.  That menu's ‘p’
-offers the built-in levels and available named profiles.  In buffer
-scope, ‘r’ restores automatic mode policy.  Press ‘q’ to return to
-Speech settings.
+for none, ‘s’ for some, ‘m’ for *note most: most-punctuation. or ‘a’ for
+all punctuation.  That menu's ‘p’ offers the built-in levels and
+available named profiles.  In buffer scope, ‘r’ restores automatic mode
+policy.  Press ‘q’ to return to Speech settings.
 
    To change how a character sounds, press ‘e’ in the punctuation menu.
 In the Omnivox pronunciation editor, lowercase ‘s’ saves overrides on
