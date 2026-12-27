@@ -8,7 +8,7 @@ import {Asset} from 'expo-asset';
 import {useAudioPlayer} from 'expo-audio';
 import * as Speech from 'expo-speech';
 import {WebView} from '@expo/dom-webview';
-import {keyboardSource, createKeyboardFocus} from './keyboard';
+import {keyboardSource, keyboardTestSource, createKeyboardFocus} from './keyboard';
 import {mixerAdapters} from './mixer';
 import {createReceiver} from './receiver';
 import {Action, colors, Section, Settings, TabBar, TabPage, TerminalReview} from './panels';
@@ -77,36 +77,73 @@ function App() {
     history={history} setHistory={setHistory} />;
 }
 
-function EmacsKeyboard({canFocus, controlOption, commandHyper, onKeys}) {
+function EmacsKeyboard({canFocus, controlOption, commandHyper, onKeys, onCheck}) {
   const view = useRef(null);
   const [focusNewInput] = useState(createKeyboardFocus);
   const [loaded, setLoaded] = useState(false);
   const [webGeneration, setWebGeneration] = useState(0);
+  const checking = Boolean(onCheck);
   useEffect(() => {
-    focusNewInput(loaded && view.current, canFocus,
+    focusNewInput(loaded && view.current, canFocus && !checking,
       input => input.injectJavaScript("document.getElementById('keys').focus();"));
-  }, [loaded, canFocus, focusNewInput]);
+  }, [loaded, canFocus, checking, focusNewInput]);
+  function shortcut(text) {
+    if (!canFocus) return;
+    if (checking) onCheck('shortcut');
+    else onKeys(text);
+  }
   const shortcuts = ssh?.hasShiftReturnShortcut ? {
     active: canFocus,
-    onShiftReturn: () => { if (canFocus) onKeys('\x1b[27;2;13~'); },
+    onShiftReturn: () => shortcut('\x1b[27;2;13~'),
     ...(ssh.hasModifiedLetterShortcuts && {
-      onModifiedKey: ({nativeEvent}) => { if (canFocus) onKeys(nativeEvent.text); },
+      onModifiedKey: ({nativeEvent}) => shortcut(nativeEvent.text),
     }),
   } : {};
   return <KeyboardContainer style={styles.keyboard} {...shortcuts}>
-    <WebView key={webGeneration} ref={view} source={keyboardSource} style={styles.surface} scrollEnabled={false}
+    <WebView key={webGeneration} ref={view} source={checking ? keyboardTestSource : keyboardSource}
+      style={styles.surface} scrollEnabled={false}
       injectedJavaScriptBeforeContentLoaded={`window.emacsControlOption = ${Boolean(controlOption)}; window.emacsCommandHyper = ${Boolean(commandHyper)};`}
       injectedJavaScript="window.ReactNativeWebView.postMessage('');"
       onMessage={({nativeEvent}) => {
-        // The document sends an empty message at load. Key packets are nonempty.
+        // Test pages report only stages and have no terminal callback.
         if (nativeEvent.data === '') setLoaded(true);
+        else if (checking) onCheck(nativeEvent.data);
         else if (canFocus) onKeys(nativeEvent.data);
       }}
       onContentProcessDidTerminate={() => {
+        onCheck?.('restart');
         setLoaded(false);
         setWebGeneration(value => value + 1);
       }} />
   </KeyboardContainer>;
+}
+
+function KeyboardTest({foreground, settings}) {
+  const [field, setField] = useState('');
+  const [result, setResult] = useState('');
+  function check(stage) {
+    switch (stage) {
+      case 'restart': setField(''); setResult(''); break;
+      case 'ready': setField('Field not focused.'); break;
+      case 'focus': setField('Field focused.'); setResult(''); break;
+      case 'blur': setField('Field lost focus.'); break;
+      case 'outside': setResult('Key reached the page outside the field.'); break;
+      case 'unmapped': setResult('Key reached the field without producing input.'); break;
+      case 'input': setResult('Input reached the app.'); break;
+      case 'shortcut': setResult('Native shortcut received.'); break;
+    }
+  }
+  useEffect(() => {
+    if (result) AccessibilityInfo.announceForAccessibility?.(result);
+  }, [result]);
+  const status = field ? 'Page ready. ' + field + ' ' + (result || 'No key received.') : 'Waiting for the keyboard page.';
+  return <>
+    <Text style={styles.status}>Activate Focus Emacs keyboard, then press Return. This test keeps keys on the phone and saves no text.</Text>
+    <EmacsKeyboard canFocus={foreground} controlOption={settings.controlOption === 'emacs'}
+      commandHyper={settings.commandHyper === 'yes'} onCheck={check} />
+    <Text style={styles.status}>{status}</Text>
+    <Action title="Read keyboard status" onPress={() => AccessibilityInfo.announceForAccessibility?.(status)} />
+  </>;
 }
 
 function Session({settings, save, active, reconnect, history, setHistory}) {
@@ -365,6 +402,10 @@ function Session({settings, save, active, reconnect, history, setHistory}) {
         selected={diagnosticSection} select={setDiagnosticSection}>
         {history.map((entry, i) => <Text key={i} style={styles.status}>{entry}</Text>)}
       </Section>}
+      <Section title="Keyboard test" hint="Check field focus and key delivery without connecting to Emacs."
+        selected={diagnosticSection} select={setDiagnosticSection}>
+        <KeyboardTest foreground={foreground} settings={settings} />
+      </Section>
       <Section title="Audio tests" hint="Play test tones and earcons on this iPhone."
         selected={diagnosticSection} select={setDiagnosticSection}>
         {native && <Action title="Test half-second tone" onPress={() => receiver.testTone(480)} />}
@@ -431,7 +472,7 @@ const styles = StyleSheet.create({
   status: {fontSize: 20, color: colors.text},
   actions: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12},
   nativeTerminal: {height: 360, backgroundColor: colors.background},
-  keyboard: {height: 100, alignSelf: 'stretch'},
+  keyboard: {height: 124, alignSelf: 'stretch'},
   terminal: {fontFamily: 'Menlo', fontSize: 14, color: colors.text},
 });
 

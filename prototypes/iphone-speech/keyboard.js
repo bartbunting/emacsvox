@@ -2,20 +2,42 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The bundled iOS WebView takes a URI. Everything in this document is local.
-const html = String.raw`<!doctype html><html lang="en"><head>
+function keyboardPage(checking) {
+  const html = String.raw`<!doctype html><html lang="en"><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'">
 <meta name="color-scheme" content="dark">
 <style>
 html,body{background:#000;color:#f5f5f5}body{margin:6px;font:18px -apple-system,sans-serif}
-textarea{box-sizing:border-box;display:block;width:100%;font:inherit;background:#000;color:#fff;border:1px solid #aaa;padding:6px}
-textarea:focus{outline:2px solid #90c4ff}
+button,textarea{box-sizing:border-box;display:block;width:100%;min-height:44px;font:inherit;background:#000;color:#fff;border:1px solid #aaa;padding:6px}
+button{color:#90c4ff;border-color:currentColor;border-radius:8px;margin-bottom:8px}
+button:focus,textarea:focus{outline:2px solid #90c4ff;outline-offset:1px}
 </style>
-</head><body><label for="keys">Emacs keyboard</label>
-<textarea id="keys" rows="2" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+</head><body>
+<button id="focus" type="button" aria-controls="keys">Focus Emacs keyboard</button>
+<textarea id="keys" aria-label="Emacs keyboard" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
 <script>
 const field = document.getElementById('keys');
+// Choose the destination when creating the page, before it can accept input.
+const checking = ${checking};
+function report(stage) {
+  if (checking) window.ReactNativeWebView.postMessage(stage);
+}
+if (checking) {
+  field.addEventListener('focus', () => report('focus'));
+  field.addEventListener('blur', () => report('blur'));
+  document.addEventListener('keydown', event => {
+    if (event.target !== field) report('outside');
+  }, true);
+}
+// Keep the user's activation and the focus request in the same WebKit event.
+document.getElementById('focus').addEventListener('click', () => {
+  if (document.activeElement === field) field.blur();
+  field.focus();
+});
 function send(text) {
+  if (!text) return;
+  if (checking) return report('input');
   // Bound pastes and preserve surrogate pairs at packet boundaries.
   let packet = '';
   for (const char of text) {
@@ -117,9 +139,10 @@ function terminalKey(event) {
 field.addEventListener('keydown', event => {
   if (event.isComposing || event.keyCode === 229 || (event.metaKey && !window.emacsCommandHyper) ||
       (!event.altKey && event.getModifierState?.('AltGraph')) || (event.altKey && event.ctrlKey &&
-      (!window.emacsControlOption || event.getModifierState?.('AltGraph')))) return;
+      (!window.emacsControlOption || event.getModifierState?.('AltGraph')))) return report('unmapped');
   const bytes = terminalKey(event);
   if (bytes !== undefined) { event.preventDefault(); send(bytes); }
+  else if (!['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) report('unmapped');
 });
 function flushText() {
   const text = field.value;
@@ -128,7 +151,10 @@ function flushText() {
 }
 field.addEventListener('input', event => { if (!event.isComposing) flushText(); });
 field.addEventListener('compositionend', flushText);
+report('ready');
 </script></body></html>`;
+  return {uri: 'data:text/html;charset=utf-8,' + encodeURIComponent(html)};
+}
 
 // Give each new input one focus request. Returning from Settings or Stop
 // during the same session should leave the VoiceOver cursor where it is.
@@ -142,4 +168,4 @@ function createKeyboardFocus() {
   };
 }
 
-module.exports = {keyboardSource: {uri: 'data:text/html;charset=utf-8,' + encodeURIComponent(html)}, createKeyboardFocus};
+module.exports = {keyboardSource: keyboardPage(false), keyboardTestSource: keyboardPage(true), createKeyboardFocus};

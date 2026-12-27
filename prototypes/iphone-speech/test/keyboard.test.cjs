@@ -4,8 +4,38 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { keyboardField } = require('./keyboard-field.cjs');
-const { createKeyboardFocus } = require('../keyboard');
+const { createKeyboardFocus, keyboardTestSource } = require('../keyboard');
 const { createReceiver } = require('../receiver');
+
+test('the focus button returns input to the field without sending a key', () => {
+  const sent = [];
+  const {field, document, focus, down} = keyboardField(text => sent.push(text));
+  focus();
+  assert.equal(document.activeElement, field);
+  field.blur();
+  focus();
+  focus();
+  assert.equal(document.activeElement, field);
+  assert.deepEqual(sent, []);
+  assert.ok(down('n', {ctrlKey: true}));
+  assert.deepEqual(sent, ['\x0e']);
+});
+
+test('the local keyboard check reports stages without exposing key values or pastes', () => {
+  const events = [];
+  const {field, listeners, pageEvents, focus, down} = keyboardField(event => events.push(event), false, true, keyboardTestSource);
+  assert.deepEqual(events, ['ready']);
+  pageEvents.keydown({target: null});
+  focus();
+  assert.ok(down('Enter'));
+  assert.ok(down('n', {ctrlKey: true}));
+  assert.ok(!down('f', {ctrlKey: true, altKey: true}));
+  field.value = 'private text';
+  listeners.input({});
+  assert.equal(field.value, '');
+  field.blur();
+  assert.deepEqual(events, ['ready', 'outside', 'focus', 'input', 'input', 'unmapped', 'input', 'blur']);
+});
 
 test('keyboard field forwards Emacs sequences and committed Unicode text', () => {
   const sent = [];

@@ -93,6 +93,36 @@ for (const [input, hasShiftReturnShortcut] of [['field', true], ['terminal', tru
     const hostField = () => app.root.findAllByType('TextInput').find(el => el.props.accessibilityLabel === 'Emacs host VPN IPv4 address');
     assert.deepEqual(tabs().map(el => [el.props.accessibilityLabel, el.props.accessibilityRole,
       el.props.accessibilityState.selected]), [['Terminal','tab',true], ['Diagnostics','tab',false], ['Settings','tab',false]]);
+    await select('Diagnostics');
+    await select('Keyboard test');
+    const keyboardPage = () => app.root.findByType('WebView');
+    const status = () => app.root.findAllByType('Text').map(el => el.props.children).join(' ');
+    assert.match(status(), /Waiting for the keyboard page/);
+    let testField;
+    await act(() => {
+      testField = keyboardField(data => keyboardPage().props.onMessage({nativeEvent: {data}}),
+        false, false, keyboardPage().props.source);
+    });
+    assert.match(status(), /Page ready. Field not focused. No key received/);
+    await act(() => testField.focus());
+    assert.match(status(), /Field focused/);
+    await act(() => { testField.down('Enter'); });
+    assert.match(status(), /Input reached the app/);
+    assert.equal(announcements.at(-1), 'Input reached the app.');
+    await act(() => button('Read keyboard status').props.onPress());
+    assert.equal(announcements.at(-1), 'Page ready. Field focused. Input reached the app.');
+    await act(() => testField.focus());
+    assert.match(status(), /Field focused. No key received/);
+    await act(() => { testField.down('f', {ctrlKey: true, altKey: true}); });
+    assert.match(status(), /Key reached the field without producing input/);
+    if (hasShiftReturnShortcut) {
+      await act(() => app.root.findByType('PhoneKeyboardContainer').props.onShiftReturn());
+      assert.match(status(), /Native shortcut received/);
+    }
+    await act(() => keyboardPage().props.onContentProcessDidTerminate());
+    assert.match(status(), /Waiting for the keyboard page/);
+    await select('Terminal');
+    assert.deepEqual([keys, sockets, records], [[], [], []]);
     if (input === 'terminal') {
       await act(() => button('Connect').props.onPress());
       assert.equal(sockets.length, 0);
@@ -198,6 +228,17 @@ for (const [input, hasShiftReturnShortcut] of [['field', true], ['terminal', tru
     assert.equal(ws.readyState, 1);
     assert.deepEqual(logging, [false, true]);
     await select('Diagnostics');
+    await select('Keyboard test');
+    const beforeCheck = keys.length;
+    await act(() => {
+      const local = keyboardField(data => keyboardPage().props.onMessage({nativeEvent: {data}}),
+        false, false, keyboardPage().props.source);
+      local.focus();
+      local.down('n', {ctrlKey: true});
+    });
+    assert.equal(keys.length, beforeCheck);
+    assert.equal(terminal.props.keyboardEnabled, false);
+    assert.match(status(), /Input reached the app/);
     await select('Speech trace');
     await act(() => button('Read speech trace').props.onPress());
     assert.ok(app.root.findAllByType('Text').some(el => el.props.children === 'local speech sample'));
