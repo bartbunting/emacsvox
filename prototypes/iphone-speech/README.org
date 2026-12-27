@@ -41,6 +41,11 @@ continue with [[*Prepare the Emacs host][Prepare the Emacs host]].
 6. In Emacsvox Speech, open Diagnostics and activate “Test iPhone Voice”.
    You can hear this test before connecting to Emacs.
 
+If you have build 12 or earlier, install build 13 from the private link
+to enable over-the-air updates. When a compatible update is available,
+open the app while online and give it time to download. The app uses the
+update the next time you quit and reopen it.
+
 *** Prepare the Emacs host
 
 Run Emacsvox from this checkout on the computer that hosts your Emacs
@@ -155,9 +160,12 @@ iPhone”, then activate “Save settings”.
 
 Pair your external keyboard with the iPhone. On the Terminal tab, activate
 Connect. The status may read “Finding iPhone voices” while Omnivox starts.
-Once it reads “Connected”, use Emacsvox as usual. If input needs focus,
-double-tap the “Emacs keyboard” field. You can switch to any live buffer
-in the session.
+Once it reads “Connected”, activate “Focus Emacs keyboard” to type in the
+“Emacs keyboard” field. You can switch to any live buffer in the session.
+
+To type directly into the terminal, open Settings, then Keyboard and
+terminal. Turn off “Use Emacs keyboard field” and save. Return to Terminal
+and activate “Focus Emacs terminal”.
 
 Disconnect closes the phone frame. Emacs and its buffers stay open on the
 host. Press Control+C in the relay terminal when you want to stop the
@@ -255,14 +263,29 @@ speech is silent, activate “Test iPhone Voice” in Diagnostics and check the
 phone's output. Stop Speech in Terminal or Diagnostics silences the phone
 even if the connection stalls.
 
+If the test voice works but keys are silent, open Diagnostics and expand
+Keyboard test. Activate “Focus Emacs keyboard”, press Return once, then
+activate “Read keyboard status”. You can test the field while disconnected
+or using direct terminal input. The test saves no text and sends no keys
+to Emacs.
+
+- “Input reached the app” confirms the field handled the key. To check
+  the connection and speech together, try the SSH timing test below.
+- If you hear “No key received”, listen for the field status too.
+  “Field focused” means the field took focus but the page saw no key.
+  If the field lost focus, try the focus button again.
+- If the key reached the page outside the field, focus was elsewhere.
+  If it reached the field without producing input, the field received
+  the key but could not translate it into terminal input.
+
 * Use the bottom tabs
 
-Terminal holds the Emacs keyboard. Diagnostics has local audio tests,
-connection history and timing tests. Settings groups your choices under
-Connection, Keyboard and terminal, and Speech and sounds. Switching tabs
-keeps the terminal open. Save settings applies all edits. Cancel restores
-the saved values. A change to the connection or speech worker reconnects
-an active session.
+Terminal holds the Emacs keyboard. Diagnostics has local keyboard and
+audio tests, connection history and timing tests. Settings groups your
+choices under Connection, Keyboard and terminal, and Speech and sounds.
+Switching tabs keeps the terminal open. Save settings applies all edits.
+Cancel restores the saved values. A change to the connection or speech
+worker reconnects an active session.
 
 - *Keyboard and display.* Option sends Meta. With VoiceOver using
   Control+Option, you can send ~C-M-f~ by pressing Escape, releasing it
@@ -288,11 +311,12 @@ an active session.
   and saving erases the phone copy. A trace you sent remains on the host
   in =${XDG_STATE_HOME:-$HOME/.local/state}/emacsvox/iphone/last-speech-trace.log=.
 - *Timing.* With Omnivox connected, expand Timing tests in Diagnostics.
-  Choose the local or SSH key-to-speech test. Press Return in the Emacs
-  keyboard field or activate “Start timing with this button”. The latest
-  result for each test appears under Timing tests. Activate “Read timing
-  results aloud” to hear it. The measurement ends at the audio callback,
-  before the sound reaches your ears.
+  Choose the local or SSH key-to-speech test. Activate “Focus Emacs
+  keyboard” and press Return. To bypass the keyboard, activate “Start
+  timing with this button” instead. The latest result for each test
+  appears under Timing tests. Activate “Read timing results aloud” to
+  hear it. The measurement ends at the audio callback, before the sound
+  reaches your ears.
 
 * Start the signed app against the test server
 
@@ -412,4 +436,27 @@ expiry and certificate before staging the files for the build.
 #+end_src
 
 The EAS build page supplies the installation link for the registered phone.
+
+** Prepare an over-the-air update
+
+Use [[https://docs.expo.dev/eas-update/getting-started/][Expo Update]] for JavaScript and asset changes compatible with the
+installed app. The device profiles use the =iphone-device-test= channel.
+The private simulator uses =iphone-simulator=. Changes to Swift, the
+Omnivox worker or other native code need a new signed build with a new
+iOS build number.
+
+Use the same local =iphone-expo.json= as the signed build. The app
+configuration takes the update URL from that project's ID. Staging
+without this file omits the update URL and runtime policy. To check a
+change locally, run these commands in the prototype directory after
+=npm ci=. You don't need signing files.
+
+#+begin_src sh
+npx expo-updates runtimeversion:resolve --platform ios
+npx expo export --platform ios --output-dir "$(mktemp -d)"
+#+end_src
+
+Check that the [[https://docs.expo.dev/versions/latest/sdk/updates/#nativeversion][runtime version]] matches the target app version and iOS
+build number, for example =0.1.0(13)= for build 13. The export stays
+local. Publishing to a channel is a separate step.
 
