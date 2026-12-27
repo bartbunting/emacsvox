@@ -72,6 +72,26 @@ Test reconnect and line speech on a physical iPhone using these explicit address
 
 * Device trial results
 
+Signed build 13 uses Emacsvox =c558d09c0= and Omnivox 1.20.0
+(=7a1ab4ea=). On 27 December 2026 the signed app matched the registered
+iPhone profile. All 228 sealed resources passed verification. The
+JavaScript matched a local export made without signing files. The app
+checks the =iphone-device-test= channel for runtime =0.1.0(13)=.
+The [[file:README.org::*Reconnect or restart][local keyboard test]] distinguishes field focus from key delivery.
+
+On build 12 (=711148555=), the phone played the SSH timing sample when
+started with the button. Return in the keyboard field failed even in
+the local timing test. Emacs received no keys from the field. With
+direct terminal input, Control+N and Down Arrow spoke the lines, and
+Tab spoke both directory completions promptly.
+
+The long pauses within a Git progress line had a separate cause.
+The mixer waited for an empty final buffer. Simulating Apple’s completion
+callback without that buffer reproduced the three-second stall with both
+Omnivox 1.18 and 1.20. Build 12 accepts the first end signal for the
+current utterance once its samples have arrived. On the phone, the trace
+confirmed completion through =didFinish= and the whole line was audible.
+
 Signed build 10 uses Emacsvox =d9fc7b152=
 and Omnivox =a30c94d=. On 24 November 2026, the downloaded archive passed
 checks for its signed arm64 executable, device profile, bundled JavaScript,
