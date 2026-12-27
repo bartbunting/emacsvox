@@ -159,6 +159,10 @@
                  (string-match-p "\\`phone-[0-9a-f]\\{8\\}\\(?:-[0-9a-f]\\{4\\}\\)\\{3\\}-[0-9a-f]\\{12\\}\\'" id)
                  (file-exists-p (expand-file-name (concat id ".sock") directory)))
       (user-error "The phone speech connection has expired"))
+    ;; Both the isolated test server and an existing session advertise
+    ;; keyboard capabilities when they announce the attached frame.
+    (when (frame-parameter nil 'emacsvox-native-ssh)
+      (iphone-frame-speech--enable-hyper))
     (let* ((process-environment (copy-sequence process-environment))
            (tts-program iphone-frame-speech--program)
            (notify-path (expand-file-name (concat id ".n") directory))
@@ -413,7 +417,6 @@ Terminfo can name Shift+F6 as F18, which has a separate Emacs binding."
   (when (and iphone-frame-speech--directory (not (display-graphic-p))
              (frame-parameter nil 'emacsvox-native-ssh))
     (let ((id (frame-parameter nil 'emacsvox-phone-id)))
-      (iphone-frame-speech--enable-hyper)
       (iphone-frame-speech-attach id)
       (iphone-frame-speech--open-terminal-buffer iphone-frame-speech--entry-buffer)
       (iphone-frame-speech--packet (frame-parameter nil 'emacsvox-phone-speaker) "attached" id))))

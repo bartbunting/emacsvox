@@ -341,12 +341,9 @@ async function main() {
     }
     await disconnect();
     if (routed && process.env.IPHONE_TEST_SSHD) {
-      // Exercise the same opt-in attach and release used with an existing server.
-      await observe("(remove-hook 'server-after-make-frame-hook #'iphone-shared-show-draft)");
       const pairDir = fs.mkdtempSync(path.join(dir, 'pair-'));
       const existing = (action, ...buffer) => run(path.resolve(__dirname, '../existing-session'),
         [action, client, path.join(dir, 'shared'), pairDir, ...buffer]);
-      await existing('attach', 'Shared Codex sample');
       const sshRelay = createRelay('127.0.0.1', '127.0.0.1', {sharedDirectory: pairDir, routed: true, sshOnly: true, traceDirectory: pairDir});
       sshRelay.httpServer.listen(0, '127.0.0.1');
       await once(sshRelay.httpServer, 'listening');
@@ -359,9 +356,9 @@ async function main() {
       let connection, controlAudio;
       try {
         const {port, pin} = JSON.parse((await once(peer.stdout, 'data'))[0]);
-        async function attachSSH(rawWorker) {
+        async function attachSSH(rawWorker, target = sshRelay) {
           const packets = [];
-          ws = new WebSocket('ws://127.0.0.1:' + sshRelay.httpServer.address().port + '/speech/ssh' + (rawWorker ? '/omnivox' : ''));
+          ws = new WebSocket('ws://127.0.0.1:' + target.httpServer.address().port + '/speech/ssh' + (rawWorker ? '/omnivox' : ''));
           const current = ws, workers = {};
           controlAudio = (lane, line) => workers[lane].stdin.write(line + '\n');
           if (rawWorker) {
@@ -432,6 +429,26 @@ async function main() {
         }
         function sshKeys(bytes) { connection.stdin.write('input ' + Buffer.from(bytes).toString('base64') + '\n'); }
         const phoneWindow = "(frame-selected-window (seq-find (lambda (f) (frame-parameter f 'emacsvox-native-ssh)) (frame-list)))";
+        async function checkTimingKey(packets) {
+          const editorPosition = `(with-selected-window ${phoneWindow}
+            (list (buffer-name) (point) (buffer-chars-modified-tick)))`;
+          const beforeTiming = await observe(editorPosition);
+          assert.ok(packets.some(p => p.type === 'ready' && p.keyTiming === true), 'the SSH frame offers key timing');
+          sshKeys('\x1b[57343;17u');
+          await until('one diagnostic key returns its numbered speech on the phone', () => {
+            const queued = packets.findIndex(p => p.lane === 'M' && p.timingSerial === '17');
+            return queued >= 0 && packets.slice(queued + 1).some(p => p.lane === 'M' && p.command === 'd');
+          });
+          assert.equal(await observe(editorPosition), beforeTiming, 'the diagnostic key leaves the conversation untouched');
+        }
+        if (process.env.IPHONE_WIRE_WORKER) {
+          await checkTimingKey(await attachSSH(process.env.IPHONE_WIRE_WORKER, relay));
+          await closeSSH();
+          console.log('The isolated test server offered SSH key timing and returned the sample.');
+        }
+        // Exercise the same opt-in attach and release used with an existing server.
+        await observe("(remove-hook 'server-after-make-frame-hook #'iphone-shared-show-draft)");
+        await existing('attach', 'Shared Codex sample');
         const packets = await attachSSH();
         assert.ok(!packets.some(p => p.keyboard || p.type === 'screen'));
         const beforeKeys = await observe('(window-point ' + phoneWindow + ')');
@@ -669,16 +686,7 @@ async function main() {
               (process-get p omnivox--control-registration-property))) (list ${main} ${notification}))`) === 't', 30000);
           const desktopSnapshot = '(list (process-name tts-speaker-process) omnivox-engine-inventory omnivox-available-voices omnivox-default-voice-id)';
           const desktopState = await observe(desktopSnapshot);
-          const editorPosition = `(with-selected-window ${phoneWindow}
-            (list (buffer-name) (point) (buffer-chars-modified-tick)))`;
-          const beforeTiming = await observe(editorPosition);
-          assert.ok(rawPackets.some(p => p.type === 'ready' && p.keyTiming === true));
-          sshKeys('\x1b[57343;17u');
-          await until('one diagnostic key returns its numbered speech on the phone', () => {
-            const queued = rawPackets.findIndex(p => p.lane === 'M' && p.timingSerial === '17');
-            return queued >= 0 && rawPackets.slice(queued + 1).some(p => p.lane === 'M' && p.command === 'd');
-          });
-          assert.equal(await observe(editorPosition), beforeTiming, 'the diagnostic key leaves the conversation untouched');
+          await checkTimingKey(rawPackets);
           console.log('The numbered timing key returned on the main phone worker and preserved the buffer and point.');
           assert.ok(rawPackets.some(p => p.type === 'ready' && p.browseUrl === true));
           const web = 'https://example.org/phone?q=one%20two#section';
