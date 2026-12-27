@@ -14,6 +14,7 @@
     "expo-audio": "58.0.12",
     "expo-dev-client": "58.0.21",
     "expo-speech": "58.0.4",
+    "expo-updates": "58.0.25",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "ws": "8.23.0"

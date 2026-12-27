@@ -11,7 +11,7 @@
     ],
     "scheme": "emacsvox-speech",
     "ios": {
-      "buildNumber": "12",
+      "buildNumber": "13",
       "bundleIdentifier": "org.emacsvox.iphone.speech",
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Connect to your Emacs terminal and speech relay over your private VPN."
