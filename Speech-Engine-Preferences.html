@@ -23,6 +23,7 @@ a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
 kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -37,7 +38,7 @@ span:hover a.copiable-link {visibility: visible}
 Previous: <a href="Keeping-A-Voice-Experiment.html" accesskey="p" rel="prev">Walkthrough: Keep An Installed Voice Experiment</a>, Up: <a href="Installed-Voices-And-Engines.html" accesskey="u" rel="up">Browse Installed Voices And Choose Engines</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h4 class="subsection" id="Set-Shared-Engine-Preferences"><span>8.9.6 Set Shared Engine Preferences<a class="copiable-link" href="#Set-Shared-Engine-Preferences"> &para;</a></span></h4>
+<h4 class="subsection" id="Set-Shared-Engine-Preferences"><span>8.9.7 Set Shared Engine Preferences<a class="copiable-link" href="#Set-Shared-Engine-Preferences"> &para;</a></span></h4>
 
 <p>Engine preference is global, not buffer-local. In <kbd class="kbd">C-e H v</kbd>, <kbd class="kbd">e</kbd> chooses a
 session preference, <kbd class="kbd">S</kbd> chooses and saves one, and <kbd class="kbd">r</kbd> restores saved or initial
@@ -77,11 +78,19 @@ the preference. With no saved policy, an ordinary first invocation uses live
 Omnivox policy as an in-memory baseline without writing. The prefix saves that
 baseline and preference. Explicit named-voice physical choices outrank it.
 </p>
-<p>Workbench policy is shared across palettes. <kbd class="kbd">O</kbd> toggles preferred engines and
-<kbd class="kbd">[~/~]</kbd> reorders them; <kbd class="kbd">f</kbd> toggles fallbacks and <kbd class="kbd">{~/</kbd>}~ reorders them. <kbd class="kbd">D</kbd>
-enables/disables and <kbd class="kbd">K</kbd> requests a recovery probe. These are staged changes;
-<kbd class="kbd">w</kbd> saves and applies. Physical choices for an individual entry are saved in
-its voice editor.
+<p>Workbench uses the same engine order for all palettes. Select an engine
+and choose which list to change.
+</p>
+<ul class="itemize mark-bullet">
+<li>Press <kbd class="kbd">O</kbd> to add or remove a preferred engine. Move it earlier with
+the left square bracket (<kbd class="kbd">[</kbd>) or later with the right square bracket (<kbd class="kbd">]</kbd>).
+</li><li>Press <kbd class="kbd">f</kbd> to add or remove a fallback engine. Move it earlier with
+the left brace (<kbd class="kbd">{</kbd>) or later with the right brace (<kbd class="kbd">}</kbd>).
+</li></ul>
+
+<p>Press <kbd class="kbd">D</kbd> to enable or disable an engine and <kbd class="kbd">K</kbd> to request a recovery
+probe. Press <kbd class="kbd">w</kbd> to save and apply staged changes. To change the physical
+voice of one palette entry, use its voice editor.
 </p>
 <p>Names appear first in tables; <kbd class="kbd">x</kbd> details capabilities, native IDs, and
 registration. Availability, failure, predicted selection, and observed playback

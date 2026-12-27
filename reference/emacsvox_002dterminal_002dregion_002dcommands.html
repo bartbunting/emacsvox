@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>emacsvox-terminal-region-commands (Emacsvox Generated Reference Manual)</title>
+
+<meta name="description" content="emacsvox-terminal-region-commands (Emacsvox Generated Reference Manual)">
+<meta name="keywords" content="emacsvox-terminal-region-commands (Emacsvox Generated Reference Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Reference-Concept-Index.html" rel="index" title="Reference Concept Index">
+<link href="Emacsvox-Commands-And-Options.html" rel="up" title="Emacsvox Commands And Options">
+<link href="emacsvox_002dterminal_002dregions.html" rel="next" title="emacsvox-terminal-regions">
+<link href="emacsvox_002dterminal_002dredraw.html" rel="prev" title="emacsvox-terminal-redraw">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+pre.format-preformatted {font-family: inherit}
+span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="emacsvox_002dterminal_002dregion_002dcommands">
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002dterminal_002dregions.html" accesskey="n" rel="next">emacsvox-terminal-regions</a>, Previous: <a href="emacsvox_002dterminal_002dredraw.html" accesskey="p" rel="prev">emacsvox-terminal-redraw</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="emacsvox_002dterminal_002dregion_002dcommands-1"><span>2.415 emacsvox-terminal-region-commands<a class="copiable-link" href="#emacsvox_002dterminal_002dregion_002dcommands-1"> &para;</a></span></h3>
+
+<p>Definitions belong to the terminal.  Read cells from the display
+under review, so a live redraw cannot change a frozen selection.
+</p>
+<ul class="mini-toc">
+<li><a href="#Emacsvox_002dTerminal_002dRegion_002dCommands-Commands" accesskey="1">Emacsvox-Terminal-Region-Commands Commands</a></li>
+</ul>
+<div class="subsection-level-extent" id="Emacsvox_002dTerminal_002dRegion_002dCommands-Commands">
+<h4 class="subsection"><span>2.415.1 Emacsvox-Terminal-Region-Commands Commands<a class="copiable-link" href="#Emacsvox_002dTerminal_002dRegion_002dCommands-Commands"> &para;</a></span></h4>
+
+<ul class="mini-toc">
+<li><a href="#emacsvox_002dterminal_002dcopy_002dregion" accesskey="1">emacsvox-terminal-copy-region</a></li>
+<li><a href="#emacsvox_002dterminal_002ddefine_002dregion" accesskey="2">emacsvox-terminal-define-region</a></li>
+<li><a href="#emacsvox_002dterminal_002ddescribe_002dregion" accesskey="3">emacsvox-terminal-describe-region</a></li>
+<li><a href="#emacsvox_002dterminal_002dset_002dfilter_002dregion" accesskey="4">emacsvox-terminal-set-filter-region</a></li>
+<li><a href="#emacsvox_002dterminal_002dset_002dfocus_002dregion" accesskey="5">emacsvox-terminal-set-focus-region</a></li>
+<li><a href="#emacsvox_002dterminal_002dspeak_002dregion" accesskey="6">emacsvox-terminal-speak-region</a></li>
+<li><a href="#emacsvox_002dterminal_002dstop_002dregion_002dmonitoring" accesskey="7">emacsvox-terminal-stop-region-monitoring</a></li>
+</ul>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dcopy_002dregion">
+<h4 class="subsubsection"><span>2.415.1.1 emacsvox-terminal-copy-region<a class="copiable-link" href="#emacsvox_002dterminal_002dcopy_002dregion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dcopy_002dregion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-copy-region</strong> <var class="def-var-arguments">(id)</var><a class="copiable-link" href="#index-emacsvox_002dterminal_002dcopy_002dregion"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-g-c"></a><span><kbd class="kbd">C-e q g c</kbd><a class="copiable-link" href="#index-C_002de-q-g-c"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dcopy_002dregion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Copy the visible text of terminal region ID to the kill ring.
+Keep row breaks and indentation.  Omit trailing spaces and concealed text.
+
+(fn ID)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002ddefine_002dregion">
+<h4 class="subsubsection"><span>2.415.1.2 emacsvox-terminal-define-region<a class="copiable-link" href="#emacsvox_002dterminal_002ddefine_002dregion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002ddefine_002dregion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-define-region</strong> <var class="def-var-arguments">(id row column last-row last-column &amp;optional right left)</var><a class="copiable-link" href="#index-emacsvox_002dterminal_002ddefine_002dregion"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-g-d"></a><span><kbd class="kbd">C-e q g d</kbd><a class="copiable-link" href="#index-C_002de-q-g-d"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002ddefine_002dregion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Define terminal region ID in the current terminal buffer.
+Use one-based ROW and COLUMN through LAST-ROW and LAST-COLUMN,
+including both corner cells.  RIGHT and LEFT extend the region to
+the corresponding screen edges, even after resizing.  In frozen
+screen review, an active mark and point supply the two corners.
+
+(fn ID ROW COLUMN LAST-ROW LAST-COLUMN &amp;optional RIGHT LEFT)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002ddescribe_002dregion">
+<h4 class="subsubsection"><span>2.415.1.3 emacsvox-terminal-describe-region<a class="copiable-link" href="#emacsvox_002dterminal_002ddescribe_002dregion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002ddescribe_002dregion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-describe-region</strong> <var class="def-var-arguments">(id)</var><a class="copiable-link" href="#index-emacsvox_002dterminal_002ddescribe_002dregion"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-g-i"></a><span><kbd class="kbd">C-e q g i</kbd><a class="copiable-link" href="#index-C_002de-q-g-i"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002ddescribe_002dregion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the bounds, focus and filter settings for terminal region ID.
+
+(fn ID)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dset_002dfilter_002dregion">
+<h4 class="subsubsection"><span>2.415.1.4 emacsvox-terminal-set-filter-region<a class="copiable-link" href="#emacsvox_002dterminal_002dset_002dfilter_002dregion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dset_002dfilter_002dregion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-set-filter-region</strong> <var class="def-var-arguments">(id)</var><a class="copiable-link" href="#index-emacsvox_002dterminal_002dset_002dfilter_002dregion"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-g-t"></a><span><kbd class="kbd">C-e q g t</kbd><a class="copiable-link" href="#index-C_002de-q-g-t"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dset_002dfilter_002dregion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Limit automatic output to changed rows inside region ID in this terminal.
+With a focus region, changes here trigger reading the focus region.
+Use zero or a prefix argument to clear the filter.
+
+(fn ID)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dset_002dfocus_002dregion">
+<h4 class="subsubsection"><span>2.415.1.5 emacsvox-terminal-set-focus-region<a class="copiable-link" href="#emacsvox_002dterminal_002dset_002dfocus_002dregion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dset_002dfocus_002dregion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-set-focus-region</strong> <var class="def-var-arguments">(id)</var><a class="copiable-link" href="#index-emacsvox_002dterminal_002dset_002dfocus_002dregion"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-g-f"></a><span><kbd class="kbd">C-e q g f</kbd><a class="copiable-link" href="#index-C_002de-q-g-f"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dset_002dfocus_002dregion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read region ID in full when its text changes in this terminal.
+If a filter is active, changes in the filter trigger reading instead.
+Use zero or a prefix argument to clear the focus.
+
+(fn ID)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dspeak_002dregion">
+<h4 class="subsubsection"><span>2.415.1.6 emacsvox-terminal-speak-region<a class="copiable-link" href="#emacsvox_002dterminal_002dspeak_002dregion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dspeak_002dregion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-speak-region</strong> <var class="def-var-arguments">(id)</var><a class="copiable-link" href="#index-emacsvox_002dterminal_002dspeak_002dregion"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-g-9"></a><span><kbd class="kbd">C-e q g 9</kbd><a class="copiable-link" href="#index-C_002de-q-g-9"> &para;</a></span></dt>
+<dt><a id="index-C_002de-q-g-8"></a><span><kbd class="kbd">C-e q g 8</kbd><a class="copiable-link" href="#index-C_002de-q-g-8"> &para;</a></span></dt>
+<dt><a id="index-C_002de-q-g-7"></a><span><kbd class="kbd">C-e q g 7</kbd><a class="copiable-link" href="#index-C_002de-q-g-7"> &para;</a></span></dt>
+<dt><a id="index-C_002de-q-g-6"></a><span><kbd class="kbd">C-e q g 6</kbd><a class="copiable-link" href="#index-C_002de-q-g-6"> &para;</a></span></dt>
+<dt><a id="index-C_002de-q-g-5"></a><span><kbd class="kbd">C-e q g 5</kbd><a class="copiable-link" href="#index-C_002de-q-g-5"> &para;</a></span></dt>
+<dt><a id="index-C_002de-q-g-4"></a><span><kbd class="kbd">C-e q g 4</kbd><a class="copiable-link" href="#index-C_002de-q-g-4"> &para;</a></span></dt>
+<dt><a id="index-C_002de-q-g-3"></a><span><kbd class="kbd">C-e q g 3</kbd><a class="copiable-link" href="#index-C_002de-q-g-3"> &para;</a></span></dt>
+<dt><a id="index-C_002de-q-g-2"></a><span><kbd class="kbd">C-e q g 2</kbd><a class="copiable-link" href="#index-C_002de-q-g-2"> &para;</a></span></dt>
+<dt><a id="index-C_002de-q-g-1"></a><span><kbd class="kbd">C-e q g 1</kbd><a class="copiable-link" href="#index-C_002de-q-g-1"> &para;</a></span></dt>
+<dt><a id="index-C_002de-q-g-s"></a><span><kbd class="kbd">C-e q g s</kbd><a class="copiable-link" href="#index-C_002de-q-g-s"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dregion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read numbered region ID from the live or frozen terminal screen.
+The number keys 1 through 9 select a region directly.
+
+(fn ID)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dstop_002dregion_002dmonitoring">
+<h4 class="subsubsection"><span>2.415.1.7 emacsvox-terminal-stop-region-monitoring<a class="copiable-link" href="#emacsvox_002dterminal_002dstop_002dregion_002dmonitoring"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dstop_002dregion_002dmonitoring"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-stop-region-monitoring</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dstop_002dregion_002dmonitoring"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-g-0"></a><span><kbd class="kbd">C-e q g 0</kbd><a class="copiable-link" href="#index-C_002de-q-g-0"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dstop_002dregion_002dmonitoring-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Clear the focus and filter in this terminal.  Keep all region definitions.
+</pre></div>
+</dd></dl>
+
+</div>
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002dterminal_002dregions.html">emacsvox-terminal-regions</a>, Previous: <a href="emacsvox_002dterminal_002dredraw.html">emacsvox-terminal-redraw</a>, Up: <a href="Emacsvox-Commands-And-Options.html">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

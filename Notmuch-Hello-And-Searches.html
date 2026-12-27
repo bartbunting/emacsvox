@@ -42,9 +42,10 @@ Next: <a href="Notmuch-Search-Results.html" accesskey="n" rel="next">Navigate an
 <a class="index-entry-id" id="index-saved-searches_002c-Notmuch"></a>
 <a class="index-entry-id" id="index-widgets_002c-Notmuch-Hello"></a>
 
-<p>Moving among Hello widgets speaks each saved search&rsquo;s label and displayed
-message count, or identifies the button or link reached. Use these common
-Hello commands:
+<p>Moving among Hello widgets speaks each saved search&rsquo;s label and message
+count. When you reach the search field, you hear “Search field” followed
+by the current query, if any. If the field masks any part of the query,
+you hear “hidden value” in its place.
 </p>
 <dl class="table">
 <dt><kbd class="kbd">TAB</kbd></dt>
@@ -69,10 +70,8 @@ the separate <code class="code">emacsvox-message</code> integration.
 </p></dd>
 </dl>
 
-<p>Press <kbd class="kbd">?</kbd> in a Notmuch view or <kbd class="kbd">C-h m</kbd> for the bindings supplied by your
-installed Notmuch version. A search can display its first result before all
-rows finish rendering, so an initial message announcement and a later count
-need not arrive together.
+<p>Press <kbd class="kbd">?</kbd> in a Notmuch view or <kbd class="kbd">C-h m</kbd> to check the keys in your
+installed version.
 </p>
 <ul class="mini-toc">
 <li><a href="#Understand-asynchronous-search-completion" accesskey="1">Understand asynchronous search completion</a></li>
@@ -84,24 +83,24 @@ need not arrive together.
 <a class="index-entry-id" id="index-notification-stream_002c-Notmuch"></a>
 <a class="index-entry-id" id="index-emacsvox_002dnotmuch_002dsearch_002dcompletion_002dstyle"></a>
 
-<p>The default <code class="code">adaptive</code> policy gives useful early feedback without rereading
-content after you have moved on. For a search you start, other than a refresh,
-a progress cue is given while its buffer remains selected. The first complete
-result can then be spoken while the search continues, using the same summary,
-voices, and status cues as thread navigation. This never moves point or reads
-an empty row.
+<p>With the default <code class="code">adaptive</code> setting, you can hear the first result
+while Notmuch is still searching. When you start a new search and
+keep its buffer selected, you hear a progress cue.
 </p>
-<p>When the new search remains selected, you have issued no command in it, and
-no input is pending, the first result is spoken once on the main stream.
-Completion reports the final thread count on the notification stream without
-repeating that result. If completion occurs before an early result could be
-announced, it reports the count and result at point, or a zero-thread summary.
+<p>If you wait without issuing a command and no input is pending, Emacsvox
+reads the first complete result once on the main speech stream. You
+hear the same summary, voices and status cues as when you move between
+threads. Point stays in place. Emacsvox skips empty rows.
 </p>
-<p>If you navigate, invoke another command, or leave before completion, the later
-announcement is only a generic count on the notification stream. It does not
-reread the selected row or disclose the query, sender, recipients, subject,
-tags, or attachment metadata. Killing the owning search buffer silently
-cancels that delivery.
+<p>When the search finishes, you hear the final thread count on the
+notification stream. If you already heard the first result, you hear
+only the count. Otherwise you hear the count and the result at point,
+or a summary saying there were no matches.
+</p>
+<p>If you move, run another command in the search or switch buffers or
+frames before results arrive, the notification gives only a generic
+count. It omits the query, sender, recipients, subject, tags and
+attachment details. Killing the owning search buffer cancels delivery.
 </p>
 <ol class="enumerate">
 <li> <a class="anchor" id="Refresh-an-existing-result"></a>Refresh an existing result

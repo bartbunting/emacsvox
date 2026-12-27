@@ -40,30 +40,41 @@ Next: <a href="Reading-Agent-Responses.html" accesskey="n" rel="next">Inspect a 
 <hr>
 <h3 class="section" id="Respond-to-urgent-permissions"><span>11.4 Respond to urgent permissions<a class="copiable-link" href="#Respond-to-urgent-permissions"> &para;</a></span></h3>
 
-<p>Permission requests are separate from routine speech levels because they can
-block the agent and require a decision.  With
-<code class="code">emacsvox-agent-shell-speak-permissions</code> enabled, a request interrupts the
-appropriate speech stream, identifies the session and requested operation, and
-announces its choices.  Provider-controlled descriptions and choice labels are
-bounded, but the actual permission controls remain in Agent Shell.
+<p>With <code class="code">emacsvox-agent-shell-speak-permissions</code> enabled, a permission
+request interrupts speech even at <code class="code">quiet</code>. In the focused session you
+hear the operation and choices. For example, if two requests both say
+“Bash”, Emacsvox reads the command when the provider supplies it.
+You may also hear a file path or web address. Long descriptions and
+choice labels are shortened. Check the full operation before deciding.
 </p>
-<p>If the provider supplies new operation details after asking permission,
-Emacsvox announces the changed description or input.  Identical updates and
-routine output do not repeat the warning.  The permission controls remain the
-place to inspect and decide the request.
+<p>In the background you hear which session needs permission. Operation
+details and choice labels stay private. If the provider changes the
+operation, you hear the change in the focused session or a reminder
+to review it in the background. Identical updates stay quiet.
 </p>
-<p>If the request belongs to another session, switch to the named buffer.  Use
-<kbd class="kbd">M-x agent-shell-jump-to-latest-permission-button-row</kbd> to find its latest
-permission row, or use Agent Shell&rsquo;s <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> and <kbd class="kbd">S-<kbd class="key">TAB</kbd></kbd> item navigation.
-Move among the buttons and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>, or use a direct choice key displayed
-by Agent Shell.  Choice keys are supplied by Agent Shell and the provider, so
-the visible permission row is authoritative.
+<p>Switch to the named shell and run
+<kbd class="kbd">M-x agent-shell-jump-to-latest-permission-button-row</kbd>. You hear the
+operation and the first control, or “No pending permission.” Use <kbd class="kbd"><kbd class="key">TAB</kbd></kbd>
+and <kbd class="kbd">S-<kbd class="key">TAB</kbd></kbd> to move between controls. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to activate the
+selected button. You can also use the choice keys Agent Shell displays
+for approval. Listen for another pending request before pressing <kbd class="kbd"><kbd class="key">RET</kbd></kbd>
+again.
+</p>
+<p>On <em class="emph">Reject</em>, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> sends the rejection. Even if the button shows
+<kbd class="kbd">C-c C-c</kbd>, that key cancels the request without recording a rejection
+or asking for confirmation. Both actions stop the turn and cancel
+other pending requests.
 </p>
 <p>Error blocks remain exceptional feedback rather than routine transcript
 chatter.  Lifecycle error announcements follow
 <code class="code">emacsvox-agent-shell-signal-processing</code>; rendered error content remains
 available in the transcript even when routine response speech is quiet.
 </p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Reading-Agent-Responses.html">Inspect a response on demand</a>, Previous: <a href="Agent-Shell-Speech-And-Privacy.html">Choose automatic speech and privacy</a>, Up: <a href="Agent-Shell.html">Agent Shell</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

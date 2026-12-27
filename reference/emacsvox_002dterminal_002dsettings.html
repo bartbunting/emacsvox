@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>emacsvox-terminal-settings (Emacsvox Generated Reference Manual)</title>
+
+<meta name="description" content="emacsvox-terminal-settings (Emacsvox Generated Reference Manual)">
+<meta name="keywords" content="emacsvox-terminal-settings (Emacsvox Generated Reference Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Reference-Concept-Index.html" rel="index" title="Reference Concept Index">
+<link href="Emacsvox-Commands-And-Options.html" rel="up" title="Emacsvox Commands And Options">
+<link href="emacsvox_002dterminal_002dshell.html" rel="next" title="emacsvox-terminal-shell">
+<link href="emacsvox_002dterminal_002dsession.html" rel="prev" title="emacsvox-terminal-session">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="emacsvox_002dterminal_002dsettings">
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002dterminal_002dshell.html" accesskey="n" rel="next">emacsvox-terminal-shell</a>, Previous: <a href="emacsvox_002dterminal_002dsession.html" accesskey="p" rel="prev">emacsvox-terminal-session</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="emacsvox_002dterminal_002dsettings-1"><span>2.431 emacsvox-terminal-settings<a class="copiable-link" href="#emacsvox_002dterminal_002dsettings-1"> &para;</a></span></h3>
+
+<p>Share one set of defaults and buffer-local overrides across adapters.
+Session controls are in emacsvox-terminal-commands.
+</p>
+<ul class="mini-toc">
+<li><a href="#emacsvox_002dterminal_002dsettings-Options" accesskey="1">emacsvox-terminal-settings Options</a></li>
+</ul>
+<div class="subsection-level-extent" id="emacsvox_002dterminal_002dsettings-Options">
+<h4 class="subsection"><span>2.431.1 emacsvox-terminal-settings Options<a class="copiable-link" href="#emacsvox_002dterminal_002dsettings-Options"> &para;</a></span></h4>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-198"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-eat-autospeak</var><a class="copiable-link" href="#index-User-Option-198"> &para;</a></span></dt>
+<dd><pre class="verbatim">Whether this terminal produces automatic foreground feedback.
+Only the selected terminal with keyboard focus speaks, while following its
+live cursor or editing line input.  Turning this off discards local pending
+feedback.  Speech already sent to Omnivox may finish.  Explicit reading, input
+feedback, verbosity, and background monitoring remain independent.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">t
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-199"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-eat-monitor-background-output</var><a class="copiable-link" href="#index-User-Option-199"> &para;</a></span></dt>
+<dd><pre class="verbatim">Whether this terminal cues output received while it is unselected.
+Monitoring never speaks background terminal content or identity.  It plays a
+rate-limited cue for quiesced text changes and reports the unread burst count
+when the terminal is selected again.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">nil
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-200"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-eat-progress-feedback</var><a class="copiable-link" href="#index-User-Option-200"> &para;</a></span></dt>
+<dd><pre class="verbatim">How often to read progress in this terminal.
+With foreground speech at normal or verbose detail, ‘milestones’
+reads advances of ten percentage points and a final step to 100.
+Updates are at least 1.5 seconds apart.  ‘periodic’ reads changed
+percentages at the interval in ‘emacsvox-terminal-progress-interval’.
+‘detailed’ reads changes up to twice a second.  ‘off’ leaves progress
+available for explicit review.  Questions and results are independent.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">milestones
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-201"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-eat-progress-interval</var><a class="copiable-link" href="#index-User-Option-201"> &para;</a></span></dt>
+<dd><pre class="verbatim">Minimum seconds between percentage updates in Periodic mode.
+Only a new reading can trigger an update.  The first positive reading
+does not have to wait for this interval.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">5
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-202"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-eat-prompt-feedback</var><a class="copiable-link" href="#index-User-Option-202"> &para;</a></span></dt>
+<dd><pre class="verbatim">Automatic feedback for recognised ready prompts in this terminal.
+Read the prompt (‘text’, the default), play a ready cue (‘earcon’) or
+stay silent (‘silent’).  This works at any verbosity with foreground
+speech on.  It covers shell integration, the same prompt after clear,
+and recognised Python and psql prompts.  Read prompt names the
+interpreter and includes the visible database name for psql.
+Inside a multiplexer, matching prompts need alternate-screen output.
+Requests for more input have their own feedback.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">text
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-203"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-eat-running-output</var><a class="copiable-link" href="#index-User-Option-203"> &para;</a></span></dt>
+<dd><pre class="verbatim">How to read output while a command runs in this terminal.
+With foreground speech at normal or verbose detail, ‘groups’ reads
+short groups of completed lines.  ‘latest’ gives occasional updates
+from the newest line.  ‘all’ queues observed lines in order and can
+fall behind.  Large bursts have safety limits.  To control percentage
+updates use ‘emacsvox-terminal-progress-feedback’.  In tmux and GNU
+Screen, enable output in a recognised window as well.  Prompt
+feedback is independent.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">groups
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-204"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-eat-verbosity</var><a class="copiable-link" href="#index-User-Option-204"> &para;</a></span></dt>
+<dd><pre class="verbatim">Amount of automatic feedback in Term, EAT and Ghostel.
+At ‘terse’, retain routine output and metadata for review but do not speak
+them automatically.  ‘normal’ speaks bounded command output and status, while
+‘verbose’ additionally announces bounded terminal title and directory changes
+and successful shell-command status when shell integration provides it.
+Failure, lifecycle, bell, paste, and completion feedback remains available at
+every level.  This option may be set buffer-locally for an individual
+terminal.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">normal
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-205"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-terminal-autospeak</var><a class="copiable-link" href="#index-User-Option-205"> &para;</a></span></dt>
+<dd><pre class="verbatim">Whether this terminal produces automatic foreground feedback.
+Only the selected terminal with keyboard focus speaks, while following its
+live cursor or editing line input.  Turning this off discards local pending
+feedback.  Speech already sent to Omnivox may finish.  Explicit reading, input
+feedback, verbosity, and background monitoring remain independent.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">t
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-206"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-terminal-monitor-background-output</var><a class="copiable-link" href="#index-User-Option-206"> &para;</a></span></dt>
+<dd><pre class="verbatim">Whether this terminal cues output received while it is unselected.
+Monitoring never speaks background terminal content or identity.  It plays a
+rate-limited cue for quiesced text changes and reports the unread burst count
+when the terminal is selected again.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">nil
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-207"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-terminal-progress-feedback</var><a class="copiable-link" href="#index-User-Option-207"> &para;</a></span></dt>
+<dd><pre class="verbatim">How often to read progress in this terminal.
+With foreground speech at normal or verbose detail, ‘milestones’
+reads advances of ten percentage points and a final step to 100.
+Updates are at least 1.5 seconds apart.  ‘periodic’ reads changed
+percentages at the interval in ‘emacsvox-terminal-progress-interval’.
+‘detailed’ reads changes up to twice a second.  ‘off’ leaves progress
+available for explicit review.  Questions and results are independent.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">milestones
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-208"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-terminal-progress-interval</var><a class="copiable-link" href="#index-User-Option-208"> &para;</a></span></dt>
+<dd><pre class="verbatim">Minimum seconds between percentage updates in Periodic mode.
+Only a new reading can trigger an update.  The first positive reading
+does not have to wait for this interval.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">5
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-209"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-terminal-prompt-feedback</var><a class="copiable-link" href="#index-User-Option-209"> &para;</a></span></dt>
+<dd><pre class="verbatim">Automatic feedback for recognised ready prompts in this terminal.
+Read the prompt (‘text’, the default), play a ready cue (‘earcon’) or
+stay silent (‘silent’).  This works at any verbosity with foreground
+speech on.  It covers shell integration, the same prompt after clear,
+and recognised Python and psql prompts.  Read prompt names the
+interpreter and includes the visible database name for psql.
+Inside a multiplexer, matching prompts need alternate-screen output.
+Requests for more input have their own feedback.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">text
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-210"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-terminal-running-output</var><a class="copiable-link" href="#index-User-Option-210"> &para;</a></span></dt>
+<dd><pre class="verbatim">How to read output while a command runs in this terminal.
+With foreground speech at normal or verbose detail, ‘groups’ reads
+short groups of completed lines.  ‘latest’ gives occasional updates
+from the newest line.  ‘all’ queues observed lines in order and can
+fall behind.  Large bursts have safety limits.  To control percentage
+updates use ‘emacsvox-terminal-progress-feedback’.  In tmux and GNU
+Screen, enable output in a recognised window as well.  Prompt
+feedback is independent.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">groups
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-211"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-terminal-verbosity</var><a class="copiable-link" href="#index-User-Option-211"> &para;</a></span></dt>
+<dd><pre class="verbatim">Amount of automatic feedback in Term, EAT and Ghostel.
+At ‘terse’, retain routine output and metadata for review but do not speak
+them automatically.  ‘normal’ speaks bounded command output and status, while
+‘verbose’ additionally announces bounded terminal title and directory changes
+and successful shell-command status when shell integration provides it.
+Failure, lifecycle, bell, paste, and completion feedback remains available at
+every level.  This option may be set buffer-locally for an individual
+terminal.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">normal
+</pre>
+</dd></dl>
+
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002dterminal_002dshell.html">emacsvox-terminal-shell</a>, Previous: <a href="emacsvox_002dterminal_002dsession.html">emacsvox-terminal-session</a>, Up: <a href="Emacsvox-Commands-And-Options.html">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

@@ -22,6 +22,7 @@
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
 -->
 </style>
@@ -94,6 +95,54 @@ refresh policy above.
 counts, and ordinary tags. Status tags assigned auditory cues are not repeated
 as words. <a class="ref" href="Notmuch-Speech-And-Privacy.html#Notmuch-fields-and-privacy">Notmuch fields and privacy</a> explains omission and ordering of sensitive fields.
 </p>
+<ul class="mini-toc">
+<li><a href="#Follow-replies-in-Tree-view" accesskey="1">Follow replies in Tree view</a></li>
+</ul>
+<div class="subsection-level-extent" id="Follow-replies-in-Tree-view">
+<h4 class="subsection"><span>10.3.1 Follow replies in Tree view<a class="copiable-link" href="#Follow-replies-in-Tree-view"> &para;</a></span></h4>
+
+<a class="anchor" id="notmuch_002dreply_002dtree"></a>
+<a class="index-entry-id" id="index-mail_002c-following-replies-in-Tree-view"></a>
+
+<p>From a search result, press <kbd class="kbd">M-<kbd class="key">RET</kbd></kbd> to open the selected thread as a tree.
+From an open message in Show, press uppercase <kbd class="kbd">Z</kbd> to enter Tree at that
+message. When the view opens, you hear the selected message. At the start
+of a conversation you hear the sender and subject. A standalone message
+reads as an ordinary row. If the conversation has replies, you hear your
+tree-entry cue once when you enter it. On a reply you hear its
+sender and whose message it answers, for example “Ben, replying to Alice”.
+A later reply to the same message says “Dan, another reply to Alice”, even
+if there are several messages between the two replies.
+</p>
+<p>Use <kbd class="kbd">n</kbd> and <kbd class="kbd">p</kbd> for messages matching the search, or uppercase <kbd class="kbd">N</kbd> and <kbd class="kbd">P</kbd>
+to visit every message in either direction. Up and Down read the row you
+reach. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to open and hear the selected message. In split view,
+keyboard focus stays in Tree. Tree uses your Search field settings for
+author names and subjects. Removing <code class="code">authors</code> also omits the parent&rsquo;s name
+from reply announcements.
+</p>
+<p>You hear “Level 1” for a direct reply and “Level 2” for a reply to it.
+Emacsvox announces the level when it changes. Moving between replies at
+the same depth reads the new message without repeating the level. In the
+shared Trees settings at <kbd class="kbd">C-e H s Y</kbd>, press <kbd class="kbd">e</kbd> to choose speech, an
+earcon or no indication on entry. Press <kbd class="kbd">l</kbd> to adjust depth feedback.
+</p>
+<p>A message with replies says “expanded” when you can see them all. To fold
+replies, run <kbd class="kbd">M-x notmuch-tree-outline-mode</kbd> in Tree view. On a message
+with replies, press <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> to cycle its branch. You hear “collapsed” when
+the replies are hidden, “partially expanded” when only some are visible,
+and “expanded” when all are visible. With auditory icons enabled, a branch
+with hidden messages plays the “ellipses” earcon at the start of its row
+announcement. You also hear it when <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> leaves replies hidden.
+<kbd class="kbd">M-<kbd class="key">TAB</kbd></kbd> cycles the whole view. To enable folding whenever you open Tree,
+customise <code class="code">notmuch-tree-outline-enabled</code>.
+</p>
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Notmuch-Messages-And-Attachments.html">Read a thread and its MIME parts</a>, Previous: <a href="Notmuch-Hello-And-Searches.html">Use Hello and start a search</a>, Up: <a href="Notmuch-Mail.html">Notmuch Mail</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

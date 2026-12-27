@@ -21,6 +21,7 @@
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -40,6 +41,27 @@ Next: <a href="emacsvox_002dadvice_002dhelp.html" accesskey="n" rel="next">emacs
 <p>Core editing feedback.
 Load through &lsquo;emacsvox-advice&rsquo;.  The facade owns activation.
 </p>
+<ul class="mini-toc">
+<li><a href="#emacsvox_002dadvice_002dediting-Options" accesskey="1">emacsvox-advice-editing Options</a></li>
+</ul>
+<div class="subsection-level-extent" id="emacsvox_002dadvice_002dediting-Options">
+<h4 class="subsection"><span>2.11.1 emacsvox-advice-editing Options<a class="copiable-link" href="#emacsvox_002dadvice_002dediting-Options"> &para;</a></span></h4>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-6"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-whitespace-deletion-feedback</var><a class="copiable-link" href="#index-User-Option-6"> &para;</a></span></dt>
+<dd><pre class="verbatim">What to hear when Backspace or forward deletion removes several spaces or tabs.
+‘column’ says the column you reached.  ‘count’ says how many characters
+you deleted, counting each tab once.  ‘cue-only’ leaves just the configured
+edit cue.  Single characters and mode-specific indentation reports keep
+their usual feedback.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">column
+</pre>
+</dd></dl>
+
+</div>
 </div>
 
 

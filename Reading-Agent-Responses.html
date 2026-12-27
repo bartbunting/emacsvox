@@ -39,24 +39,34 @@ Next: <a href="Agent-Shell-Transcript-Navigation.html" accesskey="n" rel="next">
 <hr>
 <h3 class="section" id="Inspect-a-response-on-demand"><span>11.5 Inspect a response on demand<a class="copiable-link" href="#Inspect-a-response-on-demand"> &para;</a></span></h3>
 
-<p>These commands work from the shell and its associated viewports:
+<p>In the shell or an associated viewport, you can check the last answer
+without leaving your draft. Both commands work even at <code class="code">notify</code> or
+<code class="code">quiet</code>.
 </p>
 <dl class="table">
 <dt><kbd class="kbd">C-c r</kbd></dt>
-<dd><p>Run <code class="code">emacsvox-agent-shell-speak-last-response</code>.  It reads the latest
-successfully completed response in full without moving point.  This deliberate
-operation does not inherit the automatic 2,000-character limit.  While a new
-turn is busy it explicitly identifies and reads the prior completed response.
+<dd><p>Hear the last successfully completed response in full without moving
+point. If the agent is still working, Emacsvox says so before reading
+the previous answer. The automatic speech limit does not apply to
+<code class="code">emacsvox-agent-shell-speak-last-response</code>.
 </p></dd>
 <dt><kbd class="kbd">C-c R</kbd></dt>
-<dd><p>Run <code class="code">emacsvox-agent-shell-speak-response-overview</code>.  It reports line,
-heading, source-block, and table counts plus a bounded opening preview.
+<dd><p>Hear the line count and the number of headings, source blocks and
+tables present. Then you hear the opening sentence or a short phrase
+of up to 120 characters. The command is
+<code class="code">emacsvox-agent-shell-speak-response-overview</code>.
 </p></dd>
 </dl>
 
-<p>These commands remain usable at <code class="code">notify</code> and <code class="code">quiet</code>.  If no turn has
-completed, they say that no completed response is available rather than
-presenting a streaming partial or failed answer.
+<p>When you restore a session, both commands use the most recent answer
+in the restored history. Emacsvox tells you if it contains no answer.
+Earlier tool calls stay quiet during restore.
+</p>
+<p>From version 1.1.5, Agent Shell restores only the first and last turns
+by default when the provider supports loading history. If the last
+prompt went unanswered, you may hear the first reply. To include the
+intervening replies, set <code class="code">agent-shell-session-restore-verbosity</code> to
+<code class="code">full</code> before restoring the session.
 </p>
 </div>
 

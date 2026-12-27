@@ -70,12 +70,11 @@ to another buffer, or disable later speech commands.
 <h4 class="subsection"><span>4.8.2 Answers: lesson 2<a class="copiable-link" href="#Answers_003a-lesson-2"> &para;</a></span></h4>
 
 <a class="anchor" id="tutorial_002danswer_002d2"></a>
-<p><strong class="strong">2A.</strong> <kbd class="kbd">M-&lt; C-s green <kbd class="key">RET</kbd></kbd> places point after green. <kbd class="kbd">M-<kbd class="key">DEL</kbd></kbd> removes that
-word; typing <code class="code">blue</code> supplies the replacement. Read the whole line to catch
-spacing or punctuation mistakes. Restore it with a search for blue followed
-by the same replacement procedure. Alternatively, use <code class="code">undo-only</code> and inspect
-after each step, as in the lesson. Deletion and insertion may need separate
-undos. Stop at the original line rather than assuming a fixed undo count.
+<p><strong class="strong">2A.</strong> <kbd class="kbd">M-&lt; C-s green <kbd class="key">RET</kbd></kbd> places point after <code class="code">green</code>. Press <kbd class="kbd">M-<kbd class="key">DEL</kbd></kbd>
+and type <code class="code">blue</code>. Read the whole line to check the spacing and punctuation.
+To restore the original, press <kbd class="kbd">M-&lt; C-s blue <kbd class="key">RET</kbd></kbd>, press <kbd class="kbd">M-<kbd class="key">DEL</kbd></kbd> and
+type <code class="code">green</code>. You can also run <code class="code">undo-only</code> and listen after each step.
+Deletion and insertion may need separate undos.
 </p>
 <p><strong class="strong">2B.</strong> Before <kbd class="kbd"><kbd class="key">RET</kbd></kbd>, the letters extend the search query. No document edit
 has occurred. Accept a successful search, then insert the text at point.

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Ghostel Input Modes (Emacsvox User Manual)</title>
+
+<meta name="description" content="Ghostel Input Modes (Emacsvox User Manual)">
+<meta name="keywords" content="Ghostel Input Modes (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Ghostel-Terminal-Access.html" rel="up" title="Ghostel Terminal Access">
+<link href="Ghostel-Reports.html" rel="next" title="Ghostel Reports">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="Ghostel-Input-Modes">
+<div class="nav-panel">
+<p>
+Next: <a href="Ghostel-Reports.html" accesskey="n" rel="next">Follow progress and requests for input</a>, Up: <a href="Ghostel-Terminal-Access.html" accesskey="u" rel="up">Speech access to Ghostel</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="Send-keys-or-edit-a-draft"><span>14.2 Send keys or edit a draft<a class="copiable-link" href="#Send-keys-or-edit-a-draft"> &para;</a></span></h3>
+
+<a class="index-entry-id" id="index-C_002dq-C_002de-_0028Ghostel_0029"></a>
+<a class="index-entry-id" id="index-C_002dc-C_002dj-_0028Ghostel_0029"></a>
+<a class="index-entry-id" id="index-C_002dy-_0028Ghostel_0029"></a>
+<a class="index-entry-id" id="index-C_002dc-C_002dl-_0028Ghostel_0029"></a>
+<a class="index-entry-id" id="index-TAB-_0028Ghostel-line-mode_0029"></a>
+<a class="index-entry-id" id="index-C_002dc-M_002dd-_0028Ghostel_0029"></a>
+<a class="index-entry-id" id="index-C_002dc-C_002de-_0028Ghostel_0029"></a>
+<a class="index-entry-id" id="index-C_002dc-C_002dt-_0028Ghostel_0029"></a>
+
+<p>Ghostel starts in semi-character mode by default. Most keys,
+including <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> and the arrows, go to the terminal. Emacsvox keeps
+<kbd class="kbd">C-e</kbd> as the speech prefix. Press <kbd class="kbd">C-q C-e</kbd> to send a literal Control-e
+to the shell. Use <kbd class="kbd">C-c C-c</kbd> to interrupt a running command. With
+Ghostel&rsquo;s default bindings, <kbd class="kbd">C-g</kbd> and the function keys go directly
+to the program. To send Control-Space, press <kbd class="kbd">C-q C-@</kbd>.
+</p>
+<p>In semi-character mode, <kbd class="kbd">C-y</kbd> or Shift-Insert pastes the latest kill.
+Press <kbd class="kbd">M-y</kbd> immediately afterwards to replace it with an earlier one.
+With foreground speech on, listen for “Pasted terminal input”.
+Check <a data-manual="emacsvox" href="./Terminal-Privacy.html#Terminal-Privacy">terminal privacy and paste echoes</a> before pasting sensitive text.
+</p>
+<p>Press <kbd class="kbd">C-c M-d</kbd> for character mode when an application needs more
+keys. The speech prefix still works. Press <kbd class="kbd">M-<kbd class="key">RET</kbd></kbd> to return to
+semi-character mode.
+</p>
+<p>Press <kbd class="kbd">C-c C-l</kbd> to compose a line with Emacs editing commands.
+<kbd class="kbd"><kbd class="key">TAB</kbd></kbd> now <a data-manual="emacsvox" href="./EAT-Terminal-Completion.html#EAT-Terminal-Completion">completes the draft in Emacs</a>. When Corfu offers several
+choices, use the arrows to hear them. <kbd class="kbd">M-p</kbd> and <kbd class="kbd">M-n</kbd> recall entries
+from Ghostel&rsquo;s line history and read the draft you reach. With the
+completion menu closed, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> submits the line.
+</p>
+<p>Press <kbd class="kbd">C-c C-j</kbd> to return to semi-character mode. You hear
+“Semi-character input mode”. Ghostel passes the draft to the
+terminal without adding Return. You can keep editing a single
+line at the shell prompt. Newlines already in a draft can run
+commands. To discard a draft at an idle Bash prompt, press <kbd class="kbd">C-c C-c</kbd>
+in line mode before switching back. This sends Control-c to the shell.
+</p>
+<p>To visit a previous or next marked prompt, use <kbd class="kbd">C-c M-p</kbd> or
+<kbd class="kbd">C-c M-n</kbd> in semi-character mode. Ghostel enters read-only navigation
+and Emacsvox reads the row you reach. Press <kbd class="kbd">C-c C-j</kbd> to type at the
+live prompt again. Automatic speech follows the live cursor or draft
+while the terminal has focus.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Ghostel-Reports.html">Follow progress and requests for input</a>, Up: <a href="Ghostel-Terminal-Access.html">Speech access to Ghostel</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

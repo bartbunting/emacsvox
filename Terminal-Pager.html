@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Pager (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Pager (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Pager (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Full_002dscreen-Applications.html" rel="up" title="EAT Full-screen Applications">
+<link href="Terminal-Finder.html" rel="next" title="Terminal Finder">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Terminal-Pager">
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Finder.html" accesskey="n" rel="next">Filter a list with fzf</a>, Up: <a href="EAT-Full_002dscreen-Applications.html" accesskey="u" rel="up">Full-screen Applications And Limitations</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Read-a-file-with-less"><span>12.7.2 Read a file with less<a class="copiable-link" href="#Read-a-file-with-less"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-less_002c-terminal"></a>
+<a class="index-entry-id" id="index-pagers_002c-terminal"></a>
+
+<p>From the shell, open a text file longer than the screen, for example
+with <code class="code">less /etc/services</code>. You hear the visible page once, without the
+pager prompt or a recognised status bar or caption. This works in
+the main terminal and inside a recognised pane. In a multiplexer,
+page reading follows the output choice. Editing can stay off.
+</p>
+<ul class="itemize mark-bullet">
+<li>Press <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> to hear the next page.
+</li><li>Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> or Down to hear the new bottom line. Up reads the new
+top line. Emacsvox checks for a one-row scroll. A blank line gives
+your usual empty-line cue.
+</li><li>During a search, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> submits the search or dismisses a message.
+Once the pager prompt returns, you can continue reading with <kbd class="kbd"><kbd class="key">SPC</kbd></kbd>
+or <kbd class="kbd"><kbd class="key">RET</kbd></kbd>.
+</li><li>At the end of the file, pressing <kbd class="kbd"><kbd class="key">RET</kbd></kbd> again leaves the last line
+quiet. You may hear a bell. GNU Screen can display a message in
+place of the prompt or caption. Press Up to scroll back one line.
+</li><li>Press <kbd class="kbd">C-e s</kbd> to stop speech. Press <kbd class="kbd">q</kbd> to quit <code class="code">less</code>. When
+Emacsvox recognises the returning shell or interpreter prompt, you
+hear your chosen prompt feedback.
+</li></ul>
+
+<p>Press <kbd class="kbd">C-e q b</kbd> to hear the page again without advancing the file.
+If the redraw is incomplete or the pane boundaries are uncertain,
+Emacsvox can leave the page for review. Press <kbd class="kbd">C-e q e</kbd> to hear why,
+or <kbd class="kbd">C-e q d</kbd> for the latest change. “No complete page was confirmed”
+means Emacsvox could not tell whether the update had finished.
+Use <kbd class="kbd">C-e q r</kbd> to inspect the screen.
+</p>
+<p>A window resize cancels a pending page turn or line reading. Wait
+for the prompt to return before pressing the next key. If the first
+rows of the page still match, Emacsvox can resume following it.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Finder.html">Filter a list with fzf</a>, Up: <a href="EAT-Full_002dscreen-Applications.html">Full-screen Applications And Limitations</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

@@ -37,7 +37,7 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Everyday-Speech-Commands.html" accesskey="n" rel="next">Speech and settings</a>, Previous: <a href="Everyday-Workspace-Commands.html" accesskey="p" rel="prev">Files, buffers and windows</a>, Up: <a href="Emacsvox-Keyboard-Commands.html" accesskey="u" rel="up">Emacsvox Keyboard Commands.</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Help-and-orientation"><span>15.4 Help and orientation<a class="copiable-link" href="#Help-and-orientation"> &para;</a></span></h3>
+<h3 class="section" id="Help-and-orientation"><span>17.4 Help and orientation<a class="copiable-link" href="#Help-and-orientation"> &para;</a></span></h3>
 
 <a class="index-entry-id" id="index-Help-commands_002c-quick-reference"></a>
 <a class="index-entry-id" id="index-where-am-I_002c-command"></a>
@@ -79,9 +79,11 @@ in Info to look up a subject and <kbd class="kbd">l</kbd> to retrace a link. See
 </p></dd>
 </dl>
 
-<p><kbd class="kbd">C-e f</kbd> speaks a filename or default directory, and <kbd class="kbd">C-e a</kbd> repeats a message.
-Both also put text in the kill ring and can affect the next paste. See
-<a data-manual="emacsvox" href="./Status-Information.html#Status-Information">Status commands and their side effects</a>.
+<p><kbd class="kbd">C-e f</kbd> speaks a filename or default directory. <kbd class="kbd">C-e a</kbd> reads the last
+line in <code class="code">*Messages*</code>. With <kbd class="kbd">C-u C-e a</kbd> you hear the retained message,
+which masks words marked as secret. All three copy text to the kill ring.
+Inspecting a text property with <kbd class="kbd">C-e M-p</kbd> can also change your next paste.
+See <a data-manual="emacsvox" href="./Status-Information.html#Status-Information">Status commands and their side effects</a>.
 </p>
 </div>
 <hr>

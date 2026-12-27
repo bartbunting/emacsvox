@@ -37,7 +37,7 @@ ul.mark-bullet {list-style-type: disc}
 Up: <a href="Browsing-Structure.html" accesskey="u" rel="up">Browsing Structure</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h4 class="subsection" id="Reading-Markdown-and-Org-tables"><span>9.4.3 Reading Markdown and Org tables<a class="copiable-link" href="#Reading-Markdown-and-Org-tables"> &para;</a></span></h4>
+<h4 class="subsection" id="Reading-Markdown-and-Org-tables"><span>9.4.4 Reading Markdown and Org tables<a class="copiable-link" href="#Reading-Markdown-and-Org-tables"> &para;</a></span></h4>
 
 <p>In a Markdown or Org table, press a Control-Meta arrow to enter table reading
 and move immediately. Left/right moves between columns; up/down moves between
@@ -60,9 +60,11 @@ do the same; code examples are skipped.
 <p>While table reading is active:
 </p>
 <ul class="itemize mark-bullet">
-<li>Plain Up/down moves by logical row and reads the complete destination row
-by default. You can select cell speech for these keys. Control-Meta-up/down
-always reads the destination cell; both retain the column.
+<li>Control-Meta-up/down follows the current column and reads each cell.
+A count larger than the number of rows left takes you to the edge row.
+Press again there to hear “First row of table” or “Last row of table”.
+</li><li>Plain Up/down also follows the column and reads the whole row by default.
+You can choose cell speech for these keys.
 </li><li>Control-Meta-left/right moves between cells. Plain left/right retains
 character movement. <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> and <kbd class="kbd">S-<kbd class="key">TAB</kbd></kbd> move between cells without editing;
 <kbd class="kbd"><kbd class="key">RET</kbd></kbd> or <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> reads the current cell.
@@ -72,10 +74,10 @@ gives dimensions.
 and optional detail. Browsing settings leaves the table untouched.
 </li><li><kbd class="kbd">w</kbd> or <kbd class="kbd">k k</kbd> copies the cell, <kbd class="kbd">k r</kbd> copies the row with tabs between cells,
 and <kbd class="kbd">k c</kbd> copies the column with newlines between cells.
-</li><li>Meta-up/down leaves directly for preceding/following prose. Up/down also
-leaves across a vertical table edge when content exists beyond it by default.
-Choose Stop at the edge to retain the cell instead. If no adjacent content
-exists, point stays in the table.
+</li><li>Plain Up/down takes you into adjacent text when you cross an edge. Choose
+<em class="emph">Stop at the edge</em> to stay in the table with these keys as well. <kbd class="kbd">C-n</kbd> and
+<kbd class="kbd">C-p</kbd> move by ordinary lines. Meta-up/down takes you directly to the text
+above or below the table when that text exists.
 </li></ul>
 
 <p>A horizontal edge or a missing cell in a shorter row leaves point unchanged
@@ -103,7 +105,7 @@ actions and handles character movement within rendered cells; see
 </p>
 </div>
 <div class="subsection-level-extent" id="Reading-application-lists">
-<h4 class="subsection"><span>9.4.4 Reading application lists<a class="copiable-link" href="#Reading-application-lists"> &para;</a></span></h4>
+<h4 class="subsection"><span>9.4.5 Reading application lists<a class="copiable-link" href="#Reading-application-lists"> &para;</a></span></h4>
 
 <p>In an application built on Tabulated List mode, use a Control-Meta arrow or
 <kbd class="kbd">C-e C-t C-r</kbd> to enter shared reading. Ordinary application navigation stays
@@ -121,16 +123,17 @@ or <kbd class="kbd">M-x emacsvox-table-reader-speak-dimensions</kbd>. The matchi
 <code class="code">emacsvox-table-reader-copy-cell</code>, <code class="code">emacsvox-table-reader-copy-row</code> and
 <code class="code">emacsvox-table-reader-copy-column</code> commands copy logical values.
 </p>
-<p>Speech and copies use complete entry text even when a displayed column is
-truncated. Column headings come from the application, not the first item.
-Coordinates count visible data rows; hidden rows are excluded and empty cells
-say “blank.” Movement stops at the first or last row. A refresh ends reading;
-enter again to inspect the refreshed list. Custom table printers, image-only
-cells, and duplicate column names are not supported by this reader.
+<p>Speech and copies use the complete entry text even when a displayed
+column is truncated. The application supplies the column headings.
+Moving between rows keeps you in the same printed column even when
+headings repeat or are empty. Coordinates count visible data rows.
+Empty cells say “blank.” Movement stops at the first or last row.
+A refresh ends table reading. Enter again to inspect the refreshed
+list. Custom table printers and image-only cells remain unsupported.
 </p>
 </div>
 <div class="subsection-level-extent" id="Choose-table-reading-preferences">
-<h4 class="subsection"><span>9.4.5 Choose table reading preferences<a class="copiable-link" href="#Choose-table-reading-preferences"> &para;</a></span></h4>
+<h4 class="subsection"><span>9.4.6 Choose table reading preferences<a class="copiable-link" href="#Choose-table-reading-preferences"> &para;</a></span></h4>
 
 <p>Open <kbd class="kbd">M-x emacsvox-table-settings</kbd> from the buffer you want to configure.
 While reading a source or Agent Shell table, <kbd class="kbd">a</kbd> opens the same page. The
@@ -180,8 +183,8 @@ choices. Closing the page discards choices that were neither applied nor saved.
 <p>The controls cover titles, data/title order, plain-arrow speech, activation,
 coordinates during movement, entry detail, repeated titles and vertical edges.
 Initial defaults retain whole-row plain arrows, full entry detail, repeated
-titles, no extra movement coordinates and leaving at vertical edges when
-adjacent prose exists. Brief entry still identifies a table and reads its cell.
+titles, no extra movement coordinates and plain arrows that leave at vertical
+edges when adjacent prose exists. Brief entry identifies a table and reads its cell.
 Suppressing repeated titles affects consecutive cell moves; explicit cell
 inspection remains complete. Application lists always stop at their edges.
 </p>
@@ -203,7 +206,7 @@ in the <code class="code">emacsvox-table-reader</code> customisation group.
 </p>
 </div>
 <div class="subsection-level-extent" id="Browsing-CSV-data">
-<h4 class="subsection"><span>9.4.6 Browsing CSV data<a class="copiable-link" href="#Browsing-CSV-data"> &para;</a></span></h4>
+<h4 class="subsection"><span>9.4.7 Browsing CSV data<a class="copiable-link" href="#Browsing-CSV-data"> &para;</a></span></h4>
 
 <p>Use <code class="code">emacsvox-table-find-csv-file</code> to open a CSV file in the table browser,
 or <code class="code">emacsvox-table-view-csv-buffer</code> for the current buffer&rsquo;s CSV data. Quoted
@@ -214,12 +217,18 @@ view.
 </p>
 <p>Browsing preserves source text. If the file is already open, the view uses
 that buffer&rsquo;s current contents, including unsaved edits, without replacing the
-source buffer. Shared table controls are active immediately:
+source buffer. For a Lisp table file with the <code class="code">.tab</code> extension, use
+<kbd class="kbd">M-x emacsvox-table-find-file</kbd>. It also reads unsaved changes from an open
+source file and preserves your place there.
+</p>
+<p>Shared table controls are active as soon as the view opens:
 </p>
 <ul class="itemize mark-bullet">
 <li>Up/down and Control-Meta-up/down move by logical row and read the whole row.
-</li><li>Control-Meta-left/right and <kbd class="kbd"><kbd class="key">TAB</kbd>~/~S-<kbd class="key">TAB</kbd></kbd> move by cell. Plain left/right
-and <kbd class="kbd">C-b~/~C-f</kbd> move by character; <kbd class="kbd">C-p~/~C-n</kbd> move by logical row.
+A large count stops at the first or last row.
+</li><li>Use Control-Meta-left, Control-Meta-right, <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> or <kbd class="kbd">S-<kbd class="key">TAB</kbd></kbd> to move
+by cell. The left and right arrows, <kbd class="kbd">C-b</kbd> and <kbd class="kbd">C-f</kbd> move by character.
+Use <kbd class="kbd">C-p</kbd> and <kbd class="kbd">C-n</kbd> to move by logical row.
 </li><li><kbd class="kbd"><kbd class="key">RET</kbd></kbd> or <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> reads the cell; <kbd class="kbd">r</kbd> reads the row and <kbd class="kbd">c</kbd> the column.
 </li><li><kbd class="kbd">.</kbd> gives coordinates and <kbd class="kbd">=</kbd> dimensions. The first row supplies column
 titles and is announced separately from data rows.
@@ -235,7 +244,8 @@ and single-key table-copy bindings. The old local aliases <kbd class="kbd">b</kb
 <kbd class="kbd">B</kbd>, <kbd class="kbd">E</kbd>, and <kbd class="kbd">T</kbd> are removed; speech-prefix table commands remain available.
 </p>
 <p>Search with <kbd class="kbd">s</kbd>, <kbd class="kbd">R</kbd> for a row, <kbd class="kbd">C</kbd> for a column, or <kbd class="kbd">h</kbd> for headers.
-<kbd class="kbd">#</kbd> sorts on the current column and <kbd class="kbd">M-&lt;~/~M-&gt;</kbd> jumps to the top or bottom.
+Press <kbd class="kbd">#</kbd> to sort on the current column. Use <kbd class="kbd">M-&lt;</kbd> to jump to the top
+or <kbd class="kbd">M-&gt;</kbd> to jump to the bottom.
 At an edge, movement announces the boundary and leaves point in place.
 </p>
 <p>Filters remain on <kbd class="kbd">f</kbd> for a row and <kbd class="kbd">g</kbd> for a column; a prefix argument

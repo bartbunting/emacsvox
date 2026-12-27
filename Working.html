@@ -22,6 +22,7 @@
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
 ul.mark-bullet {list-style-type: disc}
 -->
@@ -40,11 +41,37 @@ Next: <a href="Reading.html" accesskey="n" rel="next">Reading And Navigating</a>
 <hr>
 <h3 class="section" id="Using-Emacs-Buffers"><span>5.4 Using Emacs Buffers<a class="copiable-link" href="#Using-Emacs-Buffers"> &para;</a></span></h3>
 
-<p>Much editing feedback is automatic. Echo settings can speak each character or
-each completed word. Completion announces candidates, inserted completion,
-and the selected item. Prompts and error messages are also spoken.
+<p>As you type, echo settings determine whether you hear each character,
+each completed word or a whole line. Emacsvox also speaks prompts and
+errors.
 </p>
-<p>Other information is requested explicitly:
+<p>During completion you may hear the selected candidate and the text
+Emacs inserts. In a standard completion prompt, press <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> to complete
+one word. If the only new character is a visible space, you hear “space”.
+</p>
+<p>In Ido, <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> can insert a space within a name or try completion.
+When <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> or <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> completes part of the name, you hear the resulting
+input and the number of choices. For example, with <code class="code">alpha</code> and <code class="code">alpine</code>
+as choices, completing <code class="code">al</code> gives “alp, 2 choices”. If Ido shows
+“No match”, either key repeats it.
+</p>
+<p>You can hear a choice in the list even when a fold hides the letters
+you typed in the document. If Company selects a candidate when it
+opens the list, you hear that candidate when message speech is on.
+As you narrow the Company list, Emacsvox avoids repeating the same
+selection if it stays in the same row.
+</p>
+<a class="index-entry-id" id="index-M_002d_002f"></a>
+<a class="index-entry-id" id="index-dabbrev_002dexpand"></a>
+
+<p>Type the start of a word and press <kbd class="kbd">M-/</kbd> (<code class="code">dabbrev-expand</code>) to complete
+it from text in your buffers. For example, if <code class="code">pin</code> expands to
+<code class="code">pineapple</code> in your draft, you hear the whole word even if Emacs found
+it in a collapsed Agent Shell reply. Press <kbd class="kbd">M-/</kbd> again to try another
+match. Speech follows the result in your draft. If a fold there hides
+part of the word, you hear only the visible part.
+</p>
+<p>Use these commands to request more information or change what you hear.
 </p>
 <ul class="itemize mark-bullet">
 <li>Reading commands speak a character, word, line, region or larger unit.
@@ -76,6 +103,11 @@ the project name.</p>
 <h5 class="footnote-body-heading"><a id="FOOT2" href="#DOCF2">(2)</a></h5>
 <p>The d originally referred
 to DECtalk; this prefix now contains engine-independent controls.</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Reading.html">Reading And Navigating</a>, Previous: <a href="Overview.html">Emacsvox Overview</a>, Up: <a href="Basic-Usage.html">Basic Usage</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

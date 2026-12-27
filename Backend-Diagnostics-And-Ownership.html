@@ -21,6 +21,7 @@
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
 -->
 </style>
@@ -36,18 +37,20 @@ span:hover a.copiable-link {visibility: visible}
 Previous: <a href="Compatibility-Speech-Servers.html" accesskey="p" rel="prev">Compatibility Speech Servers</a>, Up: <a href="Speech-Backends.html" accesskey="u" rel="up">Speech Backends</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Backend-Diagnostics-And-Responsibilities"><span>14.9 Backend Diagnostics And Responsibilities<a class="copiable-link" href="#Backend-Diagnostics-And-Responsibilities"> &para;</a></span></h3>
+<h3 class="section" id="Backend-Diagnostics-And-Responsibilities"><span>16.9 Backend Diagnostics And Responsibilities<a class="copiable-link" href="#Backend-Diagnostics-And-Responsibilities"> &para;</a></span></h3>
 
-<p>Local server messages/errors remain in diagnostics buffers, hidden from the
-ordinary buffer list by default. Use <kbd class="kbd">C-e H D m</kbd> for main or <kbd class="kbd">C-e H D n</kbd> for
-notification diagnostics, or <kbd class="kbd">M-x tts-show-diagnostics</kbd> with <code class="code">Speaker</code> or
-<code class="code">Notify</code>. Missing local diagnostics are reported rather than invented.
+<p>To read messages and errors from the local speech server, press
+<kbd class="kbd">C-e H D m</kbd> for main speech or <kbd class="kbd">C-e H D n</kbd> for notifications. You can
+also run <kbd class="kbd">M-x tts-show-diagnostics <kbd class="key">RET</kbd></kbd> and choose <code class="code">Speaker</code> or <code class="code">Notify</code>.
+Emacsvox tells you if there is no local diagnostic buffer for that
+choice.
 </p>
-<p>Set <code class="code">tts-hide-diagnostic-buffers</code> to nil in Customize and restart speech to
-include them in the ordinary list. Existing diagnostics are retained; custom
-buffer switchers may show hidden buffers independently.
+<p>Emacsvox normally hides these buffers from the buffer list. To include
+them, set <code class="code">tts-hide-diagnostic-buffers</code> to <code class="code">nil</code> in Customize and restart
+speech. Existing diagnostics remain available. A custom buffer switcher
+may already show hidden buffers.
 </p>
-<p>Choose the diagnostic at the failed layer:
+<p>Start with the symptom you noticed.
 </p>
 <dl class="table">
 <dt><code class="code">omnivox</code> is not found</dt>
@@ -70,42 +73,61 @@ installation. For development source staging, run
 <dt>A process starts and later fails</dt>
 <dd><p>The POSIX/WSL launcher retains private bounded stderr logs at
 <code class="code">$XDG_STATE_HOME/emacsvox/omnivox</code>, normally
-<code class="code">~/.local/state/emacsvox/omnivox</code>. Spoken text is excluded unless
-<code class="code">OMNIVOX_LOG_SYNTHESIS_TEXT</code> is explicitly enabled; that can expose
-passwords, mail, and documents.
+<code class="code">~/.local/state/emacsvox/omnivox</code>. By default Omnivox leaves
+speech text out of these logs. If you explicitly enable
+<code class="code">OMNIVOX_LOG_SYNTHESIS_TEXT</code>, Omnivox can log everything sent
+to the voice. That includes visible words marked as secret,
+even when Emacsvox masks them in its own records.
 </p></dd>
 <dt>Speech works but is delayed</dt>
-<dd><p>Note whether diagnostic logging is already enabled. Use <kbd class="kbd">C-e d D</kbd> to enable
-it only if needed, reproduce one short non-confidential presentation, then
-restore its previous on/off state. The default log path is
-<code class="code">~/.emacsvox-aural-diagnostics.log</code> and can be changed
-with <kbd class="kbd">C-u C-e d D</kbd> when enabling. Records <code class="code">dispatch-sent</code>,
-<code class="code">mixer-source-observed</code>, and <code class="code">playback-terminal-observed</code> share a dispatch ID.
-Match it in Omnivox logs to separate submission, queueing, synthesis, and
-mixer-source delay. This Emacs log is off by default because submitted
-speech text is complete. A mixer observation is not physical output;
-device/hardware buffering can add delay. The diagnostics menu&rsquo;s <kbd class="kbd">l</kbd> also
-exposes the explicit session logging control with its privacy warning.
+<dd><p>The separate Emacsvox diagnostic log is off by default. It masks
+words marked as secret. Other speech text, including mail or file
+names, can still appear. Use a short example without private
+information and check whether logging is already on.
+</p>
+<p>If needed, press <kbd class="kbd">C-e d D</kbd> to start logging for this session. Emacsvox
+reuses the last file or defaults to <code class="code">~/.emacsvox-aural-diagnostics.log</code>.
+To choose a file as you start logging, use <kbd class="kbd">C-u C-e d D</kbd>. The diagnostics
+menu also offers <kbd class="kbd">l</kbd> to toggle logging. Reproduce the delay once,
+then turn logging off again if you enabled it for this test.
+</p>
+<p>Find the dispatch ID shared by <code class="code">dispatch-sent</code>, <code class="code">mixer-source-observed</code>
+and <code class="code">playback-terminal-observed</code>. Match it in the Omnivox logs to
+distinguish time spent submitting, queueing and synthesising speech
+from delay at the mixer. Audio buffering in the device can add more
+delay before you hear the sound.
 </p></dd>
-<dt>A presentation needs a repeatable construction example</dt>
-<dd><p>Run <kbd class="kbd">M-x emacsvox-aural-record-next-delivery</kbd> and choose <code class="code">main</code> or
-<code class="code">notification</code>. Repeat the affected action within 60 seconds. The recorder
-captures one delivery on that stream; its own control announcements and
-independent callback speech are excluded. Prefer a short, non-confidential
-example. It does not enable diagnostic logging.
+<dt>You want to reproduce how Emacsvox prepared a speech request</dt>
+<dd><p>Choose a short example without private information. Run
+<kbd class="kbd">M-x emacsvox-aural-record-next-delivery <kbd class="key">RET</kbd></kbd> and choose <code class="code">main</code> or
+<code class="code">notification</code>. Repeat the action within 60 seconds. The recorder
+captures one delivery on that stream, excluding its own announcements
+and independent speech from callbacks. Diagnostic logging stays as
+you set it.
 </p>
-<p><kbd class="kbd">M-x emacsvox-aural-recording-status</kbd> reports capture state, client outcome
-and size. <kbd class="kbd">M-x emacsvox-aural-export-recording</kbd> saves a local JSON file and
-clears the retained inputs. Its prompt explains that speech text and resource
-paths may be included. Review the file before sharing. A failed save retains
-the capture; <kbd class="kbd">M-x emacsvox-aural-cancel-recording</kbd> discards it without stopping
-speech. An exported file remains until you delete it.
+<p>After the action, run <kbd class="kbd">M-x emacsvox-aural-recording-status <kbd class="key">RET</kbd></kbd> to
+check the capture, its size and the result. Opening <kbd class="kbd">M-x</kbd> while
+the recorder is waiting can itself trigger a recording. To check
+while it waits, bind the status command directly to a key.
 </p>
-<p>A capture is limited to 256 KiB. Oversized or unsupported input produces an
-incomplete summary while speech continues. <kbd class="kbd">M-x emacsvox-aural-reproduce-delivery</kbd>
-checks a saved file and reconstructs client data without playing it. A
-matching result establishes construction only, not server admission or sound.
-This diagnostic is separate from Recent Feedback and audible Replay.
+<p>If the speech includes a word marked as secret, you get an
+incomplete summary. You can still hear the word live. The summary
+leaves out the text, so you cannot use it to reconstruct the
+request. Input over 256 KiB or in an unsupported format also
+produces an incomplete summary.
+</p>
+<p>Use <kbd class="kbd">M-x emacsvox-aural-export-recording <kbd class="key">RET</kbd></kbd> to save a local JSON
+file. The prompt warns that the file may contain speech text and
+resource paths. Review it before sharing. A successful save clears
+the captured inputs from Emacs. If saving fails, you can try again
+or run <kbd class="kbd">M-x emacsvox-aural-cancel-recording <kbd class="key">RET</kbd></kbd> to discard the capture
+without stopping speech. Exported files remain until you delete them.
+</p>
+<p>Run <kbd class="kbd">M-x emacsvox-aural-reproduce-delivery <kbd class="key">RET</kbd></kbd> to check the file
+and reconstruct the request without playing it. A match confirms
+how Emacsvox prepared the request. It cannot tell you whether the
+server accepted it or sound reached the device. For listening, use
+Recent Feedback and Replay.
 </p></dd>
 </dl>
 

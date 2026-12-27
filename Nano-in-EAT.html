@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Nano in EAT (Emacsvox User Manual)</title>
+
+<meta name="description" content="Nano in EAT (Emacsvox User Manual)">
+<meta name="keywords" content="Nano in EAT (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Terminal-Speech.html" rel="up" title="Terminal Speech">
+<link href="Vim-in-EAT.html" rel="next" title="Vim in EAT">
+<link href="EAT-Full_002dscreen-Applications.html" rel="prev" title="EAT Full-screen Applications">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="Nano-in-EAT">
+<div class="nav-panel">
+<p>
+Next: <a href="Vim-in-EAT.html" accesskey="n" rel="next">Edit with Vim</a>, Previous: <a href="EAT-Full_002dscreen-Applications.html" accesskey="p" rel="prev">Full-screen Applications And Limitations</a>, Up: <a href="Terminal-Speech.html" accesskey="u" rel="up">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="Edit-with-GNU-nano"><span>12.8 Edit with GNU nano<a class="copiable-link" href="#Edit-with-GNU-nano"> &para;</a></span></h3>
+
+<a class="index-entry-id" id="index-GNU-nano_002c-terminal"></a>
+<a class="index-entry-id" id="index-nano_002c-editing-in-a-terminal"></a>
+<a class="index-entry-id" id="index-search-and-replace_002c-nano"></a>
+
+<p>In semi-character or character mode, run <code class="code">nano</code> at the shell prompt.
+With foreground speech on, listen for “Nano”, the file or buffer
+name and the current line. With no file you hear “Nano. New Buffer.
+blank”. You can start typing straight away.
+</p>
+<p>Try these steps in the empty practice buffer. They use the standard
+English display and key bindings.
+</p>
+<ol class="enumerate">
+<li> Type <code class="code">red one red</code>, press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> and type <code class="code">red two</code>. Typing follows
+your <a data-manual="emacsvox" href="./Controlling-Echo.html#Controlling-Echo">echo settings</a>. Press Up to hear the first line.
+</li><li> Press Home to reach the start, then <kbd class="kbd">C-Right</kbd> to hear “one”.
+Press <kbd class="kbd">C-Left</kbd> to hear “red”. Left and Right read characters.
+Up, Down, Page Up and Page Down read the line you reach. A blank
+line gives your usual empty-line cue.
+</li><li> Press <kbd class="kbd">C-w</kbd> and listen for the search prompt. Type <code class="code">red</code> and
+press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to hear the matching line. Use <kbd class="kbd">M-w</kbd> for the next
+match and <kbd class="kbd">M-q</kbd> for the previous one. When you reach another
+match on the same line you also hear its column.
+</li><li> Press <kbd class="kbd">C-o</kbd> to hear the write prompt. Use <kbd class="kbd">C-e q b</kbd> to check it
+again. Cancel with <kbd class="kbd">C-c C-c</kbd> in Term or in semi-character mode.
+In EAT or Ghostel character mode, press <kbd class="kbd">C-c</kbd>. Listen for “Cancelled”.
+</li><li> To leave, send Control-x. In semi-character mode use <kbd class="kbd">C-q C-x</kbd>.
+In character mode use <kbd class="kbd">C-x</kbd>, or <kbd class="kbd">C-x C-x</kbd> if <kbd class="kbd">M-x ansi-term</kbd> made it
+a prefix. At “Save modified buffer?” listen for the answer keys.
+Press <kbd class="kbd">n</kbd> to discard just this practice text.
+</li></ol>
+
+<p>To move a line, press <kbd class="kbd">C-k</kbd> to cut it. Move to the destination
+and press <kbd class="kbd">C-q C-u</kbd> in semi-character mode or <kbd class="kbd">C-u</kbd> in character
+mode to paste it. If you have marked text, <kbd class="kbd">C-k</kbd> cuts the selection.
+</p>
+<p>To save your work, press <kbd class="kbd">C-o</kbd> and check the proposed file name.
+Enter a name if needed and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. If nano asks about replacing
+a file, check the question before you answer. Listen for the number
+of lines written or an error. Press <kbd class="kbd">C-e q t</kbd> to repeat the last
+status.
+</p>
+<p>To replace matches one by one, press <kbd class="kbd">C-q C-\</kbd> in semi-character
+mode or <kbd class="kbd">C-\</kbd> in character mode. The last key is Control with
+backslash. Enter the search text and the replacement, pressing <kbd class="kbd"><kbd class="key">RET</kbd></kbd>
+after each. When one highlight identifies the match, you hear its
+row, column and text before the question and available answers.
+With line numbers visible you hear the file line number instead
+of the screen row. Press <kbd class="kbd">n</kbd> to skip or <kbd class="kbd">y</kbd> to replace. Listen for
+the next match or the final count.
+</p>
+<p>Press <kbd class="kbd">C-e q b</kbd> to read the visible document, help page or current
+question. The shortcut rows stay out of movement speech. To inspect
+them, use <kbd class="kbd">C-e q r</kbd> and press <kbd class="kbd">q</kbd> to return. To open nano&rsquo;s own help,
+send <kbd class="kbd">C-g</kbd>. In EAT semi-character mode press <kbd class="kbd">C-q C-g</kbd>.
+Close help with the same keys you use to leave the editor.
+</p>
+<p>Emacsvox follows the display, including inside a recognised
+<code class="code">tmux</code> pane or GNU Screen region. When a small pane or a custom
+layout hides the title and shortcuts, try enlarging the pane.
+If Automatic misses nano, press <kbd class="kbd">C-e q a 4</kbd>. A manual choice still
+needs a recognisable document or prompt. Press <kbd class="kbd">C-e q a 3</kbd> to
+restore <a data-manual="emacsvox" href="./EAT-Full_002dscreen-Applications.html#EAT-Full_002dscreen-Applications">automatic profile selection</a>.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Vim-in-EAT.html">Edit with Vim</a>, Previous: <a href="EAT-Full_002dscreen-Applications.html">Full-screen Applications And Limitations</a>, Up: <a href="Terminal-Speech.html">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

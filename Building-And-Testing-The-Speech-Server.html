@@ -49,7 +49,7 @@ not inherit the shell&rsquo;s <code class="code">PATH</code>. Homebrew installs 
 to build and start Emacsvox with your selected Emacs 30.2 or newer.
 </p>
 <p>On a matching GNU/Linux x86-64 host, or for a manual Mac installation, use the
-archive instructions in that section. They verify the published 1.18.0 archive,
+archive instructions in that section. They verify the published 1.20.0 archive,
 keep its runtime data beside the executable, and add its versioned installation
 directory to <code class="code">PATH</code>. Then run:
 </p>
@@ -63,10 +63,9 @@ No proprietary speech runtime is needed for the GNU/Linux or macOS routes.
 For a manual WSL2 installation, or details of what its guided installer checks,
 see <a class="ref" href="Installing-An-Omnivox-Windows-Release-Under-WSL2.html">Installing An Omnivox Windows Release Under WSL2</a>.
 </p>
-<p>The check plays a tone followed by speech. Hearing both is the acceptance
-condition; a successful exit code alone does not prove audible output. If
-either is missing, follow
-<a class="ref" href="Backend-Diagnostics-And-Ownership.html">Backend Diagnostics And Responsibilities</a> before continuing.
+<p>Listen for a tone followed by speech. Even if the command succeeds,
+check that you can hear both. If either is missing, follow
+<a class="ref" href="Backend-Diagnostics-And-Ownership.html">the speech server diagnostics</a> before continuing.
 </p>
 <ul class="mini-toc">
 <li><a href="#When-the-binary-does-not-match-the-host" accesskey="1">When the binary does not match the host</a></li>
@@ -83,11 +82,11 @@ route. Docker and Windows .NET Framework are needed only for the advanced
 reproducible source-build route in
 <a class="ref" href="Building-Omnivox-For-WSL2.html">Building Omnivox For WSL2</a>.
 </p>
-<p><a class="ref" href="Speech-Backends.html">Speech Backends</a> owns the complete platform matrix, alternative builds, and
-compatibility servers. Native Windows x64 is supported with Emacs 30.2 or newer;
-its PowerShell installer reuses a prebuilt Emacs, can download a verified Emacs
-with <code class="code">-DownloadEmacs</code>, or offers an explicit source build. It installs Omnivox
-without WSL; follow <a class="ref" href="Trying-Native-Windows-Emacsvox.html">Installing Native Windows Emacsvox</a>.
+<p>See <a class="ref" href="Speech-Backends.html">Speech Backends</a> for all supported platforms, alternative builds
+and compatibility servers. For Windows x64 without WSL, follow
+<a class="ref" href="Trying-Native-Windows-Emacsvox.html">Installing native Windows Emacsvox</a>. The PowerShell installer can reuse
+a prebuilt Emacs 30.2 or newer, download a verified Emacs with
+<code class="code">-DownloadEmacs</code> or build Emacs from source on request.
 </p>
 </div>
 </div>

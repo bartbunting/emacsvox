@@ -44,12 +44,19 @@ Next: <a href="Notmuch-Tags-And-Archiving.html" accesskey="n" rel="next">Change 
 <a class="index-entry-id" id="index-MIME-parts_002c-Notmuch"></a>
 <a class="index-entry-id" id="index-attachments_002c-Notmuch"></a>
 
-<p>Opening a thread selects its newest unread message among the open messages
-matching the search. If there is none, Notmuch&rsquo;s initial selection is retained.
+<p>Opening a thread selects the first open, unread message that matches the
+search, in the order you can read the thread. If there is none, you start
+at Notmuch&rsquo;s usual position.
 Emacsvox speaks the selected message&rsquo;s summary and first visible body line,
 skipping hidden alternative bodies. When no body text is visible, point falls
 back to a leaf MIME-part button where possible. That button announces a
 bounded filename, content type, and size.
+</p>
+<p>For continuous reading, press <kbd class="kbd">C-e i</kbd> on a speech server that supports
+<a data-manual="emacsvox" href="./Reading-From-Point.html#Reading-From-Point">tracked reading</a>. You hear the text from point to the end of the
+Show buffer, which may include several messages. Emacsvox skips folded
+quotations. To read a screen at a time, use <kbd class="kbd"><kbd class="key">SPC</kbd></kbd>. At the end of the
+thread this command can archive it.
 </p>
 <p>Line reading speaks a visible sender row even if the preceding message ends
 with folded quoted text; it does not unfold the quote. In a short graphical
@@ -84,9 +91,12 @@ other text or multiple controls require you to move onto the intended control.
 <dd><p>Run <code class="code">notmuch-show-previous-message</code>, including closed messages.
 </p></dd>
 <dt><kbd class="kbd">SPC</kbd></dt>
-<dd><p>Run <code class="code">notmuch-show-advance-and-archive</code>. Within a message, speech reads the
-newly visible page; at a message transition it reads the new message;
-at the thread end it reports the actual archive outcome and destination.
+<dd><p>Read the rest of the opening screen in place if it contains unread text.
+If the opening summary shortened the first body line, reading resumes
+at the start of that line. Subsequent presses run
+<code class="code">notmuch-show-advance-and-archive</code> and read the newly visible page.
+At a message boundary you hear the next message. At the end of the
+thread you hear the archive result and destination.
 </p></dd>
 <dt><kbd class="kbd">DEL</kbd></dt>
 <dd><p>Run <code class="code">notmuch-show-rewind</code> and read the resulting page or message.
@@ -99,6 +109,16 @@ run <code class="code">notmuch-show-toggle-message</code> and cue the resulting 
 <dd><p>Run <code class="code">notmuch-show-open-or-close-all</code> to open every message and report the
 state and total, for example &ldquo;Opened all 5 messages.&rdquo; <kbd class="kbd">C-u M-<kbd class="key">RET</kbd></kbd> closes
 every message and reports the corresponding total.
+</p></dd>
+<dt><kbd class="kbd">J</kbd></dt>
+<dd><p>Run <code class="code">emacsvox-notmuch-toggle-quotation</code> on a quoted passage to hide it.
+Point stays on a quoted-text label. Press uppercase <kbd class="kbd">J</kbd> there to restore
+that passage. Lowercase <kbd class="kbd">j</kbd> opens Notmuch&rsquo;s saved searches.
+</p></dd>
+<dt><kbd class="kbd">C-c C-q</kbd></dt>
+<dd><p>Run <code class="code">emacsvox-notmuch-toggle-quotations</code> anywhere in an open message to
+skip its visible quotations and read the replies between them. Press it
+again to restore the previous view. Speech confirms each change.
 </p></dd>
 <dt><kbd class="kbd">C-c C-p</kbd></dt>
 <dd><p>Run <code class="code">emacsvox-notmuch-speak-show-position</code> for the message ordinal, total,
@@ -117,7 +137,8 @@ returns, but Notmuch exposes no per-attachment result here. The
 confirmation therefore cannot distinguish partial skips.
 </p></dd>
 <dt><kbd class="kbd">. s</kbd></dt>
-<dd><p>Run <code class="code">notmuch-show-save-part</code> on the current MIME part.
+<dd><p>Run <code class="code">notmuch-show-save-part</code> on the current MIME part. You hear the
+save confirmation once the file has been written.
 </p></dd>
 <dt><kbd class="kbd">. v</kbd></dt>
 <dd><p>Run <code class="code">notmuch-show-view-part</code>.
@@ -130,10 +151,24 @@ confirmation therefore cannot distinguish partial skips.
 </p></dd>
 </dl>
 
-<p>These are the ordinary Show bindings. Table reading temporarily changes the
-reading keys described below. Viewing, saving, overwriting, or launching a
-MIME part is an explicit Notmuch operation. Navigation and detail inspection never open an attachment or an
-external viewer by themselves.
+<p>These keys apply in Show. Table reading temporarily changes some of
+them, as described below. At either end of the thread, a movement key
+announces the boundary and leaves you in place.
+</p>
+<p>You can move between attachments and inspect their details without
+opening them. Viewing, saving, overwriting or launching a MIME part
+requires an explicit Notmuch action.
+</p>
+<p>The quotation commands recognise plain-text lines beginning with a greater-than
+sign and HTML block quotations rendered by SHR. A nested quotation folds with
+the passage that contains it. Text without quotation markup stays visible.
+Notmuch&rsquo;s own plain-text citation buttons keep their expanded or collapsed
+state when you restore a quotation.
+</p>
+<p>In a visible quotation, the voice tells you how deeply the reply is
+nested. To choose a different voice, tone or earcon, see
+<a class="ref" href="Sounds-And-Space.html#mail_002dquotation_002dlevels">Choose how quoted mail sounds</a>. Use the Notmuch choice for reading in Show
+and the Message choice for composing a reply.
 </p>
 <ul class="mini-toc">
 <li><a href="#Read-a-table-in-an-HTML-message" accesskey="1">Read a table in an HTML message</a></li>
@@ -141,6 +176,7 @@ external viewer by themselves.
 <div class="subsection-level-extent" id="Read-a-table-in-an-HTML-message">
 <h4 class="subsection"><span>10.4.1 Read a table in an HTML message<a class="copiable-link" href="#Read-a-table-in-an-HTML-message"> &para;</a></span></h4>
 
+<a class="anchor" id="notmuch_002dhtml_002dtables"></a>
 <p>When you move into a supported data table, Emacsvox announces table reading,
 its dimensions and the current cell. The first row supplies column titles.
 Use Control-Meta-left/right to change columns and Control-Meta-up/down to

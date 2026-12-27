@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Command Status (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Command Status (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Command Status (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Automatic-Feedback.html" rel="up" title="EAT Automatic Feedback">
+<link href="Terminal-Interpreters.html" rel="next" title="Terminal Interpreters">
+<link href="Terminal-Running-Output.html" rel="prev" title="Terminal Running Output">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Terminal-Command-Status">
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Interpreters.html" accesskey="n" rel="next">Work at a Python or psql prompt</a>, Previous: <a href="Terminal-Running-Output.html" accesskey="p" rel="prev">Read output and follow progress</a>, Up: <a href="EAT-Automatic-Feedback.html" accesskey="u" rel="up">Automatic Terminal Feedback</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Recognise-prompts-and-check-command-status"><span>12.1.2 Recognise prompts and check command status<a class="copiable-link" href="#Recognise-prompts-and-check-command-status"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-shell-prompts"></a>
+<a class="index-entry-id" id="index-shell-command-status"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dprompt_002dfeedback"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dprompt"></a>
+<a class="index-entry-id" id="index-C_002de-S-p-_0028terminal_0029"></a>
+<a class="index-entry-id" id="index-C_002de-q-p-_0028terminal_0029"></a>
+
+<p>By default, you hear the command output followed by the ready prompt
+when shell integration identifies it. The same preference applies
+to recognised Python and psql prompts. Prompt feedback needs foreground
+speech and works at any verbosity.
+</p>
+<p>Press <kbd class="kbd">C-e S p</kbd> to change <code class="code">emacsvox-terminal-prompt-feedback</code> for this
+terminal. Choose <kbd class="kbd">1</kbd> for Ready cue (<code class="code">earcon</code>), <kbd class="kbd">2</kbd> for Read prompt
+(<code class="code">text</code>, the default) or <kbd class="kbd">3</kbd> for Silent (<code class="code">silent</code>). Ready cue is
+silent when auditory icons are off. Press <kbd class="kbd">q</kbd> to close the menu.
+To keep your choice for future terminals, see
+<a data-manual="emacsvox" href="./EAT-Feedback-Preferences.html#EAT-Feedback-Preferences">saving terminal settings</a>.
+</p>
+<p>Split and multiline prompts are collected until ready. Redisplay and typing
+do not repeat them. If several prompts arrive in one burst, feedback describes
+the final ready prompt.
+</p>
+<p>At normal detail, try <code class="code">printf short</code> at a Bash prompt. The word
+“short” and the next prompt share a line. When Emacsvox recognises
+the returning prompt, you hear “short” followed by your chosen
+prompt feedback. Press <kbd class="kbd">C-e q o</kbd> to hear just the reply. Now run
+<code class="code">clear</code>. When the same prompt returns at the top of the cleared
+screen, you get your chosen feedback once. Inside <code class="code">tmux</code> or GNU
+Screen, prompt feedback needs <a data-manual="emacsvox" href="./Terminal-Multiplexer-Settings.html#Terminal-Multiplexer-Settings">output on alternate screens</a>.
+</p>
+<p>Without shell integration, a main-screen prompt on a line of its
+own normally counts as output. Short groups can omit it if it follows
+eight lines in the same burst. Even with Silent selected, you can
+hear the prompt when you press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> on an empty line.
+</p>
+<p>After a simple login such as <code class="code">ssh host</code>, Emacsvox can recognise a
+different prompt while the local command is still visible. In a
+remote Bash shell, try <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> on a partial directory name. Send
+Control-c to cancel the line, then run <code class="code">clear</code>. A wrapped login
+command or an SSH command that starts another program can leave the
+prompt uncertain. This check affects speech only.
+</p>
+<p>In EAT and Ghostel, press <kbd class="kbd">C-e q p</kbd> to hear the last prompt marked
+by the shell, even with automatic speech off. Inside <code class="code">tmux</code>, GNU
+Screen or a remote session, this can still be the outer shell&rsquo;s
+prompt. Term relies on the visible prompt. In any of the three,
+press <kbd class="kbd">C-e q l</kbd> to check the current cursor row.
+</p>
+<p>With <a data-manual="emacsvox" href="./EAT-Shell-Integration.html#EAT-Shell-Integration">EAT shell integration</a> or <a data-manual="emacsvox" href="./Ghostel-Terminal-Access.html#Ghostel-Terminal-Access">Ghostel shell integration</a>, the shell
+can mark the start of a command and report its result. With foreground
+speech on, you hear a reported failure at any verbosity. At verbose
+detail, you can also hear success after a command runs. The initial
+prompt and the running state give no command result announcement.
+Press <kbd class="kbd">C-e q t</kbd> to check the latest status.
+</p>
+<p>A prompt alone cannot establish success. If a remote shell or a
+multiplexer omits the marks, you can still hear the visible reply
+and use <a data-manual="emacsvox" href="./Terminal-Command-Output.html#Terminal-Command-Output">command output review</a>.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Interpreters.html">Work at a Python or psql prompt</a>, Previous: <a href="Terminal-Running-Output.html">Read output and follow progress</a>, Up: <a href="EAT-Automatic-Feedback.html">Automatic Terminal Feedback</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

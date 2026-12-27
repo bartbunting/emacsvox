@@ -48,26 +48,25 @@ when speech is interrupted or you are unsure where the next edit will occur.
 <ol class="enumerate">
 <li> In the practice buffer, press <kbd class="kbd">M-&lt;</kbd>, then <kbd class="kbd">C-n</kbd>. You reach the line about
 the green notebook and hear its text.
-</li><li> Press <kbd class="kbd">C-e l</kbd> twice. Each invocation reads that line again without moving
-point. Now press <kbd class="kbd">C-n</kbd>: you reach the sentence about being ready, not a line
-farther down because of the repeated reading.
+</li><li> Press <kbd class="kbd">C-e l</kbd> twice. You hear the notebook line each time. Press <kbd class="kbd">C-n</kbd>
+once. You should hear the sentence about being ready. The two
+readings left point on the notebook line.
 </li><li> Press <kbd class="kbd">C-p</kbd> to return to the notebook line, then <kbd class="kbd">C-a</kbd> to reach its start.
 <kbd class="kbd">C-e c</kbd> reads the character at point. Use <kbd class="kbd">C-f</kbd> to move one character
 forward and <kbd class="kbd">C-b</kbd> to move back. Point moves only with the movement commands.
 </li><li> Press <kbd class="kbd">C-e b</kbd> to start reading the buffer and <kbd class="kbd">C-e s</kbd> to stop that speech.
-Then press <kbd class="kbd">C-e l</kbd>. It still works: stopping an utterance has not switched
-speech off or closed the document.
+Then press <kbd class="kbd">C-e l</kbd>. You hear the notebook line again. Stopping speech
+leaves the document open and later commands still speak.
 </li></ol>
 
-<p>This small-buffer exercise uses <kbd class="kbd">C-e b</kbd>, which leaves point in place.
-Tracked reading with <kbd class="kbd">C-e i</kbd> is different: on a supporting speech server it
-advances point by chunks. Stopping leaves a chunk boundary, not necessarily
-the exact word last heard. See <a class="ref" href="Reading-From-Point.html">Read from point, stop, and start again</a>
-when you are ready for longer reading; it is not required for this exercise.
+<p>In this short document, <kbd class="kbd">C-e b</kbd> leaves point in place. For longer passages,
+<kbd class="kbd">C-e i</kbd> can advance point as you listen if your speech server supports
+tracking. When you stop, point is at the start of a chunk of text, which
+may include words you have already heard. See
+<a class="ref" href="Reading-From-Point.html">Read from point, stop, and start again</a>.
 </p>
-<p>The exact voice and pronunciation depend on your current settings. Check the
-text you reached, not whether your system sounds like someone else&rsquo;s.
-<kbd class="kbd">C-e m</kbd> identifies the buffer and mode whenever your context is unclear.
+<p>Use the words you hear to check your position. The voice and pronunciation
+depend on your settings. Press <kbd class="kbd">C-e m</kbd> to check the buffer and mode.
 </p>
 <p>If <kbd class="kbd">M-&lt;</kbd> is intercepted by your desktop or screen reader, run
 <kbd class="kbd">M-x beginning-of-buffer <kbd class="key">RET</kbd></kbd> instead. This is an Emacs command, not a

@@ -39,7 +39,7 @@ ul.mark-bullet {list-style-type: disc}
 Next: <a href="Selecting-And-Checking-Omnivox.html" accesskey="n" rel="next">Selecting And Checking Omnivox</a>, Previous: <a href="Installing-Omnivox-From-Source.html" accesskey="p" rel="prev">Installing Omnivox From Source</a>, Up: <a href="Speech-Backends.html" accesskey="u" rel="up">Speech Backends</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Building-Omnivox-For-WSL2-1"><span>14.6 Building Omnivox For WSL2<a class="copiable-link" href="#Building-Omnivox-For-WSL2-1"> &para;</a></span></h3>
+<h3 class="section" id="Building-Omnivox-For-WSL2-1"><span>16.6 Building Omnivox For WSL2<a class="copiable-link" href="#Building-Omnivox-For-WSL2-1"> &para;</a></span></h3>
 
 <p>This advanced path maintains the reproducible Windows bundle or optional
 engine integrations. Ordinary WSL2 installations should use the
@@ -136,7 +136,7 @@ inventory command; use the browser to inspect without selecting a preference.
 </pre></div>
 
 <p>It builds current source, stages RHVoice&rsquo;s helper, Flite SLT, and RuTTS 6.3.3
-male/female voices, deliberately omitting the older pinned Piper companion.
+male/female voices. The development target omits the release Piper companion.
 RuTTS needs no separate install; RuLex is excluded. RHVoice needs compatible
 <code class="code">RHVoice.dll</code> and language/voice data. Supplied library/data variables are
 validated and Windows path pointers retained beside the local runtime; the

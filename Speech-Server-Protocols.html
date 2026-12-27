@@ -39,7 +39,7 @@ ul.mark-bullet {list-style-type: disc}
 Next: <a href="Integration-Maintenance.html" accesskey="n" rel="next">Integration Maintenance</a>, Previous: <a href="Documentation-Maintenance.html" accesskey="p" rel="prev">Documentation Maintenance</a>, Up: <a href="Developer-Guide.html" accesskey="u" rel="up">Developer And Maintainer Guide</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Speech-Server-Protocols-1"><span>20.2 Speech Server Protocols<a class="copiable-link" href="#Speech-Server-Protocols-1"> &para;</a></span></h3>
+<h3 class="section" id="Speech-Server-Protocols-1"><span>22.2 Speech Server Protocols<a class="copiable-link" href="#Speech-Server-Protocols-1"> &para;</a></span></h3>
 
 <p>Emacsvox produces spoken output by communicating with one of several speech
 servers.  Two protocol families coexist:
@@ -67,7 +67,7 @@ the historical Emacspeak article at
 <li><a href="#Legacy-Line-Protocol" accesskey="2">Legacy Line Protocol</a></li>
 </ul>
 <div class="subsection-level-extent" id="Omnivox-Structured-Protocol">
-<h4 class="subsection"><span>20.2.1 Omnivox Structured Protocol<a class="copiable-link" href="#Omnivox-Structured-Protocol"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.2.1 Omnivox Structured Protocol<a class="copiable-link" href="#Omnivox-Structured-Protocol"> &para;</a></span></h4>
 
 <p>At process startup the Emacsvox adapter requests capabilities and live engine
 inventory.  Features are used only after negotiation; an older server
@@ -143,8 +143,10 @@ while <code class="code">submission-complete</code> still reports that the API c
 Compatibility work can be scheduled until idle. Pre-write rejection, an
 uncertain attempted send, a successful write and cancellation are distinct
 outcomes. Independent callback speech and pending deliveries keep their own
-result identities. These records add no payload capture beyond the existing
-opt-in diagnostic log, which can contain complete speech text.
+result identities. These records add no payload capture. Emacsvox masks
+words marked as secret in the log and in Recent Feedback. A visible
+marked word still reaches the speech server for live delivery. Keep
+the mark when transforming text for pronunciation or punctuation.
 </p>
 <p>Marker events report playback start and positioned playback boundaries;
 tracked status reports terminal completion. Emacs records successful dispatch
@@ -161,8 +163,11 @@ write or terminal callback is therefore not proof of acoustic onset.
 validated start and voice-choice events associate actual physical voices with
 the frozen registry layers and retained run ranges. A presentation shares a
 64 KiB evidence budget, with at most 128 dispatches and 128 spans per dispatch;
-speech text remains subject to the existing 4096-byte history limit. Exhausted
-or incomplete evidence disables original replay without blocking delivery.
+speech text remains subject to the existing 4096-byte history limit.
+A dispatch with marked words has no original playback snapshot.
+Redaction can change text offsets, so recorded voice spans would no
+longer map to the retained text. Missing or incomplete evidence
+disables original replay without blocking delivery.
 Completed snapshots drive exact private voice previews with fallback disabled.
 They never rewrite the named-voice registry or borrow another lane&rsquo;s latest
 logical-voice realisation. Ordinary history navigation retains the requested
@@ -177,8 +182,10 @@ until export or cancellation. No automatic capture ring or logging is enabled.
 </p>
 <p>Its versioned JSON contains plain tagged data, source revision, Emacs version,
 protocol fields and hashes of the document, semantic bindings and prepared wire.
-The 256 KiB allowance includes metadata; a shared 4096-operation/observation limit
-also applies. Exhaustion discards detailed inputs and keeps an incomplete summary.
+The 256 KiB allowance includes metadata. A shared limit of 4096 operations
+and observations also applies. Exhaustion discards detailed inputs and
+keeps an incomplete summary. When live speech contains a marked word,
+the recorder reports <code class="code">protected-text</code> and omits the inputs and hashes.
 Export is explicit, local and atomic, with owner-only permissions on systems that
 support them. Text and resource paths may be sensitive.
 </p>
@@ -205,7 +212,7 @@ semantics become incompatible. The user procedure is in
 
 </div>
 <div class="subsection-level-extent" id="Legacy-Line-Protocol">
-<h4 class="subsection"><span>20.2.2 Legacy Line Protocol<a class="copiable-link" href="#Legacy-Line-Protocol"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.2.2 Legacy Line Protocol<a class="copiable-link" href="#Legacy-Line-Protocol"> &para;</a></span></h4>
 
 <p>The TTS server reads commands from standard input.
 Script <strong class="strong">speech-server</strong> can be used to cause a TTS

@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>emacsvox-mermaid (Emacsvox Generated Reference Manual)</title>
+
+<meta name="description" content="emacsvox-mermaid (Emacsvox Generated Reference Manual)">
+<meta name="keywords" content="emacsvox-mermaid (Emacsvox Generated Reference Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Reference-Concept-Index.html" rel="index" title="Reference Concept Index">
+<link href="Emacsvox-Commands-And-Options.html" rel="up" title="Emacsvox Commands And Options">
+<link href="emacsvox_002dmessage.html" rel="next" title="emacsvox-message">
+<link href="emacsvox_002dmaths.html" rel="prev" title="emacsvox-maths">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+pre.format-preformatted {font-family: inherit}
+span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="emacsvox_002dmermaid">
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002dmessage.html" accesskey="n" rel="next">emacsvox-message</a>, Previous: <a href="emacsvox_002dmaths.html" accesskey="p" rel="prev">emacsvox-maths</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="emacsvox_002dmermaid-1"><span>2.232 emacsvox-mermaid<a class="copiable-link" href="#emacsvox_002dmermaid-1"> &para;</a></span></h3>
+
+<p>Experimental flowchart explorer using Mermaid&rsquo;s pinned v13 language parser.
+Run &lsquo;make mermaid-deps&rsquo; once with Node 20 or newer, then invoke
+&lsquo;emacsvox-mermaid-explore&rsquo; in a Mermaid block, region or source buffer.
+Parsing is asynchronous.  All navigation uses a local graph snapshot.
+No renderer, browser, source callbacks or Omnivox changes are involved.
+</p>
+<ul class="mini-toc">
+<li><a href="#Emacsvox_002dMermaid-Commands" accesskey="1">Emacsvox-Mermaid Commands</a></li>
+<li><a href="#emacsvox_002dmermaid-Options" accesskey="2">emacsvox-mermaid Options</a></li>
+</ul>
+<div class="subsection-level-extent" id="Emacsvox_002dMermaid-Commands">
+<h4 class="subsection"><span>2.232.1 Emacsvox-Mermaid Commands<a class="copiable-link" href="#Emacsvox_002dMermaid-Commands"> &para;</a></span></h4>
+
+<ul class="mini-toc">
+<li><a href="#emacsvox_002dmermaid_002dall" accesskey="1">emacsvox-mermaid-all</a></li>
+<li><a href="#emacsvox_002dmermaid_002dback" accesskey="2">emacsvox-mermaid-back</a></li>
+<li><a href="#emacsvox_002dmermaid_002dbrowse_002dexplanation" accesskey="3">emacsvox-mermaid-browse-explanation</a></li>
+<li><a href="#emacsvox_002dmermaid_002dconnections" accesskey="4">emacsvox-mermaid-connections</a></li>
+<li><a href="#emacsvox_002dmermaid_002dcurrent" accesskey="5">emacsvox-mermaid-current</a></li>
+<li><a href="#emacsvox_002dmermaid_002dexplain" accesskey="6">emacsvox-mermaid-explain</a></li>
+<li><a href="#emacsvox_002dmermaid_002dexplore" accesskey="7">emacsvox-mermaid-explore</a></li>
+<li><a href="#emacsvox_002dmermaid_002dfind" accesskey="8">emacsvox-mermaid-find</a></li>
+<li><a href="#emacsvox_002dmermaid_002dfind_002dfiltered" accesskey="9">emacsvox-mermaid-find-filtered</a></li>
+<li><a href="#emacsvox_002dmermaid_002dfollow">emacsvox-mermaid-follow</a></li>
+<li><a href="#emacsvox_002dmermaid_002dhelp">emacsvox-mermaid-help</a></li>
+<li><a href="#emacsvox_002dmermaid_002dincoming">emacsvox-mermaid-incoming</a></li>
+<li><a href="#emacsvox_002dmermaid_002dleft">emacsvox-mermaid-left</a></li>
+<li><a href="#emacsvox_002dmermaid_002dmembers">emacsvox-mermaid-members</a></li>
+<li><a href="#emacsvox_002dmermaid_002dmode">emacsvox-mermaid-mode</a></li>
+<li><a href="#emacsvox_002dmermaid_002dnext">emacsvox-mermaid-next</a></li>
+<li><a href="#emacsvox_002dmermaid_002doutgoing">emacsvox-mermaid-outgoing</a></li>
+<li><a href="#emacsvox_002dmermaid_002doverview">emacsvox-mermaid-overview</a></li>
+<li><a href="#emacsvox_002dmermaid_002dpanel_002dactivate">emacsvox-mermaid-panel-activate</a></li>
+<li><a href="#emacsvox_002dmermaid_002dpanel_002dback">emacsvox-mermaid-panel-back</a></li>
+<li><a href="#emacsvox_002dmermaid_002dpanel_002dcurrent">emacsvox-mermaid-panel-current</a></li>
+<li><a href="#emacsvox_002dmermaid_002dpanel_002dexpand">emacsvox-mermaid-panel-expand</a></li>
+<li><a href="#emacsvox_002dmermaid_002dpanel_002dhelp">emacsvox-mermaid-panel-help</a></li>
+<li><a href="#emacsvox_002dmermaid_002dpanel_002dmode">emacsvox-mermaid-panel-mode</a></li>
+<li><a href="#emacsvox_002dmermaid_002dpanel_002dnext">emacsvox-mermaid-panel-next</a></li>
+<li><a href="#emacsvox_002dmermaid_002dpanel_002dprevious">emacsvox-mermaid-panel-previous</a></li>
+<li><a href="#emacsvox_002dmermaid_002dpanel_002dstep">emacsvox-mermaid-panel-step</a></li>
+<li><a href="#emacsvox_002dmermaid_002dparent">emacsvox-mermaid-parent</a></li>
+<li><a href="#emacsvox_002dmermaid_002dprevious">emacsvox-mermaid-previous</a></li>
+<li><a href="#emacsvox_002dmermaid_002dquit">emacsvox-mermaid-quit</a></li>
+<li><a href="#emacsvox_002dmermaid_002drefresh">emacsvox-mermaid-refresh</a></li>
+<li><a href="#emacsvox_002dmermaid_002dright">emacsvox-mermaid-right</a></li>
+<li><a href="#emacsvox_002dmermaid_002droute">emacsvox-mermaid-route</a></li>
+<li><a href="#emacsvox_002dmermaid_002dsource">emacsvox-mermaid-source</a></li>
+<li><a href="#emacsvox_002dmermaid_002dwhere">emacsvox-mermaid-where</a></li>
+</ul>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dall">
+<h4 class="subsubsection"><span>2.232.1.1 emacsvox-mermaid-all<a class="copiable-link" href="#emacsvox_002dmermaid_002dall"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dall"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-all</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dall"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dall-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Browse all nodes and groups, including disconnected components.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dback">
+<h4 class="subsubsection"><span>2.232.1.2 emacsvox-mermaid-back<a class="copiable-link" href="#emacsvox_002dmermaid_002dback"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dback"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-back</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dback"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dback-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Restore the previous node, section and connection selection.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dbrowse_002dexplanation">
+<h4 class="subsubsection"><span>2.232.1.3 emacsvox-mermaid-browse-explanation<a class="copiable-link" href="#emacsvox_002dmermaid_002dbrowse_002dexplanation"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dbrowse_002dexplanation"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-browse-explanation</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dbrowse_002dexplanation"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dbrowse_002dexplanation-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Browse the explanation and expand individual paths without moving the explorer.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dconnections">
+<h4 class="subsubsection"><span>2.232.1.4 emacsvox-mermaid-connections<a class="copiable-link" href="#emacsvox_002dmermaid_002dconnections"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dconnections"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-connections</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dconnections"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dconnections-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Return to the combined connection list, outgoing first.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dcurrent">
+<h4 class="subsubsection"><span>2.232.1.5 emacsvox-mermaid-current<a class="copiable-link" href="#emacsvox_002dmermaid_002dcurrent"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dcurrent"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-current</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dcurrent"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dcurrent-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the current node, its shape, connections and group membership.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dexplain">
+<h4 class="subsubsection"><span>2.232.1.6 emacsvox-mermaid-explain<a class="copiable-link" href="#emacsvox_002dmermaid_002dexplain"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dexplain"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-explain</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dexplain"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dexplain-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Explain this node’s branches, joins and loops without changing position.
+Follow explicit arrows only.  Distinguish a guaranteed join from a node that
+all branches can reach along some paths.  Trace straight sequences in both
+directions, bounded by ‘emacsvox-mermaid-explanation-path-limit’.  Use the
+connection speech limit when naming branches.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dexplore">
+<h4 class="subsubsection"><span>2.232.1.7 emacsvox-mermaid-explore<a class="copiable-link" href="#emacsvox_002dmermaid_002dexplore"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dexplore"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-explore</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dexplore"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dexplore-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Explore the Mermaid block at point, active region, or entire source buffer.
+Supports flowcharts through an optional, pinned Mermaid v13 alpha parser.
+Install it once with ‘make mermaid-deps’ in the Emacsvox checkout.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dfind">
+<h4 class="subsubsection"><span>2.232.1.8 emacsvox-mermaid-find<a class="copiable-link" href="#emacsvox_002dmermaid_002dfind"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dfind"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-find</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dfind"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dfind-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Find a node or group by label or ID using completion.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dfind_002dfiltered">
+<h4 class="subsubsection"><span>2.232.1.9 emacsvox-mermaid-find-filtered<a class="copiable-link" href="#emacsvox_002dmermaid_002dfind_002dfiltered"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dfind_002dfiltered"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-find-filtered</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dfind_002dfiltered"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dfind_002dfiltered-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Choose a structural filter, then find a matching node or group.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dfollow">
+<h4 class="subsubsection"><span>2.232.1.10 emacsvox-mermaid-follow<a class="copiable-link" href="#emacsvox_002dmermaid_002dfollow"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dfollow"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-follow</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dfollow"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dfollow-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Follow the selected relation or open the selected node or group.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dhelp">
+<h4 class="subsubsection"><span>2.232.1.11 emacsvox-mermaid-help<a class="copiable-link" href="#emacsvox_002dmermaid_002dhelp"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dhelp"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-help</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dhelp"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dhelp-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Explain the explorer’s navigation and snapshot behaviour.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dincoming">
+<h4 class="subsubsection"><span>2.232.1.12 emacsvox-mermaid-incoming<a class="copiable-link" href="#emacsvox_002dmermaid_002dincoming"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dincoming"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-incoming</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dincoming"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dincoming-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Summarize incoming connections and select the first without following it.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dleft">
+<h4 class="subsubsection"><span>2.232.1.13 emacsvox-mermaid-left<a class="copiable-link" href="#emacsvox_002dmermaid_002dleft"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dleft"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-left</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dleft"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dleft-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Follow the sole incoming connection, or choose and follow an incoming item.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dmembers">
+<h4 class="subsubsection"><span>2.232.1.14 emacsvox-mermaid-members<a class="copiable-link" href="#emacsvox_002dmermaid_002dmembers"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dmembers"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-members</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dmembers"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dmembers-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Browse the members of the current group.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dmode">
+<h4 class="subsubsection"><span>2.232.1.15 emacsvox-mermaid-mode<a class="copiable-link" href="#emacsvox_002dmermaid_002dmode"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dmode"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-mode</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dmode"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dmode-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read-only spoken navigation through a snapshot of a Mermaid flowchart.
+
+In addition to any hooks its parent mode ‘special-mode’ might have
+run, this mode runs the hook ‘emacsvox-mermaid-mode-hook’, as the
+final or penultimate step during initialization.
+
+Key             Binding
+&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;-
+C-g		emacsvox-mermaid-connections
+RET		emacsvox-mermaid-follow
+SPC		scroll-up-command
+-		negative-argument
+.		emacsvox-mermaid-current
+0 .. 9		digit-argument
+&lt;		beginning-of-buffer
+&gt;		end-of-buffer
+?		emacsvox-mermaid-help
+E		emacsvox-mermaid-browse-explanation
+F		emacsvox-mermaid-find-filtered
+a		emacsvox-mermaid-all
+b		emacsvox-mermaid-back
+e		emacsvox-mermaid-explain
+f		emacsvox-mermaid-find
+g		emacsvox-mermaid-refresh
+h		describe-mode
+i		emacsvox-mermaid-incoming
+m		emacsvox-mermaid-members
+n		emacsvox-mermaid-next
+o		emacsvox-mermaid-outgoing
+p		emacsvox-mermaid-previous
+q		emacsvox-mermaid-quit
+r		emacsvox-mermaid-route
+s		emacsvox-mermaid-source
+u		emacsvox-mermaid-parent
+v		emacsvox-mermaid-overview
+w		emacsvox-mermaid-where
+DEL		scroll-down-command
+S-SPC		scroll-down-command
+&lt;down&gt;		emacsvox-mermaid-next
+&lt;left&gt;		emacsvox-mermaid-left
+&lt;right&gt;		emacsvox-mermaid-right
+&lt;up&gt;		emacsvox-mermaid-previous
+
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dnext">
+<h4 class="subsubsection"><span>2.232.1.16 emacsvox-mermaid-next<a class="copiable-link" href="#emacsvox_002dmermaid_002dnext"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dnext"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-next</strong> <var class="def-var-arguments">(&amp;optional previous)</var><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dnext"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dnext-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Select the next relation without following it; PREVIOUS reverses direction.
+
+(fn &amp;optional PREVIOUS)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002doutgoing">
+<h4 class="subsubsection"><span>2.232.1.17 emacsvox-mermaid-outgoing<a class="copiable-link" href="#emacsvox_002dmermaid_002doutgoing"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002doutgoing"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-outgoing</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002doutgoing"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002doutgoing-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Summarize outgoing connections and select the first without following it.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002doverview">
+<h4 class="subsubsection"><span>2.232.1.18 emacsvox-mermaid-overview<a class="copiable-link" href="#emacsvox_002dmermaid_002doverview"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002doverview"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-overview</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002doverview"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002doverview-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the diagram’s title, description and graph counts.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dpanel_002dactivate">
+<h4 class="subsubsection"><span>2.232.1.19 emacsvox-mermaid-panel-activate<a class="copiable-link" href="#emacsvox_002dmermaid_002dpanel_002dactivate"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dpanel_002dactivate"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-panel-activate</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dpanel_002dactivate"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dpanel_002dactivate-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Expand an explanation path or follow the next route step.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dpanel_002dback">
+<h4 class="subsubsection"><span>2.232.1.20 emacsvox-mermaid-panel-back<a class="copiable-link" href="#emacsvox_002dmermaid_002dpanel_002dback"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dpanel_002dback"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-panel-back</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dpanel_002dback"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dpanel_002dback-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Retrace one step followed through this route.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dpanel_002dcurrent">
+<h4 class="subsubsection"><span>2.232.1.21 emacsvox-mermaid-panel-current<a class="copiable-link" href="#emacsvox_002dmermaid_002dpanel_002dcurrent"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dpanel_002dcurrent"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-panel-current</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dpanel_002dcurrent"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dpanel_002dcurrent-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the selected explanation row or route step.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dpanel_002dexpand">
+<h4 class="subsubsection"><span>2.232.1.22 emacsvox-mermaid-panel-expand<a class="copiable-link" href="#emacsvox_002dmermaid_002dpanel_002dexpand"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dpanel_002dexpand"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-panel-expand</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dpanel_002dexpand"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dpanel_002dexpand-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Extend only the selected explanation path, preserving global speech limits.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dpanel_002dhelp">
+<h4 class="subsubsection"><span>2.232.1.23 emacsvox-mermaid-panel-help<a class="copiable-link" href="#emacsvox_002dmermaid_002dpanel_002dhelp"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dpanel_002dhelp"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-panel-help</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dpanel_002dhelp"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dpanel_002dhelp-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Explain the companion buffer’s controls.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dpanel_002dmode">
+<h4 class="subsubsection"><span>2.232.1.24 emacsvox-mermaid-panel-mode<a class="copiable-link" href="#emacsvox_002dmermaid_002dpanel_002dmode"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dpanel_002dmode"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-panel-mode</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dpanel_002dmode"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dpanel_002dmode-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Browse paths and routes associated with a Mermaid diagram snapshot.
+
+In addition to any hooks its parent mode ‘special-mode’ might have
+run, this mode runs the hook ‘emacsvox-mermaid-panel-mode-hook’, as
+the final or penultimate step during initialization.
+
+Key             Binding
+&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;-
+RET		emacsvox-mermaid-panel-activate
+SPC		scroll-up-command
++		emacsvox-mermaid-panel-expand
+-		negative-argument
+.		emacsvox-mermaid-panel-current
+0 .. 9		digit-argument
+&lt;		beginning-of-buffer
+&gt;		end-of-buffer
+?		emacsvox-mermaid-panel-help
+b		emacsvox-mermaid-panel-back
+g		revert-buffer
+h		describe-mode
+n		emacsvox-mermaid-panel-next
+p		emacsvox-mermaid-panel-previous
+q		emacsvox-mermaid-quit
+DEL		scroll-down-command
+S-SPC		scroll-down-command
+&lt;down&gt;		emacsvox-mermaid-panel-next
+&lt;left&gt;		emacsvox-mermaid-panel-back
+&lt;right&gt;		emacsvox-mermaid-panel-activate
+&lt;up&gt;		emacsvox-mermaid-panel-previous
+
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dpanel_002dnext">
+<h4 class="subsubsection"><span>2.232.1.25 emacsvox-mermaid-panel-next<a class="copiable-link" href="#emacsvox_002dmermaid_002dpanel_002dnext"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dpanel_002dnext"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-panel-next</strong> <var class="def-var-arguments">(&amp;optional previous)</var><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dpanel_002dnext"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dpanel_002dnext-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Browse the next panel row, or the preceding one with PREVIOUS.
+
+(fn &amp;optional PREVIOUS)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dpanel_002dprevious">
+<h4 class="subsubsection"><span>2.232.1.26 emacsvox-mermaid-panel-previous<a class="copiable-link" href="#emacsvox_002dmermaid_002dpanel_002dprevious"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dpanel_002dprevious"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-panel-previous</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dpanel_002dprevious"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dpanel_002dprevious-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Browse the preceding explanation row or route step.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dpanel_002dstep">
+<h4 class="subsubsection"><span>2.232.1.27 emacsvox-mermaid-panel-step<a class="copiable-link" href="#emacsvox_002dmermaid_002dpanel_002dstep"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dpanel_002dstep"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-panel-step</strong> <var class="def-var-arguments">(&amp;optional back)</var><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dpanel_002dstep"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dpanel_002dstep-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Follow the next route step, or retrace the last followed step with BACK.
+
+(fn &amp;optional BACK)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dparent">
+<h4 class="subsubsection"><span>2.232.1.28 emacsvox-mermaid-parent<a class="copiable-link" href="#emacsvox_002dmermaid_002dparent"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dparent"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-parent</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dparent"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dparent-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Visit a containing group, selecting the member being left.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dprevious">
+<h4 class="subsubsection"><span>2.232.1.29 emacsvox-mermaid-previous<a class="copiable-link" href="#emacsvox_002dmermaid_002dprevious"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dprevious"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-previous</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dprevious"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dprevious-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Select the previous relation without following it.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dquit">
+<h4 class="subsubsection"><span>2.232.1.30 emacsvox-mermaid-quit<a class="copiable-link" href="#emacsvox_002dmermaid_002dquit"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dquit"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-quit</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dquit"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dquit-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Dismiss the explorer with the standard close cue and destination feedback.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002drefresh">
+<h4 class="subsubsection"><span>2.232.1.31 emacsvox-mermaid-refresh<a class="copiable-link" href="#emacsvox_002dmermaid_002drefresh"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002drefresh"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-refresh</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002drefresh"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002drefresh-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Parse the marked source again, preserving the current node if it remains.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dright">
+<h4 class="subsubsection"><span>2.232.1.32 emacsvox-mermaid-right<a class="copiable-link" href="#emacsvox_002dmermaid_002dright"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dright"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-right</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dright"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dright-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Follow the sole outgoing connection, or choose and follow an outgoing item.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002droute">
+<h4 class="subsubsection"><span>2.232.1.33 emacsvox-mermaid-route<a class="copiable-link" href="#emacsvox_002dmermaid_002droute"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002droute"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-route</strong> <var class="def-var-arguments">(&amp;optional destination)</var><a class="copiable-link" href="#index-emacsvox_002dmermaid_002droute"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002droute-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Choose DESTINATION and preview one arrow route, then follow it step by step.
+Use the fewest arrows, breaking ties in source order.  Conditions are not
+evaluated; undirected links and group containment do not create routes.
+
+(fn &amp;optional DESTINATION)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dsource">
+<h4 class="subsubsection"><span>2.232.1.34 emacsvox-mermaid-source<a class="copiable-link" href="#emacsvox_002dmermaid_002dsource"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dsource"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-source</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dsource"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dsource-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Visit the current node’s source, refusing stale source offsets.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dmermaid_002dwhere">
+<h4 class="subsubsection"><span>2.232.1.35 emacsvox-mermaid-where<a class="copiable-link" href="#emacsvox_002dmermaid_002dwhere"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dmermaid_002dwhere"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-mermaid-where</strong><a class="copiable-link" href="#index-emacsvox_002dmermaid_002dwhere"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dmermaid_002dwhere-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the current node, group context, section and selected connection.
+</pre></div>
+</dd></dl>
+
+</div>
+</div>
+<div class="subsection-level-extent" id="emacsvox_002dmermaid-Options">
+<h4 class="subsection"><span>2.232.2 emacsvox-mermaid Options<a class="copiable-link" href="#emacsvox_002dmermaid-Options"> &para;</a></span></h4>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-109"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-mermaid-connection-speech-limit</var><a class="copiable-link" href="#index-User-Option-109"> &para;</a></span></dt>
+<dd><pre class="verbatim">Maximum connections named in a summary, separately for each direction.
+Larger sets are announced by count.  Zero always uses counts.  This applies
+to node details, arrival summaries, branch explanations and direction commands;
+browsing a list always speaks the selected connection’s name.  Changes affect
+subsequent speech in every explorer without refreshing its diagram.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">3
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-110"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-mermaid-explanation-path-limit</var><a class="copiable-link" href="#index-User-Option-110"> &para;</a></span></dt>
+<dd><pre class="verbatim">Maximum arrows traced per incoming or outgoing path in an explanation.
+Used by ‘emacsvox-mermaid-explain’.  Trace through nodes with one incoming
+and one outgoing arrow, including the boundary where a path starts, splits
+or joins.  Speak the result in forward order and announce when earlier steps
+were omitted.  Zero disables tracing and keeps immediate connection summaries.
+This does not change navigation or the number of connections named, which
+‘emacsvox-mermaid-connection-speech-limit’ controls.  Changes affect subsequent
+explanations in every explorer without refreshing.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">5
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-111"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-mermaid-node-program</var><a class="copiable-link" href="#index-User-Option-111"> &para;</a></span></dt>
+<dd><pre class="verbatim">Node executable for the optional Mermaid helper; version 20 or newer.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">&quot;node&quot;
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-112"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-mermaid-timeout</var><a class="copiable-link" href="#index-User-Option-112"> &para;</a></span></dt>
+<dd><pre class="verbatim">Maximum seconds to wait for a Mermaid parse before restarting the helper.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">10
+</pre>
+</dd></dl>
+
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002dmessage.html">emacsvox-message</a>, Previous: <a href="emacsvox_002dmaths.html">emacsvox-maths</a>, Up: <a href="Emacsvox-Commands-And-Options.html">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

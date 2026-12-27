@@ -37,7 +37,7 @@ strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
 Next: <a href="emacsvox_002dpaths.html" accesskey="n" rel="next">emacsvox-paths</a>, Previous: <a href="emacsvox_002doutput_002dsettings.html" accesskey="p" rel="prev">emacsvox-output-settings</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="emacsvox_002dpackage-1"><span>2.235 emacsvox-package<a class="copiable-link" href="#emacsvox_002dpackage-1"> &para;</a></span></h3>
+<h3 class="section" id="emacsvox_002dpackage-1"><span>2.270 emacsvox-package<a class="copiable-link" href="#emacsvox_002dpackage-1"> &para;</a></span></h3>
 
 <p>PACKAGE == package.el
 Manage Emacs packages.
@@ -49,7 +49,7 @@ This module speech-enables package.el with a few convenience commands.
 <li><a href="#Emacsvox_002dPackage-Commands" accesskey="1">Emacsvox-Package Commands</a></li>
 </ul>
 <div class="subsection-level-extent" id="Emacsvox_002dPackage-Commands">
-<h4 class="subsection"><span>2.235.1 Emacsvox-Package Commands<a class="copiable-link" href="#Emacsvox_002dPackage-Commands"> &para;</a></span></h4>
+<h4 class="subsection"><span>2.270.1 Emacsvox-Package Commands<a class="copiable-link" href="#Emacsvox_002dPackage-Commands"> &para;</a></span></h4>
 
 <ul class="mini-toc">
 <li><a href="#emacsvox_002dpackage_002dnext_002dline" accesskey="1">emacsvox-package-next-line</a></li>
@@ -57,37 +57,39 @@ This module speech-enables package.el with a few convenience commands.
 <li><a href="#emacsvox_002dpackage_002dsummarize_002dline" accesskey="3">emacsvox-package-summarize-line</a></li>
 </ul>
 <div class="subsubsection-level-extent" id="emacsvox_002dpackage_002dnext_002dline">
-<h4 class="subsubsection"><span>2.235.1.1 emacsvox-package-next-line<a class="copiable-link" href="#emacsvox_002dpackage_002dnext_002dline"> &para;</a></span></h4>
+<h4 class="subsubsection"><span>2.270.1.1 emacsvox-package-next-line<a class="copiable-link" href="#emacsvox_002dpackage_002dnext_002dline"> &para;</a></span></h4>
 <dl class="first-deffn def-block">
 <dt class="deffn def-line" id="index-emacsvox_002dpackage_002dnext_002dline"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-package-next-line</strong><a class="copiable-link" href="#index-emacsvox_002dpackage_002dnext_002dline"> &para;</a></span></dt>
 <dd><a class="index-entry-id" id="index-emacsvox_002dpackage_002dnext_002dline-1"></a>
 
 <div class="format">
-<pre class="format-preformatted">Move to next line and speak it.
+<pre class="format-preformatted">Move to the next package and read its summary.
+A prefix gives the number of rows to move.  Zero reviews the current row.
 </pre></div>
 </dd></dl>
 
 </div>
 <div class="subsubsection-level-extent" id="emacsvox_002dpackage_002dprevious_002dline">
-<h4 class="subsubsection"><span>2.235.1.2 emacsvox-package-previous-line<a class="copiable-link" href="#emacsvox_002dpackage_002dprevious_002dline"> &para;</a></span></h4>
+<h4 class="subsubsection"><span>2.270.1.2 emacsvox-package-previous-line<a class="copiable-link" href="#emacsvox_002dpackage_002dprevious_002dline"> &para;</a></span></h4>
 <dl class="first-deffn def-block">
 <dt class="deffn def-line" id="index-emacsvox_002dpackage_002dprevious_002dline"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-package-previous-line</strong><a class="copiable-link" href="#index-emacsvox_002dpackage_002dprevious_002dline"> &para;</a></span></dt>
 <dd><a class="index-entry-id" id="index-emacsvox_002dpackage_002dprevious_002dline-1"></a>
 
 <div class="format">
-<pre class="format-preformatted">Move to next line and speak it.
+<pre class="format-preformatted">Move to the previous package and read its summary.
+A prefix gives the number of rows to move.  Zero reviews the current row.
 </pre></div>
 </dd></dl>
 
 </div>
 <div class="subsubsection-level-extent" id="emacsvox_002dpackage_002dsummarize_002dline">
-<h4 class="subsubsection"><span>2.235.1.3 emacsvox-package-summarize-line<a class="copiable-link" href="#emacsvox_002dpackage_002dsummarize_002dline"> &para;</a></span></h4>
+<h4 class="subsubsection"><span>2.270.1.3 emacsvox-package-summarize-line<a class="copiable-link" href="#emacsvox_002dpackage_002dsummarize_002dline"> &para;</a></span></h4>
 <dl class="first-deffn def-block">
 <dt class="deffn def-line" id="index-emacsvox_002dpackage_002dsummarize_002dline"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-package-summarize-line</strong><a class="copiable-link" href="#index-emacsvox_002dpackage_002dsummarize_002dline"> &para;</a></span></dt>
 <dd><a class="index-entry-id" id="index-emacsvox_002dpackage_002dsummarize_002dline-1"></a>
 
 <div class="format">
-<pre class="format-preformatted">Succinct Summary.
+<pre class="format-preformatted">Read the name and description of the current package.
 </pre></div>
 </dd></dl>
 

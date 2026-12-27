@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Finder (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Finder (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Finder (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Full_002dscreen-Applications.html" rel="up" title="EAT Full-screen Applications">
+<link href="Terminal-Process-Lists.html" rel="next" title="Terminal Process Lists">
+<link href="Terminal-Pager.html" rel="prev" title="Terminal Pager">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+div.example {margin-left: 3.2em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Terminal-Finder">
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Process-Lists.html" accesskey="n" rel="next">Read process lists in top and htop</a>, Previous: <a href="Terminal-Pager.html" accesskey="p" rel="prev">Read a file with less</a>, Up: <a href="EAT-Full_002dscreen-Applications.html" accesskey="u" rel="up">Full-screen Applications And Limitations</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Filter-a-list-with-fzf"><span>12.7.3 Filter a list with fzf<a class="copiable-link" href="#Filter-a-list-with-fzf"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-fzf_002c-terminal"></a>
+<a class="index-entry-id" id="index-fuzzy-finder_002c-terminal"></a>
+
+<p>The fuzzy finder <code class="code">fzf</code> narrows a list as you type. If it is installed,
+try the following command with its usual prompt and highlighting.
+</p>
+<div class="example">
+<pre class="example-preformatted">printf '%s\n' alpha beta gamma | fzf
+</pre></div>
+
+<p>You hear the selected item and the number of matches. Type <code class="code">bt</code> to
+narrow the list to <code class="code">beta</code>. Typing follows your echo settings. When
+the result changes you hear “beta, 1 match”. Erase the query and use
+the arrows to hear each new choice. Type <code class="code">zzz</code> to hear “No matches”.
+Press <kbd class="kbd">C-e q b</kbd> to check the query and result together.
+</p>
+<p><kbd class="kbd"><kbd class="key">RET</kbd></kbd> accepts a selection and Escape cancels. The calling program can
+print the accepted item as output. A preview that changes as you move
+stays out of selection speech. Use frozen review to read it. Full and
+part-height lists need a recognisable query, count and selection.
+Custom prompts, colours or layouts can prevent recognition.
+</p>
+</div>
+
+
+
+</body>
+</html>

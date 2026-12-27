@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Dialogues (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Dialogues (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Dialogues (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Full_002dscreen-Applications.html" rel="up" title="EAT Full-screen Applications">
+<link href="Interactive-Git-Staging.html" rel="next" title="Interactive Git Staging">
+<link href="Midnight-Commander.html" rel="prev" title="Midnight Commander">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+div.example {margin-left: 3.2em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Terminal-Dialogues">
+<div class="nav-panel">
+<p>
+Next: <a href="Interactive-Git-Staging.html" accesskey="n" rel="next">Review a change before staging it in Git</a>, Previous: <a href="Midnight-Commander.html" accesskey="p" rel="prev">Browse files in Midnight Commander</a>, Up: <a href="EAT-Full_002dscreen-Applications.html" accesskey="u" rel="up">Full-screen Applications And Limitations</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Choose-an-item-in-whiptail-or-dialog"><span>12.7.6 Choose an item in whiptail or dialog<a class="copiable-link" href="#Choose-an-item-in-whiptail-or-dialog"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-whiptail_002c-terminal"></a>
+<a class="index-entry-id" id="index-dialog_002c-terminal"></a>
+<a class="index-entry-id" id="index-checklists_002c-terminal"></a>
+
+<p>Installers often ask you to choose from a list or confirm a change.
+You can practise with this checklist if <code class="code">whiptail</code> is installed.
+</p>
+<div class="example">
+<pre class="example-preformatted">whiptail --title Trip --checklist Stops 12 42 2 1 Beach on 2 Park off
+</pre></div>
+
+<ol class="enumerate">
+<li> Listen for “Trip”, “Stops” and “1 Beach, checked”. Press Down to
+hear “2 Park, unchecked”. Moving leaves the checkboxes alone.
+</li><li> Press <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> to hear “2 Park, checked”. Press <kbd class="kbd">C-e q b</kbd> to hear the
+question and choice together.
+</li><li> Press <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> until you hear “Cancel button”, then <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to leave.
+In a confirmation box, use Left and Right to check the button
+before pressing <kbd class="kbd"><kbd class="key">RET</kbd></kbd>.
+</li></ol>
+
+<p>In a list of radio buttons, <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> selects one choice and clears the
+previous one. On entering an edit field or reviewing it with <kbd class="kbd">C-e q b</kbd>,
+you hear the kind of field without its contents. In a visible field,
+typing follows your echo settings and you hear confirmed deletions.
+Left and Right read the character reached or “End of field”.
+</p>
+<p>“Protected field” means Emacsvox recognised a sensitive label or a
+mask over the value. Other labels or a custom display can defeat
+recognition. Use <a data-manual="emacsvox" href="./Terminal-Privacy.html#Terminal-Privacy">protected password input</a> for secrets. Screen review can
+still include a value that the program prints.
+</p>
+<p>Emacsvox needs a recognisable box, buttons and a cursor or highlight
+to follow. If the box stops drawing, check the <a data-manual="emacsvox" href="./Terminal-Display-Recovery.html#Terminal-Display-Recovery">display and terminal size</a>.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Interactive-Git-Staging.html">Review a change before staging it in Git</a>, Previous: <a href="Midnight-Commander.html">Browse files in Midnight Commander</a>, Up: <a href="EAT-Full_002dscreen-Applications.html">Full-screen Applications And Limitations</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

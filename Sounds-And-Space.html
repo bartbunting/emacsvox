@@ -90,21 +90,21 @@ independent of sampled files and the active pack.
 </p>
 <p>For waveform, pitch sweep and envelope adjustments, use the
 <a class="ref" href="Reading-Scope-And-Punctuation.html#spelling_002dtone_002deditor">shared tone editor</a>. Spelling, capitalisation, indentation, wrapped rows,
-line conditions and tree levels open it from their respective settings.
-Its controls are shared, while each destination has its own scope and saving
-rules. For tree entry, exit and depth feedback, follow
-<a class="ref" href="Agent-Shell-Source-Blocks.html#agent_002dshell_002dtext_002dtrees">Read and customise text trees</a>. General personal-rule editing retains its
-own controls.
+line conditions, tree levels, <a class="ref" href="#mail_002dquotation_002dlevels">mail quotations</a> and <a class="ref" href="Reading-Scope-And-Punctuation.html#caps_002dlock_002dfeedback">Caps Lock reminders</a> use
+the same controls. Each has its own scope and saving rules.
+For tree entry, exit and depth feedback, follow
+<a class="ref" href="Agent-Shell-Source-Blocks.html#agent_002dshell_002dtext_002dtrees">Read and customise text trees</a>.
 </p>
 
 <ul class="mini-toc">
 <li><a href="#Tune-line-and-boundary-cues-from-the-menu" accesskey="1">Tune line and boundary cues from the menu</a></li>
-<li><a href="Sound-Pack-Walkthrough.html" accesskey="2">Walkthrough: Try A Sound Pack</a></li>
-<li><a href="Changing-One-Sound.html" accesskey="3">Walkthrough: Silence One Cue</a></li>
-<li><a href="Changing-Tones.html" accesskey="4">Change A Blank-Line Tone</a></li>
-<li><a href="Spatial-Presentation-Controls.html" accesskey="5">Adjust Spatial Presentation</a></li>
-<li><a href="Personal-Sound-Packs.html" accesskey="6">Inspect And Maintain A Personal Sound Pack</a></li>
-<li><a href="Personal-Sound-Packs.html#Browse-recordings-and-assign-them-to-cues" accesskey="7">Browse recordings and assign them to cues</a></li>
+<li><a href="#Choose-how-quoted-mail-sounds" accesskey="2">Choose how quoted mail sounds</a></li>
+<li><a href="Sound-Pack-Walkthrough.html" accesskey="3">Walkthrough: Try A Sound Pack</a></li>
+<li><a href="Changing-One-Sound.html" accesskey="4">Walkthrough: Silence One Cue</a></li>
+<li><a href="Changing-Tones.html" accesskey="5">Change A Blank-Line Tone</a></li>
+<li><a href="Spatial-Presentation-Controls.html" accesskey="6">Adjust Spatial Presentation</a></li>
+<li><a href="Personal-Sound-Packs.html" accesskey="7">Inspect And Maintain A Personal Sound Pack</a></li>
+<li><a href="Personal-Sound-Packs.html#Browse-recordings-and-assign-them-to-cues" accesskey="8">Browse recordings and assign them to cues</a></li>
 </ul>
 <div class="subsection-level-extent" id="Tune-line-and-boundary-cues-from-the-menu">
 <h4 class="subsection"><span>8.10.1 Tune line and boundary cues from the menu<a class="copiable-link" href="#Tune-line-and-boundary-cues-from-the-menu"> &para;</a></span></h4>
@@ -115,6 +115,11 @@ Shift-left/right adjusts by 25 Hz or 5 milliseconds; <kbd class="kbd"><kbd class
 Their <kbd class="kbd">E</kbd> opens the shared tone editor for volume, waveform, sweep and envelope.
 Boundary/warning and large movement instead choose replacement earcons.
 Changing those named earcons affects every use, including warnings elsewhere.
+</p>
+<p>Under <em class="emph">Vim words in Term, EAT and Ghostel</em>, choose <kbd class="kbd">[</kbd> for a hidden
+start or <kbd class="kbd">]</kbd> for a hidden end. The start cue precedes the visible part of the word.
+The end cue follows it. Use <kbd class="kbd">t</kbd> to edit the label, <kbd class="kbd">e</kbd> to choose an earcon, or
+<kbd class="kbd">E</kbd> to design a tone. With <kbd class="kbd">n</kbd> you hear just the visible part of the word.
 </p>
 <p>Each cue retains a global draft. <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> auditions it, <kbd class="kbd">s</kbd> stops, <kbd class="kbd">n</kbd> silences
 in the draft, <kbd class="kbd">r</kbd> restores bundled values, and <kbd class="kbd">D</kbd> discards unapplied edits.
@@ -129,6 +134,58 @@ unapplied editor adjustments and returns to the same <em class="emph">Edit tone<
 The parent menu&rsquo;s <kbd class="kbd">q</kbd> retains its draft, including an applied change. Line cues
 use the presentation-rule store because they match line conditions. These
 controls change cue output, not classification of separators or decorated lines.
+</p>
+</div>
+<div class="subsection-level-extent" id="Choose-how-quoted-mail-sounds">
+<h4 class="subsection"><span>8.10.2 Choose how quoted mail sounds<a class="copiable-link" href="#Choose-how-quoted-mail-sounds"> &para;</a></span></h4>
+
+<a class="anchor" id="mail_002dquotation_002dlevels"></a>
+<a class="index-entry-id" id="index-quoted-mail_002c-voices-and-sounds"></a>
+<a class="index-entry-id" id="index-quotation-levels_002c-mail"></a>
+<a class="index-entry-id" id="index-emacsvox_002dmail_002dquote_002dsettings"></a>
+
+<p>A change of voice helps you follow a reply quoted inside another reply.
+Message, Notmuch and Gnus share four choices. The nearest quotation,
+usually marked with one greater-than sign, uses <code class="code">bolden-medium</code>. A quotation
+inside it uses <code class="code">lighten</code>. The third level uses <code class="code">lighten-extra</code>, and the
+fourth and deeper levels use <code class="code">smoothen</code>. These names follow your active
+voice palette.
+</p>
+<p>Press <kbd class="kbd">C-e H o m</kbd> for <em class="emph">Mail quotation levels</em>, then <kbd class="kbd">1</kbd> to <kbd class="kbd">4</kbd> for the
+depth you want to change. Each level opens on <em class="emph">Shared</em>. Press <kbd class="kbd">v</kbd> to
+choose a voice, <kbd class="kbd">e</kbd> to choose an earcon or <kbd class="kbd">t</kbd> to design a tone. An earcon
+or tone introduces the quotation and leaves its words in the ordinary
+reading voice. Links and emphasis can still have their own voices.
+</p>
+<p>Try an earcon for the second level in Notmuch alone.
+</p>
+<ol class="enumerate">
+<li> Open <kbd class="kbd">C-e H o m 2</kbd>. Press <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> to hear a sample of the shared choice.
+</li><li> Press <kbd class="kbd">n</kbd> for Notmuch, then <kbd class="kbd">e</kbd>. Choose <code class="code">item</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>.
+</li><li> Press <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> to hear the earcon and the sample “Can we meet on Tuesday?”
+Lowercase <kbd class="kbd">s</kbd> stops the sample. Preview enables icons temporarily.
+To hear the earcon in your mail, enable auditory icons.
+</li><li> Press <kbd class="kbd">a</kbd> and <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> to compare the shared choice. Press <kbd class="kbd">n r</kbd> to make
+Notmuch follow it again, or <kbd class="kbd">q</kbd> to leave without applying the draft.
+</li></ol>
+
+<p>Use <kbd class="kbd">m</kbd> for composing in Message mode, including replies from Notmuch,
+and <kbd class="kbd">g</kbd> for reading Gnus articles. A choice for one mode takes precedence
+over <em class="emph">Shared</em> at that depth. In a mode, <kbd class="kbd">r</kbd> removes its override. In
+<em class="emph">Shared</em>, <kbd class="kbd">r</kbd> restores the bundled voice and keeps any mode overrides.
+</p>
+<p>If you choose <kbd class="kbd">t</kbd>, use the <a class="ref" href="Reading-Scope-And-Punctuation.html#spelling_002dtone_002deditor">shared tone editor</a>. Press <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> for the tone
+alone or capital <kbd class="kbd">P</kbd> to hear it with the sample. Here both <kbd class="kbd">A</kbd> and <kbd class="kbd">W</kbd>
+keep the tone in the quotation draft. Return with <kbd class="kbd">q</kbd> to apply or save
+the level.
+</p>
+<p>In the level menu, capital <kbd class="kbd">A</kbd> applies all four displayed choices for
+this session. Capital <kbd class="kbd">S</kbd> saves and applies them as personal feedback
+rules, replacing any temporary choices at this level. Other levels stay
+unchanged. Capital <kbd class="kbd">D</kbd> reloads the active choices. Leaving with <kbd class="kbd">q</kbd> or
+<kbd class="kbd">C-q</kbd> discards pending edits. To reverse a change you already applied,
+restore the previous choice and apply it again. Save again if you changed
+a saved choice.
 </p>
 </div>
 </div>

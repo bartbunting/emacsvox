@@ -45,6 +45,30 @@ local check, a selected region for exact editing boundaries, or <kbd class="kbd"
 longer reading with a tracked position. Ordinary movement speaks what you
 reach; explicit inspection does not require that movement first.
 </p>
+<a class="index-entry-id" id="index-folded-text_002c-reading"></a>
+
+<p>You can read text beyond the edge of the window. A fold works
+differently. For example, if you collapse an Org section, ordinary
+line and region reading skip its body. You can still hear the heading.
+Open the section to hear the body too. Folding leaves the text in the
+document, so a selection can include more than you hear.
+</p>
+<p>Ordinary reading follows the words Emacs displays in the passage.
+A voice you set to silence can still mute a visible word. If a
+password field shows dots or stars, Emacsvox keeps the password
+hidden.
+</p>
+<a class="index-entry-id" id="index-secret-marks_002c-reading-and-replay"></a>
+
+<p>Emacs or a package can mark a visible word as secret. For example,
+Help or Customize can show the value of a sensitive setting such as
+an API key. You hear the displayed value, so check who can hear your
+speech before opening the page.
+</p>
+<p>Emacsvox leaves marked words out of Recent Feedback, replay and its
+diagnostic log. Ordinary text can appear in all three. See
+<a data-manual="emacsvox" href="./Backend-Diagnostics-And-Ownership.html#Backend-Diagnostics-And-Ownership">speech server logs and recordings</a> before sharing a diagnostic file.
+</p>
 <p>The default keys are collected here. The sections below explain
 which preserve point, how to stop and start again, and the limits of large
 requests. These distinctions matter before you begin selecting text.
@@ -139,6 +163,7 @@ that command&rsquo;s documentation.
 <div class="subsection-level-extent" id="Choose-source-lines-or-wrapped-screen-rows">
 <h4 class="subsection"><span>5.5.1 Choose source lines or wrapped screen rows<a class="copiable-link" href="#Choose-source-lines-or-wrapped-screen-rows"> &para;</a></span></h4>
 
+<a class="anchor" id="wrapped_002drow_002dreading"></a>
 <a class="index-entry-id" id="index-visual-lines_002c-reading"></a>
 <a class="index-entry-id" id="index-wrapped-lines_002c-continuation-feedback"></a>
 <a class="index-entry-id" id="index-emacsvox_002dreading_002dsettings"></a>

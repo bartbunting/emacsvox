@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Vim search and command results (Emacsvox User Manual)</title>
+
+<meta name="description" content="Vim search and command results (Emacsvox User Manual)">
+<meta name="keywords" content="Vim search and command results (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Vim-in-EAT.html" rel="up" title="Vim in EAT">
+<link href="Vim-over-SSH-or-inside-tmux.html" rel="next" title="Vim over SSH or inside tmux">
+<link href="Vim-editing-and-selection.html" rel="prev" title="Vim editing and selection">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Vim-search-and-command-results">
+<div class="nav-panel">
+<p>
+Next: <a href="Vim-over-SSH-or-inside-tmux.html" accesskey="n" rel="next">Use Vim over SSH or inside tmux</a>, Previous: <a href="Vim-editing-and-selection.html" accesskey="p" rel="prev">Edit text and review selections</a>, Up: <a href="Vim-in-EAT.html" accesskey="u" rel="up">Edit with Vim</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Search-and-read-command-results"><span>12.9.3 Search and read command results<a class="copiable-link" href="#Search-and-read-command-results"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-Vim-command-results"></a>
+
+<p>In Normal mode, press <kbd class="kbd">/</kbd> to search forwards or <kbd class="kbd">?</kbd> to search backwards.
+Type your search and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. To search for the word under the cursor,
+press <kbd class="kbd">*</kbd> or <kbd class="kbd">#</kbd>. These searches and the repeat keys <kbd class="kbd">n</kbd> and <kbd class="kbd">N</kbd> read the
+line containing the match. When the search wraps, you hear Vim&rsquo;s wrap
+notice and the destination line together. If the terminal shows only
+the file line number, Emacsvox speaks that number. You hear the text if
+it arrives at the same position within three seconds.
+</p>
+<p>For a substitution with confirmation, such as <kbd class="kbd">:%s/one/two/gc</kbd>, listen for
+the replacement, match position and available answers. Press <kbd class="kbd">y</kbd> to
+replace the current match or <kbd class="kbd">n</kbd> to skip it. You hear the next match even
+if it is on the same line. <kbd class="kbd">a</kbd> accepts the remaining matches and <kbd class="kbd">q</kbd>
+stops. A count-only substitution reports the number of matches Vim displays.
+</p>
+<p>At a Vim command prompt such as <kbd class="kbd">:edit</kbd>, press <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> to hear the completed
+path. Submit a command with <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. To save a named file, for example,
+type <kbd class="kbd">:w</kbd> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. With <kbd class="kbd">:ls</kbd>, <kbd class="kbd">:marks</kbd> or <kbd class="kbd">:registers</kbd>, you
+hear the visible entries before the continuation prompt. An option query
+such as <kbd class="kbd">:set number?</kbd> reads its displayed value.
+</p>
+<p>To open Vim&rsquo;s own help on movement, type <kbd class="kbd">:help motion</kbd> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>.
+Emacsvox reads the help file, position and current line as Vim displays
+them. With <kbd class="kbd">:cnext</kbd> or <kbd class="kbd">:cprevious</kbd>, listen for the quickfix entry number,
+position and diagnostic. Use <kbd class="kbd">C-e q t</kbd> to repeat the last retained result,
+including a save confirmation, a failed search, or the error and prompt
+when Vim refuses to quit.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Vim-over-SSH-or-inside-tmux.html">Use Vim over SSH or inside tmux</a>, Previous: <a href="Vim-editing-and-selection.html">Edit text and review selections</a>, Up: <a href="Vim-in-EAT.html">Edit with Vim</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

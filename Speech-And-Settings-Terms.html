@@ -35,7 +35,7 @@ span:hover a.copiable-link {visibility: visible}
 Previous: <a href="Presentation-Resource-Terms.html" accesskey="p" rel="prev">Voices and presentation resources</a>, Up: <a href="Emacsvox-Terminology.html" accesskey="u" rel="up">Terms used in this manual</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Changes-and-speech-output"><span>17.4 Changes and speech output<a class="copiable-link" href="#Changes-and-speech-output"> &para;</a></span></h3>
+<h3 class="section" id="Changes-and-speech-output"><span>19.4 Changes and speech output<a class="copiable-link" href="#Changes-and-speech-output"> &para;</a></span></h3>
 
 <a class="index-entry-id" id="index-preview_002c-meaning"></a>
 <a class="index-entry-id" id="index-retained-draft_002c-meaning"></a>
@@ -46,41 +46,41 @@ Previous: <a href="Presentation-Resource-Terms.html" accesskey="p" rel="prev">Vo
 
 <dl class="table">
 <dt>Preview</dt>
-<dd><p>An audition or comparison of a proposed result. Previewing does
-not by itself save the draft or make it the ordinary live configuration.
+<dd><p>Hear an example of a proposed change without saving it
+or putting it into everyday use.
 </p></dd>
 <dt>Retained draft</dt>
-<dd><p>An unfinished edit kept in the current Emacs session for
-return to its editor. Retaining it is not a promise of recovery after Emacs
-exits, and discarding it does not undo a save already completed.
+<dd><p>An unfinished edit you can reopen during this Emacs
+session. It is lost when Emacs exits. Discarding the draft leaves
+earlier saves intact. See <a class="ref" href="Recovering-Aural-Changes.html">Recover unfinished changes</a>.
 </p></dd>
 <dt>Save</dt>
-<dd><p>Record data in the store owned by that editor or setting. Read the
-action&rsquo;s label: <em class="emph">Save and apply</em> and <em class="emph">Save to collection without selecting</em>
-intentionally have different effects.
+<dd><p>Keep a change for later. In the voice editor, <em class="emph">Save to
+collection without selecting</em> stores the voice and leaves the current
+palette selected. <em class="emph">Save and apply</em> also selects the edited palette.
 </p></dd>
 <dt>Apply</dt>
-<dd><p>Put a chosen configuration into use. The operation may require
-confirmation, validation, or a worker restart. Its exact effect depends on
-the resource; it is not a universal synonym for saving.
+<dd><p>Put a change into use. Depending on the setting, Emacsvox
+may ask for confirmation, validate the change or restart speech.
+Check the action&rsquo;s description to see whether it also saves the change.
 </p></dd>
 <dt>Startup selection</dt>
-<dd><p>The configuration to select when a later session
-starts. Selecting something for this session does not always select it for
-the next one. <a data-manual="emacsvox" href="./Saving-And-Startup.html#Saving-And-Startup">Choose what persists</a> compares these states and their owners.
+<dd><p>The choice Emacsvox uses when you next start it.
+For example, you can select a palette for one session and keep a
+different one for startup. See <a data-manual="emacsvox" href="./Saving-And-Startup.html#Saving-And-Startup">Choose what persists</a>.
 </p></dd>
-<dt>Speech server, engine, and worker</dt>
-<dd><p>Emacsvox talks to a speech server;
-the server uses engines to synthesise speech. The manual uses <em class="emph">worker</em> for
-a running speech instance whose configuration and reported voices can
-differ from another instance or from installed files. See
-<a data-manual="emacsvox" href="./Speech-Backends.html#Speech-Backends">Speech Backends</a>.
+<dt>Speech server, engine and worker</dt>
+<dd><p>Emacsvox sends requests to a
+speech server. An engine turns text into speech. A <em class="emph">worker</em> is a
+running instance of the server. Its settings and available voices
+can differ from another worker&rsquo;s or from the files installed on disk.
+See <a data-manual="emacsvox" href="./Speech-Backends.html#Speech-Backends">Speech Backends</a>.
 </p></dd>
 <dt>Main and notification speech</dt>
-<dd><p>Separate output paths for foreground
-reading and other announcements. An integration decides which path to use
-for an event; their existence is not a guarantee that all background text
-is private. See <a data-manual="emacsvox" href="./Aural-Speech-Output.html#Aural-Speech-Output">Speech output and notifications</a>.
+<dd><p>Separate paths for foreground reading
+and other announcements. Each integration chooses where to send an
+event. Background announcements can include private text. See
+<a data-manual="emacsvox" href="./Aural-Speech-Output.html#Aural-Speech-Output">Speech output and notifications</a>.
 </p></dd>
 </dl>
 

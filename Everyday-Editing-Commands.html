@@ -38,7 +38,7 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Everyday-Workspace-Commands.html" accesskey="n" rel="next">Files, buffers and windows</a>, Previous: <a href="Everyday-Reading-Commands.html" accesskey="p" rel="prev">Reading reminders</a>, Up: <a href="Emacsvox-Keyboard-Commands.html" accesskey="u" rel="up">Emacsvox Keyboard Commands.</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Editing-reminders"><span>15.2 Editing reminders<a class="copiable-link" href="#Editing-reminders"> &para;</a></span></h3>
+<h3 class="section" id="Editing-reminders"><span>17.2 Editing reminders<a class="copiable-link" href="#Editing-reminders"> &para;</a></span></h3>
 
 <a class="index-entry-id" id="index-editing-commands_002c-quick-reference"></a>
 <a class="index-entry-id" id="index-cut-and-paste_002c-command-reference"></a>
@@ -61,6 +61,11 @@ text is unchanged until you move an endpoint. See
 <dt>Copy (<kbd class="kbd">M-w</kbd>)</dt>
 <dd><p>Copy the checked region to the kill ring without removing
 the source text. See <a data-manual="emacsvox" href="./Copying-Text-Between-Buffers.html#Copying-Text-Between-Buffers">Copying into another buffer</a>.
+</p></dd>
+<dt>Check the current copy (<kbd class="kbd">C-e k</kbd>)</dt>
+<dd><p>Hear the text ready to paste, including
+the body of a copied Org section that was folded. See
+<a data-manual="emacsvox" href="./Copying-Text-Between-Buffers.html#Copying-Text-Between-Buffers">Checking a copy before pasting</a>.
 </p></dd>
 <dt>Cut (<kbd class="kbd">C-w</kbd>)</dt>
 <dd><p>Remove the checked region and retain it in the kill ring.
@@ -98,9 +103,9 @@ See <a data-manual="emacsvox" href="./Reviewing-Text-Replacements.html#Reviewing
 </p></dd>
 </dl>
 
-<p>Copying is not a permanent backup. Message repetition and filename speech can
-also change the kill ring; <a data-manual="emacsvox" href="./Copying-Text-Between-Buffers.html#Copying-Text-Between-Buffers">the transfer guide</a> explains how to inspect it
-without accidentally replacing the next paste.
+<p>Keep important work in a file. Reading a message, filename or text
+property can change the next paste. The <a data-manual="emacsvox" href="./Copying-Text-Between-Buffers.html#Copying-Text-Between-Buffers">transfer guide</a> explains how
+to check the current copy without replacing it.
 </p>
 </div>
 <hr>

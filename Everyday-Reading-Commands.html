@@ -36,7 +36,7 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Everyday-Editing-Commands.html" accesskey="n" rel="next">Editing reminders</a>, Up: <a href="Emacsvox-Keyboard-Commands.html" accesskey="u" rel="up">Emacsvox Keyboard Commands.</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Reading-reminders"><span>15.1 Reading reminders<a class="copiable-link" href="#Reading-reminders"> &para;</a></span></h3>
+<h3 class="section" id="Reading-reminders"><span>17.1 Reading reminders<a class="copiable-link" href="#Reading-reminders"> &para;</a></span></h3>
 
 <a class="index-entry-id" id="index-reading-commands_002c-quick-reference"></a>
 <a class="index-entry-id" id="index-read-from-here_002c-command"></a>
@@ -82,10 +82,10 @@ region read preserves its endpoints and activation; it does not establish a
 new selection for you. See <a data-manual="emacsvox" href="./Selecting-Text-With-Speech.html#Selecting-Text-With-Speech">Selecting and checking text</a>.
 </p></dd>
 <dt>Read the buffer (<kbd class="kbd">C-e b</kbd>)</dt>
-<dd><p>Read its accessible contents without tracked
-interruption position. Requests of 40,000 characters or more fall back to
-windowful reading at the current default limit, removing other windows.
-The same limit applies to region reading. See
+<dd><p>Read its accessible contents without tracking
+where speech stops. By default, requests of 40,000 characters or more
+read up to one windowful from the current screen row. For a large
+selection, <kbd class="kbd">C-e r</kbd> starts at its beginning. Both keep the window layout. See
 <a data-manual="emacsvox" href="./Reading-Without-Moving-Point.html#Reading-Without-Moving-Point">Buffer-reading limits and alternatives</a>.
 </p></dd>
 </dl>

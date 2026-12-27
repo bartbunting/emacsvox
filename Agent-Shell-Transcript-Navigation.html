@@ -40,9 +40,15 @@ Next: <a href="Agent-Shell-Source-Blocks.html" accesskey="n" rel="next">Read and
 <hr>
 <h3 class="section" id="Navigate-transcript-blocks"><span>11.6 Navigate transcript blocks<a class="copiable-link" href="#Navigate-transcript-blocks"> &para;</a></span></h3>
 
-<p>Agent Shell responses contain semantic prompt, response, thought, activity,
-tool, plan, permission, error, source-block, table and recognised tree locations.  Emacsvox
-navigation reports the block type, visibility, and a bounded body preview.
+<p>To revisit an earlier answer, press <kbd class="kbd">J</kbd> while browsing the transcript.
+Press <kbd class="kbd">j</kbd> to move forwards again. Unlike <a class="ref" href="Reading-Agent-Responses.html">reading the last answer</a>,
+these commands move point. They read up to 4,096 characters by default
+and tell you how many more they skipped. To change this limit, use
+<kbd class="kbd">k</kbd> in the <a class="ref" href="Agent-Shell-Speech-And-Privacy.html">Agent Shell settings menu</a>.
+</p>
+<p>You can also jump between prompts, thoughts, activities, tool calls,
+plans, permissions, errors, source blocks, tables and recognised trees.
+You hear the type of block, its visibility and a preview where available.
 </p>
 <p>Up and Down play the ellipses cue when you enter a collapsed heading, such as
 Capabilities, Models, or Notices. Wrapped continuation rows do not repeat the
@@ -50,12 +56,27 @@ cue; leaving and returning to the heading plays it again. The optional block
 visibility cue replaces this default cue. Reading the current line with
 <kbd class="kbd">C-e l</kbd> continues to indicate hidden content.
 </p>
-<p>Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> on a foldable heading to toggle that fragment. With Agent Shell
-0.94.1 or newer, <kbd class="kbd">C-u <kbd class="key">RET</kbd></kbd> toggles its entire group and sets every child to the
-same state. From an ungrouped fragment it toggles that fragment alone. Emacsvox
+<p>Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> on a foldable heading to toggle that fragment. <kbd class="kbd">C-u <kbd class="key">RET</kbd></kbd>
+toggles its entire group and sets every child to the same state. From an
+ungrouped fragment it toggles that fragment alone. Emacsvox
 presents one visibility change for the affected group: expansion reads the
 group&rsquo;s name and state, while collapse uses the configured visibility cue.
 Collapsing a group from a child moves point to the group heading.
+</p>
+<p>When browsing a shell or viewport, use <kbd class="kbd">n</kbd> and <kbd class="kbd">p</kbd> to move between items.
+On a rendered blockquote, Emacsvox announces the copy action and previews the
+first line. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to copy the whole quote. On a link or source-block
+copy control inside the quote, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> acts on that item. Up and Down cross a
+rendered divider inside a quote in one step.
+</p>
+<p><kbd class="kbd">M-w</kbd> copies the active region or the innermost link, table cell, source
+block, or quotation at point. From Agent Shell 1.0.6, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> also copies
+a rendered code block or table cell when point is in its text. Links
+keep their own action. You hear copy confirmation even with message speech
+turned off.
+</p>
+<p>When you navigate to a rendered document preview, Emacsvox
+identifies it and reads its destination once. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to open the original document.
 </p>
 <dl class="table">
 <dt><kbd class="kbd">h / H</kbd></dt>
@@ -79,12 +100,15 @@ Move to the next or previous submitted user prompt, skipping the live editor.
 <dt><kbd class="kbd">j / J</kbd></dt>
 <dd><p>Use <kbd class="kbd">j</kbd> (<code class="code">emacsvox-agent-shell-next-response</code>) or
 <kbd class="kbd">J</kbd> (<code class="code">emacsvox-agent-shell-previous-response</code>).
-Move to the next or previous agent response and speak its bounded body
-preview. These keys skip intervening thoughts, tools, and other block types.
-From code or a table inside an answer, they skip that enclosing answer.
-When no later response exists, <kbd class="kbd">j</kbd> moves to the end of the buffer and
-announces the boundary. With Explicit input activation, browsing stays
-active there, so <kbd class="kbd">J</kbd> returns to the last response without changing your draft.
+Both keys skip thoughts, tools and other intervening blocks. From
+code or a table within an answer, they skip the enclosing answer.
+When reading code in a response, Emacsvox keeps the language and
+code but skips the copy button. The same symbol typed in the code
+remains part of the text.
+</p>
+<p>At the last answer, <kbd class="kbd">j</kbd> moves to the end of the buffer and announces
+the boundary. With <em class="emph">Explicit</em> input activation, you can press <kbd class="kbd">J</kbd>
+there to return to the last answer without changing your draft.
 </p></dd>
 <dt><kbd class="kbd">l / L</kbd></dt>
 <dd><p>Use <kbd class="kbd">l</kbd> (<code class="code">emacsvox-agent-shell-next-link</code>) or
@@ -93,7 +117,8 @@ Move to the next or previous visible rendered link and speak its label and
 Return action together. The cursor hint remains visible without a second
 voice repeating it, including when you reach links with ordinary arrows or
 word movement.
-Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to follow the link.
+Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to follow the link. Inside a question control, use <kbd class="kbd">C-u <kbd class="key">RET</kbd></kbd>;
+ordinary <kbd class="kbd"><kbd class="key">RET</kbd></kbd> performs the control&rsquo;s selection or editing action.
 To inspect the full destination, press <kbd class="kbd">C-h .</kbd> (<code class="code">display-local-help</code>).
 <kbd class="kbd">M-x agent-shell-copy-link-url-at-point</kbd> copies it to the kill ring.
 Both commands announce the URL when message speech is enabled.

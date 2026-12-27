@@ -24,6 +24,7 @@ a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
 kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -40,36 +41,39 @@ Next: <a href="Finding-Settings-And-Actions.html" accesskey="n" rel="next">Find 
 <hr>
 <h4 class="subsection" id="Choose-an-entry-point-and-preserve-your-place"><span>8.2.2 Choose an entry point and preserve your place<a class="copiable-link" href="#Choose-an-entry-point-and-preserve-your-place"> &para;</a></span></h4>
 
-<p>The Emacsvox menu, <kbd class="kbd">C-e H</kbd>, groups settings by task. <kbd class="kbd">C-e S</kbd>
-opens the current buffer&rsquo;s focused integration settings, or general buffer
-settings when no focused menu exists. <kbd class="kbd">C-e H .</kbd> always opens general buffer
-settings. A directly opened focused menu captures the buffer on entry; <kbd class="kbd">q</kbd>
-closes it and announces the restored buffer and mode with a close earcon.
+<p>Start in the buffer you want to change. Press <kbd class="kbd">C-e H</kbd> for the main
+settings menu. Press <kbd class="kbd">C-e S</kbd> for the current application&rsquo;s settings, or
+general buffer settings if the application has no menu of its own.
+<kbd class="kbd">C-e H .</kbd> always opens general buffer settings. When you open a focused
+menu directly, <kbd class="kbd">q</kbd> closes it. You hear a closing cue and the name and
+mode of the buffer you return to.
 </p>
-<p>The menu captures the source item for contextual actions. In Feedback Details,
-<kbd class="kbd">q</kbd> returns to the menu with the same item and settings scope; another <kbd class="kbd">q</kbd>
-closes that menu. Opening Feedback Details directly keeps its usual return
-destination. A changed or deleted source item must be selected again by
-reopening the menu. If the source buffer has closed, the menu cannot resume.
+<p>Emacsvox remembers the item at point when you open settings. This is the
+<em class="emph">captured source</em>. Even if you move point in the original buffer, menu
+actions still refer to that item. Press <kbd class="kbd">b</kbd> in the main menu (<kbd class="kbd">C-e H b</kbd>
+from a document) to return to its position and hear the line. To work on
+a different item, or if the original has changed or disappeared, close
+the menu and reopen it at the item you want. If you close the source
+buffer, Emacsvox cannot resume its menu.
 </p>
-<p>Editor and manager <kbd class="kbd">h</kbd> keys open the Transient settings menu with the original
-source item. Closing that menu returns to the editor without saving or
-discarding its draft.
+<p>Where <kbd class="kbd">q</kbd> takes you depends on how you opened the view.
 </p>
-<p>The menu continues to refer to the item captured when you opened it, even
-if you move point in the source buffer. Use <kbd class="kbd">C-e H b</kbd> to return to that
-position. To work on a different item, close the menu and reopen <kbd class="kbd">C-e H</kbd>
-from the new item in an ordinary buffer.
+<ul class="itemize mark-bullet">
+<li>In Feedback Details, <kbd class="kbd">q</kbd> returns to the same menu item and scope if
+you came from a menu. Another <kbd class="kbd">q</kbd> leaves that menu. If you opened the
+report directly with <kbd class="kbd">C-e E</kbd>, <kbd class="kbd">q</kbd> returns to the source.
+</li><li>In an editor or manager that offers <kbd class="kbd">h</kbd>, use it to open settings for
+the captured source. Closing that menu takes you back to the editor
+with your draft intact. To finish editing, use the editor&rsquo;s own <kbd class="kbd">q</kbd>
+or finish action.
+</li></ul>
+
+<p>Leaving a menu keeps applied changes in effect. Keeping an unfinished
+draft lets you resume it during this session. See <a class="ref" href="Saving-And-Startup.html">Choose what persists</a>
+for work you want to keep after restarting Emacs.
 </p>
-<p>The former Aural Home table remains available through <kbd class="kbd">M-x emacsvox-aural</kbd>
-for existing configurations. Its <kbd class="kbd">C-e H h</kbd> entry has been retired; the
-workflows below use the settings menus.
-</p>
-<p>Leave an editor using its own <kbd class="kbd">q</kbd>, <kbd class="kbd">h</kbd> or finish action before using menu
-keys. The same letter can mean something else while the editor still has
-focus. Returning does not reverse an applied setting, and keeping an unfinished
-draft does not save it. See <a class="ref" href="Saving-And-Startup.html">Choose what persists</a> before leaving work that
-you need in a later session.
+<p>For existing configurations, <kbd class="kbd">M-x emacsvox-aural <kbd class="key">RET</kbd></kbd> still opens the
+Aural Home table. The former <kbd class="kbd">C-e H h</kbd> sequence is unavailable.
 </p>
 <ol class="enumerate">
 <li> <a class="anchor" id="Navigate-menus-and-read-Help"></a>Navigate menus and read Help

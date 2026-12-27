@@ -16,7 +16,7 @@
 <link href="Concept-Index.html" rel="index" title="Concept Index">
 <link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
 <link href="EAT-Terminal-Access.html" rel="up" title="EAT Terminal Access">
-<link href="EAT-Automatic-Feedback.html" rel="next" title="EAT Automatic Feedback">
+<link href="EAT-Shell-Integration.html" rel="next" title="EAT Shell Integration">
 <style type="text/css">
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
@@ -34,13 +34,14 @@ span:hover a.copiable-link {visibility: visible}
 <div class="section-level-extent" id="EAT-Input-Modes">
 <div class="nav-panel">
 <p>
-Next: <a href="EAT-Automatic-Feedback.html" accesskey="n" rel="next">Automatic Terminal Feedback</a>, Up: <a href="EAT-Terminal-Access.html" accesskey="u" rel="up">Speech Access To EAT</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="EAT-Shell-Integration.html" accesskey="n" rel="next">Shell Integration And Command Status</a>, Up: <a href="EAT-Terminal-Access.html" accesskey="u" rel="up">Speech Access To EAT</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Input-Modes-And-Completion-Responsibilities"><span>12.1 Input Modes And Completion Responsibilities<a class="copiable-link" href="#Input-Modes-And-Completion-Responsibilities"> &para;</a></span></h3>
+<h3 class="section" id="Input-Modes-And-Completion-Responsibilities"><span>13.1 Input Modes And Completion Responsibilities<a class="copiable-link" href="#Input-Modes-And-Completion-Responsibilities"> &para;</a></span></h3>
 
 <a class="index-entry-id" id="index-EAT-input-modes"></a>
 <a class="index-entry-id" id="index-completion_002c-EAT"></a>
+<a class="index-entry-id" id="index-SSH_002c-EAT"></a>
 <a class="index-entry-id" id="index-Corfu_002c-EAT"></a>
 <a class="index-entry-id" id="index-eat_002dsemi_002dchar_002dmode"></a>
 <a class="index-entry-id" id="index-eat_002dchar_002dmode"></a>
@@ -57,53 +58,58 @@ program.
 </p>
 <dl class="table">
 <dt>Semi-character mode</dt>
-<dd><p>The default. Most keys, including <kbd class="kbd"><kbd class="key">TAB</kbd></kbd>, go to the terminal, while
-prefixes such as <kbd class="kbd">C-x</kbd>, <kbd class="kbd">C-c</kbd>, and <kbd class="kbd">M-x</kbd> remain available. Use <kbd class="kbd">C-q</kbd>
-before a normally reserved key to send it through. <kbd class="kbd">C-c C-j</kbd> selects
-this mode.
+<dd><p>EAT starts in this mode by default. Most keys, including <kbd class="kbd"><kbd class="key">TAB</kbd></kbd>,
+go to the terminal.
+Emacs keeps the function keys, <kbd class="kbd">C-g</kbd> and prefixes such as <kbd class="kbd">C-x</kbd>, <kbd class="kbd">C-c</kbd>
+and <kbd class="kbd">M-x</kbd>. Use <kbd class="kbd">C-q</kbd> to send a reserved key. For example, <kbd class="kbd">C-q C-g</kbd>
+sends Control-g and <kbd class="kbd">C-q F3</kbd> sends <kbd class="kbd">F3</kbd>. To interrupt a command at
+the shell, press <kbd class="kbd">C-c C-c</kbd>.
+Press <kbd class="kbd">C-c C-j</kbd> to return to semi-character mode.
 </p></dd>
 <dt>Character mode</dt>
-<dd><p>Supported input keys go to the terminal, useful for programs needing
-Emacs-like keys. Emacsvox&rsquo;s review prefix remains available as described
-under <a data-manual="emacsvox" href="./EAT-Screen-Review.html#EAT-Screen-Review">Review retained terminal output</a>. Enter character mode with <kbd class="kbd">C-c M-d</kbd>
-and return to semi-character mode with <kbd class="kbd">C-M-m</kbd> or <kbd class="kbd">M-<kbd class="key">RET</kbd></kbd> before using
-ordinary Emacs command entry.
+<dd><p>Press <kbd class="kbd">C-c M-d</kbd> to send more keys to the terminal, including <kbd class="kbd">C-x</kbd>.
+The <a class="ref" href="EAT-Screen-Review.html">review commands</a> still work. Press <kbd class="kbd">C-M-m</kbd> or <kbd class="kbd">M-<kbd class="key">RET</kbd></kbd> to
+return to semi-character mode before using ordinary Emacs commands.
 </p></dd>
 <dt>Emacs mode</dt>
 <dd><p>Keys stay in Emacs and send no terminal input. Use it for ordinary buffer
 motion and inspection. Enter with <kbd class="kbd">C-c C-e</kbd>.
 </p></dd>
 <dt>Line mode</dt>
-<dd><p>Edit the pending line locally and send it with <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> invokes
-Emacs&rsquo;s <code class="code">completion-at-point</code>, whose result may be displayed by a front
-end such as Corfu. Enter from semi-character or Emacs mode with <kbd class="kbd">C-c C-l</kbd>.
-Line mode is not available in EAT&rsquo;s embedded Eshell terminal.
+<dd><p>Press <kbd class="kbd">C-c C-l</kbd> from semi-character or Emacs mode. Edit the line
+locally and press <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> to <a data-manual="emacsvox" href="./EAT-Terminal-Completion.html#EAT-Terminal-Completion">complete the draft</a>. With Corfu enabled,
+you can choose a match. With the menu closed, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> sends the line.
+For an empty <kbd class="kbd"><kbd class="key">RET</kbd></kbd> inside <code class="code">tmux</code>, see <a data-manual="emacsvox" href="./EAT-Empty-Return.html#EAT-Empty-Return">sending a blank line</a>.
+Line mode is unavailable in EAT&rsquo;s embedded Eshell terminal.
 </p></dd>
 </dl>
 
-<p>Line mode does not create unlimited history. <code class="code">eat-term-scrollback-size</code> still
-limits retained text by <em class="emph">characters</em>, not lines; <code class="code">nil</code> permits unlimited
-retention. The editable draft follows the terminal extent, and changing input
-modes does not change this limit.
+<p>For an SSH session or a network device, start in semi-character mode.
+When you press <kbd class="kbd"><kbd class="key">TAB</kbd></kbd>, the remote shell or device handles completion.
+The same applies in character mode. If completion stalls in line
+mode, press <kbd class="kbd">C-g</kbd> to cancel. Switch back with <kbd class="kbd">C-c C-j</kbd> to send
+<kbd class="kbd"><kbd class="key">TAB</kbd></kbd> to the terminal.
 </p>
-<p>In semi-character and character modes, <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> belongs to Bash Readline, a
-remote shell, router CLI, or the running terminal program. Corfu is not involved.
-In line mode, completion belongs to Emacs and does not query a remote CLI.
-Semi-character mode is therefore usually appropriate for SSH and network-device
-sessions. If an Emacs completion backend blocks in line mode, <kbd class="kbd">C-g</kbd> cancels
-that Emacs operation; switch to semi-character mode when terminal completion
-was intended.
+<p>In line mode the editable draft follows the terminal output. Switching
+modes leaves the scrollback limit unchanged. <code class="code">eat-term-scrollback-size</code>
+counts characters. Set it to <code class="code">nil</code> for unlimited scrollback. In EAT 0.9.4
+from NonGNU ELPA, leave enough room for the visible screen as well as
+earlier output. A small limit can remove rows still on screen when the
+terminal scrolls. A limit of zero can leave review empty.
 </p>
-<p>The shell must have its own completion configuration. For example, completing
-<code class="code">git pul</code> to <code class="code">git pull</code> in Bash requires suitable programmable definitions,
-often supplied by <code class="code">bash-completion</code>. Emacsvox neither installs nor substitutes
-for those definitions.
+<p>Use <kbd class="kbd">M-p</kbd> and <kbd class="kbd">M-n</kbd> to <a data-manual="emacsvox" href="./Terminal-Input-Feedback.html#Terminal-Input-Feedback">hear a command from line history</a>. EAT still
+displays its history counter and “Input restored” message in the
+echo area. Both stay quiet while you listen to the command.
 </p>
+
+<ul class="mini-toc">
+<li><a href="EAT-Empty-Return.html" accesskey="1">Send an empty line in line mode</a></li>
+</ul>
 </div>
 <hr>
 <div class="nav-panel">
 <p>
-Next: <a href="EAT-Automatic-Feedback.html">Automatic Terminal Feedback</a>, Up: <a href="EAT-Terminal-Access.html">Speech Access To EAT</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="EAT-Shell-Integration.html">Shell Integration And Command Status</a>, Up: <a href="EAT-Terminal-Access.html">Speech Access To EAT</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

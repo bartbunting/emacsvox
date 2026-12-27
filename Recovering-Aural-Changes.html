@@ -23,6 +23,7 @@
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
 span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -39,24 +40,25 @@ Next: <a href="Unconfirmed-Speech-Changes.html" accesskey="n" rel="next">An Appl
 <hr>
 <h4 class="subsection" id="Recover-Unfinished-Changes"><span>8.13.7 Recover Unfinished Changes<a class="copiable-link" href="#Recover-Unfinished-Changes"> &para;</a></span></h4>
 
-<p>Press <kbd class="kbd">C-e H p d</kbd> to resume a retained draft directly in its owning editor.
-When several drafts exist, choose one by name; cancelling keeps the menu open.
-Opening the draft preserves its source and working settings and saves nothing.
-Finishing returns to the same menu item. Each editor retains its own save and
-leave choices: the voice editor offers Keep, Discard, or Continue editing;
-a rule editor can ask before discarding an unsaved draft.
+<p>Press <kbd class="kbd">C-e H p d</kbd> to reopen an unfinished draft in its editor. If several
+drafts are available, choose one by name. Cancelling leaves the menu open.
+The editor resumes with the same source and working values. When you
+finish, you return to the same menu item.
 </p>
-<p>In the common editor, <kbd class="kbd">u</kbd> undoes and <kbd class="kbd">q</kbd> offers keep, discard, or continue.
-Guided feedback <kbd class="kbd">q</kbd> first goes up through components, then hides/retains the
-draft at the top. To reverse an applied rule, use <kbd class="kbd">C-e H r o</kbd> and disable or
-delete it in the correct scope with <kbd class="kbd">t~/~d</kbd>.
-</p>
-<p>Drafts last only until Emacs exits. Discard abandons unsaved edits, not completed
-saves. The voice editor distinguishes stored settings from successful worker
-application; use that distinction when deciding to retry or make another edit.
-</p>
-<p>If saving finished but application did not, keep the result separate from
-an unfinished editor draft. Use the following procedure before retrying.
+<ul class="itemize mark-bullet">
+<li>In the voice editor, <kbd class="kbd">u</kbd> undoes a draft edit. Press <kbd class="kbd">q</kbd> to keep the
+draft, discard it or continue editing.
+</li><li>In a guided feedback change, <kbd class="kbd">q</kbd> moves up through the components. At
+the top level it hides the panel and retains the draft. A rule editor
+can ask before discarding unfinished work.
+</li><li>To reverse a rule you have already applied, open <kbd class="kbd">C-e H r o</kbd> and check
+the rule&rsquo;s scope. Press <kbd class="kbd">t</kbd> to disable the rule or <kbd class="kbd">d</kbd> to delete it.
+</li></ul>
+
+<p>Drafts last only until Emacs exits. Discarding a draft leaves completed
+saves intact. If the voice editor reports that it saved your changes but
+a speech worker has yet to confirm them, check the result below before
+retrying or making another edit.
 </p>
 </div>
 

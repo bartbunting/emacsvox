@@ -24,6 +24,7 @@ a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 div.example {margin-left: 3.2em}
 kbd.kbd {font-style: oblique}
 span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -41,23 +42,30 @@ Next: <a href="Guided-Tutorial.html" accesskey="n" rel="next">Learn the audio de
 <h2 class="chapter" id="Getting-Started_003a-Installation-and-First-Speech"><span>3 Getting Started: Installation and First Speech<a class="copiable-link" href="#Getting-Started_003a-Installation-and-First-Speech"> &para;</a></span></h2>
 
 
-<p>The aim of installation is a clean speaking session that you can test before
-changing your personal Emacs setup. Choose the route for the machine running
-Emacs. A Debian package is suitable when your distribution provides the
-required Emacs and Transient. The source checkout supports GNU/Linux, macOS,
-and WSL2. Native Windows uses its own
-<a class="ref" href="Trying-Native-Windows-Emacsvox.html">Windows installation procedure</a>. If speech will play on another workstation,
-use <a class="ref" href="Installing-Remote-Emacsvox.html">Installing Remote Emacsvox</a> instead of installing a local speech server.
+<p>Start with an isolated Emacsvox session. You can check that speech works
+before you change your personal Emacs setup. Keep any working installation
+available while you try another version.
 </p>
-<p>Use the manual supplied with your checkout or installed package. Older
-releases may provide different settings menus. Keep a working installation
-available while trying another version.
+<p>Choose the instructions for the machine running Emacs.
 </p>
-<p>Commands shown before Emacsvox starts are entered in a terminal. Keys written
-with <kbd class="kbd">C-</kbd> or <kbd class="kbd">M-</kbd> are entered inside Emacs. The published installation chapter
-is also available before installation at
-<a class="uref" href="https://bartbunting.github.io/emacsvox/Installation.html">https://bartbunting.github.io/emacsvox/Installation.html</a>; its published version
-may describe a different version from your installation.
+<ul class="itemize mark-bullet">
+<li>On Debian or Ubuntu, use the <a class="ref" href="#debian_002dinstallation">Emacsvox package</a> if your distribution
+supplies the required versions of Emacs and Transient.
+</li><li>On GNU/Linux, macOS or WSL2, you can <a class="ref" href="Obtaining-Emacsvox.html">install from a source checkout</a>.
+Under WSL2, the <a class="ref" href="Obtaining-Emacsvox.html#wsl_002dguided_002dinstallation">guided installer</a> can also set up Emacs and the
+Windows speech server.
+</li><li>For Emacs running directly on Windows, follow the
+<a class="ref" href="Trying-Native-Windows-Emacsvox.html">native Windows instructions</a>.
+</li><li>If Emacs runs on Linux and speech plays on another workstation, follow
+<a class="ref" href="Installing-Remote-Emacsvox.html">the remote installation instructions</a>.
+</li></ul>
+
+<p>Run the installation commands in a terminal. Once Emacs starts, enter
+key sequences such as <kbd class="kbd">C-e m</kbd> in Emacs.
+</p>
+<p>You can <a class="uref" href="https://bartbunting.github.io/emacsvox/Installation.html">read this chapter online</a> before installing. Once you have a
+checkout or package, use the manual that comes with it. Settings menus
+can differ between releases.
 </p>
 
 <ul class="mini-toc">
@@ -74,11 +82,32 @@ may describe a different version from your installation.
 <div class="section-level-extent" id="Debian-and-Ubuntu-package">
 <h3 class="section"><span>3.1 Debian and Ubuntu package<a class="copiable-link" href="#Debian-and-Ubuntu-package"> &para;</a></span></h3>
 
-<p>Download the Emacsvox deb from a release that supplies one, or use a locally
-built development package. Omnivox 1.18.0 also supplies an amd64 deb for
-supported Ubuntu systems.
+<a class="anchor" id="debian_002dinstallation"></a>
+<p>Download the Emacsvox deb from a release that supplies one, or use a
+locally built development package. Check the requirements before running
+apt. You need a packaged Emacs 30.2 or newer. A terminal-only <code class="code">emacs-nox</code>
+also satisfies this dependency. The settings menus require Transient
+0.13.3 or newer. Apt installs <code class="code">elpa-transient</code> unless a packaged Emacs
+31.1 or newer already supplies it.
 </p>
-<p>With a downloaded Emacsvox deb, install it using apt:
+<p>Ubuntu 26.10 supplies both dependencies. Ubuntu 26.04 ships an older
+Transient. On that release, <a class="ref" href="Obtaining-Emacsvox.html">install from source</a> and upgrade Transient
+through Emacs&rsquo;s package manager. The deb neither builds GNU Emacs nor
+adds an apt repository. If your distribution also lacks a supported
+Emacs, the source installer offers an optional Emacs 31 build.
+</p>
+<p>For local speech, use Omnivox 1.18.0 or newer. Omnivox 1.20.0 supplies
+an amd64 deb for supported Ubuntu systems. If Omnivox is unavailable
+from your apt repositories, add its downloaded deb to the same apt
+command or select an existing installation.
+</p>
+<p>For remote Emacs or WSL with an existing Windows speech server, use
+the alternative apt command below.
+</p>
+<p>For local speech, run these commands one at a time in the directory
+containing the deb. Replace <code class="code">VERSION</code> with the version in its filename.
+Wait until you hear both a tone and speech from <code class="code">emacsvox --check</code>
+before running the final command.
 </p>
 <div class="example">
 <pre class="example-preformatted">sudo apt install ./emacsvox_VERSION_all.deb
@@ -87,27 +116,14 @@ emacsvox --check
 emacsvox
 </pre></div>
 
-<p>Replace <code class="code">VERSION</code> with the version in the downloaded filename. Apt requires
-a packaged Emacs 30.2 or newer; an installed terminal-only <code class="code">emacs-nox</code> also
-satisfies this dependency. Settings menus also require Transient 0.13.3 or
-newer. Apt installs <code class="code">elpa-transient</code> when a packaged Emacs 31.1 or newer does
-not already supply it. Ubuntu 26.10 supplies both dependencies. Ubuntu 26.04&rsquo;s
-stock Transient is too old; use the source installation route below and upgrade
-Transient through Emacs&rsquo;s package manager. The package never builds GNU Emacs
-or adds an apt repository to resolve missing dependencies. If your distribution
-also lacks a supported Emacs, the source route offers an explicit Emacs 31 build.
-</p>
-<p>Use Omnivox 1.18.0 or newer for the Omnivox route documented here. If it is
-unavailable from your apt repositories, include its downloaded deb in the same
-apt command, or select an existing installation. Confirm both tone and speech
-from <code class="code">emacsvox --check</code> before starting the session.
+<p>In the new session, follow <a class="ref" href="Confirming-First-Speech.html">Confirming first speech</a>.
 </p>
 <p>For remote Emacs or WSL with an existing Windows speech server, use
 <code class="code">sudo apt install --no-install-recommends ./emacsvox_VERSION_all.deb</code>.
 Remote sessions start with <code class="code">emacsvox --remote</code> after the workstation service,
 token and tunnel are prepared as described in
-<a class="ref" href="Installing-Remote-Emacsvox.html">Installing Remote Emacsvox</a>. The package does not acquire a Windows speech
-runtime; the guided WSL source installer below handles that.
+<a class="ref" href="Installing-Remote-Emacsvox.html">Installing Remote Emacsvox</a>. To install the Windows speech runtime
+under WSL2, use the <a class="ref" href="Obtaining-Emacsvox.html#wsl_002dguided_002dinstallation">guided installer</a>. The deb omits that runtime.
 </p>
 <p>Emacsvox installs under <code class="code">/usr/share/emacsvox</code>, with the command
 <code class="code">/usr/bin/emacsvox</code>. It includes Lisp sources, sounds and offline manuals.

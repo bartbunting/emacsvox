@@ -37,7 +37,7 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Spatial-Presentation-Controls.html" accesskey="n" rel="next">Adjust Spatial Presentation</a>, Previous: <a href="Changing-One-Sound.html" accesskey="p" rel="prev">Walkthrough: Silence One Cue</a>, Up: <a href="Sounds-And-Space.html" accesskey="u" rel="up">Sounds, Tones, And Spatial Cues</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h4 class="subsection" id="Change-A-Blank_002dLine-Tone"><span>8.10.4 Change A Blank-Line Tone<a class="copiable-link" href="#Change-A-Blank_002dLine-Tone"> &para;</a></span></h4>
+<h4 class="subsection" id="Change-A-Blank_002dLine-Tone"><span>8.10.5 Change A Blank-Line Tone<a class="copiable-link" href="#Change-A-Blank_002dLine-Tone"> &para;</a></span></h4>
 
 <p>This changes a tone actually present in recorded feedback, not every visually
 blank line regardless of its presentation.
@@ -49,12 +49,13 @@ blank line regardless of its presentation.
 Try <code class="code">500</code> Hertz and <code class="code">80</code> milliseconds. If it originally lay between other
 components, choose <em class="emph">Before the other feedback</em> when asked about placement.
 Review that movement in the summary as well as pitch/duration.
-</li><li> Compare <kbd class="kbd">O~/~P</kbd>. Other content should remain. A named tone can be selected
-instead of numeric values.
+</li><li> Press <kbd class="kbd">O</kbd> for the original and <kbd class="kbd">P</kbd> for the preview. Listen for the new
+tone and check that the other feedback is unchanged. You can also
+choose a named tone in place of the numeric values.
 </li><li> Review criteria with <kbd class="kbd">m</kbd>, choose session lifetime with <kbd class="kbd">l</kbd>, then <kbd class="kbd">a</kbd>.
 Visit another matching blank line to hear the live result.
-</li><li> Disable/delete the session rule through <kbd class="kbd">C-e H r o</kbd> to restore the earlier
-behaviour. It also expires when Emacs exits.
+</li><li> Open <kbd class="kbd">C-e H r o</kbd> and disable the session rule with <kbd class="kbd">t</kbd> or remove it
+with <kbd class="kbd">d</kbd>. The rule also expires when Emacs exits.
 </li></ol>
 
 <p>If the record contains a sampled cue, <em class="emph">Change a tone</em> is unavailable. Explain

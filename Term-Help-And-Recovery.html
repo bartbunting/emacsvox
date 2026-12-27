@@ -36,21 +36,22 @@ span:hover a.copiable-link {visibility: visible}
 Previous: <a href="Reviewing-The-Term-Screen.html" accesskey="p" rel="prev">Reviewing The Term Screen</a>, Up: <a href="Running-Terminal-Based-Applications.html" accesskey="u" rel="up">Term Terminal Access</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Help-And-Recovery"><span>13.5 Help And Recovery<a class="copiable-link" href="#Help-And-Recovery"> &para;</a></span></h3>
+<h3 class="section" id="Help-And-Recovery"><span>15.5 Help And Recovery<a class="copiable-link" href="#Help-And-Recovery"> &para;</a></span></h3>
 
-<p>For visible but silent output, inspect <code class="code">emacsvox-eterm-autospeak</code> in the
-current buffer and ensure that buffer is displayed. Toggle with <kbd class="kbd">C-t C-q</kbd>
-when necessary, then test new output. An automatic-speech setting does not
-prove that the program has produced a new readable screen change.
+<p>When output falls silent, press <kbd class="kbd">C-e q e</kbd> for the reader&rsquo;s explanation.
+Check that you are following the live cursor, leave dedicated review
+with <kbd class="kbd">q</kbd> and check automatic speech with <kbd class="kbd">C-e S</kbd>. If you selected a
+region earlier, <kbd class="kbd">C-e q g 0</kbd> clears both the focus and the filter.
+Press <kbd class="kbd">C-t .</kbd> to bring the review pointer back to the program cursor.
 </p>
-<p>If an Emacs command goes to the child, check the input mode. In character
-mode use <kbd class="kbd">C-c C-h m</kbd>, <kbd class="kbd">C-c M-x</kbd>, or switch to line mode with <kbd class="kbd">C-c C-j</kbd>.
-If dedicated review owns the keys, <kbd class="kbd">q</kbd> returns to character mode first.
+<p>If an Emacs command goes to the program, use <kbd class="kbd">C-c C-h m</kbd> or <kbd class="kbd">C-c M-x</kbd>
+in character mode. You can also press <kbd class="kbd">C-c C-j</kbd> for line mode.
 </p>
-<p>When review has moved away from current output, <kbd class="kbd">C-t .</kbd> resynchronises the
-pointer. Leave dedicated review with <kbd class="kbd">q</kbd> before using the normal prefix.
-For a full-screen redraw that Term cannot present reliably, try the workflow
-in <a class="ref" href="EAT-Terminal-Access.html">EAT Terminal Access</a> and use that emulator&rsquo;s explicit review commands.
+<p>Term can report its terminal type to a shell as <code class="code">eterm-color</code>. Some
+programs request an application screen that Term cannot display.
+If Emacsvox cannot tell which screen is active, automatic reading
+waits for a reliable display. Inspect it with <kbd class="kbd">C-e q r</kbd>. See
+<a data-manual="emacsvox" href="./EAT-Full_002dscreen-Applications.html#EAT-Full_002dscreen-Applications">full-screen applications</a> for the available readers and their limits.
 </p>
 </div>
 

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Vim over SSH or inside tmux (Emacsvox User Manual)</title>
+
+<meta name="description" content="Vim over SSH or inside tmux (Emacsvox User Manual)">
+<meta name="keywords" content="Vim over SSH or inside tmux (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Vim-in-EAT.html" rel="up" title="Vim in EAT">
+<link href="Vim-search-and-command-results.html" rel="prev" title="Vim search and command results">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Vim-over-SSH-or-inside-tmux">
+<div class="nav-panel">
+<p>
+Previous: <a href="Vim-search-and-command-results.html" accesskey="p" rel="prev">Search and read command results</a>, Up: <a href="Vim-in-EAT.html" accesskey="u" rel="up">Edit with Vim</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Use-Vim-over-SSH-or-inside-tmux"><span>12.9.4 Use Vim over SSH or inside tmux<a class="copiable-link" href="#Use-Vim-over-SSH-or-inside-tmux"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-Vim-over-SSH"></a>
+
+<p>Automatic works from the keys you send and the display they produce.
+Stock Vim on a remote host needs no extra software. If several letters
+arrive in one update over SSH, you can hear them together.
+</p>
+<p>Try running Vim in the bottom pane of a <code class="code">tmux</code> window named <code class="code">work</code>.
+Leave a shell in the top pane. With foreground speech and alternate
+output enabled, press <kbd class="kbd">C-b o</kbd>. You hear “Top pane, work, Shell”.
+Up now recalls a shell command. Press <kbd class="kbd">C-b o</kbd> again. You hear
+“Bottom pane, work, Vim”. In Normal mode, <kbd class="kbd">j</kbd> reads the next line.
+Use <kbd class="kbd">C-e q b</kbd> to read the visible text of the active Vim window.
+</p>
+<p>The same rule applies to numbered windows and GNU Screen regions.
+When the profile changes, Emacsvox adds “Vim”, “Nano” or “Shell”
+unless the window name already tells you. On leaving Vim for a recognised
+interpreter, you hear “Python” or “psql”. A window name alone cannot
+identify the program. Zooming a pane or cancelling a window chooser
+keeps the current choice. When you move to another pane, Emacsvox
+discards unfinished commands from the pane you left.
+</p>
+<p>If a search reaches a match but only part of the line has appeared,
+press <kbd class="kbd">C-l</kbd> in Normal mode to ask Vim to redraw and hear the current line.
+To read the row already on screen, press <kbd class="kbd">C-e q l</kbd>. An ambiguous redraw, a
+motion that stops at a boundary or a reply arriving more than three
+seconds after your last key can stay quiet.
+</p>
+<p>To run a shell command from Vim, try <kbd class="kbd">:!echo hello</kbd> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>.
+When Emacsvox can separate the reply from the file and shell history,
+you hear the reply before Vim&rsquo;s continuation prompt. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to
+return to the editor and hear the restored line.
+</p>
+<p>Starting Vim through a script can hide the command that identifies
+the original shell. If you hear only the continuation prompt, use
+<kbd class="kbd">C-e q r</kbd> to inspect the reply before pressing <kbd class="kbd"><kbd class="key">RET</kbd></kbd>.
+</p>
+<p>A failed quit or closing one split can leave Vim active. Quitting Vim
+and leaving its alternate screen restores the Terminal profile, as does
+resetting or exiting the terminal. Over SSH or inside a multiplexer,
+<kbd class="kbd">:q</kbd> can restore the shell on the same screen. When Emacsvox recognises
+the returning prompt, you hear “Terminal profile”. If Vim feedback
+stays active at an unfamiliar shell prompt, press <kbd class="kbd">C-e q a 1</kbd>.
+Press <kbd class="kbd">C-e q a 3</kbd> to resume automatic recognition.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Previous: <a href="Vim-search-and-command-results.html">Search and read command results</a>, Up: <a href="Vim-in-EAT.html">Edit with Vim</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

@@ -79,11 +79,11 @@ apply it to a different target.
 <div class="subsection-level-extent" id="Distinguish-a-record-from-a-simulation">
 <h4 class="subsection"><span>8.4.1 Distinguish a record from a simulation<a class="copiable-link" href="#Distinguish-a-record-from-a-simulation"> &para;</a></span></h4>
 
-<p>When retained feedback matches the source buffer, position, and unchanged
-text, the report describes the exact output queued, including the source and
-resolved resources. It does not reinterpret old output with your latest
-settings. Without an exact record, the report is labelled as a simulation of
-what the current rules would produce at point.
+<p>If the source buffer, position and text still match a retained record,
+the report shows what Emacsvox queued with the settings in effect at
+the time. It masks words marked as secret, even if you heard them live.
+Without a matching record, the report shows a simulation of what the
+current rules would produce at point.
 </p>
 <p>A simulation uses captured text and context. <em class="emph">Play simulation</em> plays that
 baseline, not a recording of earlier sound. It supports field review and draft
@@ -133,10 +133,14 @@ with the engine and physical voice recorded for the original delivery.
 
 <p>To change the same policy from a menu, open <kbd class="kbd">C-e H f H</kbd>. Select <em class="emph">Retained
 records</em> and use <kbd class="kbd"><kbd class="key">RET</kbd></kbd> for an exact nonnegative limit, or Shift-left/right to
-adjust by one. Lowering the limit immediately discards the oldest excess
-records; zero clears and disables history. Increasing it cannot restore those
-records. The menu&rsquo;s <kbd class="kbd">i</kbd> toggles interface recording, and <kbd class="kbd">w</kbd> saves both defaults
-through Customize. Retained feedback itself is never saved by this action.
+adjust by one. Lowering the limit immediately removes the oldest excess
+records from history and all open Recent Feedback lists. Setting the limit
+to zero clears history and stops recording. Raising it cannot restore
+discarded records. Any <em class="emph">Feedback Details</em> or <em class="emph">Debug details</em> buffers you
+already opened keep their own snapshots.
+</p>
+<p>Press <kbd class="kbd">i</kbd> to toggle interface recording. Press <kbd class="kbd">w</kbd> to save both defaults
+through Customize without saving any recorded text.
 </p>
 <p>Aural interface feedback is excluded by default so it does not displace the
 feedback being investigated. This includes their prompts, completion choices,
@@ -150,7 +154,7 @@ Changing the setting affects new recordings, not entries already retained.
 <p>Feedback Details selects a separate read-only buffer and gives a brief
 introduction. It stays attached to its presentation as new feedback arrives;
 ordinary Help does not replace it. When opened from Recent Feedback, <kbd class="kbd">q</kbd>
-returns to the same row and column.
+returns to the same row and column if the record is still listed.
 </p>
 <p>Where integrations supply semantic fields, the report groups consecutive voice
 spans accordingly. Notmuch results, for example, expose <em class="emph">Authors</em>, <em class="emph">Subject</em>,
@@ -245,9 +249,10 @@ selected scope. <kbd class="kbd">q</kbd> returns to the report.
 
 <p><kbd class="kbd">C-e H x</kbd> opens the experimental Outline version of Feedback Details. It is
 read-only, with a visible summary and initially folded fields. <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> on a
-heading cycles visibility, <kbd class="kbd">S-<kbd class="key">TAB</kbd></kbd> cycles the whole report, and <kbd class="kbd">n~/~p</kbd> moves
-between visible headings. Standard Outline minor-mode commands are available
-under <kbd class="kbd">C-c @</kbd>, including <kbd class="kbd">C-c @ C-u</kbd> for the parent. Arrows read visible lines.
+heading cycles visibility and <kbd class="kbd">S-<kbd class="key">TAB</kbd></kbd> cycles the whole report. Use <kbd class="kbd">n</kbd> for
+the next visible heading or <kbd class="kbd">p</kbd> for the previous one. Standard Outline
+minor mode commands are available under <kbd class="kbd">C-c @</kbd>, including <kbd class="kbd">C-c @ C-u</kbd>
+for the parent. Arrows read visible lines.
 <kbd class="kbd"><kbd class="key">RET</kbd></kbd> folds a heading or activates an action. Away from a heading, <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> and
 <kbd class="kbd">M-n</kbd> move to the next visible action. Playback and editing use the report
 commands above.
@@ -267,13 +272,15 @@ change. It synthesises speech again at the current reading speed and host
 pronunciation settings. History stores no audio. Cue and pause order remains,
 but timing may differ from the first delivery.
 </p>
-<p>Replay requires a completed presentation with complete Omnivox voice receipts.
-Older, interrupted, truncated, or unsupported records remain inspectable but
-report replay unavailable rather than guessing a voice. Cues positioned inside
-speech, or voice changes that cannot be aligned after host text processing,
-also prevent original replay. An unavailable recorded voice stops playback
-instead of substituting another. Navigate over the source to capture a new
-example.
+<p>Original replay needs a completed presentation and full Omnivox
+voice receipts. When Emacsvox masks words in a record, you can
+inspect the remaining text. To hear the original words, return to
+the source and read them again.
+</p>
+<p>Older, interrupted, truncated or unsupported records can also lack
+the information needed for replay. Cues within speech or changes to
+the text on the server can prevent Emacsvox from matching the words
+to their voices. If a recorded voice is unavailable, replay stops.
 </p>
 <p>A simulated report labels its baseline throughout the report and change editor.
 Proposed playback uses current rules, captured buffer context, and linked drafts

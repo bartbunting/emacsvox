@@ -38,7 +38,7 @@ strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
 Next: <a href="emacsvox_002dspeak_002dmessages.html" accesskey="n" rel="next">emacsvox-speak-messages</a>, Previous: <a href="emacsvox_002dspeak_002dcompletion.html" accesskey="p" rel="prev">emacsvox-speak-completion</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="emacsvox_002dspeak_002dfilters-1"><span>2.279 emacsvox-speak-filters<a class="copiable-link" href="#emacsvox_002dspeak_002dfilters-1"> &para;</a></span></h3>
+<h3 class="section" id="emacsvox_002dspeak_002dfilters-1"><span>2.314 emacsvox-speak-filters<a class="copiable-link" href="#emacsvox_002dspeak_002dfilters-1"> &para;</a></span></h3>
 
 <p>Own column selection, inversion and saved per-file or per-mode filters.
 The core speech library loads these definitions at the original filter
@@ -49,7 +49,7 @@ when requested by the existing filter commands.
 <li><a href="#Emacsvox_002dSpeak_002dFilters-Commands" accesskey="1">Emacsvox-Speak-Filters Commands</a></li>
 </ul>
 <div class="subsection-level-extent" id="Emacsvox_002dSpeak_002dFilters-Commands">
-<h4 class="subsection"><span>2.279.1 Emacsvox-Speak-Filters Commands<a class="copiable-link" href="#Emacsvox_002dSpeak_002dFilters-Commands"> &para;</a></span></h4>
+<h4 class="subsection"><span>2.314.1 Emacsvox-Speak-Filters Commands<a class="copiable-link" href="#Emacsvox_002dSpeak_002dFilters-Commands"> &para;</a></span></h4>
 
 <ul class="mini-toc">
 <li><a href="#emacsvox_002dspeak_002dline_002dset_002dcolumn_002dfilter" accesskey="1">emacsvox-speak-line-set-column-filter</a></li>
@@ -58,7 +58,7 @@ when requested by the existing filter commands.
 <li><a href="#emacsvox_002dtoggle_002dspeak_002dline_002dinvert_002dfilter" accesskey="4">emacsvox-toggle-speak-line-invert-filter</a></li>
 </ul>
 <div class="subsubsection-level-extent" id="emacsvox_002dspeak_002dline_002dset_002dcolumn_002dfilter">
-<h4 class="subsubsection"><span>2.279.1.1 emacsvox-speak-line-set-column-filter<a class="copiable-link" href="#emacsvox_002dspeak_002dline_002dset_002dcolumn_002dfilter"> &para;</a></span></h4>
+<h4 class="subsubsection"><span>2.314.1.1 emacsvox-speak-line-set-column-filter<a class="copiable-link" href="#emacsvox_002dspeak_002dline_002dset_002dcolumn_002dfilter"> &para;</a></span></h4>
 <dl class="first-deffn def-block">
 <dt class="deffn def-line" id="index-emacsvox_002dspeak_002dline_002dset_002dcolumn_002dfilter"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-speak-line-set-column-filter</strong> <var class="def-var-arguments">(filter)</var><a class="copiable-link" href="#index-emacsvox_002dspeak_002dline_002dset_002dcolumn_002dfilter"> &para;</a></span></dt>
 <dd><dl class="table">
@@ -68,16 +68,15 @@ when requested by the existing filter commands.
 <a class="index-entry-id" id="index-emacsvox_002dspeak_002dline_002dset_002dcolumn_002dfilter-1"></a>
 
 <div class="format">
-<pre class="format-preformatted">Set up filter for selectively speaking or ignoring portions of lines.
-The filter is specified as a list of pairs.
-For example, to filter  columns 1 &ndash; 10 and 20 &ndash; 25,
-specify filter as
-((0 9) (20 25)). Filter settings are persisted across sessions.  A
-persisted filter is used as the default when prompting for a filter.
-This allows one to accumulate a set of filters for specific files like
-/var/adm/messages and /var/adm/maillog over time.
-Option emacsvox-speak-line-invert-filter determines
-the sense of the filter.
+<pre class="format-preformatted">Use FILTER to skip character ranges when reading whole lines.
+Enter pairs of zero-based start and end positions.  The end is
+excluded.  For example, ((0 10) (19 25)) skips characters 1
+through 10 and 20 through 25.  A tab counts as one character.
+Ignore ranges extending past the end of a short line.
+
+With ‘emacsvox-speak-line-invert-filter’ enabled, read only the
+selected ranges.  Remember the ranges for this file or major mode
+for the next prompt.  Enter nil to clear them.
 
 (fn FILTER)
 </pre></div>
@@ -85,7 +84,7 @@ the sense of the filter.
 
 </div>
 <div class="subsubsection-level-extent" id="emacsvox_002dspeak_002dload_002dfilter_002dsettings">
-<h4 class="subsubsection"><span>2.279.1.2 emacsvox-speak-load-filter-settings<a class="copiable-link" href="#emacsvox_002dspeak_002dload_002dfilter_002dsettings"> &para;</a></span></h4>
+<h4 class="subsubsection"><span>2.314.1.2 emacsvox-speak-load-filter-settings<a class="copiable-link" href="#emacsvox_002dspeak_002dload_002dfilter_002dsettings"> &para;</a></span></h4>
 <dl class="first-deffn def-block">
 <dt class="deffn def-line" id="index-emacsvox_002dspeak_002dload_002dfilter_002dsettings"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-speak-load-filter-settings</strong><a class="copiable-link" href="#index-emacsvox_002dspeak_002dload_002dfilter_002dsettings"> &para;</a></span></dt>
 <dd><a class="index-entry-id" id="index-emacsvox_002dspeak_002dload_002dfilter_002dsettings-1"></a>
@@ -97,7 +96,7 @@ the sense of the filter.
 
 </div>
 <div class="subsubsection-level-extent" id="emacsvox_002dspeak_002dpersist_002dfilter_002dsettings">
-<h4 class="subsubsection"><span>2.279.1.3 emacsvox-speak-persist-filter-settings<a class="copiable-link" href="#emacsvox_002dspeak_002dpersist_002dfilter_002dsettings"> &para;</a></span></h4>
+<h4 class="subsubsection"><span>2.314.1.3 emacsvox-speak-persist-filter-settings<a class="copiable-link" href="#emacsvox_002dspeak_002dpersist_002dfilter_002dsettings"> &para;</a></span></h4>
 <dl class="first-deffn def-block">
 <dt class="deffn def-line" id="index-emacsvox_002dspeak_002dpersist_002dfilter_002dsettings"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-speak-persist-filter-settings</strong><a class="copiable-link" href="#index-emacsvox_002dspeak_002dpersist_002dfilter_002dsettings"> &para;</a></span></dt>
 <dd><a class="index-entry-id" id="index-emacsvox_002dspeak_002dpersist_002dfilter_002dsettings-1"></a>
@@ -109,7 +108,7 @@ the sense of the filter.
 
 </div>
 <div class="subsubsection-level-extent" id="emacsvox_002dtoggle_002dspeak_002dline_002dinvert_002dfilter">
-<h4 class="subsubsection"><span>2.279.1.4 emacsvox-toggle-speak-line-invert-filter<a class="copiable-link" href="#emacsvox_002dtoggle_002dspeak_002dline_002dinvert_002dfilter"> &para;</a></span></h4>
+<h4 class="subsubsection"><span>2.314.1.4 emacsvox-toggle-speak-line-invert-filter<a class="copiable-link" href="#emacsvox_002dtoggle_002dspeak_002dline_002dinvert_002dfilter"> &para;</a></span></h4>
 <dl class="first-deffn def-block">
 <dt class="deffn def-line" id="index-emacsvox_002dtoggle_002dspeak_002dline_002dinvert_002dfilter"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-toggle-speak-line-invert-filter</strong> <var class="def-var-arguments">(&amp;optional prefix)</var><a class="copiable-link" href="#index-emacsvox_002dtoggle_002dspeak_002dline_002dinvert_002dfilter"> &para;</a></span></dt>
 <dd><dl class="table">

@@ -40,8 +40,9 @@ Next: <a href="Agent-Shell-Tables.html" accesskey="n" rel="next">Navigate and co
 <hr>
 <h3 class="section" id="Read-and-copy-source-blocks"><span>11.7 Read and copy source blocks<a class="copiable-link" href="#Read-and-copy-source-blocks"> &para;</a></span></h3>
 
-<p>Use <kbd class="kbd">k</kbd> or <kbd class="kbd">K</kbd>, or typed block navigation, to
-reach a source block, then:
+<p>While browsing, press <kbd class="kbd">k</kbd> for the next source block or <kbd class="kbd">K</kbd> for the
+previous one. You can also choose the block type with <kbd class="kbd">C-c ]</kbd> or <kbd class="kbd">C-c [</kbd>.
+Once you reach the code, choose whether to hear it or copy it.
 </p>
 <dl class="table">
 <dt><kbd class="kbd">C-c C-b</kbd></dt>
@@ -54,9 +55,8 @@ through Agent Shell&rsquo;s public copy operation.
 </p></dd>
 </dl>
 
-<p>The source commands are explicit operations and do not use the automatic
-content limit.  Ordinary line navigation retains its separate bounded speech
-policy.
+<p>Neither command uses the automatic speech limit. If you move through
+the code a line at a time, the separate line reading limit still applies.
 </p>
 <ul class="mini-toc">
 <li><a href="#Read-and-customise-text-trees" accesskey="1">Read and customise text trees</a></li>
@@ -88,8 +88,11 @@ and character inspection retain the original drawing characters.
 destination root. <kbd class="kbd">]</kbd> and <kbd class="kbd">[</kbd> repeat these jumps and infer tree movement when
 point is within a recognised tree. You can also invoke
 <kbd class="kbd">M-x emacsvox-agent-shell-next-tree</kbd> and
-<kbd class="kbd">M-x emacsvox-agent-shell-previous-tree</kbd>. Ordinary arrows read nodes within a
-tree; there are no separate parent or sibling movement commands.
+<kbd class="kbd">M-x emacsvox-agent-shell-previous-tree</kbd>. Up and Down read the nodes in order.
+To hear which branch contains the current node, use
+<kbd class="kbd">M-x emacsvox-agent-shell-tree-parent</kbd>. For example, if two branches contain
+an <em class="emph">Overview</em> node, the command moves to and reads the parent of the one you
+are on. Repeat it to reach the root.
 </p>
 <p>Open <kbd class="kbd">C-e S Y</kbd> from Agent Shell, or <kbd class="kbd">C-e H s Y</kbd> from Speech settings, for the
 shared Trees page. <kbd class="kbd">e</kbd> chooses entry feedback and <kbd class="kbd">x</kbd> chooses exit feedback:
@@ -97,9 +100,8 @@ speech, an earcon, both, a fixed tone, no indication, or existing rules.
 <kbd class="kbd">l</kbd> opens level feedback, where <kbd class="kbd">s</kbd> toggles spoken levels, <kbd class="kbd">v</kbd> chooses their
 voice, <kbd class="kbd">t</kbd> toggles a tone whose pitch follows depth, and <kbd class="kbd">e</kbd> chooses an earcon.
 You can combine these level components. They affect the indication rather
-than the item label. Earcons require auditory icons to be enabled. These
-settings currently apply to recognised Agent Shell text trees, not ordinary
-outlines or file-tree packages.
+than the item label. Earcons require auditory icons to be enabled.
+Notmuch reply trees also use the entry and level settings.
 </p>
 <p>Choices remain pending until applied or saved. Press <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> in Trees or Level
 changes to open a sample tree with the pending feedback. Up and Down read

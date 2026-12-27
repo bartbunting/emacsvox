@@ -21,6 +21,7 @@
 <style type="text/css">
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+div.example {margin-left: 3.2em}
 kbd.kbd {font-style: oblique}
 kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
@@ -53,8 +54,8 @@ their Help specifies a global prefix form.
 <dd><p>Choose one of ten predefined rates with <kbd class="kbd">0</kbd> through <kbd class="kbd">9</kbd>.
 </p></dd>
 <dt><kbd class="kbd">C-e d p</kbd></dt>
-<dd><p>Choose <code class="code">some</code>, <code class="code">all</code>, or <code class="code">none</code> with <code class="code">tts-set-punctuations</code>. A supporting
-host also offers named profiles, described below.
+<dd><p>Choose <code class="code">none</code>, <code class="code">some</code>, <code class="code">most</code> or <code class="code">all</code> with <code class="code">tts-set-punctuations</code>.
+A supporting host also offers named profiles, described below.
 </p></dd>
 <dt><kbd class="kbd">C-e d s</kbd></dt>
 <dd><p>Toggle splitting of mixed-capital identifiers into words.
@@ -82,10 +83,11 @@ for either setting.
 <li> <a class="anchor" id="Use-The-Indentation-Menu"></a>Use The Indentation Menu
 
 
-<p>Open <kbd class="kbd">C-e H s i</kbd> or <kbd class="kbd">C-e d I</kbd>. Select spoken columns with <kbd class="kbd">s</kbd>, pitch tones
-with <kbd class="kbd">p</kbd>, or duration tones with <kbd class="kbd">d</kbd>; uppercase <kbd class="kbd">P~/~D</kbd> combines speech and
-tones. <kbd class="kbd">b</kbd> places tones before speech and <kbd class="kbd">a</kbd> alongside. Timing choices are
-unavailable for presentations without built-in tones.
+<p>Open <kbd class="kbd">C-e H s i</kbd> or <kbd class="kbd">C-e d I</kbd>. Press <kbd class="kbd">s</kbd> to hear the column number, <kbd class="kbd">p</kbd>
+for a pitch tone or <kbd class="kbd">d</kbd> for a duration tone. To hear the number as well
+as the tone, use uppercase <kbd class="kbd">P</kbd> for pitch or uppercase <kbd class="kbd">D</kbd> for duration.
+When your choice includes a built-in tone, <kbd class="kbd">b</kbd> plays it before speech
+and <kbd class="kbd">a</kbd> plays it alongside speech.
 </p>
 <p><kbd class="kbd">g</kbd> switches <em class="emph">Current buffer</em> and <em class="emph">Global defaults</em>. Global defaults leave
 existing local choices intact. A prefix starts the menu in global scope;
@@ -94,11 +96,12 @@ existing local choices intact. A prefix starts the menu in global scope;
 <p>Up/down selects a control and left/right changes sections. In <em class="emph">Tone levels</em>,
 <kbd class="kbd">l</kbd> adjusts the pitch-tone volume in the displayed scope; <kbd class="kbd">v</kbd> adjusts the
 shared volume of all main-stream Omnivox tones, even in buffer scope.
-Shift-left/right changes either selected volume by five percentage points,
-bounded to 0–100; <kbd class="kbd"><kbd class="key">RET</kbd></kbd> enters an exact value. <kbd class="kbd">-~/~+</kbd> adjust the shared
-volume directly. These menu controls interrupt obsolete main speech so
-repeated adjustments announce the latest value. Pitch-tone shaping and its
-shared tone editor are described under <a class="ref" href="Reading-Scope-And-Punctuation.html#Adjust-indentation-feedback">Adjust indentation feedback</a>.
+Use Shift with Left or Right to adjust the selected volume in steps of
+five percentage points between 0 and 100. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to enter an exact
+value. The minus key (<kbd class="kbd">-</kbd>) and plus key (<kbd class="kbd">+</kbd>) adjust the shared volume
+directly. Each adjustment interrupts earlier main speech so you hear the
+latest value. See <a class="ref" href="Reading-Scope-And-Punctuation.html#Adjust-indentation-feedback">Adjust indentation feedback</a> for pitch-tone shaping
+and the shared tone editor.
 </p>
 <p>Changes apply immediately. <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> previews four-column indentation even when
 feedback is off. <kbd class="kbd">q</kbd> leaves changes in effect. In global scope, <kbd class="kbd">S</kbd> saves
@@ -106,18 +109,41 @@ indentation defaults and tone volume; closing without saving keeps defaults
 changed only for this session. <kbd class="kbd">M-x emacsvox-set-indentation-presentation</kbd>
 remains a direct alternative.
 </p>
-<p>The following punctuation sections are reference material for changing individual
-pronunciations. They are not prerequisites for ordinary reading. Reusable
-palettes/profiles, engine-specific tuning, and the wider output model belong to
-<a class="ref" href="Aural-Presentation.html">Aural Presentation</a>. For isolated-letter rate, quiet speech and text
-filters, follow <a class="ref" href="Reading-Scope-And-Punctuation.html#reading_002dcontrols_002dand_002dfilters">Adjust reading controls</a>.
+</li><li> <a class="anchor" id="Hear-symbols-in-filenames-and-code"></a>Hear symbols in filenames and code
+
+
+<a class="anchor" id="most_002dpunctuation"></a><a class="index-entry-id" id="index-punctuation_002c-most"></a>
+
+<p>Try <em class="emph">Most</em> when you want to hear brackets and operators without naming
+every comma or full stop. In a temporary text buffer, type this line.
+</p>
+<div class="example">
+<pre class="example-preformatted">Open file_name.rs. It costs $2.50!
+</pre></div>
+
+<p>Press <kbd class="kbd">C-e H s p m</kbd> to select <em class="emph">Most</em> for this buffer. Close the menus
+with <kbd class="kbd">C-q</kbd> and read the line with <kbd class="kbd">C-e l</kbd>. With the Omnivox defaults,
+listen for “line” between “file” and “name” and “dot” before “rs”.
+Omnivox leaves the sentence endings and decimal point to the voice.
+Character review still reads the original characters.
+</p>
+<p>Press <kbd class="kbd">C-e H s p r</kbd> and close the menus to restore the automatic choice
+for this mode. If you previously selected a particular level or profile,
+choose it again with <kbd class="kbd">C-e d p</kbd>. To hear names for commas, question marks
+and apostrophes, select <em class="emph">All</em>.
+</p>
+<p><em class="emph">Most</em> needs a supporting speech server. With Omnivox releases through
+1.20.0, Emacsvox uses <em class="emph">Some</em> instead. It keeps your selection and checks
+each speech worker separately. Choosing <em class="emph">Most</em> leaves the host
+configuration file unchanged.
 </p>
 </li><li> <a class="anchor" id="Edit-Punctuation-Pronunciations"></a>Edit Punctuation Pronunciations
 
 
-<p>A punctuation level decides how much punctuation is spoken; the pronunciation
-editor changes how particular characters are read. Open it with <kbd class="kbd">C-e H s p e</kbd>
-or <kbd class="kbd">M-x omnivox-punctuation</kbd>.
+<p>To change how one character sounds at a particular level, open the
+pronunciation editor with <kbd class="kbd">C-e H s p e</kbd> or <kbd class="kbd">M-x omnivox-punctuation</kbd>.
+For example, you can ask Omnivox to say “underscore” in place of “line”
+at <em class="emph">Most</em> and leave the other levels alone.
 </p>
 <p>This interface needs the bundled local launcher and the host&rsquo;s punctuation-editor
 capability. Older hosts report that an update is required; remote and
@@ -130,7 +156,7 @@ The initial level is <em class="emph">some</em>.
 </p>
 <dl class="table">
 <dt><kbd class="kbd">l</kbd></dt>
-<dd><p>Choose none, some, or all, each with independent overrides; supporting hosts also offer named profiles.
+<dd><p>Choose a level or named profile. The host supplies the available choices.
 </p></dd>
 <dt><kbd class="kbd">RET</kbd></dt>
 <dd><p>Speak a name, preserve the character, or restore its shipped default.
@@ -171,23 +197,28 @@ curly, and modifier apostrophes at <em class="emph">all</em> without a configura
 <li> <a class="anchor" id="Save-And-Activate-Changes"></a>Save And Activate Changes
 
 
+<a class="anchor" id="activate_002dhost_002dpunctuation"></a>
 <p>Saving rejects a file or target changed since review and retains the draft for
-reconciliation. Other configuration is preserved. A named-profile-capable host
-writes Omnivox configuration version 4, unreadable by 1.16.0 and earlier. The
-older built-in-only editor writes version 3, requiring 1.15.0 or newer. Do not
-save a shared file with a format another selected executable cannot read.
-Capability and configuration-format checks matter even when the main installation
-uses a newer supported release.
+reconciliation. Saving preserves unrelated settings. Before editing a
+shared file, keep a backup and check the oldest Omnivox that uses it.
+The original editor writes version 3, which requires Omnivox 1.15.0.
+Named profiles require version 4 and Omnivox 1.17.0 or newer.
 </p>
-<p>The editor&rsquo;s <kbd class="kbd">s</kbd> saves pronunciation data. With independent-reload support,
+<p>Saving a <em class="emph">Most</em> override, a profile based on <em class="emph">Most</em> or a word dictionary
+uses version 5. Omnivox releases through 1.20.0 cannot read that file.
+Restore your backup before returning to an older server.
+</p>
+<p>The editor&rsquo;s <kbd class="kbd">s</kbd> saves pronunciation data. With Omnivox 1.19.0 or newer,
 <kbd class="kbd">R</kbd> applies saved punctuation while speech continues, reporting main and
 notification results separately. Failed reload leaves the working policy in
 place. Use <kbd class="kbd">M-x omnivox-reload-preferences</kbd> on a supporting host to reload
-capital pitch, chunk size and saved speech defaults together with punctuation.
-Engine, model, routing and audio-output changes need an explicit restart with <kbd class="kbd">r</kbd>.
-Omnivox 1.18.0 needs that restart; version numbers alone do not establish reload
-support. By contrast, <kbd class="kbd">S</kbd> in the parent Punctuation menu saves the selected
-level/profile through Customize, not the host editor&rsquo;s draft.
+word pronunciations, capital pitch, chunk size and saved speech defaults
+together with punctuation.
+For changes that the host cannot reload, use <kbd class="kbd">r</kbd> to restart after
+confirmation. Omnivox 1.18.0 needs this restart for
+saved punctuation. Engine, model, routing and device changes have their
+own controls. In the parent Punctuation menu, <kbd class="kbd">S</kbd> saves the selected
+level or profile through Customize.
 </p>
 <p>Reload keeps your current voice, rate and selected profile. Removing a profile
 that a worker is using rejects that worker&rsquo;s update. A delayed or unavailable
@@ -203,14 +234,50 @@ rate, pitch, volumes and other temporary choices. Use the ordinary speech contro
 to change a current setting immediately. Each worker reports its own result;
 preferences may differ temporarily between main and notification speech.
 </p>
+</li><li> <a class="anchor" id="Choose-where-a-word-pronunciation-applies"></a>Choose where a word pronunciation applies
+
+
+<a class="index-entry-id" id="index-dictionaries_002c-Omnivox"></a>
+
+<p>For a word or phrase specific to a buffer, file, directory or major mode,
+open the Emacs dictionaries with <kbd class="kbd">C-e H s p d</kbd>. See
+<a class="ref" href="Reading-Scope-And-Punctuation.html#Use-Emacs-word-and-phrase-dictionaries">Use Emacs word and phrase dictionaries</a>.
+</p>
+<p>If you also read the word in other applications, you can teach a
+supporting desktop Omnivox to say it the same way in every application.
+You can make exceptions by application and language. For example, you
+can have Omnivox say “sequel” for SQL in English and “ess cue ell” in
+Emacs when reading Australian English.
+</p>
+<p>The <a class="uref" href="https://github.com/bartbunting/omnivox/blob/main/docs/guides/configuration.md#word-pronunciations">Omnivox configuration guide</a> shows how to add this example to
+<code class="code">speech.pronunciations</code> in version 5 of the host&rsquo;s <code class="code">config.json</code>.
+Use <code class="code">emacs</code> as the application name. Each entry matches one whole word
+with the same capitalisation.
+</p>
+<p>After editing the file, run <kbd class="kbd">M-x omnivox-reload-preferences <kbd class="key">RET</kbd></kbd>.
+Punctuation reload alone cannot apply dictionary changes. Choose a
+<a class="ref" href="Installed-Voices-And-Engines.html#reading_002dlanguage">reading language</a> with <kbd class="kbd">C-e H s l</kbd>, close the menus with <kbd class="kbd">C-q</kbd> and read
+a line containing the word. Only foreground reading uses the buffer&rsquo;s
+language. Notifications still use general and Emacs entries.
+</p>
+<p>To undo a correction, remove the entry and reload preferences. Remove
+the dictionary too if it has no entries left.
+</p>
 </li><li> <a class="anchor" id="Work-With-Named-Profiles"></a>Work With Named Profiles
 
 
-<p>With host support, <kbd class="kbd">N</kbd> creates a profile inheriting <code class="code">none</code>, <code class="code">some</code>, or <code class="code">all</code>.
-Use a lowercase ID such as <code class="code">prose</code> or <code class="code">proofreading</code>. <kbd class="kbd">l</kbd> switches levels and
-profiles; <kbd class="kbd">X</kbd> removes the selected profile from the draft. Profiles inherit
-base-level edits and override individual characters. <kbd class="kbd">s</kbd> saves all drafts
-without changing speech; <kbd class="kbd">R</kbd> reloads supporting workers and <kbd class="kbd">r</kbd> restarts them.
+<p>With host support, <kbd class="kbd">N</kbd> creates a profile based on an available built-in level.
+Use a lowercase ID such as <code class="code">prose</code> or <code class="code">proofreading</code>. Profiles inherit
+changes to the base level and override individual characters.
+</p>
+<p>Older Emacsvox editors cannot open the punctuation settings once a
+profile inherits <em class="emph">Most</em>. If you share a file, check each editor first.
+Press <kbd class="kbd">N</kbd>, enter a profile ID and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. Check that <em class="emph">Most</em> is
+among the base levels, then press <kbd class="kbd">C-g</kbd> to cancel.
+</p>
+<p>Press <kbd class="kbd">l</kbd> to switch levels and profiles or <kbd class="kbd">X</kbd> to remove the selected
+profile from the draft. Press <kbd class="kbd">s</kbd> to save all drafts without changing
+speech. Press <kbd class="kbd">R</kbd> to reload supporting workers or <kbd class="kbd">r</kbd> to restart them.
 </p>
 <p><code class="code">tts-set-punctuations</code> offers the foreground worker&rsquo;s profiles when independent
 reload is supported. Each worker uses its own definition; an unavailable
@@ -221,7 +288,13 @@ Explicit selection applies to the buffer. A preference in
 retaining <code class="code">some</code> as fallback for missing profiles and for inconsistent worker
 definitions on older hosts. Status identifies fallback use. <code class="code">tts-reset-punctuation-mode</code>
 restores mode policy. Explicitly choosing a built-in level overrides a profile.
-Character inspection is independent, and there is no built-in <code class="code">most</code> level.
+If you already have a profile named <code class="code">most</code>, choose <em class="emph">most (profile)</em> to
+keep using it. The separate <em class="emph">most</em> choice selects the built-in level.
+Character inspection is independent of both choices.
+</p>
+<p>For reusable voice palettes, engine settings and sound, see
+<a class="ref" href="Aural-Presentation.html">Aural Presentation</a>. For isolated-letter rate, quiet speech and text
+filters, see <a class="ref" href="Reading-Scope-And-Punctuation.html#reading_002dcontrols_002dand_002dfilters">Adjust reading controls</a>.
 </p></li></ol>
 </li></ol>
 

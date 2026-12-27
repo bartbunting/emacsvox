@@ -36,9 +36,9 @@ strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
 Next: <a href="emacsvox_002dnotmuch_002devents.html" accesskey="n" rel="next">emacsvox-notmuch-events</a>, Previous: <a href="emacsvox_002dnm.html" accesskey="p" rel="prev">emacsvox-nm</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="emacsvox_002dnotmuch-1"><span>2.221 emacsvox-notmuch<a class="copiable-link" href="#emacsvox_002dnotmuch-1"> &para;</a></span></h3>
+<h3 class="section" id="emacsvox_002dnotmuch-1"><span>2.242 emacsvox-notmuch<a class="copiable-link" href="#emacsvox_002dnotmuch-1"> &para;</a></span></h3>
 
-<p>Speech access for Notmuch Hello, Search, and Show workflows.  The
+<p>Speech access for Notmuch Hello, Search, Show and Tree workflows.  The
 integration presents saved searches, asynchronous completion, semantic
 result rows and messages, MIME parts, tag and archive outcomes, and message
 visibility while leaving database and mail operations to Notmuch.
@@ -48,102 +48,96 @@ limits, and search-completion policy.  See the
 <a data-manual="emacsvox" href="../Notmuch-Mail.html#Notmuch-Mail">Notmuch Mail</a> in <cite class="cite">Emacsvox User Manual</cite> chapter for setup, keys,
 privacy, inspection, support boundaries, and troubleshooting; the generated
 emacsvox-notmuch section is the exhaustive command and option reference.
-Tree buffers receive semantic module context only.  Message composition is
-speech-enabled separately by &lsquo;emacsvox-message&rsquo;.
+Tree navigation describes the selected message and its reply relationship.
+Message composition is speech-enabled separately by &lsquo;emacsvox-message&rsquo;.
 See https://notmuchmail.org/doc/latest/notmuch-emacs.html for Notmuch itself.
 </p>
 <ul class="mini-toc">
 <li><a href="#emacsvox_002dnotmuch-Options" accesskey="1">emacsvox-notmuch Options</a></li>
 </ul>
 <div class="subsection-level-extent" id="emacsvox_002dnotmuch-Options">
-<h4 class="subsection"><span>2.221.1 emacsvox-notmuch Options<a class="copiable-link" href="#emacsvox_002dnotmuch-Options"> &para;</a></span></h4>
+<h4 class="subsection"><span>2.242.1 emacsvox-notmuch Options<a class="copiable-link" href="#emacsvox_002dnotmuch-Options"> &para;</a></span></h4>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-108"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-automatic-field-byte-limit</var><a class="copiable-link" href="#index-User-Option-108"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-114"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-automatic-field-byte-limit</var><a class="copiable-link" href="#index-User-Option-114"> &para;</a></span></dt>
 <dd><pre class="verbatim">Maximum UTF-8 bytes spoken from one automatic Notmuch field.
-
-This is a preparation bound as well as a speech bound.  A truncation notice
+</pre>
+<pre class="verbatim">This is a preparation bound as well as a speech bound.  A truncation notice
 uses part of the limit.  Set this to nil to disable the per-field byte limit;
 the total automatic-presentation limits still apply.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-1024
-
+</p>
+<pre class="verbatim">1024
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-109"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-automatic-field-character-limit</var><a class="copiable-link" href="#index-User-Option-109"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-115"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-automatic-field-character-limit</var><a class="copiable-link" href="#index-User-Option-115"> &para;</a></span></dt>
 <dd><pre class="verbatim">Maximum characters spoken from one automatic Notmuch field.
-
-This limit applies to mail-controlled fields before automatic navigation,
+</pre>
+<pre class="verbatim">This limit applies to mail-controlled fields before automatic navigation,
 opening, action, and widget feedback is submitted.  A truncation notice uses
 part of the limit.  Set this to nil to disable the per-field character limit;
 the total automatic-presentation limits still apply.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-256
-
+</p>
+<pre class="verbatim">256
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-110"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-automatic-total-byte-limit</var><a class="copiable-link" href="#index-User-Option-110"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-116"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-automatic-total-byte-limit</var><a class="copiable-link" href="#index-User-Option-116"> &para;</a></span></dt>
 <dd><pre class="verbatim">Maximum UTF-8 bytes in one automatic Notmuch presentation.
-
-The limit includes the explicit truncation notice.  Set this to nil to disable
+</pre>
+<pre class="verbatim">The limit includes the explicit truncation notice.  Set this to nil to disable
 the total byte limit; the total character limit still applies.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-4096
-
+</p>
+<pre class="verbatim">4096
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-111"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-automatic-total-character-limit</var><a class="copiable-link" href="#index-User-Option-111"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-117"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-automatic-total-character-limit</var><a class="copiable-link" href="#index-User-Option-117"> &para;</a></span></dt>
 <dd><pre class="verbatim">Maximum characters in one automatic Notmuch presentation.
-
-The limit includes the explicit truncation notice.  Set this to nil to disable
+</pre>
+<pre class="verbatim">The limit includes the explicit truncation notice.  Set this to nil to disable
 the total character limit; the total byte limit still applies.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-1000
-
+</p>
+<pre class="verbatim">1000
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-112"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-mime-depth-limit</var><a class="copiable-link" href="#index-User-Option-112"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-118"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-mime-depth-limit</var><a class="copiable-link" href="#index-User-Option-118"> &para;</a></span></dt>
 <dd><pre class="verbatim">Maximum nesting depth inspected while scanning a Notmuch MIME body.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-64
-
+</p>
+<pre class="verbatim">64
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-113"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-mime-node-limit</var><a class="copiable-link" href="#index-User-Option-113"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-119"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-mime-node-limit</var><a class="copiable-link" href="#index-User-Option-119"> &para;</a></span></dt>
 <dd><pre class="verbatim">Maximum cons nodes inspected while scanning a Notmuch MIME body.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-4096
-
+</p>
+<pre class="verbatim">4096
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-114"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-search-completion-style</var><a class="copiable-link" href="#index-User-Option-114"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-120"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-search-completion-style</var><a class="copiable-link" href="#index-User-Option-120"> &para;</a></span></dt>
 <dd><pre class="verbatim">Control successful asynchronous Notmuch search completion feedback.
-
-With ‘adaptive’, a user-owned search that remains selected and untouched
+</pre>
+<pre class="verbatim">With ‘adaptive’, a user-owned search that remains selected and untouched
 speaks the result at point as soon as it is available, while results are
 still arriving.  Completion then sends only the final count to the notification
 stream.  If no row was announced early, an untouched focused search speaks
@@ -155,53 +149,50 @@ leaving its buffer; navigation can interrupt it without competing speech.
 ‘summary’ sends only the generic count, ‘cue’ sends only a task-completion cue,
 and ‘silent’ suppresses successful completion feedback.  These styles use the
 same refresh stream selection.
-
-Failures remain audible for every style.  Notification feedback contains no
+</pre>
+<pre class="verbatim">Failures remain audible for every style.  Notification feedback contains no
 query or message metadata and may be retained in the notifications log.  A
 separate notification process is controlled globally by
 ‘tts-notification-device’; when none is available, notification speech falls
 back to the primary process.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-adaptive
-
+</p>
+<pre class="verbatim">adaptive
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-115"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-search-field-separator</var><a class="copiable-link" href="#index-User-Option-115"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-121"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-search-field-separator</var><a class="copiable-link" href="#index-User-Option-121"> &para;</a></span></dt>
 <dd><pre class="verbatim">String placed between spoken Notmuch search-result fields.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-&quot;, &quot;
-
+</p>
+<pre class="verbatim">&quot;, &quot;
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-116"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-search-result-fields</var><a class="copiable-link" href="#index-User-Option-116"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-122"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-search-result-fields</var><a class="copiable-link" href="#index-User-Option-122"> &para;</a></span></dt>
 <dd><pre class="verbatim">Ordered fields spoken for the current Notmuch search result.
-
-The built-in fields are ‘authors’, ‘subject’, ‘date’, ‘count’,
+</pre>
+<pre class="verbatim">The built-in fields are ‘authors’, ‘subject’, ‘date’, ‘count’,
 and ‘tags’.  A function may also be used as a field; it receives
 the Notmuch result plist and should return the string to speak.
 Remove a field to silence it, or reorder the list to change when
 it is spoken.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-(authors subject date count tags)
-
+</p>
+<pre class="verbatim">(authors subject date count tags)
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-117"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-search-status-icons</var><a class="copiable-link" href="#index-User-Option-117"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-123"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-search-status-icons</var><a class="copiable-link" href="#index-User-Option-123"> &para;</a></span></dt>
 <dd><pre class="verbatim">Map Notmuch status tags to auditory icons.
-
-Entries are checked in order and every matching non-nil icon is
+</pre>
+<pre class="verbatim">Entries are checked in order and every matching non-nil icon is
 played.  Tags present in this alist are omitted from the spoken
 ‘tags’ field.  Remove an entry to speak that status as an ordinary
 tag, or give it a nil icon to keep the status silent.  When the
@@ -210,48 +201,45 @@ rules own unread, replied, forwarded, and flagged cues while these entries
 still suppress words.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-((&quot;unread&quot; . mail-unread)
+</p>
+<pre class="verbatim">((&quot;unread&quot; . mail-unread)
  (&quot;replied&quot; . mail-replied)
  (&quot;forwarded&quot; . mail-forwarded)
  (&quot;flagged&quot; . mark-object))
-
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-118"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-show-field-separator</var><a class="copiable-link" href="#index-User-Option-118"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-124"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-show-field-separator</var><a class="copiable-link" href="#index-User-Option-124"> &para;</a></span></dt>
 <dd><pre class="verbatim">String placed between spoken fields for a Notmuch message.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-&quot;, &quot;
-
+</p>
+<pre class="verbatim">&quot;, &quot;
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-119"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-show-message-fields</var><a class="copiable-link" href="#index-User-Option-119"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-125"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-show-message-fields</var><a class="copiable-link" href="#index-User-Option-125"> &para;</a></span></dt>
 <dd><pre class="verbatim">Ordered fields spoken for the current Notmuch message.
-
-The built-in fields are ‘from’, ‘subject’, ‘date’, ‘to’, ‘cc’,
+</pre>
+<pre class="verbatim">The built-in fields are ‘from’, ‘subject’, ‘date’, ‘to’, ‘cc’,
 ‘tags’, and ‘attachments’.  A function may also be used as a
 field; it receives the Notmuch message plist and should return the
 string to speak.  Remove a field to silence it, or reorder the
 list to change when it is spoken.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-(from date to cc tags attachments)
-
+</p>
+<pre class="verbatim">(from date to cc tags attachments)
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-120"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-show-status-icons</var><a class="copiable-link" href="#index-User-Option-120"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-126"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-notmuch-show-status-icons</var><a class="copiable-link" href="#index-User-Option-126"> &para;</a></span></dt>
 <dd><pre class="verbatim">Map Notmuch message status tags to auditory icons.
-
-Entries are checked in order and every matching non-nil icon is
+</pre>
+<pre class="verbatim">Entries are checked in order and every matching non-nil icon is
 played.  Tags present in this alist are omitted from the spoken
 ‘tags’ field.  Remove an entry to speak that status as an ordinary
 tag, or give it a nil icon to keep the status silent.  When the
@@ -260,12 +248,11 @@ rules own unread, replied, forwarded, and flagged cues while these entries
 still suppress words.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-((&quot;unread&quot; . mail-unread)
+</p>
+<pre class="verbatim">((&quot;unread&quot; . mail-unread)
  (&quot;replied&quot; . mail-replied)
  (&quot;forwarded&quot; . mail-forwarded)
  (&quot;flagged&quot; . mark-object))
-
 </pre>
 </dd></dl>
 

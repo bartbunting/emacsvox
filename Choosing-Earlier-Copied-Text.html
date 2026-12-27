@@ -44,31 +44,63 @@ Next: <a href="Recovering-Text-Edits.html" accesskey="n" rel="next">Recover a te
 <a class="index-entry-id" id="index-kill-ring_002c-earlier-entries"></a>
 <a class="index-entry-id" id="index-M_002dy"></a>
 
-<p>The kill ring keeps more than the latest passage. At the intended destination,
-<kbd class="kbd">M-y</kbd> after a non-yank command opens a chooser for earlier entries. Use
-completion or prompt history to inspect candidates, then <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to insert the
-chosen text. <kbd class="kbd">C-g</kbd> cancels before insertion. These entries may contain private
-text; use a harmless example when practising or sharing your screen or audio.
+<p>The kill ring keeps more than the latest passage. Move to the
+destination and press <kbd class="kbd">M-y</kbd> to choose an earlier entry. Use
+completion or prompt history to inspect the choices, then press
+<kbd class="kbd"><kbd class="key">RET</kbd></kbd> to insert one or <kbd class="kbd">C-g</kbd> to cancel. The list may contain private
+text. Use a harmless example when practising or sharing your screen
+or audio.
 </p>
-<p>Immediately after <kbd class="kbd">C-y</kbd>, the same <kbd class="kbd">M-y</kbd> instead replaces that insertion with
-an earlier entry. Further consecutive <kbd class="kbd">M-y</kbd> commands cycle through earlier
-entries, and Emacsvox speaks each inserted candidate. Once you issue a separate
-reading or movement command, do not assume <kbd class="kbd">M-y</kbd> will still replace the last
-paste: outside the yank sequence it opens the chooser for another insertion.
+<p>Immediately after <kbd class="kbd">C-y</kbd>, <kbd class="kbd">M-y</kbd> replaces the text you just pasted with an
+earlier entry. Keep pressing <kbd class="kbd">M-y</kbd> to cycle through the entries. You
+hear the new insertion. If you cycle quickly, a later choice can
+interrupt the previous one. For a rectangle, you hear the pieces
+you inserted in row order. The words already between them stay
+out of the announcement.
 </p>
-<p>To verify a candidate while cycling, listen to the automatic yank feedback.
-When you decide to keep it, inspect its surroundings normally. If you have
-already broken the sequence and want a different passage, undo the unwanted
-insertion, check the destination, and choose again. Repeated <kbd class="kbd">C-y</kbd> inserts
-more copies; it is not an accept or preview command.
-</p>
-<p>More detail: <a data-manual="emacs" href="https://www.gnu.org/software/emacs/manual/html_node/emacs/Earlier-Kills.html#Earlier-Kills">Yanking earlier kills</a> in the GNU Emacs Manual. Kill-ring
-history is useful recovery information, not a permanent backup of your work.
+<p>When you decide to keep an entry, inspect its surroundings normally.
+Reading or moving ends the sequence. Pressing <kbd class="kbd">M-y</kbd> then opens the
+chooser for another insertion. To change your choice at this stage,
+undo the unwanted insertion, check the destination and choose again.
+Each press of <kbd class="kbd">C-y</kbd> inserts another copy.
 </p>
 <p>If you enable Repeatable yank through <a class="ref" href="Browsing-Structure.html#managed_002dmuggles">managed Muggles</a>, <kbd class="kbd">C-y</kbd> and <kbd class="kbd">M-y</kbd>
-also enter its temporary repeat menu. Leave it with <kbd class="kbd">C-g</kbd> before ordinary
-editing. Its additional cycling and chooser keys are described in that guide;
-Disable restores the standard bindings when the manager still owns them.
+also enter its temporary repeat menu. Leave it with <kbd class="kbd">C-g</kbd> before
+ordinary editing. That guide describes the extra cycling and chooser
+keys. Disable restores the standard bindings when the manager still
+owns them. For the standard commands, see
+<a data-manual="emacs" href="https://www.gnu.org/software/emacs/manual/html_node/emacs/Earlier-Kills.html#Earlier-Kills">Yanking earlier kills</a> in the GNU Emacs Manual.
+</p>
+<a class="index-entry-id" id="index-registers_002c-keeping-a-passage"></a>
+<a class="index-entry-id" id="index-C_002de-v-v"></a>
+<a class="index-entry-id" id="index-C_002dx-r-s"></a>
+<a class="index-entry-id" id="index-C_002dx-r-i"></a>
+
+<p>To keep a passage handy while you copy other text, store it in a
+<em class="emph">register</em>. Each register has a single character for its name.
+Check a register before using it, since storing a new value replaces
+the old one. For example, press <kbd class="kbd">C-e v v r</kbd> to hear what register
+<code class="code">r</code> contains. If it is empty, you hear “Register r is empty” each
+time you check, even with message speech off.
+</p>
+<p>With a passage selected, press <kbd class="kbd">C-x r s r</kbd> to copy it to register
+<code class="code">r</code>. To cut it instead, press <kbd class="kbd">C-u C-x r s r</kbd>. You hear the action,
+the character or line count and the register name. A cut also uses
+your deletion tone. Both commands leave the kill ring alone.
+</p>
+<p>At the destination, press <kbd class="kbd">C-x r i r</kbd> to insert the text. Point
+ends after the insertion. Use <kbd class="kbd">C-u C-x r i r</kbd> to leave point at
+the start instead. In either case, you hear just the inserted
+text, with the <a class="ref" href="Copying-Text-Between-Buffers.html">usual paste limit</a>. For a rectangle, Emacsvox reads
+the new pieces in row order and counts only those pieces towards
+the limit. If the register holds a string with no characters,
+you hear “Nothing pasted” without the paste sound.
+</p>
+<p>When you check a register, you hear the words Emacs displays.
+If a word carries a secret mark, the record of that reading omits
+the word. Inserting the passage still gives you the original text.
+Save important work in a file, since a register or the kill ring
+can be overwritten.
 </p>
 </div>
 <hr>

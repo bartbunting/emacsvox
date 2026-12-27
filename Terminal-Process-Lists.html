@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Process Lists (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Process Lists (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Process Lists (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Full_002dscreen-Applications.html" rel="up" title="EAT Full-screen Applications">
+<link href="Midnight-Commander.html" rel="next" title="Midnight Commander">
+<link href="Terminal-Finder.html" rel="prev" title="Terminal Finder">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Terminal-Process-Lists">
+<div class="nav-panel">
+<p>
+Next: <a href="Midnight-Commander.html" accesskey="n" rel="next">Browse files in Midnight Commander</a>, Previous: <a href="Terminal-Finder.html" accesskey="p" rel="prev">Filter a list with fzf</a>, Up: <a href="EAT-Full_002dscreen-Applications.html" accesskey="u" rel="up">Full-screen Applications And Limitations</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Read-process-lists-in-top-and-htop"><span>12.7.4 Read process lists in top and htop<a class="copiable-link" href="#Read-process-lists-in-top-and-htop"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-top_002c-terminal"></a>
+<a class="index-entry-id" id="index-htop_002c-terminal"></a>
+<a class="index-entry-id" id="index-process-list_002c-terminal"></a>
+
+<p>In semi-character or character mode, run <code class="code">top</code> on GNU/Linux. With
+the usual English display, you hear how many tasks there are, how
+many are running and the first process under the headings. For
+example, you might hear “Top, 30 tasks, 1 running. Worker, PID 217,
+CPU 2.4 percent, memory 1.2 percent”.
+</p>
+<p>Press Down or Up to scroll by one row. Page Down, Page Up, Home and
+End also read the first visible process after the display updates.
+The same process can come first again as <code class="code">top</code> sorts the list.
+In line mode the arrows move in Emacs. With an empty draft, press
+<kbd class="kbd">C-c C-k</kbd> in Term or <kbd class="kbd">C-c C-j</kbd> in EAT or Ghostel to send them to
+<code class="code">top</code> again.
+</p>
+<p>Right and Left scroll the table sideways. With the usual columns,
+press Right once to hear “First column, User”. The process ID is
+now off screen. Up and Down still read the first process, using
+the fields you can see. Press Left to hear “First column, PID”.
+If you scroll past the command text, press Left until the names
+return.
+</p>
+<p>If you run <code class="code">htop</code>, you hear the highlighted process on entry. Use
+Up and Down to change the selection. Each time you reach another
+process, you hear its program name, process ID (PID), CPU percentage
+and memory percentage. Emacsvox takes the name from the first visible
+word of the command, skipping the lines connecting processes in tree
+view.
+</p>
+<p>Automatic refreshes stay quiet in both programs. Press <kbd class="kbd">C-e q b</kbd> to
+hear the visible command and arguments, PID and latest figures for
+the first process in <code class="code">top</code> or the selected process in <code class="code">htop</code>. In
+<code class="code">top</code>, <kbd class="kbd">c</kbd> switches between names and command lines. If you enable
+<a data-manual="emacsvox" href="./Reporting-Speech-Problems.html#Reporting-Speech-Problems">speech text logging</a>, the log can include any arguments you read.
+Check for private details before sharing a log.
+</p>
+<p>Emacsvox recognises <code class="code">top</code> by its summary and table headings. If
+the window is too narrow for <code class="code">COMMAND</code>, you may hear just the PID
+and figures. If both the ID and name are off screen, you hear the
+first visible field, such as the user name, and any visible CPU
+and memory figures. Press <kbd class="kbd">C-e q b</kbd> to read the visible row.
+Press Right until the command comes into view.
+</p>
+<p>In <code class="code">htop</code> Emacsvox needs <code class="code">PID</code>, <code class="code">CPU%</code>, <code class="code">MEM%</code> and <code class="code">Command</code>, the
+function keys at the bottom and one highlighted process. A narrow
+pane or custom columns can prevent recognition.
+Press <kbd class="kbd">C-e q e</kbd> to check what Emacsvox recognised.
+</p>
+<p>Use <kbd class="kbd">C-e q r</kbd> to browse a fixed copy of the screen. In that copy,
+<kbd class="kbd">C-e q b</kbd> reads the process and figures captured when you opened it.
+Press <kbd class="kbd">q</kbd> to return to the live list. Press <kbd class="kbd">q</kbd> there to quit.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Midnight-Commander.html">Browse files in Midnight Commander</a>, Previous: <a href="Terminal-Finder.html">Filter a list with fzf</a>, Up: <a href="EAT-Full_002dscreen-Applications.html">Full-screen Applications And Limitations</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

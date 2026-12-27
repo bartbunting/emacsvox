@@ -46,11 +46,11 @@ Previous: <a href="Saving-A-Working-Copy.html" accesskey="p" rel="prev">Save a s
 <a class="index-entry-id" id="index-emacsvox_002ddired_002dspeak_002dfile_002dsize"></a>
 <a class="index-entry-id" id="index-emacsvox_002ddired_002dspeak_002dfile_002dmodification_002dtime"></a>
 
-<p>Dired is Emacs&rsquo;s directory browser. Its ordinary listing is not document text:
-letters such as <kbd class="kbd">n</kbd>, <kbd class="kbd">p</kbd> and <kbd class="kbd">q</kbd> invoke commands rather than being inserted.
-Emacsvox normally speaks filenames as you move, leaving detailed metadata for
-inspection on request. Voices and cues can distinguish directories, links and
-marked entries according to your presentation settings.
+<p>Dired is Emacs&rsquo;s directory browser. In an ordinary listing, letters such
+as <kbd class="kbd">n</kbd>, <kbd class="kbd">p</kbd> and <kbd class="kbd">q</kbd> run commands. Emacsvox normally speaks filenames as
+you move. You can inspect a file&rsquo;s details without opening it. Depending on
+your presentation settings, voices and cues can distinguish directories,
+links and marked entries.
 </p>
 <ol class="enumerate">
 <li> Press <kbd class="kbd">C-x d</kbd>, enter an existing directory such as <code class="code">~/</code>, and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>.
@@ -58,28 +58,42 @@ In the Dired buffer, press comma, <kbd class="kbd">,</kbd>, to hear the listing 
 </li><li> Move with <kbd class="kbd">n</kbd> and <kbd class="kbd">p</kbd> to the next or previous entry. To reach a known name
 in a long listing, use <kbd class="kbd">C-s</kbd>, type part of the filename, and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>
 to finish searching. Check the filename you reached before acting on it.
-</li><li> On an ordinary file, press <kbd class="kbd">z</kbd> to hear its size, lowercase <kbd class="kbd">c</kbd> for its
-modification time, and <kbd class="kbd">/</kbd> for permissions. These inspect the selected
-entry without opening it. Uppercase <kbd class="kbd">C</kbd> is Dired&rsquo;s Copy command, not a
-second way to hear the time. Size inspection on a directory instead uses
-the external <code class="code">du</code> program and may take longer or be unavailable; file-type
-inspection with apostrophe, <kbd class="kbd">'</kbd>, similarly requires the <code class="code">file</code> program.
+</li><li> On a file, press <kbd class="kbd">z</kbd> to hear its size in bytes, kilobytes, megabytes
+or a larger unit. Press <kbd class="kbd">z</kbd> again within half a second on the same file
+for the byte count. For example, a 1,536-byte file is first announced
+as 1.5 kilobytes. If a remote listing supplies only a rounded size,
+the second press tells you that the exact count is unavailable.
+</li><li> Press lowercase <kbd class="kbd">c</kbd> for the modification time or <kbd class="kbd">/</kbd> for permissions.
+Uppercase <kbd class="kbd">C</kbd> copies files. To check the file type, press apostrophe,
+<kbd class="kbd">'</kbd>. This requires the external <code class="code">file</code> program.
+</li><li> To review the fields in listing order, press <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> to move forwards or
+<kbd class="kbd">S-<kbd class="key">TAB</kbd></kbd> to move backwards. From a filename, <kbd class="kbd">S-<kbd class="key">TAB</kbd></kbd> reads the last
+detail on that row. You hear each field&rsquo;s name and value, including
+the inode number and block count when listed. You can review folded details
+without unfolding them. Moving past the last field takes you to the
+next row if there is one. Check the filename before opening it.
 </li><li> Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> on the file to visit it in Emacs. On a directory, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> opens
-that directory&rsquo;s listing. Opening announces the destination; <kbd class="kbd">C-e m</kbd> lets
-you check the resulting buffer and mode. Use <kbd class="kbd"><kbd class="key">RET</kbd></kbd> here, not <kbd class="kbd">C-j</kbd>:
-Emacsvox assigns <kbd class="kbd">C-j</kbd> and Control-Enter to a separate, file-type-aware
-opener which may preview or play a file instead of visiting its text.
+that directory&rsquo;s listing. Emacsvox announces the destination. Press
+<kbd class="kbd">C-e m</kbd> to check the buffer and mode. Both <kbd class="kbd">C-j</kbd> and Control-Enter
+use a separate opener that may preview or play a file.
 </li><li> To return from the document, use <kbd class="kbd">C-x b</kbd> and select the directory buffer.
 In Dired, <kbd class="kbd">^</kbd> goes to the parent directory and <kbd class="kbd">g</kbd> refreshes the listing
-from disk. Refreshing Dired does not save or discard an open document&rsquo;s
-edits. Press <kbd class="kbd">q</kbd> in Dired to leave the listing; your files remain on disk.
+from disk. Refreshing Dired leaves edits in open documents alone.
+Press <kbd class="kbd">q</kbd> to leave Dired and hear which buffer you reached.
 </li></ol>
 
-<p>Looking at a file is not the same as marking it for an operation. <kbd class="kbd">m</kbd> marks
-an entry and then moves to the next; its action cue precedes the newly selected
-filename. <kbd class="kbd">u</kbd> unmarks an entry and also advances. If you are inspecting a
-listing with existing marks, leave them alone. Dired operations can apply to
-marked files rather than the row you are hearing.
+<p>On a directory, <kbd class="kbd">z</kbd> reports disk usage and the directory name. The external
+<code class="code">du</code> program measures space in blocks of 1,024 bytes. The scan can take
+time and requires <code class="code">du</code> on the host that holds the directory. Press <kbd class="kbd">z</kbd>
+again within half a second of the result to hear the same measurement in
+bytes without repeating the scan. Disk usage can differ from the sum of
+the file lengths.
+</p>
+<p>Inspection leaves marks in place. Pressing <kbd class="kbd">m</kbd> marks an entry and moves
+to the next one. The mark cue precedes the newly selected filename.
+Pressing <kbd class="kbd">u</kbd> removes a mark and also advances. Leave existing marks alone
+while browsing. Dired can apply an operation to all marked files even
+when you are reading a different row.
 </p>
 <p>This guide does not require deletion, renaming, changing permissions or running
 commands on files. In particular, <kbd class="kbd">d</kbd> flags deletion and <kbd class="kbd">x</kbd> executes flagged

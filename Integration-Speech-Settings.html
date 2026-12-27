@@ -42,8 +42,9 @@ Previous: <a href="Output-Volumes.html" accesskey="p" rel="prev">Adjust output v
 <a class="anchor" id="Integration-speech-settings"></a>
 <p><kbd class="kbd">C-e S</kbd> opens focused settings directly where available. Alternatively use
 <kbd class="kbd">C-e H j</kbd> or <kbd class="kbd">C-e H . j</kbd>. In that integration menu, <kbd class="kbd">s</kbd> invokes a local Agent
-Shell speech-level chooser or EAT/comint autospeak control, <kbd class="kbd">c</kbd> opens the
-source integration&rsquo;s settings, and <kbd class="kbd">a</kbd> chooses among loaded integrations.
+Shell speech-level chooser or toggles automatic speech in Term, EAT, Ghostel
+or Shell/comint. Press <kbd class="kbd">c</kbd> for the source integration&rsquo;s settings or <kbd class="kbd">a</kbd>
+to choose among loaded integrations.
 Settings search uses the same rule: installed packages appear only after you
 load them, for example by opening their application. Discovery does not load
 packages to reveal their settings. Cancelling returns to the same entry.
@@ -54,9 +55,10 @@ saved as the default for future terminals. The summaries below identify those
 boundaries; the application chapters give the complete workflows.
 </p>
 <ol class="enumerate">
-<li> <a class="anchor" id="Shell_002fcomint-and-EAT"></a>Shell/comint and EAT
+<li> <a class="anchor" id="Shell_002fcomint-Term-EAT-and-Ghostel"></a>Shell/comint, Term, EAT and Ghostel
 
 
+<a class="anchor" id="Shell_002fcomint-and-EAT"></a>
 <p>Shell/comint&rsquo;s settings belong to the captured buffer for its lifetime and
 have no Save action. Background reading needs automatic speech enabled; see
 <a data-manual="emacsvox" href="./Desktop-Applications.html#Desktop-Applications">Terminal applications</a> for the controls. Search at <kbd class="kbd">C-e H /</kbd> finds <code class="code">comint</code>
@@ -64,10 +66,12 @@ and <code class="code">monitoring</code>.
 Choosing Shell/comint from another buffer explains the required context and
 leaves its controls unavailable.
 </p>
-<p>EAT changes also belong to the captured terminal, including when opened from
-frozen review. Its <kbd class="kbd">w</kbd> saves the four displayed values as defaults; terminals
-with local overrides keep them. Background monitoring is independent of
-foreground speech and never reads background content. Follow
+<p>In <a data-manual="emacsvox" href="./Running-Terminal-Based-Applications.html#Running-Terminal-Based-Applications">Term</a>, <a data-manual="emacsvox" href="./EAT-Terminal-Access.html#EAT-Terminal-Access">EAT</a> and <a data-manual="emacsvox" href="./Ghostel-Terminal-Access.html#Ghostel-Terminal-Access">Ghostel</a>, changes apply to the captured terminal, even
+from frozen review. Press <kbd class="kbd">w</kbd> to save shared defaults for all three.
+These include foreground speech, monitoring, prompt feedback, verbosity,
+running output and progress. Terminals with local overrides keep them.
+Background monitoring works independently of foreground speech
+and never reads background content. Follow
 <a data-manual="emacsvox" href="./EAT-Feedback-Preferences.html#EAT-Feedback-Preferences">Adjust and save terminal feedback</a> for the controls and their conditions.
 </p>
 </li><li> <a class="anchor" id="Agent-Shell-Org-and-EWW"></a>Agent Shell, Org, and EWW

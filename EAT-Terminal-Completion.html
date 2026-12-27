@@ -15,7 +15,7 @@
 <link href="index.html" rel="start" title="Top">
 <link href="Concept-Index.html" rel="index" title="Concept Index">
 <link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
-<link href="EAT-Terminal-Access.html" rel="up" title="EAT Terminal Access">
+<link href="Terminal-Speech.html" rel="up" title="Terminal Speech">
 <link href="EAT-Screen-Review.html" rel="next" title="EAT Screen Review">
 <link href="EAT-Automatic-Feedback.html" rel="prev" title="EAT Automatic Feedback">
 <style type="text/css">
@@ -35,38 +35,81 @@ span:hover a.copiable-link {visibility: visible}
 <div class="section-level-extent" id="EAT-Terminal-Completion">
 <div class="nav-panel">
 <p>
-Next: <a href="EAT-Screen-Review.html" accesskey="n" rel="next">Explicit Review Commands</a>, Previous: <a href="EAT-Automatic-Feedback.html" accesskey="p" rel="prev">Automatic Terminal Feedback</a>, Up: <a href="EAT-Terminal-Access.html" accesskey="u" rel="up">Speech Access To EAT</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="EAT-Screen-Review.html" accesskey="n" rel="next">Explicit Review Commands</a>, Previous: <a href="EAT-Automatic-Feedback.html" accesskey="p" rel="prev">Automatic Terminal Feedback</a>, Up: <a href="Terminal-Speech.html" accesskey="u" rel="up">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Terminal_002dside-Completion"><span>12.3 Terminal-side Completion<a class="copiable-link" href="#Terminal_002dside-Completion"> &para;</a></span></h3>
+<h3 class="section" id="Terminal_002dside-Completion"><span>12.2 Terminal-side Completion<a class="copiable-link" href="#Terminal_002dside-Completion"> &para;</a></span></h3>
 
 <a class="index-entry-id" id="index-completion-candidates_002c-terminal"></a>
+<a class="index-entry-id" id="index-Corfu_002c-terminal-line-mode"></a>
 <a class="index-entry-id" id="index-router-completion"></a>
-<a class="index-entry-id" id="index-TAB-_0028EAT-terminal-completion_0029"></a>
+<a class="index-entry-id" id="index-TAB-_0028terminal-completion_0029"></a>
 
-<p>When you press <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> on the main screen in semi-character or character mode,
-Emacsvox compares the screen before and after completion, waiting briefly for
-output to settle. An inline completion speaks the newly displayed field;
-for example, <code class="code">~/sr&lt;TAB&gt;</code> can speak <code class="code">src slash</code> after the
-shell displays <code class="code">~/src/</code>.
+<p>Use line mode to choose a match while editing a draft. Use character
+or semi-character mode when you want a remote shell, router or other
+program to supply its own completions.
 </p>
-<p>When completion prints columns of alternatives or help rows, Emacsvox reads
-them together after the input line is redrawn. Small lists speak up to eight
-candidates. Router-style help retains its layout and descriptions. Large
-lists are counted and shortened for automatic speech. If candidates have
-already scrolled beyond the captured screen, the count gives only the number
-known to be visible, such as &ldquo;at least N visible&rdquo;.
+<p>In line mode, type part of a command or filename and press <kbd class="kbd"><kbd class="key">TAB</kbd></kbd>.
+Emacs uses the completion functions for that buffer. For example,
+if <code class="code">texindex</code> is the only command that starts with <code class="code">texin</code>, type
+<code class="code">texin</code> and press <kbd class="kbd"><kbd class="key">TAB</kbd></kbd>. You hear “texindex” and can keep editing.
+The commands and files Emacs can find depend on its search path and
+the buffer&rsquo;s working directory. These can differ from the shell&rsquo;s.
+</p>
+<p>Corfu lets you choose between matches. If global Corfu skipped a
+read-only terminal, pressing <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> in an editable draft can enable
+Corfu for that draft. Your mode exclusions and local completion
+settings still apply.
+</p>
+<p>With the default Corfu keys, press Down or Up to hear a candidate
+and its position in the list. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to accept the selected
+match or <kbd class="kbd">C-g</kbd> to close the list. With the menu closed, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> sends
+the line to the program. If you use a different Emacs completion
+interface, its usual keys apply.
+</p>
+<p>If output moves the draft during a lookup, Emacsvox can retry once
+when the text and cursor position are unchanged. If you hear
+“Output moved the draft again”, wait for output to settle and
+press <kbd class="kbd"><kbd class="key">TAB</kbd></kbd>. If you hear nothing, use <kbd class="kbd">C-e q e</kbd> to <a data-manual="emacsvox" href="./EAT-Screen-Review.html#EAT-Screen-Review">check what Tab did</a>.
+</p>
+<p>In character or semi-character mode, <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> goes to the program.
+For example, Bash needs suitable completion definitions to extend
+<code class="code">git pul</code> to <code class="code">git pull</code>. These often come from <code class="code">bash-completion</code>.
+</p>
+<p>On the main screen, Emacsvox waits briefly for the output to settle,
+then compares the screen with what was there before. If the shell
+completes <code class="code">cd sr</code> to <code class="code">cd src/</code>, you hear the completed field <code class="code">src/</code>.
+Whether you hear the final slash depends on how your speech
+settings handle punctuation.
+</p>
+<p>If the program lists alternatives, Emacsvox waits for the input line
+to reappear and reads up to eight candidates together. Router help
+keeps its layout and descriptions. For a longer list, you hear a
+count and a shorter reading. If some choices have already scrolled
+off the screen, Emacsvox gives a minimum count based on the choices
+still visible.
 </p>
 <p>Identical repeated lists, split output, bells, wrapping, and resizing are
 coalesced without repeating the candidate text. This works from rendered
 results for local Readline, SSH, and unstructured router help. No visible
-change means there is nothing reliable to announce. On an alternate screen,
-<kbd class="kbd"><kbd class="key">TAB</kbd></kbd> is navigation rather than shell completion.
+change means there is nothing reliable to announce.
 </p>
-<p>Use <kbd class="kbd">C-e q c</kbd> to read the retained candidate/help layout, or open frozen
-review with <kbd class="kbd">C-e q r</kbd> and press <kbd class="kbd">c</kbd>. This is useful for large or multi-column
-results and does not ask the terminal to complete again.
+<p>Press <kbd class="kbd">C-e q c</kbd> to read the choices or help printed by the terminal.
+You can also open frozen review with <kbd class="kbd">C-e q r</kbd> and press <kbd class="kbd">c</kbd>. Both
+commands use the retained layout, so you can check a long list
+without requesting completion again. The Corfu menu belongs to
+the draft and stays separate from this history.
 </p>
+<p>Inside <code class="code">tmux</code> or GNU Screen, Emacsvox can read a completion that
+extends the same command row. If the shell lists several choices,
+use <kbd class="kbd">C-e q r</kbd> to review them. If an inline completion stays silent,
+check <a data-manual="emacsvox" href="./Terminal-Multiplexer-Settings.html#Terminal-Multiplexer-Settings">editing on alternate screens</a>.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="EAT-Screen-Review.html">Explicit Review Commands</a>, Previous: <a href="EAT-Automatic-Feedback.html">Automatic Terminal Feedback</a>, Up: <a href="Terminal-Speech.html">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

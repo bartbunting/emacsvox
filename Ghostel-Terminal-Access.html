@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Ghostel Terminal Access (Emacsvox User Manual)</title>
+
+<meta name="description" content="Ghostel Terminal Access (Emacsvox User Manual)">
+<meta name="keywords" content="Ghostel Terminal Access (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="index.html" rel="up" title="Top">
+<link href="Running-Terminal-Based-Applications.html" rel="next" title="Running Terminal Based Applications">
+<link href="EAT-Terminal-Access.html" rel="prev" title="EAT Terminal Access">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="chapter-level-extent" id="Ghostel-Terminal-Access">
+<div class="nav-panel">
+<p>
+Next: <a href="Running-Terminal-Based-Applications.html" accesskey="n" rel="next">Term Terminal Access</a>, Previous: <a href="EAT-Terminal-Access.html" accesskey="p" rel="prev">Speech Access To EAT</a>, Up: <a href="index.html" accesskey="u" rel="up">Emacsvox</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h2 class="chapter" id="Speech-access-to-Ghostel"><span>14 Speech access to Ghostel<a class="copiable-link" href="#Speech-access-to-Ghostel"> &para;</a></span></h2>
+
+<a class="index-entry-id" id="index-Ghostel-terminal-emulator"></a>
+<a class="index-entry-id" id="index-terminal-accessibility_002c-Ghostel"></a>
+<a class="index-entry-id" id="index-ghostel"></a>
+<a class="index-entry-id" id="index-C_002de-q-_0028Ghostel-review_0029"></a>
+<a class="index-entry-id" id="index-C_002de-S-_0028Ghostel-settings_0029"></a>
+
+<p>Ghostel runs a terminal in an Emacs buffer using a native module.
+Try the first command in <a class="ref" href="Terminal-Speech.html">Terminal Speech</a>. Follow that guide to
+<a class="ref" href="Terminal-Command-Output.html">review shell replies</a>, <a class="ref" href="EAT-Screen-Review.html">inspect the screen</a> or <a class="ref" href="EAT-Feedback-Preferences.html">adjust speech</a>.
+It also covers <a class="ref" href="EAT-Full_002dscreen-Applications.html">full-screen applications</a> and <a class="ref" href="Terminal-Multiplexers.html">tmux and GNU Screen</a>.
+</p>
+
+<ul class="mini-toc">
+<li><a href="#Start-Ghostel-and-check-shell-integration" accesskey="1">Start Ghostel and check shell integration</a></li>
+<li><a href="Ghostel-Input-Modes.html" accesskey="2">Send keys or edit a draft</a></li>
+<li><a href="Ghostel-Reports.html" accesskey="3">Follow progress and requests for input</a></li>
+<li><a href="Ghostel-Display.html" accesskey="4">Check a redraw and browse scrollback</a></li>
+<li><a href="Ghostel-Privacy.html" accesskey="5">Check where a password will go</a></li>
+</ul>
+<div class="section-level-extent" id="Start-Ghostel-and-check-shell-integration">
+<h3 class="section"><span>14.1 Start Ghostel and check shell integration<a class="copiable-link" href="#Start-Ghostel-and-check-shell-integration"> &para;</a></span></h3>
+
+<p>Install <code class="code">ghostel</code> from MELPA and run <kbd class="kbd">M-x ghostel <kbd class="key">RET</kbd></kbd>. Emacsvox
+enables speech when Ghostel loads. Ghostel also needs a native module
+for your system. If it is missing, Ghostel normally offers to download
+a prebuilt module with <kbd class="kbd">d</kbd>, compile one with Zig using <kbd class="kbd">c</kbd>, or skip
+installation with <kbd class="kbd">s</kbd>. If you skip, install the module before starting
+a terminal. See the <a class="uref" href="https://dakra.github.io/ghostel/">Ghostel manual</a> for supported systems and setup.
+</p>
+<p>In Bash, Zsh, Fish and Nushell, Ghostel can mark prompts, input and
+command results. Emacsvox uses those marks to separate your command
+from its reply. Remote shells and multiplexers can omit the marks.
+See <a data-manual="emacsvox" href="./Terminal-Command-Status.html#Terminal-Command-Status">prompts and command status</a> for what you can hear in each case.
+</p>
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Running-Terminal-Based-Applications.html">Term Terminal Access</a>, Previous: <a href="EAT-Terminal-Access.html">Speech Access To EAT</a>, Up: <a href="index.html">Emacsvox</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

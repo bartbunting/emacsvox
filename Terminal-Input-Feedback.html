@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Input Feedback (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Input Feedback (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Input Feedback (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Automatic-Feedback.html" rel="up" title="EAT Automatic Feedback">
+<link href="Terminal-Screen-Changes.html" rel="next" title="Terminal Screen Changes">
+<link href="Terminal-Interpreters.html" rel="prev" title="Terminal Interpreters">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Terminal-Input-Feedback">
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Screen-Changes.html" accesskey="n" rel="next">Bells and application-screen changes</a>, Previous: <a href="Terminal-Interpreters.html" accesskey="p" rel="prev">Work at a Python or psql prompt</a>, Up: <a href="EAT-Automatic-Feedback.html" accesskey="u" rel="up">Automatic Terminal Feedback</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Hear-input-and-deletion-results"><span>12.1.4 Hear input and deletion results<a class="copiable-link" href="#Hear-input-and-deletion-results"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-C_002dd-_0028terminal-line-mode_0029"></a>
+<a class="index-entry-id" id="index-M_002dp-_0028terminal-line-mode_0029"></a>
+<a class="index-entry-id" id="index-M_002dn-_0028terminal-line-mode_0029"></a>
+
+<p>When the terminal has keyboard focus, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> stops earlier main speech before
+sending a newline in line, semi-character, or character mode. For example,
+advancing to the next line in <code class="code">ed</code> cuts off the preceding line. Output chunks
+within one response still play in order, and notification speech continues
+independently. <kbd class="kbd"><kbd class="key">RET</kbd></kbd> itself adds no spoken text. Sending line input without a
+newline or editing scrollback does not trigger this stop.
+</p>
+<p>In line mode, press <kbd class="kbd">M-p</kbd> or <kbd class="kbd">M-n</kbd> to recall the previous or next
+command. You hear the command once, including any continuation
+lines, without the shell prompt or a history counter.
+</p>
+<p>To try a local deletion, type <code class="code">cat</code>, move left one character and
+press <kbd class="kbd">C-d</kbd>. You hear your deletion cue and “t”. The draft now reads
+<code class="code">ca</code>. At an empty shell prompt, <kbd class="kbd">C-d</kbd> can end the session in any
+input mode. In <a data-manual="emacsvox" href="./Term-Input-Modes.html#Term-Input-Modes">Term line mode</a> this can also happen at the end of
+the buffer with text before point.
+</p>
+<p>On the main screen in semi-character and character modes, Emacsvox names the
+character reached by rendered left/right movement. After up/down it speaks
+the resulting input or history row without the observed shell prompt.
+<kbd class="kbd">M-b</kbd>, <kbd class="kbd">M-f</kbd>, and modified left/right word movements
+speak the rendered text crossed. A boundary key that produces no movement
+stays silent.
+</p>
+<p>In semi-character and character modes, the Terminal profile follows
+your <a data-manual="emacsvox" href="./Controlling-Echo.html#Controlling-Echo">typing preferences</a>. With word echo on, type <code class="code">build</code> and press
+Space. When the terminal shows the word followed by a space, you hear
+“build”, even with character echo off. If there is no clear word, an
+echoed Space is named only with character echo on. Speech leaves out
+the prompt.
+</p>
+<p>A word can span more than one row. Emacsvox keeps it together when
+the terminal reports a wrap and the start of the input is still on
+screen. If the word ends in the last column, Bash may already have
+drawn a blank at the start of the next row. On the main screen, you
+hear the word when you press Space and Bash moves the cursor over
+that blank.
+</p>
+<p>A slow terminal may show several keystrokes together or in stages.
+Emacsvox checks up to 32 rapid keystrokes against the visible text.
+With only word echo on, type <code class="code">one two</code> quickly and press Space. You
+may hear “one two” together once the whole group appears. If the
+terminal takes too long to confirm the keys, use <kbd class="kbd">C-e q l</kbd> to check
+the cursor row.
+</p>
+<p>At a Bash prompt, cancel an unfinished command with <kbd class="kbd">C-c C-c</kbd> in
+Term or in semi-character mode. In EAT or Ghostel character mode,
+press <kbd class="kbd">C-c</kbd>. When the same prompt returns below the cancelled line,
+you get your chosen
+<a data-manual="emacsvox" href="./Terminal-Command-Status.html#Terminal-Command-Status">prompt feedback</a> once. In <code class="code">tmux</code> and GNU Screen, this needs
+<a data-manual="emacsvox" href="./Terminal-Multiplexer-Settings.html#Terminal-Multiplexer-Settings">output on alternate screens</a>. The cancelled line leaves the previous
+command’s reply available on <kbd class="kbd">C-e q o</kbd>. Type <code class="code">build</code> and press Space.
+With word echo on, you hear “build” again.
+</p>
+<p>When the program handles a deletion, Emacsvox compares the screen
+before and after the key. It reads the removed character or text
+when the change is clear. A backward deletion can cross a line wrap
+if the terminal showed that the rows belonged together. Padding and
+trailing blanks do not prevent word feedback.
+Backspace, Delete, <kbd class="kbd">M-d</kbd> and <kbd class="kbd">C-k</kbd> give only a deletion cue when the
+removal is uncertain, including when the program does not echo input.
+</p>
+<p>For <kbd class="kbd">C-w</kbd>, Meta-Backspace, <kbd class="kbd">C-u</kbd> and <kbd class="kbd">C-d</kbd>, you get deletion feedback
+only when the terminal shows a removal. For example, in Bash, type
+<code class="code">two words</code> and press <kbd class="kbd">C-w</kbd> to hear the deletion cue and “words”.
+In semi-character mode, use <kbd class="kbd">C-q C-u</kbd> to send <kbd class="kbd">C-u</kbd> to the terminal.
+In character mode, press <kbd class="kbd">C-u</kbd> directly.
+</p>
+<p>For editing feedback, keep the selected window on the live cursor
+or your draft. Entering a protected password, switching terminals
+or reviewing scrollback suppresses it. In a recognised <code class="code">tmux</code> or GNU
+Screen window, the Terminal profile follows <a data-manual="emacsvox" href="./Terminal-Multiplexer-Settings.html#Terminal-Multiplexer-Settings">shell editing on the alternate screen</a>.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Screen-Changes.html">Bells and application-screen changes</a>, Previous: <a href="Terminal-Interpreters.html">Work at a Python or psql prompt</a>, Up: <a href="EAT-Automatic-Feedback.html">Automatic Terminal Feedback</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

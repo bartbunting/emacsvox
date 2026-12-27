@@ -36,7 +36,7 @@ strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
 Next: <a href="emacsvox_002dkmacro.html" accesskey="n" rel="next">emacsvox-kmacro</a>, Previous: <a href="emacsvox_002djs2.html" accesskey="p" rel="prev">emacsvox-js2</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="emacsvox_002dkeymap-1"><span>2.196 emacsvox-keymap<a class="copiable-link" href="#emacsvox_002dkeymap-1"> &para;</a></span></h3>
+<h3 class="section" id="emacsvox_002dkeymap-1"><span>2.214 emacsvox-keymap<a class="copiable-link" href="#emacsvox_002dkeymap-1"> &para;</a></span></h3>
 
 <p>This module defines the emacsvox keybindings.
 Note that the &lt;fn&gt; key found on laptops is denoted &lt;fn&gt;
@@ -45,15 +45,15 @@ Note that the &lt;fn&gt; key found on laptops is denoted &lt;fn&gt;
 <li><a href="#emacsvox_002dkeymap-Options" accesskey="1">emacsvox-keymap Options</a></li>
 </ul>
 <div class="subsection-level-extent" id="emacsvox_002dkeymap-Options">
-<h4 class="subsection"><span>2.196.1 emacsvox-keymap Options<a class="copiable-link" href="#emacsvox_002dkeymap-Options"> &para;</a></span></h4>
+<h4 class="subsection"><span>2.214.1 emacsvox-keymap Options<a class="copiable-link" href="#emacsvox_002dkeymap-Options"> &para;</a></span></h4>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-93"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-alt-keys</var><a class="copiable-link" href="#index-User-Option-93"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-95"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-alt-keys</var><a class="copiable-link" href="#index-User-Option-95"> &para;</a></span></dt>
 <dd><pre class="verbatim">Alt key bindings.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-((&quot;,&quot; eldoc)
+</p>
+<pre class="verbatim">((&quot;,&quot; eldoc)
  (&quot;C-l&quot; ellama-chat)
  (&quot;SPC&quot; emacsvox-eww-smart-tabs)
  (&quot;a&quot; emacsvox-feeds-atom-display)
@@ -71,17 +71,16 @@ Note that the &lt;fn&gt; key found on laptops is denoted &lt;fn&gt;
  (&quot;u&quot; emacsvox-m-player-url)
  (&quot;v&quot; visual-line-mode)
  (&quot;w&quot; define-word))
-
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-94"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-ctl-z-keys</var><a class="copiable-link" href="#index-User-Option-94"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-96"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-ctl-z-keys</var><a class="copiable-link" href="#index-User-Option-96"> &para;</a></span></dt>
 <dd><pre class="verbatim">CTL-z keymap.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-((&quot;SPC&quot; flyspell-mode)
+</p>
+<pre class="verbatim">((&quot;SPC&quot; flyspell-mode)
  (&quot;b&quot; emacsvox-wizards-view-buffers-filtered-by-this-mode)
  (&quot;c&quot; calibredb)
  (&quot;d&quot; magit-dispatch)
@@ -93,17 +92,16 @@ Note that the &lt;fn&gt; key found on laptops is denoted &lt;fn&gt;
  (&quot;r&quot; restart-emacs)
  (&quot;s&quot; magit-status)
  (&quot;z&quot; suspend-frame))
-
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-95"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-hyper-keys</var><a class="copiable-link" href="#index-User-Option-95"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-97"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-hyper-keys</var><a class="copiable-link" href="#index-User-Option-97"> &para;</a></span></dt>
 <dd><pre class="verbatim">Hyper-Key bindings.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-((&quot;C-;&quot; emacsvox-amark-bookshelf)
+</p>
+<pre class="verbatim">((&quot;C-;&quot; emacsvox-amark-bookshelf)
  (&quot;C-a&quot; ansi-term)
  (&quot;C-b&quot; eww-list-bookmarks)
  (&quot;C-d&quot; dictionary-search)
@@ -129,17 +127,16 @@ Note that the &lt;fn&gt; key found on laptops is denoted &lt;fn&gt;
  (&quot;u&quot; list-unicode-display)
  (&quot;w&quot; emacsvox-wizards-noaa-weather)
  (&quot;y&quot; yas-expand))
-
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-96"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-multi-keys</var><a class="copiable-link" href="#index-User-Option-96"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-98"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-multi-keys</var><a class="copiable-link" href="#index-User-Option-98"> &para;</a></span></dt>
 <dd><pre class="verbatim">Multi key bindings.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-((&quot;'&quot; emacsvox-pianobar)
+</p>
+<pre class="verbatim">((&quot;'&quot; emacsvox-pianobar)
  (&quot;d&quot; sdcv-search-input)
  (&quot;f&quot; ffap)
  (&quot;l&quot; emacsvox-m-player-locate-media)
@@ -147,17 +144,16 @@ Note that the &lt;fn&gt; key found on laptops is denoted &lt;fn&gt;
  (&quot;o&quot; org-mode)
  (&quot;p&quot; emacsvox-wizards-portfolio)
  (&quot;y&quot; emacsvox-google-yt-feed))
-
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-97"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-super-keys</var><a class="copiable-link" href="#index-User-Option-97"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-99"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-super-keys</var><a class="copiable-link" href="#index-User-Option-99"> &para;</a></span></dt>
 <dd><pre class="verbatim">Super key bindings.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-((&quot;.&quot; emacsvox-wizards-shell-directory-reset)
+</p>
+<pre class="verbatim">((&quot;.&quot; emacsvox-wizards-shell-directory-reset)
  (&quot;R&quot; emacsvox-webspace-feed-reader)
  (&quot;SPC&quot; scratch-buffer)
  (&quot;b&quot; eww-list-buffers)
@@ -175,45 +171,42 @@ Note that the &lt;fn&gt; key found on laptops is denoted &lt;fn&gt;
  (&quot;s&quot; soundscape)
  (&quot;t&quot; soundscape-toggle)
  (&quot;u&quot; soundscape-update-mood))
-
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-98"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-v-keys</var><a class="copiable-link" href="#index-User-Option-98"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-100"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-v-keys</var><a class="copiable-link" href="#index-User-Option-100"> &para;</a></span></dt>
 <dd><pre class="verbatim">Key bindings for use with C-e v.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-((&quot;SPC&quot; emacsvox-speak-spaces)
+</p>
+<pre class="verbatim">((&quot;SPC&quot; emacsvox-speak-spaces)
  (&quot;a&quot; emacsvox-xslt-view-atom-file)
  (&quot;b&quot; ebuku)
  (&quot;o&quot; emacsvox-feeds-opml-display)
  (&quot;r&quot; emacsvox-xslt-view-rss-file)
  (&quot;v&quot; view-register)
  (&quot;x&quot; emacsvox-xslt-view-file))
-
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-99"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-windows-keys</var><a class="copiable-link" href="#index-User-Option-99"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-101"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-windows-keys</var><a class="copiable-link" href="#index-User-Option-101"> &para;</a></span></dt>
 <dd><pre class="verbatim">Key bindings on the windows  key.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-nil
-
+</p>
+<pre class="verbatim">nil
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-100"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-x-keys</var><a class="copiable-link" href="#index-User-Option-100"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-102"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-x-keys</var><a class="copiable-link" href="#index-User-Option-102"> &para;</a></span></dt>
 <dd><pre class="verbatim">Key bindings for  C-e x.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-((&quot;,&quot; emacsvox-wizards-shell-directory-set)
+</p>
+<pre class="verbatim">((&quot;,&quot; emacsvox-wizards-shell-directory-set)
  (&quot;.&quot; emacsvox-wizards-shell-directory-reset)
  (&quot;0&quot; emacsvox-wizards-shell-by-key)
  (&quot;1&quot; emacsvox-wizards-shell-by-key)
@@ -248,17 +241,16 @@ nil
  (&quot;x&quot; exchange-point-and-mark)
  (&quot;|&quot; emacsvox-wizards-squeeze-blanks)
  (&quot;&lt;DEL&gt;&quot; desktop-clear))
-
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-101"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-y-keys</var><a class="copiable-link" href="#index-User-Option-101"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-103"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-y-keys</var><a class="copiable-link" href="#index-User-Option-103"> &para;</a></span></dt>
 <dd><pre class="verbatim">Key bindings for use with C-e y.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-((&quot;b&quot; emacsvox-bookshare-eww)
+</p>
+<pre class="verbatim">((&quot;b&quot; emacsvox-bookshare-eww)
  (&quot;d&quot; empv-download-youtube)
  (&quot;e&quot; emacsvox-epub-eww)
  (&quot;l&quot; emacsvox-empv-play-last)
@@ -266,7 +258,6 @@ nil
  (&quot;s&quot; emacsvox-empv-yt-search)
  (&quot;t&quot; empv-youtube-tabulated)
  (&quot;y&quot; emacsvox-empv-play-url))
-
 </pre>
 </dd></dl>
 

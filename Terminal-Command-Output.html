@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Command Output (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Command Output (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Command Output (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Screen-Review.html" rel="up" title="EAT Screen Review">
+<link href="Frozen-Terminal-Review.html" rel="next" title="Frozen Terminal Review">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Terminal-Command-Output">
+<div class="nav-panel">
+<p>
+Next: <a href="Frozen-Terminal-Review.html" accesskey="n" rel="next">Frozen Screen Review</a>, Up: <a href="EAT-Screen-Review.html" accesskey="u" rel="up">Explicit Review Commands</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Read-and-search-recent-shell-output"><span>12.3.1 Read and search recent shell output<a class="copiable-link" href="#Read-and-search-recent-shell-output"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-command-output-review"></a>
+<a class="index-entry-id" id="index-searching-earlier-shell-replies"></a>
+<a class="index-entry-id" id="index-M_002dp-_0028terminal-output-review_0029"></a>
+<a class="index-entry-id" id="index-M_002dn-_0028terminal-output-review_0029"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dprevious_002dresult"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dnext_002dresult"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dquit_002doutput_002dreview"></a>
+
+<p>At a shell prompt, run <code class="code">echo first</code> and wait for the prompt. Then
+run <code class="code">echo second</code>. Press <kbd class="kbd">C-e q o</kbd> to hear “second”. You can do this
+while editing the next command. Your draft stays in place.
+</p>
+<p>To open a read-only copy of recent replies, press <kbd class="kbd">C-c C-u C-e q o</kbd>
+in Term character mode or <kbd class="kbd">C-u C-e q o</kbd> in semi-character mode. You
+hear the opening cue, the position of the latest result and its
+first line. Each result has a heading. The oldest is at the start
+of the buffer. New output leaves this copy unchanged.
+</p>
+<ol class="enumerate">
+<li> Press <kbd class="kbd">M-p</kbd> to move to the previous result and hear “first”.
+Press <kbd class="kbd">M-n</kbd> to return to “second”.
+</li><li> Press <kbd class="kbd">C-r</kbd>, type <code class="code">first</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. Use <kbd class="kbd">C-s</kbd> to
+search forwards. Both searches cross result headings.
+</li><li> Use the usual Emacs reading commands to inspect the text.
+Press <kbd class="kbd">C-e q o</kbd> to read the result containing point.
+</li><li> Press <kbd class="kbd">q</kbd> to close the browser and return. You hear “Output
+review closed”. Open it again to include any new output.
+</li></ol>
+
+<p>To browse the replies available when you froze a screen, press
+<kbd class="kbd">C-e q r</kbd> and then <kbd class="kbd">C-u C-e q o</kbd>. This also works in EAT and Ghostel
+character mode. Press <kbd class="kbd">q</kbd> to return to the frozen screen and <kbd class="kbd">q</kbd>
+again to return to the terminal.
+</p>
+<p>While a command runs, <kbd class="kbd">C-e q o</kbd> reads the complete lines so far.
+“No final prompt detected yet” can also mean that the prompt has
+changed. Check <kbd class="kbd">C-e q l</kbd> for a question before typing. “No command
+output” means the prompt returned without a visible reply, as it
+can after <code class="code">clear</code>. An empty <kbd class="kbd"><kbd class="key">RET</kbd></kbd> leaves the previous result available.
+For the latest progress report or terminal status, use <kbd class="kbd">C-e q t</kbd>.
+</p>
+<p>One reading covers up to 40 lines or 4,000 characters. The browser
+includes all the retained lines. Emacsvox keeps up to 20 results
+in memory across this terminal&rsquo;s shells. It retains the latest
+1,000 lines or 64,000 characters of each result, whichever limit
+comes first. You hear when earlier output was omitted. You can
+review replies with automatic speech off or paused, regardless
+of your <a data-manual="emacsvox" href="./Terminal-Running-Output.html#Terminal-Running-Output">Running output</a> setting.
+</p>
+<p>Emacsvox needs a recognisable prompt and a single line of shell
+input. In <code class="code">tmux</code> or GNU Screen, review follows the selected shell
+when enough of its recent output stays visible. This can work even
+after you swap two panes or exchange two Screen window numbers.
+</p>
+<p>Try this in a <a data-manual="emacsvox" href="./Terminal-Multiplexers.html#Terminal-Multiplexers">tmux window with two shell panes</a>. Wait for the prompt
+after each command.
+</p>
+<ol class="enumerate">
+<li> Run <code class="code">echo first</code> in one pane. Press <kbd class="kbd">C-b o</kbd> and run <code class="code">echo second</code>
+in the other.
+</li><li> Press <kbd class="kbd">C-b o</kbd> to return to the first shell, then <kbd class="kbd">C-b }</kbd> (right
+brace) to swap the panes.
+</li><li> Press <kbd class="kbd">C-e q w</kbd> to check your new position and <kbd class="kbd">C-e q o</kbd> to hear
+“first”. Press <kbd class="kbd">C-b o</kbd> and <kbd class="kbd">C-e q o</kbd> to hear “second”.
+</li><li> Use <kbd class="kbd">C-b }</kbd> again to restore the positions.
+</li></ol>
+
+<p>“No command output recorded here” can mean the shell is new or
+Emacsvox cannot identify it. For example, two panes can show the
+same recent lines, or you may have attached to a zoomed pane.
+Press <kbd class="kbd">C-e q r</kbd> to inspect the visible screen and <kbd class="kbd">q</kbd> to return.
+Leaving the multiplexer clears its pane history.
+</p>
+<p>Rapid scrolling, resizing or switching panes during a command can
+leave gaps. A program can also update a field above the cursor in
+place. If the original command is still visible and the same prompt
+returns on the waiting row, review can mark the break and finish
+the reply. Use <kbd class="kbd">C-e q r</kbd> to inspect the latest values on screen.
+</p>
+<p>A redraw can show a second command before Emacsvox has seen the end
+of the first reply. If you hear “Incomplete output” in the browser,
+look for “Some output was missed” in the text.
+For missing lines, try the terminal&rsquo;s scrollback or use copy mode
+in <a data-manual="emacsvox" href="./tmux-Controls.html#tmux-Controls">tmux</a> or <a data-manual="emacsvox" href="./GNU-Screen-Controls.html#GNU-Screen-Controls">GNU Screen</a>.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Frozen-Terminal-Review.html">Frozen Screen Review</a>, Up: <a href="EAT-Screen-Review.html">Explicit Review Commands</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

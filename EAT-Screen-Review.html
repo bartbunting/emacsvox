@@ -15,14 +15,16 @@
 <link href="index.html" rel="start" title="Top">
 <link href="Concept-Index.html" rel="index" title="Concept Index">
 <link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
-<link href="EAT-Terminal-Access.html" rel="up" title="EAT Terminal Access">
+<link href="Terminal-Speech.html" rel="up" title="Terminal Speech">
 <link href="EAT-Feedback-Preferences.html" rel="next" title="EAT Feedback Preferences">
 <link href="EAT-Terminal-Completion.html" rel="prev" title="EAT Terminal Completion">
 <style type="text/css">
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -34,55 +36,99 @@ span:hover a.copiable-link {visibility: visible}
 <div class="section-level-extent" id="EAT-Screen-Review">
 <div class="nav-panel">
 <p>
-Next: <a href="EAT-Feedback-Preferences.html" accesskey="n" rel="next">Verbosity And Background Monitoring</a>, Previous: <a href="EAT-Terminal-Completion.html" accesskey="p" rel="prev">Terminal-side Completion</a>, Up: <a href="EAT-Terminal-Access.html" accesskey="u" rel="up">Speech Access To EAT</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="EAT-Feedback-Preferences.html" accesskey="n" rel="next">Verbosity And Background Monitoring</a>, Previous: <a href="EAT-Terminal-Completion.html" accesskey="p" rel="prev">Terminal-side Completion</a>, Up: <a href="Terminal-Speech.html" accesskey="u" rel="up">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Explicit-Review-Commands"><span>12.4 Explicit Review Commands<a class="copiable-link" href="#Explicit-Review-Commands"> &para;</a></span></h3>
+<h3 class="section" id="Explicit-Review-Commands"><span>12.3 Explicit Review Commands<a class="copiable-link" href="#Explicit-Review-Commands"> &para;</a></span></h3>
 
-<a class="index-entry-id" id="index-EAT-review-commands"></a>
-<a class="index-entry-id" id="index-terminal-screen-review"></a>
-<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dcurrent_002drow"></a>
-<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dlast_002dchange"></a>
-<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dlikely_002dfocus"></a>
-<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dcompletion_002doutput"></a>
-<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dvisible_002dscreen"></a>
-<a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dscreen"></a>
-<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dretained_002dstatus"></a>
-<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dretained_002dmetadata"></a>
-<a class="index-entry-id" id="index-emacsvox_002deat_002dcycle_002dverbosity"></a>
-<a class="index-entry-id" id="index-emacsvox_002deat_002dtoggle_002dbackground_002dmonitoring"></a>
-<a class="index-entry-id" id="index-C_002de-q-_0028EAT-review_0029"></a>
+<a class="index-entry-id" id="index-terminal-review"></a>
+<a class="index-entry-id" id="index-screen-review"></a>
+<a class="index-entry-id" id="index-silent-terminal"></a>
+<a class="index-entry-id" id="index-terminal-layout"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dcurrent_002drow"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dactive_002darea"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002doutput"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002ddescribe_002dlayout"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dexplain_002dspeech"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dtoggle_002dinterpretation_002dpause"></a>
+<a class="index-entry-id" id="index-C_002de-q-b-_0028terminal_0029"></a>
+<a class="index-entry-id" id="index-C_002de-q-o-_0028terminal-command-output_0029"></a>
+<a class="index-entry-id" id="index-C_002du-C_002de-q-o-_0028browse-command-output_0029"></a>
+<a class="index-entry-id" id="index-C_002de-q-w-_0028terminal_0029"></a>
+<a class="index-entry-id" id="index-C_002de-q-e-_0028terminal_0029"></a>
+<a class="index-entry-id" id="index-C_002du-C_002de-q-e-_0028record-a-terminal-interaction_0029"></a>
+<a class="index-entry-id" id="index-C_002de-q-z-_0028terminal_0029"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dlast_002dchange"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dlikely_002dfocus"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dcompletion_002doutput"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dvisible_002dscreen"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dscreen"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dretained_002dstatus"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dretained_002dmetadata"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dcycle_002dverbosity"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dtoggle_002dbackground_002dmonitoring"></a>
+<a class="index-entry-id" id="index-C_002de-q-_0028terminal-review_0029"></a>
 
-<p>With the default speech prefix, <kbd class="kbd">C-e q</kbd> provides review commands in every
-EAT input mode:
+<p>Use <kbd class="kbd">C-e q</kbd> with the default speech prefix in a terminal buffer.
+The commands run locally in Emacs and leave the program running.
+You can review earlier shell replies or inspect the most recent
+screen. Emacsvox leaves recognised concealed text out of both.
+Asking for a reading can cancel automatic speech for a page still
+being drawn. If a command is already printing, Emacsvox can still
+read its next lines after you review a row.
 </p>
 <dl class="table">
 <dt><kbd class="kbd">C-e q l</kbd></dt>
 <dd><p>Speak the cursor row from the latest retained screen.
 </p></dd>
+<dt><kbd class="kbd">C-e q b</kbd></dt>
+<dd><p>Read the active area, such as a page, editor window or question.
+</p></dd>
+<dt><kbd class="kbd">C-e q o</kbd></dt>
+<dd><p>Read the latest shell reply. With a prefix argument,
+browse recent replies for this shell.
+</p></dd>
+<dt><kbd class="kbd">C-e q w</kbd></dt>
+<dd><p>Describe visible panes or regions and say which is selected.
+</p></dd>
+<dt><kbd class="kbd">C-e q e</kbd></dt>
+<dd><p>Explain what Emacsvox recognised and why it spoke or
+stayed quiet. With a prefix argument, record one interaction or
+inspect the recording.
+</p></dd>
 <dt><kbd class="kbd">C-e q d</kbd></dt>
-<dd><p>Speak the last classified change.
+<dd><p>Describe the last change Emacsvox recognised.
 </p></dd>
 <dt><kbd class="kbd">C-e q h</kbd></dt>
-<dd><p>Speak the conservative likely-focus inference and its confidence.
+<dd><p>Hear where Emacsvox thinks the focus is and how certain it is.
 </p></dd>
 <dt><kbd class="kbd">C-e q c</kbd></dt>
 <dd><p>Speak retained completion candidates or help rows.
 </p></dd>
 <dt><kbd class="kbd">C-e q s</kbd></dt>
-<dd><p>Speak a bounded copy of the retained visible screen.
+<dd><p>Read the visible screen, up to 40 rows or 4,000 characters.
 </p></dd>
 <dt><kbd class="kbd">C-e q r</kbd></dt>
 <dd><p>Open a read-only frozen copy for line-by-line review.
 </p></dd>
+<dt><kbd class="kbd">C-e q g</kbd></dt>
+<dd><p>Define, read, copy or monitor <a class="ref" href="Frozen-Terminal-Review.html#terminal_002dregions">numbered screen regions</a>.
+</p></dd>
+<dt><kbd class="kbd">C-e q x</kbd></dt>
+<dd><p>Read the visible Vim selection.
+</p></dd>
 <dt><kbd class="kbd">C-e q t</kbd></dt>
-<dd><p>Speak retained progress, application, or shell-prompt status.
+<dd><p>Check progress, a waiting question or the last retained
+status, such as an editor message or prompt.
 </p></dd>
 <dt><kbd class="kbd">C-e q p</kbd></dt>
-<dd><p>Speak the last identified shell prompt.
+<dd><p>Speak the last marked shell prompt in EAT or Ghostel.
 </p></dd>
 <dt><kbd class="kbd">C-e q i</kbd></dt>
 <dd><p>Speak the retained, sanitised title or working-directory change.
+</p></dd>
+<dt><kbd class="kbd">C-e q a</kbd></dt>
+<dd><p>Check the speech profile or choose Automatic, Terminal, Vim or Nano.
 </p></dd>
 <dt><kbd class="kbd">C-e q v</kbd></dt>
 <dd><p>Cycle terse, normal, and verbose automatic feedback for this terminal.
@@ -90,76 +136,134 @@ EAT input mode:
 <dt><kbd class="kbd">C-e q m</kbd></dt>
 <dd><p>Toggle content-free background monitoring for this terminal.
 </p></dd>
+<dt><kbd class="kbd">C-e q z</kbd></dt>
+<dd><p>Pause or resume automatic terminal interpretation.
+</p></dd>
 </dl>
 
-<p>The reading commands inspect retained snapshots with concealed content
-redacted. The verbosity and monitoring commands instead change the source
-terminal&rsquo;s preferences. Neither operation sends terminal input. Speech is
-bounded: the retained visible screen is not arbitrary scrollback and need
-not match a changing live screen.
+<p>Use <kbd class="kbd">C-e q b</kbd> when you want to hear one part of a busy display. If
+Emacsvox cannot identify the area, it suggests row or frozen review.
+<kbd class="kbd">C-e q s</kbd> includes other panes and status bars. Both commands read up
+to 40 rows or 4,000 characters. For Git staging, <kbd class="kbd">C-e q b</kbd> limits the
+changed lines so that you still hear the question. In <code class="code">tmux</code> or GNU
+Screen, it repeats a recognised choice, field or question. In Screen
+help, it reads the bindings on the current page.
 </p>
+<p>Use <kbd class="kbd">C-e M-t</kbd> to hear the windows in the current Emacs frame.
+For the layout inside one terminal, press <kbd class="kbd">C-e q w</kbd>.
+In a split, you hear the number of panes or regions, their positions
+and which one is selected. You also hear visible window numbers and
+names. Each GNU Screen region can show a different window or be
+empty. If one multiplexer runs inside another, Emacsvox follows the
+selection into the inner layout. If a question covers the inner
+layout, you can still hear the enclosing pane or region. Press
+<kbd class="kbd">C-e q b</kbd> to check the question. Layout review omits pane contents.
+In an ordinary shell you hear the terminal&rsquo;s name followed by
+“main screen”.
+</p>
+<p>To include row and column ranges, press <kbd class="kbd">C-c C-u C-e q w</kbd> in Term
+character mode or <kbd class="kbd">C-u C-e q w</kbd> in semi-character mode. Both numbers
+start at 1 in the top left of the terminal. The ranges exclude
+dividers, captions and status bars. You can also press <kbd class="kbd">C-e q r</kbd>,
+use <kbd class="kbd">C-u C-e q w</kbd> in the frozen copy, then press <kbd class="kbd">q</kbd> to return.
+</p>
+<a class="index-entry-id" id="index-terminal-speech_002c-investigating-silence"></a>
+
+<p>After a silent action, press <kbd class="kbd">C-e q e</kbd> promptly. You hear the
+profile, layout, activity and last speech decision when available.
+A new decision can replace the one you want to check. For a
+recognised window you hear its number and your position in a split.
+The explanation omits window names and application text.
+</p>
+<p>Try the <a data-manual="emacsvox" href="./Terminal-Input-Feedback.html#Terminal-Input-Feedback">line-mode deletion example</a>. If you miss the character,
+press <kbd class="kbd">C-e q e</kbd> before editing further. “Control-D deleted a character”
+confirms the edit without repeating the text. After <kbd class="kbd">M-p</kbd> or <kbd class="kbd">M-n</kbd>,
+the same check tells you whether Emacsvox selected the input for
+speech or found the line empty.
+</p>
+<p>After <code class="code">clear</code> you can check which prompt feedback Emacsvox chose.
+After <kbd class="kbd"><kbd class="key">TAB</kbd></kbd>, check which program handled the key.
+</p>
+<ul class="itemize mark-bullet">
+<li>In line mode you might hear “Tab completed the input”, “Tab
+opened Corfu” or “Tab found no match”. In Term, “No match.
+Tab ran indentation” explains why the spacing may have changed.
+</li><li>After “Tab went to the program”, you can hear whether Emacsvox
+chose a completed word, a list or just the count for speech.
+You might also hear that alternate editing is off or that
+Automatic needs a recognised window.
+</li></ul>
+
+<p>If you ask while Emacsvox is waiting for the program, you can hear
+“Review cancelled a pending completion”. The shell can still complete
+the word. “Completion unconfirmed at the deadline” means Emacsvox
+stopped waiting before it could identify a result. Press <kbd class="kbd">C-e q l</kbd>
+to check the cursor row before trying again.
+</p>
+<p>The explanation can also tell you when stopping speech with <kbd class="kbd">C-e s</kbd>,
+switching panes, resizing the terminal or moving focus cancelled
+pending feedback. If a question took priority over a percentage,
+press <kbd class="kbd">C-e q b</kbd> to hear the question again. A result selected for
+speech can still be interrupted before you hear it.
+</p>
+<p>If the problem comes and goes, you can time one interaction with
+the program. In line mode, timing starts when you send the line.
+Local completion, deletion and history navigation stay out of the
+recording. In EAT or Ghostel character mode, press <kbd class="kbd">M-<kbd class="key">RET</kbd></kbd> first
+to return to semi-character mode.
+</p>
+<ol class="enumerate">
+<li> Press <kbd class="kbd">C-u C-e q e</kbd> in line mode or semi-character mode.
+In Term character mode, press <kbd class="kbd">C-c C-u C-e q e</kbd>. Listen for
+“Recording one terminal interaction”.
+</li><li> Send the key you want to check. In a split <code class="code">tmux</code> window, for
+example, press <kbd class="kbd">C-b o</kbd>. Emacsvox treats a recognised multiplexer
+prefix and the following key as one action. To check a shell
+command such as <code class="code">clear</code>, type it before you start recording
+and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> at this step.
+</li><li> Give the program time to respond, then repeat the recording command
+within a minute of starting. You hear when Emacsvox first saw
+a screen update, what it decided and, when available, when
+it requested speech. The times start at the last key of the
+action. Inspecting too early can cancel pending feedback.
+</li></ol>
+
+<p>“Replay matched” means Emacsvox ran the same priority checks on
+the recorded facts and got the same answers. It sends no keys
+and repeats no application text. “No redraw recorded” means
+Emacsvox saw no screen update for that action. There may have
+been no priority decision to replay. A speech request alone
+cannot tell you whether the sound played.
+</p>
+<p>Repeating the command before you send input to the program cancels
+recording. Emacsvox watches for up to four seconds or until you send
+more input. It keeps up to 64 events in memory. The recording contains
+only timing and decision categories. It excludes keys, screen text
+and spoken text. Inspection clears it, as do loss of focus, protected
+input, a terminal restart and the one-minute limit. Your usual
+speech logging settings still apply to what you hear.
+</p>
+<p>If you hear “Display unavailable”, <kbd class="kbd">C-e q l</kbd> and <kbd class="kbd">C-e q r</kbd> use the
+last complete screen. A question on that screen may already have
+closed. Wait for the display to update, then press <kbd class="kbd">C-e q b</kbd> in the
+terminal to check the question before answering.
+</p>
+<p>If you hear “Automatic reading suspended”, the explanation tells
+you what Emacsvox could not confirm. You can still review the
+captured rows. When Emacsvox can follow the display again, it reads
+subsequent changes without replaying earlier output.
+</p>
+
 <ul class="mini-toc">
-<li><a href="#Frozen-Screen-Review" accesskey="1">Frozen Screen Review</a></li>
+<li><a href="Terminal-Command-Output.html" accesskey="1">Read and search recent shell output</a></li>
+<li><a href="Frozen-Terminal-Review.html" accesskey="2">Frozen Screen Review</a></li>
+<li><a href="Frozen-Terminal-Review.html#Read-and-monitor-screen-regions" accesskey="3">Read and monitor screen regions</a></li>
 </ul>
-<div class="subsection-level-extent" id="Frozen-Screen-Review">
-<h4 class="subsection"><span>12.4.1 Frozen Screen Review<a class="copiable-link" href="#Frozen-Screen-Review"> &para;</a></span></h4>
-
-<a class="index-entry-id" id="index-frozen-EAT-review"></a>
-
-<p><kbd class="kbd">C-e q r</kbd> opens a fixed copy of the latest visible screen. It does not
-refresh, move the live cursor or send input. The copy retains styling,
-positions for the cursor and likely focus, and completion rows. Opening and
-closing play distinct object cues and announce the transition.
-</p>
-<dl class="table">
-<dt><kbd class="kbd">n, p; C-n, C-p; down, up</kbd></dt>
-<dd><p>Move by captured terminal row and speak the destination, interrupting the
-previous row announcement.
-</p></dd>
-<dt><kbd class="kbd">SPC, RET, .</kbd></dt>
-<dd><p>Speak the current captured row.
-</p></dd>
-<dt><kbd class="kbd">a</kbd></dt>
-<dd><p>Speak a bounded form of the current screen or completion view.
-</p></dd>
-<dt><kbd class="kbd">s, c</kbd></dt>
-<dd><p>Show captured screen rows or retained completion/help rows.
-</p></dd>
-<dt><kbd class="kbd">C</kbd></dt>
-<dd><p>Go to the captured terminal cursor.
-</p></dd>
-<dt><kbd class="kbd">h</kbd></dt>
-<dd><p>Go to retained likely focus when available.
-</p></dd>
-<dt><kbd class="kbd">[, ]</kbd></dt>
-<dd><p>Move among inverse/background-styled, selection-like regions. They are not
-labelled as confirmed focus.
-</p></dd>
-<dt><kbd class="kbd">t, i</kbd></dt>
-<dd><p>Speak status or metadata copied when review opened.
-</p></dd>
-<dt><kbd class="kbd">v, m</kbd></dt>
-<dd><p>Change verbosity or monitoring in the source terminal without sending
-terminal input. The copied content stays frozen.
-</p></dd>
-<dt><kbd class="kbd">?</kbd></dt>
-<dd><p>Describe frozen review mode.
-</p></dd>
-<dt><kbd class="kbd">q</kbd></dt>
-<dd><p>Kill the content-bearing review buffer and restore its window.
-</p></dd>
-</dl>
-
-<p>Entering a password through protected input, resetting or restarting the
-terminal, killing its buffer or leaving EAT mode also closes and removes
-its frozen review.
-</p>
-</div>
 </div>
 <hr>
 <div class="nav-panel">
 <p>
-Next: <a href="EAT-Feedback-Preferences.html">Verbosity And Background Monitoring</a>, Previous: <a href="EAT-Terminal-Completion.html">Terminal-side Completion</a>, Up: <a href="EAT-Terminal-Access.html">Speech Access To EAT</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="EAT-Feedback-Preferences.html">Verbosity And Background Monitoring</a>, Previous: <a href="EAT-Terminal-Completion.html">Terminal-side Completion</a>, Up: <a href="Terminal-Speech.html">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

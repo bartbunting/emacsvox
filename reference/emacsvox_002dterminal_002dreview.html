@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>emacsvox-terminal-review (Emacsvox Generated Reference Manual)</title>
+
+<meta name="description" content="emacsvox-terminal-review (Emacsvox Generated Reference Manual)">
+<meta name="keywords" content="emacsvox-terminal-review (Emacsvox Generated Reference Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Reference-Concept-Index.html" rel="index" title="Reference Concept Index">
+<link href="Emacsvox-Commands-And-Options.html" rel="up" title="Emacsvox Commands And Options">
+<link href="emacsvox_002dterminal_002dreview_002ddisplay.html" rel="next" title="emacsvox-terminal-review-display">
+<link href="emacsvox_002dterminal_002dresults.html" rel="prev" title="emacsvox-terminal-results">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+pre.format-preformatted {font-family: inherit}
+span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="emacsvox_002dterminal_002dreview">
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002dterminal_002dreview_002ddisplay.html" accesskey="n" rel="next">emacsvox-terminal-review-display</a>, Previous: <a href="emacsvox_002dterminal_002dresults.html" accesskey="p" rel="prev">emacsvox-terminal-results</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="emacsvox_002dterminal_002dreview-1"><span>2.425 emacsvox-terminal-review<a class="copiable-link" href="#emacsvox_002dterminal_002dreview-1"> &para;</a></span></h3>
+
+<a class="anchor" id="emacsvox_002deat_002dreview"></a><p>See also <a class="ref" href="emacsvox_002dterminal_002dreview_002dmode.html">emacsvox-terminal-review-mode</a>, <a class="ref" href="emacsvox_002dterminal_002dcommands.html">emacsvox-terminal-commands</a>.
+</p>
+<p>Read the current display or the retained view in a review buffer.
+The review mode supplies the frozen values when it creates a buffer.
+</p>
+<ul class="mini-toc">
+<li><a href="#Emacsvox_002dTerminal_002dReview-Commands" accesskey="1">Emacsvox-Terminal-Review Commands</a></li>
+</ul>
+<div class="subsection-level-extent" id="Emacsvox_002dTerminal_002dReview-Commands">
+<h4 class="subsection"><span>2.425.1 Emacsvox-Terminal-Review Commands<a class="copiable-link" href="#Emacsvox_002dTerminal_002dReview-Commands"> &para;</a></span></h4>
+
+<ul class="mini-toc">
+<li><a href="#emacsvox_002deat_002ddescribe_002dlayout" accesskey="1">emacsvox-eat-describe-layout</a></li>
+<li><a href="#emacsvox_002deat_002dexplain_002dspeech" accesskey="2">emacsvox-eat-explain-speech</a></li>
+<li><a href="#emacsvox_002deat_002dspeak_002dactive_002darea" accesskey="3">emacsvox-eat-speak-active-area</a></li>
+<li><a href="#emacsvox_002deat_002dspeak_002dcompletion_002doutput" accesskey="4">emacsvox-eat-speak-completion-output</a></li>
+<li><a href="#emacsvox_002deat_002dspeak_002dcurrent_002drow" accesskey="5">emacsvox-eat-speak-current-row</a></li>
+<li><a href="#emacsvox_002deat_002dspeak_002dlast_002dchange" accesskey="6">emacsvox-eat-speak-last-change</a></li>
+<li><a href="#emacsvox_002deat_002dspeak_002dlikely_002dfocus" accesskey="7">emacsvox-eat-speak-likely-focus</a></li>
+<li><a href="#emacsvox_002deat_002dspeak_002dprompt" accesskey="8">emacsvox-eat-speak-prompt</a></li>
+<li><a href="#emacsvox_002deat_002dspeak_002dretained_002dmetadata" accesskey="9">emacsvox-eat-speak-retained-metadata</a></li>
+<li><a href="#emacsvox_002deat_002dspeak_002dretained_002dstatus">emacsvox-eat-speak-retained-status</a></li>
+<li><a href="#emacsvox_002deat_002dspeak_002dvim_002dselection">emacsvox-eat-speak-vim-selection</a></li>
+<li><a href="#emacsvox_002deat_002dspeak_002dvisible_002dscreen">emacsvox-eat-speak-visible-screen</a></li>
+<li><a href="#emacsvox_002dterminal_002ddescribe_002dlayout">emacsvox-terminal-describe-layout</a></li>
+<li><a href="#emacsvox_002dterminal_002dexplain_002dspeech">emacsvox-terminal-explain-speech</a></li>
+<li><a href="#emacsvox_002dterminal_002dspeak_002dactive_002darea">emacsvox-terminal-speak-active-area</a></li>
+<li><a href="#emacsvox_002dterminal_002dspeak_002dcompletion_002doutput">emacsvox-terminal-speak-completion-output</a></li>
+<li><a href="#emacsvox_002dterminal_002dspeak_002dcurrent_002drow">emacsvox-terminal-speak-current-row</a></li>
+<li><a href="#emacsvox_002dterminal_002dspeak_002dlast_002dchange">emacsvox-terminal-speak-last-change</a></li>
+<li><a href="#emacsvox_002dterminal_002dspeak_002dlikely_002dfocus">emacsvox-terminal-speak-likely-focus</a></li>
+<li><a href="#emacsvox_002dterminal_002dspeak_002dprompt">emacsvox-terminal-speak-prompt</a></li>
+<li><a href="#emacsvox_002dterminal_002dspeak_002dretained_002dmetadata">emacsvox-terminal-speak-retained-metadata</a></li>
+<li><a href="#emacsvox_002dterminal_002dspeak_002dretained_002dstatus">emacsvox-terminal-speak-retained-status</a></li>
+<li><a href="#emacsvox_002dterminal_002dspeak_002dvim_002dselection">emacsvox-terminal-speak-vim-selection</a></li>
+<li><a href="#emacsvox_002dterminal_002dspeak_002dvisible_002dscreen">emacsvox-terminal-speak-visible-screen</a></li>
+</ul>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002ddescribe_002dlayout">
+<h4 class="subsubsection"><span>2.425.1.1 emacsvox-eat-describe-layout<a class="copiable-link" href="#emacsvox_002deat_002ddescribe_002dlayout"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002ddescribe_002dlayout"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-describe-layout</strong> <var class="def-var-arguments">(&amp;optional details)</var><a class="copiable-link" href="#index-emacsvox_002deat_002ddescribe_002dlayout"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-w"></a><span><kbd class="kbd">C-e q w</kbd><a class="copiable-link" href="#index-C_002de-q-w"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002deat_002ddescribe_002dlayout-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Describe visible tmux panes or GNU Screen regions in Term, EAT or Ghostel.
+Identify the selected region, visible window numbers and names, and
+tmux zoom.  With prefix argument DETAILS, include one-based terminal
+rows and columns.  In frozen review describe the captured screen.
+
+(fn &amp;optional DETAILS)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dexplain_002dspeech">
+<h4 class="subsubsection"><span>2.425.1.2 emacsvox-eat-explain-speech<a class="copiable-link" href="#emacsvox_002deat_002dexplain_002dspeech"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dexplain_002dspeech"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-explain-speech</strong> <var class="def-var-arguments">(&amp;optional record)</var><a class="copiable-link" href="#index-emacsvox_002deat_002dexplain_002dspeech"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-e"></a><span><kbd class="kbd">C-e q e</kbd><a class="copiable-link" href="#index-C_002de-q-e"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002deat_002dexplain_002dspeech-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Explain this terminal profile, active layout, interaction and last decision.
+Include recognised window numbers and positions.  Omit window names
+and application text.  A result selected for speech can still be
+interrupted before playback.  In frozen review use the captured decision.
+
+With prefix argument RECORD, arm one interaction in a live terminal.
+Repeat with a prefix within a minute to hear the timing and replay the
+priority checks.  Keep only timing and decision categories in memory.
+Inspection forgets the record and sends no input to the terminal.
+
+(fn &amp;optional RECORD)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dspeak_002dactive_002darea">
+<h4 class="subsubsection"><span>2.425.1.3 emacsvox-eat-speak-active-area<a class="copiable-link" href="#emacsvox_002deat_002dspeak_002dactive_002darea"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dspeak_002dactive_002darea"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-speak-active-area</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dspeak_002dactive_002darea"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-b"></a><span><kbd class="kbd">C-e q b</kbd><a class="copiable-link" href="#index-C_002de-q-b"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dactive_002darea-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read the current terminal pane, document, editor window or selected control.
+Exclude recognised status bars and previews.  If the bounds are uncertain,
+use row or frozen screen review.  In frozen review read the captured area.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dspeak_002dcompletion_002doutput">
+<h4 class="subsubsection"><span>2.425.1.4 emacsvox-eat-speak-completion-output<a class="copiable-link" href="#emacsvox_002deat_002dspeak_002dcompletion_002doutput"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dspeak_002dcompletion_002doutput"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-speak-completion-output</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dspeak_002dcompletion_002doutput"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-c"></a><span><kbd class="kbd">C-e q c</kbd><a class="copiable-link" href="#index-C_002de-q-c"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dcompletion_002doutput-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the latest retained terminal candidate or help-row presentation.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dspeak_002dcurrent_002drow">
+<h4 class="subsubsection"><span>2.425.1.5 emacsvox-eat-speak-current-row<a class="copiable-link" href="#emacsvox_002deat_002dspeak_002dcurrent_002drow"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dspeak_002dcurrent_002drow"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-speak-current-row</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dspeak_002dcurrent_002drow"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-l"></a><span><kbd class="kbd">C-e q l</kbd><a class="copiable-link" href="#index-C_002de-q-l"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dcurrent_002drow-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the terminal cursor row from the latest retained screen snapshot.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dspeak_002dlast_002dchange">
+<h4 class="subsubsection"><span>2.425.1.6 emacsvox-eat-speak-last-change<a class="copiable-link" href="#emacsvox_002deat_002dspeak_002dlast_002dchange"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dspeak_002dlast_002dchange"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-speak-last-change</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dspeak_002dlast_002dchange"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-d"></a><span><kbd class="kbd">C-e q d</kbd><a class="copiable-link" href="#index-C_002de-q-d"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dlast_002dchange-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the most recent quiesced terminal change from retained state.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dspeak_002dlikely_002dfocus">
+<h4 class="subsubsection"><span>2.425.1.7 emacsvox-eat-speak-likely-focus<a class="copiable-link" href="#emacsvox_002deat_002dspeak_002dlikely_002dfocus"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dspeak_002dlikely_002dfocus"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-speak-likely-focus</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dspeak_002dlikely_002dfocus"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-h"></a><span><kbd class="kbd">C-e q h</kbd><a class="copiable-link" href="#index-C_002de-q-h"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dlikely_002dfocus-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the latest conservative terminal focus inference for review.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dspeak_002dprompt">
+<h4 class="subsubsection"><span>2.425.1.8 emacsvox-eat-speak-prompt<a class="copiable-link" href="#emacsvox_002deat_002dspeak_002dprompt"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dspeak_002dprompt"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-speak-prompt</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dspeak_002dprompt"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-p"></a><span><kbd class="kbd">C-e q p</kbd><a class="copiable-link" href="#index-C_002de-q-p"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dprompt-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read the most recently identified shell prompt.
+This explicit command works regardless of autospeak or prompt preference.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dspeak_002dretained_002dmetadata">
+<h4 class="subsubsection"><span>2.425.1.9 emacsvox-eat-speak-retained-metadata<a class="copiable-link" href="#emacsvox_002deat_002dspeak_002dretained_002dmetadata"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dspeak_002dretained_002dmetadata"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-speak-retained-metadata</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dspeak_002dretained_002dmetadata"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-i"></a><span><kbd class="kbd">C-e q i</kbd><a class="copiable-link" href="#index-C_002de-q-i"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dretained_002dmetadata-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the latest retained or explicitly frozen title/directory change.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dspeak_002dretained_002dstatus">
+<h4 class="subsubsection"><span>2.425.1.10 emacsvox-eat-speak-retained-status<a class="copiable-link" href="#emacsvox_002deat_002dspeak_002dretained_002dstatus"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dspeak_002dretained_002dstatus"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-speak-retained-status</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dspeak_002dretained_002dstatus"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-t"></a><span><kbd class="kbd">C-e q t</kbd><a class="copiable-link" href="#index-C_002de-q-t"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dretained_002dstatus-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read the current program report or the last retained terminal status.
+In Ghostel this includes any message the program sent with its report.
+In frozen review read the status captured with that screen.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dspeak_002dvim_002dselection">
+<h4 class="subsubsection"><span>2.425.1.11 emacsvox-eat-speak-vim-selection<a class="copiable-link" href="#emacsvox_002deat_002dspeak_002dvim_002dselection"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dspeak_002dvim_002dselection"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-speak-vim-selection</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dspeak_002dvim_002dselection"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-x"></a><span><kbd class="kbd">C-e q x</kbd><a class="copiable-link" href="#index-C_002de-q-x"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dvim_002dselection-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read the visible Vim selection in this terminal or frozen review.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dspeak_002dvisible_002dscreen">
+<h4 class="subsubsection"><span>2.425.1.12 emacsvox-eat-speak-visible-screen<a class="copiable-link" href="#emacsvox_002deat_002dspeak_002dvisible_002dscreen"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dspeak_002dvisible_002dscreen"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-speak-visible-screen</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dspeak_002dvisible_002dscreen"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-s"></a><span><kbd class="kbd">C-e q s</kbd><a class="copiable-link" href="#index-C_002de-q-s"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002deat_002dspeak_002dvisible_002dscreen-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak a bounded frozen copy of the latest retained terminal screen.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002ddescribe_002dlayout">
+<h4 class="subsubsection"><span>2.425.1.13 emacsvox-terminal-describe-layout<a class="copiable-link" href="#emacsvox_002dterminal_002ddescribe_002dlayout"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002ddescribe_002dlayout"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-describe-layout</strong> <var class="def-var-arguments">(&amp;optional details)</var><a class="copiable-link" href="#index-emacsvox_002dterminal_002ddescribe_002dlayout"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002ddescribe_002dlayout-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Describe visible tmux panes or GNU Screen regions in Term, EAT or Ghostel.
+Identify the selected region, visible window numbers and names, and
+tmux zoom.  With prefix argument DETAILS, include one-based terminal
+rows and columns.  In frozen review describe the captured screen.
+
+(fn &amp;optional DETAILS)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dexplain_002dspeech">
+<h4 class="subsubsection"><span>2.425.1.14 emacsvox-terminal-explain-speech<a class="copiable-link" href="#emacsvox_002dterminal_002dexplain_002dspeech"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dexplain_002dspeech"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-explain-speech</strong> <var class="def-var-arguments">(&amp;optional record)</var><a class="copiable-link" href="#index-emacsvox_002dterminal_002dexplain_002dspeech"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dexplain_002dspeech-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Explain this terminal profile, active layout, interaction and last decision.
+Include recognised window numbers and positions.  Omit window names
+and application text.  A result selected for speech can still be
+interrupted before playback.  In frozen review use the captured decision.
+
+With prefix argument RECORD, arm one interaction in a live terminal.
+Repeat with a prefix within a minute to hear the timing and replay the
+priority checks.  Keep only timing and decision categories in memory.
+Inspection forgets the record and sends no input to the terminal.
+
+(fn &amp;optional RECORD)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dspeak_002dactive_002darea">
+<h4 class="subsubsection"><span>2.425.1.15 emacsvox-terminal-speak-active-area<a class="copiable-link" href="#emacsvox_002dterminal_002dspeak_002dactive_002darea"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dspeak_002dactive_002darea"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-speak-active-area</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dspeak_002dactive_002darea"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dactive_002darea-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read the current terminal pane, document, editor window or selected control.
+Exclude recognised status bars and previews.  If the bounds are uncertain,
+use row or frozen screen review.  In frozen review read the captured area.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dspeak_002dcompletion_002doutput">
+<h4 class="subsubsection"><span>2.425.1.16 emacsvox-terminal-speak-completion-output<a class="copiable-link" href="#emacsvox_002dterminal_002dspeak_002dcompletion_002doutput"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dspeak_002dcompletion_002doutput"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-speak-completion-output</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dspeak_002dcompletion_002doutput"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dcompletion_002doutput-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the latest retained terminal candidate or help-row presentation.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dspeak_002dcurrent_002drow">
+<h4 class="subsubsection"><span>2.425.1.17 emacsvox-terminal-speak-current-row<a class="copiable-link" href="#emacsvox_002dterminal_002dspeak_002dcurrent_002drow"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dspeak_002dcurrent_002drow"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-speak-current-row</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dspeak_002dcurrent_002drow"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dcurrent_002drow-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the terminal cursor row from the latest retained screen snapshot.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dspeak_002dlast_002dchange">
+<h4 class="subsubsection"><span>2.425.1.18 emacsvox-terminal-speak-last-change<a class="copiable-link" href="#emacsvox_002dterminal_002dspeak_002dlast_002dchange"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dspeak_002dlast_002dchange"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-speak-last-change</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dspeak_002dlast_002dchange"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dlast_002dchange-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the most recent quiesced terminal change from retained state.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dspeak_002dlikely_002dfocus">
+<h4 class="subsubsection"><span>2.425.1.19 emacsvox-terminal-speak-likely-focus<a class="copiable-link" href="#emacsvox_002dterminal_002dspeak_002dlikely_002dfocus"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dspeak_002dlikely_002dfocus"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-speak-likely-focus</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dspeak_002dlikely_002dfocus"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dlikely_002dfocus-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the latest conservative terminal focus inference for review.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dspeak_002dprompt">
+<h4 class="subsubsection"><span>2.425.1.20 emacsvox-terminal-speak-prompt<a class="copiable-link" href="#emacsvox_002dterminal_002dspeak_002dprompt"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dspeak_002dprompt"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-speak-prompt</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dspeak_002dprompt"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dprompt-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read the most recently identified shell prompt.
+This explicit command works regardless of autospeak or prompt preference.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dspeak_002dretained_002dmetadata">
+<h4 class="subsubsection"><span>2.425.1.21 emacsvox-terminal-speak-retained-metadata<a class="copiable-link" href="#emacsvox_002dterminal_002dspeak_002dretained_002dmetadata"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dspeak_002dretained_002dmetadata"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-speak-retained-metadata</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dspeak_002dretained_002dmetadata"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dretained_002dmetadata-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the latest retained or explicitly frozen title/directory change.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dspeak_002dretained_002dstatus">
+<h4 class="subsubsection"><span>2.425.1.22 emacsvox-terminal-speak-retained-status<a class="copiable-link" href="#emacsvox_002dterminal_002dspeak_002dretained_002dstatus"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dspeak_002dretained_002dstatus"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-speak-retained-status</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dspeak_002dretained_002dstatus"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dretained_002dstatus-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read the current program report or the last retained terminal status.
+In Ghostel this includes any message the program sent with its report.
+In frozen review read the status captured with that screen.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dspeak_002dvim_002dselection">
+<h4 class="subsubsection"><span>2.425.1.23 emacsvox-terminal-speak-vim-selection<a class="copiable-link" href="#emacsvox_002dterminal_002dspeak_002dvim_002dselection"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dspeak_002dvim_002dselection"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-speak-vim-selection</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dspeak_002dvim_002dselection"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dvim_002dselection-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read the visible Vim selection in this terminal or frozen review.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dspeak_002dvisible_002dscreen">
+<h4 class="subsubsection"><span>2.425.1.24 emacsvox-terminal-speak-visible-screen<a class="copiable-link" href="#emacsvox_002dterminal_002dspeak_002dvisible_002dscreen"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dspeak_002dvisible_002dscreen"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-speak-visible-screen</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dspeak_002dvisible_002dscreen"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dvisible_002dscreen-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak a bounded frozen copy of the latest retained terminal screen.
+</pre></div>
+</dd></dl>
+
+</div>
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002dterminal_002dreview_002ddisplay.html">emacsvox-terminal-review-display</a>, Previous: <a href="emacsvox_002dterminal_002dresults.html">emacsvox-terminal-results</a>, Up: <a href="Emacsvox-Commands-And-Options.html">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

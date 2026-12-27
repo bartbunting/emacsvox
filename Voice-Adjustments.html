@@ -43,16 +43,16 @@ Next: <a href="Voice-Fallbacks.html" accesskey="n" rel="next">Choose And Tune Fa
 
 <p>Change one field at a time and compare with <kbd class="kbd">B</kbd>. Portable controls are not
 measurements in Hertz or decibels, and equal values may sound different on
-different engines. Most numeric fields use integer levels zero through nine;
-Relative Rate is the exception.
+different engines. Most numeric fields use whole levels from zero through nine.
 </p>
 <ul class="itemize mark-bullet">
-<li><em class="emph">Relative Rate</em> ranges from -20 to 20. Negative requests slower speech,
-positive faster, and zero leaves base rate unchanged. Engine-relative steps
-are not words per minute. A stronger contextual value replaces rather than
-adds to this one.
-</li><li><em class="emph">Average Pitch</em> requests lower or higher overall pitch. Start with a small
-contrast between voices for related content.
+<li><em class="emph">Relative Rate</em> ranges from -20 to 20. With Omnivox it adds points to
+the current 0–100 rate. For example, at 75 an offset of -1 gives 74 and
++4 gives 79. Zero keeps the base rate. A stronger contextual value
+replaces the voice&rsquo;s offset.
+</li><li><em class="emph">Average Pitch</em> accepts decimals from 0 to 9. Omnivox uses the value you
+enter, so you can try <code class="code">4.2</code> between <code class="code">4</code> and <code class="code">4.5</code>. Standalone adapters with
+whole-level pitch tables round to the nearest level, with <code class="code">4.5</code> rounding to <code class="code">5</code>.
 </li><li><em class="emph">Pitch Range</em> requests less or more pitch variation; supported low settings
 can sound monotone and higher settings more varied.
 </li><li><em class="emph">Stress</em> requests emphasis according to the engine&rsquo;s implementation.
@@ -63,8 +63,9 @@ samples rather than treating it as volume.
 output arrangement also matters.
 </li><li><em class="emph">Low-pass Amount</em> and <em class="emph">High-pass Amount</em> remove high and low frequencies,
 respectively. Zero is neutral and nine strongest.
-</li><li><em class="emph">Reverb</em> adds reverberation, <em class="emph">Echo</em> delayed repeats, and <em class="emph">Chorus</em> a doubled
-voice. Zero disables each; higher values increase it.
+</li><li><em class="emph">Reverb</em> adds reverberation and accepts decimals from 0 to 9. Enter <code class="code">4.05</code>
+for 45%. <em class="emph">Echo</em> adds delayed repeats and <em class="emph">Chorus</em> a doubled voice. Zero
+disables each effect and higher values increase it.
 </li><li><em class="emph">Portable Fallback Family</em>, where offered, is a compatibility hint. Use
 <em class="emph">Physical voice</em> for an installed choice. Family is outside complete Omnivox
 voice preview.

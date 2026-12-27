@@ -42,10 +42,12 @@ Next: <a href="Notmuch-Speech-And-Privacy.html" accesskey="n" rel="next">Choose 
 <a class="index-entry-id" id="index-tags_002c-Notmuch"></a>
 <a class="index-entry-id" id="index-archiving_002c-Notmuch"></a>
 
-<p>Emacsvox compares displayed tags before and after an interactive change and
-reports actual additions and removals. Adding an existing tag or removing an
-absent tag reports &ldquo;Tags unchanged&rdquo;. Errors and cancelled commands do not
-produce success feedback.
+<p>Emacsvox compares displayed tags before and after an interactive change.
+In Show, adding a tag the message already has or removing an absent tag
+reports “Tags unchanged”. A Search row lists tags held by any message in
+the thread. If just one of two messages has a tag, applying it to both
+leaves the displayed list the same. You hear “Tag changes applied” when
+the row cannot tell you which messages changed.
 </p>
 <p>These Show commands receive result-aware feedback:
 </p>
@@ -67,9 +69,11 @@ produce success feedback.
 </p></dd>
 </dl>
 
-<p>Archive feedback distinguishes a real change, unchanged archive tags, and an
-unset <code class="code">notmuch-archive-tags</code>. Movement wrappers combine the result instead of
-duplicating the feedback of nested tag or archive commands.
+<p>Archiving reports the change, whether the archive tags were already in
+the requested state, or whether <code class="code">notmuch-archive-tags</code> is unset. When a
+Search row cannot establish the change, you hear “Archive tags applied”.
+If the command moves to another message or thread, you also hear the
+destination.
 </p>
 </div>
 

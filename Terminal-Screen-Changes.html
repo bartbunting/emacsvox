@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Screen Changes (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Screen Changes (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Screen Changes (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Automatic-Feedback.html" rel="up" title="EAT Automatic Feedback">
+<link href="Terminal-Input-Feedback.html" rel="prev" title="Terminal Input Feedback">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Terminal-Screen-Changes">
+<div class="nav-panel">
+<p>
+Previous: <a href="Terminal-Input-Feedback.html" accesskey="p" rel="prev">Hear input and deletion results</a>, Up: <a href="EAT-Automatic-Feedback.html" accesskey="u" rel="up">Automatic Terminal Feedback</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Bells-and-application_002dscreen-changes"><span>12.1.5 Bells and application-screen changes<a class="copiable-link" href="#Bells-and-application_002dscreen-changes"> &para;</a></span></h4>
+
+<p>By default you hear the configured bell without a “Terminal bell” label.
+To add a spoken label, use an aural rule matching module <code class="code">terminal</code>,
+role <code class="code">command-interaction</code>, event <code class="code">command-terminal-bell</code> and occasion
+<code class="code">notification</code>. Place the label before or after the event. Existing
+rules for module <code class="code">eat</code> still apply to all three terminals. Bell
+notifications remain rate-limited and follow the same restrictions
+on focus, the live cursor and protected input.
+</p>
+<p>“Terminal application screen entered” means a program has switched
+to the alternate screen. This separate display lets a program redraw
+rows while the terminal keeps the main screen for your return. You
+may hear the announcement when you start <code class="code">tmux</code>. A program inside it
+can use the same screen without another announcement. “Terminal
+application screen exited” tells you the main screen is back.
+When Emacsvox recognises the return to the shell after <kbd class="kbd">C-b d</kbd> in
+<code class="code">tmux</code> or <kbd class="kbd">C-a d</kbd> in GNU Screen, you hear “tmux detached” or
+“Screen detached”. The programs in that session can still be running.
+</p>
+<p>When you start <code class="code">less</code>, <code class="code">fzf</code>, <code class="code">htop</code>, Midnight Commander (<code class="code">mc</code>),
+<code class="code">whiptail</code>, <code class="code">dialog</code> or <code class="code">alsamixer</code> directly, the first result can tell
+you where you are. At normal or verbose detail you hear that result
+without a separate entry announcement. If Emacsvox cannot confirm
+the opening display, you can still hear the screen change after a
+short wait.
+</p>
+<p>Emacsvox can announce the row reached by an arrow key or a change in
+selection. A highlighted row alone can mean several things. Use
+<a data-manual="emacsvox" href="./EAT-Screen-Review.html#EAT-Screen-Review">screen review</a> to inspect an uncertain change.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Previous: <a href="Terminal-Input-Feedback.html">Hear input and deletion results</a>, Up: <a href="EAT-Automatic-Feedback.html">Automatic Terminal Feedback</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

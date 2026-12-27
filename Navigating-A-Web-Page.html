@@ -67,6 +67,16 @@ Control-s, not the unmodified <kbd class="kbd">s</kbd> key used for a readable v
 the current rendered buffer; it does not submit a web search or find text
 that was never loaded into the page.
 </p>
+<a class="anchor" id="eww_002dhtml_002dtables"></a>
+<p>Within a rectangular HTML table, <kbd class="kbd">M-.</kbd> reads the cell at point. Use
+Control-Meta-up/down to follow its column and stop at the first or last row.
+The ordinary arrows, <kbd class="kbd">C-n</kbd> and <kbd class="kbd">C-p</kbd> can take you into the surrounding text.
+Meta-up/down also follows the column. Meta-left/right moves one cell at a
+time in reading order. <kbd class="kbd">M-,</kbd> gives the dimensions.
+Press <kbd class="kbd">C-t</kbd> to open the table in the <a class="ref" href="Browsing-Structure.html">table browser</a>, where
+you can copy a cell, row or column. The view retains the page’s header row
+when present. In a headerless table, the first row counts as data.
+</p>
 <p>Use the original page when checking whether information is genuinely absent.
 A readable or filtered view can omit menus, tables or other useful material.
 The recovery procedure below explains restoring the page without treating a

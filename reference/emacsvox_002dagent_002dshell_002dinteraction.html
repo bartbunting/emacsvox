@@ -16,11 +16,13 @@
 <link href="Reference-Concept-Index.html" rel="index" title="Reference Concept Index">
 <link href="Emacsvox-Commands-And-Options.html" rel="up" title="Emacsvox Commands And Options">
 <link href="emacsvox_002dagent_002dshell_002dmotion.html" rel="next" title="emacsvox-agent-shell-motion">
-<link href="emacsvox_002dagent_002dshell_002devents.html" rel="prev" title="emacsvox-agent-shell-events">
+<link href="emacsvox_002dagent_002dshell_002dframes.html" rel="prev" title="emacsvox-agent-shell-frames">
 <style type="text/css">
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+pre.format-preformatted {font-family: inherit}
 span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -32,10 +34,10 @@ span:hover a.copiable-link {visibility: visible}
 <div class="section-level-extent" id="emacsvox_002dagent_002dshell_002dinteraction">
 <div class="nav-panel">
 <p>
-Next: <a href="emacsvox_002dagent_002dshell_002dmotion.html" accesskey="n" rel="next">emacsvox-agent-shell-motion</a>, Previous: <a href="emacsvox_002dagent_002dshell_002devents.html" accesskey="p" rel="prev">emacsvox-agent-shell-events</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="emacsvox_002dagent_002dshell_002dmotion.html" accesskey="n" rel="next">emacsvox-agent-shell-motion</a>, Previous: <a href="emacsvox_002dagent_002dshell_002dframes.html" accesskey="p" rel="prev">emacsvox-agent-shell-frames</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="emacsvox_002dagent_002dshell_002dinteraction-1"><span>2.19 emacsvox-agent-shell-interaction<a class="copiable-link" href="#emacsvox_002dagent_002dshell_002dinteraction-1"> &para;</a></span></h3>
+<h3 class="section" id="emacsvox_002dagent_002dshell_002dinteraction-1"><span>2.20 emacsvox-agent-shell-interaction<a class="copiable-link" href="#emacsvox_002dagent_002dshell_002dinteraction-1"> &para;</a></span></h3>
 
 <p>Handle questions, session settings, steering, push, queue and compose
 outcomes. Keep callback generations and interaction snapshots with cleanup.
@@ -44,6 +46,79 @@ these helpers.
 Load through &lsquo;emacsvox-agent-shell&rsquo;. Loading definitions installs no advice
 or buffer hooks.
 </p>
+<ul class="mini-toc">
+<li><a href="#Emacsvox_002dAgent_002dShell_002dInteraction-Commands" accesskey="1">Emacsvox-Agent-Shell-Interaction Commands</a></li>
+</ul>
+<div class="subsection-level-extent" id="Emacsvox_002dAgent_002dShell_002dInteraction-Commands">
+<h4 class="subsection"><span>2.20.1 Emacsvox-Agent-Shell-Interaction Commands<a class="copiable-link" href="#Emacsvox_002dAgent_002dShell_002dInteraction-Commands"> &para;</a></span></h4>
+
+<ul class="mini-toc">
+<li><a href="#emacsvox_002dagent_002dshell_002dcycle_002dspeech_002dlevel" accesskey="1">emacsvox-agent-shell-cycle-speech-level</a></li>
+<li><a href="#emacsvox_002dagent_002dshell_002djump_002dto_002dpending_002dquestion" accesskey="2">emacsvox-agent-shell-jump-to-pending-question</a></li>
+<li><a href="#emacsvox_002dagent_002dshell_002dselect_002dbackground_002dspeech_002dlevel" accesskey="3">emacsvox-agent-shell-select-background-speech-level</a></li>
+<li><a href="#emacsvox_002dagent_002dshell_002dselect_002dspeech_002dlevel" accesskey="4">emacsvox-agent-shell-select-speech-level</a></li>
+</ul>
+<div class="subsubsection-level-extent" id="emacsvox_002dagent_002dshell_002dcycle_002dspeech_002dlevel">
+<h4 class="subsubsection"><span>2.20.1.1 emacsvox-agent-shell-cycle-speech-level<a class="copiable-link" href="#emacsvox_002dagent_002dshell_002dcycle_002dspeech_002dlevel"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dagent_002dshell_002dcycle_002dspeech_002dlevel"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-agent-shell-cycle-speech-level</strong> <var class="def-var-arguments">(&amp;optional reset)</var><a class="copiable-link" href="#index-emacsvox_002dagent_002dshell_002dcycle_002dspeech_002dlevel"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dagent_002dshell_002dcycle_002dspeech_002dlevel-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Cycle automatic speech for the current agent-shell session.
+Cycle from the effective level toward less speech: full, response, notify,
+quiet, then full again.  With prefix argument RESET, restore ‘auto’ so focus
+selects the configured foreground or background level.
+
+(fn &amp;optional RESET)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dagent_002dshell_002djump_002dto_002dpending_002dquestion">
+<h4 class="subsubsection"><span>2.20.1.2 emacsvox-agent-shell-jump-to-pending-question<a class="copiable-link" href="#emacsvox_002dagent_002dshell_002djump_002dto_002dpending_002dquestion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dagent_002dshell_002djump_002dto_002dpending_002dquestion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-agent-shell-jump-to-pending-question</strong><a class="copiable-link" href="#index-emacsvox_002dagent_002dshell_002djump_002dto_002dpending_002dquestion"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dagent_002dshell_002djump_002dto_002dpending_002dquestion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move to this conversation’s newest unanswered question and speak it.
+Use the selected window.  If no question is waiting, speak that result
+and leave point and any unsent draft in place.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dagent_002dshell_002dselect_002dbackground_002dspeech_002dlevel">
+<h4 class="subsubsection"><span>2.20.1.3 emacsvox-agent-shell-select-background-speech-level<a class="copiable-link" href="#emacsvox_002dagent_002dshell_002dselect_002dbackground_002dspeech_002dlevel"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dagent_002dshell_002dselect_002dbackground_002dspeech_002dlevel"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-agent-shell-select-background-speech-level</strong><a class="copiable-link" href="#index-emacsvox_002dagent_002dshell_002dselect_002dbackground_002dspeech_002dlevel"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dagent_002dshell_002dselect_002dbackground_002dspeech_002dlevel-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Select the automatic speech level shared by background sessions.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dagent_002dshell_002dselect_002dspeech_002dlevel">
+<h4 class="subsubsection"><span>2.20.1.4 emacsvox-agent-shell-select-speech-level<a class="copiable-link" href="#emacsvox_002dagent_002dshell_002dselect_002dspeech_002dlevel"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dagent_002dshell_002dselect_002dspeech_002dlevel"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-agent-shell-select-speech-level</strong><a class="copiable-link" href="#index-emacsvox_002dagent_002dshell_002dselect_002dspeech_002dlevel"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dagent_002dshell_002dselect_002dspeech_002dlevel-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Select the automatic speech level for the current agent-shell session.
+</pre></div>
+</dd></dl>
+
+</div>
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002dagent_002dshell_002dmotion.html">emacsvox-agent-shell-motion</a>, Previous: <a href="emacsvox_002dagent_002dshell_002dframes.html">emacsvox-agent-shell-frames</a>, Up: <a href="Emacsvox-Commands-And-Options.html">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

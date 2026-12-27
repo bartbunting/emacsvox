@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Midnight Commander (Emacsvox User Manual)</title>
+
+<meta name="description" content="Midnight Commander (Emacsvox User Manual)">
+<meta name="keywords" content="Midnight Commander (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Full_002dscreen-Applications.html" rel="up" title="EAT Full-screen Applications">
+<link href="Terminal-Dialogues.html" rel="next" title="Terminal Dialogues">
+<link href="Terminal-Process-Lists.html" rel="prev" title="Terminal Process Lists">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Midnight-Commander">
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Dialogues.html" accesskey="n" rel="next">Choose an item in whiptail or dialog</a>, Previous: <a href="Terminal-Process-Lists.html" accesskey="p" rel="prev">Read process lists in top and htop</a>, Up: <a href="EAT-Full_002dscreen-Applications.html" accesskey="u" rel="up">Full-screen Applications And Limitations</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Browse-files-in-Midnight-Commander"><span>12.7.5 Browse files in Midnight Commander<a class="copiable-link" href="#Browse-files-in-Midnight-Commander"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-Midnight-Commander_002c-terminal"></a>
+<a class="index-entry-id" id="index-mc_002c-terminal"></a>
+<a class="index-entry-id" id="index-file-panels_002c-terminal"></a>
+
+<p>If Midnight Commander is installed, run <code class="code">mc</code> in semi-character or
+character mode. With the usual English display and two panels side by
+side, you hear the active panel, directory and selected entry.
+</p>
+<p>In Midnight Commander you can send Escape followed by a digit in
+place of a function key. This is useful in Term character mode, where
+<kbd class="kbd">F3</kbd> can start an Emacs keyboard macro. Use <kbd class="kbd">M-3</kbd> for <kbd class="kbd">F3</kbd> and <kbd class="kbd">M-0</kbd>
+for <kbd class="kbd">F10</kbd>. In EAT semi-character mode, press <kbd class="kbd">C-q</kbd> before the function
+key, as in <kbd class="kbd">C-q F3</kbd>. In EAT character mode or Ghostel, press the
+function key directly.
+</p>
+<p>Use Up and Down to hear each name, file type, size and modification
+date or time as displayed. “Parent directory” takes you up one level
+when you press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. Press <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> to switch panels. You hear the
+panel and directory again, even if both panels show the same file.
+</p>
+<p>Midnight Commander can shorten long names to fit the list. Emacsvox
+uses the longer name from the detail line when it matches the entry.
+If you hear a panel row number, several visible entries share a
+shortened name. Count from the first entry below the headings.
+Enlarge the pane to check the name before a file operation.
+</p>
+<p>Press Insert to mark or unmark a file. When the marked count changes,
+you hear which file changed before the entry you reached. Press
+<kbd class="kbd">C-e q b</kbd> to check the selection. You also hear the link target,
+marked total and command you are typing when these are visible.
+</p>
+<p>To read a text file, select it and press <kbd class="kbd">F3</kbd>. In the internal viewer
+you hear the first page. Press Down or <kbd class="kbd"><kbd class="key">RET</kbd></kbd> for the new bottom line,
+Up for the new top line and <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> for the next page. Press <kbd class="kbd">C-e q b</kbd>
+to repeat the page or <kbd class="kbd">F3</kbd> to return to the file panel.
+</p>
+<p>Press <kbd class="kbd">F9</kbd> for the menu bar. Press Down to open a menu and hear the
+selected item. Use the arrows to hear each choice and its key when
+shown. Press <kbd class="kbd">F10</kbd> to return to the panel. <kbd class="kbd">F2</kbd> opens the User menu.
+</p>
+<p>In a dialogue you hear the question and the focused field or button.
+For example, <kbd class="kbd">F5</kbd> opens Copy. Check the destination with <kbd class="kbd">C-e q b</kbd>
+and use <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> to hear the next control. To cancel, send <kbd class="kbd">C-g</kbd>. In
+EAT semi-character mode press <kbd class="kbd">C-q C-g</kbd>. Listen for the panel and
+file name again. Check the focused button before pressing
+<kbd class="kbd"><kbd class="key">RET</kbd></kbd>, especially if <kbd class="kbd">F8</kbd> has opened a deletion question.
+</p>
+<p>Emacsvox needs the panel headings, function keys and a clear
+selection. If the pane is too narrow or a choice is off screen,
+try enlarging the pane. Use <kbd class="kbd">C-e q r</kbd> to inspect the visible rows
+and <kbd class="kbd">q</kbd> to return. From the file panels, <kbd class="kbd">F10</kbd> quits Midnight
+Commander.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Dialogues.html">Choose an item in whiptail or dialog</a>, Previous: <a href="Terminal-Process-Lists.html">Read process lists in top and htop</a>, Up: <a href="EAT-Full_002dscreen-Applications.html">Full-screen Applications And Limitations</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

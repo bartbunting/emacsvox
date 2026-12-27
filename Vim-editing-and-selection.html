@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Vim editing and selection (Emacsvox User Manual)</title>
+
+<meta name="description" content="Vim editing and selection (Emacsvox User Manual)">
+<meta name="keywords" content="Vim editing and selection (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Vim-in-EAT.html" rel="up" title="Vim in EAT">
+<link href="Vim-search-and-command-results.html" rel="next" title="Vim search and command results">
+<link href="Vim-navigation.html" rel="prev" title="Vim navigation">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Vim-editing-and-selection">
+<div class="nav-panel">
+<p>
+Next: <a href="Vim-search-and-command-results.html" accesskey="n" rel="next">Search and read command results</a>, Previous: <a href="Vim-navigation.html" accesskey="p" rel="prev">Move around a file</a>, Up: <a href="Vim-in-EAT.html" accesskey="u" rel="up">Edit with Vim</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Edit-text-and-review-selections"><span>12.9.2 Edit text and review selections<a class="copiable-link" href="#Edit-text-and-review-selections"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-Vim-selections"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dvim_002dselection"></a>
+<a class="index-entry-id" id="index-C_002de-q-x-_0028terminal_0029"></a>
+
+<p>From Normal mode, press <kbd class="kbd">o</kbd> to open a line below the cursor or <kbd class="kbd">cw</kbd> to
+change the current word. Both enter Insert mode. As Vim displays what you
+type, Emacsvox follows your character, word and line echo settings.
+Backspace plays your deletion cue and speaks the character removed. <kbd class="kbd">C-w</kbd>
+erases a word and <kbd class="kbd">C-u</kbd> erases the text back to the start of the insertion
+or line. You hear the text that disappeared. <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> reports the column you
+reach.
+</p>
+<p>For keyword completion in Insert mode, use <kbd class="kbd">C-n</kbd> and <kbd class="kbd">C-p</kbd>. For a
+filename, start with <kbd class="kbd">C-x C-f</kbd>, then use <kbd class="kbd">C-n</kbd> and <kbd class="kbd">C-p</kbd> to hear the
+name and match position. <kbd class="kbd">C-y</kbd> accepts the candidate and <kbd class="kbd">C-e</kbd> cancels
+when sent to Vim.
+</p>
+<ul class="itemize mark-bullet">
+<li>In Term character mode use <kbd class="kbd">C-x C-f</kbd> to start filename completion,
+or <kbd class="kbd">C-x C-x C-f</kbd> if <kbd class="kbd">M-x ansi-term</kbd> made <kbd class="kbd">C-x</kbd> a prefix. Use <kbd class="kbd">C-y</kbd>
+to accept or <kbd class="kbd">C-e C-e</kbd> to cancel.
+</li><li>In semi-character mode, use <kbd class="kbd">C-q C-x C-f</kbd> to start filename completion,
+<kbd class="kbd">C-q C-y</kbd> to accept or <kbd class="kbd">C-q C-e</kbd> to cancel. In EAT or Ghostel character
+mode with the default speech prefix, press <kbd class="kbd">M-<kbd class="key">RET</kbd></kbd> to return to
+semi-character mode, then <kbd class="kbd">C-q C-e</kbd> to cancel.
+</li></ul>
+
+<p>In Normal mode, <kbd class="kbd">x</kbd>, <kbd class="kbd">dw</kbd>, <kbd class="kbd">diw</kbd>, <kbd class="kbd">D</kbd> and <kbd class="kbd">dd</kbd> use the deletion cue and
+read what Vim&rsquo;s redraw identifies. Use <kbd class="kbd">D</kbd> or <kbd class="kbd">d$</kbd> to delete from the
+cursor to the end of the line. A counted deletion such as <kbd class="kbd">3dd</kbd> can
+report Vim&rsquo;s count and the line now under the cursor. If the original
+line was missing from the terminal, <kbd class="kbd">x</kbd> can read the resulting line.
+</p>
+<p>With <kbd class="kbd">yw</kbd> or <kbd class="kbd">yy</kbd> you hear the word or line you asked Vim to copy. Use
+<kbd class="kbd">y$</kbd> to copy from the cursor to the line end, <kbd class="kbd">y0</kbd> to copy back to the
+start, or <kbd class="kbd">y^</kbd> to copy to the first nonblank character. Emacsvox names
+the motion and reads the text it can identify on screen. For a counted
+yank, such as <kbd class="kbd">3yy</kbd> or <kbd class="kbd">y2w</kbd>, you hear the requested extent or the line
+count Vim reports. Press <kbd class="kbd">p</kbd> to paste and hear the inserted text.
+</p>
+<p>To replace one character, press <kbd class="kbd">r</kbd> followed by its replacement. You hear
+what changed. The tilde key changes case, <kbd class="kbd">J</kbd> joins lines and reads the
+result, and <kbd class="kbd">&gt;&gt;</kbd> or <kbd class="kbd">&lt;&lt;</kbd> reports the new indentation. Repeat a change
+with <kbd class="kbd">.</kbd> or undo it with <kbd class="kbd">u</kbd> to hear the result. Emacsvox also announces
+Replace mode when Vim displays its mode label. With Vim&rsquo;s standard
+English mode labels hidden, visible typing and movement can still give
+feedback.
+</p>
+<p>To select text in Normal mode, press <kbd class="kbd">v</kbd> for characters, <kbd class="kbd">V</kbd> for lines
+or <kbd class="kbd">C-v</kbd> for a rectangular block. As you move the cursor in Visual mode,
+you hear the extent of the selection. Press <kbd class="kbd">o</kbd> to move the other end,
+or use <kbd class="kbd">gv</kbd> in Normal mode to restore the previous selection. For a short selection you also
+hear the text, including a selected space or blank line. For a longer
+selection, press <kbd class="kbd">C-e q x</kbd> to read the portion on screen. In frozen
+review, <kbd class="kbd">x</kbd> reads the selection as it appeared when you opened the review.
+</p>
+<p>Create a fold with a motion such as <kbd class="kbd">zf2j</kbd>. When Vim displays the closed
+fold, you hear its line count and summary. <kbd class="kbd">zo</kbd> opens the fold and reads
+the exposed line. <kbd class="kbd">zc</kbd> closes it.
+</p>
+<p>Press <kbd class="kbd">qa</kbd> to record a macro in register a. Emacsvox announces the
+register when Vim displays it and the end of recording when you press <kbd class="kbd">q</kbd>
+to stop. Play the macro with <kbd class="kbd">@a</kbd> or repeat it with <kbd class="kbd">@@</kbd>. Emacsvox
+describes the visible result. If it has observed a Normal-mode action and
+the replay leaves the screen unchanged, you hear that the replay was
+requested.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Vim-search-and-command-results.html">Search and read command results</a>, Previous: <a href="Vim-navigation.html">Move around a file</a>, Up: <a href="Vim-in-EAT.html">Edit with Vim</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

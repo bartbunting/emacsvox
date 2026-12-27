@@ -21,6 +21,7 @@
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -35,12 +36,36 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="emacsvox_002daural_002dspatial.html" accesskey="n" rel="next">emacsvox-aural-spatial</a>, Previous: <a href="emacsvox_002daural_002dsound_002dpacks.html" accesskey="p" rel="prev">emacsvox-aural-sound-packs</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="emacsvox_002daural_002dsource-1"><span>2.64 emacsvox-aural-source<a class="copiable-link" href="#emacsvox_002daural_002dsource-1"> &para;</a></span></h3>
+<h3 class="section" id="emacsvox_002daural_002dsource-1"><span>2.65 emacsvox-aural-source<a class="copiable-link" href="#emacsvox_002daural_002dsource-1"> &para;</a></span></h3>
 
 <p>Immutable submission context, semantic text properties, source formatting
 records, and data-only face snapshots captured before speech text enters a
 scratch buffer.  This module does not compile or queue presentations.
 </p>
+<ul class="mini-toc">
+<li><a href="#emacsvox_002daural_002dsource-Options" accesskey="1">emacsvox-aural-source Options</a></li>
+</ul>
+<div class="subsection-level-extent" id="emacsvox_002daural_002dsource-Options">
+<h4 class="subsection"><span>2.65.1 emacsvox-aural-source Options<a class="copiable-link" href="#emacsvox_002daural_002dsource-Options"> &para;</a></span></h4>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-40"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-folded-content-feedback</var><a class="copiable-link" href="#index-User-Option-40"> &para;</a></span></dt>
+<dd><pre class="verbatim">How to cue folded text in Org, Markdown, and the table browser.
+By default, play the ellipses sound once if the reading skips text.
+Also say “Hidden text” for a value that is entirely folded.  Choose
+speech or both to hear that phrase at each gap in a value too.
+</pre>
+<pre class="verbatim">The sound choice omits the phrase while auditory icons are on.
+With icons off, a fully folded value always says “Hidden text”.
+This setting leaves copying and ordinary line reading unchanged.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">automatic
+</pre>
+</dd></dl>
+
+</div>
 </div>
 
 

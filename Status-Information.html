@@ -38,8 +38,22 @@ Previous: <a href="Voice_002dlock.html" accesskey="p" rel="prev">Hear Structure 
 <hr>
 <h3 class="section" id="Find-Out-Where-You-Are"><span>5.10 Find Out Where You Are<a class="copiable-link" href="#Find-Out-Where-You-Are"> &para;</a></span></h3>
 
-<p>These commands report context without moving point: the last message, current
-buffer/modes, or position.
+<p>Check the last message, the current buffer or your position without
+moving point. Some of these commands also change the next paste.
+</p>
+<a class="index-entry-id" id="index-C_002de-M_002dp"></a>
+<a class="index-entry-id" id="index-emacsvox_002dshow_002dproperty_002dat_002dpoint"></a>
+
+<p>Press <kbd class="kbd">C-e M-p</kbd> to inspect a text property. If several properties
+apply, choose one, such as <code class="code">help-echo</code> for a tooltip. You hear the
+value on each request, even with message speech off. Emacsvox
+copies it to the kill ring with any secret marks intact. If a copy
+filter refuses it, you hear the value followed by “Nothing copied”.
+The previous entry stays available for pasting.
+</p>
+<p>A masked password stays out of the copy. If EWW still holds the
+old field value after an edit, you get “Update pending”. Check
+again after EWW updates the field.
 </p>
 <dl class="table">
 <dt><a id="index-emacsvox_002dspeak_002dmessage_002dagain"></a><span><kbd class="kbd">C-e a</kbd><a class="copiable-link" href="#index-emacsvox_002dspeak_002dmessage_002dagain"> &para;</a></span></dt>
@@ -48,9 +62,17 @@ buffer/modes, or position.
 
 <p><code class="code">emacsvox-speak-message-again</code>
 </p>
-<p>Repeat the last Emacs message and copy it to the kill ring. During a
-multiple-choice question, repeat and copy its full explanation and choices
-instead. This can change what the next yank inserts. See
+<p>Read and copy the last line in <code class="code">*Messages*</code>. You hear the words
+visible there, even if the echo area hid some of them. The copy
+keeps any secret marks on the visible words.
+</p>
+<p>Press <kbd class="kbd">C-u C-e a</kbd> to read and copy the message Emacsvox retained.
+This version omits text hidden in the original announcement
+and masks words marked as secret, even if you heard them live.
+</p>
+<p>During a multiple-choice question, either command reads and copies
+the full explanation and choices. The copy goes into the kill ring
+and can change what the next yank inserts. See
 <a data-manual="emacsvox" href="./Answering-Emacs-Prompts.html#Answering-Emacs-Prompts">Reviewing and answering prompts</a>.
 </p></dd>
 <dt><a id="index-emacsvox_002dspeak_002dmode_002dline"></a><span><kbd class="kbd">C-e m</kbd><a class="copiable-link" href="#index-emacsvox_002dspeak_002dmode_002dline"> &para;</a></span></dt>
@@ -96,6 +118,11 @@ that location to the kill ring. Inspect it before copying text for a transfer.
 </p></dd>
 </dl>
 
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Previous: <a href="Voice_002dlock.html">Hear Structure With Voice Lock</a>, Up: <a href="Basic-Usage.html">Basic Usage</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

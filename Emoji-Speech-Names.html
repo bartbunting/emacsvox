@@ -25,6 +25,7 @@ div.example {margin-left: 3.2em}
 kbd.kbd {font-style: oblique}
 kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -39,15 +40,44 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Installed-Voices-And-Engines.html" accesskey="n" rel="next">Browse Installed Voices And Choose Engines</a>, Previous: <a href="Editing-Named-Voices.html" accesskey="p" rel="prev">Edit A Named Voice</a>, Up: <a href="Aural-Presentation.html" accesskey="u" rel="up">Aural Presentation: Speech, Voices, And Sound</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Name-Occasional-Emoji-In-Speech"><span>8.8 Name Occasional Emoji In Speech<a class="copiable-link" href="#Name-Occasional-Emoji-In-Speech"> &para;</a></span></h3>
+<h3 class="section" id="Name-emoji_002c-symbols-and-Greek-letters-in-speech"><span>8.8 Name emoji, symbols and Greek letters in speech<a class="copiable-link" href="#Name-emoji_002c-symbols-and-Greek-letters-in-speech"> &para;</a></span></h3>
 
-<p>An emoji can require fallback from a voice such as Eloquence. Naming transforms
-speech text before engine selection: <code class="code">Forecast 🔮</code> becomes <code class="code">Forecast crystal
-ball</code>, while source text stays intact. This can keep the preferred voice when
-the remaining text is compatible; normal repertoire checks still decide.
+<a class="index-entry-id" id="index-Greek-letters_002c-reading-by-name"></a>
+<a class="index-entry-id" id="index-emoji_002c-reading-by-name"></a>
+
+<p>One character that your voice cannot speak can cause a whole line to switch
+engines. Emacsvox can read that character by name before Omnivox chooses an
+engine. For example, <code class="code">Forecast 🔮</code> becomes <em class="emph">Forecast crystal ball</em>. This can
+keep the line in your preferred voice if it supports the remaining text.
+The buffer and exact character inspection stay unchanged.
 </p>
-<p>Naming is enabled by default. Use <kbd class="kbd">M-x customize-group <kbd class="key">RET</kbd> emacsvox-emoji <kbd class="key">RET</kbd></kbd>.
-Disable <code class="code">emacsvox-emoji-naming-enabled</code> globally or only in a source buffer:
+<p>Press <kbd class="kbd">C-e H s A e</kbd> or use <kbd class="kbd">M-x customize-group <kbd class="key">RET</kbd> emacsvox-emoji <kbd class="key">RET</kbd></kbd>.
+Find <em class="emph">Emacsvox Emoji Greek Letters</em> (<code class="code">emacsvox-emoji-greek-letters</code>).
+If the value is hidden, press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> on <em class="emph">Show Value</em>. Open <em class="emph">Value Menu</em>
+to choose how to read Greek letters.
+</p>
+<ul class="itemize mark-bullet">
+<li><em class="emph">Always name</em> is the default. You hear <code class="code">ΔΣ</code> as <em class="emph">delta sigma</em> and <code class="code">βήτα</code>
+as <em class="emph">beta eta tau alpha</em>. Letter names omit case and accents.
+</li><li><em class="emph">Isolated letters only</em> names <code class="code">π</code> in <code class="code">2π</code> and leaves adjacent Greek
+letters together. This preserves both <code class="code">βήτα</code> and <code class="code">ΔΣ</code> for the speech
+engine. Emacsvox checks the neighbouring letters without trying to
+recognise words.
+</li><li><em class="emph">Original text</em> leaves even single Greek letters for the speech engine.
+Choose this when reading Greek prose. You may hear a fallback voice.
+</li></ul>
+
+<p>Use <em class="emph">Apply</em> to try a choice or <em class="emph">Save</em> to keep it. Press <kbd class="kbd">q</kbd> to return to
+the menu, then read the line again. To preserve Greek text in just the
+current buffer, evaluate the following form there.
+</p>
+<div class="example lisp">
+<pre class="lisp-preformatted">(setq-local emacsvox-emoji-greek-letters 'original)
+</pre></div>
+
+<p>The shared switch <code class="code">emacsvox-emoji-naming-enabled</code> is on by default. Turn
+it off to disable automatic naming of emoji, arrows, box drawings and Greek
+letters together. To do this in one buffer, use
 </p>
 <div class="example lisp">
 <pre class="lisp-preformatted">(setq-local emacsvox-emoji-naming-enabled nil)
@@ -60,7 +90,7 @@ Disable <code class="code">emacsvox-emoji-naming-enabled</code> globally or only
           (lambda () (setq-local emacsvox-emoji-naming-enabled nil)))
 </pre></div>
 
-<p>All four options support buffer-local values, which override global defaults.
+<p>All five options support buffer-local values, which override global defaults.
 Aural previews use the remembered source policy, and contextual previews its
 captured policy. Changes during playback do not change an already submitted
 sample.
@@ -78,10 +108,11 @@ names. Text/emoji selectors are supported; unknown joined or accented sequences
 remain unchanged. Box-drawing characters use Unicode names too: <code class="code">│</code> becomes
 <em class="emph">box drawings light vertical</em>. Light, heavy, double, rounded, dashed, and
 junction forms follow the same naming settings and limits; custom names can
-shorten frequent ones. Foreign-language letters and unrelated symbols retain
-normal fallback, and exact character inspection is unchanged.
+shorten frequent ones. Letters in other scripts and unrelated symbols retain
+normal fallback.
 </p>
-<p><code class="code">emacsvox-emoji-maximum-count</code> defaults to 64 occurrences, counting repetition.
+<p><code class="code">emacsvox-emoji-maximum-count</code> defaults to 64 occurrences. Each eligible
+Greek letter counts separately, as does each repeated symbol.
 <code class="code">🤔Dinner? 🍕🍕🍕</code> becomes <em class="emph">thinking face Dinner? pizza pizza pizza</em> without
 fallback caused by those four emoji. Above the limit, naming is skipped for
 the whole item. One captured presentation can contain several voice runs;

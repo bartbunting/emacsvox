@@ -21,6 +21,7 @@
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
 -->
 </style>
@@ -42,15 +43,14 @@ Next: <a href="Notmuch-Hello-And-Searches.html" accesskey="n" rel="next">Use Hel
 <a class="index-entry-id" id="index-Notmuch-Hello"></a>
 <a class="index-entry-id" id="index-notmuch_002dsearch"></a>
 
-<p>Run <kbd class="kbd">M-x notmuch</kbd> to open Hello. With the standard Emacsvox global maps
-loaded, <kbd class="kbd">C-' m</kbd> runs <code class="code">notmuch-search</code> directly and asks for a query.
-Emacsvox loads its integration with Notmuch. The feedback described here is
-then available in Hello, Search and Show; Tree has the limited support
-described under <a data-manual="emacsvox" href="./Notmuch-Support-Boundaries.html#Notmuch-Support-Boundaries">Know the support boundaries</a>.
+<p>Run <kbd class="kbd">M-x notmuch <kbd class="key">RET</kbd></kbd> to open Hello. To go straight to a search, press
+<kbd class="kbd">C-' m</kbd> and enter a query. This shortcut runs <code class="code">notmuch-search</code> when
+the standard Emacsvox global keymaps are loaded.
 </p>
-<p>Loading speech support does not alter mail, tags, files, or Notmuch
-configuration. Notmuch owns database, tag, archive, attachment, and composition
-operations; Emacsvox presents the result of the action you invoke.
+<p>Emacsvox loads its speech support with Notmuch and leaves your mail,
+tags, files and configuration unchanged. It does not create the database,
+fetch mail or send messages. Use Notmuch&rsquo;s usual commands to manage
+tags, archive mail, handle attachments and compose messages.
 </p>
 </div>
 

@@ -1,4 +1,4 @@
 Emacsvox browser manual provenance
-Source commit: 44054de66588f0c1253d28336311773fdbda1c67
+Source commit: 7d0ffb3b87d5dae4032766d468cab547277a4008
 Emacs: 31.0.90
 Texinfo: texi2any (GNU texinfo) 7.2

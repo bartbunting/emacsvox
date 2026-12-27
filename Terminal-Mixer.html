@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Mixer (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Mixer (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Mixer (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Full_002dscreen-Applications.html" rel="up" title="EAT Full-screen Applications">
+<link href="Terminal-Display-Recovery.html" rel="next" title="Terminal Display Recovery">
+<link href="Interactive-Git-Staging.html" rel="prev" title="Interactive Git Staging">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Terminal-Mixer">
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Display-Recovery.html" accesskey="n" rel="next">Review a full-screen application</a>, Previous: <a href="Interactive-Git-Staging.html" accesskey="p" rel="prev">Review a change before staging it in Git</a>, Up: <a href="EAT-Full_002dscreen-Applications.html" accesskey="u" rel="up">Full-screen Applications And Limitations</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Check-a-control-in-alsamixer"><span>12.7.8 Check a control in alsamixer<a class="copiable-link" href="#Check-a-control-in-alsamixer"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-alsamixer_002c-terminal"></a>
+<a class="index-entry-id" id="index-audio-mixer_002c-terminal"></a>
+
+<p>Changing or muting the device carrying speech can silence your
+feedback. Start with Left and Right to inspect controls. Use a separate
+speech device before trying changes.
+</p>
+<p>When you run <code class="code">alsamixer</code>, you hear the sound card, view and selected
+control. Press <kbd class="kbd">C-e q b</kbd> to check the control again. Up and Down change
+the level. You hear the new percentage, with separate left and right
+values when they differ. If the control supports mute, <kbd class="kbd">m</kbd> toggles it.
+Emacsvox reads the displayed switch state even at zero volume. In the
+capture view it can report whether capture is enabled. To quit, press
+<kbd class="kbd">F10</kbd> or, in EAT semi-character mode, <kbd class="kbd">C-q F10</kbd>. In Term, <kbd class="kbd">F10</kbd> can
+open an Emacs menu. Send <a data-manual="emacsvox" href="./Term-Input-Modes.html#Term-Input-Modes">a single Escape</a> instead.
+</p>
+<p>Emacsvox reads the English labels and displayed values. It sends no
+extra commands to the device. Other controls and changing meters stay
+quiet. If the border breaks up, check the <a data-manual="emacsvox" href="./Terminal-Display-Recovery.html#Terminal-Display-Recovery">terminal display</a>.
+</p>
+</div>
+
+
+
+</body>
+</html>

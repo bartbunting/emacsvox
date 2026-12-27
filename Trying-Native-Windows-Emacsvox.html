@@ -40,7 +40,7 @@ ul.mark-bullet {list-style-type: disc}
 Next: <a href="Installing-Omnivox-From-Source.html" accesskey="n" rel="next">Installing Omnivox From Source</a>, Previous: <a href="Installing-An-Omnivox-Windows-Release-Under-WSL2.html" accesskey="p" rel="prev">Install An Omnivox Windows Release Under WSL2</a>, Up: <a href="Speech-Backends.html" accesskey="u" rel="up">Speech Backends</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Installing-Native-Windows-Emacsvox"><span>14.4 Installing Native Windows Emacsvox<a class="copiable-link" href="#Installing-Native-Windows-Emacsvox"> &para;</a></span></h3>
+<h3 class="section" id="Installing-Native-Windows-Emacsvox"><span>16.4 Installing Native Windows Emacsvox<a class="copiable-link" href="#Installing-Native-Windows-Emacsvox"> &para;</a></span></h3>
 
 <p>Native Windows x64 is supported with Emacs 30.2 or newer. A development Setup
 executable supplies an installation wizard. Otherwise use the guided
@@ -54,7 +54,7 @@ requires WSL, Docker, Rust, or a system MSYS2 installation.
 <li><a href="#Manual-Native-Installation" accesskey="3">Manual Native Installation</a></li>
 </ul>
 <div class="subsection-level-extent" id="Using-a-Windows-Setup-Build">
-<h4 class="subsection"><span>14.4.1 Using a Windows Setup Build<a class="copiable-link" href="#Using-a-Windows-Setup-Build"> &para;</a></span></h4>
+<h4 class="subsection"><span>16.4.1 Using a Windows Setup Build<a class="copiable-link" href="#Using-a-Windows-Setup-Build"> &para;</a></span></h4>
 
 <p>Run the development Setup executable to install <code class="code">Emacsvox Windows</code> for your
 account. The wizard identifies Emacsvox and its included Emacs/Omnivox versions.
@@ -85,7 +85,7 @@ Use the manual accompanying the Setup version you install.
 </p>
 </div>
 <div class="subsection-level-extent" id="Guided-Windows-x64-Installation">
-<h4 class="subsection"><span>14.4.2 Guided Windows x64 Installation<a class="copiable-link" href="#Guided-Windows-x64-Installation"> &para;</a></span></h4>
+<h4 class="subsection"><span>16.4.2 Guided Windows x64 Installation<a class="copiable-link" href="#Guided-Windows-x64-Installation"> &para;</a></span></h4>
 
 <p>You need PowerShell 5.1 or newer, Git, network access, and working Windows audio
 with a speech voice. Put the checkout on a local Windows drive, not a WSL or
@@ -173,7 +173,7 @@ intercepted, try <code class="code">JAWSKey+3</code> before the key.
 </p>
 </div>
 <div class="subsection-level-extent" id="Manual-Native-Installation">
-<h4 class="subsection"><span>14.4.3 Manual Native Installation<a class="copiable-link" href="#Manual-Native-Installation"> &para;</a></span></h4>
+<h4 class="subsection"><span>16.4.3 Manual Native Installation<a class="copiable-link" href="#Manual-Native-Installation"> &para;</a></span></h4>
 
 <p>This route requires native Emacs 30.2 or newer already installed. It does not
 acquire Emacs or replace the guided x64 checks. Set <code class="code">$Emacsvox</code> to the absolute
@@ -186,7 +186,7 @@ checkout path and continue in one PowerShell window.
 <p>Set <code class="code">$Platform</code> for the host. The normal Intel/AMD x64 example is:
 </p>
 <div class="example">
-<pre class="example-preformatted">$Version = &quot;1.18.0&quot;
+<pre class="example-preformatted">$Version = &quot;1.20.0&quot;
 $Platform = &quot;windows-x64&quot; # Use windows-arm64 only on Windows on ARM.
 $DownloadDir = Join-Path $env:USERPROFILE &quot;Downloads\omnivox-$Version&quot;
 $Archive = &quot;omnivox-$Version-$Platform.zip&quot;
@@ -243,7 +243,7 @@ if ($LASTEXITCODE -ne 0) { throw &quot;Omnivox voice discovery failed&quot; }
 if ($LASTEXITCODE -ne 0) { throw &quot;Omnivox audio check failed&quot; }
 </pre></div>
 
-<p>Require version 1.18.0 or newer, at least one Windows voice, and both tone and
+<p>Confirm version 1.20.0, at least one Windows voice, and both tone and
 speech. Keep executable, <code class="code">espeak-ng-data</code>, and <code class="code">third-party-licenses</code> together.
 Do not copy/load <code class="code">omnivox-voices.el</code> from the archive; that is the upstream
 Emacspeak adapter, not Emacsvox&rsquo;s bundled one.
@@ -302,7 +302,7 @@ version/architecture, and full <code class="code">emacs.exe --version</code> and
 </p>
 <div class="example lisp">
 <pre class="lisp-preformatted">(setenv &quot;TTS_PROGRAM&quot;
-        &quot;C:/Users/NAME/AppData/Local/Emacsvox/Omnivox/releases/1.18.0-windows-x64/omnivox.exe&quot;)
+        &quot;C:/Users/NAME/AppData/Local/Emacsvox/Omnivox/releases/1.20.0-windows-x64/omnivox.exe&quot;)
 (load-file &quot;C:/path/to/emacsvox/lisp/emacsvox-setup.el&quot;)
 </pre></div>
 

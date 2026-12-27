@@ -40,58 +40,60 @@ Next: <a href="Recovering-From-No-Speech.html" accesskey="n" rel="next">Recoveri
 <hr>
 <h3 class="section" id="Confirming-First-Speech-1"><span>3.7 Confirming First Speech<a class="copiable-link" href="#Confirming-First-Speech-1"> &para;</a></span></h3>
 
-<p>During startup, listen for:
+<p>Listen for this message during startup.
 </p>
 <blockquote class="quotation">
 <p>Emacsvox is ready.
 </p>
 </blockquote>
 
-<p>Emacsvox normally waits until Omnivox confirms your initial voice and engine
-settings before speaking this message. If that confirmation takes more than
-five seconds after the connection is ready, it announces readiness using the
-speech configuration available at that point. The message therefore confirms
-that speech is available, but not necessarily that your saved voice choices
-have taken effect or every package integration has loaded. You may also hear
-an earlier introduction, overview key, version number and startup sound.
+<p>Hearing the message confirms that speech works. You may first hear an
+introduction, the overview key, a version number and a startup sound.
+Emacsvox normally waits for Omnivox to confirm your initial voice and
+engine settings. By default it waits up to five seconds after the connection is
+ready, then speaks with the settings available at that point. Your saved
+voices may take effect later.
 </p>
-<p>Run <kbd class="kbd">M-x emacsvox-startup-status <kbd class="key">RET</kbd></kbd> to check background preparation of
-Emacsvox and its package integrations. The command speaks a summary and opens
-a report. Integrations waiting for their packages are normal: speech support
-loads when you open those packages. Run the command again to refresh the
-report; <kbd class="kbd">q</kbd> closes it.
+<p>Package integrations can also finish loading after the message. Run
+<kbd class="kbd">M-x emacsvox-startup-status <kbd class="key">RET</kbd></kbd> to hear a summary and open a report.
+An integration waiting for its package is normal. Its speech support
+loads when you open the package. Repeat the command to refresh the
+report or press <kbd class="kbd">q</kbd> to close it.
 </p>
-<p>Before connecting Emacsvox to your personal configuration, check the live
-adapter and everyday feedback:
+<p>Check the speech server and try reading a few lines.
 </p>
 <ol class="enumerate">
-<li> Begin in an ordinary working buffer. Press <kbd class="kbd">C-e m</kbd> and note its name,
-then run <kbd class="kbd">M-x tts-speak-version <kbd class="key">RET</kbd></kbd>. The live adapter should speak its
-version response.
-</li><li> Use <kbd class="kbd">C-h v tts-program <kbd class="key">RET</kbd></kbd>. In this isolated launcher session, the value
-should name <code class="code">omnivox</code>. This opens Help; it is no longer a test in the
-original working buffer.
-</li><li> Leave Help with <kbd class="kbd">q</kbd>, then use <kbd class="kbd">C-x b</kbd> to select the working buffer by name
-if necessary. Confirm it with <kbd class="kbd">C-e m</kbd> before moving over its lines with
-<kbd class="kbd">C-n</kbd> and <kbd class="kbd">C-p</kbd>. The reached lines should be spoken.
+<li> Start in a buffer containing text. Press <kbd class="kbd">C-e m</kbd> and remember the
+buffer name. Run <kbd class="kbd">M-x tts-speak-version <kbd class="key">RET</kbd></kbd> to hear the version
+reported by the running speech server.
+</li><li> Press <kbd class="kbd">C-h v tts-program <kbd class="key">RET</kbd></kbd>. Emacsvox selects Help and reads the
+description. In an isolated launcher session the value should name
+<code class="code">omnivox</code>.
+</li><li> Press <kbd class="kbd">q</kbd> in Help, then <kbd class="kbd">C-e m</kbd> to check which buffer is selected.
+If necessary, use <kbd class="kbd">C-x b</kbd> to return to the buffer you started in.
+Move with <kbd class="kbd">C-n</kbd> and <kbd class="kbd">C-p</kbd>. You should hear each line you reach.
 </li></ol>
 
 <p><kbd class="kbd">M-x emacsvox-describe-emacsvox <kbd class="key">RET</kbd></kbd> opens the overview. Return to your working
 buffer before trying the buffer-local rate adjustments below. See
 <a data-manual="emacsvox" href="./Using-Online-Help.html#Using-Online-Help">Using Online Help</a> for Help&rsquo;s selection and window behaviour.
 </p>
-<p>For a rate change through the settings interface, open <kbd class="kbd">C-e H s</kbd> and select
-<em class="emph">Rate</em>; <kbd class="kbd"><kbd class="key">RET</kbd></kbd> or <kbd class="kbd">r</kbd> enters an exact value. The direct commands remain useful
-when first learning the menus: <kbd class="kbd">C-e d -</kbd>, followed by repeated <kbd class="kbd">-</kbd>, slows the
-current buffer, and <kbd class="kbd">C-e d r</kbd> accepts an exact rate such as <code class="code">40</code> for Omnivox.
-For individually echoed characters, <kbd class="kbd">C-e d f</kbd> accepts a multiplier such as
-<code class="code">0.7</code>. A prefix <kbd class="kbd">C-u</kbd> on the exact-rate or character-factor command changes
-the global default rather than only a buffer-local setting.
+<p>To try a different rate, press <kbd class="kbd">C-e H s</kbd>, select <em class="emph">Rate</em> and press
+<kbd class="kbd"><kbd class="key">RET</kbd></kbd> or <kbd class="kbd">r</kbd>. Note the original value so you can enter it again.
+With Omnivox, try <code class="code">40</code>. Press <kbd class="kbd">C-q</kbd> to close the menus, then <kbd class="kbd">C-e l</kbd> to
+hear the line at the new rate. To slow down a step at a time, press
+<kbd class="kbd">C-e d -</kbd> and repeat <kbd class="kbd">-</kbd>. To restore the original rate, press <kbd class="kbd">C-e d r</kbd>,
+enter the value you noted and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>.
 </p>
-<p>When these checks pass, continue to <a data-manual="emacsvox" href="./Guided-Tutorial.html#Guided-Tutorial">Learn the audio desktop</a> for connected
-practice, or use <a class="ref" href="Basic-Usage.html">Basic Usage</a> as an everyday reference. Connecting Emacsvox
-to your normal configuration through <a class="ref" href="Persistent-Startup.html">Persistent Startup</a> is a separate choice;
-it is not required to continue learning in the isolated session.
+<p>To change the speed of individually echoed characters, use <kbd class="kbd">C-e d f</kbd>
+and enter a multiplier such as <code class="code">0.7</code>. These commands affect the current
+buffer. With <kbd class="kbd">C-u</kbd>, the exact rate and character multiplier commands
+also change the global default. See <a data-manual="emacsvox" href="./Speech-Output-Control.html#Speech-Output-Control">Adjust rate and spoken detail</a>.
+</p>
+<p>You can stay in the isolated session for the <a data-manual="emacsvox" href="./Guided-Tutorial.html#Guided-Tutorial">guided tutorial</a> or
+turn to <a class="ref" href="Basic-Usage.html">Basic Usage</a> for everyday commands. If you want speech when
+you start Emacs with your usual configuration, follow
+<a class="ref" href="Persistent-Startup.html">Persistent startup</a>.
 </p>
 <ul class="mini-toc">
 <li><a href="#Add-optional-engines-after-first-speech" accesskey="1">Add optional engines after first speech</a></li>

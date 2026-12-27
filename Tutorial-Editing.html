@@ -40,9 +40,8 @@ Next: <a href="Tutorial-Help-And-Buffers.html" accesskey="n" rel="next">Lesson 3
 <hr>
 <h3 class="section" id="Lesson-2_003a-find_002c-edit_002c-and-recover-text"><span>4.3 Lesson 2: find, edit, and recover text<a class="copiable-link" href="#Lesson-2_003a-find_002c-edit_002c-and-recover-text"> &para;</a></span></h3>
 
-<p>Searching locates text; it does not change the text. Editing happens at point,
-which is after the match when a forward search succeeds. We will make one
-small insertion, inspect it, and undo it before attempting a replacement.
+<p>A successful forward search leaves point just after the match. Use that
+position to insert a word, check the result by ear and undo the edit.
 </p>
 <ol class="enumerate">
 <li> Press <kbd class="kbd">M-&lt;</kbd>, then <kbd class="kbd">C-s</kbd> and type <code class="code">ready</code>. When the search finds the word,
@@ -51,11 +50,11 @@ press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to finish. Point is afte
 <code class="code">ready now</code>. The other sentences are unchanged.
 </li><li> In the practice document, press <kbd class="kbd">C-g</kbd> to deactivate any selection, then
 run <kbd class="kbd">M-x undo-only <kbd class="key">RET</kbd></kbd>. Read the line with <kbd class="kbd">C-e l</kbd>. If another undo is
-needed, run <code class="code">undo-only</code> again and inspect again. Undo works in editing
-groups, not necessarily one character at a time. Stop when the sentence
-is back to <code class="code">This sentence is ready.</code>; do not undo the original example.
-Use <code class="code">undo-only</code> for this listen-between-steps pattern: after an intervening
-reading command, ordinary <kbd class="kbd">C-/</kbd> can redo an earlier undo instead.
+needed, repeat <code class="code">undo-only</code> and read the line after each step. Emacs
+can undo several characters together. Stop as soon as you hear
+<code class="code">This sentence is ready.</code> so that you keep the original example.
+Using <code class="code">undo-only</code> lets you listen between edits. After a reading
+command, ordinary <kbd class="kbd">C-/</kbd> can redo an earlier undo.
 </li><li> Search for <code class="code">notebook</code> from the beginning and finish with <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. Notice that
 searching and reading did not modify the document. You can return to any
 known phrase without counting lines.
@@ -73,18 +72,18 @@ its search prompt.
 <div class="subsection-level-extent" id="Try-it-1">
 <h4 class="subsection"><span>4.3.1 Try it<a class="copiable-link" href="#Try-it-1"> &para;</a></span></h4>
 
-<p><strong class="strong">2A.</strong> Replace <code class="code">green</code> with <code class="code">blue</code>. Use a successful search for the whole word,
-then <kbd class="kbd">M-<kbd class="key">DEL</kbd></kbd> to remove the word immediately before point, and type its
-replacement. Here <kbd class="kbd"><kbd class="key">DEL</kbd></kbd> means Backspace; <kbd class="kbd">M-x backward-kill-word <kbd class="key">RET</kbd></kbd> is an
-alternative to <kbd class="kbd">M-<kbd class="key">DEL</kbd></kbd>. Inspect the complete line and restore <code class="code">green</code> before
-continuing.
+<p><strong class="strong">2A.</strong> Replace <code class="code">green</code> with <code class="code">blue</code>. Press <kbd class="kbd">M-&lt;</kbd> to return to the
+beginning, search for <code class="code">green</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. Use <kbd class="kbd">M-<kbd class="key">DEL</kbd></kbd> to remove
+the word before point, then type <code class="code">blue</code>. Here <kbd class="kbd"><kbd class="key">DEL</kbd></kbd> means Backspace.
+You can also run <kbd class="kbd">M-x backward-kill-word <kbd class="key">RET</kbd></kbd>. Read the whole line
+and restore <code class="code">green</code> before continuing.
 </p>
 <p><strong class="strong">2B.</strong> What would happen if you typed <code class="code">now</code> before accepting the search?
 Explain the difference between changing the query and changing the document.
 </p>
-<p>See <a class="ref" href="Tutorial-Exercise-Answers.html#tutorial_002danswer_002d2">Answers for lesson 2</a>. Text undo is not a general undo command for settings
-menus; we will practise their recovery separately. For more on inspecting
-between undo steps, see <a data-manual="emacsvox" href="./Recovering-Text-Edits.html#Recovering-Text-Edits">Recover a text edit before saving</a> and
+<p>See <a class="ref" href="Tutorial-Exercise-Answers.html#tutorial_002danswer_002d2">Answers for lesson 2</a>. Lesson 5 covers restoring a speech setting,
+which has its own controls. For more on listening between text edits, see
+<a data-manual="emacsvox" href="./Recovering-Text-Edits.html#Recovering-Text-Edits">Recover a text edit before saving</a> and
 <a data-manual="emacs" href="https://www.gnu.org/software/emacs/manual/html_node/emacs/Undo.html#Undo">Undo</a> in the GNU Emacs Manual.
 </p>
 </div>

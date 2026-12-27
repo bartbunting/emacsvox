@@ -38,7 +38,7 @@ strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
 Next: <a href="emacsvox_002dspeak_002dfilters.html" accesskey="n" rel="next">emacsvox-speak-filters</a>, Previous: <a href="emacsvox_002dspeak_002dcharacters.html" accesskey="p" rel="prev">emacsvox-speak-characters</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="emacsvox_002dspeak_002dcompletion-1"><span>2.278 emacsvox-speak-completion<a class="copiable-link" href="#emacsvox_002dspeak_002dcompletion-1"> &para;</a></span></h3>
+<h3 class="section" id="emacsvox_002dspeak_002dcompletion-1"><span>2.313 emacsvox-speak-completion<a class="copiable-link" href="#emacsvox_002dspeak_002dcompletion-1"> &para;</a></span></h3>
 
 <p>Completion reading and navigation.
 The core speech facade retains activation in its established order.
@@ -47,7 +47,7 @@ The core speech facade retains activation in its established order.
 <li><a href="#Emacsvox_002dSpeak_002dCompletion-Commands" accesskey="1">Emacsvox-Speak-Completion Commands</a></li>
 </ul>
 <div class="subsection-level-extent" id="Emacsvox_002dSpeak_002dCompletion-Commands">
-<h4 class="subsection"><span>2.278.1 Emacsvox-Speak-Completion Commands<a class="copiable-link" href="#Emacsvox_002dSpeak_002dCompletion-Commands"> &para;</a></span></h4>
+<h4 class="subsection"><span>2.313.1 Emacsvox-Speak-Completion Commands<a class="copiable-link" href="#Emacsvox_002dSpeak_002dCompletion-Commands"> &para;</a></span></h4>
 
 <ul class="mini-toc">
 <li><a href="#emacsvox_002dcompletions_002dmove_002dto_002dcompletion_002dgroup" accesskey="1">emacsvox-completions-move-to-completion-group</a></li>
@@ -55,21 +55,21 @@ The core speech facade retains activation in its established order.
 <li><a href="#emacsvox_002dswitch_002dto_002dreference_002dbuffer" accesskey="3">emacsvox-switch-to-reference-buffer</a></li>
 </ul>
 <div class="subsubsection-level-extent" id="emacsvox_002dcompletions_002dmove_002dto_002dcompletion_002dgroup">
-<h4 class="subsubsection"><span>2.278.1.1 emacsvox-completions-move-to-completion-group<a class="copiable-link" href="#emacsvox_002dcompletions_002dmove_002dto_002dcompletion_002dgroup"> &para;</a></span></h4>
+<h4 class="subsubsection"><span>2.313.1.1 emacsvox-completions-move-to-completion-group<a class="copiable-link" href="#emacsvox_002dcompletions_002dmove_002dto_002dcompletion_002dgroup"> &para;</a></span></h4>
 <dl class="first-deffn def-block">
 <dt class="deffn def-line" id="index-emacsvox_002dcompletions_002dmove_002dto_002dcompletion_002dgroup"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-completions-move-to-completion-group</strong><a class="copiable-link" href="#index-emacsvox_002dcompletions_002dmove_002dto_002dcompletion_002dgroup"> &para;</a></span></dt>
 <dd><a class="index-entry-id" id="index-emacsvox_002dcompletions_002dmove_002dto_002dcompletion_002dgroup-1"></a>
 
 <div class="format">
-<pre class="format-preformatted">Move to group of choices beginning with character last
-typed. If no such group exists, then we try to search for that
-char, or dont move.
+<pre class="format-preformatted">Find a choice beginning with the current input and the key you typed.
+If no choice starts that way, look for the key within a choice.
+Stay on the current choice when the search fails.
 </pre></div>
 </dd></dl>
 
 </div>
 <div class="subsubsection-level-extent" id="emacsvox_002dspeak_002dcompletions_002dif_002davailable">
-<h4 class="subsubsection"><span>2.278.1.2 emacsvox-speak-completions-if-available<a class="copiable-link" href="#emacsvox_002dspeak_002dcompletions_002dif_002davailable"> &para;</a></span></h4>
+<h4 class="subsubsection"><span>2.313.1.2 emacsvox-speak-completions-if-available<a class="copiable-link" href="#emacsvox_002dspeak_002dcompletions_002dif_002davailable"> &para;</a></span></h4>
 <dl class="first-deffn def-block">
 <dt class="deffn def-line" id="index-emacsvox_002dspeak_002dcompletions_002dif_002davailable"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-speak-completions-if-available</strong><a class="copiable-link" href="#index-emacsvox_002dspeak_002dcompletions_002dif_002davailable"> &para;</a></span></dt>
 <dd><dl class="table">
@@ -79,13 +79,15 @@ char, or dont move.
 <a class="index-entry-id" id="index-emacsvox_002dspeak_002dcompletions_002dif_002davailable-1"></a>
 
 <div class="format">
-<pre class="format-preformatted">Speak completions if available.
+<pre class="format-preformatted">Review the selected completion or preview the first without selecting it.
+Report when typing in the minibuffer has cleared the selection.
+Read the current line when no completion window is visible.
 </pre></div>
 </dd></dl>
 
 </div>
 <div class="subsubsection-level-extent" id="emacsvox_002dswitch_002dto_002dreference_002dbuffer">
-<h4 class="subsubsection"><span>2.278.1.3 emacsvox-switch-to-reference-buffer<a class="copiable-link" href="#emacsvox_002dswitch_002dto_002dreference_002dbuffer"> &para;</a></span></h4>
+<h4 class="subsubsection"><span>2.313.1.3 emacsvox-switch-to-reference-buffer<a class="copiable-link" href="#emacsvox_002dswitch_002dto_002dreference_002dbuffer"> &para;</a></span></h4>
 <dl class="first-deffn def-block">
 <dt class="deffn def-line" id="index-emacsvox_002dswitch_002dto_002dreference_002dbuffer"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-switch-to-reference-buffer</strong><a class="copiable-link" href="#index-emacsvox_002dswitch_002dto_002dreference_002dbuffer"> &para;</a></span></dt>
 <dd><a class="index-entry-id" id="index-emacsvox_002dswitch_002dto_002dreference_002dbuffer-1"></a>

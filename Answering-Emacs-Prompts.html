@@ -44,17 +44,19 @@ Next: <a href="Manual-Reading-Routes.html" accesskey="n" rel="next">Choose a rea
 <a class="index-entry-id" id="index-completion_002c-first-use"></a>
 <a class="index-entry-id" id="index-where-to-type"></a>
 
-<p>A command may ask for a file, a buffer, a search term or another value. Emacs
-reads that answer in the <em class="emph">minibuffer</em>, a temporary input area separate from
-your document. While the prompt is active, ordinary typing answers the prompt;
-it does not add words to the document. Emacsvox speaks prompts and completion
+<p>When Emacs asks for a filename, buffer name or search term, it usually
+opens the <em class="emph">minibuffer</em>, a temporary input area. While that prompt is active,
+your typing goes into the answer. Emacsvox speaks the prompt and completion
 feedback according to your settings.
 </p>
-<p>For example, <kbd class="kbd">M-x</kbd> asks for a command name. Type <code class="code">describe-mode</code>, including
-its hyphen, then press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to run it. Do not type the prompt label or the
-letters <code class="code">M-x</code>. A command may then ask another question: after choosing <code class="code">eww</code>,
-for example, its next prompt asks for a web address or search words. Answer
-one prompt at a time rather than pasting the whole printed instruction.
+<p>For example, press <kbd class="kbd">M-x</kbd> to hear the prompt for a command name. Type
+only <code class="code">describe-mode</code>, including the hyphen, then press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. Emacs
+displays Help for the current buffer. If Help is selected, press <kbd class="kbd">q</kbd>
+to return. The <kbd class="kbd">M-x</kbd> in the instructions is the key that opened the
+prompt.
+</p>
+<p>Some commands ask a second question. After <kbd class="kbd">M-x eww <kbd class="key">RET</kbd></kbd>, Emacs asks for
+a web address or search words. Wait for each prompt before typing its answer.
 </p>
 <p>Completion helps you enter an existing name. Type a distinctive beginning,
 then press <kbd class="kbd"><kbd class="key">TAB</kbd></kbd>. Emacs may extend the text or offer several candidates.

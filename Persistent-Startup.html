@@ -53,10 +53,14 @@ A shell alternative is to export the server name before launching Emacs:
 <pre class="example-preformatted">export TTS_PROGRAM=omnivox
 </pre></div>
 
-<p>Keep the explicit <code class="code">load-file</code> form for a changing source checkout. Its setup
-entry point can warn and prefer source when newer Lisp would otherwise be
-hidden by stale local byte-code. A customised startup should speak the same
-ready message as the isolated launcher. If it does not, remove or comment out
+<p>Keep the explicit <code class="code">load-file</code> form for a changing source checkout. Setup
+adds the project&rsquo;s Lisp directories to the load path and can warn when local
+byte-code is stale. If an older init file loads individual libraries by
+pathname, check their locations under <code class="code">lisp/</code>. After loading setup you can
+use <code class="code">require</code> with the library&rsquo;s feature name as before.
+</p>
+<p>A customised startup should speak the same ready message as the isolated
+launcher. If it does not, remove or comment out
 the two init forms and return to the isolated launcher before another change.
 </p>
 </div>

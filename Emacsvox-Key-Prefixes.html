@@ -38,7 +38,7 @@ span:hover a.copiable-link {visibility: visible}
 Previous: <a href="Everyday-Speech-Commands.html" accesskey="p" rel="prev">Speech and settings</a>, Up: <a href="Emacsvox-Keyboard-Commands.html" accesskey="u" rel="up">Emacsvox Keyboard Commands.</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="How-prefixes-and-menus-fit-together"><span>15.6 How prefixes and menus fit together<a class="copiable-link" href="#How-prefixes-and-menus-fit-together"> &para;</a></span></h3>
+<h3 class="section" id="How-prefixes-and-menus-fit-together"><span>17.6 How prefixes and menus fit together<a class="copiable-link" href="#How-prefixes-and-menus-fit-together"> &para;</a></span></h3>
 
 <dl class="table">
 <dt><kbd class="kbd">C-e</kbd></dt>
@@ -62,13 +62,16 @@ command that opens a settings menu. Release Control-e before typing capital H.
 Once the menu is open, its own displayed letters choose actions. They are not
 additional keys to hold with Control.
 </p>
-<p>Inside an Emacsvox settings menu, arrows browse and <kbd class="kbd"><kbd class="key">RET</kbd></kbd> activates a choice.
-<kbd class="kbd">?</kbd> followed by an item&rsquo;s key explains it; <kbd class="kbd">q</kbd> goes back and <kbd class="kbd">C-q</kbd> closes
-the sequence. Shift-left/right adjusts a selected numeric control where offered.
-To inspect the selected item, use <kbd class="kbd">C-c l</kbd> to repeat it, <kbd class="kbd">M-f~/~M-b</kbd> for words
-or <kbd class="kbd">C-f~/~C-b</kbd> for characters. In this menu context <kbd class="kbd">C-a~/~C-e</kbd> reaches the
-start/end of item review, so <kbd class="kbd">C-e</kbd> is not the speech prefix. Menu-specific
-bindings take precedence; <a class="ref" href="Returning-From-Settings.html#settings_002dmenu_002dreview">menu review</a> explains the full set and its limits.
+<p>In an Emacsvox settings menu, use the arrows to browse and <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to
+activate the selected item. Press <kbd class="kbd">?</kbd> followed by an item&rsquo;s key for Help.
+Where available, Shift with Left or Right adjusts a number. Press <kbd class="kbd">q</kbd> to
+go back one menu or <kbd class="kbd">C-q</kbd> to close the sequence.
+</p>
+<p>Press <kbd class="kbd">C-c l</kbd> to hear the selected item again. Review it a word at a time
+with <kbd class="kbd">M-f</kbd> and <kbd class="kbd">M-b</kbd>, or a character at a time with <kbd class="kbd">C-f</kbd> and <kbd class="kbd">C-b</kbd>.
+Here <kbd class="kbd">C-a</kbd> goes to the start of the item and <kbd class="kbd">C-e</kbd> goes to its end.
+The speech prefix works again when you leave the menu. A menu&rsquo;s own
+bindings take precedence over the <a class="ref" href="Returning-From-Settings.html#settings_002dmenu_002dreview">review keys</a>.
 </p>
 <p>A voice editor, terminal, table reader or another Transient
 application retains its own keys. The same letter can mean Save in an editor,
@@ -82,7 +85,7 @@ its entry sequences without changing a menu&rsquo;s own displayed shortcuts.
 </p>
 </div>
 <div class="section-level-extent" id="Choose-a-different-speech-prefix">
-<h3 class="section"><span>15.7 Choose a different speech prefix<a class="copiable-link" href="#Choose-a-different-speech-prefix"> &para;</a></span></h3>
+<h3 class="section"><span>17.7 Choose a different speech prefix<a class="copiable-link" href="#Choose-a-different-speech-prefix"> &para;</a></span></h3>
 
 <p>Set <code class="code">emacsvox-prefix</code> before loading Emacsvox. For example:
 </p>
@@ -103,7 +106,7 @@ assuming a key is unavailable or broken.
 </p>
 </div>
 <div class="section-level-extent" id="Inspect-the-effective-bindings">
-<h3 class="section"><span>15.8 Inspect the effective bindings<a class="copiable-link" href="#Inspect-the-effective-bindings"> &para;</a></span></h3>
+<h3 class="section"><span>17.8 Inspect the effective bindings<a class="copiable-link" href="#Inspect-the-effective-bindings"> &para;</a></span></h3>
 
 <p><kbd class="kbd">C-h m</kbd> describes the current modes and their commands. <kbd class="kbd">C-h b</kbd> lists effective
 bindings, and <kbd class="kbd">C-h k</kbd> followed by a key identifies its command. After typing

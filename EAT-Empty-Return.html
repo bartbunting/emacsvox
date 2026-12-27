@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>EAT Empty Return (Emacsvox User Manual)</title>
+
+<meta name="description" content="EAT Empty Return (Emacsvox User Manual)">
+<meta name="keywords" content="EAT Empty Return (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Input-Modes.html" rel="up" title="EAT Input Modes">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="EAT-Empty-Return">
+<div class="nav-panel">
+<p>
+Up: <a href="EAT-Input-Modes.html" accesskey="u" rel="up">Input Modes And Completion Responsibilities</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Send-an-empty-line-in-line-mode"><span>13.1.1 Send an empty line in line mode<a class="copiable-link" href="#Send-an-empty-line-in-line-mode"> &para;</a></span></h4>
+
+<p>In <code class="code">tmux</code>, a status bar can leave the cursor in read-only text.
+The Automatic <a data-manual="emacsvox" href="./Terminal-Multiplexer-Settings.html#Terminal-Multiplexer-Settings">output setting</a> leaves <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to EAT. To let Emacsvox
+move to the input area and send an empty line at a recognised
+prompt, choose On explicitly with <kbd class="kbd">C-e S o 2</kbd> and
+close the menu. With no draft, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> can then send one newline. Emacsvox
+looks for an earlier matching prompt or a recognisable opening prompt
+with the <code class="code">tmux</code> status bar visible.
+</p>
+<p>Check the cursor row with <kbd class="kbd">C-e q l</kbd> before pressing <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. A repeated
+question below a different shell prompt can suppress prompt feedback and
+leave <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to EAT. A program that imitates a shell could still receive
+a blank answer.
+</p>
+<p>If you hear “Text is read-only” and intend to send an empty line,
+check that there is no draft, press <kbd class="kbd">M-&gt;</kbd> to move to the end of the
+buffer and then press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. To work directly with the shell, switch
+to semi-character mode with <kbd class="kbd">C-c C-j</kbd> when the draft is empty.
+</p>
+</div>
+
+
+
+</body>
+</html>

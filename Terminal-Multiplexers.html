@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Multiplexers (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Multiplexers (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Multiplexers (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Terminal-Speech.html" rel="up" title="Terminal Speech">
+<link href="EAT-Full_002dscreen-Applications.html" rel="next" title="EAT Full-screen Applications">
+<link href="Terminal-Privacy.html" rel="prev" title="Terminal Privacy">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="Terminal-Multiplexers">
+<div class="nav-panel">
+<p>
+Next: <a href="EAT-Full_002dscreen-Applications.html" accesskey="n" rel="next">Full-screen Applications And Limitations</a>, Previous: <a href="Terminal-Privacy.html" accesskey="p" rel="prev">Protect sensitive terminal text</a>, Up: <a href="Terminal-Speech.html" accesskey="u" rel="up">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="Hear-a-shell-inside-tmux-or-GNU-Screen"><span>12.6 Hear a shell inside tmux or GNU Screen<a class="copiable-link" href="#Hear-a-shell-inside-tmux-or-GNU-Screen"> &para;</a></span></h3>
+
+<a class="index-entry-id" id="index-tmux"></a>
+<a class="index-entry-id" id="index-panes-and-windows_002c-tmux"></a>
+<a class="index-entry-id" id="index-zooming-a-tmux-pane"></a>
+<a class="index-entry-id" id="index-GNU-Screen"></a>
+
+<p>With <code class="code">tmux</code> or GNU Screen, you can work in several shells in one
+terminal. Emacsvox uses the visible status bar or numbered caption
+to identify the current window. It follows the cursor into a recognised
+pane or region, even when one multiplexer runs inside the other.
+Changes to the clock or an inactive pane normally stay quiet. A
+<a class="ref" href="Frozen-Terminal-Review.html#terminal_002dregions">region you choose to monitor</a> can include those cells. Emacsvox cancels
+pending feedback when you change panes, switch windows or open a
+recognised window chooser.
+</p>
+<p>In <code class="code">tmux</code>, a numbered window can contain several panes. They share
+the window name, often the name of the program in the selected pane.
+To try the default keys, start with one pane in semi-character or
+character mode. Press <kbd class="kbd">C-b</kbd>, release it, then press the next key.
+</p>
+<ol class="enumerate">
+<li> Press <kbd class="kbd">C-b &quot;</kbd> (double quote) to split the window into two panes.
+You hear “Split, bottom pane”. For side-by-side panes, use <kbd class="kbd">C-b %</kbd>
+(percent) instead. You hear “Split, right pane”.
+</li><li> Press <kbd class="kbd">C-b o</kbd> to move to the next pane. With two Bash prompts
+you might hear “Top pane, bash”. Press it again to hear
+“Bottom pane, bash”. With a single pane you hear “Only one pane”
+followed by the window name.
+</li><li> Press <kbd class="kbd">C-e q w</kbd> to check the layout. For example, you might hear
+“tmux window 0, bash. 2 panes. Top pane. Bottom pane, selected.”
+When several positions have the same label, “Middle pane 1 of 2”
+means the first of two middle panes, counting from the top.
+</li><li> Press <kbd class="kbd">C-b z</kbd> to zoom the selected pane. You might hear “Zoomed,
+bottom pane, bash”. The pane fills this window and the others keep
+running. The text stays the same size. Press <kbd class="kbd">C-b z</kbd> again to
+restore the split, or <kbd class="kbd">C-b o</kbd> to restore it and move to the next
+pane. While zoomed, <kbd class="kbd">C-e q w</kbd> describes only the visible pane.
+</li><li> Press <kbd class="kbd">C-b n</kbd> for the next window or <kbd class="kbd">C-b p</kbd> for the previous one.
+If you have only one window, both panes belong to it. You stay in
+the same pane and hear “No next window” or “No previous window”
+when <code class="code">tmux</code> displays that message on the status bar.
+</li><li> Press <kbd class="kbd">C-b c</kbd> to create a second window. Use <kbd class="kbd">C-b p</kbd> to return to
+the split window. You might hear “Window 0, bash, top pane”.
+If you left that window zoomed, you hear “Window 0, bash, zoomed”.
+</li></ol>
+
+<p>To read the <code class="code">tmux</code> manual in Emacs, use <kbd class="kbd">M-x man <kbd class="key">RET</kbd> tmux <kbd class="key">RET</kbd></kbd> in
+semi-character mode. You can also run <code class="code">man tmux</code> at the shell.
+</p>
+<p>In GNU Screen, each region can show a different numbered window.
+To show the number and name even with one region, press <kbd class="kbd">C-a :</kbd>,
+type <code class="code">caption always</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. The command prompt can be
+silent until the caption appears. To keep it for future sessions,
+put <code class="code">caption always</code> on a line in <code class="code">~/.screenrc</code>. The caption uses
+one row per region in every Screen session that uses this file.
+</p>
+<ol class="enumerate">
+<li> Press <kbd class="kbd">C-a S</kbd> to create a region below the current one or <kbd class="kbd">C-a |</kbd>
+(vertical bar) for a region to its right. After a horizontal split
+you stay in the top region and hear “Split, top region”.
+</li><li> Press <kbd class="kbd">C-a <kbd class="key">TAB</kbd></kbd> to move to the next region. If you hear “Bottom
+region, empty”, press <kbd class="kbd">C-a c</kbd> to create a window there. Press
+<kbd class="kbd">C-e q w</kbd> to hear both names and your position. Use <kbd class="kbd">C-a S-<kbd class="key">TAB</kbd></kbd>
+to go back.
+</li><li> Use <kbd class="kbd">C-a n</kbd> and <kbd class="kbd">C-a p</kbd> for the next and previous windows in
+the selected region. Press <kbd class="kbd">C-a N</kbd> to check the current window.
+If there is only one window, a move can give “No other window”.
+</li><li> To keep just the selected region, press <kbd class="kbd">C-a Q</kbd>. To remove
+the selected region from a split, press <kbd class="kbd">C-a X</kbd> (capital X).
+The windows keep running. Lowercase <kbd class="kbd">C-a x</kbd> locks the display.
+</li></ol>
+
+<p>When you change numbered windows, you hear the number, visible name
+and your position in a split. Names can contain private text. When
+a program changes the name on its own, Emacsvox stays quiet.
+To check your position without hearing names, press <kbd class="kbd">C-e q e</kbd>.
+</p>
+<p>When one program runs inside the other and both status lines are
+recognisable, Emacsvox names the program as you change windows or
+open an inner control. For example, with Screen inside a <code class="code">tmux</code>
+pane, press <kbd class="kbd">C-a &quot;</kbd> to hear “Screen. Windows” and the current choice.
+As you move, you hear just the window number and name. Press <kbd class="kbd">C-e q w</kbd>
+to check which program is on the outside.
+</p>
+<p>The outer program receives its prefix first. To send a literal <kbd class="kbd">C-b</kbd>
+through <code class="code">tmux</code>, press <kbd class="kbd">C-b C-b</kbd>. To send a literal <kbd class="kbd">C-a</kbd> through
+Screen, press <kbd class="kbd">C-a a</kbd>. For example, when a second <code class="code">tmux</code> session runs
+inside the first, <kbd class="kbd">C-b C-b w</kbd> opens the inner window chooser. These
+examples assume the default prefixes.
+</p>
+<p>Emacsvox needs a recognisable status bar or caption and clear pane
+boundaries. For <a data-manual="emacsvox" href="./EAT-Screen-Review.html#EAT-Screen-Review">layout review</a>, Emacsvox uses only the displayed text and styling.
+It cannot list hidden panes. In <code class="code">tmux</code>, press <kbd class="kbd">C-b i</kbd> to hear the
+current window and pane numbers. Press <kbd class="kbd">C-b q</kbd> to display the pane
+numbers briefly. When Emacsvox can read the whole set, you hear each
+number with its position in the split and which pane is active.
+</p>
+<p>Try these steps at a shell prompt in either <code class="code">tmux</code> or GNU Screen.
+</p>
+<ol class="enumerate">
+<li> In Term character mode or in semi-character mode, type <code class="code">echo hello</code>.
+Press Left to hear “o”, then Right to hear “End of terminal row”.
+Press <kbd class="kbd">C-w</kbd> to hear the deletion of “hello”. Press <kbd class="kbd">C-c C-c</kbd> to
+cancel the unfinished line.
+</li><li> Type <code class="code">echo hello</code> again and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. With the default settings,
+you hear “hello” followed by the shell prompt.
+</li><li> Press Up to recall the command. You hear “echo hello”. Press Down
+to return to the empty prompt. You hear “Empty terminal input”.
+If you had started a draft, you hear the text the shell restores.
+Emacsvox needs the same prompt and the recalled command on one row.
+</li><li> Type <code class="code">clear</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. When the same prompt returns at the top
+of the shell, you hear it once. Use <kbd class="kbd">C-e S p</kbd> to change
+<a data-manual="emacsvox" href="./Terminal-Command-Status.html#Terminal-Command-Status">prompt feedback</a> throughout this terminal.
+</li></ol>
+
+<p>After a single-line command or an answer to a question, Emacsvox
+follows <a data-manual="emacsvox" href="./Terminal-Running-Output.html#Terminal-Running-Output">running output</a> in the active pane. You hear completed lines
+while the program works, even as the original command scrolls away.
+When the same prompt returns, you hear the remaining output followed
+by your chosen prompt feedback. Terse leaves routine lines for review.
+A matching prompt suggests the shell is ready for input. For reports
+of success or failure, see <a data-manual="emacsvox" href="./Terminal-Command-Status.html#Terminal-Command-Status">shell integration and command status</a>.
+</p>
+<p>If a program stops to ask a question, you can hear it before the shell
+returns. For example, when SSH asks whether you recognise a host key,
+you hear the warning, fingerprint and question together. Press <kbd class="kbd">C-e q b</kbd>
+to hear them again before you answer. Emacsvox never answers for you.
+</p>
+<p>Keep foreground speech and alternate-screen output on for automatic
+questions. Even with prompt feedback set to Silent, Emacsvox can
+recognise a question mark, a colon or a yes/no choice followed by a
+space at the cursor. You hear the question even if a long explanation
+exceeds the output limit. If the program asks again, you hear the new
+request without the preceding answer. For passwords, use
+<a data-manual="emacsvox" href="./Terminal-Privacy.html#Terminal-Privacy">protected input</a>.
+</p>
+<p>Typing again, leaving the pane or changing its width ends the pending
+reply. A height change can preserve a reply when the command and all
+earlier rows stay in place. A wrapped command, a changed prompt or a
+redraw that replaces the entire pane at once can prevent a reading.
+If a program redraws fields in place, you may miss the returning
+prompt. Press <kbd class="kbd">C-e q l</kbd> to check the cursor row.
+Emacsvox skips replies to multiline pastes and drafts when the echo
+could be mistaken for output.
+</p>
+<p>Before repeating a command, press <kbd class="kbd">C-e q l</kbd> to check for a question
+or <kbd class="kbd">C-e q b</kbd> to hear the active area. Use <kbd class="kbd">C-e q o</kbd> to <a data-manual="emacsvox" href="./Terminal-Command-Output.html#Terminal-Command-Output">review the reply</a>
+in this pane. To check the row above the prompt, press <kbd class="kbd">C-e q r</kbd>
+and then <kbd class="kbd">p</kbd>. Press <kbd class="kbd">q</kbd> to return.
+</p>
+
+<ul class="mini-toc">
+<li><a href="Terminal-Multiplexer-Settings.html" accesskey="1">Choose editing and output independently</a></li>
+<li><a href="tmux-Controls.html" accesskey="2">Use tmux prompts, choosers and help</a></li>
+<li><a href="GNU-Screen-Controls.html" accesskey="3">Use GNU Screen prompts, lists and help</a></li>
+</ul>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="EAT-Full_002dscreen-Applications.html">Full-screen Applications And Limitations</a>, Previous: <a href="Terminal-Privacy.html">Protect sensitive terminal text</a>, Up: <a href="Terminal-Speech.html">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

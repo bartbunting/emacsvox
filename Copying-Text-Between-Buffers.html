@@ -67,12 +67,21 @@ selection before pasting. A copied newline moves subsequent text to another
 line; a copied blank line can preserve paragraph separation. Inspect the
 surrounding text as well as the pasted passage before saving.
 </p>
-<p>During the transfer, <kbd class="kbd">C-e m</kbd> and <kbd class="kbd">C-e l</kbd> are useful checks. Avoid <kbd class="kbd">C-e f</kbd>
-for filename inspection and <kbd class="kbd">C-e a</kbd> for message repetition at this point:
-those commands also put their result in the kill ring and can change the
-next paste. <kbd class="kbd">M-x emacsvox-speak-current-kill <kbd class="key">RET</kbd></kbd> inspects the current entry
-without inserting it. Another application&rsquo;s clipboard copy can also change
-what <kbd class="kbd">C-y</kbd> inserts.
+<a class="index-entry-id" id="index-C_002de-k"></a>
+<a class="index-entry-id" id="index-emacsvox_002dspeak_002dcurrent_002dkill"></a>
+
+<p>Before pasting, press <kbd class="kbd">C-e k</kbd> (<code class="code">emacsvox-speak-current-kill</code>) to hear
+the current entry without inserting it. If you copied a folded Org
+section, this check reads the heading and body without opening the
+section in your document. When you paste with <kbd class="kbd">C-y</kbd>, speech follows
+the text at the destination. You hear the body if it is visible there.
+For a paste of 40,000 characters or more, you normally hear a character
+count. If the passage includes hidden text, you hear a notice instead.
+</p>
+<p>Use <kbd class="kbd">C-e m</kbd> and <kbd class="kbd">C-e l</kbd> to check the destination. Leave <kbd class="kbd">C-e f</kbd>,
+<kbd class="kbd">C-e a</kbd> and <kbd class="kbd">C-e M-p</kbd> until after the paste. These <a class="ref" href="Status-Information.html">status commands</a>
+also copy text to the kill ring. Copying in another application
+can change what <kbd class="kbd">C-y</kbd> inserts, too.
 </p>
 <p>If the text goes to the wrong place, stop and use
 <a class="ref" href="Recovering-Text-Edits.html">Recover a text edit before saving</a> rather than pasting more copies.

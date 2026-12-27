@@ -22,6 +22,7 @@
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -36,40 +37,74 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Concept-Index.html" accesskey="n" rel="next">Concept Index</a>, Previous: <a href="Acknowledgments.html" accesskey="p" rel="prev">Acknowledgments</a>, Up: <a href="index.html" accesskey="u" rel="up">Emacsvox</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h2 class="chapter" id="Developer-And-Maintainer-Guide"><span>20 Developer And Maintainer Guide<a class="copiable-link" href="#Developer-And-Maintainer-Guide"> &para;</a></span></h2>
+<h2 class="chapter" id="Developer-And-Maintainer-Guide"><span>22 Developer And Maintainer Guide<a class="copiable-link" href="#Developer-And-Maintainer-Guide"> &para;</a></span></h2>
 
-<p>This guide is for people changing Emacsvox source, documentation, integrations,
-speech-server protocols, build machinery, or release staging.  It is included
-at the end of the published manual so that an installed Info manual and an
-offline checkout remain complete, but it is not part of the ordinary
-installation and use path.
+<p>Use this guide when you change Emacsvox. It is included in the
+installed Info manual so you can consult it offline.
 </p>
-<p>Before making a governed change, read <code class="code">AGENTS.md</code> and every accepted record in
-<code class="code">docs/adr/</code>.  Use the Emacs selected by <code class="code">local.mk</code> for repository checks.  The
-generated <a data-manual="emacsvox-reference" href="reference/index.html#Top">Emacsvox Reference Manual</a>
-is the exact inventory of Lisp commands, options, and keymaps; the chapters
-that follow explain contracts and procedures that cannot be generated from
-those interfaces.
+<ul class="itemize mark-bullet">
+<li>To edit a manual or check its generated files, see
+<a class="ref" href="Documentation-Maintenance.html">Documentation maintenance</a>.
+</li><li>To work on the client or a speech server, see
+<a class="ref" href="Speech-Server-Protocols.html">Speech server protocols</a>.
+</li><li>To build Emacsvox, test a package integration or prepare a release,
+see <a class="ref" href="Integration-Maintenance.html">Integration maintenance</a>.
+</li><li>For the complete list of Lisp commands, options and keymaps, use the
+generated <a data-manual="emacsvox-reference" href="reference/index.html#Top">Emacsvox Reference Manual</a>.
+</li></ul>
+
+<p>Read <code class="code">AGENTS.md</code> before making changes. For architecture, workflows,
+versioning, release tooling or documentation publication, also read
+all the decisions in <code class="code">docs/adr/</code>. Use the Emacs selected by <code class="code">local.mk</code>
+for repository checks.
 </p>
-<p>The entry and bootstrap files live directly under <code class="code">lisp/</code>. Load
-<code class="code">emacsvox-setup.el</code> from that directory. Related modules occupy six directories:
-<code class="code">core/</code> for shared reading and navigation, <code class="code">aural/</code> for presentation services,
-<code class="code">speech/</code> for engine and transport code, <code class="code">voices/</code> for logical voice data,
-<code class="code">ui/</code> for settings and editors, and <code class="code">integrations/</code> for package adapters.
-Use the existing filenames, features and commands when loading a module.
+<p>The entry and bootstrap files are in <code class="code">lisp/</code>. Load <code class="code">emacsvox-setup.el</code>
+from there. To find a module, start with the part of Emacsvox it serves.
+</p>
+<ul class="itemize mark-bullet">
+<li><code class="code">core/</code> contains shared reading and navigation commands.
+Look in <code class="code">core/tables/</code> for the table reader and browser.
+</li><li><code class="code">aural/</code> provides presentation services.
+</li><li><code class="code">speech/</code> connects to speech engines and handles transport.
+</li><li><code class="code">voices/</code> defines logical voices.
+</li><li><code class="code">ui/</code> contains settings menus and editors.
+</li><li><code class="code">integrations/</code> adapts packages for speech. Single-file integrations
+such as Comint and Eshell live here. For a multi-file integration,
+look in the package directory, such as <code class="code">integrations/agent-shell/</code>,
+<code class="code">integrations/magit/</code>, <code class="code">integrations/notmuch/</code> or <code class="code">integrations/org/</code>.
+The entry point and its supporting libraries share that directory.
+</li><li><code class="code">terminal/</code> provides the shared readers, numbered screen regions
+and speech controls for Term, EAT and Ghostel.
+</li></ul>
+
+<p>In <code class="code">lisp/terminal/</code>, start with <code class="code">adapters/eterm/</code>, <code class="code">adapters/eat/</code> or
+<code class="code">adapters/ghostel/</code> for process hooks, display access and key delivery.
+Term&rsquo;s entry point, <code class="code">emacsvox-eterm.el</code>, lives alongside its live
+review pointer and register commands in <code class="code">adapters/eterm/</code>.
+For a program running inside a terminal, start with <code class="code">readers/</code> or,
+for Vim and Nano, <code class="code">readers/editors/</code>. The <code class="code">mux/</code> libraries identify
+the active pane and interpret tmux and GNU Screen controls. Tests
+follow the same layout in <code class="code">test/terminal/</code>.
+</p>
+<p>Shared libraries use the <code class="code">emacsvox-terminal-</code> prefix. Existing commands
+and options retain their public names, including those that begin with
+<code class="code">emacsvox-eat-</code> or <code class="code">emacsvox-eterm-</code>.
 </p>
 <p>When adding a module, use its owning directory and update <code class="code">lisp/Makefile</code>.
-That file remains the compilation and dependency inventory. The data-only
+Keep it as the single compilation and dependency inventory. The data-only
 <code class="code">etc/lisp-directories</code> declares the directories used by bootstrap, builds,
-autoload discovery and distribution checks; do not add a recursive scan or
-a second module list. Keep optional Muggles targets separate from the ordinary
-compiled inventory. The source template remains <code class="code">lisp/.skeleton.el</code>.
+autoload discovery and distribution checks. List every directory that
+supplies Lisp files. A parent such as <code class="code">terminal/adapters/</code> can group
+directories without supplying files itself.
+</p>
+<p>Keep optional Muggles targets separate from the ordinary compiled inventory.
+The source template remains <code class="code">lisp/.skeleton.el</code>.
 </p>
 <p>After changing source locations, rebuild with <code class="code">make bytecode-rebuild</code> and run
-<code class="code">make bytecode-check</code> before starting a fresh Emacs. The rebuild removes owned
-obsolete byte-code; copying new sources over old compiled files is insufficient.
-A directory does not establish an independent dependency layer: preserve
-feature names, initialisation order and deferred integration loading.
+<code class="code">make bytecode-check</code> before starting a fresh Emacs. The rebuild removes
+obsolete byte-code. Copying sources over old compiled files can leave
+obsolete libraries on the load path. Preserve public feature names,
+initialisation order and deferred integration loading across moves.
 </p>
 
 <ul class="mini-toc">

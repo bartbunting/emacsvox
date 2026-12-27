@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Interpreters (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Interpreters (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Interpreters (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Automatic-Feedback.html" rel="up" title="EAT Automatic Feedback">
+<link href="Terminal-Input-Feedback.html" rel="next" title="Terminal Input Feedback">
+<link href="Terminal-Command-Status.html" rel="prev" title="Terminal Command Status">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Terminal-Interpreters">
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Input-Feedback.html" accesskey="n" rel="next">Hear input and deletion results</a>, Previous: <a href="Terminal-Command-Status.html" accesskey="p" rel="prev">Recognise prompts and check command status</a>, Up: <a href="EAT-Automatic-Feedback.html" accesskey="u" rel="up">Automatic Terminal Feedback</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Work-at-a-Python-or-psql-prompt"><span>12.1.3 Work at a Python or psql prompt<a class="copiable-link" href="#Work-at-a-Python-or-psql-prompt"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-Python_002c-interactive-prompts"></a>
+<a class="index-entry-id" id="index-psql_002c-database-prompts"></a>
+<a class="index-entry-id" id="index-continuation-prompts_002c-terminal"></a>
+
+<p>Start at a shell prompt in semi-character or character mode. Leave
+foreground speech on and use normal or verbose detail to hear results
+and errors. Inside <code class="code">tmux</code> or GNU Screen, leave alternate-screen output
+on Automatic for a recognised window. Python and psql both use
+the Terminal profile.
+</p>
+<p>Run <code class="code">python3 -q</code> if Python is installed. With Read prompt selected,
+you hear “Python” at the ready prompt, even when your punctuation
+settings leave the greater-than signs silent.
+</p>
+<ol class="enumerate">
+<li> Type <code class="code">(2+</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. “Continuation” means Python needs
+another line to finish the expression.
+</li><li> Type <code class="code">3)</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. You hear “5” followed by “Python”.
+</li><li> Type <code class="code">(2+</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> again. To cancel, press <kbd class="kbd">C-c C-c</kbd> in
+Term or in semi-character mode. In EAT or Ghostel character mode,
+press <kbd class="kbd">C-c</kbd>. Listen for the interruption and the ready prompt.
+</li><li> Type <code class="code">exit()</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to return to the shell.
+</li></ol>
+
+<p>If you use PostgreSQL, start <code class="code">psql</code> with its usual prompt. With Read
+prompt selected, you hear the database name, for example “psql, lab”.
+Enter <code class="code">select 1</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. When you hear “Continuation”, type
+a semicolon and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to run the query. You hear the result
+before the ready prompt. A simple <code class="code">\connect</code> command can change the
+name you hear. Enter <code class="code">\q</code> to leave psql.
+</p>
+<p>If a query opens <code class="code">less</code>, press <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> for a page or <kbd class="kbd"><kbd class="key">RET</kbd></kbd> for one
+more line. Press <kbd class="kbd">q</kbd> to return to the database prompt. For search
+and review, see <a data-manual="emacsvox" href="./Terminal-Pager.html#Terminal-Pager">reading a page with less</a>.
+</p>
+<p>Ready cue and Silent change what you hear when the program is ready
+for a new command. At normal or verbose detail, you still hear
+“Continuation” when it needs another line. Up and Down read a
+recalled single line without the prompt when Emacsvox can identify
+the input field.
+</p>
+<p>Emacsvox checks the visible command and the prompt at the cursor.
+A script, a custom prompt or a wrapped launch can prevent recognition.
+When you return to a pane, the launch may have scrolled out of view.
+Use <kbd class="kbd">C-e q l</kbd> to read the cursor row and <kbd class="kbd">C-e q e</kbd> to check what
+Emacsvox recognised.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Input-Feedback.html">Hear input and deletion results</a>, Previous: <a href="Terminal-Command-Status.html">Recognise prompts and check command status</a>, Up: <a href="EAT-Automatic-Feedback.html">Automatic Terminal Feedback</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

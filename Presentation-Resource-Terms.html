@@ -36,7 +36,7 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Speech-And-Settings-Terms.html" accesskey="n" rel="next">Changes and speech output</a>, Previous: <a href="Editing-Terms.html" accesskey="p" rel="prev">Selection, copying and editing</a>, Up: <a href="Emacsvox-Terminology.html" accesskey="u" rel="up">Terms used in this manual</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Voices-and-presentation-resources"><span>17.3 Voices and presentation resources<a class="copiable-link" href="#Voices-and-presentation-resources"> &para;</a></span></h3>
+<h3 class="section" id="Voices-and-presentation-resources"><span>19.3 Voices and presentation resources<a class="copiable-link" href="#Voices-and-presentation-resources"> &para;</a></span></h3>
 
 <a class="index-entry-id" id="index-physical-voice_002c-meaning"></a>
 <a class="index-entry-id" id="index-named-voice_002c-meaning"></a>
@@ -47,27 +47,29 @@ Next: <a href="Speech-And-Settings-Terms.html" accesskey="n" rel="next">Changes 
 
 <dl class="table">
 <dt>Physical voice</dt>
-<dd><p>A voice reported by a speech engine, such as an installed
-system voice or a downloaded model&rsquo;s voice. Installation alone does not
-prove that it is enabled, active, or audible. See
+<dd><p>A voice a speech engine offers, such as a system
+voice or one from a downloaded model. An installed voice may still
+need enabling or activating before you can hear it. See
 <a data-manual="emacsvox" href="./Installed-Voices-And-Engines.html#Installed-Voices-And-Engines">Installed voices and engines</a>.
 </p></dd>
 <dt>Named voice</dt>
-<dd><p>A presentation name such as <code class="code">default</code> or <code class="code">bolden</code>, resolved
-through a voice palette to physical choices and adjustments. Editing a
-shared named voice can affect several kinds of text that use it. See
+<dd><p>A name for how to speak particular text. For example,
+<code class="code">default</code> usually reads ordinary text. The palette maps that name
+to physical voices and adjustments. Changing a shared entry such as
+<code class="code">bolden</code> can affect several kinds of text. See
 <a data-manual="emacsvox" href="./Editing-Named-Voices.html#Editing-Named-Voices">Edit a named voice</a>.
 </p></dd>
 <dt>Voice palette</dt>
-<dd><p>A collection defining named voices, including their
-physical choices, fallbacks, and adjustments. Palettes can inherit values;
-editing one is different from changing an engine preference. See
+<dd><p>A collection of named voices. Each entry can specify
+a preferred physical voice, fallbacks and adjustments, or inherit
+values. Engine preferences are separate. See
 <a data-manual="emacsvox" href="./Voices-And-Routing.html#Voices-And-Routing">Voices and routing</a>.
 </p></dd>
 <dt>Presentation rule</dt>
-<dd><p>A match between application meaning or context and
-the feedback to produce, such as a voice, cue, or silence. A rule chooses
-presentation; it does not install a physical voice. See
+<dd><p>A choice of feedback for a particular event or
+context. For example, a rule can give headings in one buffer a
+different voice. Rules can also select a cue or silence. Installing
+a physical voice is a separate step. See
 <a data-manual="emacsvox" href="./Managing-Feedback-Rules.html#Managing-Feedback-Rules">Manage feedback rules</a>.
 </p></dd>
 <dt>Auditory icon or cue</dt>
@@ -77,11 +79,11 @@ Tones can convey information without a recorded sound file. See
 <a data-manual="emacsvox" href="./Sounds-And-Space.html#Sounds-And-Space">Sounds and space</a>.
 </p></dd>
 <dt>Presentation profile</dt>
-<dd><p>A saved selection of presentation resources and
-options. It refers to resources rather than copying everything into a full
-configuration backup. Applying a profile also retains its selection for
-startup; individual palette operations have different rules. See
-<a data-manual="emacsvox" href="./Presentation-Profiles.html#Presentation-Profiles">Presentation profiles</a>.
+<dd><p>A saved combination of options and resources
+for a task or listening environment. It names a palette and sound
+pack, so edits to either can affect several profiles. A profile
+holds only part of your configuration. Applying it also selects it
+for future sessions. See <a data-manual="emacsvox" href="./Presentation-Profiles.html#Presentation-Profiles">Presentation profiles</a>.
 </p></dd>
 </dl>
 

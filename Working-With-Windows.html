@@ -41,28 +41,45 @@ Next: <a href="Object-Oriented-Desktop.html" accesskey="n" rel="next">Let Modes 
 
 <a class="index-entry-id" id="index-windows_002c-working-through-speech"></a>
 <a class="index-entry-id" id="index-buffer-versus-window"></a>
+<a class="index-entry-id" id="index-C_002dx-o"></a>
+<a class="index-entry-id" id="index-C_002dx-2"></a>
+<a class="index-entry-id" id="index-C_002dx-3"></a>
 
-<p>A buffer contains your work; a window is a view of a buffer. Emacs calls its
-outer application window a <em class="emph">frame</em>. A frame can contain several Emacs windows,
-but only one is selected for ordinary commands. You can work with those views
-by name and spoken context without needing to picture their arrangement.
+<p>A buffer contains your work. A window is a view of a buffer. Emacs calls
+its outer application window a <em class="emph">frame</em>. A frame can contain several Emacs
+windows. The selected window is where your next edit will go.
 </p>
 <p>Switching buffers with <kbd class="kbd">C-x b</kbd> changes the selected window&rsquo;s contents.
-Selecting another window with <kbd class="kbd">C-x o</kbd> moves to that view instead. The final
-character is lowercase o, for &quot;other&quot;, not the digit zero. Emacsvox announces
-the selected buffer and mode; <kbd class="kbd">C-e m</kbd> repeats that context and <kbd class="kbd">C-e l</kbd> checks
-the current line. <kbd class="kbd">C-e C-w</kbd> describes the window arrangement.
+Press <kbd class="kbd">C-x o</kbd> to select another window. Use lowercase o for “other”.
+When the frame is split, you hear the selected window&rsquo;s position first,
+then the usual buffer and mode information or the application&rsquo;s header.
+Press <kbd class="kbd">C-e m</kbd> to check the buffer and mode, <kbd class="kbd">C-e l</kbd> to hear the current
+line or <kbd class="kbd">C-e C-w</kbd> to hear the window arrangement.
 </p>
-<p>Two windows can show the same buffer at different positions. They are not
-independent document copies: edits in either change the same text, and the
-buffer has one mark. For two independent documents, select different buffers.
-The GNU Emacs Manual&rsquo;s <a data-manual="emacs" href="https://www.gnu.org/software/emacs/manual/html_node/emacs/Windows.html#Windows">Multiple windows</a> section explains this model in detail.
+<p>Try this in a frame with one document window. Press <kbd class="kbd">C-x 2</kbd> to split it
+into two views, one above the other. With the usual Emacs settings you
+hear “Split, top window”. Press <kbd class="kbd">C-x o</kbd> to hear “Bottom window”, then
+press it again to return to the top. Use <kbd class="kbd">C-x 1</kbd> to keep just that view.
+For side-by-side views, press <kbd class="kbd">C-x 3</kbd>. You normally hear “Split, left
+window”. The announcement always identifies the selected view.
+</p>
+<p>Two windows can show the same buffer at different positions. Edits in
+either view change the same text, and the buffer has one mark. If several
+views share a position description, you also hear the window&rsquo;s place in
+the current layout, such as “Centre window 2 of 4”. This number can change
+when you rearrange the windows. For two independent documents, select
+different buffers. See <a data-manual="emacs" href="https://www.gnu.org/software/emacs/manual/html_node/emacs/Windows.html#Windows">Multiple windows</a> in the GNU Emacs Manual.
 </p>
 
 <ul class="mini-toc">
 <li><a href="Reference-And-Draft-Windows.html" accesskey="1">Keep a reference and a draft in separate windows</a></li>
 <li><a href="Closing-Windows-Safely.html" accesskey="2">Close a window without closing the document</a></li>
 </ul>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Object-Oriented-Desktop.html">Let Modes Give Each Buffer Its Tools</a>, Previous: <a href="Desktop-Objects.html">Buffers Hold Your Work</a>, Up: <a href="Audio-Desktop.html">Work With The Audio Desktop</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

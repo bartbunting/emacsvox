@@ -35,7 +35,7 @@ span:hover a.copiable-link {visibility: visible}
 <div class="section-level-extent" id="Installed-Voices-And-Engines">
 <div class="nav-panel">
 <p>
-Next: <a href="Sounds-And-Space.html" accesskey="n" rel="next">Sounds, Tones, And Spatial Cues</a>, Previous: <a href="Emoji-Speech-Names.html" accesskey="p" rel="prev">Name Occasional Emoji In Speech</a>, Up: <a href="Aural-Presentation.html" accesskey="u" rel="up">Aural Presentation: Speech, Voices, And Sound</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="Sounds-And-Space.html" accesskey="n" rel="next">Sounds, Tones, And Spatial Cues</a>, Previous: <a href="Emoji-Speech-Names.html" accesskey="p" rel="prev">Name emoji, symbols and Greek letters in speech</a>, Up: <a href="Aural-Presentation.html" accesskey="u" rel="up">Aural Presentation: Speech, Voices, And Sound</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
 <h3 class="section" id="Browse-Installed-Voices-And-Choose-Engines"><span>8.9 Browse Installed Voices And Choose Engines<a class="copiable-link" href="#Browse-Installed-Voices-And-Choose-Engines"> &para;</a></span></h3>
@@ -81,16 +81,86 @@ shortcuts remain available.
 </p>
 
 <ul class="mini-toc">
-<li><a href="#Find-and-filter-installed-voices" accesskey="1">Find and filter installed voices</a></li>
-<li><a href="#Distinguish-installation_002c-enablement_002c-and-active-speech" accesskey="2">Distinguish installation, enablement, and active speech</a></li>
-<li><a href="#Compare-samples-and-interpret-the-result" accesskey="3">Compare samples and interpret the result</a></li>
-<li><a href="Physical-Voice-Experiments.html" accesskey="4">Experiment With An Installed Voice</a></li>
-<li><a href="Keeping-A-Voice-Experiment.html" accesskey="5">Walkthrough: Keep An Installed Voice Experiment</a></li>
-<li><a href="Speech-Engine-Preferences.html" accesskey="6">Set Shared Engine Preferences</a></li>
+<li><a href="#Choose-a-reading-language" accesskey="1">Choose a reading language</a></li>
+<li><a href="#Find-and-filter-installed-voices" accesskey="2">Find and filter installed voices</a></li>
+<li><a href="#Distinguish-installation_002c-enablement_002c-and-active-speech" accesskey="3">Distinguish installation, enablement, and active speech</a></li>
+<li><a href="#Compare-samples-and-interpret-the-result" accesskey="4">Compare samples and interpret the result</a></li>
+<li><a href="Physical-Voice-Experiments.html" accesskey="5">Experiment With An Installed Voice</a></li>
+<li><a href="Keeping-A-Voice-Experiment.html" accesskey="6">Walkthrough: Keep An Installed Voice Experiment</a></li>
+<li><a href="Speech-Engine-Preferences.html" accesskey="7">Set Shared Engine Preferences</a></li>
 </ul>
-<div class="subsection-level-extent" id="Find-and-filter-installed-voices">
-<h4 class="subsection"><span>8.9.1 Find and filter installed voices<a class="copiable-link" href="#Find-and-filter-installed-voices"> &para;</a></span></h4>
+<div class="subsection-level-extent" id="Choose-a-reading-language">
+<h4 class="subsection"><span>8.9.1 Choose a reading language<a class="copiable-link" href="#Choose-a-reading-language"> &para;</a></span></h4>
 
+<a class="anchor" id="reading_002dlanguage"></a>
+<a class="index-entry-id" id="index-reading-language_002c-per-buffer"></a>
+<a class="index-entry-id" id="index-preferred-voices-by-language"></a>
+
+<p>With Omnivox 1.20.0 or newer, choose a reading language to use a
+suitable voice for the text in a document. To limit which voices
+appear in the browser, use the language filter described below.
+Filtering the list leaves your reading voice unchanged.
+</p>
+<ol class="enumerate">
+<li> Open a French document that uses the default language. Press
+<kbd class="kbd">C-e H s l</kbd> (lower-case L) and check that the prompt asks for the
+buffer&rsquo;s reading language. You can also run
+<kbd class="kbd">M-x emacsvox-set-reading-language <kbd class="key">RET</kbd></kbd> directly.
+</li><li> Enter <code class="code">fr</code> for French or <code class="code">fr-CA</code> for Canadian French and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>.
+If you used the menu, close it with <kbd class="kbd">C-q</kbd>. Read a line with <kbd class="kbd">C-e l</kbd>.
+Notifications keep their usual voices. A named voice with an explicit
+physical voice also keeps that assignment.
+</li><li> To return to the inherited language, repeat the command and leave
+the answer empty. Otherwise the choice lasts until you close the
+buffer.
+</li></ol>
+
+<p>Without a preference of your own, <code class="code">fr</code> tries an exact match first, then
+regional French voices. A regional tag such as <code class="code">fr-CA</code> tries only that
+exact tag. To change the default for all buffers that inherit it, run
+<kbd class="kbd">C-u M-x emacsvox-set-reading-language <kbd class="key">RET</kbd></kbd> or choose <em class="emph">Reading language</em>
+in global scope. An empty answer there restores the usual palette voice.
+</p>
+<p>To set the order in which Omnivox tries voices for a language, press
+<kbd class="kbd">C-e H s v</kbd> or run <kbd class="kbd">M-x emacsvox-edit-language-voices <kbd class="key">RET</kbd></kbd>. For example,
+you can prefer Canadian French and accept other French voices if needed.
+</p>
+<ol class="enumerate">
+<li> Enter <code class="code">fr-CA</code> and choose <em class="emph">Exact tag</em>. Select preferred voices in
+order. At the voice prompt, an empty answer ends your list. Omnivox
+tries the listed voices first, then any other eligible exact match.
+</li><li> At the next language prompt, enter <code class="code">fr</code> and choose <em class="emph">Include regional
+and script variants</em>. Choose voices as before. Leave the next
+language prompt empty to finish.
+</li><li> Choose what happens if no voice matches. You can hear a notice and
+continue in your usual voice, or hear a notice and pause reading.
+An older worker that cannot honour the language request reports the
+limitation and follows the same choice. To cancel the edit and keep
+your previous preferences, press <kbd class="kbd">C-g</kbd> before you choose an action.
+</li></ol>
+
+<p>The final choice replaces the preferences for that language. To review
+or reorder them, run <kbd class="kbd">M-x customize-option <kbd class="key">RET</kbd></kbd> and enter
+<code class="code">emacsvox-language-voice-preferences</code>. Both language preferences and the
+global reading default use Customize. If Emacs has no file in which to
+save them, the change lasts for this session only.
+</p>
+</div>
+<div class="subsection-level-extent" id="Find-and-filter-installed-voices">
+<h4 class="subsection"><span>8.9.2 Find and filter installed voices<a class="copiable-link" href="#Find-and-filter-installed-voices"> &para;</a></span></h4>
+
+<p>Press <kbd class="kbd">L</kbd> in <em class="emph">Voices and engines</em> or in the voice browser to choose the
+languages shown on all your Emacs frames. Use Up and Down to hear each
+language and its selection state. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> on each language you want,
+then <kbd class="kbd">s</kbd> to save. For example, selecting English and French includes voices
+from every English and French region. Select <em class="emph">Unspecified language</em> to
+include voices whose engine supplies no language. Select <em class="emph">All languages</em>
+and save to see the full list again. <kbd class="kbd">q</kbd> discards pending changes.
+</p>
+<p>The selection also narrows voice searches and the physical-voice picker
+when adding a fallback to a palette. Speech servers continue to resolve
+your saved voice assignments against their full inventories.
+</p>
 <p>A language with one voice shows it directly; several voices form an expandable
 heading with count and state. <kbd class="kbd"><kbd class="key">RET</kbd></kbd> toggles it. Initial sorting ignores
 capitalisation. Regions form a tree, for example English then United Kingdom
@@ -134,7 +204,7 @@ quick filter as well.
 </p>
 </div>
 <div class="subsection-level-extent" id="Distinguish-installation_002c-enablement_002c-and-active-speech">
-<h4 class="subsection"><span>8.9.2 Distinguish installation, enablement, and active speech<a class="copiable-link" href="#Distinguish-installation_002c-enablement_002c-and-active-speech"> &para;</a></span></h4>
+<h4 class="subsection"><span>8.9.3 Distinguish installation, enablement, and active speech<a class="copiable-link" href="#Distinguish-installation_002c-enablement_002c-and-active-speech"> &para;</a></span></h4>
 
 <p>A voice can be installed without being ready to speak. <em class="emph">Installed</em> means
 it belongs to the library or is supplied by an engine. <em class="emph">Enabled</em> records
@@ -172,7 +242,7 @@ also distinct conditions.
 </p>
 </div>
 <div class="subsection-level-extent" id="Compare-samples-and-interpret-the-result">
-<h4 class="subsection"><span>8.9.3 Compare samples and interpret the result<a class="copiable-link" href="#Compare-samples-and-interpret-the-result"> &para;</a></span></h4>
+<h4 class="subsection"><span>8.9.4 Compare samples and interpret the result<a class="copiable-link" href="#Compare-samples-and-interpret-the-result"> &para;</a></span></h4>
 
 <p><kbd class="kbd">A</kbd> auditions available matching voices in displayed order, skipping unavailable
 rows. <kbd class="kbd">B</kbd> uses the selected voice as A and asks for B; <em class="emph">Search all engines</em>
@@ -198,7 +268,7 @@ not a listening test of every parameter.
 <hr>
 <div class="nav-panel">
 <p>
-Next: <a href="Sounds-And-Space.html">Sounds, Tones, And Spatial Cues</a>, Previous: <a href="Emoji-Speech-Names.html">Name Occasional Emoji In Speech</a>, Up: <a href="Aural-Presentation.html">Aural Presentation: Speech, Voices, And Sound</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="Sounds-And-Space.html">Sounds, Tones, And Spatial Cues</a>, Previous: <a href="Emoji-Speech-Names.html">Name emoji, symbols and Greek letters in speech</a>, Up: <a href="Aural-Presentation.html">Aural Presentation: Speech, Voices, And Sound</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

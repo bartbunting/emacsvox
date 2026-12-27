@@ -17,11 +17,12 @@
 <link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
 <link href="index.html" rel="up" title="Top">
 <link href="Speech-Backends.html" rel="next" title="Speech Backends">
-<link href="EAT-Terminal-Access.html" rel="prev" title="EAT Terminal Access">
+<link href="Ghostel-Terminal-Access.html" rel="prev" title="Ghostel Terminal Access">
 <style type="text/css">
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
 -->
 </style>
@@ -34,25 +35,24 @@ span:hover a.copiable-link {visibility: visible}
 <div class="chapter-level-extent" id="Running-Terminal-Based-Applications">
 <div class="nav-panel">
 <p>
-Next: <a href="Speech-Backends.html" accesskey="n" rel="next">Speech Backends</a>, Previous: <a href="EAT-Terminal-Access.html" accesskey="p" rel="prev">Speech Access To EAT</a>, Up: <a href="index.html" accesskey="u" rel="up">Emacsvox</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="Speech-Backends.html" accesskey="n" rel="next">Speech Backends</a>, Previous: <a href="Ghostel-Terminal-Access.html" accesskey="p" rel="prev">Speech access to Ghostel</a>, Up: <a href="index.html" accesskey="u" rel="up">Emacsvox</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h2 class="chapter" id="Term-Terminal-Access"><span>13 Term Terminal Access<a class="copiable-link" href="#Term-Terminal-Access"> &para;</a></span></h2>
+<h2 class="chapter" id="Term-Terminal-Access"><span>15 Term Terminal Access<a class="copiable-link" href="#Term-Terminal-Access"> &para;</a></span></h2>
 
 <a class="index-entry-id" id="index-Term-mode"></a>
 <a class="index-entry-id" id="index-terminal-applications"></a>
 <a class="index-entry-id" id="index-Eterm_002c-Emacsvox-module-name"></a>
 
-<p>Term is the terminal emulator built into Emacs. Its Emacsvox integration is
-named <code class="code">emacsvox-eterm</code> for historical reasons; no separate Eterm package is
-required. Use Term when avoiding an extra package matters or a particular
-application works better there.
+<p>Start Emacs&rsquo;s built-in terminal with <kbd class="kbd">M-x term <kbd class="key">RET</kbd></kbd>. The name
+<code class="code">emacsvox-eterm</code> identifies the Emacsvox integration. You do not need
+an Eterm package, and Emacsvox defines no <kbd class="kbd">M-x eterm</kbd> command.
 </p>
-<p>For a new full-terminal workflow, <a class="ref" href="EAT-Terminal-Access.html">EAT Terminal Access</a> provides the richer
-current model for bounded output, terminal completion, scrollback, alternate
-screens, and asynchronous rendering. For ordinary line-oriented commands,
-<kbd class="kbd">M-x shell</kbd> is another option. These environments have different input and
-review keys; do not transfer a key sequence merely because both are terminals.
+<p>See <a class="ref" href="Terminal-Speech.html">Terminal Speech</a> for commands shared by Term, EAT and Ghostel.
+In Term you can also move a live review pointer with <kbd class="kbd">C-t</kbd>. For the
+other emulators&rsquo; input keys, see <a class="ref" href="EAT-Terminal-Access.html">EAT Terminal Access</a> or
+<a class="ref" href="Ghostel-Terminal-Access.html">Ghostel Terminal Access</a>. For line-by-line shell commands, you can
+use <kbd class="kbd">M-x shell <kbd class="key">RET</kbd></kbd>.
 </p>
 
 <ul class="mini-toc">

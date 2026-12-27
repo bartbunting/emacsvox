@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>omnivox-language (Emacsvox Generated Reference Manual)</title>
+
+<meta name="description" content="omnivox-language (Emacsvox Generated Reference Manual)">
+<meta name="keywords" content="omnivox-language (Emacsvox Generated Reference Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Reference-Concept-Index.html" rel="index" title="Reference Concept Index">
+<link href="Emacsvox-Commands-And-Options.html" rel="up" title="Emacsvox Commands And Options">
+<link href="omnivox_002dlibrary.html" rel="next" title="omnivox-library">
+<link href="omnivox_002dinventory.html" rel="prev" title="omnivox-inventory">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+pre.format-preformatted {font-family: inherit}
+span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="omnivox_002dlanguage">
+<div class="nav-panel">
+<p>
+Next: <a href="omnivox_002dlibrary.html" accesskey="n" rel="next">omnivox-library</a>, Previous: <a href="omnivox_002dinventory.html" accesskey="p" rel="prev">omnivox-inventory</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="omnivox_002dlanguage-1"><span>2.501 omnivox-language<a class="copiable-link" href="#omnivox_002dlanguage-1"> &para;</a></span></h3>
+
+<p>Freeze the reading buffer&rsquo;s policy before speech moves to a scratch buffer.
+</p>
+<ul class="mini-toc">
+<li><a href="#Omnivox_002dLanguage-Commands" accesskey="1">Omnivox-Language Commands</a></li>
+<li><a href="#omnivox_002dlanguage-Options" accesskey="2">omnivox-language Options</a></li>
+</ul>
+<div class="subsection-level-extent" id="Omnivox_002dLanguage-Commands">
+<h4 class="subsection"><span>2.501.1 Omnivox-Language Commands<a class="copiable-link" href="#Omnivox_002dLanguage-Commands"> &para;</a></span></h4>
+
+<ul class="mini-toc">
+<li><a href="#emacsvox_002dedit_002dlanguage_002dvoices" accesskey="1">emacsvox-edit-language-voices</a></li>
+<li><a href="#emacsvox_002dset_002dreading_002dlanguage" accesskey="2">emacsvox-set-reading-language</a></li>
+</ul>
+<div class="subsubsection-level-extent" id="emacsvox_002dedit_002dlanguage_002dvoices">
+<h4 class="subsubsection"><span>2.501.1.1 emacsvox-edit-language-voices<a class="copiable-link" href="#emacsvox_002dedit_002dlanguage_002dvoices"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dedit_002dlanguage_002dvoices"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-edit-language-voices</strong> <var class="def-var-arguments">(language)</var><a class="copiable-link" href="#index-emacsvox_002dedit_002dlanguage_002dvoices"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dedit_002dlanguage_002dvoices-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Replace the preferred voices, language tiers and fallback action for LANGUAGE.
+Pick voices in priority order. Empty voice input finishes a tier. Quit with
+C-g before choosing the fallback action to keep the previous settings.
+
+(fn LANGUAGE)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dset_002dreading_002dlanguage">
+<h4 class="subsubsection"><span>2.501.1.2 emacsvox-set-reading-language<a class="copiable-link" href="#emacsvox_002dset_002dreading_002dlanguage"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dset_002dreading_002dlanguage"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-set-reading-language</strong> <var class="def-var-arguments">(language &amp;optional global)</var><a class="copiable-link" href="#index-emacsvox_002dset_002dreading_002dlanguage"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dset_002dreading_002dlanguage-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Set LANGUAGE for this buffer.  Empty input restores its inherited default.
+With a prefix argument GLOBAL, save the default for ordinary reading.
+
+(fn LANGUAGE &amp;optional GLOBAL)
+</pre></div>
+</dd></dl>
+
+</div>
+</div>
+<div class="subsection-level-extent" id="omnivox_002dlanguage-Options">
+<h4 class="subsection"><span>2.501.2 omnivox-language Options<a class="copiable-link" href="#omnivox_002dlanguage-Options"> &para;</a></span></h4>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-238"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-language-voice-preferences</var><a class="copiable-link" href="#index-User-Option-238"> &para;</a></span></dt>
+<dd><pre class="verbatim">Ordered voice and language preferences for each requested reading language.
+Each entry has the form (LANGUAGE ON-MISSING TIERS).  Each tier contains
+(MATCHING TAG VOICES).  Omnivox tries the listed (ENGINE-ID VOICE-ID) pairs
+in order, then other eligible voices matching that tier.  With MATCHING
+set to range, fr also matches fr-CA.  ON-MISSING is usual or pause.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">nil
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-239"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-reading-language</var><a class="copiable-link" href="#index-User-Option-239"> &para;</a></span></dt>
+<dd><pre class="verbatim">Language tag for ordinary foreground reading with Omnivox.
+Nil uses the usual palette.  A buffer can override or inherit this default.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">nil
+</pre>
+</dd></dl>
+
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="omnivox_002dlibrary.html">omnivox-library</a>, Previous: <a href="omnivox_002dinventory.html">omnivox-inventory</a>, Up: <a href="Emacsvox-Commands-And-Options.html">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

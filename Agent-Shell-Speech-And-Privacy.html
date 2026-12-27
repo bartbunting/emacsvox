@@ -40,10 +40,12 @@ Next: <a href="Agent-Shell-Permissions.html" accesskey="n" rel="next">Respond to
 <hr>
 <h3 class="section" id="Choose-automatic-speech-and-privacy"><span>11.3 Choose automatic speech and privacy<a class="copiable-link" href="#Choose-automatic-speech-and-privacy"> &para;</a></span></h3>
 
-<p>The focused session defaults to <code class="code">response</code>: completed answers and routine
-completion feedback are presented, while thought, plan, and tool chatter is
-suppressed.  An unfocused session defaults to <code class="code">notify</code>: its notification
-names the session but does not disclose response or tool content.
+<p>The focused session defaults to <code class="code">response</code>. You hear completed answers
+and completion feedback. Routine thoughts, plans and tool activity stay
+quiet. In the background, the default <code class="code">notify</code> announces completion
+using the original session name, including its number. This keeps the
+response, tool output and any title taken from your first prompt out of
+the completion announcement.
 </p>
 <dl class="table">
 <dt><code class="code">full</code></dt>
@@ -73,6 +75,21 @@ session&rsquo;s level, including <code class="code">auto</code>.  Press <kbd cla
 shared background default.
 <kbd class="kbd">M-x emacsvox-agent-shell-cycle-speech-level</kbd> cycles toward less routine
 speech; use a prefix argument to restore <code class="code">auto</code>.
+</p>
+<a class="anchor" id="agent_002dshell_002dframe_002dsubscriptions"></a>
+<a class="index-entry-id" id="index-Agent-Shell_002c-hearing-a-conversation-on-two-devices"></a>
+
+<p>If two Emacs frames use separate speech servers, open the conversation in
+each frame and run <kbd class="kbd">M-x emacsvox-agent-shell-subscribe-frame</kbd> in each.
+Both frames now receive new replies according to their own focus. With the
+defaults, a frame showing the conversation reads the answer and a frame
+showing another buffer announces completion. Both receive permission
+requests. Answer once in either frame to clear the request for both.
+If two subscribed frames share a speaker, you hear a single announcement.
+A frame with the conversation selected takes precedence. Typing,
+navigation and steering feedback follow the frame where you acted.
+Use <kbd class="kbd">M-x emacsvox-agent-shell-unsubscribe-frame</kbd> in the conversation to
+stop following it from that frame. Closing the frame also ends its subscription.
 </p>
 <ul class="mini-toc">
 <li><a href="#Adjust-speech-in-the-settings-menu" accesskey="1">Adjust speech in the settings menu</a></li>
@@ -138,15 +155,19 @@ use the notification lane, leaving navigation speech independent.
 <div class="subsection-level-extent" id="Understand-automatic-speech-limits">
 <h4 class="subsection"><span>11.3.2 Understand automatic speech limits<a class="copiable-link" href="#Understand-automatic-speech-limits"> &para;</a></span></h4>
 
-<p>Automatic response, tool, error, permission, and similar text is limited by
-<code class="code">emacsvox-agent-shell-automatic-content-max-characters</code>, which defaults to
-2,000 characters.  A shortened presentation gives exact omitted character and
-line counts and tells you where to inspect the full content.  The complete text
-rendered by Agent Shell stays in its buffer; Emacsvox limits the automatic
-announcement rather than editing that displayed text. Agent Shell separately shortens tool
-output lines longer than 32,768 characters, keeping their beginning and end with
-an omitted-character count. Full tool speech reads that notice; the removed
-middle is not available by reading the buffer.
+<p>By default, Emacsvox reads up to 2,000 characters in an automatic
+announcement, including responses, tool output, errors and permissions.
+The option <code class="code">emacsvox-agent-shell-automatic-content-max-characters</code>
+sets this limit. A shortened announcement normally tells you how many
+characters and lines were omitted and where to read the rest. If a
+question or permission request cannot fit with that notice, you hear
+a short reminder to review it. The reminder can exceed a very small
+limit and omits the provider&rsquo;s text. The buffer keeps the full request.
+</p>
+<p>Agent Shell itself shortens individual tool output lines longer than
+32,768 characters. It keeps the beginning and end and shows how many
+characters it removed. Full tool speech reads that notice. The missing
+middle of the line is unavailable even in the buffer.
 </p>
 </div>
 </div>

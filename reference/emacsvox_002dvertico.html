@@ -21,6 +21,7 @@
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -35,11 +36,33 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="emacsvox_002dview.html" accesskey="n" rel="next">emacsvox-view</a>, Previous: <a href="emacsvox_002dversion.html" accesskey="p" rel="prev">emacsvox-version</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="emacsvox_002dvertico-1"><span>2.315 emacsvox-vertico<a class="copiable-link" href="#emacsvox_002dvertico-1"> &para;</a></span></h3>
+<h3 class="section" id="emacsvox_002dvertico-1"><span>2.462 emacsvox-vertico<a class="copiable-link" href="#emacsvox_002dvertico-1"> &para;</a></span></h3>
 
-<p>Vertico is a modern completion UI that uses Emacs&rsquo;s native completion engine
-This module speech-enables Vertico&rsquo;s UI
+<p>Vertico shows completion candidates in the minibuffer.  Emacsvox reads
+the selected name.  Use Down or Up to check a single match again, or
+to hear when no candidates match.
 </p>
+<ul class="mini-toc">
+<li><a href="#emacsvox_002dvertico-Options" accesskey="1">emacsvox-vertico Options</a></li>
+</ul>
+<div class="subsection-level-extent" id="emacsvox_002dvertico-Options">
+<h4 class="subsection"><span>2.462.1 emacsvox-vertico Options<a class="copiable-link" href="#emacsvox_002dvertico-Options"> &para;</a></span></h4>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-218"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-vertico-repeat-sole-match</var><a class="copiable-link" href="#index-User-Option-218"> &para;</a></span></dt>
+<dd><pre class="verbatim">Repeat the only selected Vertico match as you edit the input.
+This lets you finish typing and hear the whole match even if typing
+cut off an earlier announcement.  Set this to nil to hear the name
+only when it becomes the sole match or the selection changes.
+In either case, moving through the choices reads the sole match again.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">t
+</pre>
+</dd></dl>
+
+</div>
 </div>
 
 

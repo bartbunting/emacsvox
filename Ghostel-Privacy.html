@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Ghostel Privacy (Emacsvox User Manual)</title>
+
+<meta name="description" content="Ghostel Privacy (Emacsvox User Manual)">
+<meta name="keywords" content="Ghostel Privacy (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Ghostel-Terminal-Access.html" rel="up" title="Ghostel Terminal Access">
+<link href="Ghostel-Display.html" rel="prev" title="Ghostel Display">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="Ghostel-Privacy">
+<div class="nav-panel">
+<p>
+Previous: <a href="Ghostel-Display.html" accesskey="p" rel="prev">Check a redraw and browse scrollback</a>, Up: <a href="Ghostel-Terminal-Access.html" accesskey="u" rel="up">Speech access to Ghostel</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="Check-where-a-password-will-go"><span>14.5 Check where a password will go<a class="copiable-link" href="#Check-where-a-password-will-go"> &para;</a></span></h3>
+
+<p>When Ghostel detects a password request, its default handler asks for
+the password in the Emacs minibuffer. If you have set
+<code class="code">ghostel-password-prompt-functions</code> to <code class="code">nil</code>, input stays in the
+terminal. With foreground speech on, you hear “Protected input
+requested” when Ghostel confirms the request. Check where input
+will go before typing.
+</p>
+<p>Emacsvox clears recent results and closes the review buffers when
+it detects protected input. It skips the protected row when reading
+the reply. If the program prints the value, you can still encounter
+it in screen review or scrollback.
+</p>
+<p>Some programs send text to the terminal and ask the renderer to
+conceal it. Ghostel 0.69.0 can display that text as ordinary characters.
+Emacsvox can then speak it. Even with automatic speech off, the
+text can remain in command output review. Use a protected password
+prompt for secrets. Check <a data-manual="emacsvox" href="./Terminal-Privacy.html#Terminal-Privacy">what speech and its logs can reveal</a>.
+</p>
+</div>
+
+
+
+</body>
+</html>

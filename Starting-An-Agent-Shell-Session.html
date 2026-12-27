@@ -39,56 +39,64 @@ Next: <a href="Answering-Agent-Questions.html" accesskey="n" rel="next">Answer a
 <hr>
 <h3 class="section" id="Start-and-control-a-session"><span>11.1 Start and control a session<a class="copiable-link" href="#Start-and-control-a-session"> &para;</a></span></h3>
 
-<p>Load Emacsvox and start Agent Shell with <kbd class="kbd">M-x agent-shell</kbd>.  Emacsvox loads
-its integration after Agent Shell and activates both new and already existing
-shell buffers.  Run <kbd class="kbd">M-x emacsvox-agent-shell-enable</kbd> only when manually
-re-enabling support after it was disabled or while diagnosing a live reload.
+<p>With Emacsvox running, start a session with <kbd class="kbd">M-x agent-shell <kbd class="key">RET</kbd></kbd>.
+Emacsvox loads its integration when Agent Shell loads and activates it
+in existing and new shell buffers. Use <kbd class="kbd">M-x emacsvox-agent-shell-enable <kbd class="key">RET</kbd></kbd>
+only to restore support after disabling it or to diagnose a live reload.
 </p>
 <ul class="mini-toc">
 <li><a href="#Write-and-edit-prompts" accesskey="1">Write and edit prompts</a></li>
 <li><a href="#Follow-a-response-and-steer-a-running-turn" accesskey="2">Follow a response and steer a running turn</a></li>
 <li><a href="#Work-with-queued-prompts" accesskey="3">Work with queued prompts</a></li>
 <li><a href="#Check-session-settings-and-status" accesskey="4">Check session settings and status</a></li>
+<li><a href="#Find-and-manage-open-sessions" accesskey="5">Find and manage open sessions</a></li>
 </ul>
 <div class="subsection-level-extent" id="Write-and-edit-prompts">
 <h4 class="subsection"><span>11.1.1 Write and edit prompts<a class="copiable-link" href="#Write-and-edit-prompts"> &para;</a></span></h4>
 
-<p>By default, reaching the live prompt lets you type immediately. The
-<em class="emph">Input activation</em> setting offers an explicit editing step if you prefer to
-keep browsing at the end of the transcript. Open <kbd class="kbd">C-e S i</kbd>, choose <em class="emph">Automatic</em>
-or <em class="emph">Explicit</em>, and press <kbd class="kbd">w</kbd> in the parent menu to save. Settings search also
-finds <em class="emph">Agent Shell input activation</em>. The choice applies to existing and new
-shells; buffer-local overrides take precedence.
+<p>At the live prompt you can type a draft. Once you submit it, the text
+becomes part of the transcript. With the default <em class="emph">Automatic</em> setting,
+you can start typing as soon as you reach the prompt. While editing,
+brackets and navigation letters such as <kbd class="kbd">J</kbd> and <kbd class="kbd">U</kbd> insert text.
 </p>
-<p>With <em class="emph">Explicit</em> selected, <kbd class="kbd">J</kbd>, <kbd class="kbd">U</kbd> and the other navigation letters keep their
-navigation meanings at the live prompt. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> on its label, on blank
-padding immediately above it, or anywhere in the draft to activate editing,
-or <kbd class="kbd">C-c i</kbd> (<code class="code">emacsvox-agent-shell-edit-input</code>) from anywhere in the shell to
-focus the draft. From the transcript or prompt label, this moves to the end of the draft;
-within input it preserves point. By default, Emacsvox says “Editing.”
-Ordinary typing, paste and editing commands then work, and submission uses Agent Shell&rsquo;s normal
-commands. <kbd class="kbd"><kbd class="key">RET</kbd></kbd> on links, permission buttons and question controls retains its
-existing action; only the inactive live prompt uses it to start editing.
+<p>If you prefer to keep browsing at the end of the transcript, press
+<kbd class="kbd">C-e S i</kbd> and choose <em class="emph">Explicit</em>. You can also search settings for
+<em class="emph">Agent Shell input activation</em>. Your choice affects existing and new
+shells unless a buffer has its own setting. Press <kbd class="kbd">w</kbd> in the parent
+menu to save the default. To restore the usual behaviour, choose
+<em class="emph">Automatic</em> in the same menu.
 </p>
-<p>The <kbd class="kbd">C-c i</kbd> and <kbd class="kbd">C-c e</kbd> bindings apply only to inline shells using Explicit
-activation. Emacsvox&rsquo;s Org support can assign <kbd class="kbd">C-c i</kbd> globally to link
-insertion; Explicit mode uses it for input focus instead. Use
-<kbd class="kbd">M-x org-insert-link</kbd> for that action while editing, or choose Automatic to
-restore the ordinary binding.
+<p>With <em class="emph">Explicit</em> selected, try moving between a draft and the transcript.
 </p>
-<p>Press <kbd class="kbd">C-c e</kbd> (<code class="code">emacsvox-agent-shell-browse</code>) to return to browsing at point
-without sending or discarding the draft. Emacsvox says “Browsing.”
-Moving out of the live input also returns to browsing and keeps the destination&rsquo;s
-navigation speech; moving between its lines keeps editing active.
-While editing, <kbd class="kbd">M-&lt;</kbd> moves to the beginning of the draft and reads its first
-line without leaving editing. To reach the top of the transcript, press
-<kbd class="kbd">C-c e</kbd> followed by <kbd class="kbd">M-&lt;</kbd>. Automatic input and viewport editors retain their
-ordinary <kbd class="kbd">M-&lt;</kbd> binding.
-A successful submission or queueing
-returns to browsing, while a rejected submission keeps its draft editable.
-The mode line shows <em class="emph">Agent browse</em> or <em class="emph">Agent edit</em>. Reading the first input
-line says “Input” along with the agent&rsquo;s busy or waiting status.
-Browsing protects the draft from ordinary typing, paste and deletion.
+<ol class="enumerate">
+<li> At the live prompt, press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> on the label, in the blank space
+immediately above it or anywhere in the draft. From elsewhere in
+the shell, press <kbd class="kbd">C-c i</kbd> (<code class="code">emacsvox-agent-shell-edit-input</code>).
+From the transcript or label you move to the end of the draft.
+Within the draft you keep your place. By default you hear “Editing.”
+</li><li> Type a few words. Move between lines to keep editing, or press
+<kbd class="kbd">M-&lt;</kbd> to reach the beginning of the draft and hear its first line.
+</li><li> Press <kbd class="kbd">C-c e</kbd> (<code class="code">emacsvox-agent-shell-browse</code>). By default you hear
+“Browsing.” Point stays in place. Your draft is still there, protected
+from typing, pasting and deletion. Emacs keeps your undo history.
+</li><li> You can now use <kbd class="kbd">J</kbd> to reach the previous answer or <kbd class="kbd">U</kbd> for the
+previous submitted prompt. To reach the top of the transcript,
+press <kbd class="kbd">M-&lt;</kbd> while browsing. Press <kbd class="kbd">C-c i</kbd> to resume editing.
+</li></ol>
+
+<p>Moving out of the draft also returns you to browsing. You hear the
+destination. The mode line shows <em class="emph">Agent browse</em> or <em class="emph">Agent edit</em>.
+Reading the first line of the input says “Input” and includes any busy
+or waiting status. Use Agent Shell&rsquo;s usual commands to submit the draft.
+A successful submission or queue returns you to browsing. If Agent Shell
+rejects the submission, you can keep editing.
+</p>
+<p>These bindings for <kbd class="kbd">C-c i</kbd> and <kbd class="kbd">C-c e</kbd> apply only to inline shells with
+<em class="emph">Explicit</em> activation. If Emacsvox&rsquo;s Org support normally binds <kbd class="kbd">C-c i</kbd>
+to link insertion, use <kbd class="kbd">M-x org-insert-link <kbd class="key">RET</kbd></kbd> while editing or return
+to <em class="emph">Automatic</em>. Links, permission buttons and question controls keep
+their usual <kbd class="kbd"><kbd class="key">RET</kbd></kbd> actions. With <em class="emph">Automatic</em> activation or in a viewport
+editor, <kbd class="kbd">M-&lt;</kbd> keeps its usual binding.
 </p>
 <p>For sound-only feedback when activating editing or returning to browsing, open
 <kbd class="kbd">C-e S e</kbd> and choose <em class="emph">Earcon</em>. <em class="emph">Speech</em> is the default; <em class="emph">Both</em> combines speech
@@ -104,46 +112,51 @@ The choice applies immediately; buffer-local overrides take precedence.
 Press <kbd class="kbd">w</kbd> in the parent menu to save the global default. Submission
 confirmations remain separate from this setting.
 </p>
-<p>The live prompt retains Emacs undo across these transitions. Interactive text
-yanks speak the inserted text, including when a prefix argument selects a
-different kill-ring entry.
-Image attachment keeps Agent Shell&rsquo;s existing feedback. Submitted transcript
-text is history rather than editable prompt input.  Press <kbd class="kbd">C-c C-c</kbd> to ask Agent Shell to interrupt
-an active request; its normal confirmation setting still applies.
+<p>When you paste text into the live prompt, Emacsvox reads the inserted
+text, even if you use a prefix argument to select another kill-ring
+entry. The same feedback applies to text pasted with <kbd class="kbd">C-y</kbd> in
+<kbd class="kbd">M-x agent-shell-quick-prompt</kbd>. From Agent Shell 1.0.6, Quick Prompt
+can also attach a clipboard image. To attach an image in the live
+prompt on a display with native clipboard access, run <kbd class="kbd">M-x yank-media <kbd class="key">RET</kbd></kbd>.
+Agent Shell provides feedback for image attachments and keeps the
+previews when you queue or steer a prompt.
 </p>
-<p>With Agent Shell&rsquo;s persistent prompt enabled, you can keep typing while the
-agent works. Brackets and navigation letters are ordinary text while editing
-that prompt. Reading the live prompt says “Agent busy” while the agent works.
-A pending permission is announced
-as “Waiting for permission”; a pending question says “Waiting for an answer.”
-These cues also precede the first line of a draft;
-later lines keep ordinary reading feedback.  “Ready for input” is reserved for
-an empty prompt when the agent is idle and input activation is Automatic.
+<p>With Agent Shell&rsquo;s persistent prompt enabled, you can keep typing
+while the agent works. Read the prompt to hear its current state.
+The animated busy marker stays quiet. You hear “Agent busy” during
+work, “Waiting for permission” for a pending permission or “Waiting for
+an answer” for a pending question. You also hear this status before the
+first line of a draft. Later lines have ordinary reading feedback.
+With <em class="emph">Automatic</em> activation, “Ready for input” means the agent is idle
+and the prompt is empty.
 </p>
-<p>Quoting a selected region, sending source context,
-dropping files, and inserting shell-command output can add to that live draft
-while the agent works, including in Explicit browse mode. These insertions do
-not submit the draft or activate editing. If there is no live prompt while
-busy, Agent Shell offers its queue editor instead.
-Use <kbd class="kbd">M-x yank-media</kbd> to attach a clipboard image on a display that supports
-native clipboard access. Image previews survive queueing and steering.
-The animated busy marker does not add repeated speech; reading the prompt
-continues to give its current state.
+<p>You can add a quotation, source context, dropped files or shell command
+output to a live draft while the agent works, even while browsing with
+<em class="emph">Explicit</em> activation. These actions leave the draft unsent and keep you
+in your current mode. If the agent is busy and there is no live prompt,
+Agent Shell offers its queue editor. To stop the turn from the prompt,
+see <a class="ref" href="Agent-Shell-Recovery.html">Recover from interruption or failure</a>.
 </p>
-<p>The dedicated viewport prompt editor always opens ready for typing, regardless
-of the inline input setting. <kbd class="kbd">M-x agent-shell-prompt-compose</kbd> transfers the
-inline draft to that editor. Continuing a list announces its bullet or next
-number and indentation.  Indenting and dedenting announce the new indentation;
-leaving an empty list item announces that the list ended.
+<p>To work in a separate editor, run <kbd class="kbd">M-x agent-shell-prompt-compose <kbd class="key">RET</kbd></kbd>.
+It transfers your draft to the viewport prompt editor, which always
+opens ready for typing. If you then start another draft in the idle
+shell, sending from the viewport leaves both drafts in place. Send
+or clear the inline draft before trying again in the viewport.
+</p>
+<p>To continue a bulleted or numbered list, press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> in the viewport
+editor or <kbd class="kbd">C-j</kbd> in an editable inline prompt. You hear the new
+bullet or number and its indentation. Use <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> and <kbd class="kbd">S-<kbd class="key">TAB</kbd></kbd> to change
+the indentation. Continuing an empty item ends the list. When you
+browse a protected draft, <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> and <kbd class="kbd">S-<kbd class="key">TAB</kbd></kbd> still navigate.
 </p>
 </div>
 <div class="subsection-level-extent" id="Follow-a-response-and-steer-a-running-turn">
 <h4 class="subsection"><span>11.1.2 Follow a response and steer a running turn<a class="copiable-link" href="#Follow-a-response-and-steer-a-running-turn"> &para;</a></span></h4>
 
-<p>Emacsvox speaks routine content only at complete turn boundaries.  A network
-pause does not make a partial answer sound complete.  A cancelled, refused, or
-failed turn reports its outcome without replacing the last successfully
-completed response.
+<p>Emacsvox waits for Agent Shell to report that a turn is complete before
+it reads the answer automatically. A pause in the connection cannot
+trigger that reading. If a turn is cancelled, refused or fails, you
+hear the outcome and can still <a class="ref" href="Reading-Agent-Responses.html">read the last completed response</a>.
 </p>
 <p>In Explicit inline input and the viewport editor, Emacsvox announces whether a
 prompt was submitted, queued, or sent for steering. Inline input returns to
@@ -154,18 +167,25 @@ routes, including queueing when the provider does not support steering.
 “Steering sent” confirms dispatch; the agent&rsquo;s acceptance or refusal follows
 separately.
 </p>
-<p>When you use <kbd class="kbd">M-x agent-shell-prompt-steer</kbd>, Emacsvox confirms whether the
-agent accepted the steer, declined it, or started a separate turn.  A separate
-turn is announced as still in progress; it is not reported as complete until
-Agent Shell supplies a completion boundary.  Server-pushed turns, when
-supported by the provider, follow the same completed-response speech policy.
+<p>Use <kbd class="kbd">M-x agent-shell-prompt-steer</kbd> to give the agent a separate instruction
+while it works. Emacsvox tells you whether the agent accepted the steer,
+declined it or started a separate turn. A separate turn stays in progress
+until Agent Shell reports completion. The same rule applies to turns the
+server starts.
 </p>
 </div>
 <div class="subsection-level-extent" id="Work-with-queued-prompts">
 <h4 class="subsection"><span>11.1.3 Work with queued prompts<a class="copiable-link" href="#Work-with-queued-prompts"> &para;</a></span></h4>
 
-<p>With Agent Shell 0.94.1 or newer, you can redirect the most recently queued
-prompt into the running turn. Leave the live prompt empty and press <kbd class="kbd">M-<kbd class="key">RET</kbd></kbd>
+<p>Use <kbd class="kbd">M-x agent-shell-prompt-queue</kbd> to give the agent an instruction for
+the next turn. When the agent is idle, both this command and
+<kbd class="kbd">M-x agent-shell-prompt-steer</kbd> try to start a turn immediately. If you
+have an inline draft, Emacsvox leaves it in place and stops the send.
+Send or clear the draft, then try the separate instruction again. This
+also applies if a steer needs a new turn after the agent finishes work.
+</p>
+<p>To redirect the most recently queued prompt into the running turn,
+leave the live prompt empty and press <kbd class="kbd">M-<kbd class="key">RET</kbd></kbd>
 (<code class="code">agent-shell-submit-override</code>). With the default queue and steering routes,
 Agent Shell asks before steering that prompt; earlier prompts stay queued.
 Declining leaves the queue unchanged, and a failed send restores the prompt.
@@ -176,15 +196,19 @@ change or disable this action through <code class="code">agent-shell-busy-submit
 browse mode. An unsent draft still requires entering edit mode before sending;
 <kbd class="kbd">M-<kbd class="key">RET</kbd></kbd> does not redirect queued input when the live prompt contains a draft.
 </p>
-<p>Queued prompts announce when they start and how many remain. Recent Agent Shell
-versions merge queued prompts into one turn by default; Emacsvox announces how
-many prompts started together. Set <code class="code">agent-shell-prompt-queue-merge</code> to nil to
-send them one turn at a time. After cancellation, Agent Shell asks whether to
-continue with the queue. If you decline, or a failed turn leaves prompts waiting,
-the queue announcement gives its count and the command
-<kbd class="kbd">M-x agent-shell-prompt-queue-resume</kbd>. Queue-start feedback
-follows the session&rsquo;s speech level; paused-queue warnings follow
-<code class="code">emacsvox-agent-shell-signal-processing</code>.
+<p>When queued prompts start, you hear how many started together and how
+many remain. Agent Shell merges waiting prompts by default. Set
+<code class="code">agent-shell-prompt-queue-merge</code> to nil to send them one turn at a time.
+With a persistent prompt, you can keep a draft while the queue runs.
+Without one, a draft pauses the queue. Send or clear the draft before
+resuming.
+</p>
+<p>After cancellation, Agent Shell asks whether to continue with the queue.
+If you decline, or a failed turn leaves prompts waiting, you hear how many
+remain. Use <kbd class="kbd">M-x agent-shell-prompt-queue-resume</kbd> to continue. The session&rsquo;s
+speech level controls start announcements. The option
+<code class="code">emacsvox-agent-shell-signal-processing</code> controls pause warnings after
+cancellation or failure.
 Agent Shell also asks before killing a shell or exiting Emacs when queued
 prompts would be lost. Declining that question keeps the prompts available.
 </p>
@@ -197,10 +221,61 @@ confirmed values.  Background setting announcements identify the session.
 When grouped choices share a name, confirmation includes the group shown by
 Agent Shell&rsquo;s completion menu.
 </p>
-<p>Use <kbd class="kbd">M-x emacsvox-agent-shell-speak-header</kbd> to hear the full session header.
-When <code class="code">agent-shell-show-cost-indicator</code> is enabled and the provider reports a
-positive cost, this includes the cumulative cost with Agent Shell&rsquo;s currency
-and rounding.  Brief announcements when entering a session stay concise.
+<p>Use <kbd class="kbd">M-x agent-shell-switch-buffer</kbd> to choose an open session by name.
+When you visit a session, you hear the agent and project, followed by a
+short version of the title when available. If Emacs numbered the original
+shell buffer, you also hear its session number, even after the buffer
+takes the conversation&rsquo;s title.
+</p>
+<p>Use <kbd class="kbd">M-x emacsvox-agent-shell-speak-header <kbd class="key">RET</kbd></kbd> for the full header and
+title. If the agent reports its sign-in state, you hear whether you are
+signed in. When sign-in becomes necessary, processing feedback announces
+it once. Check the Account entry in the transcript for details. With
+<code class="code">agent-shell-show-cost-indicator</code> enabled, the header also gives the
+cumulative cost when the provider reports a positive amount. Emacsvox
+uses the same currency and rounding as Agent Shell.
+</p>
+<p>To check usage in the shell, run <kbd class="kbd">M-x agent-shell-show-usage <kbd class="key">RET</kbd></kbd>.
+With message speech enabled, you hear the figures the provider supplies.
+From Agent Shell 1.1.5, these can include how much of the context window
+and your plan you have used, when a limit resets and the cost so far.
+Emacsvox reads the percentages and skips the bars beside them.
+</p>
+<p>By default, Agent Shell 1.1.5 and later show a collapsed usage section
+after each turn when figures are available. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> on the heading
+to review the details. The figures stay separate from the agent&rsquo;s answer.
+Set <code class="code">agent-shell-show-usage-at-turn-end</code> to nil to hide the section.
+You can still check usage with the command.
+</p>
+</div>
+<div class="subsection-level-extent" id="Find-and-manage-open-sessions">
+<h4 class="subsection"><span>11.1.5 Find and manage open sessions<a class="copiable-link" href="#Find-and-manage-open-sessions"> &para;</a></span></h4>
+
+<p>With Agent Shell 1.0.7 or later, run <kbd class="kbd">M-x agent-shell-list-buffers <kbd class="key">RET</kbd></kbd>.
+You hear how many shells are open and which session is at point. In the
+name column, use Up and Down to hear each session&rsquo;s name, title and
+status. You also hear whether it is marked. Use Left and Right to inspect
+other columns, including recent activity and location. Press <kbd class="kbd">.</kbd> to
+repeat the current entry or cell. The list updates silently. Press <kbd class="kbd">g</kbd>
+to refresh it and hear where you are.
+</p>
+<p>Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to visit the session at point. If you prefer viewport
+interaction and that shell has a viewport, Agent Shell opens it.
+To distinguish similar sessions, press <kbd class="kbd">(</kbd> to replace short names and
+titles with full buffer names. Press it again to restore the columns.
+</p>
+<p>Press <kbd class="kbd">m</kbd> to mark a shell or <kbd class="kbd">u</kbd> to unmark it. You hear which shell you
+changed as point advances. <kbd class="kbd">M</kbd> or <kbd class="kbd">A</kbd> marks all shells, <kbd class="kbd">U</kbd> clears all
+marks and <kbd class="kbd">t</kbd> reverses them. Each reports the total marked.
+</p>
+<p>Check the marks before pressing <kbd class="kbd">k</kbd>. Agent Shell asks to close all marked
+shells, or just the shell at point if none are marked. Emacsvox reports
+how many closed.
+</p>
+<p>From 1.0.8, <kbd class="kbd">R</kbd> renames the single marked session or, with no marks,
+the session at point. You can also run <kbd class="kbd">M-x agent-shell-rename-session</kbd>
+in the shell or viewport. The agent must support renaming. Once it
+responds, you hear the accepted title or the reason the rename failed.
 </p>
 </div>
 </div>

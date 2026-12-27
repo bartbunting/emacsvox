@@ -24,6 +24,7 @@ a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
 kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -51,11 +52,12 @@ reading controls are distinct from commands that edit the underlying content.
 
 <ul class="mini-toc">
 <li><a href="#Reading-Org-headings" accesskey="1">Reading Org headings</a></li>
-<li><a href="#Use-managed-Muggles" accesskey="2">Use managed Muggles</a></li>
-<li><a href="Reading-Markdown-And-Org-Tables.html" accesskey="3">Reading Markdown and Org tables</a></li>
-<li><a href="Reading-Markdown-And-Org-Tables.html#Reading-application-lists" accesskey="4">Reading application lists</a></li>
-<li><a href="Reading-Markdown-And-Org-Tables.html#Choose-table-reading-preferences" accesskey="5">Choose table reading preferences</a></li>
-<li><a href="Reading-Markdown-And-Org-Tables.html#Browsing-CSV-data" accesskey="6">Browsing CSV data</a></li>
+<li><a href="#Follow-a-Mermaid-flowchart" accesskey="2">Follow a Mermaid flowchart</a></li>
+<li><a href="#Use-managed-Muggles" accesskey="3">Use managed Muggles</a></li>
+<li><a href="Reading-Markdown-And-Org-Tables.html" accesskey="4">Reading Markdown and Org tables</a></li>
+<li><a href="Reading-Markdown-And-Org-Tables.html#Reading-application-lists" accesskey="5">Reading application lists</a></li>
+<li><a href="Reading-Markdown-And-Org-Tables.html#Choose-table-reading-preferences" accesskey="6">Choose table reading preferences</a></li>
+<li><a href="Reading-Markdown-And-Org-Tables.html#Browsing-CSV-data" accesskey="7">Browsing CSV data</a></li>
 </ul>
 <div class="subsection-level-extent" id="Reading-Org-headings">
 <h4 class="subsection"><span>9.4.1 Reading Org headings<a class="copiable-link" href="#Reading-Org-headings"> &para;</a></span></h4>
@@ -74,21 +76,49 @@ the remaining title words does not repeat that count or heading-level
 announcement. Character reading and spelling retain the individual stars.
 Collapsed headings have a collapse cue at every level; the large-movement cue
 starts alongside heading speech during Org structure navigation, such as
-<kbd class="kbd">C-c C-n</kbd> and <kbd class="kbd">C-c C-p</kbd>. Hold Control for the final key too. Ordinary line
-movement with arrows or <kbd class="kbd">C-n~/~C-p</kbd> does not request that movement cue.
+<kbd class="kbd">C-c C-n</kbd> and <kbd class="kbd">C-c C-p</kbd>. Hold Control for the final key too. Moving one
+line with an arrow key, <kbd class="kbd">C-n</kbd> or <kbd class="kbd">C-p</kbd> does not play that movement cue.
 To change its timing, capture the navigation in Recent Feedback and use
 <a data-manual="emacsvox" href="./Guided-Feedback-Changes.html#Guided-Feedback-Changes">Change sound timing</a>.
 </p>
 <p>Counts preserve the configured character name without adding a plural ending.
 At <code class="code">all</code> punctuation, the speech server names <code class="code">*</code>, so an active Omnivox
 pronunciation of &ldquo;asterisk&rdquo; produces &ldquo;3 asterisk&rdquo;. Saved punctuation-editor
-changes take effect after restarting speech. Explicit word and partial-line
+changes take effect when you reload saved punctuation on a supporting Omnivox
+host or restart speech. Explicit word and partial-line
 reads at <code class="code">some</code> or <code class="code">none</code> use <code class="code">tts-character-to-speech-table</code>, the Emacs table
 also used for character reading.
 </p>
 </div>
+<div class="subsection-level-extent" id="Follow-a-Mermaid-flowchart">
+<h4 class="subsection"><span>9.4.2 Follow a Mermaid flowchart<a class="copiable-link" href="#Follow-a-Mermaid-flowchart"> &para;</a></span></h4>
+
+<a class="anchor" id="mermaid_002dflowcharts"></a>
+<a class="index-entry-id" id="index-diagrams_002c-following-a-flowchart"></a>
+<a class="index-entry-id" id="index-Mermaid-flowcharts"></a>
+<a class="index-entry-id" id="index-emacsvox_002dmermaid_002dexplore"></a>
+
+<p>A flowchart describes which steps connect and where a path branches or
+rejoins. The experimental Mermaid explorer reads those connections from
+the diagram&rsquo;s source. To try it in a source installation, you need Node.js
+20 or newer and npm. Run <code class="code">make mermaid-deps</code> once in the Emacsvox checkout
+you use.
+</p>
+<p>Open <code class="code">examples/mermaid-diagrams.org</code> from that checkout. Expand the first
+diagram heading and put point on its <code class="code">flowchart LR</code> line. Run
+<kbd class="kbd">M-x emacsvox-mermaid-explore <kbd class="key">RET</kbd></kbd>. A separate read-only buffer opens.
+You hear the overview and the starting node. At <em class="emph">Start</em>, press Right to
+follow the arrow to <em class="emph">Finish</em>. Press <kbd class="kbd">b</kbd> to retrace that visit.
+</p>
+<p>At a branch, Up and Down read the available connections. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to
+follow the one you selected, <kbd class="kbd">e</kbd> to hear how paths branch or rejoin, or
+<kbd class="kbd">?</kbd> for the explorer&rsquo;s keys. Press <kbd class="kbd">q</kbd> to return to the document. You can
+also start in a Mermaid source file or inside a Mermaid block in Org or
+Markdown. An active region takes precedence over the block at point.
+</p>
+</div>
 <div class="subsection-level-extent" id="Use-managed-Muggles">
-<h4 class="subsection"><span>9.4.2 Use managed Muggles<a class="copiable-link" href="#Use-managed-Muggles"> &para;</a></span></h4>
+<h4 class="subsection"><span>9.4.3 Use managed Muggles<a class="copiable-link" href="#Use-managed-Muggles"> &para;</a></span></h4>
 
 <a class="anchor" id="managed_002dmuggles"></a>
 <a class="index-entry-id" id="index-Muggles"></a>
@@ -108,25 +138,36 @@ also used for character reading.
 <a class="index-entry-id" id="index-emacsvox_002dmuggles_002dbrowse"></a>
 <a class="index-entry-id" id="index-emacsvox_002dmuggles_002dpreferences"></a>
 
-<p>A Muggle is a temporary menu of related commands, implemented with Hydra.
-The managed list offers Org heading navigation, Org table editing, Text
-navigation, Outline navigation, View navigation, Repeatable yank, Info summary
-and Smartparens. All require the Hydra package. Enable installs a menu&rsquo;s entry
-keys when available; Run enters it
-and can move point or perform editing.
+<p>A Muggle is a temporary menu that lets you repeat related commands with
+short keys. All the menus described here require the Hydra package.
 </p>
-<p>Press <kbd class="kbd">C-e H m</kbd> to browse managed Muggles, or run
-<kbd class="kbd">M-x emacsvox-muggles-browse <kbd class="key">RET</kbd></kbd>. Select a row, then use <kbd class="kbd">e</kbd> to enable its
-entry keys or <kbd class="kbd">d</kbd> to disable them for this session. <kbd class="kbd">W</kbd> saves explicit session
-choices through Customize. Settings and action search also find the Muggles
-entry. Opening or browsing the list does not load or activate a Muggle.
-The individual menus are described below, followed by the manager&rsquo;s conflict,
-saving and restoration rules.
+<p>To try a menu, put point where you want to work and press <kbd class="kbd">C-e H m</kbd> or
+run <kbd class="kbd">M-x emacsvox-muggles-browse <kbd class="key">RET</kbd></kbd>. You can also find <em class="emph">Muggles</em> in
+settings and action search. Browsing the list or reading Help does
+not load or start a menu.
 </p>
-<p>Org heading navigation lets you repeat movement and section reading with
-single keys in an Org buffer.
-Start it directly with <kbd class="kbd">M-x emacsvox-muggles-org-nav/body <kbd class="key">RET</kbd></kbd>. Entry announces
-the menu without moving point or changing the document.
+<ol class="enumerate">
+<li> Use the up and down arrows to select a row. You hear the menu&rsquo;s
+purpose, current choice, configured override and availability.
+Use the left and right arrows to inspect a column or <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> to hear
+the whole row again.
+</li><li> Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> or <kbd class="kbd">?</kbd> for an explanation of the menu and its actions.
+Press <kbd class="kbd">q</kbd> in Help to return to the same row and column.
+</li><li> Press <kbd class="kbd">r</kbd> to run the menu. Emacsvox closes the list and starts the
+menu at the original buffer position. The menu can move point or edit text, even
+if its entry key is disabled or blocked. Running it leaves your key
+bindings and saved settings unchanged.
+</li><li> Press <kbd class="kbd">C-g</kbd> to leave any managed menu. The effect of <kbd class="kbd">q</kbd> depends on
+the menu.
+</li></ol>
+
+<p>If you close the source buffer, change the item at point or start in
+the wrong place, reopen the list where you want to work. You can also
+start each menu directly with <kbd class="kbd">M-x</kbd>.
+</p>
+<p>For Org heading navigation, run <kbd class="kbd">M-x emacsvox-muggles-org-nav/body <kbd class="key">RET</kbd></kbd>
+in an Org buffer. You hear the menu name without moving point or
+changing the document.
 </p>
 <p>Use <kbd class="kbd">n</kbd> and <kbd class="kbd">p</kbd> to move between visible headings and speak their sections.
 <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> speaks the current section from point. <kbd class="kbd">f</kbd> and <kbd class="kbd">b</kbd> move between headings
@@ -135,79 +176,99 @@ and leaves the menu. <kbd class="kbd">?</kbd> reads the available keys; <kbd cla
 Hydra hints are quiet during this menu; exit restores their previous setting
 unless it was changed during the visit.
 </p>
-<p>Org table editing starts with <kbd class="kbd">M-x emacsvox-muggles-org-table/body <kbd class="key">RET</kbd></kbd> at an
-Org table cell. <kbd class="kbd">j</kbd> and <kbd class="kbd">k</kbd> move to the next or previous row; <kbd class="kbd">h</kbd> and <kbd class="kbd">l</kbd>
-move to the previous or next field. These are native Org editing commands:
-they may realign the table, recalculate formulas or create a row. <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> reads
-the field, <kbd class="kbd">.</kbd> gives coordinates, and <kbd class="kbd">b</kbd>, <kbd class="kbd">r</kbd> or <kbd class="kbd">c</kbd> reads the value with
-both, row or column headers. <kbd class="kbd">?</kbd> explains the keys and <kbd class="kbd">q</kbd> exits. For movement
-that preserves the table text, use <a class="ref" href="Reading-Markdown-And-Org-Tables.html">the shared table reader</a>.
+<p>To edit an Org table, put point in a cell and run
+<kbd class="kbd">M-x emacsvox-muggles-org-table/body <kbd class="key">RET</kbd></kbd>. Press <kbd class="kbd">j</kbd> for the next row
+or <kbd class="kbd">k</kbd> for the previous one. Use <kbd class="kbd">h</kbd> for the previous field and <kbd class="kbd">l</kbd> for
+the next. These Org commands can realign the table, recalculate formulas
+or create a row. To move without changing the table text, use
+<a class="ref" href="Reading-Markdown-And-Org-Tables.html">the shared table reader</a>.
 </p>
-<p>Text navigation starts with <kbd class="kbd">M-x emacsvox-muggles-navigate/body <kbd class="key">RET</kbd></kbd> and
-immediately attempts to move down one line. <kbd class="kbd">n~/~p</kbd> or <kbd class="kbd">j~/~k</kbd> repeat line
-movement, <kbd class="kbd">f~/~b</kbd> move by character, and <kbd class="kbd">a~/~e</kbd> reach the line&rsquo;s beginning
-or end. <kbd class="kbd">v~/~V</kbd> scroll, <kbd class="kbd">&lt;~/~&gt;</kbd> reach the buffer&rsquo;s beginning or end, and <kbd class="kbd">l</kbd>
-recentres. <kbd class="kbd">?</kbd> reads the keys and <kbd class="kbd">q</kbd> exits. Entry temporarily toggles Hydra
-hints and exit restores them; pressing <kbd class="kbd">s</kbd> makes an explicit hint choice
-that is retained after exit. Movement uses the buffer&rsquo;s existing speech support.
+<p>Press <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> to hear the field or <kbd class="kbd">.</kbd> for its coordinates. To include
+headers with the value, press <kbd class="kbd">r</kbd> for the row header, <kbd class="kbd">c</kbd> for the column
+header or <kbd class="kbd">b</kbd> for both. Press <kbd class="kbd">?</kbd> for help and <kbd class="kbd">q</kbd> to leave.
 </p>
-<p>Outline navigation starts with <kbd class="kbd">M-x emacsvox-muggles-outliner/body <kbd class="key">RET</kbd></kbd>
-in a document with headings recognised by Outline. Entry enables
-<code class="code">outline-minor-mode</code> and announces the menu without moving point. <kbd class="kbd">n~/~p</kbd>
-move between visible headings, <kbd class="kbd">f~/~b</kbd> move at the same level, and <kbd class="kbd">u</kbd> moves
-to the parent. <kbd class="kbd">d</kbd> hides a subtree and <kbd class="kbd">a</kbd> shows all text. Heading movement
-and folding use the Outline speech support described under
-<a class="ref" href="Structured-Editing.html">Structured editing</a>. <kbd class="kbd">?</kbd> explains the keys. Use <kbd class="kbd">z</kbd> or <kbd class="kbd">C-g</kbd> to leave;
-<kbd class="kbd">q</kbd> hides sublevels. Exit and Disable retain Outline minor mode and completed
-folds. Use the ordinary Outline commands to change visibility afterwards.
+<p>For text navigation, run <kbd class="kbd">M-x emacsvox-muggles-navigate/body <kbd class="key">RET</kbd></kbd>.
+The menu tries to move down one line as it opens. Press <kbd class="kbd">n</kbd> or <kbd class="kbd">j</kbd> for
+the next line and <kbd class="kbd">p</kbd> or <kbd class="kbd">k</kbd> for the previous one. Use <kbd class="kbd">f</kbd> and <kbd class="kbd">b</kbd> to
+move forwards and backwards by character, <kbd class="kbd">a</kbd> for the start of the line
+and <kbd class="kbd">e</kbd> for the end. Movement uses the buffer&rsquo;s usual speech feedback.
 </p>
-<p>View navigation starts with <kbd class="kbd">M-x emacsvox-muggles-view/body <kbd class="key">RET</kbd></kbd>. It offers
-View commands without enabling View mode or making the buffer read-only.
-<kbd class="kbd">j~/~k</kbd> move by line, <kbd class="kbd">h~/~l</kbd> by character, and <kbd class="kbd"><kbd class="key">SPC</kbd>~/~<kbd class="key">DEL</kbd></kbd> scroll by page.
-<kbd class="kbd">/</kbd> searches forward and <kbd class="kbd">n~/~p</kbd> repeat the last search forward or backward.
-<kbd class="kbd">c</kbd> reads the character and <kbd class="kbd">w</kbd> the word; movement retains existing speech
-support. <kbd class="kbd">?</kbd> explains further actions, including copying and registers;
-<kbd class="kbd">q</kbd> or <kbd class="kbd">C-g</kbd> exits. Entry temporarily toggles Hydra hints. Exit restores
-the previous value unless you choose hints explicitly with <kbd class="kbd">s</kbd>.
+<p>Press <kbd class="kbd">v</kbd> to scroll forwards or <kbd class="kbd">V</kbd> to scroll backwards. Use <kbd class="kbd">&lt;</kbd> and <kbd class="kbd">&gt;</kbd>
+to reach the start and end of the buffer. Press <kbd class="kbd">l</kbd> to recentre, <kbd class="kbd">?</kbd> to
+hear the keys and <kbd class="kbd">q</kbd> to leave. The menu toggles Hydra hints on entry
+and restores them on exit unless you make a choice with <kbd class="kbd">s</kbd>.
 </p>
-<p>Repeatable yank starts with <kbd class="kbd">M-x emacsvox-muggles-yank-pop/body <kbd class="key">RET</kbd></kbd> without
-pasting. <kbd class="kbd">C-y</kbd> pastes from the kill ring; <kbd class="kbd">M-y</kbd> replaces the previous yank.
-<kbd class="kbd">y~/~Y</kbd> cycle forward or backward. Native yank prefix arguments and undo
-remain available. <kbd class="kbd">i</kbd> or <kbd class="kbd">s</kbd> opens an Ido chooser and leaves the menu;
-cancelling that chooser preserves the previous yank. <kbd class="kbd">l</kbd> opens the optional
-<code class="code">browse-kill-ring</code> package, or explains when it is unavailable. <kbd class="kbd">?</kbd> explains
-the keys; <kbd class="kbd">C-g</kbd> leaves. Temporary quiet hints are restored on exit.
+<p>For Outline navigation, run <kbd class="kbd">M-x emacsvox-muggles-outliner/body <kbd class="key">RET</kbd></kbd>
+in a document whose headings Outline recognises. The menu enables
+<code class="code">outline-minor-mode</code> and announces itself without moving point. Use
+<kbd class="kbd">n</kbd> and <kbd class="kbd">p</kbd> for the next and previous visible headings, <kbd class="kbd">f</kbd> and <kbd class="kbd">b</kbd> to
+move at the same level and <kbd class="kbd">u</kbd> to reach the parent. Press <kbd class="kbd">d</kbd> to hide a
+subtree or <kbd class="kbd">a</kbd> to show all text. For what you hear as you move or fold
+text, see <a class="ref" href="Structured-Editing.html">Structured editing</a>.
 </p>
-<p>Info summary starts with <kbd class="kbd">M-x emacsvox-muggles-info-summary/body <kbd class="key">RET</kbd></kbd> in an
-Info buffer. Choose <kbd class="kbd">n~/~p</kbd> for the next or previous node, <kbd class="kbd">u</kbd> for the parent,
-<kbd class="kbd">m</kbd> for a menu item or <kbd class="kbd">i</kbd> for the index. Most actions leave the Muggle after
-running. <kbd class="kbd">?</kbd> invokes the ordinary Info summary and <kbd class="kbd">h</kbd> opens Info help.
-<kbd class="kbd">C-g</kbd> cancels the menu; <kbd class="kbd">q</kbd> closes the Info window.
+<p>Press <kbd class="kbd">?</kbd> for help. To leave Outline navigation, press <kbd class="kbd">z</kbd> or <kbd class="kbd">C-g</kbd>.
+Here <kbd class="kbd">q</kbd> hides sublevels. Leaving or disabling the menu keeps Outline
+minor mode and the folds in place. You can still use ordinary Outline
+commands to show or hide text.
 </p>
-<p>Smartparens starts with <kbd class="kbd">M-x emacsvox-muggles-smartparens/body <kbd class="key">RET</kbd></kbd> after you
-enable <kbd class="kbd">M-x smartparens-mode <kbd class="key">RET</kbd></kbd> in the source buffer. It requires the
-Smartparens package. <kbd class="kbd">f~/~b</kbd> move by expression; <kbd class="kbd">&lt;right&gt;~/~&lt;left&gt;</kbd> slurp or
-barf forward, and <kbd class="kbd">C-&lt;right&gt;~/~C-&lt;left&gt;</kbd> do so backward. <kbd class="kbd">(</kbd> wraps with
-parentheses, <kbd class="kbd">R</kbd> splices an expression, and <kbd class="kbd">k</kbd> kills it. <kbd class="kbd">?</kbd> explains the
-remaining keys; <kbd class="kbd">C-g</kbd> leaves. Exit and Disable retain Smartparens mode and
-completed edits. Temporary quiet hints are restored on exit.
+<p>To use View commands without enabling View mode or making the buffer
+read-only, run <kbd class="kbd">M-x emacsvox-muggles-view/body <kbd class="key">RET</kbd></kbd>. Press <kbd class="kbd">j</kbd> to move
+down a line or <kbd class="kbd">k</kbd> to move up. Use <kbd class="kbd">h</kbd> and <kbd class="kbd">l</kbd> to move left and right
+by character, <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> to page forwards and <kbd class="kbd"><kbd class="key">DEL</kbd></kbd> to page backwards.
 </p>
-<p>In the Muggles manager, up/down selects a row and reads its purpose, current
-choice, configured override and availability. Left/right inspects columns;
-<kbd class="kbd"><kbd class="key">SPC</kbd></kbd> reads the full row.
-<kbd class="kbd"><kbd class="key">RET</kbd></kbd> or <kbd class="kbd">?</kbd> explains the selected Muggle and its actions. Returning from Help
-with <kbd class="kbd">q</kbd> restores the row and column. <kbd class="kbd">g</kbd> refreshes the displayed state.
+<p>Press <kbd class="kbd">/</kbd> to search forwards. Repeat the search with <kbd class="kbd">n</kbd> for the next
+match or <kbd class="kbd">p</kbd> for the previous one. Movement keeps its usual speech
+feedback. Press <kbd class="kbd">c</kbd> to hear the character or <kbd class="kbd">w</kbd> to hear the word.
+Use <kbd class="kbd">?</kbd> for more actions, including copying and registers. Press <kbd class="kbd">q</kbd>
+or <kbd class="kbd">C-g</kbd> to leave. As in text navigation, the menu toggles hints on
+entry and restores them on exit unless you choose with <kbd class="kbd">s</kbd>.
 </p>
-<p>On the selected row, <kbd class="kbd">e</kbd> requests its entry key for this session: <kbd class="kbd">C-c C-<kbd class="key">SPC</kbd></kbd>
-in Org for heading navigation, <kbd class="kbd">C-c t</kbd> in Org for table editing, or global
-<kbd class="kbd">s-n</kbd> for text navigation, <kbd class="kbd">C-. o</kbd> for Outline, <kbd class="kbd">C-. v</kbd> for View and
-<kbd class="kbd">C-c ,</kbd> for Smartparens. Repeatable yank manages global <kbd class="kbd">C-y</kbd> and <kbd class="kbd">M-y</kbd>
-together; Info summary manages <kbd class="kbd">?</kbd> in Info buffers.
-<kbd class="kbd">s-n</kbd> means Super-n. The two <kbd class="kbd">C-.</kbd> sequences require an existing prefix map;
-the manager leaves an unbound or conflicting prefix untouched. Use Run or the
-direct <kbd class="kbd">M-x</kbd> command when a key is blocked. Org and Info entries wait for
-their corresponding application to load. The availability column names
-conflicts and missing dependencies.
+<p>For repeatable yank, run <kbd class="kbd">M-x emacsvox-muggles-yank-pop/body <kbd class="key">RET</kbd></kbd>.
+Opening the menu leaves the text untouched. Press <kbd class="kbd">C-y</kbd> to paste from
+the kill ring. Use <kbd class="kbd">M-y</kbd> to replace that yank, <kbd class="kbd">y</kbd> to cycle forwards
+or <kbd class="kbd">Y</kbd> to cycle backwards. Emacs&rsquo;s usual yank prefix arguments and
+undo still work.
+</p>
+<p>Press <kbd class="kbd">i</kbd> or <kbd class="kbd">s</kbd> to leave the menu and choose an entry with Ido.
+Cancelling the chooser preserves the previous yank. Press <kbd class="kbd">l</kbd> to open
+<code class="code">browse-kill-ring</code> or hear that this optional package is unavailable.
+Use <kbd class="kbd">?</kbd> for help and <kbd class="kbd">C-g</kbd> to leave. The menu quietens hints for this
+visit and restores them on exit.
+</p>
+<p>In an Info buffer, run <kbd class="kbd">M-x emacsvox-muggles-info-summary/body <kbd class="key">RET</kbd></kbd>.
+Press <kbd class="kbd">n</kbd> for the next node, <kbd class="kbd">p</kbd> for the previous node, <kbd class="kbd">u</kbd> for the
+parent, <kbd class="kbd">m</kbd> for a menu item or <kbd class="kbd">i</kbd> for the index. Most actions close the
+menu. Press <kbd class="kbd">?</kbd> for the ordinary Info summary or <kbd class="kbd">h</kbd> for Info help.
+To leave the menu and stay in Info, press <kbd class="kbd">C-g</kbd>. Pressing <kbd class="kbd">q</kbd> closes the Info window.
+</p>
+<p>If you have the Smartparens package, enable <kbd class="kbd">M-x smartparens-mode <kbd class="key">RET</kbd></kbd>
+in the source buffer, then run <kbd class="kbd">M-x emacsvox-muggles-smartparens/body <kbd class="key">RET</kbd></kbd>.
+Move by expression with <kbd class="kbd">f</kbd> and <kbd class="kbd">b</kbd>. Use <kbd class="kbd">&lt;right&gt;</kbd> to slurp forwards or
+<kbd class="kbd">&lt;left&gt;</kbd> to barf forwards. To do the same backwards, use <kbd class="kbd">C-&lt;right&gt;</kbd>
+to slurp or <kbd class="kbd">C-&lt;left&gt;</kbd> to barf. Press <kbd class="kbd">(</kbd> to wrap an expression in
+parentheses, <kbd class="kbd">R</kbd> to splice it or <kbd class="kbd">k</kbd> to kill it.
+</p>
+<p>Press <kbd class="kbd">?</kbd> for more keys or <kbd class="kbd">C-g</kbd> to leave. Hints are quiet during the
+visit. Leaving the menu restores the previous hint setting. Leaving or
+disabling the menu keeps Smartparens mode and your edits.
+</p>
+<p>To give a menu an entry key, return to the Muggles manager with
+<kbd class="kbd">C-e H m</kbd>. Press <kbd class="kbd">g</kbd> to refresh the list. The availability column
+identifies missing dependencies and key conflicts. Press <kbd class="kbd">e</kbd> on a row
+to request its bindings for this session.
+</p>
+<ul class="itemize mark-bullet">
+<li>In Org, <kbd class="kbd">C-c C-<kbd class="key">SPC</kbd></kbd> opens heading navigation and <kbd class="kbd">C-c t</kbd> opens table
+editing. In Info, <kbd class="kbd">?</kbd> opens Info summary. These bindings take effect
+when their application loads.
+</li><li>The global keys are <kbd class="kbd">s-n</kbd> (Super-n) for text navigation, <kbd class="kbd">C-. o</kbd> for
+Outline, <kbd class="kbd">C-. v</kbd> for View and <kbd class="kbd">C-c ,</kbd> for Smartparens. The two <kbd class="kbd">C-.</kbd>
+sequences need an existing prefix map. The manager leaves an unbound
+or conflicting prefix alone.
+</li><li>Repeatable yank manages the global keys <kbd class="kbd">C-y</kbd> and <kbd class="kbd">M-y</kbd> together.
+</li></ul>
+
+<p>If a key is blocked, use <kbd class="kbd">r</kbd> in the list or the menu&rsquo;s <kbd class="kbd">M-x</kbd> command.
 </p>
 <p>Explicit Enable may replace the standard <kbd class="kbd">C-y</kbd> <code class="code">yank</code> and <kbd class="kbd">M-y</kbd> <code class="code">yank-pop</code>
 bindings, or Info&rsquo;s standard <kbd class="kbd">?</kbd> <code class="code">Info-summary</code>. A personal binding blocks
@@ -216,40 +277,33 @@ ordinary commands remain available through <kbd class="kbd">M-x</kbd>. Loading a
 alone does not replace these standard bindings. Other personal or package
 bindings are preserved.
 </p>
-<p><kbd class="kbd">d</kbd> restores adopted standard bindings, removes other managed entry keys and
-closes this Muggle if active. It preserves completed actions, independently
-configured bindings and personal replacements made after Enable. Global keys remain subject to local and minor-mode bindings.
-These choices apply throughout the session, rather than to one buffer.
+<p>Press <kbd class="kbd">d</kbd> to disable a menu and close it if active. Emacsvox restores
+any standard bindings it replaced and removes the other entry keys it
+installed. It keeps your completed actions, independent bindings and
+any replacements you made after enabling the menu. Your choice applies
+throughout this session. Local and minor mode bindings can still take
+precedence over global keys.
 </p>
-<p>Enable and Disable retain the selected row and show the choice as not saved.
-<kbd class="kbd">W</kbd> saves all explicit session Muggle choices through Customize; the
-<code class="code">emacsvox-muggles</code> customisation group contains the configured overrides.
-An absent override follows a legacy collection request, otherwise disabled;
-explicit Disabled takes precedence over a legacy request. Session choices
-take precedence until saved or changed. <kbd class="kbd">q</kbd> closes the list and keeps session
-choices; when opened through settings, it returns to the same menu item.
+<p>Enable and Disable keep the selected row and mark your choice as
+unsaved. Press <kbd class="kbd">q</kbd> to close the list and keep your session choices.
+If you opened the list from settings, you return to the same menu item.
 </p>
-<p>To try a Muggle, open the list from the intended source and press <kbd class="kbd">r</kbd> on its
-row. This leaves the list and enters that menu at the captured position, even
-when the managed key is disabled or blocked. It does not enable keys or save
-settings. Org heading navigation requires an Org buffer; Org table editing
-also requires a table at the captured position. Info requires an Info buffer,
-and Smartparens requires its mode already enabled. A closed buffer, changed source
-item or unsuitable context requires reopening from the intended location.
-Run is an explicit action; browsing and Help never perform it. Once the menu
-starts, <kbd class="kbd">C-g</kbd> leaves any managed menu. Outline also exits on <kbd class="kbd">z</kbd>; Org and
-Text/View navigation exit on <kbd class="kbd">q</kbd>. In Info summary, <kbd class="kbd">q</kbd> closes the Info window.
+<p>Press <kbd class="kbd">W</kbd> to save all your explicit choices through Customize. You can
+review them in the <code class="code">emacsvox-muggles</code> customisation group. A session
+choice takes precedence until you save or change it. If there is no
+override, a menu stays disabled unless a legacy collection requests it.
+An explicit <em class="emph">Disabled</em> choice overrides that request.
 </p>
-<p>The named commands <code class="code">emacsvox-muggles-enable</code>, <code class="code">emacsvox-muggles-disable</code>,
-<code class="code">emacsvox-muggles-status</code> and <code class="code">emacsvox-muggles-save</code> offer the same management
-operations without the list. Each menu&rsquo;s direct <kbd class="kbd">M-x</kbd> command also remains
-available while disabled. Loading <code class="code">extra-muggles</code> requests Org heading,
-Outline and View navigation, Info summary and Smartparens; loading
-<code class="code">emacsvox-muggles</code> requests Org table editing, Text navigation and Repeatable
-yank. The standard-binding adoption rule still requires an explicit Enabled
-choice for yank and Info on their usual keys.
-These managed requests respect explicit Disabled choices and protect
-conflicting bindings. Unconverted collection members retain their legacy keys.
+<p>To manage menus without the list, use <code class="code">emacsvox-muggles-enable</code>,
+<code class="code">emacsvox-muggles-disable</code>, <code class="code">emacsvox-muggles-status</code> and
+<code class="code">emacsvox-muggles-save</code>. You can still run a disabled menu with <kbd class="kbd">M-x</kbd>.
+</p>
+<p>Loading <code class="code">extra-muggles</code> requests Org heading navigation, Outline and
+View navigation, Info summary and Smartparens. Loading <code class="code">emacsvox-muggles</code>
+requests Org table editing, Text navigation and Repeatable yank.
+Both collections respect disabled menus and existing bindings. To put
+Repeatable yank and Info summary on their usual keys, you must enable
+them explicitly. Menus outside the manager keep their legacy keys.
 </p>
 </div>
 </div>

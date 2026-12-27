@@ -21,6 +21,8 @@
 <style type="text/css">
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
 ul.mark-bullet {list-style-type: disc}
 -->
@@ -37,7 +39,7 @@ ul.mark-bullet {list-style-type: disc}
 Next: <a href="Finding-Problem-Tasks.html" accesskey="n" rel="next">Something is wrong</a>, Previous: <a href="Finding-Settings-Tasks.html" accesskey="p" rel="prev">Keep, inspect, or reverse settings</a>, Up: <a href="Finding-Tasks.html" accesskey="u" rel="up">Find a task</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Work-in-an-application"><span>16.5 Work in an application<a class="copiable-link" href="#Work-in-an-application"> &para;</a></span></h3>
+<h3 class="section" id="Work-in-an-application"><span>18.5 Work in an application<a class="copiable-link" href="#Work-in-an-application"> &para;</a></span></h3>
 
 <a class="index-entry-id" id="index-open-a-file"></a>
 <a class="index-entry-id" id="index-save-a-copy"></a>
@@ -62,6 +64,7 @@ and return without deleting or moving files.
 leaving the text in a disposable buffer.
 </li><li><a class="ref" href="Reviewing-An-Org-Document.html">Review a document and correct a word</a>: reveal headings and body text,
 inspect a small edit, and save the intended version.
+</li><li><a class="ref" href="Browsing-Structure.html#mermaid_002dflowcharts">Follow a path through a Mermaid flowchart</a> and retrace the branches you visit.
 </li><li><a class="ref" href="Opening-A-Web-Page.html">Read a web page</a>: enter an address and identify the rendered browser
 buffer before using navigation keys.
 </li><li><a class="ref" href="Navigating-A-Web-Page.html">Find information within a page</a>: use its HTML structure or search the
@@ -70,14 +73,22 @@ loaded text, without submitting a new web search.
 separate buffers and saved website bookmarks.
 </li><li><a data-manual="emacsvox" href="./Notmuch-Speech-And-Privacy.html#Notmuch-Speech-And-Privacy">Limit the mail details spoken automatically</a>: choose fields, bounds, and
 completion feedback. Explicit full-detail reading bypasses automatic bounds.
-</li><li><a data-manual="emacsvox" href="./EAT-Terminal-Completion.html#EAT-Terminal-Completion">Hear a terminal&rsquo;s completion candidates</a>: keep terminal-side completion
-separate from Emacs completion and inspect retained candidates when needed.
-</li><li><a data-manual="emacsvox" href="./EAT-Screen-Review.html#EAT-Screen-Review">Review terminal output without sending input</a>: use EAT&rsquo;s frozen review for
-a retained screen. <a data-manual="emacsvox" href="./Reviewing-The-Term-Screen.html#Reviewing-The-Term-Screen">Term review</a> follows a different, live-buffer model.
-</li><li><a data-manual="emacsvox" href="./EAT-Passwords-And-Privacy.html#EAT-Passwords-And-Privacy">Enter a terminal password safely</a>: use EAT&rsquo;s protected input operation and
-understand why ordinary no-echo input is not the same boundary.
-</li><li><a data-manual="emacsvox" href="./Reading-Agent-Responses.html#Reading-Agent-Responses">Read the last completed agent response in full</a>: explicitly inspect the
-successful response rather than changing the automatic speech policy.
+</li><li><a class="ref" href="Notmuch-Search-Results.html#notmuch_002dreply_002dtree">Hear who replied to whom in a mail thread</a> and fold a branch in Notmuch Tree.
+</li><li><a data-manual="emacsvox" href="./Terminal-Speech.html#Terminal-Speech">Try terminal speech</a> in <a data-manual="emacsvox" href="./Running-Terminal-Based-Applications.html#Running-Terminal-Based-Applications">Term</a>, <a data-manual="emacsvox" href="./EAT-Terminal-Access.html#EAT-Terminal-Access">EAT</a> or <a data-manual="emacsvox" href="./Ghostel-Terminal-Access.html#Ghostel-Terminal-Access">Ghostel</a> and check which keys go to the shell.
+</li><li><a data-manual="emacsvox" href="./EAT-Terminal-Completion.html#EAT-Terminal-Completion">Hear a terminal&rsquo;s completion candidates</a> and check where <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> goes.
+</li><li><a data-manual="emacsvox" href="./Terminal-Command-Output.html#Terminal-Command-Output">Repeat a shell reply or search earlier output</a> in the current shell or pane.
+</li><li><a data-manual="emacsvox" href="./Frozen-Terminal-Review.html#Frozen-Terminal-Review">Read a frozen copy of the screen</a> with <kbd class="kbd">C-e q r</kbd> in all three terminals.
+</li><li><a class="ref" href="Frozen-Terminal-Review.html#terminal_002dregions">Read, copy or monitor part of a terminal screen</a> with <kbd class="kbd">C-e q g</kbd>.
+</li><li><a data-manual="emacsvox" href="./Reviewing-The-Term-Screen.html#Reviewing-The-Term-Screen">Move Term&rsquo;s live review pointer</a> with <kbd class="kbd">C-t</kbd>.
+</li><li><a data-manual="emacsvox" href="./Terminal-Multiplexers.html#Terminal-Multiplexers">Identify the active window or pane</a> in tmux or GNU Screen.
+</li><li><a data-manual="emacsvox" href="./Nano-in-EAT.html#Nano-in-EAT">Edit with GNU nano in a terminal</a> and check the file name before saving.
+</li><li><a data-manual="emacsvox" href="./Vim-in-EAT.html#Vim-in-EAT">Edit a file with Vim in a terminal</a>, locally or over SSH.
+</li><li><a data-manual="emacsvox" href="./Terminal-Privacy.html#Terminal-Privacy">Check where a terminal password will go</a> and what speech can reveal.
+</li><li><a data-manual="emacsvox" href="./Reading-Agent-Responses.html#Reading-Agent-Responses">Read the last completed agent response in full</a> without moving point
+or changing automatic speech. To revisit an earlier answer,
+<a data-manual="emacsvox" href="./Agent-Shell-Transcript-Navigation.html#Agent-Shell-Transcript-Navigation">move between responses in the transcript</a>.
+</li><li><a data-manual="emacsvox" href="./Answering-Agent-Questions.html#Answering-Agent-Questions">Return to an unanswered agent question</a> while reading a transcript or
+composing a draft.
 </li><li><a data-manual="emacsvox" href="./Agent-Shell-Source-Blocks.html#Agent-Shell-Source-Blocks">Copy code from an agent response</a>: navigate to its source block and use
 the logical copy operation rather than selecting renderer padding.
 </li></ul>

@@ -36,7 +36,7 @@ strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
 Next: <a href="emacsvox_002dreading_002dsettings.html" accesskey="n" rel="next">emacsvox-reading-settings</a>, Previous: <a href="emacsvox_002dre_002dbuilder.html" accesskey="p" rel="prev">emacsvox-re-builder</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="emacsvox_002dreading_002dlines-1"><span>2.250 emacsvox-reading-lines<a class="copiable-link" href="#emacsvox_002dreading_002dlines-1"> &para;</a></span></h3>
+<h3 class="section" id="emacsvox_002dreading_002dlines-1"><span>2.285 emacsvox-reading-lines<a class="copiable-link" href="#emacsvox_002dreading_002dlines-1"> &para;</a></span></h3>
 
 <p>Resolve explicit reading preferences and add continuation feedback to the
 existing cancellable presentation timeline.  Loading defines no hooks.
@@ -45,10 +45,10 @@ existing cancellable presentation timeline.  Loading defines no hooks.
 <li><a href="#emacsvox_002dreading_002dlines-Options" accesskey="1">emacsvox-reading-lines Options</a></li>
 </ul>
 <div class="subsection-level-extent" id="emacsvox_002dreading_002dlines-Options">
-<h4 class="subsection"><span>2.250.1 emacsvox-reading-lines Options<a class="copiable-link" href="#emacsvox_002dreading_002dlines-Options"> &para;</a></span></h4>
+<h4 class="subsection"><span>2.285.1 emacsvox-reading-lines Options<a class="copiable-link" href="#emacsvox_002dreading_002dlines-Options"> &para;</a></span></h4>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-153"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-reading-lines-defaults</var><a class="copiable-link" href="#index-User-Option-153"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-159"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-reading-lines-defaults</var><a class="copiable-link" href="#index-User-Option-159"> &para;</a></span></dt>
 <dd><pre class="verbatim">Global reading preferences, overriding factory values by plist key.
 Use ‘emacsvox-reading-settings’ for explained choices and explicit saving.
 An absent key follows the factory value.  :mode is inherit, source or visual;
@@ -56,22 +56,20 @@ inherit preserves each major mode’s existing navigation.  Sounds require a
 worker supporting structured timelines; unavailable sounds are not retimed.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-nil
-
+</p>
+<pre class="verbatim">nil
 </pre>
 </dd></dl>
 
 <dl class="first-defvr first-defvar-alias-first-defvr def-block">
-<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-154"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-reading-lines-modes</var><a class="copiable-link" href="#index-User-Option-154"> &para;</a></span></dt>
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-160"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-reading-lines-modes</var><a class="copiable-link" href="#index-User-Option-160"> &para;</a></span></dt>
 <dd><pre class="verbatim">Reading preference plists keyed by exact major-mode symbol.
 Each absent preference follows ‘emacsvox-reading-lines-defaults’.  Use the
 reading settings menu to save choices without changing personal source files.
 </pre>
 <p>Default Value:
-</p><pre class="verbatim">
-nil
-
+</p>
+<pre class="verbatim">nil
 </pre>
 </dd></dl>
 

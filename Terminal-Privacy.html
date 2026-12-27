@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Privacy (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Privacy (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Privacy (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Terminal-Speech.html" rel="up" title="Terminal Speech">
+<link href="Terminal-Multiplexers.html" rel="next" title="Terminal Multiplexers">
+<link href="EAT-Feedback-Preferences.html" rel="prev" title="EAT Feedback Preferences">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="Terminal-Privacy">
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Multiplexers.html" accesskey="n" rel="next">Hear a shell inside tmux or GNU Screen</a>, Previous: <a href="EAT-Feedback-Preferences.html" accesskey="p" rel="prev">Verbosity And Background Monitoring</a>, Up: <a href="Terminal-Speech.html" accesskey="u" rel="up">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="Protect-sensitive-terminal-text"><span>12.5 Protect sensitive terminal text<a class="copiable-link" href="#Protect-sensitive-terminal-text"> &para;</a></span></h3>
+
+<a class="index-entry-id" id="index-terminal-privacy"></a>
+<a class="index-entry-id" id="index-sensitive-text_002c-terminal-review"></a>
+<a class="index-entry-id" id="index-paste_002c-terminal"></a>
+
+<p>For a password, check where your input will go before you type. In
+Term character mode use <kbd class="kbd">C-c M-x term-send-invisible <kbd class="key">RET</kbd></kbd>. Enter the
+password at the hidden prompt. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to send it with a newline.
+For the other terminals, use <a data-manual="emacsvox" href="./EAT-Passwords-And-Privacy.html#EAT-Passwords-And-Privacy">EAT&rsquo;s password command</a> or
+<a data-manual="emacsvox" href="./Ghostel-Privacy.html#Ghostel-Privacy">Ghostel&rsquo;s protected prompt</a>.
+</p>
+<p>When Emacsvox recognises protected input, it closes the draft&rsquo;s
+completion menu, clears recent command results and closes both
+kinds of review buffer. If a delayed echo wraps, Term can leave the
+text in its buffer. Emacsvox masks that echo in speech, frozen review
+and numbered regions. A program can still print a secret later. It
+can then appear in speech and scrollback.
+</p>
+<p>Ordinary command output can contain sensitive information. Even with
+automatic speech off, you can encounter it in <a data-manual="emacsvox" href="./Terminal-Command-Output.html#Terminal-Command-Output">command output review</a>.
+If <a data-manual="emacsvox" href="./Reporting-Speech-Problems.html#Reporting-Speech-Problems">speech text logging</a> is on, the log can include text you read.
+Spoken prompts can reveal host names, paths and database names at
+any verbosity. Verbose feedback can also announce the terminal title
+and directory. Background monitoring never reads content or terminal
+identity.
+</p>
+<p>The <a data-manual="emacsvox" href="./tmux-Controls.html#tmux-Controls">tmux paste buffer chooser</a> on <kbd class="kbd">C-b =</kbd> has its own list. Moving
+between entries can read a line of private text.
+</p>
+<ul class="mini-toc">
+<li><a href="#Check-what-happens-after-a-paste" accesskey="1">Check what happens after a paste</a></li>
+</ul>
+<div class="subsection-level-extent" id="Check-what-happens-after-a-paste">
+<h4 class="subsection"><span>12.5.1 Check what happens after a paste<a class="copiable-link" href="#Check-what-happens-after-a-paste"> &para;</a></span></h4>
+
+<p>In Term character mode, <kbd class="kbd">S-&lt;insert&gt;</kbd> sends the latest kill directly
+to the program. Check it first. A newline can run a command immediately.
+See also <a data-manual="emacsvox" href="./EAT-Passwords-And-Privacy.html#EAT-Passwords-And-Privacy">pasting in EAT</a> and <a data-manual="emacsvox" href="./Ghostel-Input-Modes.html#Ghostel-Input-Modes">sending input in Ghostel</a>.
+</p>
+<p>On the main screen, Emacsvox keeps a matching multiline paste out of
+automatic output speech, even if the program pauses halfway through
+a word or you switch buffers and return. A tab in the pasted text
+matches the spaces Bash displays up to the next eight-column tab stop.
+</p>
+<p>If you paste again while the first paste is still appearing, Emacsvox
+follows both echoes. Keys still reach the program. Pressing <kbd class="kbd"><kbd class="key">TAB</kbd></kbd>
+during a paste can complete a path silently because the unfinished
+input can look like a list of completions.
+</p>
+<p>While the output could still be an echo, Emacsvox waits for more
+text. A short reply that starts like the paste can stay silent. If
+it is safe to read the cursor row aloud, press <kbd class="kbd">C-e q l</kbd> to check
+for a reply. If a program changes the pasted text or prints it again,
+you can still hear some or all of it.
+</p>
+<p>When EAT or Ghostel sends a bracketed paste to Bash with that feature
+enabled, the commands stay ready to edit. A final newline puts the
+cursor on an empty row. Try pasting
+<code class="code">echo first</code> and <code class="code">echo last</code> on separate lines with a blank line
+between them. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to run both commands. With automatic output
+speech on, listen for “first” followed by “last”.
+</p>
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Multiplexers.html">Hear a shell inside tmux or GNU Screen</a>, Previous: <a href="EAT-Feedback-Preferences.html">Verbosity And Background Monitoring</a>, Up: <a href="Terminal-Speech.html">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>emacsvox-eterm-review (Emacsvox Generated Reference Manual)</title>
+
+<meta name="description" content="emacsvox-eterm-review (Emacsvox Generated Reference Manual)">
+<meta name="keywords" content="emacsvox-eterm-review (Emacsvox Generated Reference Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Reference-Concept-Index.html" rel="index" title="Reference Concept Index">
+<link href="Emacsvox-Commands-And-Options.html" rel="up" title="Emacsvox Commands And Options">
+<link href="emacsvox_002deudc.html" rel="next" title="emacsvox-eudc">
+<link href="emacsvox_002determ_002dregions.html" rel="prev" title="emacsvox-eterm-regions">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+pre.format-preformatted {font-family: inherit}
+span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="emacsvox_002determ_002dreview">
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002deudc.html" accesskey="n" rel="next">emacsvox-eudc</a>, Previous: <a href="emacsvox_002determ_002dregions.html" accesskey="p" rel="prev">emacsvox-eterm-regions</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="emacsvox_002determ_002dreview-1"><span>2.166 emacsvox-eterm-review<a class="copiable-link" href="#emacsvox_002determ_002dreview-1"> &para;</a></span></h3>
+
+<p>Read at the independent pointer using the usual line, word and
+character readers.  The C-t commands do not send navigation keys
+to the child.  Pasting register text is an explicit input command.
+</p>
+<ul class="mini-toc">
+<li><a href="#Emacsvox_002dEterm_002dReview-Commands" accesskey="1">Emacsvox-Eterm-Review Commands</a></li>
+</ul>
+<div class="subsection-level-extent" id="Emacsvox_002dEterm_002dReview-Commands">
+<h4 class="subsection"><span>2.166.1 Emacsvox-Eterm-Review Commands<a class="copiable-link" href="#Emacsvox_002dEterm_002dReview-Commands"> &para;</a></span></h4>
+
+<ul class="mini-toc">
+<li><a href="#emacsvox_002determ_002dcopy_002dregion_002dto_002dregister" accesskey="1">emacsvox-eterm-copy-region-to-register</a></li>
+<li><a href="#emacsvox_002determ_002dgoto_002dline" accesskey="2">emacsvox-eterm-goto-line</a></li>
+<li><a href="#emacsvox_002determ_002dkill_002dring_002dsave_002dregion" accesskey="3">emacsvox-eterm-kill-ring-save-region</a></li>
+<li><a href="#emacsvox_002determ_002dpaste_002dregister" accesskey="4">emacsvox-eterm-paste-register</a></li>
+<li><a href="#emacsvox_002determ_002dpointer_002dbackward_002dword" accesskey="5">emacsvox-eterm-pointer-backward-word</a></li>
+<li><a href="#emacsvox_002determ_002dpointer_002ddown" accesskey="6">emacsvox-eterm-pointer-down</a></li>
+<li><a href="#emacsvox_002determ_002dpointer_002dforward_002dword" accesskey="7">emacsvox-eterm-pointer-forward-word</a></li>
+<li><a href="#emacsvox_002determ_002dpointer_002dleft" accesskey="8">emacsvox-eterm-pointer-left</a></li>
+<li><a href="#emacsvox_002determ_002dpointer_002dright" accesskey="9">emacsvox-eterm-pointer-right</a></li>
+<li><a href="#emacsvox_002determ_002dpointer_002dto_002dbottom">emacsvox-eterm-pointer-to-bottom</a></li>
+<li><a href="#emacsvox_002determ_002dpointer_002dto_002dcursor">emacsvox-eterm-pointer-to-cursor</a></li>
+<li><a href="#emacsvox_002determ_002dpointer_002dto_002dleft_002dedge">emacsvox-eterm-pointer-to-left-edge</a></li>
+<li><a href="#emacsvox_002determ_002dpointer_002dto_002dnext_002dcolor_002dchange">emacsvox-eterm-pointer-to-next-color-change</a></li>
+<li><a href="#emacsvox_002determ_002dpointer_002dto_002dprevious_002dcolor_002dchange">emacsvox-eterm-pointer-to-previous-color-change</a></li>
+<li><a href="#emacsvox_002determ_002dpointer_002dto_002dright_002dedge">emacsvox-eterm-pointer-to-right-edge</a></li>
+<li><a href="#emacsvox_002determ_002dpointer_002dto_002dtop">emacsvox-eterm-pointer-to-top</a></li>
+<li><a href="#emacsvox_002determ_002dpointer_002dup">emacsvox-eterm-pointer-up</a></li>
+<li><a href="#emacsvox_002determ_002dsearch_002dbackward">emacsvox-eterm-search-backward</a></li>
+<li><a href="#emacsvox_002determ_002dsearch_002dforward">emacsvox-eterm-search-forward</a></li>
+<li><a href="#emacsvox_002determ_002dset_002dmarker">emacsvox-eterm-set-marker</a></li>
+<li><a href="#emacsvox_002determ_002dspeak_002dcursor">emacsvox-eterm-speak-cursor</a></li>
+<li><a href="#emacsvox_002determ_002dspeak_002dpointer">emacsvox-eterm-speak-pointer</a></li>
+<li><a href="#emacsvox_002determ_002dspeak_002dpointer_002dchar">emacsvox-eterm-speak-pointer-char</a></li>
+<li><a href="#emacsvox_002determ_002dspeak_002dpointer_002dline">emacsvox-eterm-speak-pointer-line</a></li>
+<li><a href="#emacsvox_002determ_002dspeak_002dpointer_002dword">emacsvox-eterm-speak-pointer-word</a></li>
+<li><a href="#emacsvox_002determ_002dspeak_002dscreen">emacsvox-eterm-speak-screen</a></li>
+<li><a href="#emacsvox_002determ_002dtoggle_002dpointer_002dmode">emacsvox-eterm-toggle-pointer-mode</a></li>
+<li><a href="#emacsvox_002determ_002dtoggle_002dreview">emacsvox-eterm-toggle-review</a></li>
+</ul>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dcopy_002dregion_002dto_002dregister">
+<h4 class="subsubsection"><span>2.166.1.1 emacsvox-eterm-copy-region-to-register<a class="copiable-link" href="#emacsvox_002determ_002dcopy_002dregion_002dto_002dregister"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dcopy_002dregion_002dto_002dregister"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-copy-region-to-register</strong> <var class="def-var-arguments">(register)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dcopy_002dregion_002dto_002dregister"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dcopy_002dregion_002dto_002dregister-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Copy visible text between the Term mark and live pointer to REGISTER.
+
+(fn REGISTER)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dgoto_002dline">
+<h4 class="subsubsection"><span>2.166.1.2 emacsvox-eterm-goto-line<a class="copiable-link" href="#emacsvox_002determ_002dgoto_002dline"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dgoto_002dline"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-goto-line</strong> <var class="def-var-arguments">(line)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dgoto_002dline"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dgoto_002dline-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the live pointer to zero-based screen row LINE and read it.
+
+(fn LINE)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dkill_002dring_002dsave_002dregion">
+<h4 class="subsubsection"><span>2.166.1.3 emacsvox-eterm-kill-ring-save-region<a class="copiable-link" href="#emacsvox_002determ_002dkill_002dring_002dsave_002dregion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dkill_002dring_002dsave_002dregion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-kill-ring-save-region</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dkill_002dring_002dsave_002dregion"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dkill_002dring_002dsave_002dregion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Copy visible text between the Term mark and live pointer to the kill ring.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpaste_002dregister">
+<h4 class="subsubsection"><span>2.166.1.4 emacsvox-eterm-paste-register<a class="copiable-link" href="#emacsvox_002determ_002dpaste_002dregister"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpaste_002dregister"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-paste-register</strong> <var class="def-var-arguments">(register)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dpaste_002dregister"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpaste_002dregister-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Send the text in REGISTER to the terminal program.
+A newline in the register can submit a command.
+
+(fn REGISTER)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpointer_002dbackward_002dword">
+<h4 class="subsubsection"><span>2.166.1.5 emacsvox-eterm-pointer-backward-word<a class="copiable-link" href="#emacsvox_002determ_002dpointer_002dbackward_002dword"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpointer_002dbackward_002dword"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-pointer-backward-word</strong> <var class="def-var-arguments">(count)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dpointer_002dbackward_002dword"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpointer_002dbackward_002dword-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the live pointer back COUNT words and read the destination.
+
+(fn COUNT)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpointer_002ddown">
+<h4 class="subsubsection"><span>2.166.1.6 emacsvox-eterm-pointer-down<a class="copiable-link" href="#emacsvox_002determ_002dpointer_002ddown"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpointer_002ddown"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-pointer-down</strong> <var class="def-var-arguments">(count)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dpointer_002ddown"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpointer_002ddown-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the live pointer down COUNT lines and read the destination.
+
+(fn COUNT)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpointer_002dforward_002dword">
+<h4 class="subsubsection"><span>2.166.1.7 emacsvox-eterm-pointer-forward-word<a class="copiable-link" href="#emacsvox_002determ_002dpointer_002dforward_002dword"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpointer_002dforward_002dword"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-pointer-forward-word</strong> <var class="def-var-arguments">(count)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dpointer_002dforward_002dword"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpointer_002dforward_002dword-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the live pointer forward COUNT words and read the destination.
+
+(fn COUNT)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpointer_002dleft">
+<h4 class="subsubsection"><span>2.166.1.8 emacsvox-eterm-pointer-left<a class="copiable-link" href="#emacsvox_002determ_002dpointer_002dleft"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpointer_002dleft"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-pointer-left</strong> <var class="def-var-arguments">(count)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dpointer_002dleft"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpointer_002dleft-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the live pointer left COUNT characters and read the destination.
+
+(fn COUNT)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpointer_002dright">
+<h4 class="subsubsection"><span>2.166.1.9 emacsvox-eterm-pointer-right<a class="copiable-link" href="#emacsvox_002determ_002dpointer_002dright"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpointer_002dright"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-pointer-right</strong> <var class="def-var-arguments">(count)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dpointer_002dright"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpointer_002dright-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the live pointer right COUNT characters and read the destination.
+
+(fn COUNT)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpointer_002dto_002dbottom">
+<h4 class="subsubsection"><span>2.166.1.10 emacsvox-eterm-pointer-to-bottom<a class="copiable-link" href="#emacsvox_002determ_002dpointer_002dto_002dbottom"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpointer_002dto_002dbottom"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-pointer-to-bottom</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dpointer_002dto_002dbottom"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpointer_002dto_002dbottom-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the pointer to the end of the Term buffer.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpointer_002dto_002dcursor">
+<h4 class="subsubsection"><span>2.166.1.11 emacsvox-eterm-pointer-to-cursor<a class="copiable-link" href="#emacsvox_002determ_002dpointer_002dto_002dcursor"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpointer_002dto_002dcursor"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-pointer-to-cursor</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dpointer_002dto_002dcursor"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpointer_002dto_002dcursor-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the pointer to the cursor.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpointer_002dto_002dleft_002dedge">
+<h4 class="subsubsection"><span>2.166.1.12 emacsvox-eterm-pointer-to-left-edge<a class="copiable-link" href="#emacsvox_002determ_002dpointer_002dto_002dleft_002dedge"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpointer_002dto_002dleft_002dedge"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-pointer-to-left-edge</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dpointer_002dto_002dleft_002dedge"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpointer_002dto_002dleft_002dedge-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the pointer to the left edge.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpointer_002dto_002dnext_002dcolor_002dchange">
+<h4 class="subsubsection"><span>2.166.1.13 emacsvox-eterm-pointer-to-next-color-change<a class="copiable-link" href="#emacsvox_002determ_002dpointer_002dto_002dnext_002dcolor_002dchange"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpointer_002dto_002dnext_002dcolor_002dchange"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-pointer-to-next-color-change</strong> <var class="def-var-arguments">(&amp;optional count)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dpointer_002dto_002dnext_002dcolor_002dchange"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpointer_002dto_002dnext_002dcolor_002dchange-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the live pointer forward by COUNT changes in highlighting.
+
+(fn &amp;optional COUNT)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpointer_002dto_002dprevious_002dcolor_002dchange">
+<h4 class="subsubsection"><span>2.166.1.14 emacsvox-eterm-pointer-to-previous-color-change<a class="copiable-link" href="#emacsvox_002determ_002dpointer_002dto_002dprevious_002dcolor_002dchange"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpointer_002dto_002dprevious_002dcolor_002dchange"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-pointer-to-previous-color-change</strong> <var class="def-var-arguments">(&amp;optional count)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dpointer_002dto_002dprevious_002dcolor_002dchange"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpointer_002dto_002dprevious_002dcolor_002dchange-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the live pointer back by COUNT changes in highlighting.
+
+(fn &amp;optional COUNT)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpointer_002dto_002dright_002dedge">
+<h4 class="subsubsection"><span>2.166.1.15 emacsvox-eterm-pointer-to-right-edge<a class="copiable-link" href="#emacsvox_002determ_002dpointer_002dto_002dright_002dedge"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpointer_002dto_002dright_002dedge"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-pointer-to-right-edge</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dpointer_002dto_002dright_002dedge"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpointer_002dto_002dright_002dedge-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the pointer to the right edge.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpointer_002dto_002dtop">
+<h4 class="subsubsection"><span>2.166.1.16 emacsvox-eterm-pointer-to-top<a class="copiable-link" href="#emacsvox_002determ_002dpointer_002dto_002dtop"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpointer_002dto_002dtop"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-pointer-to-top</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dpointer_002dto_002dtop"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpointer_002dto_002dtop-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the pointer to the top of the screen.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dpointer_002dup">
+<h4 class="subsubsection"><span>2.166.1.17 emacsvox-eterm-pointer-up<a class="copiable-link" href="#emacsvox_002determ_002dpointer_002dup"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dpointer_002dup"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-pointer-up</strong> <var class="def-var-arguments">(count)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dpointer_002dup"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dpointer_002dup-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move the live pointer up COUNT lines and read the destination.
+
+(fn COUNT)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dsearch_002dbackward">
+<h4 class="subsubsection"><span>2.166.1.18 emacsvox-eterm-search-backward<a class="copiable-link" href="#emacsvox_002determ_002dsearch_002dbackward"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dsearch_002dbackward"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-search-backward</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dsearch_002dbackward"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dsearch_002dbackward-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Search backward on the terminal.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dsearch_002dforward">
+<h4 class="subsubsection"><span>2.166.1.19 emacsvox-eterm-search-forward<a class="copiable-link" href="#emacsvox_002determ_002dsearch_002dforward"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dsearch_002dforward"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-search-forward</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dsearch_002dforward"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dsearch_002dforward-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Search forward on the terminal.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dset_002dmarker">
+<h4 class="subsubsection"><span>2.166.1.20 emacsvox-eterm-set-marker<a class="copiable-link" href="#emacsvox_002determ_002dset_002dmarker"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dset_002dmarker"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-set-marker</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dset_002dmarker"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dset_002dmarker-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Mark the live pointer position for copying or defining a region.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dspeak_002dcursor">
+<h4 class="subsubsection"><span>2.166.1.21 emacsvox-eterm-speak-cursor<a class="copiable-link" href="#emacsvox_002determ_002dspeak_002dcursor"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dspeak_002dcursor"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-speak-cursor</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dspeak_002dcursor"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dspeak_002dcursor-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the position of the program cursor.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dspeak_002dpointer">
+<h4 class="subsubsection"><span>2.166.1.22 emacsvox-eterm-speak-pointer<a class="copiable-link" href="#emacsvox_002determ_002dspeak_002dpointer"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dspeak_002dpointer"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-speak-pointer</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dspeak_002dpointer"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dspeak_002dpointer-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the zero-based row and column of the live pointer.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dspeak_002dpointer_002dchar">
+<h4 class="subsubsection"><span>2.166.1.23 emacsvox-eterm-speak-pointer-char<a class="copiable-link" href="#emacsvox_002determ_002dspeak_002dpointer_002dchar"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dspeak_002dpointer_002dchar"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-speak-pointer-char</strong> <var class="def-var-arguments">(&amp;optional prefix)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dspeak_002dpointer_002dchar"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dspeak_002dpointer_002dchar-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read the character at the live pointer.
+Pass PREFIX to ‘emacsvox-speak-char’.
+
+(fn &amp;optional PREFIX)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dspeak_002dpointer_002dline">
+<h4 class="subsubsection"><span>2.166.1.24 emacsvox-eterm-speak-pointer-line<a class="copiable-link" href="#emacsvox_002determ_002dspeak_002dpointer_002dline"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dspeak_002dpointer_002dline"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-speak-pointer-line</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dspeak_002dpointer_002dline"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dspeak_002dpointer_002dline-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the line the pointer is on.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dspeak_002dpointer_002dword">
+<h4 class="subsubsection"><span>2.166.1.25 emacsvox-eterm-speak-pointer-word<a class="copiable-link" href="#emacsvox_002determ_002dspeak_002dpointer_002dword"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dspeak_002dpointer_002dword"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-speak-pointer-word</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dspeak_002dpointer_002dword"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dspeak_002dpointer_002dword-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read the word at the live pointer.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dspeak_002dscreen">
+<h4 class="subsubsection"><span>2.166.1.26 emacsvox-eterm-speak-screen<a class="copiable-link" href="#emacsvox_002determ_002dspeak_002dscreen"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dspeak_002dscreen"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-speak-screen</strong> <var class="def-var-arguments">(&amp;optional flag)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dspeak_002dscreen"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dspeak_002dscreen-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Read from the live pointer to the end of the buffer.
+With prefix argument FLAG, read from the top of the screen to the pointer.
+
+(fn &amp;optional FLAG)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dtoggle_002dpointer_002dmode">
+<h4 class="subsubsection"><span>2.166.1.27 emacsvox-eterm-toggle-pointer-mode<a class="copiable-link" href="#emacsvox_002determ_002dtoggle_002dpointer_002dmode"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dtoggle_002dpointer_002dmode"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-toggle-pointer-mode</strong> <var class="def-var-arguments">(&amp;optional prefix)</var><a class="copiable-link" href="#index-emacsvox_002determ_002dtoggle_002dpointer_002dmode"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dtoggle_002dpointer_002dmode-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Toggle whether the live pointer stays independent when output arrives.
+When off, the pointer follows the program cursor.  With a prefix argument,
+also use the new setting for future Term buffers.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002determ_002dtoggle_002dreview">
+<h4 class="subsubsection"><span>2.166.1.28 emacsvox-eterm-toggle-review<a class="copiable-link" href="#emacsvox_002determ_002dtoggle_002dreview"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002determ_002dtoggle_002dreview"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eterm-toggle-review</strong><a class="copiable-link" href="#index-emacsvox_002determ_002dtoggle_002dreview"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002determ_002dtoggle_002dreview-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Toggle live pointer review in Term character mode.
+Use the review keys without a prefix.  Press q to resume ordinary input.
+</pre></div>
+</dd></dl>
+
+</div>
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002deudc.html">emacsvox-eudc</a>, Previous: <a href="emacsvox_002determ_002dregions.html">emacsvox-eterm-regions</a>, Up: <a href="Emacsvox-Commands-And-Options.html">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

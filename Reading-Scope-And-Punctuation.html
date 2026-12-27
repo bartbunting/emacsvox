@@ -45,24 +45,27 @@ defaults; <kbd class="kbd">C-u C-e H</kbd> starts there. Indentation shares this
 parents, including changes made inside its own menu. Opening/closing alone
 saves nothing.
 </p>
-<p>Select <em class="emph">Rate</em> and adjust with Shift-left/right by the configured step, or use
-<kbd class="kbd"><kbd class="key">RET</kbd>~/~r</kbd> for an exact value. Speech must be running; Omnivox uses 0–100.
+<p>With speech running, select <em class="emph">Rate</em>. Use Shift with Left or Right to
+adjust it by the configured step. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> on <em class="emph">Rate</em> or use <kbd class="kbd">r</kbd> to
+enter an exact value. Omnivox accepts values from 0 to 100.
 Global rate changes also affect the current buffer. A named voice&rsquo;s relative rate
 modifies this base as described in <a data-manual="emacsvox" href="./Voice-Adjustments.html#Voice-Adjustments">Voice Adjustments</a>.
 </p>
 <p>In Speech settings, press <kbd class="kbd">p</kbd> for the punctuation menu. Choose <kbd class="kbd">n</kbd> for
-none, <kbd class="kbd">s</kbd> for some or <kbd class="kbd">a</kbd> for all punctuation. That menu&rsquo;s <kbd class="kbd">p</kbd> offers the
-built-in levels and available named profiles. In buffer scope, <kbd class="kbd">r</kbd> restores
-automatic mode policy. Press <kbd class="kbd">q</kbd> to return to Speech settings.
+none, <kbd class="kbd">s</kbd> for some, <kbd class="kbd">m</kbd> for <a class="ref" href="Speech-Output-Control.html#most_002dpunctuation">most</a> or <kbd class="kbd">a</kbd> for all punctuation.
+That menu&rsquo;s <kbd class="kbd">p</kbd> offers the built-in levels and available named profiles.
+In buffer scope, <kbd class="kbd">r</kbd> restores automatic mode policy. Press <kbd class="kbd">q</kbd> to return
+to Speech settings.
 </p>
-<p>The punctuation menu&rsquo;s <kbd class="kbd">e</kbd> opens the Omnivox pronunciation editor. In that
-editor, lowercase <kbd class="kbd">s</kbd> saves overrides on the speech host and lowercase <kbd class="kbd">r</kbd>
-restarts speech after confirmation. Its <kbd class="kbd">q</kbd> returns to the same punctuation
-menu item, retaining the draft and selected character for reopening.
+<p>To change how a character sounds, press <kbd class="kbd">e</kbd> in the punctuation menu. In
+the Omnivox pronunciation editor, lowercase <kbd class="kbd">s</kbd> saves overrides on the
+speech host. Capital <kbd class="kbd">R</kbd> reloads them on workers that support it. With
+Omnivox 1.18.0, use lowercase <kbd class="kbd">r</kbd> to restart speech after confirmation.
+Press <kbd class="kbd">q</kbd> to return to the menu. The editor remembers the draft and
+selected character. See <a class="ref" href="Speech-Output-Control.html#activate_002dhost_002dpunctuation">Save and activate pronunciation changes</a>.
 </p>
-<p>Capital <kbd class="kbd">S</kbd> in the punctuation menu has a different purpose: it saves the
-selected level or profile through Customize. It does not save the pronunciation
-editor&rsquo;s host-side draft.
+<p>Capital <kbd class="kbd">S</kbd> in the punctuation menu saves the selected level or profile
+through Customize.
 </p>
 <p><kbd class="kbd">S</kbd> in Speech settings saves displayed rate and punctuation as startup defaults.
 Rate uses the backend&rsquo;s startup option. Saving from buffer scope promotes those
@@ -218,6 +221,12 @@ tones. The individual level affects rising-pitch indentation only;
 duration-coded tones still use the shared level. Plain left/right changes
 sections and <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> previews indentation.
 </p>
+<p>For <em class="emph">Duration tone</em> and <em class="emph">Spoken column and duration tone</em>, <kbd class="kbd">B</kbd> sets the
+base duration and <kbd class="kbd">C</kbd> sets the milliseconds added per column. With the
+default 50 ms base and 20 ms per column, four columns play for 130 ms.
+Set the per-column value to zero for a constant duration. <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> previews
+four columns in the selected scope.
+</p>
 <p><kbd class="kbd">t</kbd> opens pitch-tone settings: base pitch, rise per column, maximum pitch,
 requested duration and individual volume. Shift-left/right adjusts; <kbd class="kbd"><kbd class="key">RET</kbd></kbd>
 enters exactly. <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> previews four columns without changing presentation or enabling feedback.
@@ -356,13 +365,23 @@ including tone timing and shape, and the shared tone volume through Customize.
 
 <p>Spelling feedback, each capitalisation beep menu, indentation&rsquo;s pitch-tone
 settings and the five line-condition menus open this editor with capital <kbd class="kbd">E</kbd>.
-Wrapped-row feedback and <a class="ref" href="Agent-Shell-Source-Blocks.html#agent_002dshell_002dtext_002dtrees">tree level feedback</a> also use it; the tree&rsquo;s Level
-changes menu opens it with capital <kbd class="kbd">T</kbd>. The title identifies the cue and scope.
-Waveform, pitch sweep and envelope controls accompany pitch, duration and
+Wrapped-row feedback also uses it. In <a class="ref" href="#caps_002dlock_002dfeedback">Caps Lock settings</a> press <kbd class="kbd">e</kbd>, in the
+<a class="ref" href="Agent-Shell-Source-Blocks.html#agent_002dshell_002dtext_002dtrees">tree level changes menu</a> press capital <kbd class="kbd">T</kbd>, and in a <a class="ref" href="Sounds-And-Space.html#mail_002dquotation_002dlevels">mail quotation level</a>
+press lowercase <kbd class="kbd">t</kbd>. The title identifies the cue and scope.
+</p>
+<p>In a personal rule, expand a tone under <em class="emph">Before content</em> or <em class="emph">After content</em>
+and open <em class="emph">Design tone</em>. <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> plays the tone alone and <kbd class="kbd">P</kbd> previews the rule.
+<kbd class="kbd">A</kbd> stages the edit in that rule. <kbd class="kbd">W</kbd> commits all working rules to the
+parent editor&rsquo;s scope. A named tone keeps its reference when you change
+only its volume or shape. Changing its pitch or duration gives this action
+its own values. For a tone calculated from facts, edit its fields in the
+rule panel.
+</p>
+<p>Waveform, pitch sweep and envelope controls accompany pitch, duration and
 individual volume. Adjustments affect only a private draft until you apply
-or save it using the destination&rsquo;s labelled actions. For trees, those actions
-keep the tone in the pending Trees draft; return to Trees to apply or save
-that draft.
+or save it using the destination&rsquo;s labelled actions. For trees and mail
+quotations, those actions keep the tone in the parent draft. Return to
+the parent menu to apply or save that draft.
 </p>
 <p>The exercise below uses global spelling at <kbd class="kbd">C-e H s f E</kbd>. Its timing stays
 in Spelling feedback at <kbd class="kbd">C-e H s f m</kbd>; voice, earcon and tone enablement also
@@ -556,6 +575,52 @@ its effect.
 phonetic name immediately, and <kbd class="kbd">s</kbd> stops. <kbd class="kbd">S</kbd> saves displayed settings through
 Customize, promoting buffer choices to startup defaults. Closing retains live
 changes without saving.
+</p>
+</li><li> <a class="anchor" id="Hear-Caps-Lock-state-while-typing"></a>Hear Caps Lock state while typing
+
+
+<a class="anchor" id="caps_002dlock_002dfeedback"></a>
+<a class="index-entry-id" id="index-Caps-Lock-announcements"></a>
+<a class="index-entry-id" id="index-Caps-Lock-reminder-tone"></a>
+<a class="index-entry-id" id="index-emacsvox_002dcaps_002dlock_002dmode"></a>
+<a class="index-entry-id" id="index-emacsvox_002dcaps_002dlock_002dsettings"></a>
+
+<p>Caps Lock feedback is optional and starts disabled. Use
+<kbd class="kbd">M-x emacsvox-caps-lock-mode <kbd class="key">RET</kbd></kbd>, or search settings for <code class="code">Caps Lock announcements</code>
+and activate the selected control. This global switch enables feedback for
+this session; it does not change the keyboard&rsquo;s Caps Lock state. In
+<kbd class="kbd">C-e H r l</kbd>, <kbd class="kbd">k</kbd> toggles feedback and capital <kbd class="kbd">K</kbd> saves that preference through
+Customize. To disable it at future startup, turn it off and save again.
+</p>
+<p>While Emacs has focus, state changes say “Caps Lock on” or “Caps Lock off”.
+Entering Emacs with Caps Lock on says “Caps Lock on”; entering with it off
+stays quiet. Keyboard input while it is on adds a low reminder tone alongside
+ordinary speech, including letter echo, without stopping that speech. Modifier
+presses also remind when the optional helper is available; releases stay quiet.
+State-change and focus announcements remain ordinary interruptible main speech.
+</p>
+<p>Open <kbd class="kbd">M-x emacsvox-caps-lock-settings <kbd class="key">RET</kbd></kbd>, or <kbd class="kbd">C-e H r l c</kbd>, to choose and
+edit reminders globally. Press <kbd class="kbd">r</kbd> to browse Tone or Speech; <kbd class="kbd"><kbd class="key">RET</kbd></kbd> applies
+and returns, while <kbd class="kbd">q</kbd> cancels. Speech says “Caps Lock” after ordinary key
+feedback; modifier reminders interrupt older main speech. Lowercase <kbd class="kbd">w</kbd> saves
+only this presentation choice. Neither choosing nor saving enables feedback.
+</p>
+<p>Press <kbd class="kbd">e</kbd> for the <a class="ref" href="#spelling_002dtone_002deditor">shared tone editor</a>. The default is a 160 Hz triangle tone
+lasting 400 milliseconds at 30 percent individual volume; shared main-tone
+volume also scales it. <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> previews the draft alone and capital <kbd class="kbd">P</kbd> adds
+a spoken “Capital A” sample. Previews interrupt previous main output but do
+not change live settings. <kbd class="kbd">A</kbd> applies the tone for this session; <kbd class="kbd">W</kbd> also
+saves it through Customize. <kbd class="kbd">q</kbd> discards unapplied edits. These actions leave
+feedback enablement and the Tone/Speech choice unchanged.
+</p>
+<p>This currently requires an X11 Emacs frame and <code class="code">xset</code>, including WSLg when
+its X display exposes the actual keyboard indicator. Native Windows, macOS,
+Wayland and terminal frames are unsupported. Modifier-only reminders also
+need Python 3 and libX11, with no additional Python packages; ordinary-key
+and focus feedback work without that helper. State sampling is every
+0.2 seconds, so very rapid toggles can be missed. If a screen reader captures
+Caps Lock, feedback follows the reported state rather than guessing from
+keypresses.
 </p></li></ol>
 
 </div>

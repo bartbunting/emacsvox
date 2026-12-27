@@ -39,7 +39,7 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Compatibility-Speech-Servers.html" accesskey="n" rel="next">Compatibility Speech Servers</a>, Previous: <a href="Building-Omnivox-For-WSL2.html" accesskey="p" rel="prev">Building Omnivox For WSL2</a>, Up: <a href="Speech-Backends.html" accesskey="u" rel="up">Speech Backends</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Selecting-And-Checking-Omnivox-1"><span>14.7 Selecting And Checking Omnivox<a class="copiable-link" href="#Selecting-And-Checking-Omnivox-1"> &para;</a></span></h3>
+<h3 class="section" id="Selecting-And-Checking-Omnivox-1"><span>16.7 Selecting And Checking Omnivox<a class="copiable-link" href="#Selecting-And-Checking-Omnivox-1"> &para;</a></span></h3>
 
 <p>Test the installed server outside Emacs on GNU/Linux/macOS:
 </p>
@@ -82,16 +82,30 @@ expected speech, and recovery remain in <a class="ref" href="Installation.html">
 <ul class="mini-toc">
 <li><a href="#Choose-physical-output-devices" accesskey="1">Choose physical output devices</a></li>
 <li><a href="#Remote-Workstation-Speech-_0028Preview_0029" accesskey="2">Remote Workstation Speech (Preview)</a></li>
+<li><a href="#Use-Emacs-from-an-iPhone-_0028prototype_0029" accesskey="3">Use Emacs from an iPhone (prototype)</a></li>
 </ul>
 <div class="subsection-level-extent" id="Choose-physical-output-devices">
-<h4 class="subsection"><span>14.7.1 Choose physical output devices<a class="copiable-link" href="#Choose-physical-output-devices"> &para;</a></span></h4>
+<h4 class="subsection"><span>16.7.1 Choose physical output devices<a class="copiable-link" href="#Choose-physical-output-devices"> &para;</a></span></h4>
 
-<p>An updated Windows development build of Omnivox can send main speech and
-notifications to different physical outputs. This requires the server&rsquo;s
-<code class="code">audio_device_selection_v1</code> capability; the pinned 1.18.0 release does not
-provide it. It works with native Windows Emacs or WSL Emacs launching the
-Windows worker. Linux/WSLg, macOS, PulseAudio and remote device selection are
-not provided by this interface.
+<p>You can send main speech and notifications to different outputs on
+Windows and macOS with Omnivox 1.19.0 or newer. On macOS, switching
+physical devices and recovering from a lost device still need
+listening tests.
+</p>
+<p>On GNU/Linux with Omnivox 1.20.0 or newer, you can select outputs
+from your PulseAudio server. To list them and use PulseAudio when
+you next start Emacs from the same shell, run
+</p>
+<div class="example">
+<pre class="example-preformatted">export OMNIVOX_AUDIO_OUTPUT=pulse
+omnivox --list-audio-devices
+</pre></div>
+
+<p>Emacsvox offers this menu when the local worker reports
+<code class="code">audio_device_selection_v1</code>. The menu is unavailable with the default
+Linux backend or a remote worker. WSLg may expose only one virtual
+output. Under WSL, use the Windows worker to select a physical Windows
+device.
 </p>
 <p>Open <kbd class="kbd">C-e H o n</kbd> and choose <em class="emph">Main output device</em> (<kbd class="kbd">D</kbd>) or <em class="emph">Notification output
 device</em> (<kbd class="kbd">M</kbd>). The equivalent command is <kbd class="kbd">M-x omnivox-output-devices <kbd class="key">RET</kbd></kbd>;
@@ -127,8 +141,9 @@ choices are independent. <kbd class="kbd">q</kbd> returns without applying or sa
 candidate; an already applied choice remains active for this session.
 </li></ol>
 
-<p>Saved choices use the speech host&rsquo;s name, backend and device ID. Renaming the
-host creates a different scope. Friendly-name changes do not select another
+<p>Saved choices use the speech host&rsquo;s identity, backend and device ID. Windows
+uses the host name, so renaming it creates a different scope. macOS uses the
+host UUID, which survives a rename. Friendly-name changes do not select another
 device. Explicit <code class="code">--audio-device</code> or <code class="code">OMNIVOX_AUDIO_DEVICE</code> startup overrides
 take precedence over saved choices. Ordinary startup resolves saved choices
 inside the worker without an extra discovery process.
@@ -151,12 +166,13 @@ command ignores these ordinary device preferences.
 </p>
 </div>
 <div class="subsection-level-extent" id="Remote-Workstation-Speech-_0028Preview_0029">
-<h4 class="subsection"><span>14.7.2 Remote Workstation Speech (Preview)<a class="copiable-link" href="#Remote-Workstation-Speech-_0028Preview_0029"> &para;</a></span></h4>
+<h4 class="subsection"><span>16.7.2 Remote Workstation Speech (Preview)<a class="copiable-link" href="#Remote-Workstation-Speech-_0028Preview_0029"> &para;</a></span></h4>
 
 <a class="anchor" id="Remote-workstation-speech-setup"></a>
 <p>Emacs can run on an SSH host while Omnivox, installed voices, and playback stay
 on your workstation. This uses Omnivox 1.18.0&rsquo;s <code class="code">--serve</code> and Emacsvox&rsquo;s remote
-transport. Remote access remains a preview feature.
+transport. This preview supports a whole Emacs session or an individual
+frame. Both use the workstation service, private token and tunnel below.
 </p>
 <p>Create a private token on the workstation. The tool refuses to overwrite or
 print an existing token:
@@ -200,9 +216,10 @@ ssh -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 \
 a WSL client under NAT reaches separate WSL loopback instead. Windows SSH uses
 its Windows keys and host-trust configuration.
 </p>
-<p><a class="ref" href="Installing-Remote-Emacsvox.html">Installing Remote Emacsvox</a> provides the remote-only installation and isolated
-launcher. <code class="code">--remote</code> configures transport before speech starts and needs no
-local Omnivox binary. For personal configuration, set before startup:
+<p>For the <strong class="strong">whole session</strong>, follow <a class="ref" href="Installing-Remote-Emacsvox.html">Installing Remote Emacsvox</a> to start the
+isolated launcher with <code class="code">--remote</code>. It configures transport before speech
+starts and needs no local Omnivox binary. For a personal configuration,
+set these variables before startup.
 </p>
 <div class="example lisp">
 <pre class="lisp-preformatted">(setq tts-program &quot;omnivox&quot;
@@ -214,14 +231,30 @@ local Omnivox binary. For personal configuration, set before startup:
 <p><kbd class="kbd">M-x omnivox-remote-connect</kbd> connects/retries, <kbd class="kbd">M-x omnivox-remote-status</kbd>
 inspects, and <kbd class="kbd">M-x omnivox-remote-disconnect</kbd> stops and suspends retries.
 Reconnection refreshes voices/routing and discards unfinished speech. Main and
-notification retain separate workers. Only one Emacs session owns a service
-at a time.
+notification retain separate workers. If main speech connects but the
+notification connection fails, you can keep reading while Emacsvox retries
+notifications. Set <code class="code">omnivox-remote-auto-reconnect</code> to nil to disable
+automatic retry. Status retains retry and error information. Only one
+Emacs session owns a workstation service at a time.
 </p>
-<p>If main connects but notification fails, main remains available while the
-missing connection retries. Recovery does not replace working main speech.
-<code class="code">omnivox-remote-auto-reconnect</code> set to nil disables automatic retry; explicit
-disconnect suspends it until another connection. Status retains retry and error
-information.
+<a class="anchor" id="remote_002dframe_002dspeech"></a>
+<a class="index-entry-id" id="index-frames_002c-choosing-a-speech-workstation"></a>
+<a class="index-entry-id" id="index-omnivox_002dremote_002dconnect_002dframe"></a>
+
+<p>For <strong class="strong">one frame</strong> in a running Emacs session, select that frame and run
+<kbd class="kbd">M-x omnivox-remote-connect-frame</kbd>. Enter the forwarded loopback address,
+the port on the Emacs host and the private token file on that host. You
+can attach a second frame to another workstation using a separate
+forwarded port and that workstation&rsquo;s token. Typing and navigation speak on
+the frame where you act. To hear automatic replies and permission requests
+from the same Agent Shell conversation on both devices, follow
+<a class="ref" href="Agent-Shell-Speech-And-Privacy.html#agent_002dshell_002dframe_002dsubscriptions">Subscribe a frame to an Agent Shell conversation</a>.
+</p>
+<p><kbd class="kbd">M-x omnivox-remote-frame-status</kbd> reports the selected frame&rsquo;s connection.
+If either lane drops, the frame keeps accepting edits while its speech
+is offline. Automatic recovery opens a fresh pair, preserves the frame&rsquo;s
+subscriptions and accepts new output. <kbd class="kbd">M-x omnivox-remote-disconnect-frame</kbd>
+closes that pair, cancels retries and returns the frame to ordinary speech.
 </p>
 <p>Keep service and forwarded endpoint on loopback; do not enable SSH
 <code class="code">GatewayPorts</code>. SSH encrypts the transport and the token excludes other remote
@@ -234,6 +267,28 @@ and sound uploads are unsupported; no <code class="code">--sound-root</code> mea
 For an occupied remote port, change the left side of <code class="code">-R</code> and match
 <code class="code">omnivox-remote-port</code>. Authentication failure indicates differing tokens or
 excessively broad file permissions; a busy service belongs to another connection.
+</p>
+</div>
+<div class="subsection-level-extent" id="Use-Emacs-from-an-iPhone-_0028prototype_0029">
+<h4 class="subsection"><span>16.7.3 Use Emacs from an iPhone (prototype)<a class="copiable-link" href="#Use-Emacs-from-an-iPhone-_0028prototype_0029"> &para;</a></span></h4>
+
+<a class="anchor" id="iphone_002dspeech_002dpreview"></a>
+<a class="index-entry-id" id="index-iPhone_002c-connecting-to-a-running-Emacs"></a>
+
+<p>The privately distributed Emacsvox Speech app opens a terminal frame in
+your running Emacs. With VoiceOver and an external keyboard you can keep
+editing the same buffers. The phone uses its installed voices and plays
+that frame&rsquo;s tones and earcons. Your desktop keeps its usual speech output.
+</p>
+<p>Start in the signed app&rsquo;s Diagnostics tab and activate <em class="emph">Test iPhone Voice</em>
+to check local audio. To connect, the phone needs SSH access to the Emacs
+host and a speech relay reachable over a private VPN. Follow the
+<a class="uref" href="https://github.com/bartbunting/emacsvox/blob/master/prototypes/iphone-speech/README.org">iPhone setup guide</a> for registration, host preparation and the first
+connection. The copy matching a source checkout is
+<code class="code">prototypes/iphone-speech/README.org</code>. With the native Omnivox worker
+connected, a web link followed from the phone frame opens on the phone.
+Locking the phone releases its frame. When you return to the app, it can
+reconnect to your running session.
 </p>
 </div>
 </div>

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Frozen Terminal Review (Emacsvox User Manual)</title>
+
+<meta name="description" content="Frozen Terminal Review (Emacsvox User Manual)">
+<meta name="keywords" content="Frozen Terminal Review (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Screen-Review.html" rel="up" title="EAT Screen Review">
+<link href="Terminal-Command-Output.html" rel="prev" title="Terminal Command Output">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Frozen-Terminal-Review">
+<div class="nav-panel">
+<p>
+Previous: <a href="Terminal-Command-Output.html" accesskey="p" rel="prev">Read and search recent shell output</a>, Up: <a href="EAT-Screen-Review.html" accesskey="u" rel="up">Explicit Review Commands</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Frozen-Screen-Review"><span>12.3.2 Frozen Screen Review<a class="copiable-link" href="#Frozen-Screen-Review"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-frozen-review"></a>
+
+<p><kbd class="kbd">C-e q r</kbd> opens a fixed copy of the latest terminal screen, including
+other panes. Your unsent draft stays in the live buffer. Opening and
+closing play distinct object cues and announce the transition. The
+copy retains styling, positions for the cursor and likely focus, and
+completion rows. Reading it leaves the live cursor in place and sends
+no input.
+</p>
+<p>Use <kbd class="kbd">C-e q w</kbd>, <kbd class="kbd">C-e q b</kbd> or <kbd class="kbd">C-e q e</kbd> in the copy to hear the layout,
+active area or explanation captured when you opened it. Changes to the
+profile, verbosity, monitoring or pause apply to the source terminal.
+For example, <kbd class="kbd">C-e q z</kbd> can pause speech there while you inspect the copy.
+</p>
+<dl class="table">
+<dt><kbd class="kbd">n, p, C-n, C-p, down, up</kbd></dt>
+<dd><p>Move by captured terminal row. You hear the row text immediately, and a
+new move interrupts the previous reading. Moving past either end
+announces the boundary.
+</p></dd>
+<dt><kbd class="kbd">SPC, RET, .</kbd></dt>
+<dd><p>Hear the row number and text, including any captured cursor
+or likely focus on that row.
+</p></dd>
+<dt><kbd class="kbd">a</kbd></dt>
+<dd><p>Speak a bounded form of the current screen or completion view.
+</p></dd>
+<dt><kbd class="kbd">s, c</kbd></dt>
+<dd><p>Show captured screen rows or retained completion/help rows.
+</p></dd>
+<dt><kbd class="kbd">C</kbd></dt>
+<dd><p>Go to the captured terminal cursor.
+</p></dd>
+<dt><kbd class="kbd">h</kbd></dt>
+<dd><p>Go to retained likely focus when available.
+</p></dd>
+<dt><kbd class="kbd">[, ]</kbd></dt>
+<dd><p>Move between regions whose background or inverse video suggests
+a selection. Highlighting alone cannot confirm the focus.
+</p></dd>
+<dt><kbd class="kbd">x</kbd></dt>
+<dd><p>Read the visible Vim selection copied when review opened.
+</p></dd>
+<dt><kbd class="kbd">t, i</kbd></dt>
+<dd><p>Speak status or metadata copied when review opened.
+</p></dd>
+<dt><kbd class="kbd">v, m</kbd></dt>
+<dd><p>Change verbosity or monitoring in the source terminal without sending
+terminal input. The copied content stays frozen.
+</p></dd>
+<dt><kbd class="kbd">?</kbd></dt>
+<dd><p>Describe frozen review mode.
+</p></dd>
+<dt><kbd class="kbd">q</kbd></dt>
+<dd><p>Kill the review buffer and restore the previous window.
+</p></dd>
+</dl>
+
+<p>When you use <a data-manual="emacsvox" href="./Terminal-Privacy.html#Terminal-Privacy">protected input</a>, Emacsvox clears recent results and
+closes both review buffers. Resetting or restarting the terminal,
+killing its buffer or leaving its major mode does the same.
+</p>
+</div>
+<div class="subsection-level-extent" id="Read-and-monitor-screen-regions">
+<h4 class="subsection"><span>12.3.3 Read and monitor screen regions<a class="copiable-link" href="#Read-and-monitor-screen-regions"> &para;</a></span></h4>
+
+<a class="anchor" id="terminal_002dregions"></a><a class="index-entry-id" id="index-numbered-regions_002c-terminal"></a>
+<a class="index-entry-id" id="index-focus-and-filter_002c-terminal-regions"></a>
+<a class="index-entry-id" id="index-C_002de-q-g-_0028terminal-regions_0029"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002ddefine_002dregion"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dspeak_002dregion"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002ddescribe_002dregion"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dcopy_002dregion"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dset_002dfocus_002dregion"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dset_002dfilter_002dregion"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dstop_002dregion_002dmonitoring"></a>
+
+<p>If a program keeps a value in the same place, you can read just those
+cells. Define a numbered rectangle with <kbd class="kbd">C-e q g d</kbd>. The number belongs
+to this terminal. It remembers screen positions, so a different value
+or even a different program can occupy the same rectangle later.
+</p>
+<ol class="enumerate">
+<li> Press <kbd class="kbd">C-e q r</kbd> to freeze the screen. If you are looking at
+completion choices, press <kbd class="kbd">s</kbd> for the screen.
+</li><li> Move to one corner and press <kbd class="kbd">C-<kbd class="key">SPC</kbd></kbd> to set the mark. Move to the
+opposite corner, leaving the mark active. Both corner cells count.
+</li><li> Press <kbd class="kbd">C-e q g d</kbd>, enter <code class="code">1</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. Answer whether the
+rectangle should extend to the right edge and then the left edge.
+For fixed columns, answer no twice. You hear the bounds.
+</li><li> Press <kbd class="kbd">C-e q g 1</kbd> to check the frozen text. Press <kbd class="kbd">q</kbd> to return
+to the program and <kbd class="kbd">C-e q g 1</kbd> to read those cells as they are now.
+</li></ol>
+
+<p>From the live terminal, or without an active selection in the copy,
+enter the two rows and columns when prompted. The top left cell is
+row 1, column 1. Use the whole display, including any panes and status
+bars. A resize can clip a rectangle. Check it with <kbd class="kbd">C-e q g i</kbd> and
+define it again with the same number if the field moved.
+</p>
+<dl class="table">
+<dt><kbd class="kbd">C-e q g s</kbd></dt>
+<dd><p>Enter a number from 0 to 19 to read that region.
+For regions 1 through 9, you can press the digit in place of <kbd class="kbd">s</kbd>.
+</p></dd>
+<dt><kbd class="kbd">C-e q g i</kbd></dt>
+<dd><p>Hear the coordinates and whether this region is the
+focus or filter.
+</p></dd>
+<dt><kbd class="kbd">C-e q g c</kbd></dt>
+<dd><p>Copy the region to the kill ring. Row breaks and leading
+spaces are kept. Trailing spaces are dropped. Cells the terminal
+identifies as concealed are blank. Check <a data-manual="emacsvox" href="./Ghostel-Privacy.html#Ghostel-Privacy">Ghostel&rsquo;s privacy limits</a>
+before reading or copying sensitive text.
+</p></dd>
+<dt><kbd class="kbd">C-e q g f</kbd></dt>
+<dd><p>Choose the focus, the region to read in full.
+With only a focus, you hear it when its own text changes.
+</p></dd>
+<dt><kbd class="kbd">C-e q g t</kbd></dt>
+<dd><p>Choose the filter, the region to watch for a change.
+With only a filter, you hear the changed rows inside it.
+</p></dd>
+<dt><kbd class="kbd">C-e q g 0</kbd></dt>
+<dd><p>Stop monitoring and keep your definitions. To clear just
+the focus or filter, enter zero when choosing that setting.
+</p></dd>
+</dl>
+
+<p>For example, let region 1 cover a job&rsquo;s state and region 2 its latest
+message. Use <kbd class="kbd">C-e q g t 1 <kbd class="key">RET</kbd></kbd> and <kbd class="kbd">C-e q g f 2 <kbd class="key">RET</kbd></kbd>. A change to the
+message alone stays quiet. When the state changes, you hear the
+message, even if the cursor is elsewhere or the message is unchanged.
+</p>
+<p>Monitoring replaces routine output readings in the Terminal profile.
+It follows the live screen even if you set it up in frozen review.
+Return to the live cursor to hear changes. Use normal or verbose
+detail with foreground speech on. Pausing interpretation or disabling
+output on the alternate screen also silences the corresponding updates.
+You can still read regions on request. Editing feedback, completion
+and pane changes keep their usual keys and announcements.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Previous: <a href="Terminal-Command-Output.html">Read and search recent shell output</a>, Up: <a href="EAT-Screen-Review.html">Explicit Review Commands</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

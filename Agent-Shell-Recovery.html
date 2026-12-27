@@ -38,11 +38,21 @@ Previous: <a href="Agent-Shell-Tables.html" accesskey="p" rel="prev">Navigate an
 <hr>
 <h3 class="section" id="Recover-from-interruption-or-failure"><span>11.9 Recover from interruption or failure<a class="copiable-link" href="#Recover-from-interruption-or-failure"> &para;</a></span></h3>
 
-<p>If a request is taking the wrong path, press <kbd class="kbd">C-c C-c</kbd> and confirm the
-Agent Shell interrupt.  A failed or interrupted partial response is not cached
-as complete.  Press <kbd class="kbd">C-c r</kbd> for the preceding completed response, or
-<kbd class="kbd">C-c R</kbd> for its overview.  Read the error block in the transcript for the
-provider&rsquo;s details and edit the live prompt before resubmitting.
+<p>To stop a running turn from the prompt, press <kbd class="kbd">C-c C-c</kbd> and confirm
+if asked. If you decline, work continues. “Interrupt requested” means
+Agent Shell sent the cancellation. The turn&rsquo;s outcome follows separately.
+On a permission button, <a class="ref" href="Agent-Shell-Permissions.html">cancellation skips confirmation</a>.
+</p>
+<p>Press <kbd class="kbd">C-c r</kbd> for the last completed answer or <kbd class="kbd">C-c R</kbd> for its overview.
+A partial reply from an interrupted or failed turn stays out of both
+readings, even if the next turn finishes with only a tool call. Read the
+error block in the transcript for the provider&rsquo;s details and edit the
+live prompt before resubmitting.
+</p>
+<p>If Agent Shell cannot start or restore a session, the transcript becomes
+read-only. Processing feedback announces the reason and the recovery command.
+You can hear them again in the full session header or reach the failure with
+<kbd class="kbd">e</kbd> or <kbd class="kbd">E</kbd>. Use <kbd class="kbd">M-x agent-shell-reload</kbd> when offered to retry a saved session.
 </p>
 <p>Use <kbd class="kbd">M-x agent-shell-restart</kbd> when Agent Shell itself needs a fresh process
 for the same project.  Use <kbd class="kbd">M-x emacsvox-agent-shell-enable</kbd> to reinstall

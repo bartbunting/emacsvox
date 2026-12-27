@@ -39,11 +39,19 @@ Next: <a href="Voice-Adjustments.html" accesskey="n" rel="next">Understand Voice
 <h4 class="subsection" id="Use-one-physical-voice-across-a-palette"><span>8.7.4 Use one physical voice across a palette<a class="copiable-link" href="#Use-one-physical-voice-across-a-palette"> &para;</a></span></h4>
 
 <p>Select a physical voice in <em class="emph">Browse voices</em> or eSpeak <em class="emph">Voice variants</em> and press
-<kbd class="kbd">V</kbd>. Choose an existing personal palette or create one. Creation copies entries,
-adjustments, and fallbacks from your chosen source. All effective names,
-including <code class="code">default</code> and inherited entries, are reviewed.
+<kbd class="kbd">V</kbd>. Choose the whole palette or its <em class="emph">Headings</em> group. A whole-palette review
+starts at <code class="code">default</code> and includes inherited voices. Creating a whole-palette
+copy also copies adjustments and fallbacks from the source.
 </p>
-<p>The review starts at <code class="code">default</code>. Up/down selects rows, <kbd class="kbd">O</kbd> plays original,
+<p>For headings, you can start directly in the palette manager (<kbd class="kbd">C-e H v p</kbd>).
+Select a palette and press <kbd class="kbd">H</kbd> to choose a physical voice. The review starts
+at <code class="code">heading-1</code> and covers eight levels. Org uses all eight. Markdown and
+rendered HTML use the first six. Standard pitches rise from 3 to 6 in whole
+steps, then to 8 in half steps. Each heading has 45% reverb. Choosing a
+physical voice preserves each level&rsquo;s tuning, including your own edits.
+A new headings-only palette inherits the other voices from its source.
+</p>
+<p>Up/down selects rows, <kbd class="kbd">O</kbd> plays original,
 <kbd class="kbd">P</kbd> proposed, <kbd class="kbd">B</kbd> compares both, and <kbd class="kbd">A</kbd> compares representative voices.
 <kbd class="kbd">S</kbd> stops; <kbd class="kbd">x</kbd> details descendants, retained fallbacks, and playback results.
 An unavailable selected physical voice may cause fallback.

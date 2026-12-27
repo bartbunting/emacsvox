@@ -37,14 +37,14 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Installing-An-Omnivox-Windows-Release-Under-WSL2.html" accesskey="n" rel="next">Install An Omnivox Windows Release Under WSL2</a>, Previous: <a href="Supported-Platform-Routes.html" accesskey="p" rel="prev">Supported Platform Routes</a>, Up: <a href="Speech-Backends.html" accesskey="u" rel="up">Speech Backends</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Install-Omnivox-From-A-Release-Binary"><span>14.2 Install Omnivox From A Release Binary<a class="copiable-link" href="#Install-Omnivox-From-A-Release-Binary"> &para;</a></span></h3>
+<h3 class="section" id="Install-Omnivox-From-A-Release-Binary"><span>16.2 Install Omnivox From A Release Binary<a class="copiable-link" href="#Install-Omnivox-From-A-Release-Binary"> &para;</a></span></h3>
 
 <ul class="mini-toc">
 <li><a href="#macOS-with-Homebrew" accesskey="1">macOS with Homebrew</a></li>
 <li><a href="#Manual-archive-installation" accesskey="2">Manual archive installation</a></li>
 </ul>
 <div class="subsection-level-extent" id="macOS-with-Homebrew">
-<h4 class="subsection"><span>14.2.1 macOS with Homebrew<a class="copiable-link" href="#macOS-with-Homebrew"> &para;</a></span></h4>
+<h4 class="subsection"><span>16.2.1 macOS with Homebrew<a class="copiable-link" href="#macOS-with-Homebrew"> &para;</a></span></h4>
 
 <p>On macOS (formerly OS X), install <a class="uref" href="https://brew.sh">Homebrew</a> and follow its shell setup
 instructions. Then install Omnivox from the
@@ -117,17 +117,17 @@ or notarisation. If local policy refuses the verified binary, use
 </p>
 </div>
 <div class="subsection-level-extent" id="Manual-archive-installation">
-<h4 class="subsection"><span>14.2.2 Manual archive installation<a class="copiable-link" href="#Manual-archive-installation"> &para;</a></span></h4>
+<h4 class="subsection"><span>16.2.2 Manual archive installation<a class="copiable-link" href="#Manual-archive-installation"> &para;</a></span></h4>
 
 <p>Use this route for GNU/Linux x86-64 with an Ubuntu 24.04-compatible runtime,
 macOS on Apple silicon, or macOS on Intel. The
-<a class="uref" href="https://github.com/bartbunting/omnivox/releases/tag/v1.18.0">Omnivox 1.18.0 release</a> supplies:
+<a class="uref" href="https://github.com/bartbunting/omnivox/releases/tag/v1.20.0">Omnivox 1.20.0 release</a> supplies:
 </p>
 <table class="multitable">
 <thead><tr><th width="28%">Host</th><th width="27%">Set <code class="code">platform</code> to</th><th width="45%">Archive</th></tr></thead>
-<tbody><tr><td width="28%">GNU/Linux x86-64</td><td width="27%"><code class="code">linux-x64</code></td><td width="45%"><code class="code">omnivox-1.18.0-linux-x64.tar.gz</code></td></tr>
-<tr><td width="28%">macOS Apple silicon</td><td width="27%"><code class="code">macos-arm64</code></td><td width="45%"><code class="code">omnivox-1.18.0-macos-arm64.tar.gz</code></td></tr>
-<tr><td width="28%">macOS Intel</td><td width="27%"><code class="code">macos-x64</code></td><td width="45%"><code class="code">omnivox-1.18.0-macos-x64.tar.gz</code></td></tr>
+<tbody><tr><td width="28%">GNU/Linux x86-64</td><td width="27%"><code class="code">linux-x64</code></td><td width="45%"><code class="code">omnivox-1.20.0-linux-x64.tar.gz</code></td></tr>
+<tr><td width="28%">macOS Apple silicon</td><td width="27%"><code class="code">macos-arm64</code></td><td width="45%"><code class="code">omnivox-1.20.0-macos-arm64.tar.gz</code></td></tr>
+<tr><td width="28%">macOS Intel</td><td width="27%"><code class="code">macos-x64</code></td><td width="45%"><code class="code">omnivox-1.20.0-macos-x64.tar.gz</code></td></tr>
 </tbody>
 </table>
 
@@ -136,9 +136,9 @@ Create a download directory, select the platform, and fetch the archive and
 published checksums:
 </p>
 <div class="example">
-<pre class="example-preformatted">mkdir -p &quot;$HOME/Downloads/omnivox-1.18.0&quot;
-cd &quot;$HOME/Downloads/omnivox-1.18.0&quot;
-omnivox_version=1.18.0
+<pre class="example-preformatted">mkdir -p &quot;$HOME/Downloads/omnivox-1.20.0&quot;
+cd &quot;$HOME/Downloads/omnivox-1.20.0&quot;
+omnivox_version=1.20.0
 platform=linux-x64
 archive=&quot;omnivox-${omnivox_version}-${platform}.tar.gz&quot;
 release_url=&quot;https://github.com/bartbunting/omnivox/releases/download/v${omnivox_version}&quot;
@@ -184,7 +184,7 @@ omnivox --check
 omnivox --list-voices
 </pre></div>
 
-<p>The version must be at least 1.18.0 and the check must produce tone and speech.
+<p>For this archive, verify version 1.20.0 and listen for both tone and speech.
 Mac archives are neither code-signed nor notarised. If security policy refuses
 the verified binary, use the source route rather than weakening policy. On
 GNU/Linux, missing libraries or incompatible glibc also call for a source build.

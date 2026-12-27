@@ -40,31 +40,29 @@ Next: <a href="Tutorial-Exercise-Answers.html" accesskey="n" rel="next">Exercise
 <hr>
 <h3 class="section" id="Lesson-6_003a-preview-and-keep-a-voice-experiment"><span>4.7 Lesson 6: preview and keep a voice experiment<a class="copiable-link" href="#Lesson-6_003a-preview-and-keep-a-voice-experiment"> &para;</a></span></h3>
 
-<p>An installed <em class="emph">physical voice</em> is a voice an engine can produce. A palette&rsquo;s
-<em class="emph">named voice</em>, such as <code class="code">default</code> for ordinary reading, chooses physical voices
-and adjustments for a purpose. Browsing a physical voice does not replace
-that named entry. We will first try a physical voice without selecting it for
-ordinary reading or changing startup.
+<p>A <em class="emph">physical voice</em> is a voice a speech engine can produce. A <em class="emph">named voice</em>
+in a palette assigns physical voices and adjustments to a purpose. For
+example, <code class="code">default</code> is the named voice for ordinary reading.
+</p>
+<p>Try a physical voice in a draft, leave the editor and return to the same
+draft. Your ordinary reading voice and startup settings stay unchanged.
 </p>
 <ol class="enumerate">
 <li> From the practice buffer, press <kbd class="kbd">C-e H v b</kbd>. Select an available engine
 and press <kbd class="kbd">v</kbd> to browse its voices. Expand a language group with <kbd class="kbd"><kbd class="key">RET</kbd></kbd>
 if needed, then choose an already usable voice.
-</li><li> Press <kbd class="kbd">P</kbd> to hear its sample and <kbd class="kbd">S</kbd> to stop. An unavailable or inactive
-downloaded voice is not suitable for this first exercise. Read its details
-rather than enabling, installing, or applying packages as a workaround.
-</li><li> Press <kbd class="kbd">t</kbd> on the usable voice to open an experiment. If this resumes
-someone else&rsquo;s or your earlier unfinished draft, leave it with Keep and
-choose another voice; do not overwrite or discard unrelated work.
+</li><li> Press <kbd class="kbd">P</kbd> to hear its sample and <kbd class="kbd">S</kbd> to stop. If the voice is unavailable
+or inactive, check its details and choose another usable voice.
+</li><li> Press <kbd class="kbd">t</kbd> to open an experiment. If an earlier draft opens, choose Keep
+when you leave it and try another voice. This preserves the earlier work.
 </li><li> In your new editor draft, find <em class="emph">Average Pitch</em> and note its value. Use
 <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to enter <code class="code">6</code>, or <code class="code">5</code> if it is already six. Press <kbd class="kbd">P</kbd> to preview and
 <kbd class="kbd">B</kbd> to compare the opening and edited versions with the same sample.
 <kbd class="kbd">S</kbd> stops. An automatic sample may also follow an adjustment in the full
 editor; navigation stops it.
-</li><li> Press <kbd class="kbd">u</kbd> to undo that draft adjustment, compare again, then make the
-small adjustment once more. This is editor undo, not text undo. If the
-backend reports the adjustment unsupported, keep that limitation explicit
-and continue with browsing; do not infer that saving will fix support.
+</li><li> Press <kbd class="kbd">u</kbd> to undo the pitch change in the draft. Compare again, then
+repeat the adjustment. If the engine reports that it cannot make that
+adjustment, return to browsing. Saving a draft cannot add engine support.
 </li><li> Press <kbd class="kbd">q</kbd> in the editor and choose to keep the unfinished draft. Return
 through the browser&rsquo;s parent views with <kbd class="kbd">q</kbd> until you reach its menu, then
 close the menu sequence with <kbd class="kbd">C-q</kbd>. Ordinary reading is unchanged.
@@ -93,8 +91,9 @@ startup selection and does not require you to restart a working session.
 </p>
 <ol class="enumerate">
 <li> Open <kbd class="kbd">C-e H v p</kbd> and note the active palette and whether selection follows
-the standard baseline or is explicit. Press <kbd class="kbd">N</kbd> to create a palette with an unused name such as <code class="code">tutorial-reading</code>, a short
-description, and <code class="code">acss-default</code> as parent. Creation saves the new palette
+the standard baseline or is explicit. Press <kbd class="kbd">N</kbd> to create a palette
+with an unused name such as <code class="code">tutorial-reading</code>, a short description
+and <code class="code">acss-default</code> as parent. Creation saves the new palette
 but does not activate it. Use another name if that one already exists.
 </li><li> Enter your new palette with <kbd class="kbd"><kbd class="key">RET</kbd></kbd>, select <code class="code">default</code>, and press <kbd class="kbd">e</kbd> to
 edit it. Change <em class="emph">Average Pitch</em> as above and compare with <kbd class="kbd">B</kbd>. This entry
@@ -102,8 +101,8 @@ controls ordinary reading, not every named voice in the palette.
 </li><li> Choose <em class="emph">Save to collection without selecting</em>. Wait for its result and
 check the destination and saved status. Leave with <kbd class="kbd">q</kbd>. The palette now
 holds your entry, but it is still not selected for ordinary reading.
-</li><li> To try live selection deliberately, return to the palette manager with
-<kbd class="kbd">o</kbd>, select your new palette, and press <kbd class="kbd">a</kbd>. Return to the practice
+</li><li> To try the saved palette now, return to the palette manager with
+<kbd class="kbd">o</kbd>, select your new palette and press <kbd class="kbd">a</kbd>. Return to the practice
 document and read the notebook line. Other named voices retain their
 own definitions. Rules or unsupported adjustments can make a contrast
 subtle; <a data-manual="emacsvox" href="./Voices-In-Context.html#Voices-In-Context">Inspect Or Adjust A Voice In Context</a> explains how to investigate.

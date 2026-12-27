@@ -39,7 +39,7 @@ ul.mark-bullet {list-style-type: disc}
 Previous: <a href="Speech-Server-Protocols.html" accesskey="p" rel="prev">Speech Server Protocols</a>, Up: <a href="Developer-Guide.html" accesskey="u" rel="up">Developer And Maintainer Guide</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Integration-Maintenance-1"><span>20.3 Integration Maintenance<a class="copiable-link" href="#Integration-Maintenance-1"> &para;</a></span></h3>
+<h3 class="section" id="Integration-Maintenance-1"><span>22.3 Integration Maintenance<a class="copiable-link" href="#Integration-Maintenance-1"> &para;</a></span></h3>
 
 <p>This chapter collects source-level contracts that are deliberately omitted
 from the user task guides.  Optional package APIs and renderers evolve, so
@@ -49,20 +49,23 @@ changing an integration.
 
 <ul class="mini-toc">
 <li><a href="#Logical-table-readers" accesskey="1">Logical table readers</a></li>
-<li><a href="#Ordinary-line-movement-in-short-windows" accesskey="2">Ordinary line movement in short windows</a></li>
-<li><a href="#EAT-rendered-output-and-prompt-observation" accesskey="3">EAT rendered output and prompt observation</a></li>
-<li><a href="#Source-checkout-and-byte_002dcode-lifecycle" accesskey="4">Source checkout and byte-code lifecycle</a></li>
-<li><a href="#Debian-package-builds" accesskey="5">Debian package builds</a></li>
-<li><a href="#Emacsvox-release-staging-and-publication" accesskey="6">Emacsvox release staging and publication</a></li>
-<li><a href="#Aural-extension-boundaries" accesskey="7">Aural extension boundaries</a></li>
-<li><a href="#Voice_002dstyle-metadata-ownership" accesskey="8">Voice-style metadata ownership</a></li>
-<li><a href="#Timeline-preparation-boundaries" accesskey="9">Timeline preparation boundaries</a></li>
+<li><a href="#Protecting-copied-input" accesskey="2">Protecting copied input</a></li>
+<li><a href="#Ordinary-line-movement-in-short-windows" accesskey="3">Ordinary line movement in short windows</a></li>
+<li><a href="#Terminal-input-and-review" accesskey="4">Terminal input and review</a></li>
+<li><a href="#EAT-rendered-output-and-prompt-observation" accesskey="5">EAT rendered output and prompt observation</a></li>
+<li><a href="#Source-checkout-and-byte_002dcode-lifecycle" accesskey="6">Source checkout and byte-code lifecycle</a></li>
+<li><a href="#Debian-package-builds" accesskey="7">Debian package builds</a></li>
+<li><a href="#Emacsvox-release-staging-and-publication" accesskey="8">Emacsvox release staging and publication</a></li>
+<li><a href="#Aural-extension-boundaries" accesskey="9">Aural extension boundaries</a></li>
+<li><a href="#Voice_002dstyle-metadata-ownership">Voice-style metadata ownership</a></li>
+<li><a href="#Timeline-preparation-boundaries">Timeline preparation boundaries</a></li>
 <li><a href="#Aural-interface-source-ownership">Aural interface source ownership</a></li>
 <li><a href="#Remote-speech-recovery">Remote speech recovery</a></li>
 <li><a href="#Omnivox-voice-configuration-applies">Omnivox voice configuration applies</a></li>
 <li><a href="#Notmuch-contracts">Notmuch contracts</a></li>
 <li><a href="#Agent-Shell-contracts">Agent Shell contracts</a></li>
 <li><a href="#Magit-contracts">Magit contracts</a></li>
+<li><a href="#Org-documents-and-agendas">Org documents and agendas</a></li>
 <li><a href="#WSL2-Omnivox-development-staging">WSL2 Omnivox development staging</a></li>
 <li><a href="#Windows-staging-implementation-and-fixtures">Windows staging implementation and fixtures</a></li>
 <li><a href="#Aural-experiments-and-guided-changes">Aural experiments and guided changes</a></li>
@@ -70,79 +73,131 @@ changing an integration.
 <li><a href="Authoring-Sound-Packs.html">Authoring Sound Packs</a></li>
 </ul>
 <div class="subsection-level-extent" id="Logical-table-readers">
-<h4 class="subsection"><span>20.3.1 Logical table readers<a class="copiable-link" href="#Logical-table-readers"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.1 Logical table readers<a class="copiable-link" href="#Logical-table-readers"> &para;</a></span></h4>
 
-<p><code class="code">emacsvox-table-reader.el</code> supplies common cell/row/column formatting, copying,
-and movement decisions. Agent Shell retains its rendered source-property
-adapter, contextual map, public commands, and preferences. Markdown and Org
-register source adapters and use an explicit reader minor mode. The table
-browser uses a buffer-local adapter for shared inspection, copying and speech
-preferences. Its own movement commands keep the standalone view at vertical
-boundaries. Tabulated lists register an explicit reader adapter while retaining
-their ordinary application navigation outside that context.
+<p>To trace a table command, start with the adapter for the current buffer.
+It maps point to a logical cell and supplies the complete value even if
+the display wraps or truncates it. For example, SHR maps HTML cells to
+their displayed positions for both EWW and Notmuch. EWW uses that mapping
+with its own commands. Notmuch Show registers for shared reading.
 </p>
-<p>An adapter supplies a fresh cell snapshot and a native Aural submission
-function. Snapshots contain complete logical rows, flat source positions in
-row order, table bounds, optional header information, and zero-based internal
-coordinates. Movement rejects missing cells and handles boundaries before
-changing point. Source adapters rebuild snapshots for each command; source
-edits end explicit reading. No native table editing command is used for
-navigation. Presentation remains under each integration&rsquo;s Aural
-module and role, with one main-lane submission per reader action.
+<p>Follow the adapter into <code class="code">lisp/core/tables/</code> for shared operations.
+<code class="code">emacsvox-table-cells.el</code> indexes the logical rows, table bounds and
+positions in row order. Keep column titles supplied by an application
+separate from a header row in the table. Each command selects a fresh
+cell with zero-based row and column numbers. Reuse the index only while
+its mapping is valid. Org and Markdown check the source revision,
+accessible bounds and parsing options. Movement checks the destination
+before changing point. A blank cell is a valid destination. A missing
+cell in a shorter row leaves point in place.
 </p>
-<p>The tabulated-list adapter reads printed entry properties in display order,
-without calling entry producers. It uses full string/button labels and column
-metadata, skips invisible rows, and maps an empty final cell to its newline.
-Refreshes retire the reader before positions can become stale. An optional
-adapter map preserves application and button actions; only shared navigation
-and <kbd class="kbd">q</kbd> deliberately override them during reading. Other occupied keys retain
-their application action, with shared commands accessible through <kbd class="kbd">M-x</kbd>.
-Standalone list bounds include the buffer, so vertical edges stay put.
+<p><code class="code">emacsvox-table-preferences.el</code> resolves buffer, mode and common choices,
+including earlier Agent Shell settings. <code class="code">emacsvox-table-speech.el</code> formats
+the selected cell, row or column. Settings previews can use both libraries
+without starting a reader. Copy commands use the original values, so a
+spoken label for an empty cell never enters the copy.
 </p>
-<p>The read-only table browser caches logical string rows when rendering. Text
-properties map every character, including embedded line breaks and delimiters,
-to a model cell. Pre/post-command hooks synchronise the model after ordinary
-character movement; snapshot extraction also synchronises it. Browser movement
-uses the model and its rendered position index. New reader actions submit under
-module <code class="code">table-ui</code>, with role <code class="code">field</code> for cells and explicit main-lane delivery.
+<p><code class="code">emacsvox-table-reader.el</code> runs the shared commands. From your integration,
+call <code class="code">emacsvox-table-reader--register</code> with the major mode, a cell snapshot
+function and an Aural submission function. Keep the integration&rsquo;s module
+and role, with one main-lane submission per action.
+</p>
+<p>Org, Markdown, Notmuch Show and Tabulated List use the shared entry hooks
+and keys. Registration enables the hooks locally, including in matching
+buffers already open. Source edits end reading. Navigation never invokes
+a native table editor.
+</p>
+<p>Agent Shell supplies its own entry and toggle functions. Its adapter keeps
+the public commands, contextual keys and the record of a deliberate quit.
+After <kbd class="kbd">q</kbd>, moving to another table can start a new visit while the
+original rendering is intact. If a streaming response replaces the table,
+keep reading paused until explicit entry or navigation through prose.
+</p>
+<p>The Tabulated List adapter reads printed entry properties in display order
+without calling entry producers. It uses full strings, button labels and
+column metadata, skips invisible rows and maps an empty final cell to its
+newline. Refreshing ends reading before positions can become stale. An
+optional adapter map preserves application and button actions. Only shared
+navigation and <kbd class="kbd">q</kbd> override them during reading. If an application uses
+another reader key, invoke the reader command with <kbd class="kbd">M-x</kbd>. Standalone lists
+span the buffer, so vertical movement stops at the first and last rows.
+</p>
+<p>The read-only table browser uses a buffer-local adapter for shared
+inspection, copying and speech preferences. It caches rows when rendering.
+Text properties map every character, including line breaks and delimiters,
+to a model cell. Command hooks and snapshot extraction keep the model in
+step with point. The browser uses its own position index and stays in the
+view at vertical boundaries. It submits feedback on the main lane under
+module <code class="code">table-ui</code> with role <code class="code">field</code> for cells.
 The local browser map is independent of the legacy speech-prefix map. CSV
 parsing preserves quoted fields and visited source buffers before constructing
 the view. Sorting constructs a new view and carries over both filters and the
 shared speech preferences.
 </p>
-<p>The shared prefix adds only previously unused keys: <kbd class="kbd">C-r</kbd> toggles source-table
-reading, and <kbd class="kbd">[</kbd> / <kbd class="kbd">]</kbd> discover tables. Printable reader keys are contextual.
-Control-Meta arrows also enter reading and move within supported source tables.
-A conditional minor-mode map uses menu-item filters: returning nil outside
-these tables preserves the effective binding in lower maps, including personal
-bindings. The filter preserves point and match data, excludes code examples,
-and defers to the active reader map after entry. First-arrow entry and movement
-produce one submission. Structural movement remains available outside tables;
-inside tables, its usual <kbd class="kbd">C-M-f/b/u/d</kbd> keys remain available.
-Org&rsquo;s native <kbd class="kbd"><kbd class="key">TAB</kbd></kbd>, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> and Meta-arrow editing bindings remain available
-outside reading. Agent Shell&rsquo;s existing scoped overrides and prompt behaviour
-remain as documented in its integration contract.
+<p>The reader uses three previously unoccupied keys under the default table
+prefix <kbd class="kbd">C-e C-t</kbd>. Press <kbd class="kbd">C-r</kbd> to toggle reading and <kbd class="kbd">[</kbd> or <kbd class="kbd">]</kbd> to find
+a table. Printable reader keys apply only during reading.
 </p>
-<p>Regression coverage lives in <code class="code">test/emacsvox-table-reader-tests.el</code> and the
-Agent Shell table cases. The graphical Agent Shell integration gate includes
-real wrapped-table movement and copying. The source-reader graphical case
-<code class="code">emacsvox-table-reader-graphical-wrapped-source</code> must also run in a fresh
-graphical Emacs with Markdown Mode installed; its batch skip is not a pass.
-Check source text and modified state, effective keys, complete wrapped values,
-source edits, code exclusion, title preferences, and native Aural submissions.
-Browser coverage lives in <code class="code">test/emacsvox-table-ui-tests.el</code>; use
-<code class="code">EMACSVOX_TABLE_UI_TEST_LOAD=compiled</code> in a fresh Emacs after building to verify
-the compiled implementation. Its <code class="code">emacsvox-table-ui-graphical-multiline-navigation</code>
-case requires a graphical display and checks actual wrapping and logical cell
-movement.
-Tabulated-list coverage lives in <code class="code">test/emacsvox-tabulated-list-tests.el</code>,
-including full values, blanks, buttons, native action keys, sorting, filtering,
-refresh and hidden rows. Its graphical navigation case must run on a real
-graphical Emacs; a batch skip does not establish display acceptance.
+<p>On a Control-Meta arrow, the entry map checks for a supported table
+without moving point or changing match data.
+Outside a table, including in code examples, the filter returns nil so
+Emacs can use the underlying binding. This preserves personal bindings
+and ordinary structural movement. Inside a table, the first arrow
+combines entry and movement in one announcement. The active reader map
+then takes over. The usual <kbd class="kbd">C-M-f/b/u/d</kbd> keys still move by structure.
+Org keeps its native <kbd class="kbd"><kbd class="key">TAB</kbd></kbd>, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> and Meta-arrow editing bindings outside
+reading. See the Agent Shell contract for prompt and viewport keys.
+</p>
+<p>Run the graphical cases in a fresh graphical Emacs. A batch skip leaves
+display behaviour untested.
+</p>
+<ul class="itemize mark-bullet">
+<li><code class="code">test/emacsvox-table-reader-tests.el</code> checks independent loading, entry
+in existing buffers, mode changes and native Aural submissions. Check
+source text and modified state, effective keys, edits, code exclusion
+and title preferences. Run <code class="code">emacsvox-table-reader-graphical-wrapped-source</code>
+with Markdown Mode installed to check complete wrapped values.
+</li><li>The graphical integration gate checks Agent Shell movement and copying
+in wrapped tables, pausing across redraws and reading HTML in Notmuch.
+</li><li><code class="code">test/emacsvox-table-ui-tests.el</code> covers the standalone browser. Set
+<code class="code">EMACSVOX_TABLE_UI_TEST_LOAD=compiled</code> after building to verify the
+compiled implementation. The <code class="code">emacsvox-table-ui-graphical-multiline-navigation</code>
+case checks wrapping and logical cell movement.
+</li><li><code class="code">test/emacsvox-tabulated-list-tests.el</code> covers graphical navigation,
+full values, blanks, buttons, native action keys, sorting, filtering,
+refresh and hidden rows.
+</li></ul>
+
+</div>
+<div class="subsection-level-extent" id="Protecting-copied-input">
+<h4 class="subsection"><span>22.3.2 Protecting copied input<a class="copiable-link" href="#Protecting-copied-input"> &para;</a></span></h4>
+
+<p>When you add a completion reader, load <code class="code">emacsvox-completion-field</code> and
+call <code class="code">emacsvox-completion-field--source-bounds</code> in the source buffer.
+It checks minibuffer input, the current PComplete argument or the
+active completion region. It rejects markers from another buffer.
+If it returns nil, leave the field unknown.
+</p>
+<p>Use <code class="code">emacsvox-input-protection</code> directly when you copy text for a
+choice, a table cell or a message. Capture protection while the source
+overlays still exist. For example, <code class="code">emacsvox--protect-typed-text</code> keeps
+marks on a word even if completion replaces the original letters.
+</p>
+<p>For a plain choice, <code class="code">emacsvox--plain-yank-choice</code> keeps explicit voices
+and privacy marks while dropping paste handlers. The new view controls
+its own folds and highlights. The choice still contains the original
+words. For a record, use <code class="code">emacsvox-aural--feedback-copy</code> with its optional
+argument omitted so marked words stay private.
+</p>
+<p>Test the reader in a fresh Emacs before the editing and minibuffer
+commands load. Check both the inserted text and the recorded feedback.
+For a buffer name, try two buffers with a common prefix. Protect the
+prefix while a private title still matches, then check that selecting
+the public buffer makes its full name readable.
 </p>
 </div>
 <div class="subsection-level-extent" id="Ordinary-line-movement-in-short-windows">
-<h4 class="subsection"><span>20.3.2 Ordinary line movement in short windows<a class="copiable-link" href="#Ordinary-line-movement-in-short-windows"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.3 Ordinary line movement in short windows<a class="copiable-link" href="#Ordinary-line-movement-in-short-windows"> &para;</a></span></h4>
 
 <p>Core <code class="code">next-line</code> advice dynamically disables <code class="code">auto-window-vscroll</code> for an
 interactive one-line forward move when the displayed row fits in the selected
@@ -158,8 +213,38 @@ cursor movement and speech, plus a tall-image case, in
 <code class="code">test/emacsvox-vertical-navigation-tests.el</code>.
 </p>
 </div>
+<div class="subsection-level-extent" id="Terminal-input-and-review">
+<h4 class="subsection"><span>22.3.4 Terminal input and review<a class="copiable-link" href="#Terminal-input-and-review"> &para;</a></span></h4>
+
+<p>Check which program receives the key before tracing its feedback.
+In Term, EAT and Ghostel line mode, the editor offers the unsent draft
+to Emacs completion. The adapter supplies the current input bounds.
+If output moves the draft while the completion function waits for
+a process, its saved positions can be stale. The shared reader
+retries a failed lookup once, after checking the session, input
+and cursor position. Once the menu opens, the reader moves the
+completion field with the draft. The Corfu integration supplies
+the optional menu and releases temporary bindings when you leave
+the draft. Keep the terminal libraries usable without Corfu.
+</p>
+<p>When Tab goes to the program, compare the saved prompt with the
+rendered reply. Check a single match above several empty rows as
+well as a list spanning the screen. Matching blank rows alone can
+suggest that the prompt scrolled away. For repeatable tests, run
+<kbd class="kbd">make terminal-shell-test SELECT=line-completion</kbd> for the editor and
+<kbd class="kbd">make terminal-shell-test SELECT=completion</kbd> to include the shell.
+Set <code class="code">CORFU_DIR</code> to a local Corfu package directory to test the menu.
+</p>
+<p>Use <code class="code">emacsvox-terminal-review-mode-hook</code> to customise frozen review.
+Test the mode with <code class="code">derived-mode-p</code>, which recognises both
+<code class="code">emacsvox-terminal-review-mode</code> and the earlier
+<code class="code">emacsvox-eat-review-mode</code> name. The live pointer belongs to Term.
+It moves independently of the process mark, which identifies the
+boundary between terminal output and the unsent draft.
+</p>
+</div>
 <div class="subsection-level-extent" id="EAT-rendered-output-and-prompt-observation">
-<h4 class="subsection"><span>20.3.3 EAT rendered output and prompt observation<a class="copiable-link" href="#EAT-rendered-output-and-prompt-observation"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.5 EAT rendered output and prompt observation<a class="copiable-link" href="#EAT-rendered-output-and-prompt-observation"> &para;</a></span></h4>
 
 <p>EAT output is collected around <code class="code">eat-term-process-output</code> before redisplay can
 trim it, including a bounded unfinished row. Never retain raw process bytes or
@@ -170,14 +255,19 @@ chunks inside its renderer. Editable line-mode text lies after <code class="code
 it can share the final physical row with the terminal cursor.
 </p>
 <p>Prompt observation wraps the public <code class="code">ui-command-function</code> terminal parameter
-and preserves its original callback. EAT has already parsed the protocol:
-<code class="code">e;B</code> and <code class="code">e;C</code> bracket a prompt, and <code class="code">e;J</code> identifies a new shell prompt cycle.
-The adapter reads bounded rendered ranges, excludes those ranges from ordinary
-output, and deduplicates same-position prompt repaint. It does not infer a
-prompt from punctuation or require annotation overlays. Keep this protocol seam
-covered against the pinned EAT source and its real Bash integration when
-upgrading. Unmarked unfinished text remains ordinary output; otherwise remote
-questions can disappear indefinitely while waiting for a newline.
+and preserves its original callback. EAT has already parsed the protocol.
+The markers <code class="code">e;B</code> and <code class="code">e;C</code> bracket a prompt, and <code class="code">e;J</code> identifies a new
+shell prompt cycle. The adapter reads bounded rendered ranges, excludes
+them from ordinary output and suppresses duplicate prompt repaints at the
+same position. This works independently of punctuation and annotation
+overlays. Test it against the pinned EAT source and its real Bash integration
+when upgrading.
+</p>
+<p>Treat unmarked unfinished text as ordinary output unless a reader can
+identify a prompt. For interactive Python and psql, check the visible
+launch and the input field at the cursor. Keep results and errors ahead
+of the next prompt. Waiting for a newline before speaking an unconfirmed
+field can hide a remote question indefinitely.
 </p>
 <p>Foreground loss discards Emacs-local automatic work only. It must not call a
 process-wide speech stop. Already dispatched speech may finish; scoped Omnivox
@@ -186,16 +276,18 @@ real X11 focus loss, minibuffers, selection, line drafts and scrolling. Integrat
 runners force the silent <code class="code">log-null</code> backend before loading Emacsvox so a failed
 test cannot start your configured speech engine.
 </p>
-<p>When aural diagnostics are enabled, <code class="code">eat-output-decision</code> records explain
-collection rejection, pending-work cancellation, retained output, and selection
-for presentation. Each contains fixed decision/reason symbols plus terminal,
-generation and update identifiers, without terminal text. Selection for
-presentation is not proof of transport, playback or audible output; correlate
-the ordinary aural submission and Omnivox records for those later stages.
+<p>All three adapters submit speech under the <code class="code">terminal</code> module. Saved
+aural rules for <code class="code">eat</code> still match. With diagnostics enabled, look for
+<code class="code">terminal-output-decision</code> to see why the reader discarded, cancelled,
+retained or selected output. Older logs used <code class="code">eat-output-decision</code>.
+Each record contains fixed decision and reason symbols plus terminal,
+generation and update identifiers. It omits terminal text. To check
+delivery, follow the corresponding speech submission through the
+Omnivox logs. Those logs can contain spoken text.
 </p>
 </div>
 <div class="subsection-level-extent" id="Source-checkout-and-byte_002dcode-lifecycle">
-<h4 class="subsection"><span>20.3.4 Source checkout and byte-code lifecycle<a class="copiable-link" href="#Source-checkout-and-byte_002dcode-lifecycle"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.6 Source checkout and byte-code lifecycle<a class="copiable-link" href="#Source-checkout-and-byte_002dcode-lifecycle"> &para;</a></span></h4>
 
 <p>Use the Emacs selected by the ignored repository-local <code class="code">local.mk</code>.  When Emacs
 30.2 or newer is not the system <code class="code">emacs</code>, set its absolute path there:
@@ -204,39 +296,60 @@ the ordinary aural submission and Omnivox records for those later stages.
 <pre class="example-preformatted">EMACS=/path/to/emacs-31/bin/emacs
 </pre></div>
 
-<p>Run <code class="code">make check-emacs</code> before diagnosing compilation.  After an ordinary Lisp
-edit, use the incremental build:
+<p>Run <code class="code">make check-emacs</code> before diagnosing compilation. While editing,
+run the affected tests from source. For example, after preparing the
+pinned dependencies with <code class="code">make test-deps</code>, you can check the EAT pager
+in a fresh Emacs without rebuilding the checkout.
 </p>
 <div class="example">
-<pre class="example-preformatted">make bytecode
+<pre class="example-preformatted">make terminal-source-test SELECT=pager
 </pre></div>
 
+<p>The selector matches test names using an Emacs regular expression.
+See <code class="code">test/README.org</code> for other adapters and graphical checks.
+</p>
+<p>Once ordinary Lisp edits settle, run <code class="code">make bytecode-dev</code>. It compiles
+changed modules and their declared dependants. Most files under
+<code class="code">lisp/integrations/</code> and their prerequisites get separate compilers
+because optional packages can change how later files compile.
+The Aural Help mode also gets a fresh compiler so a previously
+loaded keymap cannot change its generated documentation.
+</p>
+<p>The readers and adapters under <code class="code">lisp/terminal/</code> share one Emacs.
+For example, editing a shared reader can rebuild the affected parts
+of Term, EAT and Ghostel in one compiler. Keep each entry point
+beside its adapter so the build can group their dependencies.
+</p>
+<p>Use <code class="code">make bytecode</code> for a separate compiler per module. This can help
+you investigate compiler warnings that depend on which libraries
+are loaded. Both incremental builds follow <code class="code">lisp/Makefile</code> and finish
+with <code class="code">make bytecode-check</code>.
+</p>
 <p>After switching branches, pulling changes, or changing a macro or public
-interface, use:
+interface, run a full rebuild.
 </p>
 <div class="example">
 <pre class="example-preformatted">make bytecode-rebuild
 </pre></div>
 
 <p>That target removes ignored generated <code class="code">.elc</code> files and recompiles them with
-the selected Emacs; it does not clean or discard source changes.
+the selected Emacs. It preserves your source changes.
 <code class="code">make bytecode-check</code> is the non-mutating preflight for startup or deployment.
 It reports missing, stale, orphaned, or wrong-Emacs byte-code.
 </p>
 <p>Each <code class="code">make config</code> fully regenerates <code class="code">lisp/emacsvox-loaddefs.el</code> from the
 current sources, including edited autoloads, new modules, and deleted modules.
-The build targets <code class="code">make bytecode</code>, <code class="code">make bytecode-rebuild</code>, <code class="code">make emacsvox</code>,
-and <code class="code">make all</code> run configuration before compiling; <code class="code">make compat-test</code> runs it
-before testing.  The
-portable command <code class="code">emacs -Q --batch -l etc/configure-emacsvox.el</code> uses the same
+Both incremental builds, the full rebuild, <code class="code">make emacsvox</code> and <code class="code">make all</code>
+run configuration before compiling. The <code class="code">make compat-test</code> target runs it
+before testing. The portable command
+<code class="code">emacs -Q --batch -l etc/configure-emacsvox.el</code> uses the same
 full regeneration.  Saving a source file or starting Emacs does not regenerate
 autoloads.  Neither <code class="code">make bytecode-check</code> nor <code class="code">make docs-release-check</code> does so.
 Regenerating the index alone does not force all modules to be recompiled.
 </p>
-<p>Tests deliberately prefer source and therefore do not prove that the
-byte-code used by a live profile is current.  Verify rebuilt byte-code in a
-fresh Emacs rather than relying on a file reload when compiled dependants may
-already be resident.
+<p>Source tests leave the byte-code used by a live profile unchecked.
+Verify rebuilt byte-code in a fresh Emacs. Reloading one file can leave
+compiled dependants from the previous build in memory.
 </p>
 <p>During development, load the changing setup source explicitly:
 </p>
@@ -590,7 +703,7 @@ remains preview independently of native Windows desktop support.
 
 </div>
 <div class="subsection-level-extent" id="Debian-package-builds">
-<h4 class="subsection"><span>20.3.5 Debian package builds<a class="copiable-link" href="#Debian-package-builds"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.7 Debian package builds<a class="copiable-link" href="#Debian-package-builds"> &para;</a></span></h4>
 
 <p><code class="code">make deb</code> builds a local development package in <code class="code">dist/</code> using Python 3,
 <code class="code">dpkg-deb</code>, Git and the selected Emacs. It stages runtime sources and generates
@@ -637,7 +750,7 @@ with the same name.
 </p>
 </div>
 <div class="subsection-level-extent" id="Emacsvox-release-staging-and-publication">
-<h4 class="subsection"><span>20.3.6 Emacsvox release staging and publication<a class="copiable-link" href="#Emacsvox-release-staging-and-publication"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.8 Emacsvox release staging and publication<a class="copiable-link" href="#Emacsvox-release-staging-and-publication"> &para;</a></span></h4>
 
 <p>The repository-level <code class="code">VERSION</code> file is the canonical stable release
 identifier.  Calendar-versioning policy, including delayed patches and
@@ -710,7 +823,7 @@ when a non-mutating preflight is wanted without creating an artifact.
 </p>
 </div>
 <div class="subsection-level-extent" id="Aural-extension-boundaries">
-<h4 class="subsection"><span>20.3.7 Aural extension boundaries<a class="copiable-link" href="#Aural-extension-boundaries"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.9 Aural extension boundaries<a class="copiable-link" href="#Aural-extension-boundaries"> &para;</a></span></h4>
 
 <p>The following extensions require an explicit architecture decision before
 implementation:
@@ -729,7 +842,7 @@ by the Aural implementation, its generated reference, and accepted ADRs.
 </p>
 </div>
 <div class="subsection-level-extent" id="Voice_002dstyle-metadata-ownership">
-<h4 class="subsection"><span>20.3.8 Voice-style metadata ownership<a class="copiable-link" href="#Voice_002dstyle-metadata-ownership"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.10 Voice-style metadata ownership<a class="copiable-link" href="#Voice_002dstyle-metadata-ownership"> &para;</a></span></h4>
 
 <p>The private <code class="code">emacsvox-aural--voice-style-fields</code> table in
 <code class="code">lisp/aural/emacsvox-aural-rules.el</code> owns accepted field names, groups, value types,
@@ -809,7 +922,7 @@ process lifecycle or audible behaviour.
 </p>
 </div>
 <div class="subsection-level-extent" id="Timeline-preparation-boundaries">
-<h4 class="subsection"><span>20.3.9 Timeline preparation boundaries<a class="copiable-link" href="#Timeline-preparation-boundaries"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.11 Timeline preparation boundaries<a class="copiable-link" href="#Timeline-preparation-boundaries"> &para;</a></span></h4>
 
 <p>Two private helpers in <code class="code">lisp/aural/emacsvox-aural-transport.el</code> make preparation
 inputs explicit.  <code class="code">emacsvox-aural--timeline-effect-transition</code> takes previous
@@ -851,7 +964,7 @@ protocol behaviour, not audible playback.
 </p>
 </div>
 <div class="subsection-level-extent" id="Aural-interface-source-ownership">
-<h4 class="subsection"><span>20.3.10 Aural interface source ownership<a class="copiable-link" href="#Aural-interface-source-ownership"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.12 Aural interface source ownership<a class="copiable-link" href="#Aural-interface-source-ownership"> &para;</a></span></h4>
 
 <p>Explain, Recent Feedback, remapping, Change Feedback and Feedback Details use
 the private inspection view in <code class="code">emacsvox-aural-inspection.el</code>.  It shares the
@@ -897,7 +1010,7 @@ Reopening a dirty editor preserves its draft and source association.
 </p>
 </div>
 <div class="subsection-level-extent" id="Remote-speech-recovery">
-<h4 class="subsection"><span>20.3.11 Remote speech recovery<a class="copiable-link" href="#Remote-speech-recovery"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.13 Remote speech recovery<a class="copiable-link" href="#Remote-speech-recovery"> &para;</a></span></h4>
 
 <p>Ordinary <code class="code">tts-initialize</code> startup schedules the existing remote retry when
 main speech starts but a configured notification connection fails.  The
@@ -911,7 +1024,7 @@ streams do not start remote recovery.  Exercise these boundaries in
 </p>
 </div>
 <div class="subsection-level-extent" id="Omnivox-voice-configuration-applies">
-<h4 class="subsection"><span>20.3.12 Omnivox voice configuration applies<a class="copiable-link" href="#Omnivox-voice-configuration-applies"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.14 Omnivox voice configuration applies<a class="copiable-link" href="#Omnivox-voice-configuration-applies"> &para;</a></span></h4>
 
 <p><code class="code">omnivox-apply-voice-configuration</code> creates a private operation with one registry
 generation, pending targets, results, deadline and completion callback.  Each
@@ -945,7 +1058,7 @@ overlapping-apply, callback-release and replacement regressions in
 </p>
 </div>
 <div class="subsection-level-extent" id="Notmuch-contracts">
-<h4 class="subsection"><span>20.3.13 Notmuch contracts<a class="copiable-link" href="#Notmuch-contracts"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.15 Notmuch contracts<a class="copiable-link" href="#Notmuch-contracts"> &para;</a></span></h4>
 
 <p>The live module is registered as an optional package integration.  Its stable
 extension points are the Hello, Search, Show, and Tree mode hooks; Search and
@@ -973,67 +1086,72 @@ including real displayed-window reading for both advance paths.
 </p>
 </div>
 <div class="subsection-level-extent" id="Agent-Shell-contracts">
-<h4 class="subsection"><span>20.3.14 Agent Shell contracts<a class="copiable-link" href="#Agent-Shell-contracts"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.16 Agent Shell contracts<a class="copiable-link" href="#Agent-Shell-contracts"> &para;</a></span></h4>
 
 <p>Use <kbd class="kbd">M-x emacsvox-agent-shell-enable</kbd> to reinstall speech hooks after
 deliberately disabling them or while testing live integration changes.
 </p>
-<p>The minimum supported Agent Shell is 0.85.3. The integration pins target
-Agent Shell 0.95.1 at <code class="code">a9f3034</code>, Shell Maker 0.98.2 at <code class="code">f57ad5e</code>, and
-ACP 0.18.2 at <code class="code">2959da5</code>. A personal
-package upgrade does not refresh <code class="code">test/integration-dependencies.json</code> or its
-prepared tree. When the preparer rejects a changed lock, choose a fresh
-<code class="code">TEST_DEPS_DIR</code> and pass the same directory to preparation and both integration
-gates; preserve the old directory until it is no longer needed.
+<p>The minimum supported Agent Shell is 1.0.4 at <code class="code">31e768a</code>. The integration pins target
+Agent Shell 1.0.5 at <code class="code">59d2cd7</code>, Shell Maker 0.98.3 at <code class="code">cba42ef</code>, and
+ACP 0.21.1 at <code class="code">d88257a</code>. This Agent Shell requires ACP 0.21.1 or newer.
+To test a package upgrade, update <code class="code">test/integration-dependencies.json</code> and
+prepare it in a fresh <code class="code">TEST_DEPS_DIR</code>. Pass that directory to both integration
+gates. You can reuse the earlier directory for compatibility checks.
 </p>
 <p>For every pin refresh, compare all Emacsvox navigation, speech-control, table,
 and repeat keys against shell and viewport maps, inherited Shell Maker maps,
-list editing, inline actions, permission and question controls, and transients. Verify
-effective keys in real prompt and transcript contexts. The 0.95.1 refresh keeps
-the existing scoped overrides: viewport <kbd class="kbd">t</kbd> discovers tables; table <kbd class="kbd">r</kbd> reads
-rows instead of quoting or replying; viewport table <kbd class="kbd">c</kbd> reads columns and <kbd class="kbd">a</kbd>
-selects table speech instead of continuing or repeating a reply. The table <kbd class="kbd">k</kbd>
-copy prefix takes precedence over Emacsvox&rsquo;s source-block jump. These preserve
-consistent reading keys; the displaced commands remain available through
-<kbd class="kbd">M-x</kbd> as documented in the Agent Shell user chapter. Prompt letters remain
-literal input, and repeat navigation must release unrelated keys.
+list editing, inline actions, permission and question controls, and transients.
+Include filtered bindings and check where they take effect. In Explicit input,
+Return activates the live prompt and still invokes actions on transcript controls.
+Verify effective keys in real prompt and transcript contexts. In viewport view
+mode <kbd class="kbd">t</kbd> discovers tables and <kbd class="kbd">? t</kbd> opens the upstream thought-level selector.
+During table reading, <kbd class="kbd">r</kbd> reads a row, <kbd class="kbd">c</kbd> reads a column and <kbd class="kbd">a</kbd> selects
+table speech. The table <kbd class="kbd">k</kbd> copy prefix takes precedence over Emacsvox&rsquo;s
+source-block jump. The Agent Shell user chapter gives the <kbd class="kbd">M-x</kbd> commands for
+quoting, replying, continuing and repeating a reply while reading a table.
+Prompt letters remain literal input, and repeat navigation must release
+unrelated keys.
 </p>
 <p>Empty-input override submission may reroute queued input while explicit input
 activation is browsing; nonempty drafts retain the edit requirement. Upstream
 owns reroute confirmation and recovery. Recursive fragment feedback resolves
 the group before comparing visibility, so a folded child cannot hide a group
-change. Link feedback follows upstream&rsquo;s shorter action wording while retaining
-explicit URL inspection and filtering only redundant cursor hints. Tests cover
-both the current wording and older supported renderers.
+change. Link feedback uses the renderer&rsquo;s action wording, preserves explicit URL
+inspection and filters redundant cursor hints.
 </p>
 <ol class="enumerate">
 <li> <a class="anchor" id="Internal-ownership-and-renderer-tests"></a>Internal ownership and renderer tests
 
 
-<p>The main <code class="code">lisp/integrations/emacsvox-agent-shell.el</code> module requires the internal
-<code class="code">lisp/integrations/emacsvox-agent-shell-render.el</code> module.  The renderer module depends
-only on Emacs libraries, with no reverse dependency on the main integration.
-Its private helper names and argument contracts remain available through the
-main module.
+<p>In <code class="code">lisp/integrations/agent-shell/</code>, start with <code class="code">emacsvox-agent-shell.el</code>
+for options, keys, advice and buffer setup and cleanup. The other libraries
+share the <code class="code">emacsvox-agent-shell-</code> prefix. Follow the action you are tracing.
 </p>
 <table class="multitable">
-<thead><tr><th width="30%">Owner</th><th width="70%">Responsibilities</th></tr></thead>
-<tbody><tr><td width="30%">Renderer module</td><td width="70%">Interpret prompt faces and chat label strings, current and legacy status glyphs, semantic fragment provenance, decorative controls, answer body ranges, and legacy clipboard properties. Most helpers inspect supplied strings; fragment classification can also read the current buffer without changing it.</td></tr>
-<tr><td width="30%">Main integration</td><td width="70%">Capture buffer and overlay context; apply user customisation, speech limits, and delivery; own response accumulation, event subscriptions, timers, callback generations, navigation, permission handling, activation, and cleanup.</td></tr>
+<thead><tr><th width="30%">Library</th><th width="70%">Responsibilities</th></tr></thead>
+<tbody><tr><td width="30%"><code class="code">render</code></td><td width="70%">Interpret prompt faces, chat labels, status glyphs, fragment properties, answer boundaries and clipboard data. Remove decorative controls from speech copies.</td></tr>
+<tr><td width="30%"><code class="code">presentation</code></td><td width="70%">Resolve the session and its focus, choose a speech level, describe the header, limit automatic content and submit feedback.</td></tr>
+<tr><td width="30%"><code class="code">frames</code></td><td width="70%">Track subscribed frames and route events to their speech servers.</td></tr>
+<tr><td width="30%"><code class="code">events</code></td><td width="70%">Collect answers, handle lifecycle and permission events and manage pending speech.</td></tr>
+<tr><td width="30%"><code class="code">interaction</code></td><td width="70%">Handle questions, steering, queues, session settings and commands that change the speech level.</td></tr>
+<tr><td width="30%"><code class="code">navigation</code></td><td width="70%">Locate and move between transcript blocks.</td></tr>
+<tr><td width="30%"><code class="code">tables</code></td><td width="70%">Map rendered cells to logical values and manage entry, contextual keys and pauses across redraws.</td></tr>
+<tr><td width="30%"><code class="code">motion</code></td><td width="70%">Handle prompt editing, line movement and speech for the text at point.</td></tr>
 </tbody>
 </table>
 
-<p>Renderer metadata supplies presentation and navigation facts; it does not
-authorise permission responses or establish lifecycle completion.  Status
-label customisation stays with the main integration.  Keep compatibility
-interpretation together in the renderer module, and keep registration and
-speech side effects in the main owner.
+<p>An early frame subscription in a viewport needs to find its shell before
+the main integration has loaded. Keep that lookup in <code class="code">presentation</code>.
+Both <code class="code">frames</code> and <code class="code">events</code> can load it directly. A command that changes
+the speech level may also have to cancel a pending answer. Keep that
+command in <code class="code">interaction</code>, which can call <code class="code">events</code>.
 </p>
-<p>This is the first bounded separation of responsibilities.  Event state,
-navigation and table commands, and permission handling still share the main
-module.  Assess their private dependencies and lifecycle contracts before
-considering another extraction; a heading or a line count alone is not a
-reason to create a module.
+<p>The renderer can inspect a buffer without changing it. It uses the
+shared text tree reader and loads independently of Agent Shell. For
+example, identify usage bars by the properties Agent Shell adds to
+its usage section. Preserve literal bars in answers and tool output.
+Use the public events below to decide when a turn ends or a permission
+request is active.
 </p>
 <p>The independent <code class="code">test/emacsvox-agent-shell-render-tests.el</code> suite runs in the
 core and integration gates without needing optional packages of its own.  It
@@ -1055,15 +1173,15 @@ dependencies with <code class="code">make test-deps</code>, run source and compi
 <pre class="example-preformatted">make integration-test
 make graphical-integration-test
 make bytecode
-make bytecode-check
 EMACSVOX_AGENT_SHELL_TEST_LOAD=compiled make integration-test
 EMACSVOX_AGENT_SHELL_TEST_LOAD=compiled make graphical-integration-test
 </pre></div>
 
-<p>The environment setting selects the exact renderer and main integration
-<code class="code">.elc</code> files in a fresh Emacs; other dependencies retain the runner&rsquo;s source
-preference.  Without it, both modules load explicitly from <code class="code">.el</code> sources.
-The tests capture speech events and do not establish audible playback.
+<p>By default, the tests load the entry point and its internal libraries
+from <code class="code">.el</code> files. Setting <code class="code">EMACSVOX_AGENT_SHELL_TEST_LOAD</code> to <code class="code">compiled</code>
+selects their <code class="code">.elc</code> files in a fresh Emacs. In both cases the tests
+verify each path and preserve the runner&rsquo;s source preference for other
+dependencies. They capture speech events. Check audible playback separately.
 </p>
 </li><li> <a class="anchor" id="Upstream-contract-layers"></a>Upstream contract layers
 
@@ -1074,13 +1192,16 @@ The tests capture speech events and do not establish audible playback.
 <thead><tr><th width="18%">Layer</th><th width="37%">Agent Shell owner</th><th width="45%">Emacsvox rule</th></tr></thead>
 <tbody><tr><td width="18%">Public structured API</td><td width="37%"><code class="code">agent-shell-subscribe-to</code>, <code class="code">agent-shell-unsubscribe</code>, <code class="code">agent-shell-status</code>, and <code class="code">agent-shell-shell-buffer</code>; lifecycle, permission, and tool events</td><td width="45%">Primary authority for processing, completion, errors, permission urgency, and tool status. The public turn boundary triggers inspection of renderer-owned response sections. Event and response data is treated as untrusted content and bounded before automatic Aural submission.</td></tr>
 <tr><td width="18%">Experimental renderer metadata</td><td width="37%"><code class="code">agent-shell-ui-state</code>, <code class="code">agent-shell-ui-section</code>, rendered Markdown table/source properties, and renderer-owned faces</td><td width="45%">Feature-detected navigation and presentation input. Renderer group provenance outranks provider-controlled IDs; prose and IDs cannot manufacture structured permission or lifecycle authority.</td></tr>
-<tr><td width="18%">Private compatibility fallback</td><td width="37%">The aggregate <code class="code">agent-shell--state</code>, viewport position helpers, configuration access on 0.85.3, and face, prompt, or ID inference</td><td width="45%">Kept in narrow adapter functions for the supported minimum or incomplete renderers. A missing optional detail may reduce header or navigation richness but must not create a permission action or completed response.</td></tr>
+<tr><td width="18%">Private compatibility fallback</td><td width="37%">The aggregate <code class="code">agent-shell--state</code>, viewport position helpers, and face, prompt, or ID inference</td><td width="45%">Kept in narrow adapter functions for the supported minimum or incomplete renderers. A missing optional detail may reduce header or navigation richness but must not create a permission action or completed response.</td></tr>
 </tbody>
 </table>
 
 <p>The lifecycle subscription currently consumes <code class="code">init-started</code>,
 <code class="code">init-finished</code>, <code class="code">session-selected</code>, <code class="code">session-restored</code>, <code class="code">input-submitted</code>,
-<code class="code">turn-complete</code>, <code class="code">error</code>, <code class="code">elicitation-request</code>, and <code class="code">elicitation-response</code>.
+<code class="code">turn-complete</code>, <code class="code">error</code>, <code class="code">auth-status-update</code>, <code class="code">elicitation-request</code>, and
+<code class="code">elicitation-response</code>. A failed startup can finish without an error event.
+The reason recorded by <code class="code">agent-shell--fail-shell</code> and the available
+recovery command supply the announcement and the explicit header.
 Dedicated subscriptions consume
 <code class="code">permission-request</code>, <code class="code">permission-response</code>, and <code class="code">tool-call-update</code>.  Add new
 semantic behaviour at the public event layer when Agent Shell exposes it; keep
@@ -1089,22 +1210,21 @@ renderer and private fallbacks isolated and covered by compatibility tests.
 <p>Question feedback resolves control identity from renderer properties and values
 from the owning shell&rsquo;s <code class="code">:elicitations</code> state. Navigation and actions work in
 both shell and viewport buffers. Public question events govern automatic
-request and response announcements; action advice confirms edits and previews.
-No new key overrides are installed. The upstream feature stays opt-in.
+request and response announcements. Action advice confirms edits and reads
+selected inline previews. Agent Shell 1.0.5 also places point on the first
+control and protects the last answer to a required question.
+Agent Shell enables the forms by default from 1.0.7. Earlier supported
+versions require opting in. Emacsvox keeps the upstream form keys.
 </p>
-<p>Configuration access uses <code class="code">agent-shell-config-options</code> and
-<code class="code">agent-shell-initialized-p</code> when available. The 0.85.3 fallback reads normalised
-private options and checks the initialisation pipeline flags. Startup defaults
-must not be announced as user changes. Verify the minimum at <code class="code">f44c96b</code> as well
-as the pinned version, including source and compiled speech and graphical form
-controls. Use separate prepared dependency directories for each version.
+<p>Read settings with <code class="code">agent-shell-config-options</code> after <code class="code">agent-shell-initialized-p</code>
+reports readiness. The public <code class="code">config-option-update</code> event confirms changes.
+Snapshots suppress startup inventory and duplicate notifications. Use upstream
+completion labels to distinguish choices with the same name in different groups.
 </p>
-<p>The lifecycle subscription also observes <code class="code">config-option-update</code>.  Configuration
-snapshots suppress initial inventory and duplicate callback/event confirmation.
-Recent Agent Shell versions emit this event on successful setting requests too;
-the callback fallback remains for older versions and shares the same snapshot
-cache. Confirmations reuse upstream completion labels when available so grouped
-choices with identical names remain distinguishable.
+<p>Verify both the tagged minimum and the pinned version in separate dependency
+directories. Exercise keyboard input, submitted speech and graphical forms with
+source and compiled Emacsvox. On 1.0.4, Tab reaches the first choice. On 1.0.5,
+the form can open on a selected choice.
 Late tool details are compared only for permissions established by a public
 <code class="code">permission-request</code> event, and their snapshots are removed on resolution.
 </p>
@@ -1112,8 +1232,10 @@ Late tool details are compared only for permissions established by a public
 <code class="code">tool-call-update</code>.  A narrow <code class="code">agent-shell--on-notification</code> adapter joins that
 public event to the body rendered during the same call, matching both the
 owning buffer and qualified fragment ID.  Full tool speech is submitted after
-rendering returns.  Output digests and lifecycle statuses are tracked separately
-so late output is spoken without repeating identical updates.  Renderer IDs
+rendering returns. Track status separately from output. While output speech
+is off, keep references to the provider payload until the tool leaves the
+session history. Compare it on demand if Full is enabled later. This keeps an
+identical completion quiet and makes changed output available immediately. Renderer IDs
 without a matching public event do not authorise tool feedback.
 </p>
 <p>Until upstream exposes public steering and push lifecycle events, small
@@ -1137,7 +1259,7 @@ semantic provider so Aural rules can customise their presentation.
 
 </div>
 <div class="subsection-level-extent" id="Magit-contracts">
-<h4 class="subsection"><span>20.3.15 Magit contracts<a class="copiable-link" href="#Magit-contracts"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.17 Magit contracts<a class="copiable-link" href="#Magit-contracts"> &para;</a></span></h4>
 
 <p>Staging and selected synchronous operations collect Git outcomes at
 <code class="code">magit-process-finish</code>, before Magit can raise an error.  One interactive
@@ -1168,8 +1290,75 @@ after bringing byte-code current.  A live buffer created with the former
 highlight mirroring needs a Magit refresh to rebuild its source properties.
 </p>
 </div>
+<div class="subsection-level-extent" id="Org-documents-and-agendas">
+<h4 class="subsection"><span>22.3.18 Org documents and agendas<a class="copiable-link" href="#Org-documents-and-agendas"> &para;</a></span></h4>
+
+<p>Start in <code class="code">lisp/integrations/org/emacsvox-org.el</code> and search for the Org
+command. This entry point installs the hooks, key bindings, link types
+and advice. Keep activation here so other integrations can use a reader
+without changing how Org commands behave. The helpers let Org load
+its agenda and capture code on demand.
+</p>
+<p>When a command shares a handler with others, add it to the matching
+<code class="code">emacsvox-org--advise</code> group. Each entry names a command and can supply
+literal arguments such as an action and a cue. The handler receives the
+command name first. With <code class="code">:around</code> advice, the original function and
+its argument list follow. Any literal arguments come last. Use
+<code class="code">advice-add</code> directly when the command needs a different calling
+convention or a specific priority.
+</p>
+<p>Follow the handler into the library that reads the result.
+</p>
+<ul class="itemize mark-bullet">
+<li><code class="code">emacsvox-org-outline.el</code> annotates headings and reports outline
+movement and folding. <code class="code">emacsvox-org-editing.el</code> handles character
+edits, completion, list items and line movement.
+</li><li><code class="code">emacsvox-org-tables.el</code> reads native table edits and supplies cells
+to the shared table reader. <code class="code">emacsvox-org-checkboxes.el</code> compares
+checkbox states before and after an edit. Orgalist uses the same
+reader with its own item syntax.
+</li><li><code class="code">emacsvox-org-context.el</code> chooses the feedback for commands such as
+<kbd class="kbd"><kbd class="key">TAB</kbd></kbd> and <kbd class="kbd">C-c C-c</kbd>. When <kbd class="kbd">S-&lt;right&gt;</kbd> calls <code class="code">org-todo</code>,
+the task handler clears <code class="code">emacsvox-org--context-feedback-pending</code> so
+you hear the new state once.
+</li><li><code class="code">emacsvox-org-tasks.el</code> reports task states, priorities, dates and
+clocks. <code class="code">emacsvox-org-capture.el</code> follows capture, refiling and
+archiving from a document or an agenda.
+</li><li><code class="code">emacsvox-org-babel.el</code> follows source editing and execution. It
+distinguishes a block result from a summary for a subtree or buffer.
+</li><li><code class="code">emacsvox-org-links.el</code> handles movement through descriptive links
+and link actions. <code class="code">emacsvox-org-export-feedback.el</code> reports export
+choices, created files and buffers, HTML previews and publishing
+results. The separate manual exporter is <code class="code">utils/emacsvox-org-export.el</code>.
+</li></ul>
+
+<p><code class="code">emacsvox-org-presentation.el</code> prepares lines, task results and totals
+for both documents and agendas. The entry point supplies “Beginning of
+agenda” and “End of agenda” for line movement. The core message handler
+suppresses repeated boundary announcements.
+</p>
+<ul class="itemize mark-bullet">
+<li><code class="code">emacsvox-org-agenda-reading.el</code> interprets marks, times, task titles
+and outline paths. It can read a row before the speech desktop starts.
+</li><li><code class="code">emacsvox-org-agenda-navigation.el</code> follows line and item movement.
+It compares successive pages in the preview window to read newly
+exposed text.
+</li><li><code class="code">emacsvox-org-agenda-editing.el</code> observes changes to tasks, marks,
+tags, properties and dates. For a selection it counts the entries Org
+changes and preserves the original error if an edit stops early.
+</li></ul>
+
+<p>Run <code class="code">test/emacsvox-org-tests.el</code> and <code class="code">test/emacsvox-orgalist-tests.el</code>
+from source. The tests check that the readers leave Org commands
+untouched until activation. After building, repeat in a fresh Emacs with
+<code class="code">EMACSVOX_ORG_TEST_LOAD=compiled</code>. For table changes, also run
+<code class="code">test/emacsvox-table-reader-tests.el</code> with
+<code class="code">EMACSVOX_TABLE_READER_TEST_LOAD=compiled</code>. Run the preview, held-key
+and wrapping tests in a graphical frame.
+</p>
+</div>
 <div class="subsection-level-extent" id="WSL2-Omnivox-development-staging">
-<h4 class="subsection"><span>20.3.16 WSL2 Omnivox development staging<a class="copiable-link" href="#WSL2-Omnivox-development-staging"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.19 WSL2 Omnivox development staging<a class="copiable-link" href="#WSL2-Omnivox-development-staging"> &para;</a></span></h4>
 
 <p>The ordinary WSL2 user route is implemented by
 <code class="code">bin/emacsvox-wsl-install</code> and pinned by <code class="code">etc/wsl-install.conf</code>.  Treat either
@@ -1235,20 +1424,18 @@ that bounded test purpose and is not a model-distribution default.
 <p>Maintainers testing tracked Emacsvox or Omnivox changes may use
 <code class="code">make windows-omnivox-dev</code>.  That target records both worktree-diff hashes and
 labels the result as a development build.  It builds the RHVoice, Flite, and
-RuTTS companions but omits Piper, because the currently pinned Piper companion
-must not be mixed with later Omnivox source.  It also rejects
-<code class="code">OMNIVOX_PIPER_MODEL</code>.  Advance the checked Piper companion and source commit
-together before these integrations enter the clean release path.  See
+RuTTS companions but omits Piper, because the release Piper companion must
+match its Omnivox source commit. It also rejects <code class="code">OMNIVOX_PIPER_MODEL</code>. See
 <code class="code">servers/omnivox-release/README.org</code> for the pinned toolchain, licensing,
 provenance, and restaging contract.
 </p>
-<p>To test Piper before that release-pin advance, commit and push a clean Omnivox
-revision and run its <code class="code">Piper Native Validation</code> workflow.  Download the
+<p>To test Piper on a newer Omnivox revision, push the committed changes and
+run the <code class="code">Piper Native Validation</code> workflow for that commit. Download the
 <code class="code">omnivox-piper-windows-x64</code> artifact, which contains the companion archive and
 <code class="code">piper-sha256sums.txt</code>, then stage it with a reviewed model:
 </p>
 <div class="example">
-<pre class="example-preformatted">OMNIVOX_PIPER_DEVELOPMENT_ARCHIVE=/absolute/path/to/omnivox-1.18.0-piper-windows-x64.zip \
+<pre class="example-preformatted">OMNIVOX_PIPER_DEVELOPMENT_ARCHIVE=/absolute/path/to/omnivox-1.20.0-piper-windows-x64.zip \
   OMNIVOX_PIPER_DEVELOPMENT_ARCHIVE_SHA256=64-character-sha256 \
   OMNIVOX_PIPER_MODEL=/absolute/path/to/voice.onnx \
   make windows-omnivox-piper-dev
@@ -1305,7 +1492,7 @@ reproducible clean-release path documented in the user-facing WSL2 route.
 </p>
 </div>
 <div class="subsection-level-extent" id="Windows-staging-implementation-and-fixtures">
-<h4 class="subsection"><span>20.3.17 Windows staging implementation and fixtures<a class="copiable-link" href="#Windows-staging-implementation-and-fixtures"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.20 Windows staging implementation and fixtures<a class="copiable-link" href="#Windows-staging-implementation-and-fixtures"> &para;</a></span></h4>
 
 <p>Make owns option and clean-source guards, toolchain verification, companion
 preparation, Docker compilation, and final runtime verification.  Its
@@ -1355,7 +1542,7 @@ acceptance in an appropriate staging environment.
 </p>
 </div>
 <div class="subsection-level-extent" id="Aural-experiments-and-guided-changes">
-<h4 class="subsection"><span>20.3.18 Aural experiments and guided changes<a class="copiable-link" href="#Aural-experiments-and-guided-changes"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.21 Aural experiments and guided changes<a class="copiable-link" href="#Aural-experiments-and-guided-changes"> &para;</a></span></h4>
 
 <p>Physical experiments use the common voice editor with an exact engine/voice
 selector, an immutable opening snapshot, a mutable working style and undo
@@ -1398,7 +1585,7 @@ built-in options and reordering items outside the active-order view.
 </p>
 </div>
 <div class="subsection-level-extent" id="Repeatable-voice-performance-measurements">
-<h4 class="subsection"><span>20.3.19 Repeatable voice performance measurements<a class="copiable-link" href="#Repeatable-voice-performance-measurements"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.3.22 Repeatable voice performance measurements<a class="copiable-link" href="#Repeatable-voice-performance-measurements"> &para;</a></span></h4>
 
 <p>Use <code class="code">utils/voice_benchmark.py</code> to retain comparable measurements of ordinary
 speech, native voice settings and the voice editor. It starts private speech

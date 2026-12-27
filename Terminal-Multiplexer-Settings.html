@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Multiplexer Settings (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Multiplexer Settings (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Multiplexer Settings (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Terminal-Multiplexers.html" rel="up" title="Terminal Multiplexers">
+<link href="tmux-Controls.html" rel="next" title="tmux Controls">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Terminal-Multiplexer-Settings">
+<div class="nav-panel">
+<p>
+Next: <a href="tmux-Controls.html" accesskey="n" rel="next">Use tmux prompts, choosers and help</a>, Up: <a href="Terminal-Multiplexers.html" accesskey="u" rel="up">Hear a shell inside tmux or GNU Screen</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Choose-editing-and-output-independently"><span>12.6.1 Choose editing and output independently<a class="copiable-link" href="#Choose-editing-and-output-independently"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dtoggle_002dalternate_002dscreen_002dediting"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dtoggle_002dalternate_002dscreen_002doutput"></a>
+<a class="index-entry-id" id="index-C_002de-S-t-_0028terminal_0029"></a>
+<a class="index-entry-id" id="index-C_002de-S-o-_0028terminal_0029"></a>
+
+<p>Each terminal starts with Automatic for both choices. Use <kbd class="kbd">C-e S t</kbd>
+for shell editing, finder queries, dialogue fields and edits in
+<code class="code">tmux</code> and GNU Screen prompts. Use <kbd class="kbd">C-e S o</kbd> for shell replies, pages,
+controls, questions and the initial reading of a multiplexer prompt.
+With foreground speech on, Automatic and On also announce changes of
+pane, region or window at any verbosity in every application profile.
+In either list press a number, then <kbd class="kbd">q</kbd> to close the menu.
+</p>
+<ul class="itemize mark-bullet">
+<li><kbd class="kbd">1</kbd> selects Automatic. Emacsvox follows recognised <code class="code">tmux</code> and GNU
+Screen windows. A hidden or customised status bar can prevent
+recognition. Press <kbd class="kbd">C-e q e</kbd> to check the layout.
+</li><li><kbd class="kbd">2</kbd> selects On. This also allows feedback in other alternate-screen
+layouts when Emacsvox can confirm the result. For example, try
+<kbd class="kbd">C-e S t 2</kbd> if GNU Screen has no caption and inline completion is
+silent. In EAT, choosing On for output also affects
+<a data-manual="emacsvox" href="./EAT-Empty-Return.html#EAT-Empty-Return">empty lines in line mode</a>.
+</li><li><kbd class="kbd">3</kbd> selects Off. For example, <kbd class="kbd">C-e S o 3</kbd> leaves editing available
+and silences automatic output inside the multiplexer.
+</li></ul>
+
+<p>These choices leave the main shell, direct application results and
+editor feedback unchanged. With a hidden status line, Emacsvox can miss a
+window switch. If the active area is uncertain, use frozen review.
+</p>
+<p>You can also run <kbd class="kbd">M-x emacsvox-terminal-toggle-alternate-screen-editing <kbd class="key">RET</kbd></kbd>
+or <kbd class="kbd">M-x emacsvox-terminal-toggle-alternate-screen-output <kbd class="key">RET</kbd></kbd>. Each command
+sets On or Off from the current layout. A positive prefix selects On
+and a zero or negative prefix selects Off. Use the menu to restore
+Automatic.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="tmux-Controls.html">Use tmux prompts, choosers and help</a>, Up: <a href="Terminal-Multiplexers.html">Hear a shell inside tmux or GNU Screen</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

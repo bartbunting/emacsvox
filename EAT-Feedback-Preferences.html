@@ -15,8 +15,8 @@
 <link href="index.html" rel="start" title="Top">
 <link href="Concept-Index.html" rel="index" title="Concept Index">
 <link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
-<link href="EAT-Terminal-Access.html" rel="up" title="EAT Terminal Access">
-<link href="EAT-Shell-Integration.html" rel="next" title="EAT Shell Integration">
+<link href="Terminal-Speech.html" rel="up" title="Terminal Speech">
+<link href="Terminal-Privacy.html" rel="next" title="Terminal Privacy">
 <link href="EAT-Screen-Review.html" rel="prev" title="EAT Screen Review">
 <style type="text/css">
 <!--
@@ -36,75 +36,110 @@ ul.mark-bullet {list-style-type: disc}
 <div class="section-level-extent" id="EAT-Feedback-Preferences">
 <div class="nav-panel">
 <p>
-Next: <a href="EAT-Shell-Integration.html" accesskey="n" rel="next">Shell Integration And Command Status</a>, Previous: <a href="EAT-Screen-Review.html" accesskey="p" rel="prev">Explicit Review Commands</a>, Up: <a href="EAT-Terminal-Access.html" accesskey="u" rel="up">Speech Access To EAT</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="Terminal-Privacy.html" accesskey="n" rel="next">Protect sensitive terminal text</a>, Previous: <a href="EAT-Screen-Review.html" accesskey="p" rel="prev">Explicit Review Commands</a>, Up: <a href="Terminal-Speech.html" accesskey="u" rel="up">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Verbosity-And-Background-Monitoring"><span>12.5 Verbosity And Background Monitoring<a class="copiable-link" href="#Verbosity-And-Background-Monitoring"> &para;</a></span></h3>
+<h3 class="section" id="Verbosity-And-Background-Monitoring"><span>12.4 Verbosity And Background Monitoring<a class="copiable-link" href="#Verbosity-And-Background-Monitoring"> &para;</a></span></h3>
 
-<a class="index-entry-id" id="index-emacsvox_002deat_002dverbosity"></a>
-<a class="index-entry-id" id="index-emacsvox_002deat_002dmonitor_002dbackground_002doutput"></a>
+<a class="index-entry-id" id="index-terminal-settings"></a>
+<a class="index-entry-id" id="index-background-monitoring_002c-terminal"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dverbosity"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dmonitor_002dbackground_002doutput"></a>
 
-<p><code class="code">emacsvox-eat-verbosity</code> is buffer-local:
+<p>Choose the level of detail for each terminal with <kbd class="kbd">C-e q v</kbd> or the
+setting <code class="code">emacsvox-terminal-verbosity</code>.
 </p>
 <dl class="table">
 <dt><code class="code">terse</code></dt>
-<dd><p>Retain routine output and metadata for explicit review without speaking
-them automatically. Actionable failures and content-free lifecycle feedback
-remain available.
+<dd><p>Review routine output on request. You still hear failures that
+need attention and events such as a process exit.
 </p></dd>
 <dt><code class="code">normal</code></dt>
-<dd><p>The default: bounded command output, progress/status, completion, and
-actionable failures.
+<dd><p>By default, you hear short readings of command output, progress,
+status, completions and failures.
 </p></dd>
 <dt><code class="code">verbose</code></dt>
-<dd><p>Also give bounded title and directory changes and successful shell-command
-status when EAT shell integration supplies it.
+<dd><p>You also hear title and directory changes and successful command
+status when the shell supplies it.
 </p></dd>
 </dl>
 
-<p>Background monitoring starts off. With <kbd class="kbd">C-e q m</kbd> enabled, an unselected
-terminal gives only a rate-limited content-free cue. Returning reports the
-unread burst count, never the terminal&rsquo;s identity or output. Cursor movement,
-style changes, repaint, resize, and process-generation changes do not count.
-Unlike Shell/comint background reading, EAT monitoring neither requires
-foreground autospeak nor reads background content.
+<p>Background monitoring starts off. Press <kbd class="kbd">C-e q m</kbd> to turn it on. When
+you work elsewhere, new output gives an occasional cue. When you
+return, you hear the number of unread groups of updates. The cue
+and count leave out the terminal&rsquo;s name and contents. Moving the
+cursor, changing colours, redrawing or resizing the display and
+starting a new process do not count as output.
+Background cues work even with foreground speech off. Shell and Comint
+buffers have their own controls for reading background output.
 </p>
 <ul class="mini-toc">
 <li><a href="#Adjust-and-save-focused-terminal-settings" accesskey="1">Adjust and save focused terminal settings</a></li>
 </ul>
 <div class="subsection-level-extent" id="Adjust-and-save-focused-terminal-settings">
-<h4 class="subsection"><span>12.5.1 Adjust and save focused terminal settings<a class="copiable-link" href="#Adjust-and-save-focused-terminal-settings"> &para;</a></span></h4>
+<h4 class="subsection"><span>12.4.1 Adjust and save focused terminal settings<a class="copiable-link" href="#Adjust-and-save-focused-terminal-settings"> &para;</a></span></h4>
 
-<p>Use <kbd class="kbd">C-e S</kbd> or <kbd class="kbd">C-e H j c</kbd> from EAT or its frozen review. <kbd class="kbd">C-e H j a</kbd> opens
-the integration chooser, and <kbd class="kbd">C-e H /</kbd> finds individual controls.
+<p>Use <kbd class="kbd">C-e S</kbd> or <kbd class="kbd">C-e H j c</kbd> from Term, EAT, Ghostel or a frozen screen.
+The “Term, EAT and Ghostel” menu keys apply only while the menu is
+open. <kbd class="kbd">C-e H j a</kbd> opens the integration chooser and <kbd class="kbd">C-e H /</kbd> finds
+individual controls.
 </p>
 <ul class="itemize mark-bullet">
 <li><kbd class="kbd">s</kbd> toggles automatic foreground speech.
 </li><li><kbd class="kbd">b</kbd> toggles background cues and unread counts independently.
-</li><li><kbd class="kbd">p</kbd> chooses ready-prompt cue, text, or silence; recognition still requires
-shell integration and automatic delivery obeys foreground autospeak.
+</li><li><kbd class="kbd">p</kbd> chooses a ready cue, prompt text or silence for <a data-manual="emacsvox" href="./Terminal-Command-Status.html#Terminal-Command-Status">recognised prompts</a>.
+This includes shell integration, the prompt after <code class="code">clear</code>, matching
+prompts in a multiplexer and interactive Python and psql prompts.
+Automatic prompt feedback needs foreground speech.
 </li><li><kbd class="kbd">d</kbd> chooses terse, normal, or verbose feedback.
+</li><li><kbd class="kbd">r</kbd> chooses <a data-manual="emacsvox" href="./Terminal-Running-Output.html#Terminal-Running-Output">running output</a> in short groups, as occasional updates
+from the latest line or with all observed lines in order.
+</li><li><kbd class="kbd">g</kbd> chooses <a data-manual="emacsvox" href="./Terminal-Running-Output.html#Terminal-Running-Output">progress feedback</a> for percentages. Choose Off,
+Milestones, Periodic or Detailed.
+</li><li><kbd class="kbd">i</kbd> sets the interval used by Periodic. It leaves the current
+progress choice in effect.
+</li><li><kbd class="kbd">a</kbd> opens the same application profile choices as <kbd class="kbd">C-e q a</kbd>.
+</li><li><kbd class="kbd">t</kbd> chooses when to follow typing, movement, deletion, shell history
+and inline completion on alternate screens.
+</li><li><kbd class="kbd">o</kbd> controls automatic output on alternate screens, including
+announcements when you move between panes, regions or windows.
+See <a data-manual="emacsvox" href="./Terminal-Multiplexer-Settings.html#Terminal-Multiplexer-Settings">multiplexer settings</a> for the difference between Automatic
+and On, including the effect on empty input in EAT line mode.
 </li></ul>
 
-<p>Arrows announce values and <kbd class="kbd"><kbd class="key">RET</kbd></kbd> activates a control. Choice lists start on
-the current value; browsing does not apply a choice, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> applies and returns,
-and <kbd class="kbd">q</kbd> cancels. Confirmations interrupt older main speech. Changes belong to
-the captured terminal, including embedded Eshell EAT; from frozen review they
-belong to its source terminal.
+<p>Arrows announce values and <kbd class="kbd"><kbd class="key">RET</kbd></kbd> activates a control. Choice lists start
+on the current value. Browse without applying a change, then press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>
+to apply or <kbd class="kbd">q</kbd> to cancel. Confirmations interrupt older main speech.
+These controls affect the terminal where you opened the menu, including
+a terminal inside Eshell. From frozen review they affect its source
+terminal.
 </p>
-<p><kbd class="kbd">q</kbd> returns to the originating menu entry. From direct <kbd class="kbd">C-e S</kbd>, it closes
-the menu and announces the restored buffer and mode with a close cue. <kbd class="kbd">w</kbd>
-saves the four displayed values as defaults through Customize. Terminals with
-local overrides keep them; others inherit the new defaults. Adjustment alone
-does not save. <kbd class="kbd">A</kbd> opens advanced EAT settings and <kbd class="kbd">q</kbd> there returns to the
-focused menu.
+<p>Press <kbd class="kbd">c</kbd> for <a data-manual="emacsvox" href="./Sounds-And-Space.html#Sounds-And-Space">Line and boundary cues</a>, including the cues for parts of a
+Vim word that are off screen. These settings apply across Emacsvox.
+Press <kbd class="kbd">q</kbd> to return to the terminal menu.
+</p>
+<p>Press <kbd class="kbd">w</kbd> to save the current terminal&rsquo;s foreground speech, monitoring,
+prompt feedback, verbosity, running output, progress feedback and
+periodic interval as defaults for all three terminals. Terminals with
+local overrides keep them. Others inherit the saved defaults. In Term
+the <a data-manual="emacsvox" href="./Term-Speech-Feedback.html#Term-Speech-Feedback">Term automatic speech option</a> also affects new sessions. The application
+profile and both alternate-screen choices stay local.
+</p>
+<p>Press <kbd class="kbd">A</kbd> for advanced settings in Customize. Shared options and
+commands begin with <code class="code">emacsvox-terminal-</code>. The earlier names starting
+with <code class="code">emacsvox-eat-</code> still work, including in saved settings.
+Press <kbd class="kbd">q</kbd> in Customize to return.
+</p>
+<p>In the terminal menu, <kbd class="kbd">q</kbd> returns to the originating menu entry. If you
+opened it with <kbd class="kbd">C-e S</kbd>, <kbd class="kbd">q</kbd> closes the menu and announces the restored
+buffer and mode with a close cue. <kbd class="kbd">C-q</kbd> closes all open settings menus.
 </p>
 </div>
 </div>
 <hr>
 <div class="nav-panel">
 <p>
-Next: <a href="EAT-Shell-Integration.html">Shell Integration And Command Status</a>, Previous: <a href="EAT-Screen-Review.html">Explicit Review Commands</a>, Up: <a href="EAT-Terminal-Access.html">Speech Access To EAT</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="Terminal-Privacy.html">Protect sensitive terminal text</a>, Previous: <a href="EAT-Screen-Review.html">Explicit Review Commands</a>, Up: <a href="Terminal-Speech.html">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

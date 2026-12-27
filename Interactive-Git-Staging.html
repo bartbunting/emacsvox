@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Interactive Git Staging (Emacsvox User Manual)</title>
+
+<meta name="description" content="Interactive Git Staging (Emacsvox User Manual)">
+<meta name="keywords" content="Interactive Git Staging (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Full_002dscreen-Applications.html" rel="up" title="EAT Full-screen Applications">
+<link href="Terminal-Mixer.html" rel="next" title="Terminal Mixer">
+<link href="Terminal-Dialogues.html" rel="prev" title="Terminal Dialogues">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Interactive-Git-Staging">
+<div class="nav-panel">
+<p>
+Next: <a href="Terminal-Mixer.html" accesskey="n" rel="next">Check a control in alsamixer</a>, Previous: <a href="Terminal-Dialogues.html" accesskey="p" rel="prev">Choose an item in whiptail or dialog</a>, Up: <a href="EAT-Full_002dscreen-Applications.html" accesskey="u" rel="up">Full-screen Applications And Limitations</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Review-a-change-before-staging-it-in-Git"><span>12.7.7 Review a change before staging it in Git<a class="copiable-link" href="#Review-a-change-before-staging-it-in-Git"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-git-add-_002dp_002c-terminal"></a>
+<a class="index-entry-id" id="index-staging-changes_002c-terminal"></a>
+
+<p>Run <code class="code">git add -p</code> in a practice repository with unstaged edits to a
+tracked file. Git presents one group of changes, called a hunk, at a
+time. With the English “Stage this hunk?” prompt, listen for the file
+name and hunk number, then “Removed” and “Added” lines and the question.
+Unchanged lines stay quiet.
+</p>
+<p>Press <kbd class="kbd">C-e q b</kbd> for a longer reading. If an earlier dialogue still
+covers part of the change, you may hear “Active area uncertain”.
+Check the change before answering if the file name or start of the
+hunk has scrolled away or the line breaks are uncertain. Use <kbd class="kbd">C-e q r</kbd>
+to inspect the visible lines in context. Press <kbd class="kbd">q</kbd> to leave review.
+</p>
+<p>At Git’s question, press <kbd class="kbd">? <kbd class="key">RET</kbd></kbd> for Help. Where Git offers <kbd class="kbd">p</kbd>,
+use <kbd class="kbd">p <kbd class="key">RET</kbd></kbd> after Help to see and hear the change again. Press <kbd class="kbd">n <kbd class="key">RET</kbd></kbd>
+to skip a hunk. Listen for the next change even when the question
+repeats. Press <kbd class="kbd">q <kbd class="key">RET</kbd></kbd> to skip the rest. If you use Git’s single-key
+setting, omit <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. Only choose <kbd class="kbd">y</kbd> when you want to stage the change.
+Emacsvox leaves every answer to you.
+</p>
+</div>
+
+
+
+</body>
+</html>

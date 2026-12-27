@@ -22,6 +22,7 @@
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
 -->
 </style>
@@ -37,28 +38,33 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Reviewing-The-Term-Screen.html" accesskey="n" rel="next">Reviewing The Term Screen</a>, Previous: <a href="Term-Input-Modes.html" accesskey="p" rel="prev">Character And Line Input Modes</a>, Up: <a href="Running-Terminal-Based-Applications.html" accesskey="u" rel="up">Term Terminal Access</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Automatic-Speech-Feedback"><span>13.3 Automatic Speech Feedback<a class="copiable-link" href="#Automatic-Speech-Feedback"> &para;</a></span></h3>
+<h3 class="section" id="Automatic-Speech-Feedback"><span>15.3 Automatic Speech Feedback<a class="copiable-link" href="#Automatic-Speech-Feedback"> &para;</a></span></h3>
 
 <a class="index-entry-id" id="index-automatic-speech_002c-Term"></a>
 <a class="index-entry-id" id="index-emacsvox_002determ_002dautospeak"></a>
 <a class="index-entry-id" id="index-emacsvox_002dtoggle_002determ_002dautospeak"></a>
 
-<p><code class="code">emacsvox-eterm-autospeak</code> controls automatic feedback in the current buffer
-and defaults to enabled. <kbd class="kbd">C-t C-q</kbd> toggles it. The older spelling
-<code class="code">eterm-autospeak</code> is not an Emacsvox variable.
+<p>At a shell prompt, type <code class="code">echo hello</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. Listen for
+“hello” and the prompt. Press <kbd class="kbd">C-e q o</kbd> to hear just the reply.
+<kbd class="kbd">C-e q c</kbd> repeats completion choices when the shell displayed a list.
+See <a data-manual="emacsvox" href="./EAT-Automatic-Feedback.html#EAT-Automatic-Feedback">automatic terminal feedback</a> for editing, progress and prompts.
 </p>
-<p>A Term buffer must be displayed in a live window for automatic output speech.
-A hidden buffer can keep running silently. This displayed-window condition is
-not EAT&rsquo;s selected-buffer and keyboard-focus policy.
+<p>For automatic output speech, select the Term window and follow the
+program cursor or your line-mode draft. In a graphical session the
+frame needs keyboard focus. A hidden buffer can keep running silently.
+Use <kbd class="kbd">C-e q r</kbd> for <a data-manual="emacsvox" href="./Frozen-Terminal-Review.html#Frozen-Terminal-Review">frozen review</a> while output continues.
 </p>
-<p>In line mode, speech reads newly inserted output as a range rather than
-interrupting it for every character. In character mode, rendered cursor and
-screen changes determine whether a character, word, movement, or reached line
-is presented. New terminal activity can stop earlier speech.
+<p>Press <kbd class="kbd">C-t C-q</kbd> or <kbd class="kbd">C-e C-q</kbd> to toggle automatic speech in this Term
+buffer. The two commands control the same setting. You can still
+request readings when automatic speech is off.
 </p>
-<p>This integration does not provide EAT&rsquo;s bounded screen transactions,
-completion model, or alternate-screen policy. When a redraw is ambiguous or
-an announcement too brief, use the explicit review commands.
+<p>New Term buffers start with automatic speech when both the Term
+option <code class="code">emacsvox-eterm-autospeak</code> and the shared option
+<code class="code">emacsvox-terminal-autospeak</code> are on. Both start enabled. The older
+spelling <code class="code">eterm-autospeak</code> is not an Emacsvox variable.
+In character mode, <kbd class="kbd">C-c C-u C-t C-q</kbd> toggles speech and makes the
+new value the Term default for this Emacs session. Use <kbd class="kbd">C-e S</kbd> for
+<a data-manual="emacsvox" href="./EAT-Feedback-Preferences.html#EAT-Feedback-Preferences">shared settings and saved defaults</a>.
 </p>
 </div>
 

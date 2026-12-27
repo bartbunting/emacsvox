@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Vim navigation (Emacsvox User Manual)</title>
+
+<meta name="description" content="Vim navigation (Emacsvox User Manual)">
+<meta name="keywords" content="Vim navigation (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Vim-in-EAT.html" rel="up" title="Vim in EAT">
+<link href="Vim-editing-and-selection.html" rel="next" title="Vim editing and selection">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Vim-navigation">
+<div class="nav-panel">
+<p>
+Next: <a href="Vim-editing-and-selection.html" accesskey="n" rel="next">Edit text and review selections</a>, Up: <a href="Vim-in-EAT.html" accesskey="u" rel="up">Edit with Vim</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Move-around-a-file"><span>12.9.1 Move around a file<a class="copiable-link" href="#Move-around-a-file"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-Vim-cursor-movement"></a>
+
+<p>In Normal mode, <kbd class="kbd">j</kbd> moves down a line and <kbd class="kbd">k</kbd> moves up. Emacsvox reads the
+line you reach or plays your usual blank-line cue on an empty line. Move
+left with <kbd class="kbd">h</kbd> or right with <kbd class="kbd">l</kbd> to hear the character under the cursor.
+The arrow keys give the same line and character feedback in both Normal
+and Insert modes. On the current line, <kbd class="kbd">0</kbd> and <kbd class="kbd">$</kbd> take you to the first
+and last characters. Use <kbd class="kbd">^</kbd> and <kbd class="kbd">g_</kbd> for the first and last nonblank
+characters. Each motion reads the character you reach.
+</p>
+<p>When Vim shows absolute or relative line numbers, Emacsvox reads the
+file text following the number margin. To hear its indentation, toggle
+indentation feedback with <kbd class="kbd">C-e d i</kbd>. Use <kbd class="kbd">C-e d c</kbd> to toggle the cues
+for a capital letter and an all-caps word. Choose how those indications
+sound with <kbd class="kbd">C-e d I</kbd> for indentation and <kbd class="kbd">C-e d C</kbd> for capitalisation.
+</p>
+<p>Use <kbd class="kbd">w</kbd>, <kbd class="kbd">b</kbd> and <kbd class="kbd">e</kbd> to move by word and hear the word you reach.
+When <kbd class="kbd">b</kbd> or <kbd class="kbd">B</kbd> scrolls a long word horizontally and Vim&rsquo;s ruler and cursor
+positions confirm that its end is hidden, you hear the visible text followed
+by “Continues off screen”. For <kbd class="kbd">e</kbd> or <kbd class="kbd">E</kbd>, “Starts off screen” introduces
+the visible ending. Press <kbd class="kbd">C-e S c</kbd> in the terminal to change either
+indication under <a data-manual="emacsvox" href="./Sounds-And-Space.html#Sounds-And-Space">Line and boundary cues</a>.
+</p>
+<p>If your Vim configuration gives words special characters, run
+<kbd class="kbd">:setlocal iskeyword?</kbd> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> in the file you are editing.
+This shows Emacsvox the current word characters. For example, after
+<kbd class="kbd">:set iskeyword+=-</kbd>, moving to <code class="code">two-part</code> reads the whole word.
+<kbd class="kbd">C-Left</kbd> and <kbd class="kbd">C-Right</kbd> also move by word in semi-character and character
+mode. With Vim&rsquo;s usual settings these keys treat <code class="code">green,blue</code> as one word
+in Normal mode. In Insert mode they stop on <code class="code">green</code>, the comma and <code class="code">blue</code>
+separately.
+</p>
+<p>Use <kbd class="kbd">gg</kbd> to go to the first line or <kbd class="kbd">G</kbd> to go to the last line. As with
+<kbd class="kbd">M-&lt;</kbd> and <kbd class="kbd">M-&gt;</kbd> in Emacs, you hear the large-movement cue, the destination
+line and a “top” or “bottom” notification. A count such as <kbd class="kbd">5G</kbd> or <kbd class="kbd">5gg</kbd>
+takes you to line 5 and reads its number and text.
+</p>
+<p>Page with <kbd class="kbd">C-d</kbd>, <kbd class="kbd">C-u</kbd>, <kbd class="kbd">C-f</kbd> or <kbd class="kbd">C-b</kbd>, or move within the screen with
+<kbd class="kbd">H</kbd>, <kbd class="kbd">M</kbd> or <kbd class="kbd">L</kbd>, to hear the destination and its position.
+In semi-character mode press <kbd class="kbd">C-q C-u</kbd> to send <kbd class="kbd">C-u</kbd> to Vim.
+</p>
+<p>To find a character on the current line, press <kbd class="kbd">f</kbd> followed by the
+character. A semicolon repeats the find and a comma reverses it. Press <kbd class="kbd">%</kbd>
+on a bracket to hear the position and character at the other end of the
+pair. A paragraph jump with <kbd class="kbd">{</kbd> or <kbd class="kbd">}</kbd> gives the position even on a blank
+line. Move back one sentence with <kbd class="kbd">(</kbd> or forwards with <kbd class="kbd">)</kbd> to hear the
+destination position and the text from there to the end of the screen row.
+</p>
+<p>With <kbd class="kbd">ma</kbd>, you hear where you asked Vim to set mark a. Jump to its line
+with <kbd class="kbd">'a</kbd> or its exact position with a backtick followed by <kbd class="kbd">a</kbd>. Use
+<kbd class="kbd">C-o</kbd> and <kbd class="kbd">C-i</kbd> to move through Vim&rsquo;s jump history.
+</p>
+<p>When you move between Vim windows with <kbd class="kbd">C-w w</kbd> or the directional window
+commands, you hear which way you moved and the row in the destination window.
+In side-by-side windows, movement and <kbd class="kbd">C-e q l</kbd> read your side when Vim
+displays a distinctly styled divider. Position announcements use the
+line and column shown in the active window&rsquo;s ruler. Use <kbd class="kbd">:bnext</kbd> to
+switch buffers or <kbd class="kbd">gt</kbd> and <kbd class="kbd">gT</kbd> to change tabs. You hear the destination
+and its current row.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Vim-editing-and-selection.html">Edit text and review selections</a>, Up: <a href="Vim-in-EAT.html">Edit with Vim</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

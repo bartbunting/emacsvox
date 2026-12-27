@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>emacsvox-terminal-review-mode (Emacsvox Generated Reference Manual)</title>
+
+<meta name="description" content="emacsvox-terminal-review-mode (Emacsvox Generated Reference Manual)">
+<meta name="keywords" content="emacsvox-terminal-review-mode (Emacsvox Generated Reference Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Reference-Concept-Index.html" rel="index" title="Reference Concept Index">
+<link href="Emacsvox-Commands-And-Options.html" rel="up" title="Emacsvox Commands And Options">
+<link href="emacsvox_002dterminal_002dscheduler.html" rel="next" title="emacsvox-terminal-scheduler">
+<link href="emacsvox_002dterminal_002dreview_002dfeedback.html" rel="prev" title="emacsvox-terminal-review-feedback">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+pre.format-preformatted {font-family: inherit}
+span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="emacsvox_002dterminal_002dreview_002dmode">
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002dterminal_002dscheduler.html" accesskey="n" rel="next">emacsvox-terminal-scheduler</a>, Previous: <a href="emacsvox_002dterminal_002dreview_002dfeedback.html" accesskey="p" rel="prev">emacsvox-terminal-review-feedback</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="emacsvox_002dterminal_002dreview_002dmode-1"><span>2.428 emacsvox-terminal-review-mode<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dmode-1"> &para;</a></span></h3>
+
+<p>Copy a snapshot and its review data into a separate read-only buffer.
+Movement in this buffer never sends input to the terminal.
+</p>
+<ul class="mini-toc">
+<li><a href="#Emacsvox_002dTerminal_002dReview_002dMode-Commands" accesskey="1">Emacsvox-Terminal-Review-Mode Commands</a></li>
+</ul>
+<div class="subsection-level-extent" id="Emacsvox_002dTerminal_002dReview_002dMode-Commands">
+<h4 class="subsection"><span>2.428.1 Emacsvox-Terminal-Review-Mode Commands<a class="copiable-link" href="#Emacsvox_002dTerminal_002dReview_002dMode-Commands"> &para;</a></span></h4>
+
+<ul class="mini-toc">
+<li><a href="#emacsvox_002deat_002dreview_002dgoto_002dcursor" accesskey="1">emacsvox-eat-review-goto-cursor</a></li>
+<li><a href="#emacsvox_002deat_002dreview_002dgoto_002dfocus" accesskey="2">emacsvox-eat-review-goto-focus</a></li>
+<li><a href="#emacsvox_002deat_002dreview_002dmode" accesskey="3">emacsvox-eat-review-mode</a></li>
+<li><a href="#emacsvox_002deat_002dreview_002dnext_002dline" accesskey="4">emacsvox-eat-review-next-line</a></li>
+<li><a href="#emacsvox_002deat_002dreview_002dnext_002dstyled_002dregion" accesskey="5">emacsvox-eat-review-next-styled-region</a></li>
+<li><a href="#emacsvox_002deat_002dreview_002dprevious_002dline" accesskey="6">emacsvox-eat-review-previous-line</a></li>
+<li><a href="#emacsvox_002deat_002dreview_002dprevious_002dstyled_002dregion" accesskey="7">emacsvox-eat-review-previous-styled-region</a></li>
+<li><a href="#emacsvox_002deat_002dreview_002dquit" accesskey="8">emacsvox-eat-review-quit</a></li>
+<li><a href="#emacsvox_002deat_002dreview_002dscreen" accesskey="9">emacsvox-eat-review-screen</a></li>
+<li><a href="#emacsvox_002deat_002dreview_002dshow_002dcompletion">emacsvox-eat-review-show-completion</a></li>
+<li><a href="#emacsvox_002deat_002dreview_002dshow_002dscreen">emacsvox-eat-review-show-screen</a></li>
+<li><a href="#emacsvox_002deat_002dreview_002dspeak_002dcurrent_002dline">emacsvox-eat-review-speak-current-line</a></li>
+<li><a href="#emacsvox_002deat_002dreview_002dspeak_002dview">emacsvox-eat-review-speak-view</a></li>
+<li><a href="#emacsvox_002dterminal_002dreview_002dgoto_002dcursor">emacsvox-terminal-review-goto-cursor</a></li>
+<li><a href="#emacsvox_002dterminal_002dreview_002dgoto_002dfocus">emacsvox-terminal-review-goto-focus</a></li>
+<li><a href="#emacsvox_002dterminal_002dreview_002dmode-2">emacsvox-terminal-review-mode</a></li>
+<li><a href="#emacsvox_002dterminal_002dreview_002dnext_002dline">emacsvox-terminal-review-next-line</a></li>
+<li><a href="#emacsvox_002dterminal_002dreview_002dnext_002dstyled_002dregion">emacsvox-terminal-review-next-styled-region</a></li>
+<li><a href="#emacsvox_002dterminal_002dreview_002dprevious_002dline">emacsvox-terminal-review-previous-line</a></li>
+<li><a href="#emacsvox_002dterminal_002dreview_002dprevious_002dstyled_002dregion">emacsvox-terminal-review-previous-styled-region</a></li>
+<li><a href="#emacsvox_002dterminal_002dreview_002dquit">emacsvox-terminal-review-quit</a></li>
+<li><a href="#emacsvox_002dterminal_002dreview_002dscreen">emacsvox-terminal-review-screen</a></li>
+<li><a href="#emacsvox_002dterminal_002dreview_002dshow_002dcompletion">emacsvox-terminal-review-show-completion</a></li>
+<li><a href="#emacsvox_002dterminal_002dreview_002dshow_002dscreen">emacsvox-terminal-review-show-screen</a></li>
+<li><a href="#emacsvox_002dterminal_002dreview_002dspeak_002dcurrent_002dline">emacsvox-terminal-review-speak-current-line</a></li>
+<li><a href="#emacsvox_002dterminal_002dreview_002dspeak_002dview">emacsvox-terminal-review-speak-view</a></li>
+</ul>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dreview_002dgoto_002dcursor">
+<h4 class="subsubsection"><span>2.428.1.1 emacsvox-eat-review-goto-cursor<a class="copiable-link" href="#emacsvox_002deat_002dreview_002dgoto_002dcursor"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dreview_002dgoto_002dcursor"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-review-goto-cursor</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dreview_002dgoto_002dcursor"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dgoto_002dcursor-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Return to the frozen screen’s captured terminal cursor row.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dreview_002dgoto_002dfocus">
+<h4 class="subsubsection"><span>2.428.1.2 emacsvox-eat-review-goto-focus<a class="copiable-link" href="#emacsvox_002deat_002dreview_002dgoto_002dfocus"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dreview_002dgoto_002dfocus"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-review-goto-focus</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dreview_002dgoto_002dfocus"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dgoto_002dfocus-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move to the frozen conservative focus row and speak it.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dreview_002dmode">
+<h4 class="subsubsection"><span>2.428.1.3 emacsvox-eat-review-mode<a class="copiable-link" href="#emacsvox_002deat_002dreview_002dmode"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dreview_002dmode"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-review-mode</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dreview_002dmode"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dmode-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Review a frozen screen without sending input to Term, EAT or Ghostel.
+
+Use n and p to move by row.  Press SPC, RET or period to read the row.
+C returns to the captured cursor and h moves to the likely focus.
+Use [ and ] to visit styled regions and x to read a Vim selection.
+
+Press c for completion or help output and s for the screen.  Press a
+to read the current view within the speech limit.  Use t for status
+and i for metadata.  Press v to change the source terminal’s detail
+level or m to toggle background monitoring.  Press q to kill the copy.
+
+In addition to any hooks its parent mode ‘special-mode’ might have
+run, this mode runs the hook ‘emacsvox-terminal-review-mode-hook’, as
+the final or penultimate step during initialization.
+
+Key             Binding
+&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;-
+RET		emacsvox-eat-review-speak-current-line
+C-n		emacsvox-eat-review-next-line
+C-p		emacsvox-eat-review-previous-line
+SPC		emacsvox-eat-review-speak-current-line
+-		negative-argument
+.		emacsvox-eat-review-speak-current-line
+0 .. 9		digit-argument
+&lt;		beginning-of-buffer
+&gt;		end-of-buffer
+?		describe-mode
+C		emacsvox-eat-review-goto-cursor
+[		emacsvox-eat-review-previous-styled-region
+]		emacsvox-eat-review-next-styled-region
+a		emacsvox-eat-review-speak-view
+c		emacsvox-eat-review-show-completion
+g		revert-buffer
+h		emacsvox-eat-review-goto-focus
+i		emacsvox-eat-speak-retained-metadata
+m		emacsvox-eat-toggle-background-monitoring
+n		emacsvox-eat-review-next-line
+p		emacsvox-eat-review-previous-line
+q		emacsvox-eat-review-quit
+s		emacsvox-eat-review-show-screen
+t		emacsvox-eat-speak-retained-status
+v		emacsvox-eat-cycle-verbosity
+x		emacsvox-eat-speak-vim-selection
+DEL		scroll-down-command
+S-SPC		scroll-down-command
+&lt;down&gt;		emacsvox-eat-review-next-line
+&lt;up&gt;		emacsvox-eat-review-previous-line
+
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dreview_002dnext_002dline">
+<h4 class="subsubsection"><span>2.428.1.4 emacsvox-eat-review-next-line<a class="copiable-link" href="#emacsvox_002deat_002dreview_002dnext_002dline"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dreview_002dnext_002dline"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-review-next-line</strong> <var class="def-var-arguments">(&amp;optional count)</var><a class="copiable-link" href="#index-emacsvox_002deat_002dreview_002dnext_002dline"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dnext_002dline-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move forward COUNT frozen terminal rows and speak the destination.
+
+(fn &amp;optional COUNT)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dreview_002dnext_002dstyled_002dregion">
+<h4 class="subsubsection"><span>2.428.1.5 emacsvox-eat-review-next-styled-region<a class="copiable-link" href="#emacsvox_002deat_002dreview_002dnext_002dstyled_002dregion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dreview_002dnext_002dstyled_002dregion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-review-next-styled-region</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dreview_002dnext_002dstyled_002dregion"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dnext_002dstyled_002dregion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move to and speak the next frozen selection-like styled region.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dreview_002dprevious_002dline">
+<h4 class="subsubsection"><span>2.428.1.6 emacsvox-eat-review-previous-line<a class="copiable-link" href="#emacsvox_002deat_002dreview_002dprevious_002dline"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dreview_002dprevious_002dline"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-review-previous-line</strong> <var class="def-var-arguments">(&amp;optional count)</var><a class="copiable-link" href="#index-emacsvox_002deat_002dreview_002dprevious_002dline"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dprevious_002dline-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move backward COUNT frozen terminal rows and speak the destination.
+
+(fn &amp;optional COUNT)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dreview_002dprevious_002dstyled_002dregion">
+<h4 class="subsubsection"><span>2.428.1.7 emacsvox-eat-review-previous-styled-region<a class="copiable-link" href="#emacsvox_002deat_002dreview_002dprevious_002dstyled_002dregion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dreview_002dprevious_002dstyled_002dregion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-review-previous-styled-region</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dreview_002dprevious_002dstyled_002dregion"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dprevious_002dstyled_002dregion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move to and speak the previous frozen selection-like styled region.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dreview_002dquit">
+<h4 class="subsubsection"><span>2.428.1.8 emacsvox-eat-review-quit<a class="copiable-link" href="#emacsvox_002deat_002dreview_002dquit"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dreview_002dquit"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-review-quit</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dreview_002dquit"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dquit-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Kill the content-bearing frozen terminal review and restore its prior window.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dreview_002dscreen">
+<h4 class="subsubsection"><span>2.428.1.9 emacsvox-eat-review-screen<a class="copiable-link" href="#emacsvox_002deat_002dreview_002dscreen"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dreview_002dscreen"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-review-screen</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dreview_002dscreen"> &para;</a></span></dt>
+<dd><dl class="table">
+<dt><a id="index-C_002de-q-r"></a><span><kbd class="kbd">C-e q r</kbd><a class="copiable-link" href="#index-C_002de-q-r"> &para;</a></span></dt>
+</dl>
+
+<a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dscreen-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Open a read-only review copied from the retained terminal screen.
+The command never captures mutable live terminal-buffer text.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dreview_002dshow_002dcompletion">
+<h4 class="subsubsection"><span>2.428.1.10 emacsvox-eat-review-show-completion<a class="copiable-link" href="#emacsvox_002deat_002dreview_002dshow_002dcompletion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dreview_002dshow_002dcompletion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-review-show-completion</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dreview_002dshow_002dcompletion"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dshow_002dcompletion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Render and speak the frozen terminal candidate or help-row presentation.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dreview_002dshow_002dscreen">
+<h4 class="subsubsection"><span>2.428.1.11 emacsvox-eat-review-show-screen<a class="copiable-link" href="#emacsvox_002deat_002dreview_002dshow_002dscreen"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dreview_002dshow_002dscreen"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-review-show-screen</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dreview_002dshow_002dscreen"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dshow_002dscreen-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Render the frozen terminal screen and move to its captured cursor row.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dreview_002dspeak_002dcurrent_002dline">
+<h4 class="subsubsection"><span>2.428.1.12 emacsvox-eat-review-speak-current-line<a class="copiable-link" href="#emacsvox_002deat_002dreview_002dspeak_002dcurrent_002dline"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dreview_002dspeak_002dcurrent_002dline"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-review-speak-current-line</strong> <var class="def-var-arguments">(&amp;optional introduction replaceable-p)</var><a class="copiable-link" href="#index-emacsvox_002deat_002dreview_002dspeak_002dcurrent_002dline"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dspeak_002dcurrent_002dline-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the current frozen terminal row after optional INTRODUCTION.
+When REPLACEABLE-P is non-nil, interrupt an older row announcement from this
+review because only the newly reached row remains useful.
+
+(fn &amp;optional INTRODUCTION REPLACEABLE-P)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002deat_002dreview_002dspeak_002dview">
+<h4 class="subsubsection"><span>2.428.1.13 emacsvox-eat-review-speak-view<a class="copiable-link" href="#emacsvox_002deat_002dreview_002dspeak_002dview"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002deat_002dreview_002dspeak_002dview"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-eat-review-speak-view</strong><a class="copiable-link" href="#index-emacsvox_002deat_002dreview_002dspeak_002dview"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002deat_002dreview_002dspeak_002dview-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak a bounded overview of the current immutable review view.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dreview_002dgoto_002dcursor">
+<h4 class="subsubsection"><span>2.428.1.14 emacsvox-terminal-review-goto-cursor<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dgoto_002dcursor"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dreview_002dgoto_002dcursor"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-review-goto-cursor</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dreview_002dgoto_002dcursor"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dgoto_002dcursor-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Return to the frozen screen’s captured terminal cursor row.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dreview_002dgoto_002dfocus">
+<h4 class="subsubsection"><span>2.428.1.15 emacsvox-terminal-review-goto-focus<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dgoto_002dfocus"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dreview_002dgoto_002dfocus"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-review-goto-focus</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dreview_002dgoto_002dfocus"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dgoto_002dfocus-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move to the frozen conservative focus row and speak it.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dreview_002dmode-2">
+<h4 class="subsubsection"><span>2.428.1.16 emacsvox-terminal-review-mode<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dmode-2"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dreview_002dmode"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-review-mode</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dreview_002dmode"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dmode-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Review a frozen screen without sending input to Term, EAT or Ghostel.
+
+Use n and p to move by row.  Press SPC, RET or period to read the row.
+C returns to the captured cursor and h moves to the likely focus.
+Use [ and ] to visit styled regions and x to read a Vim selection.
+
+Press c for completion or help output and s for the screen.  Press a
+to read the current view within the speech limit.  Use t for status
+and i for metadata.  Press v to change the source terminal’s detail
+level or m to toggle background monitoring.  Press q to kill the copy.
+
+In addition to any hooks its parent mode ‘special-mode’ might have
+run, this mode runs the hook ‘emacsvox-terminal-review-mode-hook’, as
+the final or penultimate step during initialization.
+
+Key             Binding
+&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;-
+RET		emacsvox-eat-review-speak-current-line
+C-n		emacsvox-eat-review-next-line
+C-p		emacsvox-eat-review-previous-line
+SPC		emacsvox-eat-review-speak-current-line
+-		negative-argument
+.		emacsvox-eat-review-speak-current-line
+0 .. 9		digit-argument
+&lt;		beginning-of-buffer
+&gt;		end-of-buffer
+?		describe-mode
+C		emacsvox-eat-review-goto-cursor
+[		emacsvox-eat-review-previous-styled-region
+]		emacsvox-eat-review-next-styled-region
+a		emacsvox-eat-review-speak-view
+c		emacsvox-eat-review-show-completion
+g		revert-buffer
+h		emacsvox-eat-review-goto-focus
+i		emacsvox-eat-speak-retained-metadata
+m		emacsvox-eat-toggle-background-monitoring
+n		emacsvox-eat-review-next-line
+p		emacsvox-eat-review-previous-line
+q		emacsvox-eat-review-quit
+s		emacsvox-eat-review-show-screen
+t		emacsvox-eat-speak-retained-status
+v		emacsvox-eat-cycle-verbosity
+x		emacsvox-eat-speak-vim-selection
+DEL		scroll-down-command
+S-SPC		scroll-down-command
+&lt;down&gt;		emacsvox-eat-review-next-line
+&lt;up&gt;		emacsvox-eat-review-previous-line
+
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dreview_002dnext_002dline">
+<h4 class="subsubsection"><span>2.428.1.17 emacsvox-terminal-review-next-line<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dnext_002dline"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dreview_002dnext_002dline"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-review-next-line</strong> <var class="def-var-arguments">(&amp;optional count)</var><a class="copiable-link" href="#index-emacsvox_002dterminal_002dreview_002dnext_002dline"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dnext_002dline-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move forward COUNT frozen terminal rows and speak the destination.
+
+(fn &amp;optional COUNT)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dreview_002dnext_002dstyled_002dregion">
+<h4 class="subsubsection"><span>2.428.1.18 emacsvox-terminal-review-next-styled-region<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dnext_002dstyled_002dregion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dreview_002dnext_002dstyled_002dregion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-review-next-styled-region</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dreview_002dnext_002dstyled_002dregion"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dnext_002dstyled_002dregion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move to and speak the next frozen selection-like styled region.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dreview_002dprevious_002dline">
+<h4 class="subsubsection"><span>2.428.1.19 emacsvox-terminal-review-previous-line<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dprevious_002dline"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dreview_002dprevious_002dline"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-review-previous-line</strong> <var class="def-var-arguments">(&amp;optional count)</var><a class="copiable-link" href="#index-emacsvox_002dterminal_002dreview_002dprevious_002dline"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dprevious_002dline-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move backward COUNT frozen terminal rows and speak the destination.
+
+(fn &amp;optional COUNT)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dreview_002dprevious_002dstyled_002dregion">
+<h4 class="subsubsection"><span>2.428.1.20 emacsvox-terminal-review-previous-styled-region<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dprevious_002dstyled_002dregion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dreview_002dprevious_002dstyled_002dregion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-review-previous-styled-region</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dreview_002dprevious_002dstyled_002dregion"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dprevious_002dstyled_002dregion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Move to and speak the previous frozen selection-like styled region.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dreview_002dquit">
+<h4 class="subsubsection"><span>2.428.1.21 emacsvox-terminal-review-quit<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dquit"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dreview_002dquit"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-review-quit</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dreview_002dquit"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dquit-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Kill the content-bearing frozen terminal review and restore its prior window.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dreview_002dscreen">
+<h4 class="subsubsection"><span>2.428.1.22 emacsvox-terminal-review-screen<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dscreen"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dreview_002dscreen"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-review-screen</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dreview_002dscreen"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dscreen-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Open a read-only review copied from the retained terminal screen.
+The command never captures mutable live terminal-buffer text.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dreview_002dshow_002dcompletion">
+<h4 class="subsubsection"><span>2.428.1.23 emacsvox-terminal-review-show-completion<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dshow_002dcompletion"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dreview_002dshow_002dcompletion"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-review-show-completion</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dreview_002dshow_002dcompletion"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dshow_002dcompletion-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Render and speak the frozen terminal candidate or help-row presentation.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dreview_002dshow_002dscreen">
+<h4 class="subsubsection"><span>2.428.1.24 emacsvox-terminal-review-show-screen<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dshow_002dscreen"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dreview_002dshow_002dscreen"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-review-show-screen</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dreview_002dshow_002dscreen"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dshow_002dscreen-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Render the frozen terminal screen and move to its captured cursor row.
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dreview_002dspeak_002dcurrent_002dline">
+<h4 class="subsubsection"><span>2.428.1.25 emacsvox-terminal-review-speak-current-line<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dspeak_002dcurrent_002dline"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dreview_002dspeak_002dcurrent_002dline"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-review-speak-current-line</strong> <var class="def-var-arguments">(&amp;optional introduction replaceable-p)</var><a class="copiable-link" href="#index-emacsvox_002dterminal_002dreview_002dspeak_002dcurrent_002dline"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dspeak_002dcurrent_002dline-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak the current frozen terminal row after optional INTRODUCTION.
+When REPLACEABLE-P is non-nil, interrupt an older row announcement from this
+review because only the newly reached row remains useful.
+
+(fn &amp;optional INTRODUCTION REPLACEABLE-P)
+</pre></div>
+</dd></dl>
+
+</div>
+<div class="subsubsection-level-extent" id="emacsvox_002dterminal_002dreview_002dspeak_002dview">
+<h4 class="subsubsection"><span>2.428.1.26 emacsvox-terminal-review-speak-view<a class="copiable-link" href="#emacsvox_002dterminal_002dreview_002dspeak_002dview"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dterminal_002dreview_002dspeak_002dview"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-terminal-review-speak-view</strong><a class="copiable-link" href="#index-emacsvox_002dterminal_002dreview_002dspeak_002dview"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dterminal_002dreview_002dspeak_002dview-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Speak a bounded overview of the current immutable review view.
+</pre></div>
+</dd></dl>
+
+</div>
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002dterminal_002dscheduler.html">emacsvox-terminal-scheduler</a>, Previous: <a href="emacsvox_002dterminal_002dreview_002dfeedback.html">emacsvox-terminal-review-feedback</a>, Up: <a href="Emacsvox-Commands-And-Options.html">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

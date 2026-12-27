@@ -38,7 +38,7 @@ ul.mark-bullet {list-style-type: disc}
 Up: <a href="Installing-An-Omnivox-Windows-Release-Under-WSL2.html" accesskey="u" rel="up">Install An Omnivox Windows Release Under WSL2</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h4 class="subsection" id="Optional-Omnivox-Engines"><span>14.3.2 Optional Omnivox Engines<a class="copiable-link" href="#Optional-Omnivox-Engines"> &para;</a></span></h4>
+<h4 class="subsection" id="Optional-Omnivox-Engines"><span>16.3.2 Optional Omnivox Engines<a class="copiable-link" href="#Optional-Omnivox-Engines"> &para;</a></span></h4>
 
 <p>The ordinary WSL2 archive supplies the core speech engines. Companion archives
 add larger, experimental or architecture-specific engines. Some also need a
@@ -54,10 +54,11 @@ separately installed runtime or downloaded voice data before they can speak.
 <pre class="example-preformatted">M-x emacsvox-omnivox-manage-components RET
 </pre></div>
 
-<p>Opening uses the current
-speech inventory without waiting for file checks or fresh discovery. Optional
-engines missing from that inventory stay visible as <em class="emph">not reported</em> so management
-controls remain reachable. <kbd class="kbd">v</kbd> browses voices; <kbd class="kbd"><kbd class="key">RET</kbd></kbd> opens details.
+<p>The browser opens with the current inventory. Optional engines missing
+from that inventory appear as <em class="emph">not reported</em>. In WSL the same rule
+applies to Clarus, Keynote Gold, Klatter and Glottis TTS, so you can
+check the installed release even when an engine is disabled. Press <kbd class="kbd">v</kbd>
+to browse voices or <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to open details.
 </p>
 <p>Details begin with a short status and voice actions, with <em class="emph">Browse voices</em>
 selected. When main and notification speech report the same result, it is
@@ -88,41 +89,68 @@ discovery without invoking the separate release installer.
 </li><li> <a class="anchor" id="Browse-voices-and-variants"></a>Browse voices and variants
 
 
-<p><em class="emph">Browse voices</em> combines reported voices and the installed library, including
-disabled downloads. This dedicated browser preserves Workbench&rsquo;s filters and
-staged edits. Languages have expandable headings with counts; <kbd class="kbd"><kbd class="key">RET</kbd></kbd> toggles.
-A one-language list starts expanded and selection/folding are remembered.
-<kbd class="kbd"><kbd class="key">RET</kbd></kbd> or <kbd class="kbd">P</kbd> on a voice auditions an exact sample, <kbd class="kbd">x</kbd> shows details, and <kbd class="kbd">t</kbd>
-opens an unsaved experiment. Saving asks for a palette destination; browsing
-or previewing changes no palette. <kbd class="kbd">q</kbd> returns to selected engine details.
+<p>Choose <em class="emph">Browse voices</em> to hear the voices the engine reports and
+check which downloads you have installed, including disabled ones.
+The library loads in the background without repeated announcements.
+Browsing here leaves your Workbench filters and pending edits in place.
 </p>
-<p>The library loads in the background without repeated speech. <em class="emph">Installed</em>
-distinguishes managed library entries from supplied voices. <em class="emph">Enabled</em> shows
-the choice to use at the next Apply. <em class="emph">Active</em> shows where a voice can currently
-be used: both streams, main only, notification only or neither. It does not
-measure memory use or confirm that you can hear the voice. <em class="emph">Unknown</em> means
-the reported information is missing or inconsistent; press <kbd class="kbd">R</kbd> to refresh.
-Samples use main speech. Enable inactive downloads and Apply before sampling.
+<p>Each language heading gives a count. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to expand or collapse
+it. A list with only one language opens expanded. The browser remembers
+your selection and which groups you opened.
 </p>
-<p><em class="emph">Voice variants</em> in eSpeak details lists the running worker&rsquo;s bundled variants.
-Choose a base with <kbd class="kbd">b</kbd>, browse with arrows or <kbd class="kbd">C-n~/~C-p</kbd>, and audition with
-<kbd class="kbd">P</kbd> or <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. Sorting is alphabetical by displayed name, ignoring capitalisation.
-The older <kbd class="kbd">p</kbd> preview key also remains. Variants require no download, enablement,
-saving, or speech restart.
+<p>On a voice, press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> or <kbd class="kbd">P</kbd> to hear a sample of that voice, <kbd class="kbd">x</kbd> for
+details or <kbd class="kbd">t</kbd> to try changes without saving. Samples use main speech.
+To hear an inactive download, enable it and choose <em class="emph">Apply</em> first.
+Browsing and previewing leave your palettes unchanged. If you save an
+experiment, you choose its destination palette. Press <kbd class="kbd">q</kbd> to return to
+the selected engine&rsquo;s details.
 </p>
-<p><kbd class="kbd">u</kbd>, <em class="emph">Use in palette</em>, asks for palette and named entry, then opens the voice
-editor with the variant preferred, retaining fallbacks and tuning. Preview with
-<kbd class="kbd">P</kbd>, then <kbd class="kbd">w</kbd> for Save and apply, or save to the collection without selecting.
-Editing a built-in creates a personal copy; <em class="emph">Use at Startup</em> remains separate.
-For Max as ordinary reading, choose the English base with <kbd class="kbd">b</kbd>, select <code class="code">Max</code>,
-press <kbd class="kbd">u</kbd>, and select the palette&rsquo;s <code class="code">default</code>. Preview/save there. The same
-<code class="code">default</code> is alongside <code class="code">indent</code> and other entries in normal palette editing.
+<p>The status fields distinguish what you have installed from what you
+can use now.
 </p>
-<p><kbd class="kbd">V</kbd> instead proposes the base/variant for every named voice. Create or update
-a personal palette, compare, then save; shared adjustments and existing fallback
-tuning survive. <a data-manual="emacsvox" href="./Editing-Named-Voices.html#Editing-Named-Voices">Editing Named Voices</a> explains review and recovery. <kbd class="kbd">q</kbd> returns to variants
-with selection retained; <kbd class="kbd">v</kbd> opens the base browser. Saved references remain
-valid. Older workers lacking on-demand variants report the need for an update.
+<ul class="itemize mark-bullet">
+<li><em class="emph">Installed</em> identifies voices in the managed library, as distinct
+from voices supplied with the engine.
+</li><li><em class="emph">Enabled</em> shows your choice for the next <em class="emph">Apply</em>.
+</li><li><em class="emph">Active</em> tells you whether the voice is available to main speech,
+notifications, both or neither. It gives no measure of memory use
+or audible output.
+</li><li><em class="emph">Unknown</em> means the information is missing or inconsistent. Press
+<kbd class="kbd">R</kbd> to refresh it.
+</li></ul>
+
+<p>In eSpeak details, <em class="emph">Voice variants</em> lists the variants bundled with
+the running worker, alphabetically by name regardless of case. You can
+try them without downloading, enabling or saving anything, and speech
+keeps running. An older worker without this support asks for an update.
+</p>
+<p>For example, to try Max as your ordinary reading voice, start in
+<em class="emph">Voice variants</em>.
+</p>
+<ol class="enumerate">
+<li> Press <kbd class="kbd">b</kbd> and choose an English base voice. Find <code class="code">Max</code> with the
+arrows, <kbd class="kbd">C-n</kbd> or <kbd class="kbd">C-p</kbd>. Press <kbd class="kbd">P</kbd> or <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to hear the combination.
+Lower-case <kbd class="kbd">p</kbd> also previews it.
+</li><li> Press <kbd class="kbd">u</kbd> for <em class="emph">Use in palette</em>. Choose a palette and its <code class="code">default</code>
+entry, listed alongside <code class="code">indent</code> and the other named voices. The
+editor puts the variant first and keeps the existing fallbacks and
+tuning.
+</li><li> Press <kbd class="kbd">P</kbd> to hear it with that tuning. Press <kbd class="kbd">w</kbd> for <em class="emph">Save and apply</em>
+or save to the collection without selecting the palette. Editing a
+built-in palette creates a personal copy. To start future sessions
+with it, choose <em class="emph">Use at Startup</em> separately.
+</li></ol>
+
+<p>To try the same base and variant throughout a palette or just for
+headings, press <kbd class="kbd">V</kbd> in the variants list. Choose a new or existing
+personal palette, compare the result and decide whether to save.
+Shared adjustments and fallback tuning carry over. See
+<a data-manual="emacsvox" href="./Changing-A-Palette-Physical-Voice.html#Changing-A-Palette-Physical-Voice">Change a palette&rsquo;s physical voice</a> for the review and
+<a data-manual="emacsvox" href="./Editing-Named-Voices.html#Editing-Named-Voices">Editing named voices</a> for individual changes and recovery.
+</p>
+<p>When you return to the variants list with <kbd class="kbd">q</kbd>, it remembers your
+selection. Press <kbd class="kbd">v</kbd> there to browse base voices. Saved references
+to variants remain valid.
 </p>
 </li><li> <a class="anchor" id="Install-and-activate-voice-packages"></a>Install and activate voice packages
 
@@ -199,17 +227,17 @@ visible in its result.
 </li><li> <a class="anchor" id="Configure-and-check-an-engine"></a>Configure and check an engine
 
 
-<p>Under <em class="emph">Startup settings</em>, <em class="emph">Edit file settings</em> opens the bundled local launcher&rsquo;s
-engine option in Customize. Piper accepts one ONNX model and matching JSON;
-Eloquence/DECtalk accept runtime DLLs; Flite accepts external <code class="code">.flitevox</code> files
-with individual <em class="emph">Load file</em> switches. Use absolute paths as seen by Emacs;
-WSL converts them for the selected Windows executable. Keep companion files
-beside their runtime/model. Remote settings must be changed on the speech host.
+<p>Under <em class="emph">Startup settings</em>, <em class="emph">Edit file settings</em> opens the engine option in
+Customize. Piper accepts one ONNX model with its matching JSON file.
+Eloquence and DECtalk accept runtime DLLs. Flite accepts external
+<code class="code">.flitevox</code> files with individual <em class="emph">Load file</em> switches. Enter absolute
+paths as seen by Emacs. The bundled WSL launcher converts them for the
+selected Windows executable. Keep companion files beside their runtime
+or model. For remote speech, change settings on the speech host.
 </p>
-<p>These are explicit overrides, not the complete installed-voice inventory.
-An empty file selection does not mean that no voices are available: the
-library or launcher defaults may still supply them. A manual Flite file list
-overrides its installed library.
+<p>File choices override the host defaults. When you leave an option
+empty, the library or launcher may still supply voices. A manual
+Flite file list overrides its installed library.
 </p>
 <p><em class="emph">Check configured engine</em> runs independent discovery using the local launcher&rsquo;s
 current configuration, limited to 30 seconds. It retains target, voices, and
@@ -224,40 +252,60 @@ new helpers omit it, while existing helpers keep it until restart. Built-in SLT
 stays loaded and each worker loads its own enabled external voices. These
 switches are not a general per-voice policy or memory measurement.
 </p>
-<p><code class="code">OMNIVOX_PIPER_MODEL</code>, <code class="code">OMNIVOX_FLITE_VOICES</code>, runtime environment settings,
-and legacy <code class="code">EMACSVOX_ECI_DLL=/=EMACSVOX_DECTALK_DLL</code> override file options and
-are identified in details. Clearing an option returns to discovery/defaults.
-Direct-native executable launches do not consume the bundled launcher&rsquo;s options.
+<p>Engine details identify environment variables that override file
+settings. These include <code class="code">OMNIVOX_PIPER_MODEL</code>, <code class="code">OMNIVOX_FLITE_VOICES</code>,
+runtime settings and the older <code class="code">EMACSVOX_ECI_DLL</code> and
+<code class="code">EMACSVOX_DECTALK_DLL</code>. Clearing a file option restores discovery or
+the default. Starting a native executable directly bypasses the bundled
+launcher&rsquo;s options.
 </p>
 </li><li> <a class="anchor" id="Manage-the-installed-Omnivox-release"></a>Manage the installed Omnivox release
 
 
-<p>This manager changes versioned release files, not the running workers or a
-voice library&rsquo;s active configuration. On WSL, choose <em class="emph">Manage installed release</em>
-and check <em class="emph">Installation being managed</em> and <em class="emph">Location</em>. That target can differ
-from a development build or remote speech server. <em class="emph">Installed engine files</em>
-reports presence; <em class="emph">Check release engine</em> tests runtime initialisation and
-voice discovery for that release.
+<p>On WSL, open an engine&rsquo;s details and choose <em class="emph">Manage installed release</em>.
+Check <em class="emph">Installation being managed</em> and <em class="emph">Location</em>. This installation
+can differ from the development build or remote server you are using.
+<em class="emph">Installed engine files</em> tells you which files are present.
+Choose <em class="emph">Check release engine</em> to count voices without playing a sample.
+The check runs in the background. A short notice tells you the result.
+Choose <em class="emph">Read last result</em> for the full output.
 </p>
-<p>Release installation and removal keep current speech running and do not select
-another speech server. They do not automatically restart workers. A helper in
-use causes removal to fail visibly; close sessions using that release before
-retrying. This differs from the library&rsquo;s explicit Apply and the file editor&rsquo;s
-<em class="emph">Restart local speech</em>. Legacy direct-operation restart preferences do not
-change the boundary of this explicit installed-release view.
+<p>For Clarus, Keynote Gold, Klatter and Glottis TTS the view says
+<em class="emph">Bundled with Omnivox</em>. These four engines come with the core and
+have no separate install or uninstall action. The check uses the
+bundled helper and default settings. You can run the same checks in
+a shell from your Emacsvox directory.
+</p>
+<div class="example">
+<pre class="example-preformatted">./bin/emacsvox-omnivox-components --test clarus
+./bin/emacsvox-omnivox-components --test keynote
+./bin/emacsvox-omnivox-components --test klatter
+./bin/emacsvox-omnivox-components --test glottis
+</pre></div>
+
+<p>The check can find voices even if you disabled the engine in your
+current session. Choose <em class="emph">Back to current engine</em> to check the running
+workers. Your personal settings still apply. An existing registration
+in <code class="code">helpers.d</code> for Keynote Gold, Klatter or Glottis TTS takes precedence
+over the bundled copy, even when that registration is disabled.
 </p>
 <p>Use <em class="emph">Install engine</em> and confirm to verify and install a version-matched
-component. Progress belongs to the release view while current-worker status
-stays separate. <em class="emph">Refresh release files</em> runs a bounded asynchronous file check;
-<em class="emph">Check release engine</em> discovers voices without auditioning. Refresh after a
-changed target before retrying. Completion gives a short notice without
-selecting another buffer; <em class="emph">Read last result</em> opens retained complete output.
+component. If the target changes, choose <em class="emph">Refresh release files</em> before
+trying again. Installing and removing components leave speech running
+on the same server. The installed release view never restarts speech,
+even if you enabled automatic restart for older commands. If you are
+using that release, choose <em class="emph">Restart local speech</em> in the file editor
+when you are ready to interrupt both streams and use the new files.
 </p>
-<p>Within details, <kbd class="kbd"><kbd class="key">TAB</kbd>~/~S-<kbd class="key">TAB</kbd></kbd> moves among actions and sections, <kbd class="kbd"><kbd class="key">RET</kbd></kbd> activates
-or toggles, and arrows read visible fields. <kbd class="kbd">q</kbd> returns to the selected engine
-row, <kbd class="kbd">h</kbd> to Emacsvox settings, and <kbd class="kbd">?</kbd> to Help. Selection and expansion survive
-background refresh. <em class="emph">Refresh status</em> or <kbd class="kbd">g</kbd> in current-worker details asynchronously
-requests both live inventories, not a release-file check.
+<p>In details, press <kbd class="kbd"><kbd class="key">TAB</kbd></kbd> for the next action or section and <kbd class="kbd">S-<kbd class="key">TAB</kbd></kbd> for
+the previous one. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to run an action or toggle a section.
+The arrows read visible fields. Use <kbd class="kbd">q</kbd> to return to the selected
+engine, <kbd class="kbd">h</kbd> for Emacsvox settings and <kbd class="kbd">?</kbd> for Help.
+</p>
+<p>A background refresh preserves your selection and open sections. In
+the running worker&rsquo;s details, <kbd class="kbd">g</kbd> or <em class="emph">Refresh status</em> asks both speech
+workers for their current inventories. To check files on disk, use
+<em class="emph">Refresh release files</em> in the installed release view.
 </p>
 <p><em class="emph">Uninstall engine</em> under <em class="emph">Engine installation</em> removes only manager-installed
 Flite, RuTTS, Piper, or TGSpeechBox components. It does not remove the core,

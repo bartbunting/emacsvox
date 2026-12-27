@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Display Recovery (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Display Recovery (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Display Recovery (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Full_002dscreen-Applications.html" rel="up" title="EAT Full-screen Applications">
+<link href="Terminal-Mixer.html" rel="prev" title="Terminal Mixer">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Terminal-Display-Recovery">
+<div class="nav-panel">
+<p>
+Previous: <a href="Terminal-Mixer.html" accesskey="p" rel="prev">Check a control in alsamixer</a>, Up: <a href="EAT-Full_002dscreen-Applications.html" accesskey="u" rel="up">Full-screen Applications And Limitations</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Review-a-full_002dscreen-application"><span>12.7.9 Review a full-screen application<a class="copiable-link" href="#Review-a-full_002dscreen-application"> &para;</a></span></h4>
+
+<p>Commands such as <code class="code">man</code> and <code class="code">git log</code> can open a pager or print their
+results at the shell. When Emacsvox cannot identify the pager, try
+Up and Down. You can still hear a line when the document scrolls by
+one row and the cursor stays on the last application row, above any
+recognised status bar. A page jump or an ambiguous redraw gets no
+scroll announcement.
+</p>
+<p>Use <kbd class="kbd">C-e q l</kbd> to read the cursor row or <kbd class="kbd">C-e q h</kbd> to hear where
+Emacsvox thinks the focus is. Open frozen review with <kbd class="kbd">C-e q r</kbd> to
+inspect one line at a time. You can also move among regions whose
+highlighting suggests a selection.
+</p>
+<p>Emacsvox limits automatic speech on rapidly refreshing dashboards.
+It uses the text and styling in the display. These can suggest the
+current selection but cannot establish the application&rsquo;s internal
+focus or explain every change.
+</p>
+<p>If output is unexpectedly silent, press <kbd class="kbd">C-e q e</kbd>. Check the input
+mode, selected buffer, live cursor position, pause, foreground speech
+and verbosity. A slow redraw can arrive too late to identify which
+key caused it. Use <kbd class="kbd">C-e q b</kbd> to check the result. For frequent delays
+on large displays, try a smaller window. For an earlier shell
+reply, use <a data-manual="emacsvox" href="./Terminal-Command-Output.html#Terminal-Command-Output">command output review</a> or the terminal&rsquo;s scrollback.
+</p>
+<p>If a box or line wraps in the wrong place after a split, run
+<code class="code">stty size</code> at the shell prompt. Compare the reported rows and
+columns with the space in the pane. A program drawing for the full
+terminal can break up a box across several rows. In GNU Screen, try
+creating the split after the shell has started.
+</p>
+<p>A remote program needs compatible terminal information. Missing
+terminfo on the remote host can break cursor addressing and layout.
+For display problems, check <a data-manual="emacsvox" href="./Term-Help-And-Recovery.html#Term-Help-And-Recovery">Term recovery</a>, <a data-manual="emacsvox" href="./EAT-Display-Limits.html#EAT-Display-Limits">EAT display limits and fixes</a>
+or <a data-manual="emacsvox" href="./Ghostel-Display.html#Ghostel-Display">Ghostel redraws and scrollback</a>.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Previous: <a href="Terminal-Mixer.html">Check a control in alsamixer</a>, Up: <a href="EAT-Full_002dscreen-Applications.html">Full-screen Applications And Limitations</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

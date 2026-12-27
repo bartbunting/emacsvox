@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Ghostel Reports (Emacsvox User Manual)</title>
+
+<meta name="description" content="Ghostel Reports (Emacsvox User Manual)">
+<meta name="keywords" content="Ghostel Reports (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Ghostel-Terminal-Access.html" rel="up" title="Ghostel Terminal Access">
+<link href="Ghostel-Display.html" rel="next" title="Ghostel Display">
+<link href="Ghostel-Input-Modes.html" rel="prev" title="Ghostel Input Modes">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="Ghostel-Reports">
+<div class="nav-panel">
+<p>
+Next: <a href="Ghostel-Display.html" accesskey="n" rel="next">Check a redraw and browse scrollback</a>, Previous: <a href="Ghostel-Input-Modes.html" accesskey="p" rel="prev">Send keys or edit a draft</a>, Up: <a href="Ghostel-Terminal-Access.html" accesskey="u" rel="up">Speech access to Ghostel</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="Follow-progress-and-requests-for-input"><span>14.3 Follow progress and requests for input<a class="copiable-link" href="#Follow-progress-and-requests-for-input"> &para;</a></span></h3>
+
+<a class="index-entry-id" id="index-progress_002c-Ghostel"></a>
+<a class="index-entry-id" id="index-requests-for-input_002c-Ghostel"></a>
+<a class="index-entry-id" id="index-C_002de-q-t-_0028Ghostel_0029"></a>
+
+<p>Some programs report progress directly to Ghostel even when the
+screen stays the same. For example, a long <code class="code">cargo build</code> can report
+percentages. Press <kbd class="kbd">C-e S g</kbd> to choose how often to hear <a data-manual="emacsvox" href="./Terminal-Running-Output.html#Terminal-Running-Output">progress updates</a>.
+When a program both prints and reports a percentage, Emacsvox reads
+it once. An explicit result gives “Task completed” or “Task failed”.
+Clearing the progress bar alone stays silent.
+</p>
+<p>When a program needs you, listen for a short cue and the reason,
+such as “Permission requested”. If the question appears on screen
+at the same time, you can hear the question directly. At terse
+detail you still hear requests and failures. If you hear “Progress
+paused”, press <kbd class="kbd">C-e q l</kbd> to check the cursor row for instructions.
+</p>
+<p>Press <kbd class="kbd">C-e q t</kbd> for the latest percentage, question or status, including
+the program&rsquo;s own message. “Working” means there is no percentage yet.
+This key sends nothing to the program. In <a data-manual="emacsvox" href="./Frozen-Terminal-Review.html#Frozen-Terminal-Review">frozen review</a>, press <kbd class="kbd">t</kbd>
+to hear the report captured when you opened the copy. If speech
+logging includes text, it can record the message you review.
+</p>
+<p>Press <kbd class="kbd">C-e q m</kbd> to toggle <a class="ref" href="EAT-Feedback-Preferences.html">background monitoring</a>. When it is on,
+a request or result can give a cue while you work in another buffer.
+When you return, you hear the unread count. Press <kbd class="kbd">C-e q t</kbd> for details.
+Percentage reports alone give no background cue.
+</p>
+<p>Inside tmux or GNU Screen, the multiplexer can filter out direct
+reports. Leave <a data-manual="emacsvox" href="./Terminal-Multiplexer-Settings.html#Terminal-Multiplexer-Settings">alternate-screen output</a> on Automatic in a recognised
+window. You can still hear visible percentages and questions in the
+active pane. A program that sends only a filtered report can stay quiet.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Ghostel-Display.html">Check a redraw and browse scrollback</a>, Previous: <a href="Ghostel-Input-Modes.html">Send keys or edit a draft</a>, Up: <a href="Ghostel-Terminal-Access.html">Speech access to Ghostel</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

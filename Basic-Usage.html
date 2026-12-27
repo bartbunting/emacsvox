@@ -40,12 +40,11 @@ Next: <a href="Using-Online-Help.html" accesskey="n" rel="next">Find Help While 
 <hr>
 <h2 class="chapter" id="Basic-Usage-1"><span>5 Basic Usage<a class="copiable-link" href="#Basic-Usage-1"> &para;</a></span></h2>
 
-<p>Once Emacsvox is speaking, ordinary Emacs commands let you read, edit and
-navigate. Emacsvox announces their results. Short speech commands inspect
-text at your editing position, while tracked reading follows a longer passage.
-This chapter moves from those reading choices to selecting and editing text,
-then to everyday speech controls. <a class="ref" href="Audio-Desktop.html">Audio Desktop</a> explains how to keep several
-tasks available through buffers and windows.
+<p>When you move through a document, Emacsvox speaks the text you reach.
+You can repeat a line without moving, listen to a selection before
+cutting it or have point follow a longer reading. Knowing where point
+stops helps you make your next edit in the right place. For work across
+buffers and windows, see <a class="ref" href="Audio-Desktop.html">Audio Desktop</a>.
 </p>
 
 <ul class="mini-toc">
@@ -77,28 +76,26 @@ region when they are needed. For a separate introduction to Emacs editing,
 <div class="section-level-extent" id="Your-First-Few-Minutes">
 <h3 class="section"><span>5.2 Your First Few Minutes<a class="copiable-link" href="#Your-First-Few-Minutes"> &para;</a></span></h3>
 
-<p>Try these in the speaking session started during installation:
+<p>Try these commands in a text buffer with several lines.
 </p>
 <ol class="enumerate">
 <li> Press <kbd class="kbd">C-n</kbd> to move down one line and <kbd class="kbd">C-p</kbd> to move back up. Emacsvox
-speaks the destination line.
-</li><li> Press <kbd class="kbd">C-e l</kbd> to hear that line without moving.
-</li><li> Press <kbd class="kbd">C-e s</kbd> to stop speech. Later commands still speak.
-</li><li> Press <kbd class="kbd">C-h k</kbd>, then a key, to learn what it does.
-</li><li> Press <kbd class="kbd">C-h m</kbd> to discover the current modes and commands.
-</li><li> Press <kbd class="kbd">C-h C-e</kbd> for the Emacsvox overview.
+speaks each line as you reach it.
+</li><li> Press <kbd class="kbd">C-e l</kbd> to hear the current line again. Your position stays the same.
+</li><li> Press <kbd class="kbd">C-e s</kbd> to stop speech, then <kbd class="kbd">C-e l</kbd> to check that reading still
+works.
 </li></ol>
 
-<p>When you want to adjust speech, <kbd class="kbd">C-e H s</kbd> opens Speech settings. Browse with
-arrows and ask for an item&rsquo;s Help with <kbd class="kbd">?</kbd> followed by its key. <kbd class="kbd"><kbd class="key">RET</kbd></kbd> activates
-it; <kbd class="kbd">q</kbd> goes back and <kbd class="kbd">C-q</kbd> closes the menu sequence. Browsing does not change
-a value, but leaving does not reverse adjustments already applied. Detailed
-scope and saving instructions follow below.
+<p>To look up a key, press <kbd class="kbd">C-h k</kbd> followed by the key. Use <kbd class="kbd">C-h m</kbd> for the
+current modes and commands or <kbd class="kbd">C-h C-e</kbd> for the Emacsvox overview. Help
+reflects your installed packages and personal bindings. For the defaults,
+see <a data-manual="emacsvox-reference" href="reference/Emacsvox-Keymaps.html#Emacsvox-Keymaps">Emacsvox Keymaps</a>.
 </p>
-<p>The keys in this manual are defaults. Use <kbd class="kbd">C-h k</kbd> if one behaves differently.
-The generated <a data-manual="emacsvox-reference" href="reference/Emacsvox-Keymaps.html#Emacsvox-Keymaps">Emacsvox Keymaps</a> records default bindings; live Help reflects
-installed packages and personal customisations. These menu quit keys apply
-while an Emacsvox menu is active, not to every application buffer.
+<p>To explore speech settings, return to your text buffer and press <kbd class="kbd">C-e H s</kbd>.
+Browse with the arrows. Press <kbd class="kbd">?</kbd> followed by an item&rsquo;s key for Help and
+<kbd class="kbd">q</kbd> to return to the item. Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> in the menu to activate it. In a
+settings menu, <kbd class="kbd">q</kbd> goes back one level and <kbd class="kbd">C-q</kbd> closes the whole sequence.
+Changes you applied remain in effect.
 </p>
 </div>
 </div>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Vim in EAT (Emacsvox User Manual)</title>
+
+<meta name="description" content="Vim in EAT (Emacsvox User Manual)">
+<meta name="keywords" content="Vim in EAT (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Terminal-Speech.html" rel="up" title="Terminal Speech">
+<link href="Nano-in-EAT.html" rel="prev" title="Nano in EAT">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="Vim-in-EAT">
+<div class="nav-panel">
+<p>
+Previous: <a href="Nano-in-EAT.html" accesskey="p" rel="prev">Edit with GNU nano</a>, Up: <a href="Terminal-Speech.html" accesskey="u" rel="up">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="Edit-with-Vim"><span>12.9 Edit with Vim<a class="copiable-link" href="#Edit-with-Vim"> &para;</a></span></h3>
+
+<a class="index-entry-id" id="index-Vim-in-a-terminal"></a>
+
+<p>At a shell prompt in semi-character or character mode, run <code class="code">vim</code>
+without a filename to open an unnamed buffer for practice.
+</p>
+<p>With foreground speech on, you hear “Vim” when Emacsvox recognises
+the editor. It looks for Vim&rsquo;s line and column indicator, called the
+ruler, near the right edge of the active area. It can also recognise
+a swap-file question before the ruler appears.
+</p>
+<p>If you don&rsquo;t hear Vim movements, press <kbd class="kbd">C-e q a 2</kbd> to select Vim.
+See <a data-manual="emacsvox" href="./EAT-Full_002dscreen-Applications.html#EAT-Full_002dscreen-Applications">checking the application profile</a> for the other choices and when
+Automatic takes over again.
+</p>
+<p>Vim starts in Normal mode, where letters are commands. Press <kbd class="kbd">i</kbd> to enter
+Insert mode. Type <code class="code">one</code>, press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> and type <code class="code">two</code>. Emacsvox echoes the
+text according to your typing settings. Send Escape to return to Normal
+mode. In Term, see <a data-manual="emacsvox" href="./Term-Input-Modes.html#Term-Input-Modes">sending a single Escape</a>. With Vim&rsquo;s usual mode
+display, you hear both mode changes. Press <kbd class="kbd">k</kbd> to hear <code class="code">one</code> and <kbd class="kbd">j</kbd>
+to hear <code class="code">two</code>. When you finish practising, type <kbd class="kbd">:q!</kbd> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>
+to discard the practice text and return to the shell.
+</p>
+<p>When you open an existing file with a swap-file warning, Emacsvox reads
+the available choices even if you select the profile after the warning
+appears. Press the letter for your choice. If you press <kbd class="kbd">R</kbd> to recover
+and Vim finds several swap files, you hear their numbers, names and
+visible details such as the date and whether a copy was modified. Press
+Space if Vim pauses the listing for another page. At the number prompt,
+type the number of the copy you want and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>, or type <kbd class="kbd">0 <kbd class="key">RET</kbd></kbd>
+to cancel recovery. Use <kbd class="kbd">C-e q t</kbd> to hear the prompt again.
+</p>
+
+<ul class="mini-toc">
+<li><a href="Vim-navigation.html" accesskey="1">Move around a file</a></li>
+<li><a href="Vim-editing-and-selection.html" accesskey="2">Edit text and review selections</a></li>
+<li><a href="Vim-search-and-command-results.html" accesskey="3">Search and read command results</a></li>
+<li><a href="Vim-over-SSH-or-inside-tmux.html" accesskey="4">Use Vim over SSH or inside tmux</a></li>
+</ul>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Previous: <a href="Nano-in-EAT.html">Edit with GNU nano</a>, Up: <a href="Terminal-Speech.html">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Terminal Speech (Emacsvox User Manual)</title>
+
+<meta name="description" content="Terminal Speech (Emacsvox User Manual)">
+<meta name="keywords" content="Terminal Speech (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="index.html" rel="up" title="Top">
+<link href="EAT-Terminal-Access.html" rel="next" title="EAT Terminal Access">
+<link href="Agent-Shell.html" rel="prev" title="Agent Shell">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="chapter-level-extent" id="Terminal-Speech">
+<div class="nav-panel">
+<p>
+Next: <a href="EAT-Terminal-Access.html" accesskey="n" rel="next">Speech Access To EAT</a>, Previous: <a href="Agent-Shell.html" accesskey="p" rel="prev">Agent Shell</a>, Up: <a href="index.html" accesskey="u" rel="up">Emacsvox</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h2 class="chapter" id="Terminal-Speech-1"><span>12 Terminal Speech<a class="copiable-link" href="#Terminal-Speech-1"> &para;</a></span></h2>
+
+<a class="index-entry-id" id="index-terminal-accessibility"></a>
+<a class="index-entry-id" id="index-terminal-speech"></a>
+<a class="index-entry-id" id="index-speech-access_002c-terminal"></a>
+<a class="index-entry-id" id="index-terminal-emulators_002c-choosing"></a>
+
+<p><a class="ref" href="Running-Terminal-Based-Applications.html">Term</a>, <a data-manual="emacsvox" href="./EAT-Terminal-Access.html#EAT-Terminal-Access">EAT</a> and <a data-manual="emacsvox" href="./Ghostel-Terminal-Access.html#Ghostel-Terminal-Access">Ghostel</a> share speech commands, application profiles
+and settings. You can use any one of them on its own. Each terminal
+keeps its own screen, recent replies and review positions.
+</p>
+<p>For the following examples, open a local Bash shell with the default
+speech settings. Start the built-in terminal with <kbd class="kbd">M-x term <kbd class="key">RET</kbd></kbd> and
+use character mode. For <kbd class="kbd">M-x eat <kbd class="key">RET</kbd></kbd> or <kbd class="kbd">M-x ghostel <kbd class="key">RET</kbd></kbd>, use
+semi-character mode.
+</p>
+<ol class="enumerate">
+<li> Type <code class="code">echo hello</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. Listen for “hello” and your
+prompt. Press <kbd class="kbd">C-e q o</kbd> to hear the reply again.
+</li><li> Type <code class="code">clear</code> and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. You should hear the prompt again.
+In EAT or Ghostel with shell integration, <kbd class="kbd">C-e q p</kbd> repeats the
+last prompt marked by the shell.
+</li><li> Press Up to hear the previous command and Down to return to
+empty input. Press <kbd class="kbd">C-e q l</kbd> to check the terminal cursor row.
+</li></ol>
+
+<p>You can review the result without sending another key to the program.
+</p>
+<ul class="itemize mark-bullet">
+<li>To <a data-manual="emacsvox" href="./Terminal-Command-Output.html#Terminal-Command-Output">find an earlier reply</a>, press <kbd class="kbd">C-c C-u C-e q o</kbd> in Term character
+mode or <kbd class="kbd">C-u C-e q o</kbd> in semi-character mode. Use <kbd class="kbd">M-p</kbd> for the
+previous result and <kbd class="kbd">q</kbd> to return to the shell.
+</li><li>To <a data-manual="emacsvox" href="./EAT-Screen-Review.html#EAT-Screen-Review">inspect the screen</a>, press <kbd class="kbd">C-e q l</kbd> for the cursor row or
+<kbd class="kbd">C-e q b</kbd> for the active area. Use <kbd class="kbd">C-e q r</kbd> to freeze a copy.
+</li><li>To <a class="ref" href="Frozen-Terminal-Review.html#terminal_002dregions">read or monitor a rectangle</a>, use <kbd class="kbd">C-e q g</kbd>.
+</li><li>To <a data-manual="emacsvox" href="./Terminal-Multiplexers.html#Terminal-Multiplexers">check your position in tmux or GNU Screen</a>, press <kbd class="kbd">C-e q w</kbd>.
+</li><li>To <a data-manual="emacsvox" href="./EAT-Feedback-Preferences.html#EAT-Feedback-Preferences">adjust speech</a>, press <kbd class="kbd">C-e S</kbd>.
+</li><li>To <a data-manual="emacsvox" href="./EAT-Screen-Review.html#EAT-Screen-Review">investigate a silent action</a>, press <kbd class="kbd">C-e q e</kbd> before sending
+another key. You can also record one interaction.
+</li></ul>
+
+<p>In these examples, the shell, router or other program handles input
+and completion. In line mode you edit a draft in Emacs first.
+Emacsvox follows the text, cursor and highlighting reported by the
+terminal. If a program changes the screen before the terminal
+reports it, Emacsvox can miss that change.
+</p>
+<p>These examples use the default speech prefix, <kbd class="kbd">C-e</kbd>. Check which keys
+reach the program before trying a shortcut.
+</p>
+<ul class="itemize mark-bullet">
+<li>In <a data-manual="emacsvox" href="./Term-Input-Modes.html#Term-Input-Modes">Term character mode</a>, <kbd class="kbd">C-c C-j</kbd> enters line mode. Press <kbd class="kbd">C-c C-k</kbd>
+to return. Use <kbd class="kbd">C-c C-c</kbd> to send Control-c and <kbd class="kbd">C-e C-e</kbd> to send
+Control-e. When a review command starts with <kbd class="kbd">C-u</kbd>, use <kbd class="kbd">C-c C-u</kbd>
+instead. For example, <kbd class="kbd">C-c C-u C-e q o</kbd> opens earlier replies.
+To send Escape on its own, see <a data-manual="emacsvox" href="./Term-Input-Modes.html#Term-Input-Modes">Term input modes</a>.
+</li><li>In <a data-manual="emacsvox" href="./EAT-Input-Modes.html#EAT-Input-Modes">EAT</a> and <a data-manual="emacsvox" href="./Ghostel-Input-Modes.html#Ghostel-Input-Modes">Ghostel</a> semi-character mode, <kbd class="kbd">C-q</kbd> sends a key that
+Emacs would normally handle. For example, <kbd class="kbd">C-q C-e</kbd> sends Control-e.
+In character mode, most keys reach the program directly. Use <kbd class="kbd">M-<kbd class="key">RET</kbd></kbd>
+to return to semi-character mode.
+</li></ul>
+
+
+<ul class="mini-toc">
+<li><a href="EAT-Automatic-Feedback.html" accesskey="1">Automatic Terminal Feedback</a></li>
+<li><a href="EAT-Terminal-Completion.html" accesskey="2">Terminal-side Completion</a></li>
+<li><a href="EAT-Screen-Review.html" accesskey="3">Explicit Review Commands</a></li>
+<li><a href="EAT-Feedback-Preferences.html" accesskey="4">Verbosity And Background Monitoring</a></li>
+<li><a href="Terminal-Privacy.html" accesskey="5">Protect sensitive terminal text</a></li>
+<li><a href="Terminal-Multiplexers.html" accesskey="6">Hear a shell inside tmux or GNU Screen</a></li>
+<li><a href="EAT-Full_002dscreen-Applications.html" accesskey="7">Full-screen Applications And Limitations</a></li>
+<li><a href="Nano-in-EAT.html" accesskey="8">Edit with GNU nano</a></li>
+<li><a href="Vim-in-EAT.html" accesskey="9">Edit with Vim</a></li>
+</ul>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="EAT-Terminal-Access.html">Speech Access To EAT</a>, Previous: <a href="Agent-Shell.html">Agent Shell</a>, Up: <a href="index.html">Emacsvox</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Ghostel Display (Emacsvox User Manual)</title>
+
+<meta name="description" content="Ghostel Display (Emacsvox User Manual)">
+<meta name="keywords" content="Ghostel Display (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Ghostel-Terminal-Access.html" rel="up" title="Ghostel Terminal Access">
+<link href="Ghostel-Privacy.html" rel="next" title="Ghostel Privacy">
+<link href="Ghostel-Reports.html" rel="prev" title="Ghostel Reports">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="Ghostel-Display">
+<div class="nav-panel">
+<p>
+Next: <a href="Ghostel-Privacy.html" accesskey="n" rel="next">Check where a password will go</a>, Previous: <a href="Ghostel-Reports.html" accesskey="p" rel="prev">Follow progress and requests for input</a>, Up: <a href="Ghostel-Terminal-Access.html" accesskey="u" rel="up">Speech access to Ghostel</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="Check-a-redraw-and-browse-scrollback"><span>14.4 Check a redraw and browse scrollback<a class="copiable-link" href="#Check-a-redraw-and-browse-scrollback"> &para;</a></span></h3>
+
+<p>If speech misses something, press <kbd class="kbd">C-e q e</kbd>. “Waiting for redraw”
+means Ghostel has an update to finish. Until then, <kbd class="kbd">C-e q l</kbd> reads
+the cursor row from the last complete screen. If the first screen
+is still being drawn, Emacsvox says so. Use <kbd class="kbd">C-e q r</kbd> to read a
+frozen copy and <kbd class="kbd">q</kbd> to return.
+</p>
+<p>For an earlier reply, try <a data-manual="emacsvox" href="./Terminal-Command-Output.html#Terminal-Command-Output">command output review</a>. Ghostel can combine
+updates or defer drawing a hidden buffer. If a line scrolled away
+before Emacsvox could identify it, use Ghostel&rsquo;s scrollback. From
+semi-character mode you have two ways to browse it.
+</p>
+<ul class="itemize mark-bullet">
+<li>Press <kbd class="kbd">C-c C-e</kbd> for Emacs mode. New output can still arrive. Move
+away from the terminal cursor to stop following it.
+</li><li>Press <kbd class="kbd">C-c C-t</kbd> for copy mode. Ghostel pauses updates to the display
+while you search or select text.
+</li></ul>
+
+<p>Press <kbd class="kbd">C-c C-j</kbd> to return to semi-character mode.
+</p>
+</div>
+
+
+
+</body>
+</html>

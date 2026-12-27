@@ -15,14 +15,16 @@
 <link href="index.html" rel="start" title="Top">
 <link href="Concept-Index.html" rel="index" title="Concept Index">
 <link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
-<link href="EAT-Terminal-Access.html" rel="up" title="EAT Terminal Access">
-<link href="EAT-In-Eshell.html" rel="next" title="EAT In Eshell">
-<link href="EAT-Clipboard-Trust.html" rel="prev" title="EAT Clipboard Trust">
+<link href="Terminal-Speech.html" rel="up" title="Terminal Speech">
+<link href="Nano-in-EAT.html" rel="next" title="Nano in EAT">
+<link href="Terminal-Multiplexers.html" rel="prev" title="Terminal Multiplexers">
 <style type="text/css">
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -34,37 +36,67 @@ span:hover a.copiable-link {visibility: visible}
 <div class="section-level-extent" id="EAT-Full_002dscreen-Applications">
 <div class="nav-panel">
 <p>
-Next: <a href="EAT-In-Eshell.html" accesskey="n" rel="next">EAT In Eshell</a>, Previous: <a href="EAT-Clipboard-Trust.html" accesskey="p" rel="prev">Terminal-Controlled Clipboard Trust</a>, Up: <a href="EAT-Terminal-Access.html" accesskey="u" rel="up">Speech Access To EAT</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="Nano-in-EAT.html" accesskey="n" rel="next">Edit with GNU nano</a>, Previous: <a href="Terminal-Multiplexers.html" accesskey="p" rel="prev">Hear a shell inside tmux or GNU Screen</a>, Up: <a href="Terminal-Speech.html" accesskey="u" rel="up">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Full_002dscreen-Applications-And-Limitations"><span>12.9 Full-screen Applications And Limitations<a class="copiable-link" href="#Full_002dscreen-Applications-And-Limitations"> &para;</a></span></h3>
+<h3 class="section" id="Full_002dscreen-Applications-And-Limitations"><span>12.7 Full-screen Applications And Limitations<a class="copiable-link" href="#Full_002dscreen-Applications-And-Limitations"> &para;</a></span></h3>
 
-<a class="index-entry-id" id="index-curses-applications_002c-EAT"></a>
-<a class="index-entry-id" id="index-alternate-screen_002c-EAT"></a>
+<a class="index-entry-id" id="index-curses-applications_002c-terminal"></a>
+<a class="index-entry-id" id="index-alternate-screen_002c-terminal"></a>
 
-<p>Pagers, editors, menus, and refreshing dashboards often rewrite cells instead
-of printing lines. Emacsvox uses conservative cursor, style-change, input-
-direction, and timing evidence. Arrow movement and clear paired highlight
-movement work best. Printable keys such as <kbd class="kbd">h</kbd>, <kbd class="kbd">j</kbd>, <kbd class="kbd">k</kbd>, and <kbd class="kbd">l</kbd> are not
-assumed to mean navigation: the application may treat them as text.
+<p>A shell, pager and editor can use the same alternate screen in turn.
+Use semi-character or character mode so the program receives your keys.
+For pages, process lists, selected controls and Git staging questions,
+leave foreground speech on and choose normal or verbose detail.
+Inside <a data-manual="emacsvox" href="./Terminal-Multiplexers.html#Terminal-Multiplexers">tmux or GNU Screen</a>, Emacsvox looks at the active pane or region.
 </p>
-<p>After a silent update, use <kbd class="kbd">C-e q l</kbd>, <kbd class="kbd">C-e q d</kbd>, or <kbd class="kbd">C-e q h</kbd>. For systematic
-inspection, open <kbd class="kbd">C-e q r</kbd> and review rows or selection-like regions. Rapid
-dashboards are deliberately not read on every refresh. EAT&rsquo;s current public
-API does not expose hyperlink targets, sixel/image semantics, true application
-accessibility focus, or exact update causes; pixels and faces are insufficient
-to infer them reliably.
+
+<ul class="mini-toc">
+<li><a href="#Check-the-application-profile" accesskey="1">Check the application profile</a></li>
+<li><a href="Terminal-Pager.html" accesskey="2">Read a file with less</a></li>
+<li><a href="Terminal-Finder.html" accesskey="3">Filter a list with fzf</a></li>
+<li><a href="Terminal-Process-Lists.html" accesskey="4">Read process lists in top and htop</a></li>
+<li><a href="Midnight-Commander.html" accesskey="5">Browse files in Midnight Commander</a></li>
+<li><a href="Terminal-Dialogues.html" accesskey="6">Choose an item in whiptail or dialog</a></li>
+<li><a href="Interactive-Git-Staging.html" accesskey="7">Review a change before staging it in Git</a></li>
+<li><a href="Terminal-Mixer.html" accesskey="8">Check a control in alsamixer</a></li>
+<li><a href="Terminal-Display-Recovery.html" accesskey="9">Review a full-screen application</a></li>
+</ul>
+<div class="subsection-level-extent" id="Check-the-application-profile">
+<h4 class="subsection"><span>12.7.1 Check the application profile<a class="copiable-link" href="#Check-the-application-profile"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-application-profiles_002c-terminal"></a>
+<a class="index-entry-id" id="index-emacsvox_002dterminal_002dselect_002dapplication_002dprofile"></a>
+<a class="index-entry-id" id="index-C_002de-q-a-_0028terminal_0029"></a>
+
+<p>Each terminal starts on Automatic. Emacsvox uses the Terminal
+profile for shells, interpreters, pages, lists and controls. When
+it recognises <a class="ref" href="Nano-in-EAT.html">GNU nano</a> or <a class="ref" href="Vim-in-EAT.html">Vim</a> in the active area, it switches to
+that editor&rsquo;s profile. You can move between editors and shells in
+different panes without choosing a profile each time.
 </p>
-<p>When ordinary output is unexpectedly silent, check the input mode, selected
-buffer and live-cursor position, foreground autospeak, and verbosity before
-changing recognition settings. Retained review may explain what was observed,
-but it is not a replacement for live output or an unbounded transcript.
+<p>Press <kbd class="kbd">C-e q a</kbd> to hear the current choice and, on Automatic, the
+profile in use. Browse with the arrows and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to apply a
+choice or <kbd class="kbd">q</kbd> to cancel. You can also press a number.
 </p>
-<p>Remote programs also need compatible terminal information. Missing remote
-terminfo can break cursor addressing and screen layout; speech classification
-cannot repair that. Consult EAT&rsquo;s manual when the terminal itself renders
-incorrectly.
+<ul class="itemize mark-bullet">
+<li><kbd class="kbd">1</kbd> chooses Terminal. Use this if editor feedback continues at a shell.
+</li><li><kbd class="kbd">2</kbd> chooses Vim, useful if a custom display hides the ruler.
+</li><li><kbd class="kbd">3</kbd> restores Automatic immediately.
+</li><li><kbd class="kbd">4</kbd> chooses Nano, useful if a narrow title hides the program name.
+</li></ul>
+
+<p>A manual choice lasts until you leave the pane or Emacsvox recognises
+that the application has ended. On your return, Automatic checks the
+display again. A custom display may need another manual choice.
+Press <kbd class="kbd">C-e q e</kbd> to check the profile and layout without changing them.
 </p>
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Nano-in-EAT.html">Edit with GNU nano</a>, Previous: <a href="Terminal-Multiplexers.html">Hear a shell inside tmux or GNU Screen</a>, Up: <a href="Terminal-Speech.html">Terminal Speech</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

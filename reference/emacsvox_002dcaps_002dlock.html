@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>emacsvox-caps-lock (Emacsvox Generated Reference Manual)</title>
+
+<meta name="description" content="emacsvox-caps-lock (Emacsvox Generated Reference Manual)">
+<meta name="keywords" content="emacsvox-caps-lock (Emacsvox Generated Reference Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Reference-Concept-Index.html" rel="index" title="Reference Concept Index">
+<link href="Emacsvox-Commands-And-Options.html" rel="up" title="Emacsvox Commands And Options">
+<link href="emacsvox_002dcaps_002dlock_002dsettings.html" rel="next" title="emacsvox-caps-lock-settings">
+<link href="emacsvox_002dcapitalization.html" rel="prev" title="emacsvox-capitalization">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+pre.format-preformatted {font-family: inherit}
+span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="emacsvox_002dcaps_002dlock">
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002dcaps_002dlock_002dsettings.html" accesskey="n" rel="next">emacsvox-caps-lock-settings</a>, Previous: <a href="emacsvox_002dcapitalization.html" accesskey="p" rel="prev">emacsvox-capitalization</a>, Up: <a href="Emacsvox-Commands-And-Options.html" accesskey="u" rel="up">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="emacsvox_002dcaps_002dlock-1"><span>2.104 emacsvox-caps-lock<a class="copiable-link" href="#emacsvox_002dcaps_002dlock-1"> &para;</a></span></h3>
+
+<p>Read the X11 Caps Lock indicator asynchronously with the optional xset
+utility.  An optional Python/XKB helper also observes modifier presses.
+Observe state rather than guessing from key events, which other accessibility
+tools may intercept.  Loading this module starts no watcher.
+</p>
+<ul class="mini-toc">
+<li><a href="#Emacsvox_002dCaps_002dLock-Commands" accesskey="1">Emacsvox-Caps-Lock Commands</a></li>
+<li><a href="#emacsvox_002dcaps_002dlock-Options" accesskey="2">emacsvox-caps-lock Options</a></li>
+</ul>
+<div class="subsection-level-extent" id="Emacsvox_002dCaps_002dLock-Commands">
+<h4 class="subsection"><span>2.104.1 Emacsvox-Caps-Lock Commands<a class="copiable-link" href="#Emacsvox_002dCaps_002dLock-Commands"> &para;</a></span></h4>
+
+<ul class="mini-toc">
+<li><a href="#emacsvox_002dcaps_002dlock_002dmode" accesskey="1">emacsvox-caps-lock-mode</a></li>
+</ul>
+<div class="subsubsection-level-extent" id="emacsvox_002dcaps_002dlock_002dmode">
+<h4 class="subsubsection"><span>2.104.1.1 emacsvox-caps-lock-mode<a class="copiable-link" href="#emacsvox_002dcaps_002dlock_002dmode"> &para;</a></span></h4>
+<dl class="first-deffn def-block">
+<dt class="deffn def-line" id="index-emacsvox_002dcaps_002dlock_002dmode"><span class="category-def">Command: </span><span><strong class="def-name">emacsvox-caps-lock-mode</strong> <var class="def-var-arguments">(&amp;optional arg)</var><a class="copiable-link" href="#index-emacsvox_002dcaps_002dlock_002dmode"> &para;</a></span></dt>
+<dd><a class="index-entry-id" id="index-emacsvox_002dcaps_002dlock_002dmode-1"></a>
+
+<div class="format">
+<pre class="format-preformatted">Announce keyboard Caps Lock changes while an X11 Emacs frame has focus.
+
+This global option requires the xset program.  It supports X11, including
+WSLg’s X display.  Native Wayland, Windows, macOS and terminal frames
+are unsupported.  The desktop must expose its Caps Lock indicator to X11.
+
+Say &quot;Caps Lock on&quot; or &quot;Caps Lock off&quot; on the main speech stream when
+the reported state changes.  Ordinary reading can interrupt this feedback.
+On gaining focus, announce &quot;Caps Lock on&quot; whenever it is on; stay quiet
+if it is off.  While it is on, keyboard input also plays a brief tone without
+stopping current speech.  Choose tone or speech with
+‘emacsvox-caps-lock-reminder-presentation’; edit the tone through the Caps Lock
+reminder settings.  Spoken reminders say &quot;Caps Lock&quot; after normal key
+feedback.  Fast typing can replace reminders.
+Modifier presses alone also trigger the reminder when Python 3 and libX11
+are available and the desktop delivers the modifier change.  The spoken
+choice interrupts older main speech promptly; releases do not remind.
+Enabling while focused checks the current state in the same way as entry.
+Changes are sampled every 0.2 seconds, so a very rapid pair of toggles can
+be missed.  No key bindings or keyboard settings are changed.
+
+Enabling or disabling lasts for this session.  Save this option through
+Customize or the settings menu to retain it across restarts.
+
+This is a global minor mode.  If called interactively, toggle the
+‘Emacsvox-Caps-Lock mode’ mode.  If the prefix argument is positive,
+enable the mode, and if it is zero or negative, disable the mode.
+
+If called from Lisp, toggle the mode if ARG is ‘toggle’.  Enable the
+mode if ARG is nil, omitted, or is a positive number.  Disable the mode
+if ARG is a negative number.
+
+To check whether the minor mode is enabled in the current buffer,
+evaluate ‘(default-value &rsquo;emacsvox-caps-lock-mode)’.
+
+The mode’s hook is called both when the mode is enabled and when it is
+disabled.
+
+(fn &amp;optional ARG)
+</pre></div>
+</dd></dl>
+
+</div>
+</div>
+<div class="subsection-level-extent" id="emacsvox_002dcaps_002dlock-Options">
+<h4 class="subsection"><span>2.104.2 emacsvox-caps-lock Options<a class="copiable-link" href="#emacsvox_002dcaps_002dlock-Options"> &para;</a></span></h4>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-57"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-caps-lock-mode-hook</var><a class="copiable-link" href="#index-User-Option-57"> &para;</a></span></dt>
+<dd><pre class="verbatim">Hook run after entering or leaving ‘emacsvox-caps-lock-mode’.
+No problems result if this variable is not bound.
+‘add-hook’ automatically binds it.  (This is true for all hook variables.)
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">nil
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-58"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-caps-lock-reminder-presentation</var><a class="copiable-link" href="#index-User-Option-58"> &para;</a></span></dt>
+<dd><pre class="verbatim">How keyboard input reminds you that Caps Lock is on.
+‘tone’ plays the editable reminder tone without stopping main speech.
+‘spoken’ says Caps Lock after ordinary key feedback, or immediately for a
+modifier press.  This global choice requires ‘emacsvox-caps-lock-mode’.
+State-change and focus-entry announcements remain spoken in both cases.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">tone
+</pre>
+</dd></dl>
+
+<dl class="first-defvr first-defvar-alias-first-defvr def-block">
+<dt class="defvr defvar-alias-defvr def-line" id="index-User-Option-59"><span class="category-def">Variable: </span><span><strong class="def-name">User Option</strong> <var class="def-var-arguments">emacsvox-caps-lock-reminder-tone</var><a class="copiable-link" href="#index-User-Option-59"> &para;</a></span></dt>
+<dd><pre class="verbatim">Tone played for keyboard input while Caps Lock is on.
+Pitch is in Hz, duration in milliseconds and volume is a gain from 0 to 1.
+Shape describes waveform, optional pitch sweep and envelope.  Use the Caps
+Lock reminder tone editor to preview and adjust these global defaults.
+This applies only to the tone reminder, with ‘emacsvox-caps-lock-mode’ enabled;
+editing or saving it does not enable the mode or change the presentation.
+</pre>
+<p>Default Value:
+</p>
+<pre class="verbatim">(:pitch 160
+        :duration
+        400
+        :volume
+        0.3
+        :shape
+        (:waveform triangle
+                   :envelope
+                   (:attack-ms 5
+                               :decay-ms
+                               20
+                               :sustain-level
+                               0.4
+                               :release-ms
+                               45)))
+</pre>
+</dd></dl>
+
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="emacsvox_002dcaps_002dlock_002dsettings.html">emacsvox-caps-lock-settings</a>, Previous: <a href="emacsvox_002dcapitalization.html">emacsvox-capitalization</a>, Up: <a href="Emacsvox-Commands-And-Options.html">Emacsvox Commands And Options</a> &nbsp; [<a href="Reference-Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

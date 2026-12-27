@@ -38,12 +38,11 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Speech-Server-Protocols.html" accesskey="n" rel="next">Speech Server Protocols</a>, Up: <a href="Developer-Guide.html" accesskey="u" rel="up">Developer And Maintainer Guide</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Documentation-Maintenance-1"><span>20.1 Documentation Maintenance<a class="copiable-link" href="#Documentation-Maintenance-1"> &para;</a></span></h3>
+<h3 class="section" id="Documentation-Maintenance-1"><span>22.1 Documentation Maintenance<a class="copiable-link" href="#Documentation-Maintenance-1"> &para;</a></span></h3>
 
-<p>This chapter is for contributors changing the maintained manuals, generated
-reference, or public browser documentation.  Reports and internal notes do not
-require an Emacsvox build; use the smallest documentation target that covers
-the source being changed.
+<p>Start with the source of the information you want to change. You can
+preview the whole manual while editing Org prose without compiling
+Emacsvox. Reports and internal notes also need no Emacsvox build.
 </p>
 <ul class="mini-toc">
 <li><a href="#Choose-the-canonical-source" accesskey="1">Choose the canonical source</a></li>
@@ -51,54 +50,64 @@ the source being changed.
 <li><a href="#Publish-the-browser-manual" accesskey="3">Publish the browser manual</a></li>
 </ul>
 <div class="subsection-level-extent" id="Choose-the-canonical-source">
-<h4 class="subsection"><span>20.1.1 Choose the canonical source<a class="copiable-link" href="#Choose-the-canonical-source"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.1.1 Choose the canonical source<a class="copiable-link" href="#Choose-the-canonical-source"> &para;</a></span></h4>
 
-<p>The maintained Org master is <code class="code">docs/manual/emacsvox.org</code>.  Current-user chapters
-live under <code class="code">docs/manual/chapters/</code>, while developer and maintainer chapters
-live under <code class="code">docs/developer/</code>.  The source layout and fast authoring loop are
-summarised in <code class="code">docs/manual/README.org</code>.
+<p>The master file, <code class="code">docs/manual/emacsvox.org</code>, includes the user chapters
+in <code class="code">docs/manual/chapters/</code> and the developer guide in <code class="code">docs/developer/</code>.
+Use ADR 0004 to decide where a topic belongs. For example, the project
+overview is in <code class="code">README.org</code>, the instructions for first speech are in
+<code class="code">docs/manual/chapters/installation.org</code> and the checkout, byte-code and
+release procedures are in <code class="code">docs/developer/integration-maintenance.org</code>.
 </p>
-<p>The current project overview lives in <code class="code">README.org</code>, and the complete user
-installation path lives in <code class="code">docs/manual/chapters/installation.org</code>.  Source
-checkout, byte-code, and release procedures live in
-<code class="code">docs/developer/integration-maintenance.org</code>.  Submit changes through the
-Emacsvox repository at <a class="uref" href="https://github.com/bartbunting/emacsvox">https://github.com/bartbunting/emacsvox</a>.  Before
-changing a governed workflow or architecture, read <code class="code">AGENTS.md</code> and every
-accepted record under <code class="code">docs/adr/</code>.  Repository-local <code class="code">local.mk</code> selects the
-Emacs used by supported targets; Emacsvox requires Emacs 30.2 or newer.
+<p>Follow <code class="code">docs/manual/EDITORIAL_STYLE.org</code> for prose and
+<code class="code">docs/manual/README.org</code> for Org conventions and build targets.
+Submit changes through the <a class="uref" href="https://github.com/bartbunting/emacsvox">Emacsvox repository</a>. Before changing
+a workflow or the architecture, read <code class="code">AGENTS.md</code> and all the decisions
+under <code class="code">docs/adr/</code>. Repository checks use the Emacs selected by
+<code class="code">local.mk</code>, which must be version 30.2 or newer.
 </p>
-<p>Do not hand-edit generated references.  <code class="code">info/docs.texi</code> and <code class="code">info/keys.texi</code>
-come from the source documentation generator, and
-<code class="code">etc/aural-presentation-reference.org</code> comes from
-<code class="code">utils/emacsvox-aural-audit.el</code>.  The first two sources form the separately
-installed <code class="code">emacsvox-reference.info</code> manual.  Selected historical chapters form
-the separately installed <code class="code">emacsvox-heritage.info</code> manual.
+<p>Edit Lisp documentation at its source. The reference generator builds
+<code class="code">info/docs.texi</code> and <code class="code">info/keys.texi</code> for the separately installed
+<code class="code">emacsvox-reference.info</code> manual. The audit tool
+<code class="code">utils/emacsvox-aural-audit.el</code> generates
+<code class="code">etc/aural-presentation-reference.org</code>. Leave these generated files
+to their tools. Selected historical chapters form a separate manual,
+<code class="code">emacsvox-heritage.info</code>.
+</p>
+<p>When you rename a documented library, preserve its Info and HTML
+bookmarks in <code class="code">etc/docs-reference-aliases.txt</code>. On one line, list the
+former node name and its new destination, separated by a space. If a
+section has split, list the other destinations on the same line. Use
+current node names for all destinations. The generator checks them
+and adds links to the related sections.
 </p>
 </div>
 <div class="subsection-level-extent" id="Use-the-fast-authoring-workflow">
-<h4 class="subsection"><span>20.1.2 Use the fast authoring workflow<a class="copiable-link" href="#Use-the-fast-authoring-workflow"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.1.2 Use the fast authoring workflow<a class="copiable-link" href="#Use-the-fast-authoring-workflow"> &para;</a></span></h4>
 
-<p>Keep current operating instructions separate from historical accounts.  State
-which backend or platform a procedure applies to, avoid duplicating detailed
-protocol contracts across repositories, and link to the owning document.
-Apply the user-versus-developer audience test in ADR 0004 before choosing a
-source directory.
+<p>Keep current instructions separate from historical accounts. Identify
+the platform or speech server a procedure applies to. Link to the
+project that defines a protocol for its detailed contract.
 </p>
-<p>While editing Org prose, preview the complete manual without inspecting or
-rebuilding Lisp byte-code:
+<p>As you edit, preview the complete manual with the following command.
 </p>
 <div class="example">
 <pre class="example-preformatted">make docs-org-preview
 </pre></div>
 
-<p>Use ordinary Org code markup for keys (<kbd class="kbd">C-x C-f</kbd> or <kbd class="kbd">M-x term <kbd class="key">RET</kbd></kbd>) and
-verbatim markup for other literals (<code class="code">local.mk</code> or <code class="code">make docs-update</code>).
-The Texinfo exporter preserves keyboard and named-key formatting; standard
-Org text and HTML exports retain the key text. Within the manual, link to a
-named Info destination or an explicit Org anchor. A structural heading marked
-<code class="code">TEXINFO_NODE: no</code> cannot be used as an Info destination merely because HTML
-can link to it. Use the containing named node when appropriate, and described
-<code class="code">info:</code> links to other manuals. Check the result in both Info and HTML.
+<p>Use Org code markup for keys such as <kbd class="kbd">C-x C-f</kbd> and <kbd class="kbd">M-x term <kbd class="key">RET</kbd></kbd>.
+Mark each alternative separately and say what it does, for example
+“press <kbd class="kbd">n</kbd> for the next item or <kbd class="kbd">p</kbd> for the previous one”. A slash
+between adjacent spans can turn both shortcuts into a single key in
+the exported manual. Use verbatim markup for other literals such as
+<code class="code">local.mk</code> or <code class="code">make docs-update</code>. Texinfo preserves keyboard and named
+key formatting. Standard Org text and HTML exports retain the key text.
+</p>
+<p>Within the manual, link to a named Info node or an explicit Org anchor.
+A heading marked <code class="code">TEXINFO_NODE: no</code> can work as a link in HTML but has
+no Info node of its own. Link to its containing node or add an anchor
+at the passage. For another manual, use a described <code class="code">info:</code> link.
+Follow the links in both Info and HTML to check where they take you.
 </p>
 <p>Run <code class="code">make docs-org-text</code> for a complete UTF-8 text copy at
 <code class="code">.docs-preview/org-manual/emacsvox.txt</code>. Set <code class="code">DOCS_ORG_TEXT</code> to choose another
@@ -121,7 +130,7 @@ Commit the regenerated Info artifacts with their source changes.
 </p>
 </div>
 <div class="subsection-level-extent" id="Publish-the-browser-manual">
-<h4 class="subsection"><span>20.1.3 Publish the browser manual<a class="copiable-link" href="#Publish-the-browser-manual"> &para;</a></span></h4>
+<h4 class="subsection"><span>22.1.3 Publish the browser manual<a class="copiable-link" href="#Publish-the-browser-manual"> &para;</a></span></h4>
 
 <p>Org on <code class="code">master</code> is the canonical maintained manual source.  GitHub Pages serves
 the generated static files committed on the separate <code class="code">gh-pages</code> branch; never

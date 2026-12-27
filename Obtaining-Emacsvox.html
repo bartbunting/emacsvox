@@ -40,18 +40,17 @@ Next: <a href="Installing-Remote-Emacsvox.html" accesskey="n" rel="next">Install
 <hr>
 <h3 class="section" id="Before-You-Begin"><span>3.2 Before You Begin<a class="copiable-link" href="#Before-You-Begin"> &para;</a></span></h3>
 
-<p>Install <code class="code">git</code> to obtain the checkout. Emacsvox requires
-<a class="uref" href="https://www.gnu.org/software/emacs/download.html">Emacs 30.2 or newer</a>. WSL2 users can let the guided installer inspect an
-existing Emacs, suggest a suitable package, or offer an explicit source build.
-It does not begin an Emacs source build by default.
+<p>Install <code class="code">git</code> to obtain the checkout. On GNU/Linux and macOS, install
+<a class="uref" href="https://www.gnu.org/software/emacs/download.html">Emacs 30.2 or newer</a> and <code class="code">make</code>. Under WSL2, the guided installer
+checks your existing Emacs and can suggest a suitable package. It builds
+Emacs from source only if you ask it to.
 </p>
-<p>On GNU/Linux and macOS, install Emacs 30.2 or newer and <code class="code">make</code>. Omnivox 1.18.0
-or newer is the supported speech-server baseline. On macOS, use
-<a class="uref" href="https://brew.sh">Homebrew</a> for Omnivox as described in
-<a class="ref" href="Installing-An-Omnivox-Release-Binary.html">Installing An Omnivox Release Binary</a>; Emacs and Emacsvox are installed
-separately. Manual release-archive installation requires <code class="code">curl</code>, <code class="code">tar</code>, and
-<code class="code">sha256sum</code> on GNU/Linux or <code class="code">shasum</code> on macOS. GNU Texinfo is needed for
-building or editing the documentation, not for an ordinary installation.
+<p>Use Omnivox 1.18.0 or newer for speech. On macOS, use <a class="uref" href="https://brew.sh">Homebrew</a> for
+Omnivox as described in <a class="ref" href="Installing-An-Omnivox-Release-Binary.html">Installing an Omnivox release binary</a>.
+Install Emacs and Emacsvox separately. For a manual archive installation
+you need <code class="code">curl</code>, <code class="code">tar</code> and a checksum tool. Use <code class="code">sha256sum</code> on GNU/Linux
+or <code class="code">shasum</code> on macOS. You need GNU Texinfo only if you build or edit
+the documentation.
 </p>
 <p>Ubuntu 26.04 provides Emacs 30.2 as a distribution package. The same Emacs
 minimum applies to native Windows. On Emacs 30, install <code class="code">lua-mode</code> separately
@@ -136,7 +135,8 @@ advanced reproducible WSL2 build.
 <div class="subsection-level-extent" id="Use-the-guided-WSL2-installer">
 <h4 class="subsection"><span>3.2.3 Use the guided WSL2 installer<a class="copiable-link" href="#Use-the-guided-WSL2-installer"> &para;</a></span></h4>
 
-<p>For a local WSL2 desktop, first inspect the machine without changing it:
+<a class="anchor" id="wsl_002dguided_002dinstallation"></a>
+<p>For a local WSL2 desktop, start by checking the machine without changing it.
 </p>
 <div class="example">
 <pre class="example-preformatted">cd ~/src/emacsvox
@@ -161,17 +161,18 @@ prints one <code class="code">apt</code> command for you to review and run. The 
 
 <p>If you chose <code class="code">--build-emacs</code>, include that option in the installation command.
 It prepares the pinned stable Emacs for your user. The installer then downloads
-and verifies the matching Omnivox 1.18.0 Windows archive, records its path
+and verifies the matching Omnivox 1.20.0 Windows archive, records its path
 without editing a shell startup file, compiles Emacsvox, runs a diagnostic,
 and plays the final speech-server check. Later runs reuse the Emacs build and
 verified downloads.
 </p>
-<p>Routine compiler output is kept below <code class="code">$XDG_CACHE_HOME/emacsvox/logs</code>,
-normally <code class="code">~/.cache/emacsvox/logs</code>. If a build fails, the installer shows its
-final log lines and the complete log path. Continue only after hearing both
-the final tone and speech. You can then go to the final step in
-<a class="ref" href="Quick-Installation.html">Quick Installation</a> and start Emacsvox. Optional engines can wait until
-first speech is working.
+<p>The installer saves compiler output under <code class="code">$XDG_CACHE_HOME/emacsvox/logs</code>,
+normally <code class="code">~/.cache/emacsvox/logs</code>. If a build fails, you see the last
+few log lines and the path to the full log.
+</p>
+<p>Once you hear both the final tone and speech, run <code class="code">./bin/emacsvox</code> from
+the checkout and follow <a class="ref" href="Confirming-First-Speech.html">Confirming first speech</a>. You can add optional
+engines later.
 </p>
 </div>
 </div>

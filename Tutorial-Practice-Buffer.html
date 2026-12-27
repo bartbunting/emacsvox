@@ -40,28 +40,33 @@ Next: <a href="Tutorial-Reading.html" accesskey="n" rel="next">Lesson 1: read an
 <hr>
 <h3 class="section" id="Prepare-a-practice-buffer"><span>4.1 Prepare a practice buffer<a class="copiable-link" href="#Prepare-a-practice-buffer"> &para;</a></span></h3>
 
-<p>A buffer is Emacs&rsquo;s working copy of text. It need not have a file behind it.
-We will use a new buffer so that editing, undo, and temporary settings cannot
-change the supplied example or an existing document.
+<p>A <em class="emph">buffer</em> holds the text you work on in Emacs. Create one without an
+associated file so that you can edit a copy of the example, undo your
+changes and try temporary settings.
 </p>
 <ol class="enumerate">
 <li> Press <kbd class="kbd">C-x b</kbd>, enter <code class="code">evox-tutorial</code>, and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. If that name already
 belongs to work you want to keep, use an unused name such as
 <code class="code">evox-tutorial-2</code> and substitute it throughout these lessons.
-</li><li> Run <kbd class="kbd">M-x text-mode <kbd class="key">RET</kbd></kbd>. This starts with ordinary text rather than Org&rsquo;s
-structural commands. Press <kbd class="kbd">C-e m</kbd> to hear the buffer and mode.
-</li><li> Insert the practice text below. In a source checkout, you can use
-<kbd class="kbd">C-x i</kbd> and select <code class="code">docs/manual/examples/tutorial-practice.org</code> relative
-to that checkout. This inserts a copy; it does not visit or modify that
-file. Otherwise copy or type the displayed text into the empty buffer.
-</li><li> Press <kbd class="kbd">M-&lt;</kbd> to move to the beginning. <kbd class="kbd">C-e l</kbd> reads the current line.
-It should contain the heading <code class="code">* Practice note</code>.
+</li><li> Run <kbd class="kbd">M-x text-mode <kbd class="key">RET</kbd></kbd> to work with plain text. Press <kbd class="kbd">C-e m</kbd> to
+hear the buffer name and mode.
+</li><li> Copy or type the example below, from <code class="code">* Practice note</code> through
+<code class="code">#+end_src</code>. Keep the asterisks, brackets, vertical bars and line
+breaks. If you have a source checkout, you can instead press <kbd class="kbd">C-x i</kbd>
+and select <code class="code">docs/manual/examples/tutorial-practice.org</code> in that
+checkout. This inserts a copy and leaves the file unchanged.
+</li><li> If you copied from Info, remove the five spaces it adds at the start
+of each line. In the practice buffer, press <kbd class="kbd">C-x h</kbd> to select all
+the text, then <kbd class="kbd">C-u - 5 C-x <kbd class="key">TAB</kbd></kbd> to shift it five columns to the
+left. Here the minus sign and the digit 5 are separate keys.
+Skip this step if you inserted the file or typed the text yourself.
+</li><li> Press <kbd class="kbd">M-&lt;</kbd> to return to the beginning. Press <kbd class="kbd">C-e c</kbd> to check that
+the first character is an asterisk, then <kbd class="kbd">C-e l</kbd> to hear the line
+<code class="code">* Practice note</code>. Org needs the asterisks at the start of the line
+to recognise the headings in lesson 4.
 </li></ol>
 
-<p>The example is included here so you can use an installed Info or HTML manual
-without a source checkout. Preserve its asterisks, brackets, pipes, and line
-breaks. Those characters become useful in the structure lesson. The code at
-the end is for reading, not evaluation; do not run it.
+<p>The code at the end of the example is for reading. Leave it unevaluated.
 </p>
 <div class="example">
 <pre class="example-preformatted">* Practice note

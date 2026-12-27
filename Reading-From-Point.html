@@ -44,40 +44,40 @@ Next: <a href="Delayed-Phonetic-Reading.html" accesskey="n" rel="next">Hear Phon
 <a class="index-entry-id" id="index-stopping-and-restarting-reading"></a>
 <a class="index-entry-id" id="index-emacsvox_002dtracked_002dreading_002dmax_002dchars"></a>
 
-<p><kbd class="kbd">C-e i</kbd> starts reading at point and continues towards the accessible end of
-the buffer. Unlike a line or paragraph inspection, it advances point as
-sentence-oriented chunks complete. This requires a speech server supporting
-tracked playback completion. An unsupported server reports that limitation;
-it does not silently provide equivalent position tracking.
+<p>Press <kbd class="kbd">C-e i</kbd> to read from point to the end of the accessible text.
+Emacsvox advances point each time the speech server finishes a chunk.
+If the server cannot report completion, Emacsvox tells you that tracking
+is unavailable.
 </p>
-<p>Try it in an ordinary prose buffer, with no selection you need to preserve:
+<p>Try this in an ordinary prose buffer. Finish any selection first, since
+moving point changes the region.
 </p>
 <ol class="enumerate">
 <li> Find the passage you want and finish any search or prompt. Use <kbd class="kbd">C-a</kbd> for
 the beginning of its line and <kbd class="kbd">C-e l</kbd> to check it. For the beginning of
 the accessible buffer, use <kbd class="kbd">M-&lt;</kbd> instead.
-</li><li> Press <kbd class="kbd">C-e i</kbd> and listen without entering another command. The reading
-position advances by chunks, not by each spoken word.
-</li><li> Press <kbd class="kbd">C-e s</kbd> to stop without moving to a different passage. Then use
-<kbd class="kbd">C-e l</kbd> to inspect the retained line before editing or moving.
-</li><li> Press <kbd class="kbd">C-e i</kbd> again to start from the retained position. Part of the
-last chunk can be repeated; this is not an exact-word pause/resume control.
+</li><li> Press <kbd class="kbd">C-e i</kbd> and listen for a few sentences without typing.
+</li><li> Press <kbd class="kbd">C-e s</kbd> to stop. Point stays at the start of the unfinished
+chunk. Press <kbd class="kbd">C-e l</kbd> to check the line containing that position.
+</li><li> Press <kbd class="kbd">C-e i</kbd> again. You may hear part of the last sentence twice
+because reading restarts at the chunk boundary.
 </li></ol>
 
-<p>Stopping retains the beginning of the current chunk, not necessarily the last
-word you heard. Another user command interrupts tracked reading before
-performing its own action. A movement command therefore also changes the
-retained position, and ordinary typing can insert text there. Use the explicit Stop command when you
-want to listen, stop, and decide what to do next. An existing active region
-would change as point advances, so use <kbd class="kbd">C-e r</kbd>, not <kbd class="kbd">C-e i</kbd>, to check a selection.
+<p>Any other command interrupts reading before it acts. A movement command
+then moves point, and typing can insert text there. Use <kbd class="kbd">C-e s</kbd> when you
+want to decide what to do next. To check an active selection while keeping
+its endpoints, use <kbd class="kbd">C-e r</kbd>.
 </p>
-<p>Chunks prefer sentence boundaries and are bounded by
-<code class="code">emacsvox-tracked-reading-max-chars</code>, currently 280 source characters. This is
-not a word count or an exact acoustic position. Completion reaches the saved
-end of the accessible text; failure or interruption ends the reading session.
-You can inspect the text and issue a new reading command without restarting
-Emacs. On a backend without tracked support, read paragraphs or short regions,
-or use the untracked buffer form with the size/layout limitations above.
+<p>Emacsvox prefers to end a chunk at a sentence boundary. Each chunk has
+a limit of 280 source characters by default, set by
+<code class="code">emacsvox-tracked-reading-max-chars</code>. Reading ends at the position saved
+as the accessible end when you started, or earlier on interruption or
+failure. You can inspect your position and start another reading straight
+away.
+</p>
+<p>If your server lacks tracking support, read paragraphs or short regions.
+You can also use <kbd class="kbd">C-u C-e b</kbd> to read from point without tracking. For
+large requests, check the <a data-manual="emacsvox" href="./Reading-Without-Moving-Point.html#Reading-Without-Moving-Point">size limit and starting position</a>.
 </p>
 <p>For movement to another starting point, see <a data-manual="emacs" href="https://www.gnu.org/software/emacs/manual/html_node/emacs/Moving-Point.html#Moving-Point">Moving point</a> in the
 GNU Emacs Manual. The speech commands themselves belong to Emacsvox; their

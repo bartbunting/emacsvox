@@ -45,8 +45,23 @@ Next: <a href="Reading-From-Point.html" accesskey="n" rel="next">Read from point
 
 <p>Use <kbd class="kbd">C-e l</kbd> to check the line containing the next edit, <kbd class="kbd">C-e w</kbd> to hear its
 word, and <kbd class="kbd">C-e c</kbd> to inspect its character. Repeating <kbd class="kbd">C-e w</kbd> at the same
-position spells the word. These are reading commands, not movement commands.
-For a larger unit, <kbd class="kbd">C-e [</kbd> reads the paragraph and
+position spells the word. These commands leave point in place.
+</p>
+<a class="index-entry-id" id="index-spaces-and-tabs_002c-counting"></a>
+<a class="index-entry-id" id="index-C_002de-v-SPC"></a>
+<a class="index-entry-id" id="index-C_002de-C_002dM_002dSPC"></a>
+<a class="index-entry-id" id="index-emacsvox_002dspeak_002dspaces"></a>
+<a class="index-entry-id" id="index-emacsvox_002dspeak_002dspaces_002dat_002dpoint"></a>
+
+<p>Put point in a gap between words and press <kbd class="kbd">C-e v <kbd class="key">SPC</kbd></kbd> to count
+the visible spaces and tabs. Each tab counts as one character.
+Press <kbd class="kbd">C-e C-M-<kbd class="key">SPC</kbd></kbd> to check your position in the gap. If a fold
+hides the middle of three spaces, the last one is “Space 2 of 2”.
+On the folded space itself, Emacsvox reports “Hidden text”.
+Both commands answer each time you press them, even with message
+speech off. Neither changes your next paste.
+</p>
+<p>For a larger unit, <kbd class="kbd">C-e [</kbd> reads the paragraph and
 <kbd class="kbd">M-x emacsvox-speak-sentence <kbd class="key">RET</kbd></kbd> reads the sentence around point.
 </p>
 <p>A positive prefix changes line, sentence or paragraph reading to start at
@@ -67,20 +82,19 @@ preserves its endpoints and active selection. Speech follows pronunciation
 and presentation settings, so silence is not proof that the selected source
 contains no punctuation or whitespace. Inspect the boundaries before editing.
 </p>
-<p>Whole-buffer reading with <kbd class="kbd">C-e b</kbd>, or the untracked rest-of-buffer form
-<kbd class="kbd">C-u C-e b</kbd>, is useful for short text. Neither supplies the interruption
-position tracking described next. With the current default size limit,
-buffer or region requests of 40,000 characters or more fall back to
-windowful reading rather than reading the entire request. That helper removes
-other windows and reads a screenful from point. Use smaller passages to retain
-your window arrangement, or tracked reading when the backend supports it.
-The limit is recorded in <code class="code">ems--large-text-size</code>.
+<p>Press <kbd class="kbd">C-e b</kbd> to read the accessible buffer. In Info, this means the
+current node. You can also restrict a document by
+<a data-manual="emacs" href="https://www.gnu.org/software/emacs/manual/html_node/emacs/Narrowing.html#Narrowing">narrowing</a> it. Use <kbd class="kbd">C-u C-e b</kbd> to read from point to the end, or
+<kbd class="kbd">C-u -1 C-e b</kbd> to read from the beginning up to point. For tables,
+messages and other special views, try the application&rsquo;s own reader.
 </p>
-<p>These commands read the buffer&rsquo;s accessible text. In Info, that is the current
-node, not the entire manual; narrowing can also restrict a document. Folding,
-pronunciation and mode-specific presentation affect what you hear. Use the
-application&rsquo;s structural reader for tables, messages or other special views,
-and <a data-manual="emacs" href="https://www.gnu.org/software/emacs/manual/html_node/emacs/Narrowing.html#Narrowing">Narrowing</a> in the GNU Emacs Manual for restricted editing views.
+<p>By default, if you request 40,000 characters or more, Emacsvox reads
+up to one windowful within that range. With <kbd class="kbd">C-e b</kbd>, reading starts
+at the beginning of the screen row containing point. With a prefix,
+it starts at the beginning of the requested range. With <kbd class="kbd">C-e r</kbd>, it
+starts at the beginning of the selection even if point is at the end.
+Point, mark and your window arrangement stay in place. For longer
+reading that tracks where you stop, use <kbd class="kbd">C-e i</kbd> as described next.
 </p>
 </div>
 <hr>

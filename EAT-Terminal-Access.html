@@ -16,12 +16,13 @@
 <link href="Concept-Index.html" rel="index" title="Concept Index">
 <link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
 <link href="index.html" rel="up" title="Top">
-<link href="Running-Terminal-Based-Applications.html" rel="next" title="Running Terminal Based Applications">
-<link href="Agent-Shell.html" rel="prev" title="Agent Shell">
+<link href="Ghostel-Terminal-Access.html" rel="next" title="Ghostel Terminal Access">
+<link href="Terminal-Speech.html" rel="prev" title="Terminal Speech">
 <style type="text/css">
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
 -->
 </style>
@@ -34,43 +35,31 @@ span:hover a.copiable-link {visibility: visible}
 <div class="chapter-level-extent" id="EAT-Terminal-Access">
 <div class="nav-panel">
 <p>
-Next: <a href="Running-Terminal-Based-Applications.html" accesskey="n" rel="next">Term Terminal Access</a>, Previous: <a href="Agent-Shell.html" accesskey="p" rel="prev">Agent Shell</a>, Up: <a href="index.html" accesskey="u" rel="up">Emacsvox</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="Ghostel-Terminal-Access.html" accesskey="n" rel="next">Speech access to Ghostel</a>, Previous: <a href="Terminal-Speech.html" accesskey="p" rel="prev">Terminal Speech</a>, Up: <a href="index.html" accesskey="u" rel="up">Emacsvox</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h2 class="chapter" id="Speech-Access-To-EAT"><span>12 Speech Access To EAT<a class="copiable-link" href="#Speech-Access-To-EAT"> &para;</a></span></h2>
+<h2 class="chapter" id="Speech-Access-To-EAT"><span>13 Speech Access To EAT<a class="copiable-link" href="#Speech-Access-To-EAT"> &para;</a></span></h2>
 
 <a class="index-entry-id" id="index-EAT-terminal-emulator"></a>
-<a class="index-entry-id" id="index-terminal-accessibility"></a>
-<a class="index-entry-id" id="index-speech-access_002c-terminal"></a>
 <a class="index-entry-id" id="index-eat"></a>
 
-<p>EAT (Emulate A Terminal) is a third-party terminal emulator, commonly installed
-from NonGNU ELPA. Run <kbd class="kbd">M-x eat</kbd> to start it; a prefix argument creates or
-selects another terminal. Follow the <a data-manual="eat" href="https://elpa.nongnu.org/nongnu/doc/eat.html#Top">Eat User Manual</a> for installation,
-terminal setup, and EAT&rsquo;s complete command reference.
+<p>EAT (Emulate A Terminal) is a third-party Emacs package available
+from NonGNU ELPA. See the <a data-manual="eat" href="https://elpa.nongnu.org/nongnu/doc/eat.html#Top">Eat User Manual</a> for installation, terminal
+setup and the full command reference. Run <kbd class="kbd">M-x eat <kbd class="key">RET</kbd></kbd> to start a
+terminal. With a prefix argument you can create or select another one.
 </p>
-<p>EAT emulates the terminal, while the shell, router or other running program
-handles input and completion. Emacsvox speaks changes visible in the rendered
-screen. It cannot inspect the program&rsquo;s internal state or generate its
-completion candidates.
-</p>
-<p>First choose an input mode appropriate to the program. Then use automatic
-feedback for current work and explicit review for content you need to examine
-again. <kbd class="kbd">C-e S</kbd> opens focused EAT speech settings; those menu keys apply only
-while the menu is open, not to ordinary terminal input.
+<p>Try the first command in <a class="ref" href="Terminal-Speech.html">Terminal Speech</a>. Follow that guide to
+<a class="ref" href="Terminal-Command-Output.html">review shell replies</a>, <a class="ref" href="EAT-Screen-Review.html">inspect the screen</a> or <a class="ref" href="EAT-Feedback-Preferences.html">adjust speech</a>.
+It also covers <a class="ref" href="EAT-Full_002dscreen-Applications.html">full-screen applications</a> and <a class="ref" href="Terminal-Multiplexers.html">tmux and GNU Screen</a>.
 </p>
 
 <ul class="mini-toc">
 <li><a href="EAT-Input-Modes.html" accesskey="1">Input Modes And Completion Responsibilities</a></li>
-<li><a href="EAT-Automatic-Feedback.html" accesskey="2">Automatic Terminal Feedback</a></li>
-<li><a href="EAT-Terminal-Completion.html" accesskey="3">Terminal-side Completion</a></li>
-<li><a href="EAT-Screen-Review.html" accesskey="4">Explicit Review Commands</a></li>
-<li><a href="EAT-Feedback-Preferences.html" accesskey="5">Verbosity And Background Monitoring</a></li>
-<li><a href="EAT-Shell-Integration.html" accesskey="6">Shell Integration And Command Status</a></li>
-<li><a href="EAT-Passwords-And-Privacy.html" accesskey="7">Passwords And Sensitive Content</a></li>
-<li><a href="EAT-Clipboard-Trust.html" accesskey="8">Terminal-Controlled Clipboard Trust</a></li>
-<li><a href="EAT-Full_002dscreen-Applications.html" accesskey="9">Full-screen Applications And Limitations</a></li>
-<li><a href="EAT-In-Eshell.html">EAT In Eshell</a></li>
+<li><a href="EAT-Shell-Integration.html" accesskey="2">Shell Integration And Command Status</a></li>
+<li><a href="EAT-Passwords-And-Privacy.html" accesskey="3">Passwords And Sensitive Content</a></li>
+<li><a href="EAT-Clipboard-Trust.html" accesskey="4">Terminal-Controlled Clipboard Trust</a></li>
+<li><a href="EAT-Display-Limits.html" accesskey="5">Check the EAT display and local fixes</a></li>
+<li><a href="EAT-In-Eshell.html" accesskey="6">EAT In Eshell</a></li>
 </ul>
 </div>
 

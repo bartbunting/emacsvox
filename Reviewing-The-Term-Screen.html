@@ -22,7 +22,9 @@
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -37,56 +39,96 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Term-Help-And-Recovery.html" accesskey="n" rel="next">Help And Recovery</a>, Previous: <a href="Term-Speech-Feedback.html" accesskey="p" rel="prev">Automatic Speech Feedback</a>, Up: <a href="Running-Terminal-Based-Applications.html" accesskey="u" rel="up">Term Terminal Access</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Reviewing-The-Term-Screen-1"><span>13.4 Reviewing The Term Screen<a class="copiable-link" href="#Reviewing-The-Term-Screen-1"> &para;</a></span></h3>
+<h3 class="section" id="Reviewing-The-Term-Screen-1"><span>15.4 Reviewing The Term Screen<a class="copiable-link" href="#Reviewing-The-Term-Screen-1"> &para;</a></span></h3>
 
 <a class="index-entry-id" id="index-review-pointer_002c-Term"></a>
 <a class="index-entry-id" id="index-review-mode_002c-Term"></a>
 
-<p>The review pointer is independent of the terminal cursor. Moving it does not
-send keys or move the child application. It reviews the Term buffer, not the
-immutable snapshot used by EAT&rsquo;s frozen review. The normal prefix is <kbd class="kbd">C-t</kbd>:
+<p>Emacsvox gives you a second reading position in the live Term buffer.
+This review pointer is an invisible Emacs marker. The program has its
+own cursor. You can move the pointer without moving the cursor or
+sending a key to the program.
+</p>
+<p>Press <kbd class="kbd">C-t .</kbd> to put the pointer at the program cursor. Press <kbd class="kbd">C-t p</kbd>
+to hear the previous line and <kbd class="kbd">C-t n</kbd> to move forwards again. In
+character mode, <kbd class="kbd">C-c C-u C-t p</kbd> moves up to four lines. At the
+first line, another <kbd class="kbd">C-t p</kbd> says “Top of screen”. At the last
+line, another <kbd class="kbd">C-t n</kbd> says “Bottom of screen”.
+</p>
+<p>When the program repaints the screen, the text under the pointer can
+change. Press <kbd class="kbd">C-e q r</kbd> for a copy that stays still.
 </p>
 <dl class="table">
-<dt><kbd class="kbd">C-t .</kbd></dt>
-<dd><p>Place the review pointer at the terminal cursor and announce its coordinates.
+<dt><kbd class="kbd">C-t ,</kbd></dt>
+<dd><p>Hear the pointer position.
 </p></dd>
-<dt><kbd class="kbd">C-t p</kbd></dt>
-<dt><kbd class="kbd">C-t n</kbd></dt>
-<dd><p>Move to the previous or next line and speak it. <kbd class="kbd">C-t &lt;up&gt;</kbd> and
+<dt><kbd class="kbd">C-t TAB</kbd></dt>
+<dd><p>Hear the program cursor position.
+</p></dd>
+<dt><kbd class="kbd">C-t C-p</kbd></dt>
+<dd><p>Toggle pointer mode. With it on, the default, the pointer
+stays independent. With it off, new output moves the pointer to the
+program cursor.
+</p></dd>
+<dt><kbd class="kbd">C-t p, C-t n</kbd></dt>
+<dd><p>Move by line and speak it. <kbd class="kbd">C-t &lt;up&gt;</kbd> and
 <kbd class="kbd">C-t &lt;down&gt;</kbd> are equivalent.
 </p></dd>
-<dt><kbd class="kbd">C-t &lt;left&gt;</kbd></dt>
-<dt><kbd class="kbd">C-t &lt;right&gt;</kbd></dt>
-<dd><p>Move by a character and speak the destination.
+<dt><kbd class="kbd">C-t &lt;left&gt;, C-t &lt;right&gt;</kbd></dt>
+<dd><p>Move by character and hear the destination.
 </p></dd>
-<dt><kbd class="kbd">C-t M-b</kbd></dt>
-<dt><kbd class="kbd">C-t M-f</kbd></dt>
-<dd><p>Move backward or forward by a word and speak it.
+<dt><kbd class="kbd">C-t M-b, C-t M-f</kbd></dt>
+<dd><p>Move by word and hear the destination.
 </p></dd>
-<dt><kbd class="kbd">C-t l</kbd></dt>
-<dt><kbd class="kbd">C-t w</kbd></dt>
-<dt><kbd class="kbd">C-t c</kbd></dt>
-<dd><p>Read the line, word, or character at the review pointer without moving.
+<dt><kbd class="kbd">C-t a, C-t e</kbd></dt>
+<dd><p>Move to the left or right edge of the line.
+</p></dd>
+<dt><kbd class="kbd">C-t &lt;, C-t &gt;</kbd></dt>
+<dd><p>Move to the top of the screen or end of the buffer.
+</p></dd>
+<dt><kbd class="kbd">C-t l, C-t w, C-t c</kbd></dt>
+<dd><p>Read the line, word or character at the pointer.
 </p></dd>
 <dt><kbd class="kbd">C-t SPC</kbd></dt>
-<dd><p>Read from the pointer to the current end of the Term buffer.
+<dd><p>Read from the pointer to the end of the buffer.
 </p></dd>
 <dt><kbd class="kbd">C-t s</kbd></dt>
-<dd><p>Ask for text, search forward from the pointer, and read the matching line.
+<dd><p>Search forwards from the pointer and read the matching line.
+</p></dd>
+<dt><kbd class="kbd">C-t h, C-t H</kbd></dt>
+<dd><p>Move to the next or previous change of highlighting
+and read the line there.
 </p></dd>
 </dl>
 
-<p>In character mode, <kbd class="kbd">C-t q</kbd> enters dedicated review. Ordinary keys then stay
-in review rather than reaching the child. Use <kbd class="kbd">p</kbd>, <kbd class="kbd">n</kbd>, arrows, <kbd class="kbd">M-b</kbd>,
-<kbd class="kbd">M-f</kbd>, <kbd class="kbd">l</kbd>, <kbd class="kbd">w</kbd>, <kbd class="kbd">c</kbd>, and <kbd class="kbd">s</kbd> without the prefix. <kbd class="kbd">q</kbd> returns to character
-mode. To copy text, set one endpoint with <kbd class="kbd">m</kbd>, move the pointer, then press
-<kbd class="kbd">y</kbd> to copy the region to the kill ring.
+<p>In character mode, press <kbd class="kbd">C-t q</kbd> for dedicated review. Use the same
+commands without <kbd class="kbd">C-t</kbd>. For example, press <kbd class="kbd">p</kbd> and <kbd class="kbd">n</kbd> to review
+successive lines. Press <kbd class="kbd">q</kbd> to return to character mode.
 </p>
-<p>Named rectangular regions and focus/filter windows are advanced,
-coordinate-based facilities. Consult the live mode Help and generated
-reference before using them; remember the character-mode Help prefix when
-ordinary Emacs keys would otherwise reach the child.
+<p>To copy a passage, press <kbd class="kbd">C-t m</kbd> to mark one end and move the pointer
+to the other. Press <kbd class="kbd">C-t y</kbd> to copy to the kill ring or <kbd class="kbd">C-t x</kbd> to
+copy to a register. <kbd class="kbd">C-t v</kbd> sends register text directly to the
+program. A newline in that text can submit a command.
 </p>
+<p>To monitor a rectangle, place the mark and pointer at opposite corners
+and press <kbd class="kbd">C-t C-w</kbd>. Enter a number, then choose whether to extend
+to the right and left edges. The corner cells are included. Term&rsquo;s
+live pointer reports row and column numbers from zero. The shared
+<a class="ref" href="Frozen-Terminal-Review.html#terminal_002dregions">numbered region commands</a> describe the same cells starting at one.
+</p>
+<ul class="itemize mark-bullet">
+<li>Press <kbd class="kbd">C-t 1</kbd> to read region 1, or another digit for that number.
+Use <kbd class="kbd">C-t <kbd class="key">RET</kbd></kbd> to read any number and <kbd class="kbd">C-t C-d</kbd> to hear its bounds.
+</li><li>Press <kbd class="kbd">C-t C-f</kbd> to choose the focus, the region to read in full.
+Press <kbd class="kbd">C-t f</kbd> to choose the filter, the region to watch for changes.
+Enter zero at either prompt to turn that setting off.
+</li><li><kbd class="kbd">C-t C-a</kbd> toggles focus on region 1. <kbd class="kbd">C-t A</kbd> toggles the filter on
+region 1. If a different region is active, the first press clears
+that setting.
+</li><li>Use <kbd class="kbd">C-e q g c</kbd> to copy a numbered region. In an editable draft,
+<kbd class="kbd">C-t C-y</kbd> inserts region text at point.
+</li></ul>
+
 </div>
 <hr>
 <div class="nav-panel">

@@ -89,6 +89,27 @@ on disk. For a separate review version, use <a class="ref" href="Saving-A-Workin
 than renaming the buffer and assuming that changed its destination.
 </p>
 </div>
+<div class="subsection-level-extent" id="Choose-a-spelling-correction">
+<h4 class="subsection"><span>9.2.3 Choose a spelling correction<a class="copiable-link" href="#Choose-a-spelling-correction"> &para;</a></span></h4>
+
+<a class="anchor" id="flyspell_002dcorrections"></a>
+<a class="index-entry-id" id="index-spelling_002c-hearing-correction-suggestions"></a>
+<a class="index-entry-id" id="index-Flyspell_002c-numbered-corrections"></a>
+
+<p>With Flyspell mode active and the optional <code class="code">flyspell-correct</code> package
+installed, put point on a flagged word and press <kbd class="kbd">C-x .</kbd>. With native
+completion and Vertico enabled, you hear the prompt, the number of
+suggestions and the selected suggestion. As you browse, each numbered
+suggestion gives its word, its quick key and then its spelling. For example,
+if the first choice is <em class="emph">test</em>, you hear “test, one, t e s t”. Actions such
+as saving a word to the dictionary keep their own labels.
+</p>
+<p>Press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> on the replacement you want, then use <kbd class="kbd">C-e l</kbd> to hear the
+corrected sentence. Press <kbd class="kbd">C-g</kbd> in the list to leave the word as written.
+To change the cue you hear when reading past a flagged word, open
+<kbd class="kbd">C-e H s f</kbd> for <em class="emph">Spelling feedback</em>.
+</p>
+</div>
 <hr>
 <div class="nav-panel">
 <p>

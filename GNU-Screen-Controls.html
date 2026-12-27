@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>GNU Screen Controls (Emacsvox User Manual)</title>
+
+<meta name="description" content="GNU Screen Controls (Emacsvox User Manual)">
+<meta name="keywords" content="GNU Screen Controls (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Terminal-Multiplexers.html" rel="up" title="Terminal Multiplexers">
+<link href="tmux-Controls.html" rel="prev" title="tmux Controls">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="GNU-Screen-Controls">
+<div class="nav-panel">
+<p>
+Previous: <a href="tmux-Controls.html" accesskey="p" rel="prev">Use tmux prompts, choosers and help</a>, Up: <a href="Terminal-Multiplexers.html" accesskey="u" rel="up">Hear a shell inside tmux or GNU Screen</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Use-GNU-Screen-prompts_002c-lists-and-help"><span>12.6.3 Use GNU Screen prompts, lists and help<a class="copiable-link" href="#Use-GNU-Screen-prompts_002c-lists-and-help"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-GNU-Screen_002c-questions-and-window-list"></a>
+<a class="index-entry-id" id="index-GNU-Screen_002c-help-and-copy-mode"></a>
+<a class="index-entry-id" id="index-incremental-search_002c-GNU-Screen-copy-mode"></a>
+<a class="index-entry-id" id="index-C_002da-_0022-_0028GNU-Screen_0029"></a>
+<a class="index-entry-id" id="index-C_002da-A-_0028GNU-Screen_0029"></a>
+<a class="index-entry-id" id="index-C_002da-k-_0028GNU-Screen_0029"></a>
+<a class="index-entry-id" id="index-C_002da-_003f-_0028GNU-Screen_0029"></a>
+<a class="index-entry-id" id="index-C_002da-_005b-_0028GNU-Screen_0029"></a>
+
+<p>Use semi-character or character mode with a numbered caption,
+foreground speech on and output set to Automatic or On. The examples
+use Screen’s usual prefix, <kbd class="kbd">C-a</kbd>. Release it before the next key.
+</p>
+<p>Press <kbd class="kbd">C-a &quot;</kbd> (double quote) to choose a window. You hear its number
+and name. Press Up or Down to move, or <kbd class="kbd">/</kbd> to search the list. Press
+<kbd class="kbd">m</kbd> to change the order. Listen for the window now highlighted, then
+press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to select it. To cancel a search or leave the list,
+send <kbd class="kbd">C-g</kbd>. In EAT semi-character mode press <kbd class="kbd">C-q C-g</kbd>.
+Use <kbd class="kbd">C-a w</kbd> for a quick list without opening the chooser.
+</p>
+<p>To rename the current window, press <kbd class="kbd">C-a A</kbd>. You hear “Window title”
+and the existing name. Edit it and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to hear the new name
+from the caption. You can cancel as in the window list. Use <kbd class="kbd">C-a '</kbd>
+(apostrophe) to enter a window number and <kbd class="kbd">C-a :</kbd> for a Screen command.
+</p>
+<p>With <kbd class="kbd">C-a k</kbd>, Screen asks whether to kill the current window.
+Capital <kbd class="kbd">K</kbd> in the window list asks about the highlighted window.
+Press <kbd class="kbd">C-e q b</kbd> to repeat the question. Press lowercase <kbd class="kbd">n</kbd> to
+cancel. Answering <kbd class="kbd">y</kbd> can end the program in that window. If you
+hear that the region is too narrow, check the screen before typing.
+Screen may have returned to the program without asking the question.
+</p>
+<p>To detach, press <kbd class="kbd">C-a d</kbd> (lowercase d). Take care with <kbd class="kbd">C-a D</kbd>.
+Screen can show just “D” for the power detach question. You hear a
+warning because confirming can log you out. Use <kbd class="kbd">n</kbd> to cancel.
+</p>
+<p>Press <kbd class="kbd">C-a ?</kbd> for help. You hear the page number when visible and
+the keys for advancing or closing help. The arrows do not move
+through the bindings. Choose how to read them.
+</p>
+<ul class="itemize mark-bullet">
+<li>Press <kbd class="kbd">C-e q b</kbd> to hear the commands and keys on this page.
+</li><li>Press <kbd class="kbd">C-e q r</kbd> to browse a frozen copy in the same Emacs window.
+You start at the top of the help page. Use <kbd class="kbd">n</kbd> and <kbd class="kbd">p</kbd> to move
+by row, then <kbd class="kbd">q</kbd> to return to Screen.
+</li></ul>
+
+<p>Back in Screen, press <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> for the next page or <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to close help.
+On the last page, either key closes help. For the manual, use
+<kbd class="kbd">M-x man <kbd class="key">RET</kbd> screen <kbd class="key">RET</kbd></kbd> in semi-character mode or run <code class="code">man screen</code>
+at the shell.
+</p>
+<p>Press <kbd class="kbd">C-a [</kbd> (left bracket) to enter copy mode. You can now browse
+output from earlier in this Screen window. Use Up and Down to hear a
+line, Left and Right for a character, or <kbd class="kbd">b</kbd>, <kbd class="kbd">w</kbd> and <kbd class="kbd">e</kbd> for a word.
+</p>
+<p>To find earlier output, press <kbd class="kbd">C-r</kbd> and type part of a line. Screen
+searches backwards as you type. This is incremental search. Use <kbd class="kbd">C-s</kbd>
+to search forwards. Typing follows your echo settings. Press <kbd class="kbd">C-r</kbd>
+again for the previous match or <kbd class="kbd">C-s</kbd> for the next one. You hear the
+matching line or a warning if the search fails.
+</p>
+<p>Press Escape to keep the match. After a short pause, you hear the
+line. To return to your starting position, send <kbd class="kbd">C-g</kbd>. In EAT
+semi-character mode press <kbd class="kbd">C-q C-g</kbd>. Both actions leave you in
+copy mode. If you prefer to enter the whole search first,
+press <kbd class="kbd">/</kbd> to search forwards or <kbd class="kbd">?</kbd> to search backwards, type the
+text and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>.
+</p>
+<p>Press <kbd class="kbd"><kbd class="key">SPC</kbd></kbd> to set the first mark. Move to the other end and listen
+for a cue when the highlighting changes at the cursor. Press <kbd class="kbd"><kbd class="key">SPC</kbd></kbd>
+again to copy. You hear the character count when Screen reports it.
+The confirmation omits the copied text. Press <kbd class="kbd">q</kbd> to leave without
+copying. <kbd class="kbd">C-a ]</kbd> (right bracket) pastes Screen’s buffer into the
+program. Pasting can run commands in a shell.
+</p>
+<p>If you hear “Redisplay requested” after <kbd class="kbd">C-a l</kbd> or a similar
+acknowledgement, the terminal sent the keys and Emacsvox could not confirm
+the result. Screen can repeat a message without changing the display.
+Check the result with <kbd class="kbd">C-e q b</kbd> or <kbd class="kbd">C-e q r</kbd> before repeating a command.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Previous: <a href="tmux-Controls.html">Use tmux prompts, choosers and help</a>, Up: <a href="Terminal-Multiplexers.html">Hear a shell inside tmux or GNU Screen</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

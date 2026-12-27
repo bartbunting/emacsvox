@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>tmux Controls (Emacsvox User Manual)</title>
+
+<meta name="description" content="tmux Controls (Emacsvox User Manual)">
+<meta name="keywords" content="tmux Controls (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Terminal-Multiplexers.html" rel="up" title="Terminal Multiplexers">
+<link href="GNU-Screen-Controls.html" rel="next" title="GNU Screen Controls">
+<link href="Terminal-Multiplexer-Settings.html" rel="prev" title="Terminal Multiplexer Settings">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+kbd.key {font-style: normal}
+span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="tmux-Controls">
+<div class="nav-panel">
+<p>
+Next: <a href="GNU-Screen-Controls.html" accesskey="n" rel="next">Use GNU Screen prompts, lists and help</a>, Previous: <a href="Terminal-Multiplexer-Settings.html" accesskey="p" rel="prev">Choose editing and output independently</a>, Up: <a href="Terminal-Multiplexers.html" accesskey="u" rel="up">Hear a shell inside tmux or GNU Screen</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Use-tmux-prompts_002c-choosers-and-help"><span>12.6.2 Use tmux prompts, choosers and help<a class="copiable-link" href="#Use-tmux-prompts_002c-choosers-and-help"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-tmux_002c-questions-and-menus"></a>
+<a class="index-entry-id" id="index-session-and-window-names_002c-tmux"></a>
+<a class="index-entry-id" id="index-paste-buffers_002c-tmux"></a>
+<a class="index-entry-id" id="index-incremental-search_002c-tmux-copy-mode"></a>
+<a class="index-entry-id" id="index-C_002db-_005b-_0028tmux_0029"></a>
+<a class="index-entry-id" id="index-C_002db-w-_0028tmux_0029"></a>
+<a class="index-entry-id" id="index-C_002db-s-_0028tmux_0029"></a>
+<a class="index-entry-id" id="index-C_002db-_003d-_0028tmux_0029"></a>
+<a class="index-entry-id" id="index-C_002db-_003f-_0028tmux_0029"></a>
+<a class="index-entry-id" id="index-C_002db-_0024-_0028tmux_0029"></a>
+<a class="index-entry-id" id="index-C_002db-x-_0028tmux_0029"></a>
+
+<p>Start in semi-character or character mode with foreground speech on
+and a visible <code class="code">tmux</code> status bar. Use Automatic or On for output.
+These examples use the default <code class="code">tmux</code> prefix, <kbd class="kbd">C-b</kbd>. Press <kbd class="kbd">C-e q b</kbd>
+to repeat the current question, field or choice. If <kbd class="kbd">C-e q w</kbd> says
+“tmux controls cover the layout”, leave the control before checking
+the pane positions again.
+</p>
+<p>To find a window, press <kbd class="kbd">C-b w</kbd>. You might hear “Windows. Window 0,
+bash, collapsed”. Press Right to expand the window, then Down to
+hear a pane. Use Up and Down to browse, Left to collapse a branch,
+and <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to select. You hear where input now goes. Press <kbd class="kbd">q</kbd> to
+leave without selecting. Use <kbd class="kbd">C-b s</kbd> to choose a session. You hear
+the destination session as well as the window, even when both
+sessions have a window 0.
+</p>
+<p>In a chooser, <kbd class="kbd">t</kbd> tags or untags the current item. When the highlight
+advances, you hear the change first and then the item you reached.
+Use <kbd class="kbd">T</kbd> to clear tags. A spoken count covers only visible tags.
+Press <kbd class="kbd">O</kbd> to change the sort order or <kbd class="kbd">r</kbd> to reverse it. You hear the
+order when the preview heading shows it. Press <kbd class="kbd">v</kbd> to change the
+preview and listen for its size or whether it is visible.
+</p>
+<p>To rename a session, press <kbd class="kbd">C-b $</kbd> (dollar). You hear “Rename session”
+and its existing name. For the window name, use <kbd class="kbd">C-b ,</kbd> (comma).
+Edit the field and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to submit. To cancel, send <kbd class="kbd">C-g</kbd>.
+In EAT semi-character mode use <kbd class="kbd">C-q C-g</kbd>. The same editing and
+output choices apply to the command prompt on <kbd class="kbd">C-b :</kbd>.
+</p>
+<p>With <kbd class="kbd">C-b x</kbd>, <code class="code">tmux</code> asks whether to close the current pane. Listen
+for its number. With <kbd class="kbd">C-b &amp;</kbd>, it asks about the whole window by
+name. Press lowercase <kbd class="kbd">n</kbd> to cancel. Lowercase <kbd class="kbd">y</kbd> can end the
+programs running in the pane or window. If you miss the question,
+repeat it with <kbd class="kbd">C-e q b</kbd> before answering.
+</p>
+<p><strong class="strong">Take care in the window and pane menus.</strong> With the default bindings
+in <code class="code">tmux</code> 3.6, <kbd class="kbd">C-b &lt;</kbd> can open the window menu on Kill. <kbd class="kbd">C-b &gt;</kbd>
+opens the pane menu. Kill and Respawn in these menus can take effect
+immediately. Emacsvox warns you as you move onto either item. Press
+<kbd class="kbd">q</kbd> to leave the menu safely.
+</p>
+<p>Press <kbd class="kbd">C-b ?</kbd> to hear the first key binding. Up and Down read the key
+and its description on each line. Press <kbd class="kbd">q</kbd> to leave help. To check
+one binding, press <kbd class="kbd">C-b /</kbd> and then the key after the prefix.
+For example, <kbd class="kbd">C-b C-Left</kbd> requests a resize to the left. In EAT
+semi-character mode, send the modified arrow with <kbd class="kbd">C-b C-q C-Left</kbd>.
+</p>
+<p>Use <kbd class="kbd">C-b [</kbd> (left bracket) to enter copy mode and browse earlier
+output. Up and Down read a line. Left and Right read the character
+you reach. The other keys depend on the copy-mode bindings in <code class="code">tmux</code>.
+</p>
+<ul class="itemize mark-bullet">
+<li>With Emacs keys, move by word with <kbd class="kbd">M-b</kbd> and <kbd class="kbd">M-f</kbd>. Send <kbd class="kbd">C-<kbd class="key">SPC</kbd></kbd>
+to start a selection. In semi-character mode, use <kbd class="kbd">C-q C-@</kbd>.
+Move to the other end and press <kbd class="kbd">C-w</kbd> to copy and leave copy mode.
+To search as you type, press <kbd class="kbd">C-r</kbd> for “Search up” or <kbd class="kbd">C-s</kbd> for
+“Search down”. Type the text and repeat the key to find another
+match. You hear the line when the highlight distinguishes it from
+the other matches. If you hear only a search request, press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>
+to leave the search field and check the result.
+</li><li>With vi keys, use <kbd class="kbd">b</kbd>, <kbd class="kbd">w</kbd> and <kbd class="kbd">e</kbd> for words. Start a selection with
+<kbd class="kbd"><kbd class="key">SPC</kbd></kbd> or select a line with <kbd class="kbd">V</kbd>. Move and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd> to copy.
+Use <kbd class="kbd">?</kbd> to search backwards or <kbd class="kbd">/</kbd> to search forwards. Type the
+text and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>.
+</li></ul>
+
+<p>When you finish a search with <kbd class="kbd"><kbd class="key">RET</kbd></kbd>, you hear the matching line and
+the match count when <code class="code">tmux</code> displays it. Use <kbd class="kbd">n</kbd> to repeat the search.
+</p>
+<p>As you extend a selection, a cue accompanies the line, word or
+character when Emacsvox can confirm the change in highlighting.
+Press <kbd class="kbd">q</kbd> to leave copy mode without copying.
+“Copy requested” means the key was sent. The acknowledgement omits
+the copied text. You may also hear “Refresh requested” after <kbd class="kbd">C-b r</kbd>.
+In both cases, check the result before relying on it.
+</p>
+<p>Paste buffers belong to <code class="code">tmux</code> and can contain private text. Use
+<kbd class="kbd">C-b #</kbd> to check names and sizes. With <kbd class="kbd">C-b =</kbd> (equals), you first
+hear the selected buffer name. Moving to another buffer also reads
+the first visible preview line when it matches that name. Use <kbd class="kbd">q</kbd>
+to leave. Pressing <kbd class="kbd"><kbd class="key">RET</kbd></kbd> pastes the choice. <kbd class="kbd">C-b ]</kbd> pastes the most
+recent buffer directly. Pasting can run commands in the shell.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="GNU-Screen-Controls.html">Use GNU Screen prompts, lists and help</a>, Previous: <a href="Terminal-Multiplexer-Settings.html">Choose editing and output independently</a>, Up: <a href="Terminal-Multiplexers.html">Hear a shell inside tmux or GNU Screen</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

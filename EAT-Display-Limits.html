@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.2, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>EAT Display Limits (Emacsvox User Manual)</title>
+
+<meta name="description" content="EAT Display Limits (Emacsvox User Manual)">
+<meta name="keywords" content="EAT Display Limits (Emacsvox User Manual)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="Concept-Index.html" rel="index" title="Concept Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="EAT-Terminal-Access.html" rel="up" title="EAT Terminal Access">
+<link href="EAT-In-Eshell.html" rel="next" title="EAT In Eshell">
+<link href="EAT-Clipboard-Trust.html" rel="prev" title="EAT Clipboard Trust">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+kbd.kbd {font-style: oblique}
+span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
+
+
+</head>
+
+<body lang="en">
+<div class="section-level-extent" id="EAT-Display-Limits">
+<div class="nav-panel">
+<p>
+Next: <a href="EAT-In-Eshell.html" accesskey="n" rel="next">EAT In Eshell</a>, Previous: <a href="EAT-Clipboard-Trust.html" accesskey="p" rel="prev">Terminal-Controlled Clipboard Trust</a>, Up: <a href="EAT-Terminal-Access.html" accesskey="u" rel="up">Speech Access To EAT</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h3 class="section" id="Check-the-EAT-display-and-local-fixes"><span>13.5 Check the EAT display and local fixes<a class="copiable-link" href="#Check-the-EAT-display-and-local-fixes"> &para;</a></span></h3>
+
+<p>If feedback is late, try a smaller window and check that EAT is
+byte-compiled. Follow the <a data-manual="emacsvox" href="./Terminal-Display-Recovery.html#Terminal-Display-Recovery">display checks</a> if a program draws a box
+incorrectly or stops speaking after a split. For EAT&rsquo;s own display
+options, see the <a data-manual="eat" href="https://elpa.nongnu.org/nongnu/doc/eat.html#Top">Eat User Manual</a>.
+</p>
+<p>EAT reports text and styling. Screen review cannot tell you the
+target of a hyperlink, describe an image such as a sixel graphic
+or identify the application&rsquo;s internal focus.
+</p>
+<p>The original EAT 0.9.4 from NonGNU ELPA has several display problems
+that affect what you can hear and review.
+</p>
+<ul class="itemize mark-bullet">
+<li>Scrolling in a lower pane or deleting lines through the bottom of
+a pane can disrupt the display. If the pane boundary disappears or
+line reading stops, try <kbd class="kbd">C-b r</kbd> in <code class="code">tmux</code> or <kbd class="kbd">C-a l</kbd> in GNU Screen to
+redraw the display. The problem can return on the next scroll.
+</li><li>If you shrink a window while an application fills only part of the
+alternate screen, EAT can move the cursor to the last row of text.
+Check the cursor row with <kbd class="kbd">C-e q l</kbd> before continuing.
+</li><li>On Emacs 31, a program drawing a box with terminal graphics can lose
+the rest of that update, including a result after the box. If the
+program offers plain text output, try that option. If <code class="code">dialog</code> or
+<code class="code">alsamixer</code> stops drawing a border, try putting <code class="code">NCURSES_NO_UTF8_ACS=1</code>
+before the command. For example, run <code class="code">NCURSES_NO_UTF8_ACS=1 alsamixer</code>.
+</li><li>When a program changes the shape of the cursor, the instruction
+can arrive in two parts. EAT can then lose the rest of the update.
+If a confirmation is missing from both speech and the screen, check
+whether the command succeeded before you repeat it.
+</li><li>If a double-width character arrives when only one column remains on
+the row, Emacs can stop responding.
+</li></ul>
+
+<ul class="mini-toc">
+<li><a href="#Check-local-EAT-fixes" accesskey="1">Check local EAT fixes</a></li>
+</ul>
+<div class="subsection-level-extent" id="Check-local-EAT-fixes">
+<h4 class="subsection"><span>13.5.1 Check local EAT fixes<a class="copiable-link" href="#Check-local-EAT-fixes"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-EAT-patch-warning"></a>
+<a class="index-entry-id" id="index-upgrading-EAT"></a>
+
+<p>If you run Emacsvox from a source checkout, you can apply local fixes
+for the display problems above and for <a data-manual="emacsvox" href="./EAT-Passwords-And-Privacy.html#EAT-Passwords-And-Privacy">concealment with reverse video</a>.
+They affect every Emacs session that uses the same EAT package.
+Even with the fixes, EAT can drop accents sent as separate marks.
+You may hear or copy a plain e where you expected é. Keep enough
+<a data-manual="emacsvox" href="./EAT-Input-Modes.html#EAT-Input-Modes">scrollback</a> for the visible screen.
+</p>
+<p>From the top of the checkout, run <kbd class="kbd">make eat-patches-check</kbd> in a shell.
+Check the package directory it reports. If you keep Emacs packages
+elsewhere, set <code class="code">EMACSVOX_PACKAGE_DIRECTORY</code> to your ELPA directory.
+For a recognised copy of EAT 0.9.4 that needs updating, run
+<kbd class="kbd">make eat-patches-apply</kbd>. It tests a copy, saves the previous files and
+reports the backup directory. Start a fresh Emacs to use the fixes.
+</p>
+<p>To undo the installation, run <kbd class="kbd">make eat-patches-restore EAT_BACKUP=&quot;directory&quot;</kbd>
+with the directory it reported, then start a fresh Emacs. Restore
+refuses to overwrite a later change.
+</p>
+<p>An upgrade can replace the fixes. After you apply them, Emacsvox
+checks the files when EAT first loads in each session. If they
+differ, you hear “EAT no longer matches its patch record” and the
+check command. You can also find the warning in <code class="code">*Messages*</code>. Opening
+another terminal in that session does not repeat it.
+</p>
+<p>Run <kbd class="kbd">make eat-patches-check</kbd> again. Emacsvox never reapplies fixes
+automatically. A different version may already include them. To test
+a version you trust without changing the package, run
+<kbd class="kbd">make eat-patches-probe</kbd>.
+</p>
+</div>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="EAT-In-Eshell.html">EAT In Eshell</a>, Previous: <a href="EAT-Clipboard-Trust.html">Terminal-Controlled Clipboard Trust</a>, Up: <a href="EAT-Terminal-Access.html">Speech Access To EAT</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

@@ -23,6 +23,7 @@ a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 kbd.kbd {font-style: oblique}
 kbd.key {font-style: normal}
 span:hover a.copiable-link {visibility: visible}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="https://www.w3.org/StyleSheets/Core/Modernist">
@@ -37,19 +38,30 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Term-Input-Modes.html" accesskey="n" rel="next">Character And Line Input Modes</a>, Up: <a href="Running-Terminal-Based-Applications.html" accesskey="u" rel="up">Term Terminal Access</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="Concept-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h3 class="section" id="Starting-Term-1"><span>13.1 Starting Term<a class="copiable-link" href="#Starting-Term-1"> &para;</a></span></h3>
+<h3 class="section" id="Starting-Term-1"><span>15.1 Starting Term<a class="copiable-link" href="#Starting-Term-1"> &para;</a></span></h3>
 
 <a class="index-entry-id" id="index-term"></a>
+<a class="index-entry-id" id="index-ansi_002dterm"></a>
 
-<p>Run <kbd class="kbd">M-x term <kbd class="key">RET</kbd></kbd>. At <code class="code">Run program:</code>, accept the proposed shell or enter
-another executable and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. Emacsvox makes the selected Term window
-fill the frame when <code class="code">term</code> or <code class="code">ansi-term</code> starts. This changes window layout,
-not the existence of buffers previously shown in other windows.
+<p>At the program prompt, accept the proposed shell or enter another
+executable and press <kbd class="kbd"><kbd class="key">RET</kbd></kbd>. Choose the command according to whether
+you want to return to a running program or open another session.
 </p>
-<p>Term emulates the terminal, the child program handles input and completion,
-and Emacsvox presents the rendered buffer. See <a data-manual="emacs" href="https://www.gnu.org/software/emacs/manual/html_node/emacs/Term-Mode.html#Term-Mode">Term Mode</a> in <em class="emph">The GNU
-Emacs Manual</em> for the emulator and <a data-manual="emacsvox-reference" href="reference/emacsvox_002determ.html#emacsvox_002determ">emacsvox-eterm</a> in the <em class="emph">Emacsvox Reference
-Manual</em> for the complete integration reference.
+<ul class="itemize mark-bullet">
+<li><kbd class="kbd">M-x term <kbd class="key">RET</kbd></kbd> uses the <code class="code">*terminal*</code> buffer. If its process is
+running, you return to it even if you entered a different program.
+</li><li><kbd class="kbd">M-x ansi-term <kbd class="key">RET</kbd></kbd> opens a new Term buffer each time. It also adds
+<kbd class="kbd">C-x</kbd> as an Emacs command prefix in character mode. This can affect
+other open Term buffers because they share a keymap.
+</li></ul>
+
+<p>Both commands start in character mode. Emacsvox makes the selected
+Term window fill the frame. The buffers previously shown in other
+windows stay open.
+</p>
+<p>Term draws the screen and Emacsvox reads the result.
+See <a data-manual="emacs" href="https://www.gnu.org/software/emacs/manual/html_node/emacs/Term-Mode.html#Term-Mode">Term Mode</a> in <em class="emph">The GNU Emacs Manual</em>
+and <a data-manual="emacsvox-reference" href="reference/emacsvox_002determ.html#emacsvox_002determ">emacsvox-eterm</a> in the <em class="emph">Emacsvox Reference Manual</em>.
 </p>
 </div>
 
