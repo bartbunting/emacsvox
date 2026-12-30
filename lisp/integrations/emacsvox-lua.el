@@ -35,8 +35,12 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 ;; Built into Emacs 31; an optional package on Emacs 30.
 (require 'lua-mode nil t)
+
+(defvar lua-process-buffer)
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
 
 ;;;  Advice Interactive Commands:
 (defmacro emacsvox-lua--define-after-advice
@@ -56,31 +60,31 @@
                (advice-add ',target :after #',function))))
         targets)))
 
-(emacsvox-lua--define-after-advice
-    (lua-backwards-to-block-begin-or-end
-     lua-beginning-of-proc
-     lua-end-of-proc
-     lua-forward-sexp
-     lua-goto-matching-block)
-    "Speak the Lua navigation destination."
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-line))
+(dolist (target '(lua-backwards-to-block-begin-or-end lua-beginning-of-proc
+                  lua-end-of-proc lua-forward-sexp lua-goto-matching-block))
+  (advice-add target :around
+              (apply-partially #'emacsvox--code-movement-around
+                               'lua target 'large-movement 'before)
+              '((name . emacsvox))))
 
 (defun emacsvox--advice-lua-start-process-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lua-start-process)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
+  "Read the Lua process status when the command selects its buffer."
+  (when (and (ems-interactive-p 'lua-start-process)
+             (eq lua-process-buffer (window-buffer)))
+    (emacsvox-speak--destination 'open-object)))
 
 (advice-add 'lua-start-process :after
             #'emacsvox--advice-lua-start-process-after)
 
-(defun emacsvox--advice-lua-kill-process-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lua-kill-process)
-    (emacsvox-icon 'delete-object) (emacsvox-speak-mode-line)))
+(defun emacsvox-lua--kill-process (original &rest arguments)
+  "Confirm an interactive close only if ORIGINAL killed the Lua buffer."
+  (let ((buffer (and (buffer-live-p lua-process-buffer) lua-process-buffer)))
+    (prog1 (apply original arguments)
+      (when (and (ems-interactive-p 'lua-kill-process)
+                 buffer (not (buffer-live-p buffer)))
+        (emacsvox-speak--destination 'delete-object)))))
 
-(advice-add 'lua-kill-process :after
-            #'emacsvox--advice-lua-kill-process-after)
+(advice-add 'lua-kill-process :around #'emacsvox-lua--kill-process '((name . emacsvox)))
 
 (defun emacsvox--advice-lua-search-documentation-after (&rest _)
   "speak."
@@ -99,13 +103,15 @@
     "Cue an interactive Lua send operation."
   (emacsvox-icon 'task-done))
 
-(defun emacsvox--advice-lua-show-process-buffer-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lua-show-process-buffer)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
+(defun emacsvox-lua--show-process (window)
+  "Read the displayed Lua process WINDOW without moving focus."
+  (when (and (ems-interactive-p 'lua-show-process-buffer) (window-live-p window))
+    (with-selected-window window
+      (emacsvox-speak--destination 'open-object)))
+  window)
 
-(advice-add 'lua-show-process-buffer :after
-            #'emacsvox--advice-lua-show-process-buffer-after)
+(advice-add 'lua-show-process-buffer :filter-return
+            #'emacsvox-lua--show-process '((name . emacsvox)))
 
 (provide 'emacsvox-lua)
 
