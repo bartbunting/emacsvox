@@ -71,10 +71,10 @@
   "Interactive rebase editing commands, operations, and compatibility cues.")
 
 (defconst emacsvox-magit--rebase-view-targets
-  '((git-rebase-show-commit open-object)
-    (git-rebase-show-or-scroll-up scroll)
-    (git-rebase-show-or-scroll-down scroll))
-  "Interactive rebase commands that display or scroll a commit.")
+  '((git-rebase-show-commit nil)
+    (git-rebase-show-or-scroll-up scroll-up)
+    (git-rebase-show-or-scroll-down scroll-down))
+  "Interactive rebase display commands and their optional scroll functions.")
 
 (defun emacsvox-magit--rebase-action-symbol ()
   "Return the normalized rebase action at point, if one is recognized."

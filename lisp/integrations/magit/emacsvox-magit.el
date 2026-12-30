@@ -1036,44 +1036,70 @@ Present optional MOVEMENT-ICON alongside the chunk."
        :events (operation-completed))
      'inspection 'task-done)))
 
+(defvar magit-post-display-buffer-hook)
+(defvar emacsvox-magit--rebase-view-targets)
+
+(defun emacsvox-magit--present-diff-scroll (buffer window position start)
+  "Read the newly visible line if BUFFER moved in WINDOW from POSITION or START."
+  (when (and (window-live-p window) (eq (window-buffer window) buffer))
+    (with-selected-window window
+      (when (or (/= start (window-start)) (/= position (point)))
+        (save-excursion
+          ;; Scrolling back can leave point on the previous page.
+          (when (/= start (window-start)) (goto-char (window-start)))
+          (let* ((content (emacsvox-magit--line-content))
+                 (facts (emacsvox-magit-view-facts 'diff 'vcs-diff-scrolled))
+                 (condition (emacsvox-speak--line-condition content)))
+            (if (memq condition '(empty whitespace-only))
+                (emacsvox-magit--submit-actions
+                 (plist-put facts :line-condition condition) 'navigation)
+              (emacsvox-magit--submit-text content facts 'navigation 'scroll))))))))
+
 (defun emacsvox-magit--call-diff-show-or-scroll
     (original target scroll-function arguments)
-  "Call ORIGINAL for TARGET while observing SCROLL-FUNCTION.
-ARGUMENTS are passed to ORIGINAL unchanged."
+  "Report a display or actual scroll by ORIGINAL for TARGET with ARGUMENTS.
+SCROLL-FUNCTION is nil for a command that only displays a revision."
   (if (not (eq ems--interactive-fn-name target))
       (apply original arguments)
-    (let ((original-scroll (symbol-function scroll-function))
-          scrolled-buffer
-          scrolled-window
-          result)
-      (cl-letf
-          (((symbol-function scroll-function)
-            (lambda (&rest scroll-arguments)
-              (setq scrolled-buffer (current-buffer))
-              (setq scrolled-window (selected-window))
-              (apply original-scroll scroll-arguments))))
-        (setq result (apply original arguments)))
+    (let* (displayed scrolled
+           (magit-post-display-buffer-hook
+            (cons (lambda ()
+                    (when (derived-mode-p 'magit-revision-mode 'magit-stash-mode)
+                      (setq displayed (current-buffer))))
+                  magit-post-display-buffer-hook))
+           (result
+            (if (not scroll-function)
+                (apply original arguments)
+              (let ((scroll (symbol-function scroll-function)))
+                (cl-letf (((symbol-function scroll-function)
+                           (lambda (&rest args)
+                             (setq scrolled (list (current-buffer) (selected-window)
+                                                  (point) (window-start)))
+                             (apply scroll args))))
+                  (apply original arguments))))))
       (when (ems-interactive-p target)
-        (if scrolled-buffer
-            (let ((content
-                   (if
-                       (and
-                        (window-live-p scrolled-window)
-                        (eq
-                         (window-buffer scrolled-window)
-                         scrolled-buffer))
-                       (with-selected-window scrolled-window
-                         (emacsvox-magit--line-content))
-                     (with-current-buffer scrolled-buffer
-                       (emacsvox-magit--line-content)))))
-              (emacsvox-magit--submit-text
-               content
-               (emacsvox-magit-view-facts 'diff 'vcs-diff-scrolled)
-               'navigation 'scroll))
-          (emacsvox-magit--submit-text
-           "Displayed commit in other window"
-           (emacsvox-magit-view-facts 'commit 'vcs-commit-displayed)
-           'state-change 'open-object)))
+        (cond
+         ((and (buffer-live-p displayed) (get-buffer-window displayed t))
+          (let ((rebase (assq target emacsvox-magit--rebase-view-targets)))
+            (with-current-buffer displayed
+              (cond
+               ((derived-mode-p 'magit-stash-mode)
+                (emacsvox-magit--submit-text
+                 "Displayed stash in other window"
+                 (emacsvox-magit-view-facts 'diff 'vcs-view-opened)
+                 'state-change 'open-object))
+               (rebase
+                (emacsvox-magit--submit-text
+                 "Displayed commit from interactive rebase"
+                 (append (emacsvox-magit-view-facts 'commit 'vcs-commit-displayed)
+                         '(:vcs-operation show-commit))
+                 'navigation 'open-object))
+               (t
+                (emacsvox-magit--submit-text
+                 "Displayed commit in other window"
+                 (emacsvox-magit-view-facts 'commit 'vcs-commit-displayed)
+                 'state-change 'open-object))))))
+         (scrolled (apply #'emacsvox-magit--present-diff-scroll scrolled))))
       result)))
 
 (defun emacsvox--advice-magit-diff-show-or-scroll-up-around
@@ -2314,19 +2340,14 @@ with Magit navigation about the source text's voices."
       original ',target ',operation ',icon arguments))))
 
 (cl-loop
- for (target icon) in emacsvox-magit--rebase-view-targets
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
+ for (target scroll) in emacsvox-magit--rebase-view-targets
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
-  `(defun ,advice-function (&rest _)
-     "Present a commit displayed from an interactive rebase."
-     (when (ems-interactive-p ',target)
-       (emacsvox-magit--submit-text
-        "Displayed commit from interactive rebase"
-        (append
-         (emacsvox-magit-view-facts 'commit 'vcs-commit-displayed)
-         '(:vcs-operation show-commit))
-        'navigation ',icon)))))
+  `(defun ,advice-function (original &rest arguments)
+     "Present a revision display or scroll from an interactive rebase."
+     (emacsvox-magit--call-diff-show-or-scroll
+      original ',target ',scroll arguments))))
 
 (defun emacsvox-magit-enable-rebase-feedback ()
   "Install buffer-local completion feedback for a rebase editor."
@@ -2339,23 +2360,12 @@ with Magit navigation about the source text's voices."
 
 (defun emacsvox-magit--install-rebase-advice ()
   "Install advice after Git Rebase loads."
-  (dolist (target (cons 'git-rebase-backward-line
-                        (mapcar #'car emacsvox-magit--rebase-action-targets)))
-    (let ((function
-           (intern (format "emacsvox--advice-%s-around" target))))
-      (when
-          (and
-           (fboundp target)
-           (not (advice-member-p function target)))
+  (dolist (target (append '(git-rebase-backward-line)
+                          (mapcar #'car emacsvox-magit--rebase-action-targets)
+                          (mapcar #'car emacsvox-magit--rebase-view-targets)))
+    (let ((function (intern (format "emacsvox--advice-%s-around" target))))
+      (when (and (fboundp target) (not (advice-member-p function target)))
         (advice-add target :around function '((name . emacsvox))))))
-  (dolist (target (mapcar #'car emacsvox-magit--rebase-view-targets))
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (when
-          (and
-           (fboundp target)
-           (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox))))))
   (unless
       (advice-member-p
        #'emacsvox--advice-git-rebase-forward-line-around

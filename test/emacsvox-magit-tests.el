@@ -1138,16 +1138,12 @@
           emacsvox--advice-magit-do-async-shell-command-around)))
     (pcase-let ((`(,target ,function) entry))
       (should (advice-member-p function target))))
-  (dolist (target (cons 'git-rebase-backward-line
-                        (mapcar #'car emacsvox-magit--rebase-action-targets)))
+  (dolist (target (append '(git-rebase-backward-line)
+                          (mapcar #'car emacsvox-magit--rebase-action-targets)
+                          (mapcar #'car emacsvox-magit--rebase-view-targets)))
     (should
      (advice-member-p
       (intern (format "emacsvox--advice-%s-around" target))
-      target)))
-  (dolist (target (mapcar #'car emacsvox-magit--rebase-view-targets))
-    (should
-     (advice-member-p
-      (intern (format "emacsvox--advice-%s-after" target))
       target)))
   (should
    (advice-member-p
@@ -1156,42 +1152,44 @@
 
 (ert-deftest emacsvox-magit-diff-scroll-calls-original-once ()
   "Diff scrolling calls once, preserves its result, and announces motion."
-  (with-temp-buffer
-    (insert "a\nb")
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-up)
-          (calls 0)
-          events)
-      (cl-letf
-          (((symbol-function 'scroll-up)
-            (lambda (&rest _)
-              (forward-line 1)))
-           ((symbol-function 'emacsvox-aural-submit)
-            (lambda (content &rest arguments)
-              (push
-               (list
-                content
-                (plist-get arguments :facts)
-                (mapcar
-                 #'emacsvox-aural-compatibility-action-value
-                 (plist-get arguments :compatibility-actions)))
-               events))))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "a\nb")
+      (goto-char (point-min))
+      (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-up)
+            (calls 0)
+            events)
+        (cl-letf
+            (((symbol-function 'scroll-up)
+              (lambda (&rest _)
+                (forward-line 1)))
+             ((symbol-function 'emacsvox-aural-submit)
+              (lambda (content &rest arguments)
+                (push
+                 (list
+                  content
+                  (plist-get arguments :facts)
+                  (mapcar
+                   #'emacsvox-aural-compatibility-action-value
+                   (plist-get arguments :compatibility-actions)))
+                 events))))
+          (should
+           (eq
+            'scrolled
+            (emacsvox--advice-magit-diff-show-or-scroll-up-around
+             (lambda ()
+               (cl-incf calls)
+               (scroll-up)
+               'scrolled)))))
+        (should (= calls 1))
         (should
-         (eq
-          'scrolled
-          (emacsvox--advice-magit-diff-show-or-scroll-up-around
-           (lambda ()
-             (cl-incf calls)
-             (scroll-up)
-             'scrolled)))))
-      (should (= calls 1))
-      (should
-       (equal
-        events
-        '(("b"
-           (:role vcs-view :vcs-view-kind diff
-            :events (vcs-diff-scrolled))
-           (scroll))))))))
+         (equal
+          events
+          '(("b"
+             (:role vcs-view :vcs-view-kind diff
+              :events (vcs-diff-scrolled))
+             (scroll)))))))))
 
 (ert-deftest emacsvox-magit-diff-scroll-noninteractive-calls-once ()
   "A noninteractive diff call has no duplicate invocation."
@@ -1205,32 +1203,86 @@
     (should (= calls 1))))
 
 (ert-deftest emacsvox-magit-diff-display-is-not-misreported-as-scroll ()
-  "Showing a commit without calling the scroll function is a view event."
-  (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-down)
-        calls)
-    (cl-letf
-        (((symbol-function 'emacsvox-aural-submit)
-          (lambda (content &rest arguments)
-            (push
-             (list
-              content
-              (plist-get arguments :facts)
-              (mapcar
-               #'emacsvox-aural-compatibility-action-value
-               (plist-get arguments :compatibility-actions)))
-             calls))))
-      (should
-       (eq
-        (emacsvox--advice-magit-diff-show-or-scroll-down-around
-         (lambda () 'displayed))
-        'displayed))
-      (should
-       (equal
-        calls
-        '(("Displayed commit in other window"
-           (:role vcs-view :vcs-view-kind commit
-            :events (vcs-commit-displayed))
-           (open-object))))))))
+  "Confirm the view only when a revision was displayed."
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((magit-post-display-buffer-hook nil)
+            (magit-pre-display-buffer-hook nil)
+            (magit-display-buffer-function #'display-buffer)
+            (magit-display-buffer-noselect t)
+            calls)
+        (setq major-mode 'magit-revision-mode)
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (content &rest arguments)
+                     (push (list content (plist-get arguments :facts)
+                                 (mapcar #'emacsvox-aural-compatibility-action-value
+                                         (plist-get arguments :compatibility-actions)))
+                           calls))))
+          (dolist (show '(nil t))
+            (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-down))
+              (should
+               (eq (emacsvox--advice-magit-diff-show-or-scroll-down-around
+                    (lambda ()
+                      (when show (magit-display-buffer (current-buffer)))
+                      'done))
+                   'done)))
+            (unless show (should-not calls)))
+          (should (equal calls '(("Displayed commit in other window"
+                                  (:role vcs-view :vcs-view-kind commit
+                                   :events (vcs-commit-displayed))
+                                  (open-object))))))))))
+
+(ert-deftest emacsvox-magit-rebase-noncommit-line-cannot-display-a-commit ()
+  (emacsvox-magit-test--plan
+   "label Lime"
+   (lambda ()
+     (dolist (target (mapcar #'car emacsvox-magit--rebase-view-targets))
+       (should-not (cadr (emacsvox-test--command-output target)))))))
+
+(ert-deftest emacsvox-magit-diff-unchanged-scroll-is-quiet ()
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "A single line")
+      (goto-char (point-min))
+      (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-up))
+        (cl-letf (((symbol-function 'scroll-up) #'ignore)
+                  ((symbol-function 'emacsvox-aural-submit) #'ert-fail)
+                  ((symbol-function 'emacsvox-aural-submit-actions) #'ert-fail))
+          (emacsvox--advice-magit-diff-show-or-scroll-up-around
+           (lambda () (scroll-up))))))))
+
+(ert-deftest emacsvox-magit-rebase-scroll-reads-the-page-in-the-other-window ()
+  "Read the actual scrolled revision while leaving the plan selected."
+  (skip-unless (display-graphic-p))
+  (emacsvox-magit-test--plan
+   "pick 1122334 # Lime"
+   (lambda ()
+     (delete-other-windows)
+     (let ((plan (selected-window)) (window (split-window-below)))
+       (with-temp-buffer
+         (let ((revision (current-buffer)))
+           (setq major-mode 'magit-revision-mode)
+           (setq-local magit-buffer-revision "1122334" magit-buffer-revision-oid "1234")
+           (insert "Pears\n")
+           (overlay-put (make-overlay 1 6) 'secret t)
+           (dotimes (n 150) (insert (format "Line %d\n" n)))
+           (goto-char (point-min))
+           (set-window-buffer window revision)
+           (redisplay t)
+           (cl-letf (((symbol-function 'magit-get-mode-buffer) (lambda (&rest _) revision))
+                     ((symbol-function 'magit-rev-parse) (lambda (&rest _) "1234")))
+             (with-selected-window plan
+               (let* ((out (emacsvox-test--command-output 'git-rebase-show-or-scroll-up))
+                      (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+                 (should (equal (plist-get facts :events) '(vcs-diff-scrolled)))
+                 (should (string-search "Line " (car out)))
+                 (should (> (window-start window) 1)))
+               (let ((out (emacsvox-test--command-output 'git-rebase-show-or-scroll-down)))
+                 (should (eq (selected-window) plan))
+                 (should (= (window-start window) 1))
+                 (should-not (string-search "Displayed commit" (car out)))
+                 (emacsvox-test--check-live-only out "Pears"))))))))))
 
 (ert-deftest emacsvox-magit-reference-navigation-is-accurate ()
   "Reference navigation distinguishes movement from an exhausted search."
@@ -2347,36 +2399,38 @@
 
 (ert-deftest emacsvox-magit-diff-feedback-has-view-context ()
   "Diff scrolling keeps its compatibility output inside one view submission."
-  (with-temp-buffer
-    (insert "a\nb")
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-up)
-          events)
-      (cl-letf
-          (((symbol-function 'scroll-up)
-            (lambda (&rest _)
-              (forward-line 1)))
-           ((symbol-function 'emacsvox-aural-submit)
-            (lambda (content &rest arguments)
-              (push
-               (list
-                content
-                (plist-get arguments :facts)
-                (plist-get arguments :occasion)
-                (mapcar
-                 #'emacsvox-aural-compatibility-action-value
-                 (plist-get arguments :compatibility-actions)))
-               events))))
-        (emacsvox--advice-magit-diff-show-or-scroll-up-around
-         (lambda () (scroll-up))))
-      (should
-       (equal
-        (nreverse events)
-        '(("b"
-           (:role vcs-view :vcs-view-kind diff
-            :events (vcs-diff-scrolled))
-           navigation
-           (scroll))))))))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "a\nb")
+      (goto-char (point-min))
+      (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-up)
+            events)
+        (cl-letf
+            (((symbol-function 'scroll-up)
+              (lambda (&rest _)
+                (forward-line 1)))
+             ((symbol-function 'emacsvox-aural-submit)
+              (lambda (content &rest arguments)
+                (push
+                 (list
+                  content
+                  (plist-get arguments :facts)
+                  (plist-get arguments :occasion)
+                  (mapcar
+                   #'emacsvox-aural-compatibility-action-value
+                   (plist-get arguments :compatibility-actions)))
+                 events))))
+          (emacsvox--advice-magit-diff-show-or-scroll-up-around
+           (lambda () (scroll-up))))
+        (should
+         (equal
+          (nreverse events)
+          '(("b"
+             (:role vcs-view :vcs-view-kind diff
+              :events (vcs-diff-scrolled))
+             navigation
+             (scroll)))))))))
 
 ;;; Regression coverage against real Magit commands and Git repositories:
 
