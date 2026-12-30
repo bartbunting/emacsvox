@@ -348,8 +348,11 @@ Use actual mode commands, structured edits and local interpreters
 where available. Check error locations, prompt voices, folded syntax,
 evaluation results and changes in mapped faces.
 
-Check =ess=, =haskell=, =lispy=, =racket=, =rpm-spec=, =sage=,
-=sql= and =yaml=.
+Check =yaml=, =lispy=, =racket=, =sage= and =sql=.
+
+Listen to [[file:speech-audit-2.org::*ESS source and Help][ESS]] with R, [[file:speech-audit-2.org::*Haskell and Cabal][Haskell and Cabal]] with GHCi and [[file:speech-audit-2.org::*RPM builds and tag values][RPM]] with =rpmbuild=.
+Check whether Change Tag, Quiet and Ignore Dependencies should use
+the same edit and toggle cues as the other RPM commands.
 
 Listen to [[file:speech-audit-2.org::*Python source, Help and shell input][Python source, Help and shell input]] with Elpy connected.
 Check [[file:speech-audit-2.org::*Notebook cells and tracebacks][notebook cells and tracebacks]] with a live Jupyter kernel.

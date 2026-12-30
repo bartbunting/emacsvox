@@ -48,7 +48,8 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Languages and interactive evaluation][group 4, languages and interactive evaluation]] with ESS.
+1. Continue [[file:speech-audit-priorities.org::*Languages and interactive evaluation][group 4, languages and interactive evaluation]] with YAML.
+   Check [[*ESS source and Help][ESS]], [[*Haskell and Cabal][Haskell and Cabal]] and [[*RPM builds and tag values][RPM]] with their installed tools.
    Listen to [[*Python source, Help and shell input][Python source, Help and shell input]] and [[*Notebook cells and tracebacks][notebook cells and tracebacks]].
    Review [[*Source edits and movement][source edits]], [[*Compiler and formatter results][compiler results]] and [[*Interpreter input and results][interpreter input]]. Listen to the
    [[*Flycheck diagnostics and ElDoc][Flycheck]], [[*Flymake diagnostic before the source line][Flymake]] and [[*Following Xref results and source visits][Xref]] lists, [[*Source visits and debugger stops][source visits]],
@@ -5884,6 +5885,50 @@ buffer on close without Emacsvox. The warning stays in Messages.
 These checks used local worksheets and controlled kernel replies.
 Repeat with a connected Jupyter kernel. (=16739331f=, =5e850fd37=,
 =741cc5c76=, =e9f4c28d0=, =1df7339af=)
+
+** ESS source and Help
+
+ESS 20261226.2107 changed the commands used to move between
+functions and select them. Check both ends of a function, the mark
+and narrowing. Try Tab with a completion, a continuation and no
+change. Replacing an assignment with an underscore could signal
+an error. Check the replacement with typing echo on and off.
+(=18acf50f3=, =b169fc687=)
+
+Compare Help at a function name and inside an argument list. Keep
+marked names out of recorded feedback, including the title and a
+failed lookup. Listen for the evaluated line before the next line
+or the interpreter prompt. Tests used ESS buffers with controlled
+replies. Repeat with an R process. (=aeb57405b=, =7e98af9a0=, =cc5d30105=)
+
+** Haskell and Cabal
+
+Check a missing Cabal section, return from an import and a definition
+found through tags. Try comma, semicolon and closing delimiters with
+typing echo disabled and a zero count. Align the imports twice. A
+second alignment can rewrite the same text without changing it.
+Sorting and alignment keep speech marks on the declarations, including
+multiline and merged imports. (=63068287d=, =f85769fe7=, =6ffc27d09=)
+
+In the Haskell prompt, recall a multiline command and press Return
+on an earlier line. Both copies keep the marked and muted parts.
+Check Space and Return on an error. A preview keeps focus at the
+error. A visit moves to the source. Tests used Haskell Mode
+20261206.1716 with controlled replies and a local source file.
+Repeat with GHCi. (=c1ca55192=, =542fc1887=)
+
+** RPM builds and tag values
+
+Check a build that refuses a short circuit, a successful build and
+a failure. Only a started process gets the progress cue. Tests used
+RPM Spec Mode 20260423.902 with a local command in place of
+=rpmbuild=. Check a repeated section move at the boundary.
+(=c55fff547=, =73c05b11e=)
+
+With a prefix, Insert Tag used to report an insertion after a
+replacement or a missing tag. It now confirms only a change. Try
+accepting and extending a marked tag value. Read it in the buffer
+and recall it from the prompt history. (=3b7efec6a=)
 
 ** Project commands
 
