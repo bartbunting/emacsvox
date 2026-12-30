@@ -119,25 +119,40 @@
          state-change))))))
 
 (ert-deftest emacsvox-py-indentation-feedback-is-native ()
-  "Python Mode indentation summaries carry explicit edit semantics."
-  (with-temp-buffer
-    (insert "one\ntwo\n")
-    (set-mark (point-min))
-    (activate-mark)
-    (let ((ems--interactive-fn-name 'py-shift-region-right)
-          submission)
-      (cl-letf
-          (((symbol-function 'emacsvox-py--submit-text)
-            (lambda (&rest arguments)
-              (setq submission arguments))))
-        (emacsvox--advice-py-shift-region-right-after))
-      (should
-       (equal
-        submission
-        '("Right shifted block  containing 2 lines"
-          (:role code-construct :events (object-changed)
-           :syntax-role block :code-edit-kind shift-right)
-          edit))))))
+  "Read the original block in either direction, even after the mark moves."
+  (dolist (case '((py-shift-region-left nil "    x\n    y\n" "x\ny\n"
+                   "Left shifted block containing 2 lines" shift-left)
+                  (py-shift-region-right nil "x\ny\nz\n" "    x\n    y\n    z\n"
+                   "Right shifted block containing 3 lines" shift-right)
+                  (py-shift-region-right -1 "    x\n" "x\n"
+                   "Left shifted block containing 1 line" shift-left)
+                  (py-indent-region nil "def a():\n       x\n       y\n"
+                   "def a():\n    x\n    y\n" "Indented region containing 3 lines" indent-region)
+                  (py-comment-region (4) "## x\n## y\n" "x\ny\n"
+                   "Uncommented block containing 2 lines" uncomment-region)
+                  (py-shift-region-left nil "x\ny\n" "x\ny\n" nil nil)
+                  (py-indent-region nil "def a():\n    x\n" "def a():\n    x\n" nil nil)))
+    (pcase-let ((`(,cmd ,prefix ,input ,result ,text ,kind) case))
+      (dolist (backwards '(nil t))
+        (with-temp-buffer
+          (python-mode)
+          (setq-local py-indent-offset 4)
+          (insert input)
+          (if backwards
+              (progn (goto-char (point-min)) (push-mark (point-max) t t))
+            (push-mark (point-min) t t))
+          (let* ((transient-mark-mode t)
+                 (emacsvox-speak-messages nil)
+                 (out (emacsvox-test--command-output cmd prefix))
+                 (plans (cadr out)))
+            (should (equal result (buffer-string)))
+            (if (not text)
+                (should-not plans)
+              (should (= 1 (length plans)))
+              (should (string-search text (car out)))
+              (should (eq kind
+                          (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                     :code-edit-kind))))))))))
 
 (ert-deftest emacsvox-py-process-filter-calls-original-once ()
   "Process output passes explicit arguments once and preserves its result."
@@ -201,6 +216,21 @@
           (:role code-construct :events (code-selection-created)
            :syntax-role construct)
           state-change))))))
+
+(ert-deftest emacsvox-py-mark-checks-the-selection ()
+  "Read the block size only when the command selected text."
+  (with-temp-buffer
+    (python-mode)
+    (insert "class Tree:\n    def fruit(self):\n        return 1\n")
+    (search-backward "return")
+    (let ((out (emacsvox-test--command-output #'py-mark-class)))
+      (should (= (count-lines (region-beginning) (region-end)) 3))
+      (should (string-search "Marked block containing 3 lines" (car out)))
+      (should (= 1 (length (cadr out)))))
+    (deactivate-mark)
+    (goto-char (point-min))
+    (should-not (cadr (emacsvox-test--command-output #'py-mark-if-block)))
+    (should (= (mark t) (point)))))
 
 (ert-deftest emacsvox-py-visible-process-output-is-native ()
   "Visible Python Mode process output is submitted from the process buffer."

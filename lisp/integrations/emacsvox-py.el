@@ -401,56 +401,57 @@ package-specific feedback around speech."
      (emacsvox-py--edit-facts 'newline-and-indent 'indentation)
      'edit)))
 
+(push '(py-newline-and-indent :after emacsvox--advice-py-newline-and-indent-after)
+      emacsvox-py--advice)
+
 (defun emacsvox-py--region-line-count ()
-  "Return the active region line count, or one for the current line."
-  (if (use-region-p)
+  "Return the number of selected lines, or zero for an empty selection."
+  (if (and (mark t) (/= (mark t) (point)))
       (count-lines (region-beginning) (region-end))
-    1))
+    0))
 
-(defun emacsvox--advice-py-shift-region-left-after (&rest _)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'py-shift-region-left)
-    (emacsvox-py--submit-text
-     (format "Left shifted block  containing %s lines"
-             (emacsvox-py--region-line-count))
-     (emacsvox-py--edit-facts 'shift-left 'block)
-     'edit)))
+(defun emacsvox-py--columns (start lines)
+  "Return the indentation of LINES starting at START."
+  (save-excursion
+    (goto-char start)
+    (cl-loop repeat lines collect (prog1 (current-indentation) (forward-line 1)))))
 
-(defun emacsvox--advice-py-shift-region-right-after (&rest _)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'py-shift-region-right)
-    (emacsvox-py--submit-text
-     (format "Right shifted block  containing %s lines"
-             (emacsvox-py--region-line-count))
-     (emacsvox-py--edit-facts 'shift-right 'block)
-     'edit)))
+(defun emacsvox-py--region-edit (target original &rest arguments)
+  "Report the block edit made by TARGET through ORIGINAL with ARGUMENTS.
+Python Mode can collapse the selection or rewrite identical indentation.
+Compare the original lines to distinguish both directions of a shift."
+  (if (not (and (ems-interactive-p target) (mark t)))
+      (apply original arguments)
+    (let* ((lines (emacsvox-py--region-line-count))
+           (start (save-excursion (goto-char (region-beginning)) (pos-bol)))
+           (comment (eq target 'py-comment-region))
+           (before (if comment (buffer-size) (emacsvox-py--columns start lines))))
+      (prog1 (apply original arguments)
+        (let* ((after (if comment (buffer-size) (emacsvox-py--columns start lines)))
+               (kind
+                (cond
+                 ((or (zerop lines) (equal before after)) nil)
+                 (comment (if (< after before) 'uncomment-region 'comment-region))
+                 ((eq target 'py-indent-region) 'indent-region)
+                 (t (cl-loop for old in before for new in after
+                             unless (= old new)
+                             return (if (< new old) 'shift-left 'shift-right))))))
+          (when kind
+            (emacsvox-py--submit-text
+             (format "%s containing %d line%s"
+                     (pcase kind
+                       ('shift-left "Left shifted block")
+                       ('shift-right "Right shifted block")
+                       ('indent-region "Indented region")
+                       ('comment-region "Commented block")
+                       ('uncomment-region "Uncommented block"))
+                     lines (if (= lines 1) "" "s"))
+             (emacsvox-py--edit-facts kind 'block) 'edit)))))))
 
-(defun emacsvox--advice-py-indent-region-after (&rest _)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'py-indent-region)
-    (emacsvox-py--submit-text
-     (format "Indented region   containing %s lines"
-             (emacsvox-py--region-line-count))
-     (emacsvox-py--edit-facts 'indent-region 'block)
-     'edit)))
-
-(defun emacsvox--advice-py-comment-region-after (&rest _)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'py-comment-region)
-    (emacsvox-py--submit-text
-     (format "Commented  block  containing %s lines"
-             (emacsvox-py--region-line-count))
-     (emacsvox-py--edit-facts 'comment-region 'block)
-     'edit)))
-
-(dolist
-    (entry
-     '((py-newline-and-indent emacsvox--advice-py-newline-and-indent-after)
-       (py-shift-region-left emacsvox--advice-py-shift-region-left-after)
-       (py-shift-region-right emacsvox--advice-py-shift-region-right-after)
-       (py-indent-region emacsvox--advice-py-indent-region-after)
-       (py-comment-region emacsvox--advice-py-comment-region-after)))
-  (push (list (car entry) :after (cadr entry)) emacsvox-py--advice))
+(dolist (target '(py-shift-region-left py-shift-region-right
+                  py-indent-region py-comment-region))
+  (push (list target :around (apply-partially #'emacsvox-py--region-edit target))
+        emacsvox-py--advice))
 
 ;;;   buffer navigation
 (cl-loop
@@ -566,6 +567,8 @@ package-specific feedback around speech."
 (cl-loop
  for target in
  '(
+   py-mark-assignment py-mark-block py-mark-block-or-clause py-mark-class
+   py-mark-elif-block py-mark-else-block py-mark-for-block py-mark-indent
    py-mark-class-bol py-mark-clause py-mark-clause-bol py-mark-comment
    py-mark-comment-bol py-mark-def py-mark-def-bol
    py-mark-def-or-class py-mark-def-or-class-bol py-mark-except-block
@@ -581,11 +584,12 @@ package-specific feedback around speech."
  (eval
   `(defun ,advice-function (&rest _)
      "Speak number of lines marked"
-     (when (ems-interactive-p ',target)
+     (when-let* (((ems-interactive-p ',target))
+                 (lines (emacsvox-py--region-line-count))
+                 ((> lines 0)))
        (emacsvox-py--submit-message
-        (format
-         "Marked block containing %s lines"
-         (emacsvox-py--region-line-count))
+        (format "Marked block containing %d line%s"
+                lines (if (= lines 1) "" "s"))
         '(:role code-construct
           :events (code-selection-created)
           :syntax-role construct)
