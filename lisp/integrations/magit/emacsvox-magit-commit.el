@@ -42,6 +42,8 @@
 (require 'subr-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-input-protection)
+(require 'ring)
 
 (defconst emacsvox-magit--commit-history-targets
   '((git-commit-prev-message previous-message select-object)
@@ -76,20 +78,63 @@
    (list :role 'vcs-commit-message :vcs-operation operation)
    (when event (list :events (list event)))))
 
-(defun emacsvox-magit--commit-message-content ()
-  "Return the editable commit message with source properties intact."
+(declare-function git-commit-buffer-message "ext:git-commit" ())
+(defvar emacsvox--message-presenter)
+(defvar log-edit-comment-ring)
+
+(defun emacsvox-magit--commit-copy (message &optional history)
+  "Match the lines Magit kept in MESSAGE with their source.
+For HISTORY preserve only speech marks and explicit voices.
+For reading keep the displayed faces and folds as well."
   (save-excursion
     (goto-char (point-min))
-    (let ((end
-           (if
-               (and
-                (stringp comment-start)
-                (re-search-forward
-                 (concat "^" (regexp-quote comment-start)) nil t))
-               (line-beginning-position)
-             (point-max))))
-      (string-trim-right
-       (buffer-substring (point-min) end)))))
+    (mapconcat
+     (lambda (line)
+       (if (string-empty-p line) line
+         (while (and (not (eobp))
+                     (not (equal line (buffer-substring-no-properties (point) (pos-eol)))))
+           (forward-line 1))
+         (if (eobp) line
+           (prog1 (if history
+                      (emacsvox--protect-choice-text line (point) (pos-eol))
+                    (emacsvox-aural-source-substring (point) (pos-eol)))
+             (forward-line 1)))))
+     (split-string message "\n" nil) "\n")))
+
+(defun emacsvox-magit--commit-message-content ()
+  "Read all message lines that survive Git's comments and cut line."
+  (string-trim-right
+   (if (and (stringp comment-start) (not (string-empty-p comment-start)))
+       (emacsvox-magit--commit-copy (or (git-commit-buffer-message) ""))
+     (emacsvox-aural-source-substring (point-min) (point-max)))))
+
+(defun emacsvox-magit--commit-ring (original arguments)
+  "Run ORIGINAL with ARGUMENTS and return its result and whether it saved a draft.
+Protect the history entry when saving explicitly or cycling past a new draft."
+  (let* ((source (current-buffer))
+         (write (symbol-function 'ring-insert))
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (args value)
+            (or (and (eq source (current-buffer))
+                     (or (eq ems--interactive-fn-name 'git-commit-save-message)
+                         (assq ems--interactive-fn-name emacsvox-magit--commit-history-targets))
+                     (member (car args)
+                             '("Message saved" "Only whitespace and/or comments; message not saved"
+                               "Empty comment ring" "Comment %d")))
+                (and outer (funcall outer args value)))))
+         saved)
+    (cons
+     (cl-letf (((symbol-function 'ring-insert)
+                (lambda (ring item)
+                  (if (and (eq source (current-buffer))
+                           (eq ring (bound-and-true-p log-edit-comment-ring))
+                           (stringp item))
+                      (prog1 (funcall write ring (emacsvox-magit--commit-copy item t))
+                        (setq saved t))
+                    (funcall write ring item)))))
+       (apply original arguments))
+     saved)))
 
 (defun emacsvox-magit--commit-labelled-content (label &optional content)
   "Return LABEL followed by optional commit-message CONTENT."
@@ -102,27 +147,24 @@
 (defun emacsvox-magit--call-commit-history
     (original target operation icon arguments)
   "Call ORIGINAL with ARGUMENTS and present commit history TARGET."
-  (if (not (eq ems--interactive-fn-name target))
-      (apply original arguments)
-    (let ((tick (buffer-chars-modified-tick))
-          (result (apply original arguments)))
-      (when (ems-interactive-p target)
-        (let ((changed (/= tick (buffer-chars-modified-tick))))
-          (emacsvox-magit--submit-text
-           (emacsvox-magit--commit-labelled-content
-            (if changed
-                (emacsvox-magit--rebase-operation-label operation)
-              (format
-               "No %s available"
-               (downcase
-                (emacsvox-magit--rebase-operation-label operation))))
-            (and changed (emacsvox-magit--commit-message-content)))
-           (emacsvox-magit-commit-facts
-            operation
-            (if changed 'focus-entered 'operation-failed))
-           'navigation
-           (if changed icon 'warn-user))))
-      result)))
+  ;; The other three history commands delegate insertion to Previous.
+  (let ((tick (buffer-chars-modified-tick))
+        (result (if (eq target 'git-commit-prev-message)
+                    (car (emacsvox-magit--commit-ring original arguments))
+                  (apply original arguments))))
+    (when (ems-interactive-p target)
+      (let ((changed (/= tick (buffer-chars-modified-tick))))
+        (emacsvox-magit--submit-text
+         (emacsvox-magit--commit-labelled-content
+          (if changed
+              (emacsvox-magit--rebase-operation-label operation)
+            (format "No %s available"
+                    (downcase (emacsvox-magit--rebase-operation-label operation))))
+          (and changed (emacsvox-magit--commit-message-content)))
+         (emacsvox-magit-commit-facts operation (if changed 'focus-entered 'operation-failed))
+         'navigation
+         (if changed icon 'warn-user))))
+    result))
 
 (defun emacsvox-magit--call-commit-trailer
     (original target operation label arguments)
@@ -173,21 +215,15 @@ OPERATION and LABEL describe the trailer."
 
 (defun emacsvox--advice-git-commit-save-message-around
     (original &rest arguments)
-  "Present an interactive commit-message save accurately."
-  (if (not (eq ems--interactive-fn-name 'git-commit-save-message))
-      (apply original arguments)
-    (let ((message-content (emacsvox-magit--commit-message-content))
-          (result (apply original arguments)))
-      (when (ems-interactive-p 'git-commit-save-message)
-        (let ((saved (> (length message-content) 0)))
-          (emacsvox-magit--submit-text
-           (if saved "Saved commit message" "Commit message was not saved")
-           (emacsvox-magit-commit-facts
-            'save
-            (if saved 'operation-completed 'operation-failed))
-           'state-change
-           (if saved 'save-object 'warn-user))))
-      result)))
+  "Report whether ORIGINAL with ARGUMENTS actually saved the message."
+  (pcase-let ((`(,result . ,saved) (emacsvox-magit--commit-ring original arguments)))
+    (when (ems-interactive-p 'git-commit-save-message)
+      (emacsvox-magit--submit-text
+       (if saved "Saved commit message" "Commit message was not saved")
+       (emacsvox-magit-commit-facts 'save (if saved 'operation-completed 'operation-failed))
+       'state-change
+       (if saved 'save-object 'warn-user)))
+    result))
 
 (defun emacsvox--advice-magit-pop-revision-stack-around
     (original revision toplevel &rest arguments)
