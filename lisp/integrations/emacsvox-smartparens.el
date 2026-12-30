@@ -307,6 +307,33 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
     (push (list target :around advice-function)
           emacsvox-smartparens--advice)))
 
+(defun emacsvox-smartparens--insert-clone (copy buffer source &optional from to)
+  "Run COPY on SOURCE from FROM to TO, preserving speech marks in BUFFER.
+Smartparens can insert before or after the source.  Restore the marks
+before it inserts a newline and reindents the expression."
+  (if (not (and (eq source buffer) (eq buffer (current-buffer)) from to))
+      (funcall copy source from to)
+    (let ((start (point))
+          (text (buffer-substring from to))
+          (mask (emacsvox-aural--source-masks from to)))
+      (prog1 (funcall copy source from to)
+        (emacsvox--protect-insertion text mask start (point))
+        (emacsvox--restore-inserted-voices start (point) text)))))
+
+(defun emacsvox--advice-sp-clone-sexp-around (original &rest arguments)
+  "Keep marks on the clone and read the result of ORIGINAL with ARGUMENTS."
+  (let ((tick (and (ems-interactive-p 'sp-clone-sexp) (buffer-chars-modified-tick)))
+        (copy (symbol-function 'insert-buffer-substring-no-properties)))
+    (prog1
+        (cl-letf (((symbol-function 'insert-buffer-substring-no-properties)
+                   (apply-partially #'emacsvox-smartparens--insert-clone copy (current-buffer))))
+          (apply original arguments))
+      (when (and tick (/= tick (buffer-chars-modified-tick)))
+        (emacsvox-smartparens--read-destination)))))
+
+(push '(sp-clone-sexp :around emacsvox--advice-sp-clone-sexp-around)
+      emacsvox-smartparens--advice)
+
 (defun emacsvox-smartparens--edit-feedback ()
   "Speak after a structural Smartparens edit."
   (let ((emacsvox-show-point t))
@@ -317,7 +344,7 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
  '(
    sp-absorb-sexp sp-emit-sexp
    sp-add-to-next-sexp sp-add-to-previous-sexp
-   sp-backward-barf-sexp sp-forward-barf-sexp sp-down-sexp sp-clone-sexp
+   sp-backward-barf-sexp sp-forward-barf-sexp sp-down-sexp
    sp-backward-up-sexp sp-select-next-thing sp-backward-symbol
    sp-beginning-of-previous-sexp sp-beginning-of-next-sexp
    sp-beginning-of-sexp sp-backward-slurp-sexp

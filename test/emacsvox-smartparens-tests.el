@@ -439,6 +439,41 @@
             (dolist (capture (list out review))
               (emacsvox-test--check-live-only capture "Reed"))))))))
 
+(ert-deftest emacsvox-smartparens-clones-keep-marks-on-both-copies ()
+  "Check clones made from before and inside the expression, including redo."
+  (dolist (pos '(1 3))
+    (with-temp-buffer
+      (emacs-lisp-mode)
+      (smartparens-strict-mode 1)
+      (setq-local voice-lock-mode t)
+      (insert "(Apple Pear Plum)")
+      (overlay-put (make-overlay 8 12) 'secret t)
+      (put-text-property 2 7 'personality 'voice-animate)
+      (put-text-property 13 17 'personality 'inaudible)
+      (goto-char pos)
+      (buffer-enable-undo)
+      (let ((emacsvox-speak-messages nil) (emacsvox-show-point nil))
+        (pcase-dolist (`(,operation ,copies) '((clone 2) (undo 1) (redo 2)))
+          (pcase operation
+            ('clone
+             (let ((out (emacsvox-test--command-output #'sp-clone-sexp)))
+               (emacsvox-test--check-live-only out "Pear")
+               (should-not (string-search "Plum" (car out)))))
+            ('undo (undo-boundary) (undo-only 1))
+            ('redo (undo-redo 1)))
+          (should (equal (buffer-substring-no-properties (point-min) (point-max))
+                         (string-join (make-list copies "(Apple Pear Plum)") "\n")))
+          (save-excursion
+            (goto-char (point-min))
+            (dotimes (_ copies)
+              (should (eq (get-text-property (1+ (point)) 'personality) 'voice-animate))
+              (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+                (emacsvox-test--check-live-only out "Pear")
+                (should-not (string-search "Plum" (car out))))
+              (forward-line 1))))
+        (goto-char (point-max))
+        (should-not (nth 1 (emacsvox-test--command-output #'sp-clone-sexp)))))))
+
 (ert-deftest emacsvox-smartparens-splice-retains-original-voices ()
   "Retained words keep their explicit voices after a splice and reindent."
   (dolist (voice '(voice-animate inaudible))
