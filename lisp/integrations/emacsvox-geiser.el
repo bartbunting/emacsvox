@@ -144,17 +144,33 @@
 (push '(geiser-repl-exit :after emacsvox--advice-geiser-repl-exit-after)
       emacsvox-geiser--advice)
 
-(defun emacsvox--advice-geiser-repl-import-module-around (orig-fun &rest args)
-  "Call ORIG-FUN once, then speak imported output when interactive."
-  (let ((start (point))
-        (result (apply orig-fun args)))
-    (when (ems-interactive-p 'geiser-repl-import-module)
-      (emacsvox-icon 'task-done)
-      (emacsvox-speak-region start (point)))
-    result))
+(defvar comint-last-input-start)
+(defvar comint-last-input-end)
 
-(push '(geiser-repl-import-module :around
-        emacsvox--advice-geiser-repl-import-module-around)
+(defun emacsvox-geiser--input-end ()
+  "Return the accessible end of the last command in this interpreter."
+  (when (and (markerp comint-last-input-end)
+             (eq (marker-buffer comint-last-input-end) (current-buffer))
+             (<= (point-min) comint-last-input-end (point-max)))
+    (marker-position comint-last-input-end)))
+
+(defun emacsvox-geiser--import (original &rest arguments)
+  "Confirm an interactive import only when the interpreter accepts input.
+Geiser switches to the REPL before calling ORIGINAL.  Both positions
+must come from that buffer, even if the command started in source."
+  (if (not (ems-interactive-p 'geiser-repl-import-module))
+      (apply original arguments)
+    (let ((before (emacsvox-geiser--input-end)))
+      (prog1 (apply original arguments)
+        (when-let* ((end (emacsvox-geiser--input-end))
+                    ((not (equal end before)))
+                    ((<= (point-min) comint-last-input-start end)))
+          (emacsvox-aural-submit
+           (emacsvox-aural-source-substring comint-last-input-start end)
+           :module 'geiser :occasion 'state-change
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'task-done))))))))
+
+(push '(geiser-repl--send :around emacsvox-geiser--import)
       emacsvox-geiser--advice)
 
 (defun emacsvox--advice-geiser-repl--maybe-send-around (orig-fun &rest args)
