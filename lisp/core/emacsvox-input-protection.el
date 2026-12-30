@@ -285,6 +285,19 @@ text from a previous cut.  Capture ranges before either filter runs."
             (emacsvox--overlay-nonsticky from to '(personality) copy)))))
     copy))
 
+(defun emacsvox--protect-choice-text (text start end)
+  "Keep marks from START to END on matching TEXT in a separate view.
+The choice has its own visibility.  Keep an explicit mute on either copy."
+  (if (not (equal text (buffer-substring-no-properties start end)))
+      text
+    (let ((copy (emacsvox--protect-typed-text text start end)))
+      (if (eq copy text) text
+        (pcase-dolist (`(,from ,to ,props) (object-intervals text))
+          (when-let* ((voice (plist-get props 'personality))
+                      ((emacsvox-aural-voice-inaudible-p voice)))
+            (put-text-property from to 'personality voice copy)))
+        (emacsvox--text-for-insertion copy)))))
+
 (defun emacsvox--plain-yank-choice (text)
   "Make a plain choice from TEXT with its explicit masks and voices.
 The chooser displays the words in its own buffer.  Leave behind source
