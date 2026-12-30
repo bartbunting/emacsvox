@@ -34,6 +34,9 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
+
+(declare-function emacsvox--protect-source-copy "emacsvox-advice-completion")
 
 (defvar rust-mode-map)
 (defvar rust-rustfmt-buffername)
@@ -71,6 +74,56 @@
   "speak."
   (when (ems-interactive-p 'rust-dbg-wrap-or-unwrap)
     (emacsvox-icon 'task-done) (emacsvox-speak-line)))
+
+(defun emacsvox-rust-mode--protect-heading (text column)
+  "Protect a quoted token copied from COLUMN of TEXT into the preceding error."
+  (save-excursion
+    (forward-line -1)
+    (let ((end (line-end-position)) (offset (1- column)))
+      (when (and (<= 0 offset) (looking-at "error:"))
+        (while (re-search-forward (rx "`" (group (+ (not (any "`")))) "`") end t)
+          (let ((from (match-beginning 1)) (to (match-end 1)))
+            (when (<= (+ offset (- to from)) (length text))
+              (emacsvox--protect-source-copy
+               (substring text offset (+ offset (- to from))) from to))))))))
+
+(defun emacsvox-rust-mode--source-line (source line)
+  "Get LINE from SOURCE using the same restriction as rustfmt."
+  (with-current-buffer source
+    (save-excursion
+      (goto-char (point-min))
+      (when (and (> line 0) (zerop (forward-line (1- line))))
+        (emacsvox-aural-source-substring (point) (line-end-position))))))
+
+(defun emacsvox-rust-mode--protect-diagnostics (name)
+  "Keep source marks from NAME on matching rustfmt excerpts before display."
+  (when-let* ((source (get-buffer name)) (errors (get-buffer rust-rustfmt-buffername)))
+    (with-current-buffer errors
+      (save-excursion
+        (save-match-data
+          (goto-char (point-min))
+          (let ((pattern (rx line-start (* blank)
+                             (or (seq "--> " (group (literal name)) ":"
+                                      (group (+ digit)) ":" (group (+ digit)))
+                                 (seq (group (+ digit)) " | " (group (* nonl))))))
+                (title (emacsvox--protect-buffer-name name))
+                (case-fold-search nil)
+                location line column)
+            (while (re-search-forward pattern nil t)
+              (if (match-beginning 1)
+                  (progn
+                    (setq location (point)
+                          line (string-to-number (match-string 2))
+                          column (string-to-number (match-string 3)))
+                    (emacsvox--protect-source-copy title (match-beginning 1) (match-end 1)))
+                (let* ((n (string-to-number (match-string 4)))
+                       (beg (match-beginning 5)) (end (match-end 5))
+                       (text (emacsvox-rust-mode--source-line source n)))
+                  (when (and text (emacsvox--protect-source-copy text beg end)
+                             line (= line n))
+                    (save-excursion
+                      (goto-char location)
+                      (emacsvox-rust-mode--protect-heading text column))))))))))))
 
 (defun emacsvox--advice-rust-format-buffer-after (&rest _)
   "speak."
@@ -159,10 +212,15 @@
       (when (and (fboundp target)
                  (not (advice-member-p function target)))
         (advice-add target :after function '((name . emacsvox))))))
+  (when (and (fboundp 'rust--format-fix-rustfmt-buffer)
+             (not (advice-member-p #'emacsvox-rust-mode--protect-diagnostics
+                                   'rust--format-fix-rustfmt-buffer)))
+    (advice-add 'rust--format-fix-rustfmt-buffer :after
+                #'emacsvox-rust-mode--protect-diagnostics))
   (when (featurep 'rust-mode)
     (emacsvox-rust-mode-setup)))
 
-(dolist (feature '(rust-mode rustic))
+(dolist (feature '(rust-mode rust-rustfmt rustic))
   (eval-after-load feature #'emacsvox-rust-mode--install-advice))
 
 (provide 'emacsvox-rust-mode)

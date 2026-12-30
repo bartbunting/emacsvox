@@ -644,6 +644,15 @@ The completion may already have supplied a mute on part of the prefix."
           (setq pos next)))
       (emacsvox--restore-inserted-voices start limit source))))
 
+(defun emacsvox--protect-source-copy (text beg end)
+  "Restore marks from TEXT if it matches BEG through END and report success.
+The new view has its own folds.  Keep an explicit mute on either copy."
+  (when (and (= (length text) (- end beg))
+             (equal text (buffer-substring-no-properties beg end)))
+    (emacsvox--restore-inserted-masks beg (emacsvox-aural--mask-passwords text))
+    (emacsvox-advice-completion--restore-typed-voices text beg end)
+    t))
+
 (defun emacsvox-advice-completion--restore-input (input start end)
   "Restore masks and voices on INPUT after completion replaces START through END."
   (let ((size (length input)) (overlay 'emacsvox--overlay-secret))

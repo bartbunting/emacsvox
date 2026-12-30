@@ -39,8 +39,7 @@
 (require 'emacsvox-input-protection)
 (require 'xref)
 
-(declare-function emacsvox-advice-completion--restore-typed-voices
-                  "emacsvox-advice-completion")
+(declare-function emacsvox--protect-source-copy "emacsvox-advice-completion")
 (declare-function emacsvox-compile--take-next-error "emacsvox-compile")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (declare-function emacsvox-speak--present-source-line "emacsvox-speak")
@@ -92,15 +91,6 @@ call READER with the line bounds in that buffer to prepare the result."
                           (cl-some (lambda (ov) (overlay-get ov 'secret)) (overlays-in beg end)))
                   (funcall (or reader #'emacsvox-aural-source-substring) beg end))))))))))
 
-(defun emacsvox-xref--protect-copy (text beg end)
-  "Restore marks from TEXT if it matches BEG through END and report success."
-  (when (and (= (length text) (- end beg))
-             (equal text (buffer-substring-no-properties beg end)))
-    (emacsvox--restore-inserted-masks beg (emacsvox-aural--mask-passwords text))
-    ;; As with a completion, keep an explicit mute on either copy.
-    (emacsvox-advice-completion--restore-typed-voices text beg end)
-    t))
-
 (defun emacsvox-xref--protect-results ()
   "Keep explicit source marks on matching Xref rows, leaving folds local."
   (let ((files (emacsvox-xref--open-files)) (inhibit-field-text-motion t))
@@ -116,9 +106,9 @@ call READER with the line bounds in that buffer to prepare the result."
                     ((<= (point) beg first)))
           ;; Some backends split one line across matches.  Others repeat
           ;; the full line for each match, possibly beside a stale copy.
-          (unless (or (emacsvox-xref--protect-copy text beg end) (= first end))
+          (unless (or (emacsvox--protect-source-copy text beg end) (= first end))
             (while (< beg end)
-              (emacsvox-xref--protect-copy text beg first)
+              (emacsvox--protect-source-copy text beg first)
               (setq beg first
                     first (next-single-property-change beg 'xref-item nil end)))))
         (forward-line 1)))))
