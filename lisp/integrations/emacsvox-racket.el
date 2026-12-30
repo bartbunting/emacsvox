@@ -236,10 +236,53 @@ display, but read only the latest response while that buffer has focus."
                         field))
                     header-line-format))))))
 
+(defvar racket--describe-here)
+(defvar racket--describe-stack-back)
+(defvar racket--describe-stack-forward)
+(defvar-local emacsvox-racket--topics nil
+  "Marked names for pages still in this Help buffer's history.")
+
+(defun emacsvox-racket--restore-page (&rest _)
+  "Reapply speech marks when Racket renders a previously visited page."
+  (let ((path (car-safe racket--describe-here)))
+    (setq emacsvox-racket--topics
+          (cl-loop for entry in emacsvox-racket--topics
+                   for page = (car entry)
+                   when (or (equal page path) (assoc page racket--describe-stack-back)
+                            (assoc page racket--describe-stack-forward))
+                   collect entry))
+    (pcase-dolist (`(,page . ,name) emacsvox-racket--topics)
+      (when (equal page path)
+        (emacsvox-racket--protect-name name)
+        (emacsvox-racket--protect-header name)))))
+
+(push '(racket--describe-insert-dom :after emacsvox-racket--restore-page)
+      emacsvox-racket--advice)
+
+(defun emacsvox-racket--page (original &rest args)
+  "Read a new Help destination after ORIGINAL visits it with ARGS.
+The loader can catch a failed lookup and leave the old page visible."
+  (let ((path (car-safe racket--describe-here)) (start (point))
+        (move (and (memq ems--interactive-fn-name
+                         '(racket-describe-back racket-describe-forward
+                           racket-describe-nav-prev racket-describe-nav-next
+                           racket-describe-nav-top racket-describe-nav-up))
+                   (ems-interactive-p ems--interactive-fn-name))))
+    (setq emacsvox-racket--latest nil)
+    (prog1 (apply original args)
+      (when (and move racket--describe-here
+                 (or (not (equal path (car racket--describe-here))) (/= start (point))))
+        (emacsvox--present-code-line 'racket 'large-movement 'after)))))
+
+(push '(racket--describe-fetch-and-show :around emacsvox-racket--page)
+      emacsvox-racket--advice)
+
 (defun emacsvox-racket--help (name selected)
   "Keep the marks on NAME and read the SELECTED page from its anchor."
   (when (derived-mode-p 'racket-describe-mode)
     (when name
+      (when-let* ((path (car-safe racket--describe-here)))
+        (cl-pushnew (cons path name) emacsvox-racket--topics :test #'equal-including-properties))
       (emacsvox-racket--protect-name name)
       (emacsvox-racket--protect-header name))
     (when (and selected (> (buffer-size) 0))

@@ -286,5 +286,45 @@
         (when-let* ((buffer (get-buffer "*Help*"))) (kill-buffer buffer))
         (when (buffer-live-p prior) (with-current-buffer prior (rename-buffer "*Help*")))))))
 
+(ert-deftest emacsvox-racket-help-navigation-follows-rebuilt-pages ()
+  "Recognize a new page at the same position and protect a revisited name."
+  (let* ((backend (make-temp-name "Pages"))
+         (title (format "*Racket Describe <%s>*" backend)))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (racket-mode)
+            (insert "(Pears? Apple)")
+            (goto-char 4)
+            (overlay-put (make-overlay 2 8) 'secret t)
+            (put-text-property 2 8 'racket-xp-doc '("garden" "Pears?" nil))
+            (cl-letf (((symbol-function 'racket-back-end-name) (lambda (&rest _) backend))
+                      ((symbol-function 'racket--scribble-path->shr-dom)
+                       (lambda (path)
+                         (pcase path
+                           ("garden"
+                            '(div () (racket-nav ((next . "trees"))) (p () "First page")
+                                  (p () (racket-anchor ((name . "Pears?"))) "Pears? example")))
+                           ("trees" '(div () (racket-nav ((next . "missing") (prev . "garden")))
+                                          (p () "Apple trees")))
+                           (_ (error "Missing page"))))))
+              (emacsvox-test--command-output #'racket-xp-describe)
+              (with-current-buffer title
+                (dolist (step '((racket-describe-nav-next "Apple trees")
+                                (racket-describe-back "Pears?")
+                                (racket-describe-forward "Apple trees")
+                                (racket-describe-nav-prev "First page")
+                                (racket-describe-nav-next "Apple trees")
+                                (racket-describe-nav-next nil)))
+                  (let ((out (emacsvox-test--command-output (car step))))
+                    (if (not (cadr step))
+                        (should-not (cadr out))
+                      (should (= (length (cadr out)) 1))
+                      (should (string-search (cadr step) (car out)))
+                      (when (eq (car step) 'racket-describe-back)
+                        (emacsvox-test--check-live-only out "Pears")))))))))
+      (when-let* ((buffer (get-buffer title))) (kill-buffer buffer)))))
+
 (provide 'emacsvox-racket-tests)
 ;;; emacsvox-racket-tests.el ends here
