@@ -233,10 +233,13 @@
 
 ;;; Advice Marking:
 
+(defvar emacsvox-speak--passage-icon)
+
 (defun emacsvox-lispy--mark-feedback ()
-  "Speak the region marked by Lispy."
-  (emacsvox-icon 'mark-object)
-  (emacsvox-speak-region (region-beginning) (region-end)))
+  "Read the selection Lispy left active."
+  (when (use-region-p)
+    (let ((emacsvox-speak--passage-icon 'mark-object))
+      (emacsvox-speak-region (region-beginning) (region-end)))))
 
 (emacsvox-lispy--register-after-group
  '(lispy-mark-list lispy-mark lispy-mark-symbol)
@@ -487,23 +490,24 @@ are in deletion order, so collect the parts in the opposite order."
 
 ;;; Advice Outliner:
 
-(defun emacsvox--advice-lispy-narrow-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-narrow)
-    (emacsvox-icon 'mark-object)
-    (message "Narrowed editing region to %s lines"
-             (count-lines (region-beginning) (region-end)))))
+(declare-function emacsvox--restriction-around "emacsvox-advice")
 
-(push '(lispy-narrow :after emacsvox--advice-lispy-narrow-after)
+(defun emacsvox--advice-lispy-narrow-around (original &rest args)
+  "Describe the bounds left by ORIGINAL with ARGS, even with no mark."
+  (let ((emacsvox-aural-module 'lispy))
+    (emacsvox--restriction-around 'lispy-narrow original args)))
+
+(push '(lispy-narrow :around emacsvox--advice-lispy-narrow-around)
       emacsvox-lispy--advice)
 
-(defun emacsvox--advice-lispy-widen-after (&rest _)
-  "Announce yourself."
-  (when (ems-interactive-p 'lispy-widen)
-    (emacsvox-icon 'open-object)
-    (message "You can now edit the entire buffer ")))
+(defun emacsvox--advice-lispy-widen-around (original &rest args)
+  "Describe the bounds after ORIGINAL with ARGS, including a partial widening."
+  (if (not (ems-interactive-p 'lispy-widen))
+      (apply original args)
+    (let ((emacsvox-aural-module 'lispy) (ems--interactive-fn-name 'widen))
+      (emacsvox--restriction-around 'widen original args))))
 
-(push '(lispy-widen :after emacsvox--advice-lispy-widen-after)
+(push '(lispy-widen :around emacsvox--advice-lispy-widen-around)
       emacsvox-lispy--advice)
 
 (defun emacsvox-lispy--outline-feedback ()
