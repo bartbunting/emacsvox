@@ -632,22 +632,24 @@ When on a close delimiter, speak matching delimiter after a small delay. "
   (let ((emacsvox-aural-submission-occasion 'navigation))
     (emacsvox-speak-sentence)))
 
+(defvar emacsvox--inhibit-sexp-feedback nil
+  "Non-nil when the enclosing command will read the destination itself.")
+
 (defun emacsvox--sexp-movement-around (target original arguments)
   "Call ORIGINAL with ARGUMENTS and speak the movement made by TARGET."
-  (if (ems-interactive-p target)
-      (let ((start (point))
-            (end (line-end-position))
-            (emacsvox-show-point t)
-            result)
-        (setq result (apply original arguments))
-        (let ((emacsvox-aural-submission-occasion 'navigation))
-          (if (>= end (point))
-              (let ((emacsvox-speak--passage-icon 'large-movement))
-                (emacsvox-speak-region start (point)))
-            (emacsvox-icon 'large-movement)
-            (emacsvox-speak-line)))
-        result)
-    (apply original arguments)))
+  (if (or emacsvox--inhibit-sexp-feedback (not (ems-interactive-p target)))
+      (apply original arguments)
+    (let ((buffer (current-buffer)) (start (point))
+          (beg (line-beginning-position)) (end (line-end-position))
+          (emacsvox-show-point t))
+      (prog1 (apply original arguments)
+        (cond
+         ((or (not (eq buffer (current-buffer))) (not (<= beg (point) end)))
+          (emacsvox--present-code-line 'core 'large-movement))
+         ((/= start (point))
+          (let ((emacsvox-aural-submission-occasion 'navigation)
+                (emacsvox-speak--passage-icon 'large-movement))
+            (emacsvox-speak-region start (point)))))))))
 
 (defmacro emacsvox-advice--define-sexp-movement-advice (targets)
   "Define native around advice for each movement command in TARGETS."

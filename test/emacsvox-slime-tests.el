@@ -188,5 +188,49 @@
                   (should-not (string-search "Alternate" wire))
                   (should-not (string-search "Draft" wire)))))))))))
 
+(ert-deftest emacsvox-slime-definitions-and-prompts-speak-once ()
+  "A delegated definition move or prompt jump has one destination."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (lisp-mode)
+      (insert "(defun apple ()\n  (print 1))\n(defun orange ()\n  (print 2))\n")
+      (let ((emacsvox-speak-messages nil))
+        (let ((out (emacsvox-test--command-output #'slime-beginning-of-defun)))
+          (should (= 1 (length (nth 1 out))))
+          (should (string-search "orange" (car out))))
+        (goto-char (point-min))
+        (should-not (nth 1 (emacsvox-test--command-output #'slime-beginning-of-defun)))
+        (goto-char (point-max))
+        (should-not (nth 1 (emacsvox-test--command-output #'slime-end-of-defun)))))
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--slime-repl)
+      (dolist (command '(slime-repl-previous-prompt slime-repl-beginning-of-defun
+                         slime-beginning-of-defun))
+        (goto-char (point-max))
+        (let ((out (emacsvox-test--command-output command)))
+          (should (= 1 (length (nth 1 out))))
+          (emacsvox-test--check-live-only out "Peach")
+          (should-not (nth 1 (emacsvox-test--command-output command)))))
+      (let ((out (emacsvox-test--command-output #'slime-repl-next-prompt)))
+        (should (string-search "large-movement" (car out)))
+        (should-not (nth 1 (emacsvox-test--command-output #'slime-repl-next-prompt)))))))
+
+(ert-deftest emacsvox-slime-xref-rows-stop-at-the-last-match ()
+  "Read each selected result and stay quiet at the boundary."
+  (with-temp-buffer
+    (let ((slime-xref-next-line-show nil))
+      (insert "Header\n" (propertize "apple" 'slime-location '(:error "Missing")) "\n"
+              (propertize "orange" 'slime-location '(:error "Broken")) "\n")
+      (goto-char (point-min))
+      (dolist (word '("apple" "orange"))
+        (let ((out (emacsvox-test--command-output #'slime-xref-next-line)))
+          (should (= 1 (length (nth 1 out))))
+          (should (string-search word (car out)))))
+      (should-not (nth 1 (emacsvox-test--command-output #'slime-xref-next-line)))
+      (should (string-search "apple" (car (emacsvox-test--command-output #'slime-xref-prev-line))))
+      (should-not (nth 1 (emacsvox-test--command-output #'slime-xref-prev-line))))))
+
 (provide 'emacsvox-slime-tests)
 ;;; emacsvox-slime-tests.el ends here

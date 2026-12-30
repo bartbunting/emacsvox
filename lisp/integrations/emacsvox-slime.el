@@ -139,17 +139,30 @@
             (,feedback))))
       (push (list target :after advice-function) emacsvox-slime--advice))))
 
+(defvar emacsvox--inhibit-sexp-feedback)
+
+(defun emacsvox-slime--move (target original &rest arguments)
+  "Read TARGET's destination once, including delegated definition movement."
+  ;; In source buffers SLIME invokes beginning-of-defun interactively.
+  (let ((emacsvox--inhibit-sexp-feedback t))
+    (apply #'emacsvox--code-movement-around
+           'slime target 'large-movement 'before original arguments)))
+
+(dolist (target '(slime-xref-next-line slime-xref-prev-line
+                  slime-repl-end-of-defun slime-repl-beginning-of-defun
+                  slime-end-of-defun slime-beginning-of-defun
+                  slime-repl-previous-prompt slime-repl-next-prompt))
+  (push (list target :around (apply-partially #'emacsvox-slime--move target))
+        emacsvox-slime--advice))
+
 (defun emacsvox-slime--movement-feedback ()
   "Speak after moving through a Slime view."
   (emacsvox-icon 'large-movement)
   (emacsvox-speak-line))
 
 (emacsvox-slime--register-after-group
- '(slime-xref-next-line slime-xref-prev-line slime-goto-xref
-   slime-repl-end-of-defun slime-repl-beginning-of-defun
-   slime-end-of-defun slime-beginning-of-defun
-   slime-close-all-parens-in-sexp slime-repl-previous-prompt
-   slime-repl-next-prompt slime-next-presentation slime-previous-presentation
+ '(slime-goto-xref slime-close-all-parens-in-sexp
+   slime-next-presentation slime-previous-presentation
    slime-next-location slime-previous-location slime-edit-definition
    slime-pop-find-definition-stack slime-edit-definition-other-frame
    slime-edit-definition-other-window slime-next-note slime-previous-note)
