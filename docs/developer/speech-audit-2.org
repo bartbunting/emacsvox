@@ -47,7 +47,8 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Languages and interactive evaluation][group 4, languages and interactive evaluation]]. Listen to the
+1. Continue [[file:speech-audit-priorities.org::*Languages and interactive evaluation][group 4, languages and interactive evaluation]] with Python.
+   Review [[*Source edits and movement][source edits]], [[*Compiler and formatter results][compiler results]] and [[*Interpreter input and results][interpreter input]]. Listen to the
    [[*Flycheck diagnostics and ElDoc][Flycheck]], [[*Flymake diagnostic before the source line][Flymake]] and [[*Following Xref results and source visits][Xref]] lists, [[*Source visits and debugger stops][source visits]],
    [[*Syntax trees][syntax navigation]] and [[*Project commands][project commands]].
    Groups 2 and 3 still have open checks in the [[file:speech-audit-priorities.org][priority list]].
@@ -5765,6 +5766,73 @@ Tree-sitter and Combobulate now keep the movement cue with the
 line and skip it when point stays put. On each Emacs version, 24
 of 44 moves with C and JSON grammars changed the position. The
 other 20 gave no movement cue. (=b676f5810=)
+
+** Source edits and movement
+
+On Emacs 30.2 and 31.0.90, compare point before and after each move.
+Crossing lines by expression or definition could read a whole function
+backwards or repeat SLIME’s feedback. Check one destination line and
+quiet boundaries. In C and Clojure listen for the movement cue with
+the line. (=a5ae63e03=, =29e888f79=)
+
+C statement motion now handles raw, zero and negative prefixes.
+Check the final closing brace with and without trailing space. Converting
+a Clojure collection now leaves point where Clojure mode put it.
+(=a8aeee189=, =db4c32bbb=, =6eaeb2d9f=)
+
+CPerl region edits and Makefile backslashes could read past the end
+after shortening a selection. They count lines before editing. Try
+both Perl mark commands, Ruby definitions, shell commands and Makefile
+dependencies. Check the selection, line and boundaries. (=d32eb470b=,
+=fc7860a5c=, =945400101=, =7cfa98eb3=)
+
+Direct =ruby-end-of-defun= signalled an argument count error on both
+versions without Emacsvox. The usual =C-M-e= ran =end-of-defun=.
+
+** Compiler and formatter results
+
+JS2 could replace a missing error with a movement cue or a second
+Next Error report. Try a visible and a buried source from another
+editor. Listen for the JS2 location even when the editor stays selected.
+In JS2 20260627.1342, moving by expression at a final newline also
+failed without Emacsvox. (=7f0a29470=)
+
+Rust formatter excerpts and quoted tokens now carry marks from the
+matching source. Check Rust and Rustic navigation and a missing format
+problem. Local Cargo builds, tests, runs and Clippy reported one result
+each, including a failed build. Graphical completion checks now supply
+their own voice. (=b16c7e64e=, =207e82e59=, =4807eac49=)
+
+Go imports could read an unrelated line. Check the actual insertion
+and preserved point, a failed definition lookup, formatter errors and
+Godoc failure after launch. These checks used controlled lookups and
+process exits. Repeat them with a Go toolchain. (=2d0281d3f=, =b7b9a5a6e=)
+
+** Interpreter input and results
+
+CIDER and SLIME could retain a marked search prefix, lose marks on
+recall or repeat earlier results on Return. Compare a multiline recall,
+an incomplete entry, blank input, a pending request and an immediate
+reply. Use visible marked and muted words. The checks cover this
+session. Plain history files do not preserve speech marks. Try CIDER
+prompts and inspector moves, SLIME package changes with a draft, and a
+literal comma with typing echo on and off. Repeat with live servers.
+The tests controlled the server replies. (=3edc3ef05=, =89bfe119f=,
+=0e90c36a2=, =d7d158af1=, =97947c219=, =8c84bfaee=)
+
+Geiser could use source positions in the interpreter buffer, or read
+old output on Return. Check imports, recalled input, a declined exit
+and an exit still waiting for the process. Tab can move to an error,
+complete a symbol or indent. Check each separately. Tests used a local
+Guile process with controlled adapter commands. Geiser 20261017.249
+also warned about syntax processing under narrowing on Emacs 31.0.90
+without Emacsvox. (=f37717fba=, =27fda2aa4=, =1c785eb59=)
+
+Tcl now reads the procedure sent before a buffer switch. Scheme
+distinguishes a new interpreter from a reused process. Lua reads the
+displayed process window even when the source stays selected. Local
+checks used Tcl and Guile on both versions and Lua 5.4 on Emacs 31.
+(=3d3fb6f17=, =865885511=, =2a04f425d=)
 
 ** Project commands
 

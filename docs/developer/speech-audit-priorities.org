@@ -348,12 +348,12 @@ Use actual mode commands, structured edits and local interpreters
 where available. Check error locations, prompt voices, folded syntax,
 evaluation results and changes in mapped faces.
 
-Recheck changes in =cider=.
+Check =python=, =py=, =pydoc=, =elpy=, =ein=, =ess=, =haskell=,
+=lispy=, =racket=, =rpm-spec=, =sage=, =sql= and =yaml=.
 
-Also check =c=, =clojure=, =cmuscheme=, =cperl=, =ein=, =elpy=, =ess=,
-=geiser=, =go-mode=, =haskell=, =js2=, =lispy=, =lua=, =make-mode=,
-=perl=, =py=, =pydoc=, =python=, =racket=, =rpm-spec=, =ruby=,
-=rust-mode=, =sage=, =sh-script=, =slime=, =sql=, =tcl=, =yaml=.
+Listen to [[file:speech-audit-2.org::*Source edits and movement][source edits and movement]], [[file:speech-audit-2.org::*Compiler and formatter results][compiler and formatter results]] and
+[[file:speech-audit-2.org::*Interpreter input and results][interpreter input and results]]. Include an attached CIDER, SLIME and
+Geiser session and a project with Go tools installed.
 
 ** Version control and package management
 
