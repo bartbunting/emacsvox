@@ -35,6 +35,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-workflows)
@@ -43,6 +44,10 @@
 
 (declare-function py-beginning-of-block "ext:python-mode" ())
 (declare-function py-forward-block "ext:python-mode" (&optional bol))
+(declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
+(defvar py-dotted-expression-syntax-table)
+(defvar py-result)
+(defvar py-output-buffer)
 
 ;;;  Semantic aural presentation:
 
@@ -110,7 +115,8 @@ BEFORE-ICONS and AFTER-ICONS preserve package feedback inside the transaction."
 (defun emacsvox-py--buffer-summary ()
   "Return a concise voice-preserving summary of the selected buffer."
   (concat
-   (propertize (buffer-name) 'personality 'voice-lighten-medium)
+   (propertize (emacsvox--protect-buffer-name (buffer-name))
+               'personality 'voice-lighten-medium)
    ", "
    (propertize
     (downcase (format-mode-line mode-name))
@@ -317,15 +323,26 @@ package-specific feedback around speech."
 
 ;;;  interactive programming
 
-(defun emacsvox--advice-py-shell-after (&rest _)
-  "Present the destination of an interactive Python Mode shell command."
-  (when (ems-interactive-p 'py-shell)
-    (emacsvox-py--submit-text
-     (emacsvox-py--buffer-summary)
-     '(:role command-interaction
-       :events (focus-entered)
-       :command-interaction-kind repl)
-     'state-change '(open-object))))
+(defun emacsvox--advice-py-shell-around (original &rest args)
+  "Read the interpreter opened or selected by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'py-shell))
+      (apply original args)
+    (let* ((prior (window-buffer))
+           (running (process-list))
+           (result (apply original args)))
+      (when-let* (((buffer-live-p result))
+                  (process (get-buffer-process result))
+                  ((process-live-p process))
+                  ((or (not (memq process running))
+                       (and (eq result (window-buffer)) (not (eq prior result))))))
+        (with-current-buffer result
+          (emacsvox-py--submit-text
+           (emacsvox-py--buffer-summary)
+           '(:role command-interaction
+             :events (focus-entered)
+             :command-interaction-kind repl)
+           'state-change '(open-object))))
+      result)))
 
 (cl-loop
  for target in '(py-clear-queue py-execute-region py-execute-buffer)
@@ -355,7 +372,7 @@ package-specific feedback around speech."
         'navigation '(large-movement)))))
  (push (list target :after advice-function) emacsvox-py--advice))
 
-(push '(py-shell :after emacsvox--advice-py-shell-after)
+(push '(py-shell :around emacsvox--advice-py-shell-around)
       emacsvox-py--advice)
 
 ;;;   whitespace management and indentation
@@ -692,45 +709,72 @@ package-specific feedback around speech."
 
 ;;;  pydoc advice:
 
-(defun emacsvox--advice-py-pydoc-after (&rest _)
-  "Present documentation opened by an interactive Pydoc command."
-  (when (ems-interactive-p 'pydoc)
-    (let ((content
-           (emacsvox-aural-source-substring (point) (point-max))))
-      (if (> (length content) 0)
-          (emacsvox-py--submit-text
-           content
-           '(:role code-construct
-             :events (focus-entered)
-             :syntax-role documentation)
-           'navigation '(open-object))
-        (emacsvox-py--submit-actions
-         '(:role code-construct
-           :events (focus-entered)
-           :syntax-role documentation)
+(defun emacsvox--advice-py-pydoc-after (name)
+  "Follow the displayed Pydoc window for NAME when using Python Mode alone."
+  (when-let* (((ems-interactive-p 'pydoc))
+              (window (get-buffer-window
+                       (if (derived-mode-p 'pydoc-mode) (current-buffer) "*pydoc*"))))
+    (with-selected-window window
+      (when (derived-mode-p 'pydoc-mode)
+        (emacsvox--protect-symbol-copies name (point-min) (point-max))
+        (emacsvox-py--submit-text
+         (emacsvox-aural-source-substring (point-min) (point-max))
+         '(:role code-construct :events (focus-entered) :syntax-role documentation)
          'navigation '(open-object))))))
 
-(defun emacsvox--advice-py-help-at-point-after (&rest _)
-  "Present the buffer displayed by interactive Python Mode help."
-  (when (ems-interactive-p 'py-help-at-point)
-    (let ((content
-           (emacsvox-aural-source-substring (point-min) (point-max))))
-      (if (> (length content) 0)
+(defun emacsvox-py--help-name ()
+  "Return the selection or dotted symbol being looked up, with speech marks."
+  (when-let* ((bounds (if (use-region-p)
+                          (cons (region-beginning) (region-end))
+                        (with-syntax-table py-dotted-expression-syntax-table
+                          (bounds-of-thing-at-point 'symbol)))))
+    (emacsvox--protect-choice-text
+     (buffer-substring-no-properties (car bounds) (cdr bounds))
+     (car bounds) (cdr bounds))))
+
+(defun emacsvox-py--help-reply (text name prior)
+  "Return new Help TEXT with marks on NAME after the PRIOR output position."
+  ;; The first request can include the interpreter's startup banner.
+  (when (and (string-prefix-p "Python " text)
+             (string-match "^\\(?:Help on \\|No Python documentation found\\)" text))
+    (setq text (substring text (match-beginning 0))))
+  (or (when-let* ((output (and py-output-buffer (get-buffer py-output-buffer))))
+        (with-current-buffer output
+          (save-excursion
+            (goto-char (point-max))
+            (let ((case-fold-search nil)
+                  (start (if (eq output (car prior)) (cdr prior) (point-min))))
+              (when (and (<= (point-min) start (point-max))
+                         (search-backward text start t))
+                (let ((end (+ (point) (length text))))
+                  (emacsvox--protect-symbol-copies name (point) end)
+                  (emacsvox-aural-source-substring (point) end)))))))
+      ;; Process filters may already have removed prompts from the reply.
+      (with-temp-buffer
+        (insert text)
+        (emacsvox--protect-symbol-copies name (point-min) (point-max))
+        (buffer-string))))
+
+(defun emacsvox--advice-py-help-at-point-around (original &rest args)
+  "Read only a fresh Help reply from ORIGINAL with ARGS."
+  (if (not (or (ems-interactive-p 'py-help-at-point)
+               (ems-interactive-p 'py-describe-symbol)))
+      (apply original args)
+    (let ((name (emacsvox-py--help-name))
+          (prior (when-let* ((output (and py-output-buffer (get-buffer py-output-buffer))))
+                   (cons output (with-current-buffer output (point-max)))))
+          (previous py-result))
+      (prog1 (apply original args)
+        (when (and (stringp py-result) (not (eq previous py-result))
+                   (not (string-blank-p py-result)))
           (emacsvox-py--submit-text
-           content
-           '(:role code-construct
-             :events (focus-entered)
-             :syntax-role documentation)
-           'navigation '(help))
-        (emacsvox-py--submit-actions
-         '(:role code-construct
-           :events (focus-entered)
-           :syntax-role documentation)
-         'navigation '(help))))))
+           (save-match-data (emacsvox-py--help-reply py-result name prior))
+           '(:role code-construct :events (focus-entered) :syntax-role documentation)
+           'navigation '(help)))))))
 
 (push '(pydoc :after emacsvox--advice-py-pydoc-after)
       emacsvox-py--advice)
-(push '(py-help-at-point :after emacsvox--advice-py-help-at-point-after)
+(push '(py-help-at-point :around emacsvox--advice-py-help-at-point-around)
       emacsvox-py--advice)
 
 (defun emacsvox-py--install-advice ()

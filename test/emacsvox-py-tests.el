@@ -243,23 +243,71 @@
         continuous)))))
 
 (ert-deftest emacsvox-py-help-content-is-native ()
-  "Python Mode help submits displayed documentation and its cue together."
-  (with-temp-buffer
-    (insert "Python documentation")
-    (let ((ems--interactive-fn-name 'py-help-at-point)
-          submission)
-      (cl-letf
-          (((symbol-function 'emacsvox-py--submit-text)
-            (lambda (&rest arguments)
-              (setq submission arguments))))
-        (emacsvox--advice-py-help-at-point-after))
-      (should
-       (equal
-        submission
-        '("Python documentation"
-          (:role code-construct :events (focus-entered)
-           :syntax-role documentation)
-          navigation (help)))))))
+  "Read only this reply and its Help cue, leaving the source selected."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq-local voice-lock-mode t)
+      (insert "Draft only\nPears")
+      (goto-char (point-max))
+      (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+      (backward-char 2)
+      (let ((source (current-buffer))
+            (py-output-buffer (generate-new-buffer " *Python output*"))
+            (py-result "Previous result")
+            (emacsvox-speak-messages nil))
+        (unwind-protect
+            (progn
+              (with-current-buffer py-output-buffer (insert "Old transcript\n"))
+              (cl-letf (((symbol-function 'py--help-at-point-intern)
+                         (lambda (&rest _)
+                           (setq py-result "Python 3\nHelp on Pears\nPears returns fruit. Mute")
+                           (with-current-buffer py-output-buffer
+                             (insert py-result)
+                             (put-text-property (- (point) 4) (point) 'personality 'inaudible))
+                           (display-buffer py-output-buffer))))
+                (let* ((out (emacsvox-test--command-output #'py-help-at-point))
+                       (wire (car out)))
+                  (should (eq source (window-buffer)))
+                  (should (string-search "returns fruit" wire))
+                  (should-not (string-match-p "Draft\\|Old transcript\\|Python 3\\|Mute" wire))
+                  (emacsvox-test--check-live-only out "Pears")
+                  (should (= 1 (length (cadr out))))
+                  (should (eq 'documentation
+                              (plist-get (emacsvox-aural-concrete-plan-facts (caadr out))
+                                         :syntax-role)))))
+              (cl-letf (((symbol-function 'py--help-at-point-intern) #'ignore))
+                (should-not (cadr (emacsvox-test--command-output #'py-help-at-point)))))
+          (kill-buffer py-output-buffer))))))
+
+(ert-deftest emacsvox-py-shell-distinguishes-reuse-and-selection ()
+  "Announce a new or selected interpreter without reading the source."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((shell (generate-new-buffer "*Orchard interpreter*"))
+            (source (current-buffer))
+            (emacsvox-speak-messages nil))
+        (unwind-protect
+            (dolist (case '(start reuse select))
+              (switch-to-buffer source)
+              (let* ((out (emacsvox-test--command-output
+                           (lambda ()
+                             (interactive)
+                             (let ((ems--interactive-fn-name 'py-shell))
+                               (should
+                                (eq shell
+                                    (emacsvox--advice-py-shell-around
+                                     (lambda ()
+                                       (pcase case
+                                         ('start (make-pipe-process :name "py-test"
+                                                                    :buffer shell :noquery t))
+                                         ('select (switch-to-buffer shell)))
+                                       shell)))))))))
+                (if (eq case 'reuse)
+                    (should-not (cadr out))
+                  (should (string-search "Orchard interpreter" (car out))))))
+          (kill-buffer shell))))))
 
 (provide 'emacsvox-py-tests)
 ;;; emacsvox-py-tests.el ends here
