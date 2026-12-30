@@ -128,5 +128,54 @@
               (should (equal sent '("(quit)")))
               (should (string-search "close-object" wire)))))))))
 
+(ert-deftest emacsvox-geiser-prompt-and-error-movement-follows-point ()
+  "Read real prompt and error destinations with one movement cue."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((proc (emacsvox-test--geiser-repl)) (emacsvox-speak-messages nil))
+        (setq-local comint-input-sender #'ignore)
+        (insert "(list " (propertize "Pears" 'secret t) ")")
+        (comint-send-input)
+        (comint-output-filter proc "file.scm:1:2: error: Plum\nfile.scm:2:2: error: Apple\nfruit> ")
+        (goto-char (point-max))
+        (should-not (nth 1 (emacsvox-test--command-output #'geiser-repl-next-prompt)))
+        (let ((out (emacsvox-test--command-output #'geiser-repl-previous-prompt)))
+          (should (= 1 (length (nth 1 out))))
+          (emacsvox-test--check-live-only out "Pears"))
+        (should-not (nth 1 (emacsvox-test--command-output #'geiser-repl-previous-prompt 0)))
+        (goto-char (point-min))
+        (dolist (pair '((geiser-repl-tab-dwim . "Plum") (geiser-repl-tab-dwim . "Apple")
+                        (geiser-repl--previous-error . "Plum")))
+          (let ((out (emacsvox-test--command-output (car pair))))
+            (should (string-search (cdr pair) (car out)))
+            (should (string-search "large-movement" (car out)))
+            (should (= 1 (length (nth 1 out))))))))))
+
+(ert-deftest emacsvox-geiser-tab-uses-completion-and-indentation-feedback ()
+  "In editable input, report the inserted symbol or a change in indentation."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--geiser-repl)
+      (let ((emacsvox-speak-messages nil) (calls 0))
+        (insert "App")
+        (let* ((completion-at-point-functions
+                (list (lambda () (cl-incf calls)
+                        (list (- (point) 3) (point) '("Apple")))))
+               (out (emacsvox-test--command-output #'geiser-repl-tab-dwim)))
+          (should (= calls 1))
+          (should (looking-back "Apple" (point-min)))
+          (should (string-search "Apple" (car out)))
+          (should-not (string-search "large-movement" (car out))))
+        (insert "\n   (list\n              Orange)")
+        (let* ((completion-at-point-functions '(ignore))
+               (old (current-indentation))
+               (out (emacsvox-test--command-output #'geiser-repl-tab-dwim)))
+          (should (/= old (current-indentation)))
+          (should (string-search (format "Column %d" (current-column)) (car out)))
+          (should-not (string-search "large-movement" (car out)))
+          (should-not (nth 1 (emacsvox-test--command-output #'geiser-repl-tab-dwim))))))))
+
 (provide 'emacsvox-geiser-tests)
 ;;; emacsvox-geiser-tests.el ends here

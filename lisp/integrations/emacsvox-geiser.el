@@ -120,14 +120,36 @@
    geiser-edit-module-at-point geiser-edit-symbol)
  #'emacsvox-geiser--open-feedback)
 
-(defun emacsvox-geiser--selection-feedback ()
-  "Speak the selected Geiser REPL line."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-line))
+(dolist (group '((select-object geiser-repl--bol geiser-repl--newline-and-indent)
+                 (large-movement geiser-repl-previous-prompt geiser-repl-next-prompt
+                                 geiser-repl--previous-error)))
+  (dolist (target (cdr group))
+    (push (list target :around
+                (apply-partially #'emacsvox--code-movement-around
+                                 'geiser target (car group) 'before))
+          emacsvox-geiser--advice)))
 
-(emacsvox-geiser--register-after-group
- '(geiser-repl--bol geiser-repl--newline-and-indent)
- #'emacsvox-geiser--selection-feedback)
+(declare-function geiser-repl--last-prompt-end "geiser-repl")
+
+(defun emacsvox-geiser--tab (original &rest arguments)
+  "Report error movement before the prompt and completion or indentation after it."
+  (cond
+   ((not (eq ems--interactive-fn-name 'geiser-repl-tab-dwim))
+    (apply original arguments))
+   ((< (point) (geiser-repl--last-prompt-end))
+    (apply #'emacsvox--code-movement-around
+           'geiser 'geiser-repl-tab-dwim 'large-movement 'before original arguments))
+   (t
+    ;; The command delegates to completion-at-point before trying indentation.
+    (let ((ems--interactive-fn-name 'completion-at-point)
+          (indent (current-indentation)) (source (current-buffer)))
+      (prog1 (apply original arguments)
+        (when (and (eq source (current-buffer)) (/= indent (current-indentation)))
+          (emacsvox-aural-submit
+           (format "Column %d" (current-column)) :module 'geiser :occasion 'state-change
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'fill-object)))))))))
+
+(push '(geiser-repl-tab-dwim :around emacsvox-geiser--tab) emacsvox-geiser--advice)
 
 (defun emacsvox-geiser--movement-feedback ()
   "Speak after a large Geiser movement."
@@ -135,9 +157,7 @@
   (emacsvox-speak-line))
 
 (emacsvox-geiser--register-after-group
- '(geiser-repl-previous-prompt geiser-repl-next-prompt
-   geiser-repl--previous-error geiser-repl-tab-dwim
-   geiser-xref-callees geiser-xref-callers geiser-xref-generic-methods)
+ '(geiser-xref-callees geiser-xref-callers geiser-xref-generic-methods)
  #'emacsvox-geiser--movement-feedback)
 
 (defvar comint-last-input-start)
