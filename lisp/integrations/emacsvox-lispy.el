@@ -638,25 +638,51 @@ are in deletion order, so collect the parts in the opposite order."
 
 ;;; Advice Help:
 
-(defun emacsvox--advice-lispy-describe-inline-after (&rest _)
-  "speak."
-  (when
-      (and (ems-interactive-p 'lispy-describe-inline)
-           (buffer-live-p (get-buffer "*lispy-help*"))
-           (window-live-p (get-buffer-window "*lispy-help*")))
-    (with-current-buffer "*lispy-help*"
-      (emacsvox-icon 'help) (emacsvox-speak-buffer))))
+(defvar lispy-overlay)
+(declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
+(declare-function emacsvox-speak--buffer "emacsvox-speak")
 
-(push '(lispy-describe-inline :after
-        emacsvox--advice-lispy-describe-inline-after)
-      emacsvox-lispy--advice)
+(defun emacsvox-lispy--hint (text)
+  "Keep the source function's marks on its name in TEXT.
+Lispy calls the display function at the beginning of the form."
+  (let* ((bounds (save-excursion
+                   (when (eq (char-after) ?\() (forward-char 1))
+                   (skip-chars-forward "#'`")
+                   (bounds-of-thing-at-point 'symbol)))
+         (name (and bounds
+                    (emacsvox--protect-choice-text
+                     (buffer-substring-no-properties (car bounds) (cdr bounds))
+                     (car bounds) (cdr bounds)))))
+    (if (not (and name (or (emacsvox-aural--marked-string-p name)
+                           (text-property-not-all 0 (length name) 'personality nil name))))
+        text
+      (with-temp-buffer
+        (insert text)
+        ;; A Lisp name can end in ? or ! even in prose.
+        (with-syntax-table (copy-syntax-table)
+          (modify-syntax-entry (aref name 0) "_")
+          (modify-syntax-entry (aref name (1- (length name))) "_")
+          (emacsvox--protect-symbol-copies name (point-min) (point-max)))
+        (buffer-string)))))
 
-(defun emacsvox--advice-lispy--show-before (string)
-  "Speak STRING before Lispy displays it."
-  (emacsvox-icon 'help)
-  (tts-speak string))
+(defun emacsvox--advice-lispy--show-around (original text)
+  "Read TEXT once after ORIGINAL displays a hint or opens the Help window."
+  (let* ((hint (save-match-data (emacsvox-lispy--hint text)))
+         (help (get-buffer "*lispy-help*"))
+         (tick (and help (buffer-chars-modified-tick help))))
+    (prog1 (funcall original hint)
+      (cond
+       ((and (get-buffer-window "*lispy-help*")
+             (with-current-buffer "*lispy-help*"
+               (not (equal tick (buffer-chars-modified-tick)))))
+        (with-current-buffer "*lispy-help*"
+          (let ((emacsvox-aural-module 'lispy))
+            (emacsvox-speak--buffer nil 'help))))
+       ((and (overlayp lispy-overlay) (eq (overlay-buffer lispy-overlay) (current-buffer)))
+        (let ((emacsvox-aural-module 'lispy))
+          (emacsvox-aural--submit-passage hint 'help)))))))
 
-(push '(lispy--show :before emacsvox--advice-lispy--show-before)
+(push '(lispy--show :around emacsvox--advice-lispy--show-around)
       emacsvox-lispy--advice)
 
 ;;; Advice Outliner:

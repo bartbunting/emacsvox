@@ -757,14 +757,67 @@
     (should (= calls 1))
     (should-not feedback)))
 
-(ert-deftest emacsvox-lispy-show-uses-native-argument ()
-  "Lispy display advice speaks its explicit string argument."
-  (let (spoken)
-    (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
-              ((symbol-function 'tts-speak)
-               (lambda (text) (setq spoken text))))
-      (emacsvox--advice-lispy--show-before "details"))
-    (should (equal spoken "details"))))
+(ert-deftest emacsvox-lispy-help-reads-the-displayed-copy-once ()
+  "Show an inline hint or a separate Help buffer and protect the function name."
+  (require 'lispy-inline)
+  (skip-when (get-buffer "*lispy-help*"))
+  (cl-letf (((symbol-function 'LispyPears?)
+             (lambda (arg) "Return the argument to LispyPears?." arg)))
+    (dolist (popup '(nil t))
+      (dolist (cmd '(lispy-describe-inline lispy-arglist-inline))
+        (dolist (kind '(secret muted))
+          (save-window-excursion
+            (unwind-protect
+                (with-temp-buffer
+                  (switch-to-buffer (current-buffer))
+                  (delete-other-windows)
+                  (emacs-lisp-mode)
+                  (lispy-mode 1)
+                  (insert "(LispyPears? Apple)\n")
+                  (if (eq kind 'secret)
+                      (overlay-put (make-overlay 2 13) 'secret t)
+                    (put-text-property 2 13 'personality 'inaudible))
+                  (goto-char 15)
+                  (let* ((lispy-overlay nil) (lispy-hint-pos nil)
+                         (lispy-window-height-ratio (if popup 0.0 1.0))
+                         (lispy--di-window-config nil) (voice-lock-mode t)
+                         (out (emacsvox-test--command-output cmd))
+                         (wire (car out)))
+                    (should (= 1 (length (cadr out))))
+                    (should (string-search "/help." wire))
+                    (should (= (point) 15))
+                    (if (eq kind 'secret)
+                        (emacsvox-test--check-live-only out "LispyPears")
+                      (should-not (string-search "LispyPears" wire)))
+                    (if popup
+                        (progn
+                          (should (get-buffer-window "*lispy-help*"))
+                          (with-current-buffer "*lispy-help*"
+                            (goto-char 1)
+                            (search-forward "LispyPears?")
+                            (if (eq kind 'secret)
+                                (should (emacsvox-aural--marked-at-p (1- (point))))
+                              (should (eq 'inaudible
+                                          (get-text-property (1- (point)) 'personality))))))
+                      (should (overlayp lispy-overlay))
+                      (when (eq kind 'secret)
+                        (should (emacsvox-aural--marked-string-p
+                                 (overlay-get lispy-overlay 'display)))))
+                    (when (or (not popup) (eq cmd 'lispy-describe-inline))
+                      (should-not (cadr (emacsvox-test--command-output cmd)))
+                      (should-not (get-buffer-window "*lispy-help*"))
+                      (should-not lispy-overlay))))
+              (when-let* ((buffer (get-buffer "*lispy-help*"))) (kill-buffer buffer)))))))))
+
+(ert-deftest emacsvox-lispy-help-stays-quiet-when-display-fails ()
+  "Do not announce unshown text on a failed display."
+  (with-temp-buffer
+    (cl-letf (((symbol-function 'emacsvox-aural-submit)
+               (lambda (&rest _) (ert-fail "Announced failed hint"))))
+      (should-error
+       (emacsvox--advice-lispy--show-around
+        (lambda (_) (user-error "Cannot show hint")) "details")
+       :type 'user-error))))
 
 (provide 'emacsvox-lispy-tests)
 ;;; emacsvox-lispy-tests.el ends here
