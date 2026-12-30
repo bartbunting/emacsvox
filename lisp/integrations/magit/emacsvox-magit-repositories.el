@@ -46,6 +46,9 @@
 (require 'subr-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-input-protection)
+(require 'tabulated-list)
+(defvar magit-repolist-columns)
 
 (defun emacsvox-magit--repolist-id ()
   "Return the repository identifier at point, if any."
@@ -53,36 +56,123 @@
    (fboundp 'tabulated-list-get-id)
    (ignore-errors (tabulated-list-get-id))))
 
-(defun emacsvox-magit--repository-label (repository)
-  "Return a concise label for REPOSITORY."
-  (if (and (stringp repository) (> (length repository) 0))
-      (file-name-nondirectory (directory-file-name repository))
-    "repository"))
+(defun emacsvox-magit--repolist-fields (function)
+  "Call FUNCTION for each printed repository field and its bounds."
+  (let ((start (point-min)) end)
+    (while (< start (point-max))
+      (setq end (next-single-property-change start 'tabulated-list-column-name nil (point-max)))
+      (when-let* ((column (get-text-property start 'tabulated-list-column-name))
+                  (id (tabulated-list-get-id start)))
+        (funcall function id column start end))
+      (setq start end))))
+
+(defun emacsvox-magit--repolist-print (original &rest args)
+  "Carry private fields through a repository list redraw by ORIGINAL with ARGS.
+The first mark adds padding and refresh can change the row order.
+Match the repository, column and text before restoring a field."
+  (if (not (derived-mode-p 'magit-repolist-mode))
+      (apply original args)
+    (let ((masks (make-hash-table :test #'equal)))
+      (emacsvox-magit--repolist-fields
+       (lambda (id column start end)
+         (when (emacsvox-aural--masked-completion-p start end)
+           (puthash (list id column (buffer-substring-no-properties start end))
+                    (emacsvox-aural--source-masks start end) masks))))
+      (prog1 (apply original args)
+        (when (> (hash-table-count masks) 0)
+          (emacsvox-magit--repolist-fields
+           (lambda (id column start end)
+             (when-let* ((key (list id column (buffer-substring-no-properties start end)))
+                         (mask (gethash key masks)))
+               (emacsvox--restore-inserted-masks start mask)))))))))
+
+(defun emacsvox-magit--repository-label (repository &optional line)
+  "Read the name of REPOSITORY and protect its copies in a fresh LINE.
+Magit can qualify the name for duplicate directories.  Only share
+the basename with the final directory in the path column."
+  (when (and (stringp repository) (not (string-empty-p repository)))
+    (let* ((base (file-name-nondirectory (directory-file-name repository)))
+           (label base) (start (line-beginning-position)) (end (line-end-position))
+           (case-fold-search nil) positions)
+      (save-match-data
+        (save-excursion
+          (cl-loop
+           for (title _ function) in magit-repolist-columns
+           for value across (tabulated-list-get-entry)
+           when (and (stringp value)
+                     (memq function '(magit-repolist-column-ident magit-repolist-column-path)))
+           do
+           (when-let* ((pos (text-property-any start end 'tabulated-list-column-name title)))
+             (goto-char pos)
+             (when (search-forward value
+                                   (next-single-property-change
+                                    pos 'tabulated-list-column-name nil end) t)
+               (let ((from (- (point) (length value))))
+                 (cond
+                  ((eq function 'magit-repolist-column-ident)
+                   (setq label (emacsvox--protect-choice-text value from (point)))
+                   (when (string-prefix-p base label) (push from positions)))
+                  ((equal base (file-name-nondirectory (directory-file-name value)))
+                   (push (+ from (- (length (directory-file-name value)) (length base)))
+                         positions)))))))))
+      (when (string-prefix-p base label)
+        (dolist (pos positions)
+          (setq base (emacsvox--protect-choice-text base pos (+ pos (length base)))))
+        (when (emacsvox-aural--marked-string-p base)
+          (setq label (concat base (substring label (length base))))
+          (when line
+            (pcase-dolist (`(,from ,to ,props) (object-intervals base))
+              (when-let* ((kind (plist-get props 'emacsvox-aural--password-source)))
+                (dolist (pos positions)
+                  (put-text-property (+ (- pos start) from) (+ (- pos start) to)
+                                     'emacsvox-aural--password-source kind line)))))))
+      label)))
+
+(defun emacsvox-magit--repolist-line ()
+  "Read the new row and protect both copies of its name."
+  (let ((line (emacsvox-magit--line-content)))
+    (emacsvox-magit--repository-label (emacsvox-magit--repolist-id) line)
+    line))
 
 (defun emacsvox-magit--repolist-result-content (label)
   "Return LABEL followed by the newly focused repository row."
-  (let ((line (emacsvox-magit--line-content)))
+  (let ((line (emacsvox-magit--repolist-line)))
     (concat
      (propertize (concat label ". ") 'personality 'voice-annotate)
      line)))
+
+(defun emacsvox-magit--repository-marked-p ()
+  "Return non-nil when the current row has a repository mark."
+  (and (> tabulated-list-padding 0) (eq (char-after (line-beginning-position)) ?*)))
 
 (defun emacsvox-magit--call-repolist-tag
     (original target operation event icon arguments)
   "Call ORIGINAL with ARGUMENTS and present a repository tag change.
 TARGET, OPERATION, EVENT, and ICON describe the interaction."
-  (if (not (eq ems--interactive-fn-name target))
+  (if (not (ems-interactive-p target))
       (apply original arguments)
     (let* ((repository (emacsvox-magit--repolist-id))
-           (result (apply original arguments)))
-      (when (ems-interactive-p target)
+           (label (emacsvox-magit--repository-label repository))
+           (before (emacsvox-magit--repository-marked-p))
+           (result (apply original arguments))
+           (next (emacsvox-magit--repolist-id)))
+      ;; The first mark can reprint the list with wider padding.
+      (cond
+       ((and label
+             (save-excursion
+               (unless (equal repository next) (forward-line -1))
+               (and (equal repository (emacsvox-magit--repolist-id))
+                    (not (eq before (emacsvox-magit--repository-marked-p))))))
         (emacsvox-magit--submit-text
          (emacsvox-magit--repolist-result-content
-          (format
-           "%s %s"
-           (if (eq operation 'mark) "Marked" "Unmarked")
-           (emacsvox-magit--repository-label repository)))
+          (concat (if (eq operation 'mark) "Marked " "Unmarked ") label))
          (emacsvox-magit-repository-facts operation event)
          'state-change icon))
+       ((and next (not (equal next repository)))
+        (emacsvox-magit--submit-text
+         (emacsvox-magit--repolist-line)
+         (emacsvox-magit-view-facts 'repositories 'focus-entered)
+         'navigation 'select-object)))
       result)))
 
 (defun emacsvox--advice-magit-repolist-mark-around
@@ -102,31 +192,74 @@ TARGET, OPERATION, EVENT, and ICON describe the interaction."
 (defun emacsvox--advice-magit-list-repositories-after (&rest _)
   "Present a repository list opened by the user."
   (when (ems-interactive-p 'magit-list-repositories)
-    (emacsvox-magit--submit-text
-     (emacsvox-magit--repolist-result-content "Repository list")
-     (emacsvox-magit-view-facts 'repositories 'vcs-view-opened)
-     'navigation 'open-object)))
+    (with-current-buffer (window-buffer)
+      (when (derived-mode-p 'magit-repolist-mode)
+        (emacsvox-magit--submit-text
+         (emacsvox-magit--repolist-result-content "Repository list")
+         (emacsvox-magit-view-facts 'repositories 'vcs-view-opened)
+         'navigation 'open-object)))))
 
-(defun emacsvox--advice-magit-repolist-status-after (&rest _)
-  "Present a status buffer opened from a repository list."
-  (when (ems-interactive-p 'magit-repolist-status)
-    (emacsvox-magit--submit-text
-     (emacsvox-magit--line-content)
-     (append
-      (emacsvox-magit-view-facts 'status 'vcs-view-opened)
-      '(:vcs-operation open-status))
-     'navigation 'open-object)))
+(declare-function emacsvox-speak--remember-name "emacsvox-speak-status")
 
-(defun emacsvox--advice-magit-repolist-refresh-after (&rest _)
-  "Present a repository-list refresh requested through `revert-buffer'."
-  (when
-      (and
-       (derived-mode-p 'magit-repolist-mode)
-       (ems-interactive-p 'revert-buffer))
-    (emacsvox-magit--submit-text
-     (emacsvox-magit--repolist-result-content "Refreshed repositories")
-     (emacsvox-magit-repository-facts 'refresh 'refresh-completed)
-     'notification 'task-done)))
+(defvar-local emacsvox-magit--repository-title nil
+  "Directory and protected name supplied by the repository list.")
+
+(defun emacsvox-magit--prepare-repository-title (title)
+  "Keep the marked directory in TITLE protected after Magit renames a buffer."
+  (when (equal default-directory (car emacsvox-magit--repository-title))
+    (let ((name (cdr emacsvox-magit--repository-title))
+          (case-fold-search nil))
+      (save-match-data
+        (when (string-match (concat "\\(?:^\\|[ /]\\)\\(" (regexp-quote name)
+                                    "\\)\\(?:[/*<]\\|$\\)") title)
+          (let ((source (car emacsvox-aural--protected-source-name)))
+            (when (equal source title) (setq title source))
+            (emacsvox-speak--remember-name
+             (concat (substring title 0 (match-beginning 1)) name
+                     (substring title (match-end 1))))))))))
+
+(defun emacsvox--advice-magit-repolist-status-around (original &rest args)
+  "Follow ORIGINAL with ARGS to the requested repository status."
+  (if (not (ems-interactive-p 'magit-repolist-status))
+      (apply original args)
+    (let* ((id (emacsvox-magit--repolist-id))
+           (label (emacsvox-magit--repository-label id))
+           (directory (and id (file-name-as-directory (expand-file-name id))))
+           (result (apply original args)))
+      (with-current-buffer (window-buffer)
+        (when (and (derived-mode-p 'magit-status-mode) (equal default-directory directory))
+          (when-let* ((base (file-name-nondirectory (directory-file-name directory)))
+                      ((and label (string-prefix-p base label)))
+                      (name (substring label 0 (length base)))
+                      ((emacsvox-aural--marked-string-p name)))
+            (setq emacsvox-magit--repository-title (cons directory name))
+            (add-function :after (local 'emacsvox-aural--prepare-source-name-function)
+                          #'emacsvox-magit--prepare-repository-title))
+          (emacsvox-magit--submit-text
+           (emacsvox-magit--line-content)
+           (append
+            (emacsvox-magit-view-facts 'status 'vcs-view-opened)
+            '(:vcs-operation open-status))
+           'navigation 'open-object)))
+      result)))
+
+(defun emacsvox--advice-magit-repolist-refresh-around (original &rest args)
+  "Read the resulting list once when ORIGINAL refreshes it with ARGS."
+  (if (not (memq ems--interactive-fn-name '(magit-list-repositories revert-buffer)))
+      (apply original args)
+    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (message value)
+              (or (and (derived-mode-p 'magit-repolist-mode)
+                       (member (car message)
+                               '("Listing repositories..." "Listing repositories...done")))
+                  (and outer (funcall outer message value))))))
+      (prog1 (apply original args)
+        (when (and (derived-mode-p 'magit-repolist-mode) (ems-interactive-p 'revert-buffer))
+          (emacsvox-magit--submit-text
+           (emacsvox-magit--repolist-result-content "Refreshed repositories")
+           (emacsvox-magit-repository-facts 'refresh 'refresh-completed)
+           'notification 'task-done))))))
 
 (defun emacsvox-magit--repository-set-description (repositories)
   "Return a concise description of REPOSITORIES."
@@ -212,7 +345,10 @@ TARGET, OPERATION, EVENT, and ICON describe the interaction."
       result)))
 
 (defconst emacsvox-magit--repolist-around-advice
-  '((magit-repolist-mark
+  '((tabulated-list-print emacsvox-magit--repolist-print)
+    (magit-repolist-status emacsvox--advice-magit-repolist-status-around)
+    (magit-repolist-refresh emacsvox--advice-magit-repolist-refresh-around)
+    (magit-repolist-mark
      emacsvox--advice-magit-repolist-mark-around)
     (magit-repolist-unmark
      emacsvox--advice-magit-repolist-unmark-around)
@@ -224,11 +360,7 @@ TARGET, OPERATION, EVENT, and ICON describe the interaction."
 
 (defconst emacsvox-magit--repolist-after-advice
   '((magit-list-repositories
-     emacsvox--advice-magit-list-repositories-after)
-    (magit-repolist-status
-     emacsvox--advice-magit-repolist-status-after)
-    (magit-repolist-refresh
-     emacsvox--advice-magit-repolist-refresh-after))
+     emacsvox--advice-magit-list-repositories-after))
   "After advice for repository-list interactions.")
 
 (provide 'emacsvox-magit-repositories)

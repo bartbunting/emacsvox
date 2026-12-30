@@ -88,8 +88,8 @@
 
 (ert-deftest emacsvox-magit-repository-list-command-surface-is-covered ()
   "Every current repository-list command has dedicated feedback."
-  (should (= (length emacsvox-magit--repolist-around-advice) 4))
-  (should (= (length emacsvox-magit--repolist-after-advice) 3))
+  (should (= (length emacsvox-magit--repolist-around-advice) 7))
+  (should (= (length emacsvox-magit--repolist-after-advice) 1))
   (dolist
       (entry
        (append
@@ -100,43 +100,122 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-magit-repository-tag-reports-object-and-next-focus ()
-  "Marking a repository reports its identity and the newly focused row."
-  (with-temp-buffer
-    (insert (propertize "first repository\n" 'tabulated-list-id "/src/first/")
-            (propertize "second repository" 'tabulated-list-id "/src/second/"))
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'magit-repolist-mark)
-          calls)
-      (cl-letf
-          (((symbol-function 'emacsvox-aural-submit)
-            (lambda (content &rest arguments)
-              (push (cons content arguments) calls))))
-        (should
-         (eq
-          (emacsvox--advice-magit-repolist-mark-around
-           (lambda ()
-             (forward-line 1)
-             'marked))
-          'marked)))
-      (pcase-let* ((`((,content . ,arguments)) calls)
-                   (actions
-                    (plist-get arguments :compatibility-actions)))
-        (should
-         (equal
-          content
-          "Marked first. second repository"))
-        (should
-         (equal
-          (plist-get arguments :facts)
-          '(:role vcs-repository :vcs-operation mark
-            :events (entry-marked))))
-        (should (eq (plist-get arguments :occasion) 'state-change))
-        (should
-         (equal
-          (mapcar
-           #'emacsvox-aural-compatibility-action-value actions)
-          '(mark-object)))))))
+(defun emacsvox-magit-test--repolist (body)
+  "Call BODY with a real repository list built from synthetic paths."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (magit-repolist-mode)
+      (setq-local magit-repolist-columns
+                  '(("Name" 12 magit-repolist-column-ident ())
+                    ("Path" 30 magit-repolist-column-path ())))
+      (let ((magit-repolist-sort-key '("Name")) (emacsvox-speak-messages nil))
+        (cl-letf (((symbol-function 'magit-list-repos)
+                   (lambda () (list "/src/Lime/" "/src/Pears/" "/src/Plum/"))))
+          (magit-repolist-setup-1)
+          (magit-repolist-refresh)
+          (goto-char (point-min))
+          (funcall body))))))
+
+(ert-deftest emacsvox-magit-repository-tags-follow-the-mark-and-the-next-row ()
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (let* ((out (emacsvox-test--command-output 'magit-repolist-mark))
+            (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+       (should (equal (magit-repolist--marked-repos ?*) '("/src/Lime/")))
+       (should (equal (tabulated-list-get-id) "/src/Pears/"))
+       (should (equal (plist-get facts :events) '(entry-marked)))
+       (should (string-search "Marked Lime" (car out)))
+       (should (string-search "Pears" (car out))))
+     (goto-char (point-min))
+     (dolist (case '((magit-repolist-mark "Pears") (magit-repolist-unmark "Plum")))
+       (let* ((out (emacsvox-test--command-output (car case)))
+              (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+         (should (equal (plist-get facts :events) '(focus-entered)))
+         (should (string-search (cadr case) (car out)))
+         (should-not (string-match-p "Marked\\|Unmarked\\|mark-object" (car out)))))
+     (goto-char (point-min))
+     (let ((out (emacsvox-test--command-output 'magit-repolist-unmark)))
+       (should-not (magit-repolist--marked-repos ?*))
+       (should (string-search "Unmarked Lime" (car out))))
+     (goto-char (point-max))
+     (dolist (command '(magit-repolist-mark magit-repolist-unmark))
+       (should-not (cadr (emacsvox-test--command-output command)))))))
+
+(ert-deftest emacsvox-magit-repository-redraw-keeps-the-right-private-fields ()
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (save-excursion
+       (search-forward "Pears")
+       (overlay-put (make-overlay (- (point) 5) (point)) 'secret t))
+     (emacsvox-test--check-live-only
+      (emacsvox-test--command-output 'magit-repolist-mark) "Pears")
+     (setq tabulated-list-sort-key '("Name" . t))
+     (let* ((emacsvox-speak-messages t)
+            (out (emacsvox-test--command-output 'revert-buffer)))
+       (emacsvox-test--check-live-only out "Pears")
+       (should (= (length (cadr out)) 1))
+       (should (string-search "Refreshed repositories" (car out))))
+     (should (equal (tabulated-list-get-id) "/src/Pears/"))
+     (let ((out (emacsvox-test--command-output 'magit-repolist-mark)))
+       (emacsvox-test--check-live-only out "Pears")
+       (should (string-search "Lime" (nth 2 out)))))))
+
+(ert-deftest emacsvox-magit-repository-redraw-follows-id-across-sorting ()
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (cl-letf (((symbol-function 'magit-list-repos)
+                (lambda () (list "/src/one/Pears/" "/src/two/Pears/"))))
+       (magit-repolist-refresh)
+       (goto-char (point-min))
+       (search-forward "Pears")
+       (let ((id (tabulated-list-get-id)))
+         (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+         (setq tabulated-list-sort-key '("Name" . t))
+         (let ((out (emacsvox-test--command-output 'revert-buffer)))
+           (should (equal (tabulated-list-get-id) id))
+           (emacsvox-test--check-live-only out "Pears"))
+         (goto-char (point-min))
+         (should-not (equal (tabulated-list-get-id) id))
+         (let ((out (emacsvox-test--command-output 'revert-buffer)))
+           (should (string-search "Pears" (nth 2 out)))))))))
+
+(ert-deftest emacsvox-magit-repository-list-reads-the-selected-window ()
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (let ((list-buffer (current-buffer)))
+       (with-temp-buffer
+         (switch-to-buffer (current-buffer))
+         (insert "Previous view")
+         (cl-letf (((symbol-function 'magit-repolist-setup)
+                    (lambda (&rest _)
+                      (with-current-buffer list-buffer
+                        (switch-to-buffer list-buffer)))))
+           (let ((out (emacsvox-test--command-output 'magit-list-repositories)))
+             (should (eq list-buffer (window-buffer)))
+             (should (string-search "Lime" (car out)))
+             (should-not (string-search "Previous view" (car out))))))))))
+
+(ert-deftest emacsvox-magit-repository-status-keeps-name-masks-after-uniquifying ()
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (search-forward "Pears")
+     (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+     (let ((status (generate-new-buffer "magit: Pears")))
+       (unwind-protect
+           (cl-letf (((symbol-function 'magit-status-setup-buffer)
+                      (lambda (dir &rest _)
+                        (switch-to-buffer status)
+                        (setq default-directory dir major-mode 'magit-status-mode)
+                        (insert "Recent commits"))))
+             (let ((out (emacsvox-test--command-output 'magit-repolist-status)))
+               (should (string-search "Recent commits" (car out)))
+               (should-not (string-search "Pears" (prin1-to-string (cdr out)))))
+             (with-current-buffer status
+               (rename-buffer "magit: Pears<test>" t)
+               (should-not (string-search "Pears" (emacsvox-aural--feedback-buffer-name)))
+               (should (string-search "Pears" (emacsvox-aural--spoken-buffer-name)))))
+         (kill-buffer status))))))
 
 (ert-deftest emacsvox-magit-repository-tag-is-silent-programmatically ()
   "Programmatic repository tagging preserves behavior without feedback."
