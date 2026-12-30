@@ -230,6 +230,9 @@ including on continuation lines."
 
 (defvar haskell-interactive-mode-prompt-start)
 (defvar haskell-interactive-mode-old-prompt-start)
+(defvar emacsvox--message-presenter)
+(declare-function haskell-interactive-at-compile-message "ext:haskell-interactive-mode" ())
+(declare-function emacsvox-speak--present-source-line "emacsvox-speak")
 (defvar emacsvox-haskell--copying nil
   "Non-nil when copying the current line to the prompt.")
 
@@ -279,6 +282,32 @@ including on continuation lines."
   (push (list target :around
               (apply-partially #'emacsvox--repl-history-around
                                'haskell 'haskell-history #'emacsvox-haskell--input-start target))
+        emacsvox-haskell--advice))
+
+(defun emacsvox-haskell--follow-error (target original &rest args)
+  "Read the source visited by TARGET through ORIGINAL with ARGS.
+Space restores the REPL window as soon as the preview finishes."
+  (if (not (and (eq target ems--interactive-fn-name)
+                (save-match-data (haskell-interactive-at-compile-message))))
+      (apply original args)
+    (let* ((found next-error-found-function)
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (next-error-found-function
+            (lambda (from to)
+              (funcall found from to)
+              (when (and (eq to (window-buffer)) (ems-interactive-p target))
+                (with-current-buffer to
+                  (emacsvox-speak--present-source-line
+                   'haskell (eq target 'haskell-interactive-mode-space))))))
+           (emacsvox--message-presenter
+            (lambda (message result)
+              (or (and (null ems--interactive-fn-name)
+                       (member (car message) '("Current locus from %s" "%s locus from %s")))
+                  (and outer (funcall outer message result))))))
+      (apply original args))))
+
+(dolist (target '(haskell-interactive-mode-return haskell-interactive-mode-space))
+  (push (list target :around (apply-partially #'emacsvox-haskell--follow-error target))
         emacsvox-haskell--advice))
 
 ;;; Haskell and Cabal edits

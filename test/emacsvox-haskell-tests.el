@@ -267,5 +267,47 @@
         (insert " ")
         (should-not (cadr (emacsvox-test--command-output 'haskell-interactive-mode-space 0)))))))
 
+(ert-deftest emacsvox-haskell-error-visits-and-previews ()
+  "Read the visited file and leave focus at the error after a preview."
+  (save-window-excursion
+    (let* ((folder (make-temp-file "ghc-error-" t))
+           (default-directory (file-name-as-directory folder))
+           (file (expand-file-name "Garden.hs"))
+           (next-error-last-buffer nil) (next-error-verbose t)
+           (emacsvox-speak-messages t) (inhibit-message nil) (emacsvox-show-point nil))
+      (unwind-protect
+          (with-temp-buffer
+            (let ((repl (current-buffer)))
+              (switch-to-buffer repl)
+              (haskell-interactive-mode)
+              (remove-hook 'kill-buffer-hook #'haskell-interactive-kill t)
+              (setq-local haskell-session (list (cons 'interactive-buffer repl)
+                                                (cons 'cabal-dir default-directory)
+                                                (cons 'current-dir default-directory)))
+              (goto-char (point-max))
+              (insert "compile\nGarden.hs:2:1: invalid fruit\nMissing.hs:1:1: error\n")
+              (haskell-interactive-mode-prompt)
+              (with-temp-file file (insert "module Garden where\nfruit = Pears 4\n"))
+              (with-current-buffer (find-file-noselect file)
+                (goto-char 1) (search-forward "Pears")
+                (overlay-put (make-overlay (- (point) 5) (point)) 'secret t))
+              (dolist (cmd '(haskell-interactive-mode-space haskell-interactive-mode-return))
+                (goto-char 1) (forward-line 1)
+                (let ((out (emacsvox-test--command-output cmd)))
+                  (emacsvox-test--check-live-only out "Pears")
+                  (should-not (string-search "locus from" (car out)))
+                  (should (= 1 (length (cadr out))))
+                  (if (eq cmd 'haskell-interactive-mode-space)
+                      (progn
+                        (should (eq repl (window-buffer)))
+                        (should (string-search "/select-object." (car out))))
+                    (should (eq (get-file-buffer file) (window-buffer)))
+                    (should (string-search "/large-movement." (car out))))))
+              (switch-to-buffer repl)
+              (goto-char 1) (forward-line 2)
+              (should-error (emacsvox-test--command-output 'haskell-interactive-mode-return))))
+        (when-let* ((buffer (get-file-buffer file))) (kill-buffer buffer))
+        (delete-directory folder t)))))
+
 (provide 'emacsvox-haskell-tests)
 ;;; emacsvox-haskell-tests.el ends here
