@@ -93,13 +93,45 @@
  '(go-mode-indent-line go-mode-insert-and-indent)
  #'emacsvox-go-mode--selection-feedback)
 
-(defun emacsvox-go-mode--task-feedback ()
-  "Play the task completion icon."
-  (emacsvox-icon 'task-done))
+(defvar gofmt-command)
+(declare-function godoc--buffer-name "go-mode")
 
-(emacsvox-go-mode--register-after-group
- '(godoc gofmt)
- #'emacsvox-go-mode--task-feedback)
+(defun emacsvox-go-mode--format (original &rest arguments)
+  "Confirm interactive formatting only after the formatter succeeds."
+  (if (not (ems-interactive-p 'gofmt))
+      (apply original arguments)
+    ;; Both error display and success can return nil.  Keep the status of
+    ;; the formatter itself, independently of the chosen error display.
+    (let ((run (symbol-function 'process-file)) (source (current-buffer)) status)
+      (prog1
+          (cl-letf (((symbol-function 'process-file)
+                     (lambda (program &rest args)
+                       (let ((result (apply run program args)))
+                         (when (and (eq source (current-buffer))
+                                    (equal program gofmt-command))
+                           (setq status result))
+                         result))))
+            (apply original arguments))
+        (when (eql status 0) (emacsvox-icon 'task-done))))))
+
+(defun emacsvox-go-mode--documented (process _event)
+  "Confirm a successful Godoc lookup after PROCESS displays its buffer."
+  (when (and (eq (process-status process) 'exit)
+             (zerop (process-exit-status process))
+             (buffer-live-p (process-buffer process)))
+    (emacsvox-icon 'task-done)))
+
+(defun emacsvox-go-mode--documentation (query)
+  "Follow the process created by an interactive Godoc QUERY."
+  (when-let* (((ems-interactive-p 'godoc))
+              ((not (string-empty-p query)))
+              ((fboundp 'godoc--buffer-name))
+              (buffer (get-buffer (godoc--buffer-name query)))
+              (process (get-buffer-process buffer)))
+    (add-function :after (process-sentinel process) #'emacsvox-go-mode--documented)))
+
+(push '(gofmt :around emacsvox-go-mode--format) emacsvox-go-mode--advice)
+(push '(godoc :after emacsvox-go-mode--documentation) emacsvox-go-mode--advice)
 
 (defun emacsvox-go-mode--install-advice ()
   "Install native advice after Go mode loads."

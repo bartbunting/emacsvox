@@ -112,5 +112,54 @@
           (when (display-graphic-p)
             (should (string-search "Could not find a place" wire))))))))
 
+(ert-deftest emacsvox-go-mode-formatting-follows-the-tool-status ()
+  "Report success only when the formatter exits cleanly."
+  (skip-unless (executable-find "diff"))
+  (skip-when (or (get-buffer "*Gofmt Errors*") (get-buffer "*Gofmt patch*")))
+  (save-window-excursion
+    (unwind-protect
+        (with-temp-buffer
+          (go-mode)
+          (insert "package main\n")
+          (let ((emacsvox-speak-messages nil))
+            (dolist (gofmt-show-errors '(echo nil buffer))
+              (dolist (result '(1 0))
+                (cl-letf (((symbol-function 'process-file) (lambda (&rest _) result)))
+                  (let ((wire (car (emacsvox-test--command-output #'gofmt))))
+                    (if (zerop result)
+                        (should (string-search "task-done" wire))
+                      (should-not (string-search "task-done" wire)))))))))
+      (when-let* ((buffer (get-buffer "*Gofmt Errors*"))) (kill-buffer buffer)))))
+
+(ert-deftest emacsvox-go-mode-documentation-waits-for-a-result ()
+  "Wait for the requested documentation and stay quiet for empty queries."
+  (let ((godoc-reuse-buffer nil) (emacsvox-speak-messages nil)
+        (query (make-temp-name "fruit")) proc)
+    (save-window-excursion
+      (cl-letf (((symbol-function 'godoc--read-query) (lambda () "")))
+        (should-not (nth 1 (emacsvox-test--command-output #'godoc))))
+      (dolist (code '(0 1))
+        (unwind-protect
+            (cl-letf (((symbol-function 'godoc--read-query) (lambda () query))
+                      ((symbol-function 'start-process-shell-command)
+                       (lambda (name buffer _command)
+                         (setq proc
+                               (start-process
+                                name buffer (expand-file-name invocation-name invocation-directory)
+                                "-Q" "--batch" "--eval" (format "(kill-emacs %d)" code))))))
+              (let ((launch (emacsvox-test--command-output #'godoc)))
+                (should-not (string-search "task-done" (car launch))))
+              (let* ((out (emacsvox-test--command-output
+                           (lambda () (interactive)
+                             (with-timeout (10 (ert-fail "Godoc did not finish"))
+                               (while (process-live-p proc) (accept-process-output proc 0.1))))))
+                     (wire (car out)))
+                (if (zerop code)
+                    (should (string-search "task-done" wire))
+                  (should-not (string-search "task-done" wire)))))
+          (when (and proc (process-live-p proc)) (delete-process proc))
+          (when-let* ((buffer (get-buffer (godoc--buffer-name query))))
+            (kill-buffer buffer)))))))
+
 (provide 'emacsvox-go-mode-tests)
 ;;; emacsvox-go-mode-tests.el ends here
