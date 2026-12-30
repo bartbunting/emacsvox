@@ -2,6 +2,7 @@
 
 ;;; Code:
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'package)
 (package-initialize)
 (require 'clojure-mode)
@@ -28,6 +29,32 @@
       (emacsvox--advice-clojure-cycle-not-after)
       (emacsvox--advice-clojure-cycle-when-after))
     (should (equal (nreverse events) '(button line)))))
+
+(ert-deftest emacsvox-clojure-conversion-leaves-point-at-the-collection ()
+  "Speak only the resulting collection and preserve Clojure Mode's position."
+  (dolist (conversion '((clojure-convert-collection-to-vector "[" "]")
+                        (clojure-convert-collection-to-map "{" "}")
+                        (clojure-convert-collection-to-list "(" ")")
+                        (clojure-convert-collection-to-quoted-list "'(" ")")
+                        (clojure-convert-collection-to-set "#{" "}")))
+    (with-temp-buffer
+      (clojure-mode)
+      (insert "(outer ")
+      (let ((start (point)))
+        (insert "(Apple " (propertize "Pears" 'secret t)
+                "\n " (propertize "Muted" 'personality 'inaudible)
+                " " (propertize "Folded" 'invisible t) " Lime Plum) Extra)")
+        (setq-local voice-lock-mode t)
+        (goto-char (+ start 3))
+        (let ((out (emacsvox-test--command-output (car conversion))))
+          (should (= start (point)))
+          (should (equal (buffer-string)
+                         (concat "(outer " (nth 1 conversion) "Apple Pears\n Muted Folded Lime Plum"
+                                 (nth 2 conversion) " Extra)")))
+          (emacsvox-test--check-live-only out "Pears")
+          (should (string-search "Plum" (car out)))
+          (dolist (word '("outer" "Muted" "Folded" "Extra"))
+            (should-not (string-search word (car out)))))))))
 
 (provide 'emacsvox-clojure-tests)
 ;;; emacsvox-clojure-tests.el ends here

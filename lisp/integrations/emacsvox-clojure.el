@@ -124,9 +124,9 @@
 
 (defun emacsvox-clojure--collection-feedback ()
   "Speak the converted Clojure collection at point."
-  (let ((begin (point)))
-    (forward-sexp)
-    (tts-speak (buffer-substring begin (point)))))
+  (let ((start (point))
+        (end (save-excursion (forward-sexp) (point))))
+    (emacsvox-speak-region start end)))
 (emacsvox-clojure--register-after-group
  '(clojure-convert-collection-to-list
    clojure-convert-collection-to-map
