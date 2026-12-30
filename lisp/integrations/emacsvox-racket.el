@@ -35,6 +35,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 ;;;  Map Faces:
 
@@ -83,17 +84,37 @@
  '(racket-profile-refresh racket-profile-show-zero racket-profile-visit)
  #'emacsvox-racket--profile-feedback)
 
-(defun emacsvox-racket--movement-feedback ()
-  "Speak after moving through Racket source."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'large-movement))
+(dolist (target '(racket-visit-module racket-visit-definition
+                  racket-xp-next-definition racket-xp-previous-definition
+                  racket-xp-next-use racket-xp-previous-use racket-backward-up-list
+                  racket-xp-tail-up racket-xp-tail-down
+                  racket-xp-tail-next-sibling racket-xp-tail-previous-sibling))
+  (push (list target :around
+              (apply-partially #'emacsvox--code-movement-around
+                               'racket target 'large-movement 'after))
+        emacsvox-racket--advice))
 
-(emacsvox-racket--register-after-group
- '(racket-visit-module racket-visit-definition
-   racket-smart-open-bracket racket-insert-lambda racket-insert-closing
-   racket-indent-line racket-xp-next-definition racket-xp-previous-definition
-   racket-xp-next-use racket-xp-previous-use racket-backward-up-list)
- #'emacsvox-racket--movement-feedback)
+(defun emacsvox-racket--indent (original &rest args)
+  "Read the result when ORIGINAL changes indentation or moves point with ARGS."
+  (if (not (ems-interactive-p 'racket-indent-line))
+      (apply original args)
+    (let ((indent (current-indentation)) (start (point)))
+      (prog1 (apply original args)
+        (when (or (/= indent (current-indentation)) (/= start (point)))
+          (emacsvox-speak-line))))))
+
+(push '(racket-indent-line :around emacsvox-racket--indent) emacsvox-racket--advice)
+
+;; The bracket commands already call self-insert with the chosen delimiter.
+(declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
+
+(defun emacsvox-racket--lambda (&rest _)
+  "Use typing echo for the lambda inserted directly by Racket."
+  (when (and (ems-interactive-p 'racket-insert-lambda) (char-before))
+    (let ((last-command-event (char-before)))
+      (emacsvox-post-self-insert-hook))))
+
+(push '(racket-insert-lambda :after emacsvox-racket--lambda) emacsvox-racket--advice)
 
 (defun emacsvox--advice-racket-describe-after (&rest _)
   "speak."
