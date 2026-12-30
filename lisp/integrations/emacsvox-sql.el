@@ -40,10 +40,46 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'sql)
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status")
 (declare-function sqlplus-back-command "sqlplus" (&optional count))
 
 ;;;  advice
+
+(dolist (target '(sql-beginning-of-statement sql-end-of-statement))
+  (advice-add target :around
+              (apply-partially #'emacsvox--code-movement-around
+                               'sql target 'large-movement 'before)
+              '((name . emacsvox))))
+
+(defun emacsvox-sql--display (original &rest args)
+  "Identify the SQL interpreter displayed by ORIGINAL with ARGS."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (or (memq command '(sql-show-sqli-buffer sql-product-interactive sql-connect))
+                      (and (symbolp command) (car args) (symbolp (car args))
+                           (equal (symbol-name command) (format "sql-%s" (car args)))))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let* ((selected (selected-window))
+             (before (window-buffer))
+             (visible (mapcar #'window-buffer (window-list)))
+             (result (apply original args))
+             (window (cond ((window-live-p result) result)
+                           ((buffer-live-p result) (get-buffer-window result t)))))
+        (when (and window (sql-buffer-live-p (window-buffer window)))
+          (cond
+           ((eq window (selected-window))
+            (unless (and (eq selected window) (eq before (window-buffer)))
+              (emacsvox-speak--destination 'open-object)))
+           ((not (memq (window-buffer window) visible))
+            (emacsvox-speak--echo-result
+             'sql "Displayed SQL buffer in other window." nil 'navigation 'open-object))))
+        result))))
+
+(dolist (target '(sql-show-sqli-buffer sql-product-interactive))
+  (advice-add target :around #'emacsvox-sql--display '((name . emacsvox))))
 
 (defun emacsvox--advice-sqlplus-execute-command-after (&rest _)
   "speak and place point at the start of the output."
