@@ -42,6 +42,8 @@
 (declare-function emacsvox-advice-completion--restore-typed-voices
                   "emacsvox-advice-completion")
 (declare-function emacsvox-compile--take-next-error "emacsvox-compile")
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(declare-function emacsvox-speak--present-source-line "emacsvox-speak")
 
 (defun emacsvox-xref--goto-source (location entry)
   "Locate LOCATION in the current buffer, using ENTRY for a file location.
@@ -129,12 +131,15 @@ call READER with the line bounds in that buffer to prepare the result."
 Opening a list can leave the caller's buffer current even after
 selecting the window that shows the results."
   (with-current-buffer (window-buffer)
-    (emacsvox-speak-line)
-    (emacsvox-icon icon)))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak--present-physical-line
+     :arguments (list nil (list (emacsvox-aural-compatibility-icon icon 'after)))
+     :module 'xref :occasion 'navigation :facts '(:events (focus-entered)))))
 
 (cl-loop
  for target in
- '(xref-pop-marker-stack pop-tag-mark xref-go-back)
+ '(xref-pop-marker-stack pop-tag-mark xref-go-back xref-go-forward
+   xref-quit-and-pop-marker-stack)
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
@@ -145,11 +150,6 @@ selecting the window that shows the results."
          (emacsvox-xref--read-destination 'large-movement)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
-
-(defun emacsvox-xref--displayed ()
-  "Announce a displayed cross-reference."
-  (message "Displayed cross-reference.")
-  (emacsvox-icon 'select-object))
 
 (defvar emacsvox-xref--visit-status nil
   "Status of a location display during the current interactive Xref command.")
@@ -179,18 +179,22 @@ Both the jump and the automatic first jump discard this result."
       (unless (eq emacsvox-xref--visit-status 'failed)
         (pcase command
           ('xref-show-location-at-point
-           (when (window-live-p result) (emacsvox-xref--displayed)))
+           (when (window-live-p result)
+             (with-selected-window result
+               (emacsvox-speak--present-source-line 'xref t))))
           ((or 'xref-find-definitions-other-frame 'xref-find-definitions-other-window)
-           (emacsvox-xref--displayed))
-          ((or 'xref-next-line 'xref-prev-line)
-           (when (and (window-live-p result) (/= start (point)))
+           (emacsvox-xref--read-destination 'select-object))
+          ((or 'xref-next-line 'xref-prev-line 'xref-next-line-no-show
+               'xref-prev-line-no-show 'xref-next-group 'xref-prev-group)
+           (when (and (/= start (point)) (xref--item-at-point))
              (emacsvox-xref--read-destination 'large-movement)))
           ('xref-find-references (emacsvox-xref--read-destination 'task-done))
           (_ (emacsvox-xref--read-destination 'large-movement))))
       result)))
 
 (dolist (command '(xref-next-line xref-prev-line xref-show-location-at-point
-                   xref-goto-xref xref-find-definitions xref-find-apropos
+                   xref-next-line-no-show xref-prev-line-no-show xref-next-group xref-prev-group
+                   xref-goto-xref xref-quit-and-goto-xref xref-find-definitions xref-find-apropos
                    xref-find-references xref-find-definitions-other-frame
                    xref-find-definitions-other-window))
   (advice-add command :around (apply-partially #'emacsvox-xref--visit command)

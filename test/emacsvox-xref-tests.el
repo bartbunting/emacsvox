@@ -65,7 +65,8 @@
                           ((symbol-function 'xref-backend-definitions)
                            (lambda (_ _id) items)))
                   (dolist (action '(nil move show t))
-                    (dolist (command '(xref-find-references xref-find-definitions))
+                    (dolist (command '(xref-find-references xref-find-definitions
+                                       xref-find-definitions-other-window))
                       (switch-to-buffer source)
                       (delete-other-windows)
                       (let* ((xref-auto-jump-to-first-definition action)
@@ -168,30 +169,122 @@
   "Only the invoked Xref alias consumes its interactive target."
   (let ((ems--interactive-fn-name 'pop-tag-mark)
         events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
+    (cl-letf (((symbol-function 'emacsvox-xref--read-destination)
+               (lambda (icon) (push icon events))))
       (emacsvox--advice-xref-go-back-after)
       (emacsvox--advice-pop-tag-mark-after))
-    (should
-     (equal
-      (nreverse events)
-      '(speak-line (icon large-movement))))))
+    (should (equal events '(large-movement)))))
 
 (ert-deftest emacsvox-xref-display-feedback-preserves-order ()
-  "Displaying an Xref announces the result before its selection cue."
-  (let ((ems--interactive-fn-name 'xref-show-location-at-point)
-        events)
-    (cl-letf (((symbol-function 'message)
-               (lambda (&rest _) (push 'message events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox-xref--visit 'xref-show-location-at-point #'selected-window))
-    (should
-     (equal
-      (nreverse events)
-      '(message (icon select-object))))))
+  "Read the preview before the cue and keep focus in the results."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (insert "Original.\nA " (propertize "Pear" 'secret t) " tree.\n")
+      (let ((item (xref-make "First match" (xref-make-buffer-location (current-buffer) 13)))
+            (emacsvox-speak-messages nil) (emacsvox-show-point nil))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (xref--xref-buffer-mode)
+          (let ((inhibit-read-only t))
+            (xref--insert-xrefs (list (list "Fruit" item))))
+          (goto-char (point-min))
+          (forward-line 1)
+          (let* ((window (selected-window))
+                 (out (emacsvox-test--command-output #'xref-show-location-at-point)))
+            (should (eq window (selected-window)))
+            (should (eq item (xref--item-at-point)))
+            (emacsvox-test--check-live-only out "Pear")
+            (should (< (string-search "Pear" (car out)) (string-search "/select-object." (car out))))
+            (should-not (string-match-p "Original\\|First match" (car out)))
+            (should (= 1 (length (cadr out))))))))))
+
+(ert-deftest emacsvox-xref-list-moves-and-history ()
+  "Read changed rows, then follow the actual visit in both directions."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (insert "A " (propertize "Pear" 'secret t) " tree.\nA Plum tree.\n")
+      (let* ((target (current-buffer))
+             (first (xref-make "First match" (xref-make-buffer-location target 3)))
+             (second (xref-make "Second match" (xref-make-buffer-location target 16)))
+             (xref--history (xref--make-xref-history))
+             (xref-history-storage #'xref-global-history)
+             (emacsvox-show-point nil) (emacsvox-speak-messages nil))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (xref--xref-buffer-mode)
+          (let ((inhibit-read-only t))
+            (xref--insert-xrefs (list (list "North" first) (list "South" second))))
+          (goto-char (point-min))
+          (pcase-dolist (`(,command ,text)
+                         '((xref-next-line-no-show "First match")
+                           (xref-next-line-no-show "Second match")
+                           (xref-next-line-no-show nil)
+                           (xref-prev-line-no-show "First match")
+                           (xref-prev-line-no-show nil)
+                           (xref-next-group "Second match")
+                           (xref-next-group nil)
+                           (xref-prev-group "First match")))
+            (let ((out (emacsvox-test--command-output command)))
+              (should-not (string-match-p "Pear\\|Plum" (car out)))
+              (if text
+                  (progn
+                    (should (= 2 (length (split-string (car out) text))))
+                    (should (= 2 (length (split-string (car out) "/large-movement")))))
+                (should-not (cadr out)))))
+          (xref-push-marker-stack)
+          (dolist (command '(xref-quit-and-goto-xref xref-go-forward))
+            (let ((out (emacsvox-test--command-output command)))
+              (should (eq (window-buffer) target))
+              (emacsvox-test--check-live-only out "Pear")
+              (should (= 1 (length (cadr out))))
+              (should (string-search "/large-movement." (car out))))
+            (let ((out (emacsvox-test--command-output #'xref-go-back)))
+              (should (eq first (xref--item-at-point)))
+              (should (string-search "First match" (car out)))
+              (should (= 1 (length (cadr out))))))
+          (xref-push-marker-stack (with-current-buffer target (point-marker)))
+          (let ((out (emacsvox-test--command-output #'xref-quit-and-pop-marker-stack)))
+            (should (eq (window-buffer) target))
+            (emacsvox-test--check-live-only out "Pear")
+            (should (= 1 (length (cadr out))))))))))
+
+(ert-deftest emacsvox-xref-definitions-select-source ()
+  "Read a sole definition in another window or frame."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (insert "A " (propertize "Pear" 'secret t) " tree.\n")
+      (let* ((target (current-buffer))
+             (item (xref-make "Result" (xref-make-buffer-location target 3)))
+             (xref--history (xref--make-xref-history))
+             (xref-history-storage #'xref-global-history)
+             (xref-show-definitions-function #'xref-show-definitions-buffer)
+             (xref-prompt-for-identifier nil)
+             (emacsvox-speak-messages nil) (emacsvox-show-point nil))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "Original.")
+          (setq-local xref-backend-functions (list (lambda () 'fruit)))
+          (cl-letf (((symbol-function 'xref-backend-identifier-at-point) (lambda (_) "tree"))
+                    ((symbol-function 'xref-backend-definitions) (lambda (&rest _) (list item))))
+            (dolist (command (cons 'xref-find-definitions-other-window
+                                   (when (display-graphic-p) '(xref-find-definitions-other-frame))))
+              (let ((start (selected-window))
+                    (frames (frame-list)))
+                (unwind-protect
+                    (let ((out (emacsvox-test--command-output command)))
+                      (should (eq target (window-buffer)))
+                      (should-not (eq start (selected-window)))
+                      (when (eq command 'xref-find-definitions-other-frame)
+                        (should-not (eq (window-frame start) (selected-frame))))
+                      (emacsvox-test--check-live-only out "Pear")
+                      (should (string-search "/select-object." (car out)))
+                      (should (= 1 (length (cadr out)))))
+                  (select-window start)
+                  (dolist (frame (seq-difference (frame-list) frames)) (delete-frame frame))
+                  (delete-other-windows))))))))))
 
 (ert-deftest emacsvox-xref-file-results-keep-verified-marks ()
   "Protect both parts of a result line in a modified, narrowed source."
