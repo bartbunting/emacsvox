@@ -199,6 +199,41 @@
       (should (= (point) 3))
       (should (buffer-modified-p)))))
 
+(ert-deftest emacsvox-xref-refresh-protects-each-repeated-summary ()
+  "Keep marks on each verified copy even beside a stale summary."
+  (with-temp-buffer
+    (insert "Start\nApple Pear Apple Plum\n")
+    (let* ((buffer-file-name (expand-file-name "fruit.c" temporary-file-directory))
+           (line "Apple Pear Apple Plum")
+           (items (list (xref-make-match line (xref-make-file-location buffer-file-name 2 0) 5)
+                        (xref-make-match line (xref-make-file-location buffer-file-name 2 11) 5)
+                        (xref-make "Apple Lime Apple Kiwi"
+                                   (xref-make-file-location buffer-file-name 2 17))))
+           (source (current-buffer)))
+      (with-temp-buffer
+        (xref--xref-buffer-mode)
+        (setq-local voice-lock-mode t)
+        (setq xref--fetcher (lambda () items))
+        (let ((inhibit-read-only t))
+          (xref--insert-xrefs (list (cons "Fruit" items))))
+        (with-current-buffer source
+          (goto-char (point-min))
+          (search-forward "Pear")
+          (overlay-put (make-overlay (- (point) 4) (point)) 'secret t)
+          (search-forward "Plum")
+          (put-text-property (- (point) 4) (point) 'personality 'inaudible)
+          (narrow-to-region 1 6))
+        (goto-char (point-min))
+        (revert-buffer nil t)
+        (goto-char (point-min))
+        (forward-line 1)
+        (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+          (emacsvox-test--check-live-only out "Pear")
+          (should (= 3 (length (split-string (car out) "Pear"))))
+          (should-not (string-search "Plum" (car out)))
+          (should (string-search "Lime Apple Kiwi" (nth 2 out)))))
+      (should (= (point-max) 6)))))
+
 (ert-deftest emacsvox-xref-buffer-results-keep-marked-words-out-of-records ()
   "Recover marks for a plain summary when its buffer location still agrees."
   (with-temp-buffer
