@@ -32,6 +32,7 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-advice-messages)
 
 (defvar compilation-start-hook)
@@ -84,14 +85,12 @@
                          rpm-end-of-section 
                          rpm-goto-section)
   "Navigation commands in rpm-spec to speech-enable.")
-(defun emacsvox-rpm-spec--navigation-feedback (_target)
-  "Speak after navigating an RPM spec."
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-line))
 
-(emacsvox-rpm-spec--register-after-group
- emacsvox-rpm-spec-navigation-commands
- #'emacsvox-rpm-spec--navigation-feedback)
+(dolist (target emacsvox-rpm-spec-navigation-commands)
+  (push (list target :around
+              (apply-partially #'emacsvox--code-movement-around
+                               'rpm-spec target 'large-movement 'before))
+        emacsvox-rpm-spec--advice))
 
 ;;;  Advice build commands 
 

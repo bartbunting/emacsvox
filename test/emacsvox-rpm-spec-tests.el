@@ -17,6 +17,20 @@
       (should (fboundp target))
       (should (advice-member-p function target)))))
 
+(ert-deftest emacsvox-rpm-spec-section-destinations ()
+  "Read the new section once, with no false movement at its start."
+  (with-temp-buffer
+    (insert "Name: apple\n%description\nFruit\n%prep\n%setup\n")
+    (goto-char 1)
+    (overlay-put (make-overlay 14 25) 'secret t)
+    (should-not (cadr (emacsvox-test--command-output 'rpm-backward-section)))
+    (let ((out (emacsvox-test--command-output 'rpm-forward-section)))
+      (should (= (point) 13))
+      (emacsvox-test--check-live-only out "description")
+      (should (string-search "/large-movement." (car out)))
+      (should-not (string-match "^s$" (car out) (string-search "/large-movement." (car out)))))
+    (should-not (cadr (emacsvox-test--command-output 'rpm-beginning-of-section)))))
+
 (ert-deftest emacsvox-rpm-spec-acknowledges-only-started-builds ()
   "An option error and a missing process must leave the launch cue quiet."
   (let ((emacsvox-speak-messages t) (inhibit-message nil)
