@@ -152,14 +152,54 @@
     c-beginning-of-defun
     c-end-of-defun
     c-scope-operator
-    c-previous-statement
-    c-next-statement
     c-awk-beginning-of-defun
     c-awk-end-of-defun
     c-up-conditional-with-else
     c-down-conditional-with-else
     c-down-conditional)
   "CC Mode navigation commands with direct after advice.")
+
+(ert-deftest emacsvox-c-statement-commands-use-the-prefix-once ()
+  "The ordinary and universal prefixes reach the same statement with one cue."
+  (with-temp-buffer
+    (c-mode)
+    (insert "int main(void)\n{\n  int a = 1;\n  int b = 2;\n  int c = 3;\n  int d = 4;\n  int "
+            (propertize "Pears" 'secret t) " = 5;\n  return 0;\n}\n")
+    (goto-char (point-min))
+    (forward-line 2)
+    (back-to-indentation)
+    (let ((start (point)))
+      (dolist (prefix '(4 (4)))
+        (let* ((out (emacsvox-test--command-output #'c-next-statement prefix))
+               (wire (car out)))
+          (should (looking-at "int Pears"))
+          (emacsvox-test--check-live-only out "Pears")
+          (should (= 1 (length (nth 1 out))))
+          (should (< (string-search "/item." wire) (string-search "Pears" wire))))
+        (let ((out (emacsvox-test--command-output #'c-previous-statement prefix)))
+          (should (= start (point)))
+          (should (string-search "int a" (car out)))
+          (should (= 1 (length (nth 1 out))))))
+      (emacsvox-test--command-output #'c-previous-statement '-)
+      (should (looking-at "int b"))
+      (emacsvox-test--command-output #'c-next-statement -1)
+      (should (= (point) start))
+      (should-not (nth 1 (emacsvox-test--command-output #'c-next-statement 0)))
+      (should (= (point) start)))))
+
+(ert-deftest emacsvox-c-statement-boundary-reports-failure-once ()
+  "A blocked move leaves point alone and includes context without a pause."
+  (with-temp-buffer
+    (c-mode)
+    (insert "int apple;")
+    (goto-char (point-min))
+    (let ((out (emacsvox-test--command-output #'c-previous-statement)))
+      (should (bobp))
+      (should (string-search "Cannot move" (car out)))
+      (should (string-search "topmost" (car out)))
+      (should-not (string-search "/item." (car out)))
+      (should-not (string-search "/large-movement." (car out)))
+      (should (= 1 (length (nth 1 out)))))))
 
 (ert-deftest emacsvox-c-navigation-advice-is-directly-registered ()
   "CC Mode navigation advice uses native advice directly."
