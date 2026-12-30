@@ -147,5 +147,53 @@
       (when-let* ((buffer (get-file-buffer file))) (kill-buffer buffer))
       (delete-file file))))
 
+(defun emacsvox-test--racket-reply (callback value)
+  "Deliver a successful Racket response VALUE to CALLBACK and capture feedback."
+  (emacsvox-test--command-output
+   (lambda () (interactive) (funcall callback (list 'ok value)))))
+
+(ert-deftest emacsvox-racket-refresh-waits-for-the-current-profile ()
+  "Ignore old, superseded and background rows.  Visit only a source button."
+  (let* ((file (make-temp-file "racket" nil ".txt" "Apple entry\nBerry code\n"))
+         (old (list (list 2 1 "Previous" file 1 5)))
+         (new (list (list 4 2 "Updated" file 13 18)))
+         callbacks)
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (racket-profile-mode)
+            (cl-letf (((symbol-function 'racket-back-end-name) (lambda (&rest _) "Test"))
+                      ((symbol-function 'racket--cmd/async-raw)
+                       (lambda (_id _command callback) (push callback callbacks)))
+                      ((symbol-function 'racket--repl-session-id) (lambda () 1))
+                      ((symbol-function 'racket-project-root) (lambda (_) default-directory))
+                      ((symbol-function 'racket-file-name-back-to-front) #'identity))
+              (setq racket--profile-project-root default-directory racket--profile-results old)
+              (racket--profile-draw)
+              (goto-char 1)
+              (dotimes (_ 2)
+                (should-not (cadr (emacsvox-test--command-output #'racket-profile-refresh))))
+              (should-not (cadr (emacsvox-test--racket-reply (cadr callbacks) old)))
+              (let ((out (emacsvox-test--racket-reply (car callbacks) new)))
+                (should (equal racket--profile-results new))
+                (should (string-search "Updated" (car out)))
+                (should-not (string-search "Previous" (car out))))
+              (should-not (cadr (emacsvox-test--command-output #'racket-profile-refresh)))
+              (save-window-excursion
+                (with-temp-buffer
+                  (switch-to-buffer (current-buffer))
+                  (should-not (cadr (emacsvox-test--racket-reply (car callbacks) new)))))
+              (goto-char (point-max))
+              (should-not (cadr (emacsvox-test--command-output #'racket-profile-visit)))
+              (goto-char 1)
+              (let ((out (emacsvox-test--command-output #'racket-profile-visit)))
+                (should (= 13 (point)))
+                (should (equal file buffer-file-name))
+                (should (string-search "Berry code" (car out)))
+                (should (= 1 (length (cadr out))))))))
+      (when-let* ((buffer (get-file-buffer file))) (kill-buffer buffer))
+      (delete-file file))))
+
 (provide 'emacsvox-racket-tests)
 ;;; emacsvox-racket-tests.el ends here

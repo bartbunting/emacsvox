@@ -55,18 +55,6 @@
   "Current Racket mode targets and their native advice functions.")
 (setq emacsvox-racket--advice nil)
 
-(defun emacsvox-racket--register-after-group (targets feedback)
-  "Define and register after advice for TARGETS using FEEDBACK."
-  (dolist (target targets)
-    (let ((advice-function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (eval
-       `(defun ,advice-function (&rest _)
-          ,(format "Provide speech feedback after `%s'." target)
-          (when (ems-interactive-p ',target)
-            (,feedback))))
-      (push (list target :after advice-function) emacsvox-racket--advice))))
-
 (defvar racket--orp/active)
 (defvar racket--orp/matches)
 (defvar racket--orp/match-index)
@@ -123,14 +111,53 @@
   (push (list target :around (apply-partially #'emacsvox-racket--select target))
         emacsvox-racket--advice))
 
-(defun emacsvox-racket--profile-feedback ()
-  "Speak an updated Racket profile view."
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-line))
+(defvar emacsvox-racket--request nil
+  "Command and result reader for the current interactive request.")
+(defvar-local emacsvox-racket--latest nil
+  "Identity of the most recent request in this result buffer.")
 
-(emacsvox-racket--register-after-group
- '(racket-profile-refresh racket-profile-show-zero racket-profile-visit)
- #'emacsvox-racket--profile-feedback)
+(defun emacsvox-racket--async (original session command &optional callback)
+  "Follow a Racket COMMAND through ORIGINAL's successful SESSION callback.
+Racket runs CALLBACK in the original buffer.  Always let it update the
+display, but read only the latest response while that buffer has focus."
+  (let ((kind (car-safe command)))
+    (when (memq kind '(get-profile describe))
+      (setq emacsvox-racket--latest nil))
+    (if (not (and callback emacsvox-racket--request
+                  (eq kind (car emacsvox-racket--request))))
+        (funcall original session command callback)
+      (let ((reader (cdr emacsvox-racket--request)) (id (list kind)))
+        (setq emacsvox-racket--request nil emacsvox-racket--latest id)
+        (funcall original session command
+                 (lambda (&rest reply)
+                   (prog1 (apply callback reply)
+                     (funcall reader (and (eq id emacsvox-racket--latest)
+                                          (eq (current-buffer) (window-buffer)))))))))))
+
+(push '(racket--cmd/async :around emacsvox-racket--async) emacsvox-racket--advice)
+
+(defun emacsvox-racket--profile-row (selected)
+  "Read the refreshed profile row when its buffer remains SELECTED."
+  (when (and selected (derived-mode-p 'racket-profile-mode) (tabulated-list-get-entry))
+    (emacsvox--present-code-line 'racket 'open-object 'before)))
+
+(defun emacsvox-racket--refresh (original &rest args)
+  "Wait for the profile requested by ORIGINAL with ARGS before reading it."
+  (let ((emacsvox-racket--request
+         (when (ems-interactive-p 'racket-profile-refresh)
+           (cons 'get-profile #'emacsvox-racket--profile-row))))
+    (apply original args)))
+
+(defun emacsvox-racket--show-zero (&rest _)
+  "Read the current profile row after filtering."
+  (emacsvox-racket--profile-row (ems-interactive-p 'racket-profile-show-zero)))
+
+(push '(racket-profile-refresh :around emacsvox-racket--refresh) emacsvox-racket--advice)
+(push '(racket-profile-show-zero :after emacsvox-racket--show-zero) emacsvox-racket--advice)
+(push (list 'racket-profile-visit :around
+            (apply-partially #'emacsvox--code-movement-around
+                             'racket 'racket-profile-visit 'open-object 'before))
+      emacsvox-racket--advice)
 
 (dolist (target '(racket-visit-module racket-visit-definition
                   racket-xp-next-definition racket-xp-previous-definition
