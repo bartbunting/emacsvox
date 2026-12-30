@@ -261,25 +261,68 @@ starting an independent SoX process."
  '(ein:worksheet-clear-all-output-km ein:worksheet-clear-output-km)
  #'emacsvox-ein--delete-feedback)
 
-(defun emacsvox-ein--execute-feedback (target &rest _)
-  "Report that the asynchronous EIN execution requested by TARGET started."
-  (emacsvox-ein--submit-message
-   (if (eq target 'ein:worksheet-execute-all-cells)
-       "Notebook execution started. Press C-c . to hear results."
-     "Cell execution started. Press C-c . to hear results.")
-   (list
-    :role 'code-operation
-    :events '(operation-started)
-    :code-operation-kind target)))
+(defvar emacsvox-ein--execution nil
+  "Report the first cell request sent for an interactive worksheet command.")
 
-(emacsvox-ein--register-after-group
- '(ein:worksheet-execute-all-cells
-   ein:worksheet-execute-cell-and-insert-below
-   ein:worksheet-execute-cell-and-insert-below-km
-   ein:worksheet-execute-cell-and-goto-next-km
-   ein:worksheet-execute-cell-and-goto-next
-   ein:worksheet-execute-cell ein:worksheet-execute-cell-km)
- #'emacsvox-ein--execute-feedback)
+(defun emacsvox-ein--execute (target original ws &rest args)
+  "Report a submission by TARGET in WS once, even after reconnection.
+ORIGINAL takes WS and ARGS.  Stepping over Markdown may just move point."
+  (if (not (ems-interactive-p target))
+      (apply original ws args)
+    (let* ((source (current-buffer))
+           (start (point))
+           (multiple (or (memq target '(ein:worksheet-execute-all-cells
+                                        ein:worksheet-execute-all-cells-above
+                                        ein:worksheet-execute-all-cells-below))
+                         (and (eq target 'ein:worksheet-execute-cell) (cadr args))))
+           reported
+           (emacsvox-ein--execution
+            (lambda ()
+              (unless reported
+                (setq reported t)
+                (when (and (buffer-live-p source)
+                           (or (eq source (current-buffer)) (get-buffer-window source)))
+                  (with-current-buffer source
+                    (emacsvox-ein--submit-message
+                     (if multiple "Notebook execution started" "Cell execution started")
+                     (list :role 'code-operation :events '(operation-started)
+                           :code-operation-kind target))))))))
+      (prog1 (apply original ws args)
+        (when (and (not reported) (/= start (point))
+                   (memq target '(ein:worksheet-execute-cell-and-goto-next
+                                  ein:worksheet-execute-cell-and-insert-below)))
+          (emacsvox-ein--submit-cell nil 'navigation '(focus-entered)))))))
+
+(defun emacsvox-ein--when-ready (original kernel callback)
+  "Keep the current execution report with CALLBACK until KERNEL is ready."
+  (if-let* ((report emacsvox-ein--execution))
+      (funcall original kernel
+               (lambda (ready)
+                 (let ((emacsvox-ein--execution report))
+                   (emacsvox-ein--command callback ready))))
+    (funcall original kernel callback)))
+
+(defun emacsvox-ein--request (id)
+  "Report a cell request only after EIN returns its message ID."
+  (when (and emacsvox-ein--execution (stringp id) (not (string-empty-p id)))
+    ;; An announcement must not prevent EIN from recording the change or
+    ;; dispatching the remaining cells in a batch.
+    (condition-case err
+        (funcall emacsvox-ein--execution)
+      (error
+       (emacsvox-aural-diagnostic-log-event
+        'notebook-feedback-error :condition (car err)))))
+  id)
+
+(dolist (target '(ein:worksheet-execute-all-cells ein:worksheet-execute-all-cells-above
+                  ein:worksheet-execute-all-cells-below ein:worksheet-execute-cell
+                  ein:worksheet-execute-cell-and-insert-below
+                  ein:worksheet-execute-cell-and-goto-next))
+  (push (list target :around (apply-partially #'emacsvox-ein--execute target))
+        emacsvox-ein--advice))
+
+(push '(ein:kernel-when-ready :around emacsvox-ein--when-ready) emacsvox-ein--advice)
+(push '(ein:cell-execute :filter-return emacsvox-ein--request) emacsvox-ein--advice)
 
 ;; EIN key wrappers invoke the worksheet command interactively and catch
 ;; errors.  Speak at the worksheet command, where success is observable.

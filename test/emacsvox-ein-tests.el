@@ -187,26 +187,64 @@
       submissions
       '((yanked edit (object-changed)))))))
 
-(ert-deftest emacsvox-ein-execution-reports-start-without-moving-point ()
-  "Asynchronous execution does not claim completion or alter command motion."
-  (with-temp-buffer
-    (insert "one\ntwo\n")
-    (goto-char 2)
-    (let ((ems--interactive-fn-name 'ein:worksheet-execute-cell-km)
-          (before (point))
-          submission)
-      (cl-letf
-          (((symbol-function 'emacsvox-ein--submit-message)
-            (lambda (&rest arguments)
-              (setq submission arguments))))
-        (emacsvox--advice-ein:worksheet-execute-cell-km-after))
-      (should (= (point) before))
-      (should
-       (equal
-        submission
-        '("Cell execution started. Press C-c . to hear results."
-          (:role code-operation :events (operation-started)
-           :code-operation-kind ein:worksheet-execute-cell-km)))))))
+(ert-deftest emacsvox-ein-execution-follows-real-cell-submissions ()
+  "Only a successful code request reports activity, once per command."
+  (emacsvox-ein-test--worksheet
+   (lambda (_sheet)
+     (let ((start (point)) codes)
+       (cl-letf (((symbol-function 'ein:kernel-live-p) (lambda (_) t))
+                 ((symbol-function 'ein:websocket-send-shell-channel)
+                  (lambda (_ msg)
+                    (push (plist-get (plist-get msg :content) :code) codes))))
+         (let ((out (emacsvox-ein-test--key "C-c C-c")))
+           (should (equal codes '("Apple = 1")))
+           (should (= (point) start))
+           (should (= 1 (length (cadr out))))
+           (should (string-search "Cell execution started" (car out)))
+           (should-not (string-search "results" (car out))))
+         (setq codes nil)
+         (let ((out (emacsvox-test--command-output 'ein:worksheet-execute-all-cells)))
+           (should (equal codes '("Orange = 2" "Apple = 1")))
+           (should (= 1 (length (cadr out))))
+           (should (string-search "Notebook execution started" (car out))))
+         (setq codes nil)
+         (emacsvox-ein-test--key "C-c C-n")
+         (should-not (cadr (emacsvox-ein-test--key "C-c C-c")))
+         (let ((out (emacsvox-ein-test--key "M-RET")))
+           (should (string-search "Orange" (car out)))
+           (should-not (string-search "execution" (car out))))
+         (should-not codes)
+         (cl-letf (((symbol-function 'ein:websocket-send-shell-channel)
+                    (lambda (&rest _) (error "Connection lost"))))
+           (let* ((debug-on-error nil)
+                  (wire (car (emacsvox-ein-test--key "C-c C-c"))))
+             (unless noninteractive (should (string-search "Connection lost" wire)))
+             (should-not (string-search "execution started" wire)))))))))
+
+(ert-deftest emacsvox-ein-reconnect-announces-only-the-first-request ()
+  "Keep pending and cancelled work quiet, even if a callback runs later."
+  (emacsvox-ein-test--worksheet
+   (lambda (_sheet)
+     (let (ready callbacks requests reports)
+       (cl-letf (((symbol-function 'ein:kernel-live-p) (lambda (_) ready))
+                 ((symbol-function 'ein:kernel-reconnect-session)
+                  (lambda (kernel callback) (push (cons kernel callback) callbacks)))
+                 ((symbol-function 'ein:websocket-send-shell-channel)
+                  (lambda (_ msg) (push msg requests)))
+                 ((symbol-function 'emacsvox-ein--submit-message)
+                  (lambda (text facts) (push (cons text facts) reports))))
+         (call-interactively 'ein:worksheet-execute-all-cells)
+         (should (= 2 (length callbacks)))
+         (should-not requests)
+         (should-not reports)
+         (setq ready t)
+         (pcase-dolist (`(,kernel . ,callback) callbacks)
+           (funcall callback kernel))
+         (should (= 2 (length requests)))
+         (should (equal reports
+                        '(("Notebook execution started" :role code-operation
+                           :events (operation-started)
+                           :code-operation-kind ein:worksheet-execute-all-cells)))))))))
 
 (ert-deftest emacsvox-ein-output-reports-only-cells-with-output-state ()
   "Read the actual visibility of a code cell and skip text cells."
