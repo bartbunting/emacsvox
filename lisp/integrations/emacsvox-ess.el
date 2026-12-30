@@ -168,14 +168,45 @@ Other languages delegate to the usual self insertion hook."
   (emacsvox-icon 'select-object))
 
 (emacsvox-ess--register-after-group
- '(ess-eval-function ess-eval-buffer
-   ess-eval-function-and-go ess-eval-buffer-and-go
-   ess-eval-line ess-eval-line-and-go
-   ess-eval-paragraph ess-eval-paragraph-and-go
-   ess-eval-paragraph-and-step
-   ess-eval-region ess-eval-region-and-go
-   ess-eval-line-and-step ess-eval-function-or-paragraph-and-step)
+ '(ess-eval-function ess-eval-buffer ess-eval-line ess-eval-paragraph ess-eval-region
+   ess-eval-buffer-from-beg-to-here ess-eval-buffer-from-here-to-end
+   ess-eval-function-or-paragraph ess-eval-region-or-function-or-paragraph)
  #'emacsvox-ess--evaluation-feedback)
+
+(defconst emacsvox-ess--switches
+  '(ess-switch-to-ESS ess-switch-to-end-of-ESS ess-switch-to-inferior-or-script-buffer)
+  "Commands that change buffers without evaluating code.")
+
+(defun emacsvox-ess--follow (target original &rest args)
+  "Follow TARGET to the source line or interpreter reached by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let ((source (current-buffer)) (window (selected-window))
+          (start (point)) (previous emacsvox-last-message))
+      (prog1 (apply original args)
+        (cond
+         ((or (not (eq source (current-buffer))) (not (eq window (selected-window))))
+          (emacsvox-speak--destination 'select-object))
+         ((/= start (point))
+          ;; Keep the evaluation result ahead of the new line on a shared speaker.
+          (let* ((reported (not (eq previous emacsvox-last-message)))
+                 (emacsvox-aural-submission-delivery-policy (when reported 'ordered))
+                 (emacsvox-aural-submission-interruption-policy (when reported 'none)))
+            (emacsvox--present-code-line 'ess 'select-object 'before)))
+         ((not (memq target emacsvox-ess--switches))
+          (emacsvox-ess--evaluation-feedback)))))))
+
+(dolist (target (append emacsvox-ess--switches
+                        '(ess-eval-function-and-go ess-eval-buffer-and-go
+                          ess-eval-line-and-go ess-eval-paragraph-and-go
+                          ess-eval-region-and-go ess-eval-paragraph-and-step
+                          ess-eval-line-and-step ess-eval-function-or-paragraph-and-step
+                          ess-eval-line-visibly-and-step ess-eval-line-invisibly-and-step
+                          ess-eval-region-or-function-or-paragraph-and-step
+                          ess-eval-region-or-line-and-step
+                          ess-eval-region-or-line-visibly-and-step)))
+  (push (list target :around (apply-partially #'emacsvox-ess--follow target))
+        emacsvox-ess--advice))
 
 ;;;  Switchers
 
@@ -224,15 +255,6 @@ ESS returns nil after discarding an error page."
 
 (push '(ess-display-help-on-object :around emacsvox-ess--help)
       emacsvox-ess--advice)
-
-(defun emacsvox-ess--switch-feedback ()
-  "Speak after switching between ESS buffers."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-mode-line))
-
-(emacsvox-ess--register-after-group
- '(ess-switch-to-ESS ess-switch-to-end-of-ESS)
- #'emacsvox-ess--switch-feedback)
 
 (defconst emacsvox-ess--removed-targets
   '(ess-electric-brace ess-eval-chunk ess-eval-chunk-and-go
