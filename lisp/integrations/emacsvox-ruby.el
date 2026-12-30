@@ -35,38 +35,19 @@
 ;;  required modules 
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'ruby-mode)
 
 ;;;  Advice navigation:
 
-(defmacro emacsvox-ruby--define-after-advice
-    (targets docstring &rest body)
-  "Define native after advice for TARGETS using DOCSTRING and BODY."
-  (declare (indent 2) (debug (sexp stringp body)))
-  `(progn
-     ,@(mapcar
-        (lambda (target)
-          (let ((function
-                 (intern (format "emacsvox--advice-%s-after" target))))
-            `(progn
-               (defun ,function (&rest _)
-                 ,docstring
-                 (when (ems-interactive-p ',target)
-                   ,@body))
-               (when (fboundp ',target)
-                 (advice-add ',target :after #',function)))))
-        targets)))
-
-(emacsvox-ruby--define-after-advice
-    (ruby-beginning-of-defun
-     ruby-end-of-defun
-     ruby-beginning-of-block
-     ruby-end-of-block
-     ruby-forward-sexp
-     ruby-backward-sexp)
-    "Speak the Ruby navigation destination."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'paragraph))
+(dolist (target '(ruby-beginning-of-defun ruby-end-of-defun
+                  ruby-beginning-of-block ruby-end-of-block
+                  ruby-forward-sexp ruby-backward-sexp))
+  (when (fboundp target)
+    (advice-add target :around
+                (apply-partially #'emacsvox--code-movement-around
+                                 'ruby target 'paragraph 'after)
+                '((name . emacsvox)))))
 
 ;;;  Advice insertion and electric:
 
