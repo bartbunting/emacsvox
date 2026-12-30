@@ -118,6 +118,13 @@ Capture just the cells being read, including those in the table browser."
           (if face (emacsvox-table-reader--title-face text face) text)))
     value))
 
+(defun emacsvox-table-reader--spoken-heading (cell column title)
+  "Read TITLE for COLUMN in CELL from the heading's own source.
+Only tables with a header row store headings in the first row."
+  (if (plist-get cell :column-titles)
+      title
+    (emacsvox-table-reader--spoken-value cell 0 column title 'bold)))
+
 (defun emacsvox-table-reader--sentence (parts)
   "Join PARTS without saying punctuation around sound-only values."
   (let* ((spoken (seq-remove (lambda (part)
@@ -148,7 +155,7 @@ Capture just the cells being read, including those in the table browser."
           (when-let* (((memq 'column emacsvox-table-reader-titles))
                       (title (plist-get cell :column-title)))
             (emacsvox-table-reader--title
-             (emacsvox-table-reader--spoken-value cell 0 column title 'bold) 'bold data)))
+             (emacsvox-table-reader--spoken-heading cell column title) 'bold data)))
          (titles (delq nil (list row-title column-title)))
          (parts (if (eq emacsvox-table-reader-data-position 'first)
                     (cons data titles)
@@ -221,7 +228,7 @@ Capture just the cells being read, including those in the table browser."
              :column-title
              (when-let* (((memq 'column emacsvox-table-reader-titles))
                          (title (nth column (emacsvox-table-reader--column-titles cell))))
-               (emacsvox-table-reader--spoken-value cell 0 column title 'bold))))
+               (emacsvox-table-reader--spoken-heading cell column title))))
       entries))
     (string-join (nreverse entries) " ")))
 
@@ -234,7 +241,7 @@ Capture just the cells being read, including those in the table browser."
           (when-let* (((memq 'column emacsvox-table-reader-titles))
                       (headings (emacsvox-table-reader--column-titles cell)))
             (emacsvox-table-reader--leading-title-speech
-             (emacsvox-table-reader--spoken-value cell 0 column (nth column headings) 'bold)
+             (emacsvox-table-reader--spoken-heading cell column (nth column headings))
              'bold)))
          (data-rows (if column-titles-p (cdr rows) rows))
          entries)

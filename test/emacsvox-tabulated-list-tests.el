@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'emacsvox-test-speech)
 
 (let* ((suffix (if (equal (getenv "EMACSVOX_TABULATED_TEST_LOAD") "compiled")
                    ".elc" ".el"))
@@ -395,6 +396,64 @@
       (search-backward "300")
       (emacsvox-tabulated-list-previous-row)
       (should (equal (caar spoken) "100")))))
+
+(ert-deftest emacsvox-tabulated-list-follows-marks-on-printed-labels ()
+  "Keep complete labels and current masks for arrows, review and copies."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (tabulated-list-mode)
+      (setq tabulated-list-format [("Name" 7 t) ("Count" 9 t :right-align t) ("Food" 14 t)]
+            tabulated-list-padding 2
+            tabulated-list-entries '((a ["Lime" "2" "Carrot"])
+                                     (b ["Pears Fruit Complete" "Pears" "Peach Mute Tail"])))
+      (tabulated-list-init-header)
+      (tabulated-list-print)
+      (goto-char (point-min))
+      (let ((voice-lock-mode t)
+            (kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (emacsvox-table-reader-titles '(column))
+            (emacsvox-table-reader-data-position 'first)
+            overlays)
+        ;; Add the marks after indexing, without changing the buffer tick.
+        (should (emacsvox-tabulated-list--snapshot))
+        (save-excursion
+          (while (re-search-forward "Pears\\|Peach\\|Mute" nil t)
+            (let ((overlay (make-overlay (match-beginning 0) (point))))
+              (if (equal (match-string 0) "Mute")
+                  (overlay-put overlay 'personality 'inaudible)
+                (overlay-put overlay 'secret t))
+              (push overlay overlays))))
+        (when (display-graphic-p) (redisplay t))
+        (dolist (command '(emacsvox-tabulated-list-next-row
+                           emacsvox-tabulated-list-speak-cell
+                           emacsvox-table-reader-mode emacsvox-table-reader-speak-cell))
+          (let ((out (emacsvox-test--command-output command)))
+            (emacsvox-test--check-live-only out "Pears")
+            (should (string-search "Complete" (car out)))
+            (should (string-search "Complete" (nth 2 out)))))
+        (dolist (item '((emacsvox-table-reader-copy-cell "Pears Fruit Complete")
+                        (emacsvox-table-reader-copy-row "Pears Fruit Complete\tPears\tPeach Mute Tail")
+                        (emacsvox-table-reader-copy-column "Lime\nPears Fruit Complete")))
+          (emacsvox-test--command-output (car item))
+          (should (equal (car kill-ring) (cadr item)))
+          (let ((record (emacsvox-aural--feedback-copy (car kill-ring))))
+            (should-not (string-match-p "Pears\\|Peach" record))
+            (should (string-search "Complete" record))))
+        (let ((out (emacsvox-test--command-output 'emacsvox-table-reader-next-column)))
+          (emacsvox-test--check-live-only out "Pears")
+          (should (string-search "Count" (car out)))
+          (should-not (string-search "Lime" (car out))))
+        (let ((out (emacsvox-test--command-output 'emacsvox-table-reader-next-column)))
+          (emacsvox-test--check-live-only out "Peach")
+          (should (string-search "Tail" (car out)))
+          (should-not (string-search "Mute" (car out))))
+        (mapc #'delete-overlay overlays)
+        (let ((out (emacsvox-test--command-output 'emacsvox-table-reader-speak-cell)))
+          (should (string-search "Mute" (car out)))
+          (should (string-search "Peach" (nth 2 out))))
+        (should-not (buffer-modified-p))))))
 
 (provide 'emacsvox-tabulated-list-tests)
 ;;; emacsvox-tabulated-list-tests.el ends here
