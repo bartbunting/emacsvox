@@ -8,6 +8,7 @@
 
 ;;; Code:
 
+(require 'button)
 (require 'cl-lib)
 (require 'ert)
 (require 'map)
@@ -5522,6 +5523,24 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (emacsvox-agent-shell--permission-button-feedback))
       '((icon item)
         (speak "Reject, choice 2 of 3. Press Return or n."))))))
+
+(ert-deftest emacsvox-agent-shell-permission-adjacent-text-buttons ()
+  "Speak only the focused choice when permissions use standard text buttons."
+  (with-temp-buffer
+    ;; Agent Shell 1.1.12 marks just the key inside each text button.
+    (dolist (label '(" Allow (y) " " Reject (n) "))
+      (insert-text-button label)
+      (put-text-property (- (point) 3) (- (point) 2)
+                         'agent-shell-permission-button t))
+    (goto-char (point-min))
+    (should (agent-shell-next-permission-button))
+    (should (agent-shell-next-permission-button))
+    (should
+     (equal
+      (emacsvox-agent-shell-test--capture-events
+        (emacsvox-agent-shell--permission-button-feedback))
+      '((icon item)
+        (speak "Reject, choice 2 of 2. Press Return or n."))))))
 
 (ert-deftest emacsvox-agent-shell-permission-navigation-silences-duplicate-sensor-hints ()
   "Permission navigation keeps the visual hint without a second speech stream."

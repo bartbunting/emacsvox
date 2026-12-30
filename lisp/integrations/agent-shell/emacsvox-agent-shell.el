@@ -52,6 +52,7 @@
 
 ;;   Required modules:
 
+(require 'button)
 (require 'cl-lib)
 (cl-declaim  (optimize  (safety 0) (speed 3)))
 (require 'emacsvox-preamble)
@@ -675,21 +676,15 @@ Provide an auditory icon if possible."
 
 (defun emacsvox-agent-shell--permission-button-text-at-point ()
   "Return the visible permission button text at point, without decoration."
-  (when (get-text-property (point) 'agent-shell-permission-button)
-    (let ((start (point))
-          (end (point)))
-      (while (and (> start (point-min))
-                  (eq (get-text-property (1- start) 'button) 'permission))
-        (setq start (1- start)))
-      (while (and (< end (point-max))
-                  (eq (get-text-property end 'button) 'permission))
-        (setq end (1+ end)))
-      (let ((text (string-trim
-                   (buffer-substring-no-properties start end))))
-        (when (and (string-prefix-p "[" text)
-                   (string-suffix-p "]" text))
-          (setq text (string-trim (substring text 1 -1))))
-        text))))
+  (when (and (get-text-property (point) 'agent-shell-permission-button)
+             (get-text-property (point) 'button))
+    ;; Pass the position directly.  Before 1.1.12 the button had no
+    ;; category, so `button-at' could not find it.
+    (let ((text (string-trim (button-label (point)))))
+      (when (and (string-prefix-p "[" text)
+                 (string-suffix-p "]" text))
+        (setq text (string-trim (substring text 1 -1))))
+      text)))
 
 (defun emacsvox-agent-shell--permission-button-positions-on-line ()
   "Return permission button marker positions on the current line."
