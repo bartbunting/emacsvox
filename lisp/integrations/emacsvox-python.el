@@ -362,151 +362,48 @@ skip a partial first line.  A negative right shift moves lines left."
 
 (defun emacsvox--advice-python-mark-defun-after (&rest _)
   "Present the function selected by an interactive mark command."
-  (when (ems-interactive-p 'python-mark-defun)
-    (emacsvox-python--submit-message
-     (format
-      "Marked function containing %s lines"
-      (count-lines (point) (mark 'force)))
-     '(:role code-construct
-       :events (code-selection-created)
-       :syntax-role function)
-     'state-change)))
+  (when (and (ems-interactive-p 'python-mark-defun)
+             (mark t) (/= (point) (mark t)))
+    (let ((lines (count-lines (point) (mark t))))
+      (emacsvox-python--submit-message
+       (format "Marked function containing %d line%s"
+               lines (if (= lines 1) "" "s"))
+       '(:role code-construct
+         :events (code-selection-created)
+         :syntax-role function)
+       'state-change))))
 
 (advice-add 'python-mark-defun :after
             #'emacsvox--advice-python-mark-defun-after)
 
 (defun emacsvox-python--navigation-feedback (target)
-  "Speak the current line when TARGET is the interactive command."
-  (when (ems-interactive-p target)
-    (emacsvox-python--present-current-line
-     (emacsvox-python-navigation-facts target)
-     'navigation)))
+  "Present the destination of TARGET with its Python syntax role."
+  (emacsvox-python--present-current-line
+   (emacsvox-python-navigation-facts target)
+   'navigation))
 
-(defun emacsvox--advice-python-nav-up-list-after (&rest _)
-  "Speak after navigating up a list."
-  (emacsvox-python--navigation-feedback 'python-nav-up-list))
+(defun emacsvox-python--navigate (target original &rest arguments)
+  "Present the destination of interactive TARGET if ORIGINAL moves point.
+Pass ARGUMENTS through and preserve the return value on a missed search."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((start (point)))
+      (prog1 (apply original arguments)
+        (unless (= start (point))
+          (emacsvox-python--navigation-feedback target))))))
 
-(advice-add 'python-nav-up-list :after
-            #'emacsvox--advice-python-nav-up-list-after)
-
-(defun emacsvox--advice-python-nav-if-name-main-after (&rest _)
-  "Speak after navigating to the main guard."
-  (emacsvox-python--navigation-feedback 'python-nav-if-name-main))
-
-(advice-add 'python-nav-if-name-main :after
-            #'emacsvox--advice-python-nav-if-name-main-after)
-
-(defun emacsvox--advice-python-nav-forward-statement-after (&rest _)
-  "Speak after navigating forward by statement."
-  (emacsvox-python--navigation-feedback 'python-nav-forward-statement))
-
-(advice-add 'python-nav-forward-statement :after
-            #'emacsvox--advice-python-nav-forward-statement-after)
-
-(defun emacsvox--advice-python-nav-forward-sexp-safe-after (&rest _)
-  "Speak after safe forward expression navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-forward-sexp-safe))
-
-(advice-add 'python-nav-forward-sexp-safe :after
-            #'emacsvox--advice-python-nav-forward-sexp-safe-after)
-
-(defun emacsvox--advice-python-nav-forward-sexp-after (&rest _)
-  "Speak after forward expression navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-forward-sexp))
-
-(advice-add 'python-nav-forward-sexp :after
-            #'emacsvox--advice-python-nav-forward-sexp-after)
-
-(defun emacsvox--advice-python-nav-forward-defun-after (&rest _)
-  "Speak after forward defun navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-forward-defun))
-
-(advice-add 'python-nav-forward-defun :after
-            #'emacsvox--advice-python-nav-forward-defun-after)
-
-(defun emacsvox--advice-python-nav-forward-block-after (&rest _)
-  "Speak after forward block navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-forward-block))
-
-(advice-add 'python-nav-forward-block :after
-            #'emacsvox--advice-python-nav-forward-block-after)
-
-(defun emacsvox--advice-python-nav-end-of-statement-after (&rest _)
-  "Speak after moving to the end of a statement."
-  (emacsvox-python--navigation-feedback 'python-nav-end-of-statement))
-
-(advice-add 'python-nav-end-of-statement :after
-            #'emacsvox--advice-python-nav-end-of-statement-after)
-
-(defun emacsvox--advice-python-nav-end-of-defun-after (&rest _)
-  "Speak after moving to the end of a defun."
-  (emacsvox-python--navigation-feedback 'python-nav-end-of-defun))
-
-(advice-add 'python-nav-end-of-defun :after
-            #'emacsvox--advice-python-nav-end-of-defun-after)
-
-(defun emacsvox--advice-python-nav-end-of-block-after (&rest _)
-  "Speak after moving to the end of a block."
-  (emacsvox-python--navigation-feedback 'python-nav-end-of-block))
-
-(advice-add 'python-nav-end-of-block :after
-            #'emacsvox--advice-python-nav-end-of-block-after)
-
-(defun emacsvox--advice-python-nav-beginning-of-statement-after (&rest _)
-  "Speak after moving to the beginning of a statement."
-  (emacsvox-python--navigation-feedback 'python-nav-beginning-of-statement))
-
-(advice-add 'python-nav-beginning-of-statement :after
-            #'emacsvox--advice-python-nav-beginning-of-statement-after)
-
-(defun emacsvox--advice-python-nav-beginning-of-block-after (&rest _)
-  "Speak after moving to the beginning of a block."
-  (emacsvox-python--navigation-feedback 'python-nav-beginning-of-block))
-
-(advice-add 'python-nav-beginning-of-block :after
-            #'emacsvox--advice-python-nav-beginning-of-block-after)
-
-(defun emacsvox--advice-python-nav-backward-up-list-after (&rest _)
-  "Speak after navigating backward up a list."
-  (emacsvox-python--navigation-feedback 'python-nav-backward-up-list))
-
-(advice-add 'python-nav-backward-up-list :after
-            #'emacsvox--advice-python-nav-backward-up-list-after)
-
-(defun emacsvox--advice-python-nav-backward-statement-after (&rest _)
-  "Speak after navigating backward by statement."
-  (emacsvox-python--navigation-feedback 'python-nav-backward-statement))
-
-(advice-add 'python-nav-backward-statement :after
-            #'emacsvox--advice-python-nav-backward-statement-after)
-
-(defun emacsvox--advice-python-nav-backward-sexp-safe-after (&rest _)
-  "Speak after safe backward expression navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-backward-sexp-safe))
-
-(advice-add 'python-nav-backward-sexp-safe :after
-            #'emacsvox--advice-python-nav-backward-sexp-safe-after)
-
-(defun emacsvox--advice-python-nav-backward-sexp-after (&rest _)
-  "Speak after backward expression navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-backward-sexp))
-
-(advice-add 'python-nav-backward-sexp :after
-            #'emacsvox--advice-python-nav-backward-sexp-after)
-
-(defun emacsvox--advice-python-nav-backward-defun-after (&rest _)
-  "Speak after backward defun navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-backward-defun))
-
-(advice-add 'python-nav-backward-defun :after
-            #'emacsvox--advice-python-nav-backward-defun-after)
-
-(defun emacsvox--advice-python-nav-backward-block-after (&rest _)
-  "Speak after backward block navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-backward-block))
-
-(advice-add 'python-nav-backward-block :after
-            #'emacsvox--advice-python-nav-backward-block-after)
+(dolist (target '(python-nav-up-list python-nav-backward-up-list
+                  python-nav-if-name-main
+                  python-nav-forward-statement python-nav-backward-statement
+                  python-nav-beginning-of-statement python-nav-end-of-statement
+                  python-nav-forward-sexp-safe python-nav-backward-sexp-safe
+                  python-nav-forward-sexp python-nav-backward-sexp
+                  python-nav-forward-defun python-nav-backward-defun
+                  python-nav-end-of-defun
+                  python-nav-forward-block python-nav-backward-block
+                  python-nav-beginning-of-block python-nav-end-of-block))
+  (advice-add target :around (apply-partially #'emacsvox-python--navigate target)
+              '((name . emacsvox))))
 
 (provide 'emacsvox-python)
 
