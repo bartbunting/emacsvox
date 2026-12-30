@@ -105,21 +105,75 @@
          (should (string-search result (car out))))))))
 
 (ert-deftest emacsvox-ein-feedback-is-target-aware ()
-  "Only the matching interactive EIN command provides feedback."
-  (let ((ems--interactive-fn-name 'ein:tb-next-item)
-        submissions)
-    (cl-letf
-        (((symbol-function 'emacsvox-ein--present-line)
-          (lambda (&rest arguments)
-            (push arguments submissions))))
-      (emacsvox--advice-ein:tb-prev-item-after)
-      (emacsvox--advice-ein:tb-next-item-after))
-    (should
-     (equal
-      submissions
-      '(((:role notebook :events (focus-entered)
-          :notebook-action ein:tb-next-item)
-         navigation))))))
+  "Only interactive list moves that reach a new row read it."
+  (with-temp-buffer
+    (insert "First\nSecond")
+    (goto-char 1)
+    (let ((ems--interactive-fn-name 'ein:notebooklist-next-item))
+      (ein:notebooklist-prev-item)
+      (should (eq ems--interactive-fn-name 'ein:notebooklist-next-item)))
+    (should-not (cadr (emacsvox-test--command-output 'ein:notebooklist-prev-item)))
+    (let ((out (emacsvox-test--command-output 'ein:notebooklist-next-item)))
+      (should (string-search "Second" (car out)))
+      (should (= 1 (length (cadr out)))))
+    (should-not (cadr (emacsvox-test--command-output 'ein:notebooklist-next-item)))))
+
+(ert-deftest emacsvox-ein-traceback-reads-preview-or-selected-source ()
+  "Read the source line in its own window, even on a repeated preview."
+  (save-window-excursion
+    (let* ((file (make-temp-file "ein-source" nil ".py" "def fruit():\n    return Pears\n"))
+           (source (find-file-noselect file))
+           (trace (ein:tb-new (generate-new-buffer-name "*Test traceback*")
+                              (make-ein:$notebook :url-or-port 0)))
+           (emacsvox-speak-messages nil))
+      (unwind-protect
+          (progn
+            (with-current-buffer source
+              (overlay-put (make-overlay 25 30) 'secret t))
+            (ein:tb-popup trace (list (concat "\e[32m" file "\e[0m in fruit\n---> 2 Failed here\n")
+                                      "Second frame\n"))
+            (goto-char 1)
+            (should-not (cadr (emacsvox-test--command-output 'ein:tb-prev-item)))
+            (should (string-search "Second frame"
+                                   (car (emacsvox-test--command-output 'ein:tb-next-item))))
+            (goto-char 1)
+            (dolist (prefix '(nil nil (4)))
+              (let ((out (emacsvox-test--command-output
+                          'ein:tb-jump-to-source-at-point-command prefix)))
+                (should (eq (window-buffer) (if prefix source (ein:tb-get-buffer trace))))
+                (should (= 14 (window-point (get-buffer-window source))))
+                (emacsvox-test--check-live-only out "Pears")
+                (should-not (string-search "ein-source" (car out)))
+                (should (= 1 (length (cadr out)))))))
+        (kill-buffer (ein:tb-get-buffer trace))
+        (kill-buffer source)
+        (delete-file file)))))
+
+(ert-deftest emacsvox-ein-python-jump-leaves-speech-to-xref ()
+  "Read one Xref destination and allow its last cue to play."
+  (require 'emacsvox-xref)
+  (save-window-excursion
+    (with-temp-buffer
+      (insert "A Pear tree.")
+      (let* ((target (current-buffer))
+             (item (xref-make "tree" (xref-make-buffer-location target 3)))
+             (xref--history (xref--make-xref-history))
+             (xref-history-storage #'xref-global-history)
+             (xref-show-definitions-function #'xref-show-definitions-buffer)
+             (emacsvox-speak-messages nil))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "Origin")
+          (setq-local xref-backend-functions (list (lambda () 'fruit)))
+          (cl-letf (((symbol-function 'xref--read-identifier) (lambda (_) "tree"))
+                    ((symbol-function 'xref-backend-definitions) (lambda (&rest _) (list item))))
+            (let ((out (emacsvox-test--command-output 'ein:pytools-jump-to-source-command '(4))))
+              (should (eq (window-buffer) target))
+              (should (< (string-search "tree" (car out)) (string-search "/select-object." (car out))))
+              (should (= 1 (length (cadr out)))))
+            (let ((out (emacsvox-test--command-output 'ein:pytools-jump-back-command)))
+              (should (< (string-search "Origin" (car out)) (string-search "/large-movement." (car out))))
+              (should (= 1 (length (cadr out)))))))))))
 
 (ert-deftest emacsvox-ein-current-cell-uses-complete-input-bounds ()
   "Speaking a cell copies its complete input, not the suffix after point."

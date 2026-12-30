@@ -87,6 +87,7 @@ starting an independent SoX process."
 (declare-function ein:worksheet-get-current-cell
                   "ein-worksheet" (&rest --cl-rest--))
 (declare-function ein:worksheet-get-cells "ein-worksheet" (worksheet))
+(declare-function emacsvox-speak--present-source-line "emacsvox-speak")
 (defvar emacsvox--message-presenter)
 
 (defun emacsvox-ein-enable-aural-context ()
@@ -214,9 +215,45 @@ starting an independent SoX process."
     :notebook-action target)
    'navigation))
 
-(emacsvox-ein--register-after-group
- '(ein:tb-jump-to-source-at-point-command ein:tb-next-item ein:tb-prev-item)
- #'emacsvox-ein--line-movement-feedback)
+(defun emacsvox-ein--trace-file (original file line select)
+  "Read the window where ORIGINAL showed FILE at LINE.
+With SELECT, follow the jump.  Otherwise leave focus in the traceback."
+  (if (not (ems-interactive-p 'ein:tb-jump-to-source-at-point-command))
+      (funcall original file line select)
+    (prog1 (funcall original file line select)
+      (when-let* ((source (get-file-buffer file)))
+        (catch 'found
+          (dolist (window (if select (list (selected-window))
+                            (get-buffer-window-list source)))
+            (when (eq (window-buffer window) source)
+              (with-selected-window window
+                (when (= (line-number-at-pos) line)
+                  (emacsvox-speak--present-source-line 'ein (not select))
+                  (throw 'found t))))))))))
+
+(push '(ein:tb-jtsap--local :around emacsvox-ein--trace-file) emacsvox-ein--advice)
+
+(defun emacsvox-ein--move (target original &rest args)
+  "Read the line reached by TARGET through ORIGINAL with ARGS.
+File previews and delegated Xref commands have their own feedback."
+  (let ((source (current-buffer)) (start (point))
+        (xref (pcase target
+                ('ein:pytools-jump-to-source-command
+                 (if (car args) 'xref-find-definitions-other-window 'xref-find-definitions))
+                ('ein:pytools-jump-back-command 'xref-go-back))))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p target)
+                 (or (not (eq source (current-buffer))) (/= start (point)))
+                 (not (and xref (advice-member-p 'emacsvox xref))))
+        (if (eq target 'ein:tb-jump-to-source-at-point-command)
+            (emacsvox-speak--present-source-line 'ein)
+          (emacsvox-ein--line-movement-feedback target))))))
+
+(dolist (target '(ein:tb-jump-to-source-at-point-command ein:tb-next-item ein:tb-prev-item
+                  ein:pytools-jump-back-command ein:pytools-jump-to-source-command
+                  ein:notebooklist-prev-item ein:notebooklist-next-item))
+  (push (list target :around (apply-partially #'emacsvox-ein--move target))
+        emacsvox-ein--advice))
 
 (defun emacsvox-ein--open-line-feedback (_target &rest _)
   "Speak the current line after opening an EIN view."
@@ -224,17 +261,7 @@ starting an independent SoX process."
    '(:role notebook :events (object-changed) :notebook-action opened)
    'state-change))
 
-(emacsvox-ein--register-after-group
- '(ein:tb-show-km)
- #'emacsvox-ein--open-line-feedback)
-
-(defun emacsvox-ein--source-movement-feedback (target &rest _)
-  "Speak after moving between EIN source locations."
-  (emacsvox-ein--line-movement-feedback target))
-
-(emacsvox-ein--register-after-group
- '(ein:pytools-jump-back-command ein:pytools-jump-to-source-command)
- #'emacsvox-ein--source-movement-feedback)
+(emacsvox-ein--register-after-group '(ein:tb-show) #'emacsvox-ein--open-line-feedback)
 
 (defun emacsvox-ein--delete-feedback (target &rest _)
   "Speak after deleting EIN cell content."
@@ -468,10 +495,6 @@ EIN can redraw an empty output area or reset an input prompt on its own."
 (dolist (target '(ein:notebook-jump-to-opened-notebook ein:notebook-close))
   (push (list target :around (apply-partially #'emacsvox-ein--notebook target))
         emacsvox-ein--advice))
-
-(emacsvox-ein--register-after-group
- '(ein:notebooklist-prev-item ein:notebooklist-next-item)
- #'emacsvox-ein--line-movement-feedback)
 
 (defconst emacsvox-ein--removed-targets
   '(ein
