@@ -86,15 +86,18 @@
                                  '(:code-edit-kind dedent-line :edit-operation deletion)
                                '(:code-edit-kind indent-line))))))))))))
 
-(defun emacsvox--advice-yaml-electric-bar-and-angle-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'yaml-electric-bar-and-angle)
-    (emacsvox-speak-line)))
-
-(defun emacsvox--advice-yaml-electric-dash-and-dot-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'yaml-electric-dash-and-dot)
-    (emacsvox-speak-line)))
+(defun emacsvox--advice-yaml-electric-bar-and-angle-around (original &rest args)
+  "Let typing echo handle the key.  Cue a block line opened by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'yaml-electric-bar-and-angle))
+      (apply original args)
+    (let ((line (pos-bol))
+          ;; An automatic block newline is not a second typed key.
+          (emacsvox--newline-echo-count 0))
+      (prog1 (apply original args)
+        (unless (= line (pos-bol))
+          (let ((emacsvox-aural-submission-delivery-policy 'ordered)
+                (emacsvox-aural-submission-interruption-policy 'none))
+            (emacsvox-speak-line)))))))
 
 (defconst emacsvox-yaml--advice
   '((yaml-indent-line :after emacsvox--advice-yaml-indent-line-after)
@@ -103,10 +106,8 @@
      emacsvox--advice-yaml-fill-paragraph-after)
     (yaml-electric-backspace :around
      emacsvox--advice-yaml-electric-backspace-around)
-    (yaml-electric-bar-and-angle :after
-     emacsvox--advice-yaml-electric-bar-and-angle-after)
-    (yaml-electric-dash-and-dot :after
-     emacsvox--advice-yaml-electric-dash-and-dot-after))
+    (yaml-electric-bar-and-angle :around
+     emacsvox--advice-yaml-electric-bar-and-angle-around))
   "Current YAML Mode targets and their native advice functions.")
 
 (defun emacsvox-yaml--install-advice ()

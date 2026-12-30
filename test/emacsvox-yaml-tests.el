@@ -126,13 +126,60 @@
       (should (= calls 1))
       (should-not feedback))))
 
+(ert-deftest emacsvox-yaml-electric-typing-follows-echo ()
+  "Ordinary punctuation uses typing echo once, including after a repeated key."
+  (with-temp-buffer
+    (yaml-mode)
+    (let ((post-self-insert-hook '(emacsvox-post-self-insert-hook))
+          (electric-pair-mode nil) (emacsvox-word-echo nil))
+      (dolist (event '(?| ?> ?. ?-))
+        (let ((cmd (key-binding (vector event)))
+              (last-input-event event) (last-command-event event))
+          (dolist (emacsvox-character-echo '(nil t))
+            (dolist (at-start '(nil t))
+              (erase-buffer)
+              (insert "    Fruit: Apple ")
+              (when at-start (goto-char 1))
+              (dolist (count '(nil 0 2))
+                (let* ((before (point))
+                       (out (emacsvox-test--command-output cmd count)))
+                  (should (= (point) (+ before (prefix-numeric-value count))))
+                  (should-not (string-search "Apple" (car out)))
+                  (should (= (length (cadr out))
+                             (if (and (not noninteractive) emacsvox-character-echo
+                                      (not (eq count 0)))
+                                 1 0))))))))))))
+
+(ert-deftest emacsvox-yaml-block-cue-follows-the-key ()
+  "Keep the new line's usual cue without stopping or echoing a second key."
+  (with-temp-buffer
+    (yaml-mode)
+    (let ((post-self-insert-hook '(emacsvox-post-self-insert-hook))
+          (electric-pair-mode nil) (emacsvox-word-echo nil)
+          (yaml-indent-offset 2) (yaml-block-literal-electric-alist '((?| . "") (?> . "-"))))
+      (dolist (event '(?| ?>))
+        (let ((last-command-event event) (last-input-event event))
+          (dolist (emacsvox-character-echo '(nil t))
+            (erase-buffer) (insert "Fruit: ")
+            (let* ((out (emacsvox-test--command-output (key-binding (vector event))))
+                   (wire (car out))
+                   (echo (and (not noninteractive) emacsvox-character-echo)))
+              (should (equal (buffer-string)
+                             (if (eq event ?|) "Fruit: |\n  " "Fruit: >-\n  ")))
+              (should (= (length (cadr out)) (if echo 2 1)))
+              (should-not (string-search "newline" wire))
+              (when echo
+                (let ((position (string-search (if (eq event ?|) "pipe" "greater than") wire)))
+                  (should position)
+                  (should-not (string-match "^s$" wire position)))))))))))
+
 (ert-deftest emacsvox-yaml-feedback-is-target-aware ()
   "Only matching interactive YAML motion speaks."
   (let ((ems--interactive-fn-name 'yaml-indent-line)
         events)
     (cl-letf (((symbol-function 'emacsvox-speak-line)
                (lambda () (push 'line events))))
-      (emacsvox--advice-yaml-electric-bar-and-angle-after)
+      (emacsvox--advice-yaml-electric-bar-and-angle-around #'ignore)
       (emacsvox--advice-yaml-indent-line-after))
     (should (equal events '(line)))))
 

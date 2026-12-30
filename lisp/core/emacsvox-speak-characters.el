@@ -152,7 +152,8 @@ Speech flushes as you type."
                       ((or (memq this-command
                                  '(self-insert-command org-self-insert-command
                                    haskell-indentation-common-electric-command
-                                   haskell-interactive-mode-space))
+                                   haskell-interactive-mode-space
+                                   yaml-electric-bar-and-angle yaml-electric-dash-and-dot))
                            (eq (bound-and-true-p ems--interactive-fn-name)
                                'self-insert-command))
                        (prefix-numeric-value current-prefix-arg))
