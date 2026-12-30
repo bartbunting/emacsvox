@@ -29,6 +29,28 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
+(ert-deftest emacsvox-message-graphical-questions-skip-restored-status ()
+  "Read save questions but leave the previous compilation result alone."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (let ((y-or-n-p-use-read-key t)
+        (use-dialog-box nil)
+        (inhibit-message nil)
+        (emacsvox-last-message nil)
+        (emacsvox-speak-messages t))
+    (dolist (files '(nil ("Orchard")))
+      (let ((emacsvox-speak-messages nil))
+        (message "Previous compilation finished"))
+      (let* ((unread-command-events (when files (list ?n)))
+             (out (emacsvox-test--command-output
+                   (lambda ()
+                     (interactive)
+                     (should (zerop (map-y-or-n-p "Save %s? " #'ignore files))))))
+             (wire (car out)))
+        (should (equal (current-message) "Previous compilation finished"))
+        (should-not (string-search "Previous compilation" wire))
+        (when files (should (string-search "Orchard" wire)))))))
+
 (ert-deftest emacsvox-message-advice-calls-original-once ()
   "A new message calls once, preserves its result, and emits ordered feedback."
   (let ((emacsvox-last-message nil)

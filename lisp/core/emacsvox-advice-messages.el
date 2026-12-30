@@ -156,6 +156,19 @@ the existing Emacs message log."
 Called with the message arguments and result.  Return non-nil only when
 the operation owns the announcement.")
 
+(defun emacsvox--advice-map-y-or-n-p-around (original &rest arguments)
+  "Read the questions from ORIGINAL with ARGUMENTS, skipping the old echo.
+After the last question Emacs restores the previous message without
+logging it.  This can repeat a previous build result before a new job."
+  (let* ((old (current-message))
+         (presenter emacsvox--message-presenter)
+         (emacsvox--message-presenter
+          (lambda (args text)
+            (or (and old (null message-log-max)
+                     (equal (car args) "%s") (equal (cadr args) old))
+                (and presenter (funcall presenter args text))))))
+    (apply original arguments)))
+
 (defun emacsvox--message-around (original arguments)
   "Call ORIGINAL with ARGUMENTS and speak a new echo-area message."
   (let ((result (apply original arguments)))

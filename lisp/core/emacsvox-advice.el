@@ -865,6 +865,9 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 
 (require 'emacsvox-advice-messages)
 
+(advice-add 'map-y-or-n-p :around #'emacsvox--advice-map-y-or-n-p-around
+            '((name . emacsvox)))
+
 (advice-add
  'momentary-string-display :around
  #'emacsvox--advice-momentary-string-display-around
