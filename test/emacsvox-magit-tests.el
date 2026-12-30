@@ -918,24 +918,83 @@
         '((drop operation-failed state-change warn-user
            "No drop change")))))))
 
-(ert-deftest emacsvox-magit-rebase-forward-line-is-scoped-and-native ()
-  "Generic forward-line feedback is added only inside Git Rebase."
-  (let (calls)
-    (cl-letf
-        (((symbol-function 'emacsvox-magit--present-rebase-line)
-          (lambda (&rest arguments) (push arguments calls))))
-      (with-temp-buffer
-        (setq major-mode 'git-rebase-mode)
-        (let ((ems--interactive-fn-name 'forward-line))
-          (emacsvox--advice-git-rebase-forward-line-after)))
-      (with-temp-buffer
-        (setq major-mode 'text-mode)
-        (let ((ems--interactive-fn-name 'forward-line))
-          (emacsvox--advice-git-rebase-forward-line-after))))
-    (should
-     (equal
-      calls
-      '((move-forward focus-entered navigation select-object))))))
+(defun emacsvox-magit-test--plan (text body)
+  "Run BODY in an isolated Git Rebase buffer containing TEXT."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert text "\n\n# Instructions\n")
+      (goto-char (point-min))
+      (let ((with-editor-emacsclient-executable nil)
+            (git-rebase-auto-advance nil) (git-rebase-show-instructions t))
+        (cl-letf (((symbol-function 'magit-get) #'ignore)
+                  ((symbol-function 'magit-git-version>=) (lambda (&rest _) t)))
+          (git-rebase-mode)
+          (funcall body))))))
+
+(ert-deftest emacsvox-magit-rebase-moves-require-a-new-position ()
+  (emacsvox-magit-test--plan
+   "pick 1122334 # Lime\npick 2233445 # Pears"
+   (lambda ()
+     (should-not (cadr (emacsvox-test--command-output 'git-rebase-backward-line)))
+     (should (string-search "Pears" (car (emacsvox-test--command-output 'forward-line))))
+     (should (string-search "Lime" (car (emacsvox-test--command-output 'git-rebase-backward-line))))
+     (goto-char (point-max))
+     (should-not (cadr (emacsvox-test--command-output 'forward-line)))))
+  (with-temp-buffer
+    (insert "First\nSecond")
+    (goto-char (point-min))
+    (should-not (cadr (emacsvox-test--command-output 'forward-line)))
+    (should (looking-at "Second"))))
+
+(ert-deftest emacsvox-magit-rebase-action-preserves-each-subject-on-rewrite ()
+  (emacsvox-magit-test--plan
+   "pick 1122334 # Lime\npick 2233445 # Red Pears\npick 3344556 # Pears"
+   (lambda ()
+     (save-excursion
+       (search-forward "Pears")
+       (overlay-put (make-overlay (- (point) 5) (point)) 'secret t))
+     (let* ((git-rebase-auto-advance t)
+            (out (emacsvox-test--command-output 'git-rebase-pick)))
+       (should (looking-at "pick 2233445"))
+       (should (string-search "No pick change" (car out)))
+       (emacsvox-test--check-live-only out "Pears"))
+     (let ((transient-mark-mode t))
+       (set-mark (pos-eol 2))
+       (let* ((out (emacsvox-test--command-output 'git-rebase-drop))
+              (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+         (should (equal (plist-get facts :events) '(operation-completed)))
+         (should (looking-at "drop 2233445 # Red Pears\ndrop 3344556 # Pears"))
+         (should (string-search "Red" (nth 2 out)))
+         (emacsvox-test--check-live-only out "Pears")))
+     (deactivate-mark)
+     (let ((out (emacsvox-test--command-output 'forward-line)))
+       (should (string-search "Pears" (nth 2 out))))
+     (emacsvox-test--check-live-only
+      (emacsvox-test--command-output 'git-rebase-backward-line) "Pears"))))
+
+(ert-deftest emacsvox-magit-rebase-label-keeps-input-and-subject-marks ()
+  (skip-unless (display-graphic-p))
+  (emacsvox-magit-test--plan
+   "label Pears # Peach"
+   (lambda ()
+     (save-excursion
+       (while (re-search-forward "Pears\\|Peach" nil t)
+         (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)))
+     (let ((unread-command-events (list 13)) (minibuffer-history nil))
+       (let ((out (emacsvox-test--command-output 'git-rebase-label)))
+         (emacsvox-test--check-live-only out "Pears")
+         (emacsvox-test--check-live-only out "Peach")))
+     (let ((unread-command-events (list 13)) (minibuffer-history nil))
+       (minibuffer-with-setup-hook
+           (lambda ()
+             (goto-char (point-max))
+             (insert "Lime")
+             (overlay-put (make-overlay (- (point) 4) (point)) 'secret t))
+         (let ((out (emacsvox-test--command-output 'git-rebase-label)))
+           (should (looking-at "label PearsLime"))
+           (emacsvox-test--check-live-only out "Pears")
+           (emacsvox-test--check-live-only out "Lime")))))))
 
 (ert-deftest emacsvox-magit-rebase-completion-feedback-is-user-driven ()
   "Rebase finish and cancel hooks are silent unless invoked interactively."
@@ -1079,24 +1138,20 @@
           emacsvox--advice-magit-do-async-shell-command-around)))
     (pcase-let ((`(,target ,function) entry))
       (should (advice-member-p function target))))
-  (dolist
-      (target (mapcar #'car emacsvox-magit--rebase-action-targets))
+  (dolist (target (cons 'git-rebase-backward-line
+                        (mapcar #'car emacsvox-magit--rebase-action-targets)))
     (should
      (advice-member-p
       (intern (format "emacsvox--advice-%s-around" target))
       target)))
-  (dolist
-      (target
-       (append
-        '(git-rebase-backward-line)
-        (mapcar #'car emacsvox-magit--rebase-view-targets)))
+  (dolist (target (mapcar #'car emacsvox-magit--rebase-view-targets))
     (should
      (advice-member-p
       (intern (format "emacsvox--advice-%s-after" target))
       target)))
   (should
    (advice-member-p
-    #'emacsvox--advice-git-rebase-forward-line-after
+    #'emacsvox--advice-git-rebase-forward-line-around
     'forward-line)))
 
 (ert-deftest emacsvox-magit-diff-scroll-calls-original-once ()

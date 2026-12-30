@@ -42,6 +42,9 @@
 (require 'subr-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-input-protection)
+(require 'emacsvox-advice-search)
+(require 'eieio)
 
 (defconst emacsvox-magit--rebase-action-targets
   '((git-rebase-pick pick select-object)
@@ -136,40 +139,85 @@ to prepend, or non-nil to prepend the default operation label."
      (emacsvox-magit-rebase-facts operation event)
      occasion icon)))
 
+(defun emacsvox-magit--rebase-fields (entry)
+  "Keep speech marks on the fields Magit copies when rewriting ENTRY."
+  ;; Magit parses each row separately, including every row in a region.
+  ;; Check both the slot and the match before using its source positions.
+  (save-match-data
+    (when (emacsvox-magit--section-value entry 'action-type)
+      (pcase-dolist (`(,slot . ,group) '((action-options . 2) (target . 3) (trailer . 5)))
+        (when-let* ((text (emacsvox-magit--section-value entry slot))
+                    ((stringp text)) (start (match-beginning group)) (end (match-end group))
+                    ((<= (pos-bol) start end (pos-eol))))
+          (setf (slot-value entry slot)
+                (save-match-data (emacsvox--protect-choice-text text start end)))))))
+  entry)
+
+(defun emacsvox-magit--rebase-value (read-value initial)
+  "Read an action value from INITIAL through READ-VALUE.
+Keep the marks on edited input even when the reader strips properties."
+  (emacsvox-replace--read-template
+   (lambda ()
+     (let ((value (funcall read-value initial)))
+       (when (and (null emacsvox-replace--template) (equal value initial))
+         (setq emacsvox-replace--template initial))
+       (emacsvox-replace--mark-template value)))))
+
 (defun emacsvox-magit--call-rebase-action
     (original target operation icon arguments)
   "Call ORIGINAL with ARGUMENTS and present interactive rebase TARGET.
 OPERATION and ICON describe the requested edit."
   (if (not (eq ems--interactive-fn-name target))
       (apply original arguments)
-    (let ((tick (buffer-chars-modified-tick))
-          (result (apply original arguments)))
+    (let* ((source (current-buffer))
+           ;; Setting the current action again can delete and reinsert
+           ;; identical text, even when it also advances to the next line.
+           (before (buffer-hash))
+           (parse (symbol-function 'git-rebase-current-line))
+           (edit (symbol-function 'git-rebase-set-noncommit-action))
+           (result
+            (cl-letf (((symbol-function 'git-rebase-current-line)
+                       (lambda (&rest args)
+                         (let ((entry (apply parse args)))
+                           (if (eq source (current-buffer))
+                               (emacsvox-magit--rebase-fields entry)
+                             entry))))
+                      ((symbol-function 'git-rebase-set-noncommit-action)
+                       (lambda (action reader arg)
+                         (funcall edit action
+                                  (if (eq source (current-buffer))
+                                      (apply-partially #'emacsvox-magit--rebase-value reader)
+                                    reader)
+                                  arg))))
+              (apply original arguments))))
       (when (ems-interactive-p target)
-        (if (= tick (buffer-chars-modified-tick))
+        (if (equal before (buffer-hash))
             (emacsvox-magit--present-rebase-line
              operation 'operation-failed 'state-change 'warn-user
-             (format
-              "No %s change"
-              (downcase
-               (emacsvox-magit--rebase-operation-label operation))))
+             (format "No %s change"
+                     (downcase (emacsvox-magit--rebase-operation-label operation))))
           (emacsvox-magit--present-rebase-line
            operation 'operation-completed 'state-change icon t)))
       result)))
 
-(defun emacsvox--advice-git-rebase-backward-line-after (&rest _)
-  "Present the rebase entry selected by backward movement."
-  (when (ems-interactive-p 'git-rebase-backward-line)
-    (emacsvox-magit--present-rebase-line
-     'move-backward 'focus-entered 'navigation 'select-object)))
+(defun emacsvox--advice-git-rebase-backward-line-around (original &rest arguments)
+  "Read the entry reached by moving backward in the rebase editor."
+  (let ((start (point)))
+    (prog1 (apply original arguments)
+      (when (and (ems-interactive-p 'git-rebase-backward-line) (/= start (point)))
+        (emacsvox-magit--present-rebase-line
+         'move-backward 'focus-entered 'navigation 'select-object)))))
 
-(defun emacsvox--advice-git-rebase-forward-line-after (&rest _)
-  "Present the rebase entry selected by `forward-line'."
-  (when
-      (and
-       (derived-mode-p 'git-rebase-mode)
-       (ems-interactive-p 'forward-line))
-    (emacsvox-magit--present-rebase-line
-     'move-forward 'focus-entered 'navigation 'select-object)))
+(defun emacsvox--advice-git-rebase-forward-line-around (original &rest arguments)
+  "Read the entry reached by moving forward in the rebase editor."
+  (if (not (and (eq ems--interactive-fn-name 'forward-line)
+                (derived-mode-p 'git-rebase-mode)))
+      (apply original arguments)
+    (let ((start (point)))
+      (prog1 (apply original arguments)
+        (when (and (ems-interactive-p 'forward-line) (/= start (point)))
+          (emacsvox-magit--present-rebase-line
+           'move-forward 'focus-entered 'navigation 'select-object))))))
 
 (defun emacsvox-magit--rebase-finish-feedback ()
   "Present successful submission of an interactive rebase plan."

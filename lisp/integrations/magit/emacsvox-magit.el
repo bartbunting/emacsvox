@@ -2339,7 +2339,8 @@ with Magit navigation about the source text's voices."
 
 (defun emacsvox-magit--install-rebase-advice ()
   "Install advice after Git Rebase loads."
-  (dolist (target (mapcar #'car emacsvox-magit--rebase-action-targets))
+  (dolist (target (cons 'git-rebase-backward-line
+                        (mapcar #'car emacsvox-magit--rebase-action-targets)))
     (let ((function
            (intern (format "emacsvox--advice-%s-around" target))))
       (when
@@ -2347,11 +2348,7 @@ with Magit navigation about the source text's voices."
            (fboundp target)
            (not (advice-member-p function target)))
         (advice-add target :around function '((name . emacsvox))))))
-  (dolist
-      (target
-       (append
-        '(git-rebase-backward-line)
-        (mapcar #'car emacsvox-magit--rebase-view-targets)))
+  (dolist (target (mapcar #'car emacsvox-magit--rebase-view-targets))
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
       (when
@@ -2361,11 +2358,11 @@ with Magit navigation about the source text's voices."
         (advice-add target :after function '((name . emacsvox))))))
   (unless
       (advice-member-p
-       #'emacsvox--advice-git-rebase-forward-line-after
+       #'emacsvox--advice-git-rebase-forward-line-around
        'forward-line)
     (advice-add
-     'forward-line :after
-     #'emacsvox--advice-git-rebase-forward-line-after
+     'forward-line :around
+     #'emacsvox--advice-git-rebase-forward-line-around
      '((name . emacsvox)))))
 
 (with-eval-after-load 'git-rebase
