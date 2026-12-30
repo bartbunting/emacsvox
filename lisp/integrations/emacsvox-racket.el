@@ -191,13 +191,102 @@ display, but read only the latest response while that buffer has focus."
 
 (push '(racket-insert-lambda :after emacsvox-racket--lambda) emacsvox-racket--advice)
 
-(defun emacsvox--advice-racket-describe-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'racket-describe)
-    (emacsvox-icon 'help)
-    (with-current-buffer "*Racket Describe*" (emacsvox-speak-buffer))))
+(declare-function racket--bounds-of-thing-at-point "ext:racket-util" (thing))
+(declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
+(declare-function emacsvox-speak--buffer "emacsvox-speak")
 
-(push '(racket-describe :after emacsvox--advice-racket-describe-after)
+(defun emacsvox-racket--visible-help (text)
+  "Omit zero-width anchors from Racket Help TEXT, leaving visible carets alone."
+  (let ((visible (emacsvox-aural--replace-property-runs
+                  text 'display (lambda (display _) (and (equal display "") "")))))
+    (if (string-empty-p visible) " " visible)))
+
+(defun emacsvox-racket--help-mode (&rest _)
+  "Follow the empty display strings Racket uses for documentation anchors."
+  (unless emacsvox-aural-source-transform-function
+    (setq-local emacsvox-aural-source-transform-function #'emacsvox-racket--visible-help)))
+
+(push '(racket-describe-mode :after emacsvox-racket--help-mode) emacsvox-racket--advice)
+
+(defun emacsvox-racket--protect-name (name)
+  "Protect occurrences of NAME in documentation, including final punctuation."
+  (with-syntax-table (copy-syntax-table)
+    (modify-syntax-entry (aref name 0) "_")
+    (modify-syntax-entry (aref name (1- (length name))) "_")
+    (emacsvox--protect-symbol-copies name (point-min) (point-max))))
+
+(defun emacsvox-racket--protect-header (name)
+  "Keep the marks on NAME in the waiting message and the final path and anchor."
+  (let ((protect
+         (lambda (field)
+           (if (and (stringp field) (string-search name field))
+               (with-temp-buffer
+                 (insert field)
+                 (emacsvox-racket--protect-name name)
+                 (buffer-string))
+             field))))
+    (cond
+     ((stringp header-line-format)
+      (setq header-line-format (funcall protect header-line-format)))
+     ((consp header-line-format)
+      (setq header-line-format
+            (mapcar (lambda (field)
+                      (if (eq (car-safe field) :propertize)
+                          (mapcar protect field)
+                        field))
+                    header-line-format))))))
+
+(defun emacsvox-racket--help (name selected)
+  "Keep the marks on NAME and read the SELECTED page from its anchor."
+  (when (derived-mode-p 'racket-describe-mode)
+    (when name
+      (emacsvox-racket--protect-name name)
+      (emacsvox-racket--protect-header name))
+    (when (and selected (> (buffer-size) 0))
+      (save-excursion
+        (goto-char (window-point))
+        (beginning-of-line)
+        (let ((emacsvox-aural-module 'racket))
+          (emacsvox-speak--buffer 1 'help))))))
+
+(defun emacsvox-racket--describe (target original &rest args)
+  "Follow the lookup started by TARGET using ORIGINAL and ARGS.
+Racket can display a local page immediately or request it from the server."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let* ((bounds (unless (eq target 'racket-describe-search)
+                     (racket--bounds-of-thing-at-point 'symbol)))
+           (symbol (when bounds
+                     (emacsvox--protect-choice-text
+                      (buffer-substring-no-properties (car bounds) (cdr bounds))
+                      (car bounds) (cdr bounds))))
+           (name (and symbol (> (length symbol) 0)
+                      (or (emacsvox-aural--marked-string-p symbol)
+                          (text-property-not-all 0 (length symbol) 'personality nil symbol))
+                      symbol))
+           (emacsvox-racket--request
+            (cons 'describe (lambda (selected) (emacsvox-racket--help name selected))))
+           (result (apply original args)))
+      (when (buffer-live-p result)
+        (with-current-buffer result
+          (cond
+           (emacsvox-racket--request
+            (setq emacsvox-racket--latest nil)
+            (emacsvox-racket--help name (eq result (window-buffer))))
+           (name (emacsvox-racket--protect-header name)))))
+      result)))
+
+(dolist (target '(racket-xp-describe racket-repl-describe racket-describe-search))
+  (push (list target :around (apply-partially #'emacsvox-racket--describe target))
+        emacsvox-racket--advice))
+
+(defun emacsvox-racket--describe-redirect (original &rest args)
+  "Let the obsolete command use standard Help through ORIGINAL with ARGS."
+  (when (ems-interactive-p 'racket-describe)
+    (setq ems--interactive-fn-name 'describe-function))
+  (apply original args))
+
+(push '(racket-describe :around emacsvox-racket--describe-redirect)
       emacsvox-racket--advice)
 
 (defun emacsvox-racket--install-advice ()
@@ -209,7 +298,7 @@ display, but read only the latest response while that buffer has focus."
         (advice-add target where function '((name . emacsvox)))))))
 
 (dolist (feature '(racket-mode racket-collection racket-profile
-                   racket-xp))
+                   racket-xp racket-repl racket-describe))
   (eval `(with-eval-after-load ',feature
            (emacsvox-racket--install-advice))))
 

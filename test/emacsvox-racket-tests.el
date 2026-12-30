@@ -195,5 +195,96 @@
       (when-let* ((buffer (get-file-buffer file))) (kill-buffer buffer))
       (delete-file file))))
 
+(ert-deftest emacsvox-racket-describe-follows-the-page-and-its-header ()
+  "Wait for a reply, follow an immediate page, and respect the selected window."
+  (let* ((backend (make-temp-name "Lookup"))
+         (title (format "*Racket Describe <%s>*" backend))
+         (dom '(div () (p () "Unrelated heading.")
+                    (p () (racket-anchor ((name . "Pears?"))) "Pears? returns fruit.")
+                    (p () "A visible ^ sign.")))
+         callback)
+    (unwind-protect
+        (cl-letf (((symbol-function 'racket-back-end-name) (lambda (&rest _) backend))
+                  ((symbol-function 'racket--cmd/async-raw)
+                   (lambda (_id _command fn) (setq callback fn)))
+                  ((symbol-function 'racket--cmd/await) (lambda (&rest _) '("Racket")))
+                  ((symbol-function 'racket--repl-session-id) (lambda () 1))
+                  ((symbol-function 'racket-how-front-to-back) #'identity)
+                  ((symbol-function 'racket--scribble-path->shr-dom)
+                   (lambda (_) (copy-tree dom))))
+          (dolist (kind '(delayed repl immediate hidden missing muted))
+            (ert-info ((format "%S" kind))
+              (save-window-excursion
+                (with-temp-buffer
+                  (switch-to-buffer (current-buffer))
+                  (racket-mode)
+                  (insert "(Pears? Apple)")
+                  (goto-char 4)
+                  (if (eq kind 'muted)
+                      (put-text-property 2 8 'personality 'inaudible)
+                    (overlay-put (make-overlay 2 8) 'secret t))
+                  (when (eq kind 'immediate)
+                    (put-text-property 2 8 'racket-xp-doc '("Garden" "Pears?" nil)))
+                  (setq callback nil)
+                  (let* ((voice-lock-mode t)
+                         (cmd (if (eq kind 'repl) #'racket-repl-describe #'racket-xp-describe))
+                         (request (emacsvox-test--command-output cmd))
+                         (buffer (get-buffer title)))
+                    (should (buffer-live-p buffer))
+                    (should (eq buffer (window-buffer)))
+                    (unless (eq kind 'immediate)
+                      (should callback)
+                      (should-not (cadr request))
+                      (when (eq kind 'delayed)
+                        (with-current-buffer buffer
+                          (emacsvox-test--check-live-only
+                           (emacsvox-test--command-output #'emacsvox-speak-header-line) "Pears"))))
+                    (when (eq kind 'hidden) (switch-to-buffer (current-buffer)))
+                    (let* ((out (if callback
+                                    (emacsvox-test--racket-reply
+                                     callback (unless (eq kind 'missing) (list 'shr-dom dom)))
+                                  request))
+                           (wire (car out)))
+                      (unless (eq kind 'hidden)
+                        (should (string-search "/help." wire))
+                        (should-not (string-search "Unrelated heading" wire))
+                        (should-not (string-search "^Pears" wire))
+                        (if (eq kind 'missing)
+                            (should (string-search "No documentation" wire))
+                          (should (string-search "returns fruit" wire))
+                          (should (string-search "visible ^" wire))))
+                      (cond
+                       ((eq kind 'muted) (should-not (string-search "Pears" wire)))
+                       ((eq kind 'hidden) (should-not (cadr out)))
+                       (t (emacsvox-test--check-live-only out "Pears")))
+                      (with-current-buffer buffer
+                        (unless (eq kind 'muted)
+                          (save-excursion
+                            (goto-char 1)
+                            (search-forward "Pears?")
+                            (should (emacsvox-aural--marked-at-p (1- (point)))))
+                          (when (and (display-graphic-p) (not (eq kind 'hidden)))
+                            (emacsvox-test--check-live-only
+                             (emacsvox-test--command-output #'emacsvox-speak-header-line)
+                             "Pears")))))))))))
+      (when-let* ((buffer (get-buffer title))) (kill-buffer buffer)))))
+
+(ert-deftest emacsvox-racket-legacy-describe-uses-emacs-help ()
+  "Follow the Help command used by the old Racket entry point."
+  (save-window-excursion
+    (let ((prior (get-buffer "*Help*")))
+      (unwind-protect
+          (progn
+            (when prior (with-current-buffer prior (rename-buffer " *saved Help*" t)))
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (racket-mode)
+              (let ((out (emacsvox-test--command-output #'racket-describe)))
+                (should (eq (window-buffer) (get-buffer "*Help*")))
+                (should (string-search "/help." (car out)))
+                (should (string-search "racket-describe" (car out))))))
+        (when-let* ((buffer (get-buffer "*Help*"))) (kill-buffer buffer))
+        (when (buffer-live-p prior) (with-current-buffer prior (rename-buffer "*Help*")))))))
+
 (provide 'emacsvox-racket-tests)
 ;;; emacsvox-racket-tests.el ends here
