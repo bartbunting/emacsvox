@@ -35,6 +35,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-workflows)
@@ -209,6 +210,32 @@ are captured as compatibility actions instead of resolving independently."
 
 (advice-add 'python-check :after
             #'emacsvox--advice-python-check-after)
+
+(defun emacsvox--advice-python-shell-send-region-around
+    (original start end &rest args)
+  "Protect Python's status line while ORIGINAL sends START to END with ARGS.
+Python quotes the first line after leading newlines without properties.
+Restore marks on that exact copy, leaving the program sent to Python alone."
+  (let ((source (current-buffer))
+        (notify (symbol-function 'message)))
+    (cl-letf (((symbol-function 'message)
+               (lambda (control &rest values)
+                 (when (and (eq source (current-buffer))
+                            (equal control "Sent: %s...")
+                            (stringp (car values))
+                            (<= (point-min) start end (point-max)))
+                   (save-excursion
+                     (goto-char start)
+                     (skip-chars-forward "\n" end)
+                     (setq values
+                           (cons (emacsvox--protect-choice-text
+                                  (car values) (point) (min end (pos-eol)))
+                                 (cdr values)))))
+                 (apply notify control values))))
+      (apply original start end args))))
+
+(advice-add 'python-shell-send-region :around
+            #'emacsvox--advice-python-shell-send-region-around)
 
 (defun emacsvox--advice-python-shell-send-region-after (&rest _)
   "Report submitting a region to an inferior Python process."

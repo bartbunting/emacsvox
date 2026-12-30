@@ -189,6 +189,45 @@
         (plist-get (cadr submission) :edit-operation)
         'deletion)))))
 
+(ert-deftest emacsvox-python-shell-status-keeps-source-marks ()
+  "Protect the quoted line after leading newlines in a partial submission."
+  (require 'compile)
+  (let ((shell (generate-new-buffer " *Python submission*"))
+        (emacsvox-speak-messages t)
+        (inhibit-message nil)
+        (message-log-max t)
+        (emacsvox-last-message nil)
+        sent)
+    (unwind-protect
+        (with-temp-buffer
+          (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+          (insert "skip\n\nPears = Mute\nnext = 2\n")
+          (overlay-put (make-overlay 7 12) 'secret t)
+          (put-text-property 15 19 'personality 'inaudible)
+          (goto-char 5)
+          (push-mark (point-max) t t)
+          (let ((proc (make-pipe-process :name "python-status" :buffer shell
+                                         :noquery t)))
+            (with-current-buffer shell (compilation-shell-minor-mode 1))
+            (cl-letf (((symbol-function 'python-shell-get-process-or-error)
+                       (lambda (&rest _) proc))
+                      ((symbol-function 'python-shell-send-string)
+                       (lambda (code &rest _) (setq sent code))))
+              (let ((out (emacsvox-test--command-output #'python-shell-send-region)))
+                (should (string-search "Pears = Mute\nnext = 2" sent))
+                (unless noninteractive
+                  (emacsvox-test--check-live-only out "Pears")
+                  (should-not (string-search "Mute" (car out))))
+                (with-current-buffer (messages-buffer)
+                  (save-excursion
+                    (goto-char (point-max))
+                    (should (search-backward "Sent: Pears = Mute..." nil t))
+                    (should (get-text-property (+ 6 (point))
+                                               'emacsvox-aural--password-source))
+                    (should (eq 'inaudible
+                                (get-text-property (+ 14 (point)) 'personality)))))))))
+      (kill-buffer shell))))
+
 (ert-deftest emacsvox-python-shell-feedback-cues-only-outer-command ()
   "Nested sends produce one semantic start event for the outer command."
   (let ((ems--interactive-fn-name 'python-shell-send-buffer)
