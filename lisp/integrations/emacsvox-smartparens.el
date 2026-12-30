@@ -159,19 +159,6 @@
     (push (list target :around advice-function)
           emacsvox-smartparens--advice)))
 
-(defun emacsvox-smartparens--register-after-group (targets feedback)
-  "Define and register after advice for TARGETS using FEEDBACK."
-  (dolist (target targets)
-    (let ((advice-function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (eval
-       `(defun ,advice-function (&rest _)
-          ,(format "Provide speech feedback after `%s'." target)
-          (when (ems-interactive-p ',target)
-            (,feedback))))
-      (push (list target :after advice-function)
-            emacsvox-smartparens--advice))))
-
 (declare-function emacsvox-speak--copy-content "emacsvox-speak" (text &optional source))
 
 (defun emacsvox-smartparens--copy-around (target original arguments)
@@ -334,18 +321,27 @@ before it inserts a newline and reindents the expression."
 (push '(sp-clone-sexp :around emacsvox--advice-sp-clone-sexp-around)
       emacsvox-smartparens--advice)
 
-(defun emacsvox-smartparens--edit-feedback ()
-  "Speak after a structural Smartparens edit."
-  (let ((emacsvox-show-point t))
-    (emacsvox-icon 'large-movement)
-    (emacsvox-speak-line)))
+(defvar emacsvox--quiet-progress-text)
 
-(emacsvox-smartparens--register-after-group
- '(
-   sp-absorb-sexp sp-emit-sexp
+(defun emacsvox-smartparens--edit-around (target original &rest arguments)
+  "Read the result of TARGET when ORIGINAL changes text, point or selection.
+Pass ARGUMENTS unchanged.  An explicit highlight preserves point by design."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((start (point)) (tick (buffer-chars-modified-tick))
+          (selection (and mark-active (mark t)))
+          (emacsvox--quiet-progress-text "Indenting region..."))
+      (prog1 (apply original arguments)
+        (when (or (/= start (point)) (/= tick (buffer-chars-modified-tick))
+                  (not (equal selection (and mark-active (mark t))))
+                  (eq target 'sp-highlight-current-sexp))
+          (emacsvox-smartparens--read-destination))))))
+
+(defconst emacsvox-smartparens--structural-commands
+  '(sp-absorb-sexp sp-emit-sexp
    sp-add-to-next-sexp sp-add-to-previous-sexp
    sp-backward-barf-sexp sp-forward-barf-sexp sp-down-sexp
-   sp-backward-up-sexp sp-select-next-thing sp-backward-symbol
+   sp-backward-up-sexp sp-backward-symbol
    sp-beginning-of-previous-sexp sp-beginning-of-next-sexp
    sp-beginning-of-sexp sp-backward-slurp-sexp
    sp-convolute-sexp sp-comment
@@ -365,7 +361,11 @@ before it inserts a newline and reindents the expression."
    sp-transpose-sexp
    sp-unwrap-sexp sp-backward-down-sexp
    sp-up-sexp)
- #'emacsvox-smartparens--edit-feedback)
+  "Smartparens commands that report the resulting line.")
+
+(dolist (target emacsvox-smartparens--structural-commands)
+  (push (list target :around (apply-partially #'emacsvox-smartparens--edit-around target))
+        emacsvox-smartparens--advice))
 
 (defun emacsvox-smartparens--install-advice ()
   "Install advice for Smartparens features loaded so far."

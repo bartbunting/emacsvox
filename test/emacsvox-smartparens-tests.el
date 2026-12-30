@@ -52,6 +52,35 @@
           (should-not (nth 1 (emacsvox-test--command-output command 0)))
           (should (= (point) second)))))))
 
+(ert-deftest emacsvox-smartparens-checks-structural-edit-outcomes ()
+  "Distinguish a stationary edit or selection from a refused operation."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (smartparens-strict-mode 1)
+    (insert "(Apple (Pear Plum Orange) Cherry)")
+    (let ((emacsvox-speak-messages nil)
+          (transient-mark-mode t))
+      (dolist (command '(sp-next-sexp sp-up-sexp sp-forward-slurp-sexp
+                         sp-join-sexp sp-split-sexp))
+        (goto-char (point-max))
+        (ert-info ((symbol-name command))
+          (let ((out (emacsvox-test--command-output command)))
+            (should (eobp))
+            (should-not (string-search "large-movement" (car out)))
+            (should-not (string-search "Apple" (car out))))))
+      (goto-char 10)
+      (let* ((out (emacsvox-test--command-output #'sp-forward-slurp-sexp))
+             (wire (car out)))
+        (should (= (point) 10))
+        (should (equal (buffer-string) "(Apple (Pear Plum Orange Cherry))"))
+        (should-not (string-search "/time." wire))
+        (should (< (string-search "large-movement" wire) (string-search "Cherry" wire)))
+        (should (length= (nth 1 out) 1)))
+      (let ((out (emacsvox-test--command-output #'sp-mark-sexp)))
+        (should (region-active-p))
+        (should (= (point) 10))
+        (should (string-search "Cherry" (car out)))))))
+
 (ert-deftest emacsvox-smartparens-backspace-reports-the-edit ()
   "Use the strict DEL binding, including paired and protected text."
   (dolist (case '(("abcXYZ" 4 -1 "abcYZ" "X")
