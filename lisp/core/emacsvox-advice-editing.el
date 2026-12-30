@@ -605,6 +605,28 @@ Count the range in ARGUMENTS before ORIGINAL can move its end."
 
 (defvar emacsvox--message-presenter)
 
+(defun emacsvox--repl-return-result
+    (module position start current output-start output-end prompt)
+  "Read MODULE's result for Return at POSITION, using the REPL's markers.
+START and CURRENT are the input start before and after the command.
+OUTPUT-START, OUTPUT-END and PROMPT describe the reply, if one arrived."
+  (cond
+   ;; The same input can now contain a recalled expression or a new
+   ;; indented line.  Keep the native incomplete input message audible.
+   ((= current start)
+    (cond ((< position start) (emacsvox--present-code-line module 'select-object))
+          ((or (not emacsvox-speak-messages) inhibit-message)
+           (emacsvox-speak-line))))
+   ((and output-start output-end (<= start output-start)
+         (< output-start output-end) (<= output-end current))
+    (emacsvox-aural-submit
+     (emacsvox-aural-source-substring output-start output-end)
+     :module module :occasion 'navigation
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object 'after))))
+   ((and prompt (>= prompt start))
+    (emacsvox--present-code-line module 'close-object))
+   (t (emacsvox-icon 'close-object))))
+
 (defun emacsvox--repl-history-pattern (pattern previous start)
   "Protect a literal prefix from START quoted in a REPL history PATTERN.
 A repeated search reuses PREVIOUS with its existing marks."

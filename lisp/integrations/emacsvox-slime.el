@@ -43,6 +43,11 @@
 
 (defvar slime-repl-input-start-mark)
 (defvar slime-repl-history-pattern)
+(defvar slime-output-start)
+(defvar slime-output-end)
+(defvar slime-repl-prompt-start-mark)
+(defvar slime-repl-shortcut-dispatch-char)
+(declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
 (declare-function slime-repl-history-yank-start "slime-repl")
 
 ;;;  Map Faces:
@@ -172,6 +177,31 @@
  'slime-repl-mode-hook
  'emacsvox-pronounce-refresh-pronunciations)
 
+(defun emacsvox-slime--return (target original &rest arguments)
+  "Limit feedback for TARGET to the input or result changed by ORIGINAL."
+  (let ((start (and (ems-interactive-p target) (emacsvox-slime--input-start)))
+        (position (point)))
+    (prog1 (apply original arguments)
+      (when-let* (start (current (emacsvox-slime--input-start)))
+        (emacsvox--repl-return-result
+         'slime position start current slime-output-start slime-output-end
+         slime-repl-prompt-start-mark)))))
+
+(dolist (target '(slime-repl-return slime-repl-closing-return))
+  (push (list target :around (apply-partially #'emacsvox-slime--return target))
+        emacsvox-slime--advice))
+
+(defun emacsvox-slime--shortcut (original &rest arguments)
+  "Echo the literal dispatch character inside input.  Let shortcuts speak for themselves."
+  (let ((typed (and (ems-interactive-p 'slime-handle-repl-shortcut)
+                    (> (point) slime-repl-input-start-mark) (point))))
+    (prog1 (apply original arguments)
+      (when (and typed (= (point) (1+ typed))
+                 (eq (char-before) slime-repl-shortcut-dispatch-char))
+        (emacsvox-post-self-insert-hook)))))
+
+(push '(slime-handle-repl-shortcut :around emacsvox-slime--shortcut) emacsvox-slime--advice)
+
 (defun emacsvox-slime--repl-return-feedback ()
   "Speak output produced by a Slime REPL command."
   (save-excursion
@@ -181,8 +211,7 @@
   (emacsvox-icon 'close-object))
 
 (emacsvox-slime--register-after-group
- '(slime-repl-return slime-repl-closing-return
-   slime-repl-set-package slime-handle-repl-shortcut)
+ '(slime-repl-set-package)
  #'emacsvox-slime--repl-return-feedback)
 
 (defun emacsvox-slime--completion-around (target orig-fun &rest args)

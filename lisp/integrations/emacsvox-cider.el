@@ -238,25 +238,9 @@
         (position (point)))
     (prog1 (apply original arguments)
       (when-let* (start (current (emacsvox-cider--input-start)))
-        (cond
-         ;; Return also recalls old input or indents an unfinished form.
-         ;; Leave CIDER's incomplete input message audible.
-         ((= current start)
-          (cond ((< position start) (emacsvox-cider--present-line 'select-object))
-                ((or (not emacsvox-speak-messages) inhibit-message)
-                 (emacsvox-speak-line))))
-         ;; CIDER marks the output independently of font locking and
-         ;; advances the input marker again when the next prompt arrives.
-         ((and (<= start cider-repl-output-start)
-               (< cider-repl-output-start cider-repl-output-end)
-               (<= cider-repl-output-end current))
-          (emacsvox-aural-submit
-           (emacsvox-aural-source-substring cider-repl-output-start cider-repl-output-end)
-           :module 'cider :occasion 'navigation
-           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object 'after))))
-         ((>= cider-repl-prompt-start-mark start)
-          (emacsvox-cider--present-line 'close-object))
-         (t (emacsvox-icon 'close-object)))))))
+        (emacsvox--repl-return-result
+         'cider position start current cider-repl-output-start cider-repl-output-end
+         cider-repl-prompt-start-mark)))))
 
 (dolist (target '(cider-repl-return cider-repl-closing-return))
   (push (list target :around (apply-partially #'emacsvox-cider--return target))

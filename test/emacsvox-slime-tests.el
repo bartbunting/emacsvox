@@ -43,6 +43,9 @@
   (cl-letf (((symbol-function 'slime-lisp-package-prompt-string) (lambda () "FRUIT")))
     (slime-repl-insert-prompt)
     (insert (propertize "(old Peach)\n" 'slime-repl-old-input 1) "32\n")
+    (save-excursion
+      (search-backward "Peach")
+      (overlay-put (make-overlay (point) (+ (point) 5)) 'secret t))
     (slime-mark-input-start)
     (slime-mark-output-start)
     (slime-repl-insert-prompt))
@@ -82,6 +85,68 @@
             (should (string-search "Beginning of history" (car out)))
             (should-not (string-search "Pears" (prin1-to-string (cdr out))))
             (should-not (string-search "Mute" (car out)))))))))
+
+(ert-deftest emacsvox-slime-return-keeps-to-this-interaction ()
+  "Distinguish recalls and incomplete forms from submitted input and results."
+  (save-window-excursion
+    (dolist (kind '(incomplete pending closing blank result recall))
+      (ert-info ((symbol-name kind))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (emacsvox-test--slime-repl)
+          (let ((source (current-buffer)) (slime-repl-input-history nil)
+                (slime-repl-read-mode nil) (slime-repl-return-hooks nil)
+                (emacsvox-speak-messages t) (inhibit-message nil) sent)
+            (pcase kind
+              ((or 'incomplete 'closing) (insert "(+ 120 1"))
+              ((or 'pending 'result) (insert "(+ 120 1)"))
+              ('recall (search-backward "Peach")))
+            (cl-letf (((symbol-function 'slime-check-connected) #'ignore)
+                      ((symbol-function 'slime-output-buffer) (lambda (&rest _) source))
+                      ((symbol-function 'slime-lisp-package-prompt-string) (lambda () "FRUIT"))
+                      ((symbol-function 'slime-repl-send-string)
+                       (lambda (text &rest _)
+                         (setq sent text)
+                         (when (eq kind 'result)
+                           (slime-repl-insert-result
+                            (list :values (propertize "Pears" 'secret t) "121"))))))
+              (let* ((command (if (eq kind 'closing)
+                                  #'slime-repl-closing-return #'slime-repl-return))
+                     (out (emacsvox-test--command-output command))
+                     (wire (car out)))
+                (if (eq kind 'recall)
+                    (emacsvox-test--check-live-only out "Peach")
+                  (should-not (string-search "Peach" wire)))
+                (if (memq kind '(recall incomplete))
+                    (progn
+                      (should-not sent)
+                      (should-not (string-search "close-object" wire))
+                      (when (and (eq kind 'incomplete) (display-graphic-p))
+                        (should (string-search "input not complete" wire))))
+                  (should (equal sent (if (eq kind 'blank) "\n" "(+ 120 1)\n")))
+                  (should (string-search "close-object" wire))
+                  (should-not (string-search "120" wire))
+                  (should-not (string-search "FRUIT" wire))
+                  (when (eq kind 'result)
+                    (emacsvox-test--check-live-only out "Pears")
+                    (should (string-search "121" wire))))))))))))
+
+(ert-deftest emacsvox-slime-literal-shortcut-obeys-typing-echo ()
+  "Use ordinary typing echo when a comma edits the current expression."
+  (with-temp-buffer
+    (emacsvox-test--slime-repl)
+    (insert "(orange")
+    (let ((emacsvox-word-echo nil)
+          (last-command-event slime-repl-shortcut-dispatch-char))
+      (dolist (emacsvox-character-echo '(nil t))
+        (let ((wire (car (emacsvox-test--command-output #'slime-handle-repl-shortcut))))
+          (should (eq (char-before) last-command-event))
+          (should-not (string-search "close-object" wire))
+          (should-not (string-search "orange" wire))
+          (when (display-graphic-p)
+            (if emacsvox-character-echo
+                (should (string-search "comma" wire))
+              (should-not (string-search "comma" wire)))))))))
 
 (provide 'emacsvox-slime-tests)
 ;;; emacsvox-slime-tests.el ends here
