@@ -242,24 +242,56 @@ Restore speech marks as soon as the plain text reaches its destination."
 (push '(lispy-comment :after emacsvox--advice-lispy-comment-after)
       emacsvox-lispy--advice)
 
-(defun emacsvox--advice-lispy-backtick-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-backtick)
-    (let ((emacsvox-show-point t)) (emacsvox-speak-line))))
+(declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
 
-(push '(lispy-backtick :after emacsvox--advice-lispy-backtick-after)
-      emacsvox-lispy--advice)
+(defun emacsvox-lispy--wrap (target original args)
+  "Read the text wrapped by TARGET after ORIGINAL runs with ARGS."
+  (let ((beg (and (region-active-p) (copy-marker (region-beginning))))
+        (end (and (region-active-p) (copy-marker (region-end) t)))
+        (tick (buffer-chars-modified-tick))
+        (icon
+         (pcase target
+           ((or 'lispy-parens 'lispy-braces 'lispy-brackets) 'item)
+           ('lispy-quotes 'select-object))))
+    (unwind-protect
+        (prog1 (emacsvox-lispy--edit original args)
+          (unless (= tick (buffer-chars-modified-tick))
+            (let ((emacsvox-speak--passage-icon icon) finish)
+              (cond
+               ((and beg (< beg end)) (emacsvox-speak-region beg end))
+               ((and (eq (char-syntax (preceding-char)) ?\()
+                     (setq finish (ignore-errors (scan-sexps (1- (point)) 1))))
+                (emacsvox-speak-region (1- (point)) finish))
+               (icon (emacsvox--present-code-line 'lispy icon))
+               (t (emacsvox-speak-line))))))
+      (when beg (set-marker beg nil) (set-marker end nil)))))
 
-(defun emacsvox--advice-lispy-tick-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-tick)
-    (cond
-     ((region-active-p)
-      (emacsvox-speak-region (region-beginning) (region-end)))
-     (t (emacsvox-speak-line)))))
+(defun emacsvox-lispy--type (target original &rest args)
+  "Respect typing echo when ORIGINAL inserts punctuation for TARGET.
+An active selection or a prefix for a pair command asks for a wrap."
+  (cond
+   ((not (ems-interactive-p target)) (apply original args))
+   ((or (and (region-active-p)
+             (memq target '(lispy-tick lispy-backtick lispy-parens lispy-braces
+                            lispy-brackets lispy-quotes)))
+        (and (car args) (memq target '(lispy-parens lispy-braces lispy-brackets lispy-quotes))))
+    (emacsvox-lispy--wrap target original args))
+   ;; The apostrophe always uses self-insert.  A double quote uses it
+   ;; only in a character literal.  Other keys call insert directly.
+   ((eq target 'lispy-tick) (apply original args))
+   (t
+    (let* ((start (point)) (tick (buffer-chars-modified-tick)) inserted
+           (post-self-insert-hook (cons (lambda () (setq inserted t)) post-self-insert-hook)))
+      (prog1 (apply original args)
+        (when (and (not inserted) (> (point) (point-min))
+                   (or (/= tick (buffer-chars-modified-tick)) (/= start (point))))
+          (let ((last-command-event (char-before)))
+            (emacsvox-post-self-insert-hook))))))))
 
-(push '(lispy-tick :after emacsvox--advice-lispy-tick-after)
-      emacsvox-lispy--advice)
+(dolist (target '(lispy-at lispy-colon lispy-hash lispy-hat lispy-tick lispy-backtick
+                  lispy-parens lispy-braces lispy-brackets lispy-quotes))
+  (push (list target :around (apply-partially #'emacsvox-lispy--type target))
+        emacsvox-lispy--advice))
 
 (defun emacsvox-lispy--register-after-group (targets feedback)
   "Define and register after advice for TARGETS using FEEDBACK."
@@ -273,25 +305,6 @@ Restore speech marks as soon as the plain text reaches its destination."
             (,feedback))))
       (push (list target :after advice-function) emacsvox-lispy--advice))))
 
-(defun emacsvox-lispy--insert-char-feedback ()
-  "Speak the character inserted by Lispy."
-  (emacsvox-speak-this-char (preceding-char)))
-
-(emacsvox-lispy--register-after-group
- '(lispy-at lispy-colon lispy-hash lispy-hat)
- #'emacsvox-lispy--insert-char-feedback)
-
-(defun emacsvox-lispy--insert-pair-feedback ()
-  "Speak the paired expression inserted by Lispy."
-  (emacsvox-icon 'item)
-  (save-excursion
-    (forward-char 1)
-    (emacsvox-speak-sexp)))
-
-(emacsvox-lispy--register-after-group
- '(lispy-parens lispy-braces lispy-brackets)
- #'emacsvox-lispy--insert-pair-feedback)
-
 ;;;  Slurp and barf:
 
 (defun emacsvox-lispy--structure-feedback ()
@@ -301,7 +314,7 @@ Restore speech marks as soon as the plain text reaches its destination."
     (emacsvox-speak-line)))
 
 (emacsvox-lispy--register-after-group
- '(lispy-barf lispy-slurp lispy-join lispy-split lispy-quotes
+ '(lispy-barf lispy-slurp lispy-join lispy-split
    lispy-out-forward-newline lispy-parens-down
    lispy-meta-return)
  #'emacsvox-lispy--structure-feedback)

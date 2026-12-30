@@ -318,6 +318,61 @@
       (should-not (emacsvox-aural--marked-at-p 8))
       (should (equal (remq t before-change-functions) (list other))))))
 
+(ert-deftest emacsvox-lispy-typing-echo-follows-the-inserted-key ()
+  "An ordinary delimiter and a single character literal use the same reader."
+  (pcase-dolist (`(,cmd ,key ,name)
+                 '((lispy-parens ?\( "left paren") (lispy-braces ?{ "left brace")
+                   (lispy-brackets ?\[ "left bracket") (lispy-quotes ?\" "quotes")
+                   (lispy-tick ?' "apostrophe") (lispy-backtick ?\x60 "backquote")
+                   (lispy-hash ?# "pound") (lispy-colon ?: "colon")
+                   (lispy-at ?@ "at") (lispy-hat ?^ "caret")))
+    (with-temp-buffer
+      (emacs-lisp-mode)
+      (lispy-mode 1)
+      (let ((last-command-event key) (last-input-event key) (emacsvox-word-echo nil)
+            (post-self-insert-hook '(emacsvox-post-self-insert-hook)))
+        (dolist (emacsvox-character-echo '(nil t))
+          (dolist (literal '(nil t))
+            (erase-buffer)
+            (insert (if literal "?\\" "(Apple Pears)"))
+            (unless literal (goto-char 8))
+            (let* ((out (emacsvox-test--command-output cmd))
+                   (wire (car out)))
+              (should (eq key (char-before)))
+              (should-not (string-match-p "Apple\\|Pears" wire))
+              (if (and emacsvox-character-echo (not noninteractive))
+                  (progn
+                    (should (= 1 (length (cadr out))))
+                    (should (string-search (concat "q {" name " ") wire)))
+                (should-not (cadr out))))))))))
+
+(ert-deftest emacsvox-lispy-pairs-read-the-wrapped-expression ()
+  "A wrap is a structural edit even with character echo disabled."
+  (dolist (cmd '(lispy-parens lispy-braces lispy-brackets lispy-tick
+                 lispy-backtick lispy-quotes))
+    (dolist (forward '(nil t))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (lispy-mode 1)
+        (insert "(Apple Pears Plum)")
+        (overlay-put (make-overlay 8 13) 'secret t)
+        (let ((transient-mark-mode t) (emacsvox-character-echo nil)
+              (emacsvox-speak-messages t) (inhibit-message nil))
+          (goto-char (if forward 13 8))
+          (set-mark (if forward 8 13))
+          (let ((out (emacsvox-test--command-output cmd)))
+            (should (= 1 (length (cadr out))))
+            (emacsvox-test--check-live-only out "Pears")
+            (should-not (string-match-p "Apple\\|Plum\\|Indenting" (car out))))))))
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (insert "(Apple Pears Plum Berry)")
+    (goto-char 8)
+    (let ((wire (car (emacsvox-test--command-output 'lispy-parens 2))))
+      (should (string-search "Pears" wire))
+      (should (string-search "Plum" wire))
+      (should-not (string-match-p "Apple\\|Berry" wire)))))
+
 (ert-deftest emacsvox-lispy-empty-copy-leaves-the-clipboard-alone ()
   "An empty view has no expression to copy, even if the buffer has other text."
   (dolist (narrowed '(nil t))
