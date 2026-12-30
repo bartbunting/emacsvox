@@ -278,6 +278,21 @@ Keep Sage's choice of process and any existing callback in ARGUMENTS."
 
 ;;;  sage comint interaction:
 
+(defvar sage-shell:input-ring-index)
+(defvar comint-input-ring-index)
+
+(defun emacsvox-sage--next-input (original &rest arguments)
+  "Let Comint announce the history move delegated by ORIGINAL with ARGUMENTS.
+Sage can also continue from the history entry used for a previous send."
+  (when (ems-interactive-p 'sage-shell:next-input)
+    (setq ems--interactive-fn-name
+          (cond (comint-input-ring-index 'comint-next-input)
+                (sage-shell:input-ring-index 'comint-previous-input))))
+  (apply original arguments))
+
+(push '(sage-shell:next-input :around emacsvox-sage--next-input)
+      emacsvox-sage--advice)
+
 (defvar emacsvox--message-presenter)
 
 (defun emacsvox-sage--indent-input (original &rest arguments)

@@ -146,9 +146,13 @@
   (save-window-excursion
     (with-temp-buffer
       (switch-to-buffer (current-buffer))
-      (let ((sage-shell:input-history-cache-file nil)) (sage-shell-mode))
+      ;; Sage enables read-only prompts globally.  Keep this shell isolated.
+      (let ((sage-shell:input-history-cache-file nil)
+            (comint-prompt-read-only t))
+        (sage-shell-mode))
       (insert "sage: old\n")
-      (setq-local sage-shell:use-prompt-toolkit nil
+      (setq-local comint-prompt-read-only t
+                  sage-shell:use-prompt-toolkit nil
                   sage-shell:output-filter-finished-hook nil
                   sage-shell:output-finished-p t
                   comint-input-sender #'ignore
@@ -351,6 +355,32 @@
                                               'sage-shell-help:forward-history))))))
          (when-let* ((page (get-buffer sage-shell-help:help-buffer-name)))
            (kill-buffer page)))))))
+
+(ert-deftest emacsvox-sage-next-input ()
+  "Use the same feedback in both directions, including a marked draft."
+  (require 'emacsvox-comint)
+  (emacsvox-test--with-sage
+   (lambda (_shell process)
+     (let ((comint-input-ring (make-ring 3)))
+       (ring-insert comint-input-ring "Older")
+       (ring-insert comint-input-ring "Newer")
+       (erase-buffer)
+       (sage-shell:output-filter process "sage: ")
+       (insert "Draft")
+       (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+       (let ((next (key-binding (kbd "M-n"))) (previous (key-binding (kbd "M-p"))))
+         (should (eq next 'sage-shell:next-input))
+         (should-not (cadr (emacsvox-test--command-output next)))
+         (should (string-search "Older" (car (emacsvox-test--command-output previous 2))))
+         (let ((out (emacsvox-test--command-output next)))
+           (should (= 1 (length (cadr out))))
+           (should (string-search "Newer" (car out)))
+           (should (string-search "/item." (car out))))
+         (let ((out (emacsvox-test--command-output next)))
+           (should (string-search "Input restored" (car out)))
+           (emacsvox-test--check-live-only out "Draft"))
+         (setq-local sage-shell:input-ring-index 0)
+         (should (string-search "Newer" (car (emacsvox-test--command-output next)))))))))
 
 (provide 'emacsvox-sage-tests)
 ;;; emacsvox-sage-tests.el ends here

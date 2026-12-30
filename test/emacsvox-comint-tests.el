@@ -1740,6 +1740,24 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
            (should-not (get-text-property (1- (point)) 'personality))
            (should-not (get-text-property (1- (point)) 'emacsvox-aural--password-source))))))))
 
+(ert-deftest emacsvox-comint-history-empty-entry ()
+  "An empty history match still gets the item cue and keeps the draft."
+  (emacsvox-test--with-comint-output
+   'comint-mode nil
+   (lambda ()
+     (let ((comint-input-ring (make-ring 2)))
+       (ring-insert comint-input-ring "Other")
+       (ring-insert comint-input-ring "")
+       (cl-letf (((symbol-function 'comint-regexp-arg) (lambda (&rest _) '("^$" 1))))
+         (let ((out (emacsvox-test--command-output 'comint-previous-matching-input)))
+           (should (eq 0 comint-input-ring-index))
+           (should (equal "Test $ " (buffer-string)))
+           (should (= 1 (length (cadr out))))
+           (should (string-search "/item." (car out)))
+           (should-not (string-match-p "Draft\\|Other\\|Input restored" (car out)))))
+       (should (string-search
+                "Draft text" (car (emacsvox-test--command-output 'comint-restore-input))))))))
+
 (ert-deftest emacsvox-comint-history-direct-restoration-needs-a-draft ()
   "The direct command confirms restoration once, even with messages off."
   (emacsvox-test--with-comint-output

@@ -1232,22 +1232,27 @@ supply different text, so check the source before copying properties."
             (emacsvox-aural-source-substring
              (or (marker-position comint-accum-marker)
                  (process-mark (get-buffer-process (current-buffer))))
-             (point-max)))))
-    (emacsvox-aural-submit
-     (cond (missing "No previous history command")
-           (comint-input-ring-index input)
-           ((string-empty-p input) "Input restored")
-           (t (concat "Input restored\n" input)))
-     :module (emacsvox-comint--module) :occasion 'navigation
-     :facts (if missing
-                (emacsvox-comint-facts
-                 'command-interaction 'operation-failed 'history-navigation)
-              (emacsvox-comint--history-facts))
-     :compatibility-actions
-     (unless missing
-       (list (emacsvox-aural-compatibility-icon (if match 'select-object 'item) 'before)))
-     :delivery-policy 'replaceable :replacement-key 'comint-history
-     :interruption-policy 'lane)))
+             (point-max))))
+         (text (cond (missing "No previous history command")
+                     (comint-input-ring-index input)
+                     ((string-empty-p input) "Input restored")
+                     (t (concat "Input restored\n" input))))
+         (options
+          (list :module (emacsvox-comint--module) :occasion 'navigation
+                :facts (if missing
+                           (emacsvox-comint-facts
+                            'command-interaction 'operation-failed 'history-navigation)
+                         (emacsvox-comint--history-facts))
+                :compatibility-actions
+                (unless missing
+                  (list (emacsvox-aural-compatibility-icon
+                         (if match 'select-object 'item) 'before)))
+                :delivery-policy 'replaceable :replacement-key 'comint-history
+                :interruption-policy 'lane)))
+    ;; A regexp can select an empty ring entry while the draft is saved.
+    (if (string-empty-p text)
+        (apply #'emacsvox-aural-submit-actions options)
+      (apply #'emacsvox-aural-submit text options))))
 
 (defun emacsvox-comint--call-history (target original arguments)
   "Run ORIGINAL with ARGUMENTS and present the result of TARGET once."
