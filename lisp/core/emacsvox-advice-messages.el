@@ -57,6 +57,57 @@
       (setq ems--message-filter (regexp-opt val)))
   :group 'emacsvox-speak)
 
+(defvar ems--message-filter)
+
+(defun emacsvox--spoken-process-status (text)
+  "Return the speakable part of TEXT when message feedback is enabled."
+  (when (and emacsvox-speak-messages (not inhibit-message))
+    (let ((copy (string-trim (emacsvox-aural--feedback-copy text t))))
+      (unless (or (string-empty-p copy)
+                  (and (bound-and-true-p ems--message-filter)
+                       (string-match-p ems--message-filter copy)))
+        copy))))
+
+(defun emacsvox--report-process-start (text module &optional facts)
+  "Confirm a started process with TEXT and a progress cue for MODULE and FACTS."
+  (condition-case err
+      (let* ((status (let ((emacsvox-speak-messages nil)) (message "%s" text)))
+             (spoken (emacsvox--spoken-process-status status))
+             (args (list :module module :occasion 'state-change :lane 'main
+                         :facts (append facts '(:events (operation-started)))
+                         :compatibility-actions
+                         (list (emacsvox-aural-compatibility-icon 'progress)))))
+        (if spoken
+            (progn
+              (setq emacsvox-last-message (emacsvox-aural--replay-copy spoken))
+              (apply #'emacsvox-aural-submit spoken args))
+          (apply #'emacsvox-aural-submit-actions args)))
+    (error
+     (emacsvox-aural-diagnostic-log-event
+      'message-feedback-error :outcome 'operation-started :condition (car err)))))
+
+(defun emacsvox--advice-shell-command-around (original command &rest args)
+  "Confirm an interactive background COMMAND after ORIGINAL accepts ARGS.
+Emacs sets up the output buffer's mode once it has started the process.
+Leave the window choice, process filter and exit message to Emacs."
+  (let ((target ems--interactive-fn-name))
+    (if (not (and (memq target '(shell-command async-shell-command
+                                 project-shell-command project-async-shell-command
+                                 projectile-run-shell-command-in-root
+                                 projectile-run-async-shell-command-in-root))
+                  (string-match-p (rx "&" (* (any " \t")) string-end) command)))
+        (apply original command args)
+      (let ((mode async-shell-command-mode) job)
+        (prog1
+            (let ((async-shell-command-mode
+                   (lambda ()
+                     (setq job (get-buffer-process (current-buffer)))
+                     (let ((async-shell-command-mode mode)) (funcall mode)))))
+              (apply original command args))
+          (when (and (processp job) (process-live-p job) (ems-interactive-p target))
+            (emacsvox--report-process-start
+             "Asynchronous shell command started" 'core)))))))
+
 (defun emacsvox--message-lane-ready-p (_)
   "Check startup readiness on the lane selected by `tts-notify-apply'."
   (let ((lane tts-speaker-process))

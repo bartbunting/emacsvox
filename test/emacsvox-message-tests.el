@@ -29,6 +29,65 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
+(ert-deftest emacsvox-message-background-command-confirms-a-live-job ()
+  "Announce the job once without changing its output mode or sentinel."
+  (skip-unless (and (executable-find "sh") (executable-find "sleep")))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (case '((async-shell-command nil t) (shell-command t nil)))
+      (pcase-let* ((`(,cmd ,display ,speak) case)
+                   (shell-command-buffer-name-async
+                    (generate-new-buffer-name " *background test*"))
+                   (default-directory temporary-file-directory)
+                   (shell-file-name (executable-find "sh"))
+                   (async-shell-command-display-buffer display)
+                   (async-shell-command-mode #'fundamental-mode)
+                   (emacsvox-speak-messages speak)
+                   (inhibit-message nil)
+                   (emacsvox-use-icons t))
+        (unwind-protect
+            (cl-letf (((symbol-function 'read-shell-command)
+                       (lambda (&rest _)
+                         (if display "exec sleep 5 &" "exec sleep 5"))))
+              (let* ((out (emacsvox-test--command-output cmd))
+                     (job (get-buffer-process shell-command-buffer-name-async))
+                     (plans (cadr out)))
+                (should (process-live-p job))
+                (should (eq #'shell-command-sentinel (process-sentinel job)))
+                (with-current-buffer (process-buffer job)
+                  (should (eq major-mode 'fundamental-mode)))
+                (should (= 1 (length plans)))
+                (should (equal '(operation-started)
+                               (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                          :events)))
+                (should (string-search "progress" (car out)))
+                (should-not (string-search "sleep" (car out)))
+                (should (eq speak
+                            (and (string-search "Asynchronous shell command started"
+                                                (car out)) t)))))
+          (when-let* ((buffer (get-buffer shell-command-buffer-name-async)))
+            (when-let* ((job (get-buffer-process buffer)))
+              (set-process-sentinel job #'ignore)
+              (delete-process job))
+            (kill-buffer buffer)))))))
+
+(ert-deftest emacsvox-message-background-command-no-job-no-cue ()
+  "A failed or cancelled start must leave the launch cue alone."
+  (let ((ems--interactive-fn-name 'async-shell-command)
+        (output (generate-new-buffer " *failed shell*"))
+        started)
+    (unwind-protect
+        (cl-letf (((symbol-function 'start-process-shell-command)
+                   (lambda (&rest _) (signal 'file-error '("Cannot start test shell"))))
+                  ((symbol-function 'emacsvox--report-process-start)
+                   (lambda (&rest _) (setq started t))))
+          (should-error (async-shell-command "printf hello" output) :type 'file-error)
+          (should (eq 'cancelled
+                      (emacsvox--advice-shell-command-around
+                       (lambda (&rest _) 'cancelled) "printf hello &")))
+          (should-not started))
+      (kill-buffer output))))
+
 (ert-deftest emacsvox-message-graphical-questions-skip-restored-status ()
   "Read save questions but leave the previous compilation result alone."
   (skip-unless (display-graphic-p))

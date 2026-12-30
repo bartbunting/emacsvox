@@ -34,6 +34,7 @@
 ;;  Required modules: 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-messages)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 
@@ -42,9 +43,6 @@
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (declare-function emacsvox-speak--present-source-line "emacsvox-speak")
 (defvar compilation-exit-message-function)
-(defvar emacsvox--message-presenter)
-(defvar emacsvox-last-message)
-(defvar ems--message-filter)
 
 (defmacro emacsvox-compile--define-interactive-after-advice
     (targets docstring &rest body)
@@ -151,23 +149,13 @@ DOCSTRING and BODY define the feedback function for each command."
 
 ;;; Compilation status
 
-(defun emacsvox-compile--spoken-status (text)
-  "Return the speakable part of TEXT when message feedback is enabled."
-  (when (and emacsvox-speak-messages (not inhibit-message))
-    (let ((copy (string-trim (emacsvox-aural--feedback-copy text t))))
-      (unless (or (string-empty-p copy)
-                  (and (bound-and-true-p ems--message-filter)
-                       (string-match-p ems--message-filter copy)))
-        copy))))
-
 (defun emacsvox-compile--report (text event &optional search)
   "Present TEXT and its EVENT for a compilation or the SEARCH module."
   ;; A delivery error in a process hook must not interrupt process setup
   ;; or prevent the remaining finish hooks from running.
   (condition-case err
-      (let* ((spoken (emacsvox-compile--spoken-status text))
+      (let* ((spoken (emacsvox--spoken-process-status text))
              (icon (pcase event
-                     ('operation-started 'progress)
                      ('operation-completed 'task-done)
                      ('activity-ended 'close-object)
                      (_ 'warn-user)))
@@ -176,13 +164,7 @@ DOCSTRING and BODY define the feedback function for each command."
              (args (list :module (or search 'compile) :facts facts
                          :compatibility-actions
                          (list (emacsvox-aural-compatibility-icon icon)))))
-        (if (eq event 'operation-started)
-            (if spoken
-                (progn
-                  (setq emacsvox-last-message (emacsvox-aural--replay-copy spoken))
-                  (apply #'emacsvox-aural-submit spoken :occasion 'state-change :lane 'main args))
-              (apply #'emacsvox-aural-submit-actions :occasion 'state-change :lane 'main args))
-          (apply #'emacsvox-aural-submit-notification spoken :dont-log t args)))
+        (apply #'emacsvox-aural-submit-notification spoken :dont-log t args))
     (error
      (emacsvox-aural-diagnostic-log-event
       'compilation-feedback-error :outcome event :condition (car err)))))
@@ -205,9 +187,9 @@ DOCSTRING and BODY define the feedback function for each command."
                        rust-run rust-run-release rust-run-clippy))
                (processp process) (process-live-p process)
                (ems-interactive-p command))
-      (emacsvox-compile--report
-       (let ((emacsvox-speak-messages nil)) (message "Launched compilation"))
-       'operation-started))))
+      (emacsvox--report-process-start
+       "Launched compilation" 'compile
+       '(:role code-operation :code-operation-kind compile)))))
 
 (add-hook 'compilation-start-hook #'emacsvox-compile--started)
 
