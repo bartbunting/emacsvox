@@ -39,6 +39,7 @@
 (require 'emacsvox-python)
 
 (declare-function emacsvox-speak--destination-text "emacsvox-speak-status" ())
+(declare-function emacsvox--navigate-diagnostic "emacsvox-advice-messages")
 
 ;;;  Advice Interactive Commands:
 
@@ -57,6 +58,8 @@
 
 (defconst emacsvox-elpy--destination-targets
   '(elpy-config elpy-shell-switch-to-buffer elpy-shell-switch-to-shell
+    elpy-shell-switch-to-buffer-in-current-window
+    elpy-shell-switch-to-shell-in-current-window
     elpy-find-file)
   "Elpy commands that select a different buffer or interface.")
 
@@ -155,7 +158,8 @@
 
 (defconst emacsvox-elpy--navigation-targets
   '(elpy-flymake-next-error elpy-flymake-previous-error
-    elpy-goto-definition
+    elpy-goto-definition elpy-goto-definition-other-window
+    elpy-goto-assignment elpy-goto-assignment-other-window
     elpy-nav-backward-block elpy-nav-backward-indent
     elpy-nav-expand-to-indentation elpy-nav-forward-block
     elpy-nav-forward-indent)
@@ -171,30 +175,51 @@
   (append emacsvox-elpy--navigation-targets emacsvox-elpy--edit-targets)
   "Elpy movement and edit targets retained for compatibility.")
 
-(cl-loop
- for target in emacsvox-elpy--movement-targets
- for advice-function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     ,(format "Present the source result of `%s'." target)
-     (when (ems-interactive-p ',target)
-       (if (memq ',target emacsvox-elpy--navigation-targets)
-           (emacsvox-python--present-current-line
-            '(:role code-construct
-              :events (focus-entered)
-              :syntax-role construct
-              :code-navigation-kind elpy)
-            'navigation)
-         (emacsvox-python--present-current-line
-          (emacsvox-python--edit-facts
-           (cond
-            ((eq ',target 'elpy-nav-indent-shift-left) 'shift-left)
-            ((eq ',target 'elpy-nav-indent-shift-right) 'shift-right)
-            (t 'elpy-structural))
-           'block)
-          'edit))))))
+(defun emacsvox-elpy--selection ()
+  "Report the size of the block selected by indentation."
+  (when (and (mark t) (/= (point) (mark t)))
+    (let ((lines (count-lines (point) (mark t))))
+      (emacsvox-elpy--submit-message
+       (format "Marked block containing %d line%s" lines (if (= lines 1) "" "s"))
+       '(:role code-construct :events (code-selection-created) :syntax-role block)
+       'state-change))))
+
+(defun emacsvox-elpy--move (target original &rest args)
+  "Run ORIGINAL with ARGS and describe the result of interactive TARGET."
+  (cond
+   ((not (ems-interactive-p target)) (apply original args))
+   ((memq target '(elpy-flymake-next-error elpy-flymake-previous-error))
+    (emacsvox--navigate-diagnostic 'flymake original args 'flymake-diagnostic))
+   (t
+    (let ((buffer (current-buffer)) (window (selected-window)) (start (point))
+          (tick (buffer-chars-modified-tick))
+          (count (prefix-numeric-value current-prefix-arg)))
+      (prog1 (apply original args)
+        (cond
+         ((eq target 'elpy-nav-expand-to-indentation)
+          (emacsvox-elpy--selection))
+         ((memq target emacsvox-elpy--navigation-targets)
+          (unless (and (eq buffer (current-buffer)) (eq window (selected-window))
+                       (= start (point)))
+            (emacsvox-python--present-current-line
+             '(:role code-construct :events (focus-entered)
+               :syntax-role construct :code-navigation-kind elpy)
+             'navigation)))
+         ((= tick (buffer-chars-modified-tick)))
+         ((memq target '(elpy-nav-indent-shift-left elpy-nav-indent-shift-right))
+          ;; A zero prefix can rewrite identical whitespace.
+          (unless (zerop count)
+            (emacsvox-python--present-current-line
+             (emacsvox-python--edit-facts
+              (if (or (< count 0) (eq target 'elpy-nav-indent-shift-left))
+                  'shift-left 'shift-right)
+              'block)
+             'edit)))
+         ((or (/= start (point))
+              (memq target '(elpy-open-and-indent-line-above
+                             elpy-open-and-indent-line-below)))
+          (emacsvox-python--present-current-line
+           (emacsvox-python--edit-facts 'elpy-structural 'block) 'edit))))))))
 
 (defconst emacsvox-elpy--removed-targets
   '(elpy-shell-send-current-statement)
@@ -205,16 +230,19 @@
           emacsvox-elpy--destination-targets
           '(elpy-enable elpy-disable elpy-doc)
           emacsvox-elpy--movement-targets)
-  "Current Elpy targets that receive native after advice.")
+  "Current Elpy targets that receive native advice.")
 
 (defun emacsvox-elpy--install-advice ()
   "Install native advice after the optional Elpy package loads."
   (dolist (target emacsvox-elpy--advice-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
+    (let* ((move (memq target emacsvox-elpy--movement-targets))
+           (function
+            (if move (apply-partially #'emacsvox-elpy--move target)
+              (intern (format "emacsvox--advice-%s-after" target)))))
       (when (and (fboundp target)
-                 (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox)))))))
+                 (not (advice-member-p 'emacsvox target)))
+        (advice-add target (if move :around :after)
+                    function '((name . emacsvox)))))))
 
 (with-eval-after-load 'elpy
   (emacsvox-elpy--install-advice))
