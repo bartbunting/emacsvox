@@ -327,6 +327,40 @@
                 (should (string-search "apple" (car out)))
               (emacsvox-test--check-live-only out "Pear"))))))))
 
+(ert-deftest emacsvox-flycheck-rechecks-from-the-list ()
+  "Confirm the requested check only while the list still follows its source."
+  (skip-unless (commandp 'flycheck-error-list-check-source))
+  (dolist (case '(immediate deferred switched closed))
+    (emacsvox-flycheck-test--with-list
+      (let* ((checker (make-symbol "fruit-check"))
+             (flycheck-checkers (list checker))
+             (flycheck-interrupt-running-checks nil)
+             (flycheck-check-syntax-automatically nil)
+             (flycheck-auto-display-errors-after-checking nil)
+             callback
+             (finish (lambda () (interactive) (funcall callback 'finished nil))))
+        (flycheck-define-generic-checker
+         checker "Check the source of the list."
+         :start (lambda (_ cb)
+                  (setq callback cb)
+                  (when (eq case 'immediate) (funcall cb 'finished nil)))
+         :modes '(text-mode))
+        (when (eq case 'deferred)
+          (with-current-buffer source (flycheck-buffer)))
+        (let ((wire (car (emacsvox-test--command-output #'flycheck-error-list-check-source))))
+          (should (eq (not (eq case 'immediate)) (and (string-search "Checking buffer" wire) t)))
+          (should (= (if (eq case 'immediate) 2 1) (length (split-string wire "/task-done")))))
+        (unless (eq case 'immediate)
+          (pcase case
+            ('deferred
+             (let ((previous callback))
+               (should-not (string-search "/task-done" (car (emacsvox-test--command-output finish))))
+               (should-not (eq callback previous))))
+            ('switched (setq flycheck-error-list-source-buffer (current-buffer)))
+            ('closed (kill-buffer (current-buffer))))
+          (let ((wire (car (emacsvox-test--command-output finish))))
+            (should (= (if (eq case 'deferred) 2 1) (length (split-string wire "/task-done"))))))))))
+
 (ert-deftest emacsvox-flycheck-list-respects-the-display-action ()
   "Distinguish an error list in this window, another window and no window."
   (skip-unless (display-graphic-p))

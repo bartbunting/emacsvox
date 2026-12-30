@@ -66,6 +66,9 @@
     (apply original arguments)))
 
 (defvar flycheck-error-list-buffer)
+(defvar flycheck-error-list-source-buffer)
+(defvar-local emacsvox-flycheck--request-list nil
+  "Error list that requested the pending check in this source buffer.")
 
 (defun emacsvox-flycheck--list-command (command original &rest arguments)
   "Read the row or source selected by COMMAND running ORIGINAL with ARGUMENTS."
@@ -135,13 +138,22 @@ Flycheck reports the count after ORIGINAL visits the target with ARGUMENTS."
        (if (eq window (selected-window)) "Displayed error listing."
          "Displayed error listing in other window.")))))
 
+(defun emacsvox-flycheck--request-selected-p ()
+  "Whether the pending check still belongs to the selected buffer."
+  (if emacsvox-flycheck--request-list
+      (and (eq (window-buffer) emacsvox-flycheck--request-list)
+           (eq (current-buffer)
+               (buffer-local-value 'flycheck-error-list-source-buffer (window-buffer))))
+    (eq (current-buffer) (window-buffer))))
+
 (defun emacsvox-flycheck--status (status)
   "Report a successful explicit check once, at its final STATUS.
 Flycheck reports running again for a chained checker.  A new check
 clears the previous results with a not-checked status first."
   (unless (eq status 'running)
     (remove-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--status t)
-    (when (and (eq status 'finished) (eq (current-buffer) (window-buffer)))
+    (when (prog1 (and (eq status 'finished) (emacsvox-flycheck--request-selected-p))
+            (setq emacsvox-flycheck--request-list nil))
       ;; A feedback failure must leave Flycheck free to finish updating.
       (condition-case err
           (emacsvox-aural-submit-notification
@@ -158,29 +170,35 @@ clears the previous results with a not-checked status first."
     (remove-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--queued-status t)
     ;; Flycheck clears the deferred flag and the old results before
     ;; starting the queued check.  An explicit replacement tracks itself.
-    (when (and (eq status 'not-checked) (bound-and-true-p flycheck-mode)
-               (not (eq ems--interactive-fn-name 'flycheck-buffer)))
-      (add-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--status nil t))))
+    (if (and (eq status 'not-checked) (bound-and-true-p flycheck-mode)
+             (not (memq ems--interactive-fn-name '(flycheck-buffer flycheck-error-list-check-source))))
+        (add-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--status nil t)
+      (setq emacsvox-flycheck--request-list nil))))
 
 (defun emacsvox-flycheck--after-deferred-check (&rest _)
   "Forget a queued request that Flycheck declined without reporting a status."
   (when (and (not (bound-and-true-p flycheck-deferred-syntax-check))
              (memq #'emacsvox-flycheck--queued-status
                    (bound-and-true-p flycheck-status-changed-functions)))
-    (remove-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--queued-status t)))
+    (remove-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--queued-status t)
+    (setq emacsvox-flycheck--request-list nil)))
 
 (defun emacsvox--advice-flycheck-buffer-after (&rest _)
   "Distinguish a running check from an immediate result or refusal."
-  (when (ems-interactive-p 'flycheck-buffer)
-    (pcase (bound-and-true-p flycheck-last-status-change)
-      ('running
-       (if (bound-and-true-p flycheck-deferred-syntax-check)
-           (progn
-             (remove-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--status t)
-             (add-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--queued-status nil t))
-         (add-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--status nil t))
-       (tts-speak "Checking buffer."))
-      ('finished (emacsvox-icon 'task-done)))))
+  ;; The list runs the command in its source buffer without selecting it.
+  (let ((list-buffer (and (ems-interactive-p 'flycheck-error-list-check-source)
+                          (window-buffer))))
+    (when (or list-buffer (ems-interactive-p 'flycheck-buffer))
+      (pcase (bound-and-true-p flycheck-last-status-change)
+        ('running
+         (setq emacsvox-flycheck--request-list list-buffer)
+         (if (bound-and-true-p flycheck-deferred-syntax-check)
+             (progn
+               (remove-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--status t)
+               (add-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--queued-status nil t))
+           (add-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--status nil t))
+         (tts-speak "Checking buffer."))
+        ('finished (emacsvox-icon 'task-done))))))
 
 (defun emacsvox--advice-flycheck-clear-around (original &rest arguments)
   "Confirm errors cleared by ORIGINAL with ARGUMENTS."
