@@ -1376,9 +1376,12 @@ Pass ARGUMENTS through to the composer."
   (emacsvox-speak--window-destination 'window-resize t))
 
 ;; Advice on `other-window-backward' waits for its definition on Emacs 30.
+(dolist (target '(other-window other-window-backward))
+  (advice-add target :around #'emacsvox--advice-other-window-around
+              '((name . emacsvox))))
+
 (emacsvox-advice--define-interactive-after-advice
-    (other-window other-window-backward next-window-any-frame
-                  previous-window-any-frame switch-to-buffer-other-window)
+    (next-window-any-frame previous-window-any-frame switch-to-buffer-other-window)
     "Announce the selected window before its buffer status."
   (emacsvox-speak--window-destination 'select-object))
 

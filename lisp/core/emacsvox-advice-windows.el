@@ -139,6 +139,25 @@ Consume the interactive marker before cleanup can kill related buffers."
 
 (defvar emacsvox-last-message)
 
+(defun emacsvox--advice-other-window-around (original &rest arguments)
+  "Announce the window selected by ORIGINAL with ARGUMENTS.
+Keep a boundary message audible.  With message speech off, review
+the unchanged window without playing a selection cue."
+  (let ((target ems--interactive-fn-name))
+    (if (not (and (memq target '(other-window other-window-backward))
+                  (ems-interactive-p target)))
+        (apply original arguments)
+      (let ((start (selected-window)) reported)
+        ;; Consecutive attempts can give the same message.
+        (prog1 (let ((emacsvox-last-message nil))
+                 (prog1 (apply original arguments)
+                   (setq reported emacsvox-last-message)))
+          (when reported (setq emacsvox-last-message reported))
+          (cond ((not (eq start (selected-window)))
+                 (emacsvox-speak--window-destination 'select-object))
+                ((not reported)
+                 (emacsvox-speak--window-destination nil))))))))
+
 (defun emacsvox--present-displayed-window (window module)
   "Report the actual WINDOW displayed by MODULE, including a suppressed display."
   (let* ((buffer (and (window-live-p window) (window-buffer window)))

@@ -182,7 +182,7 @@
     scroll-up scroll-down scroll-up-command scroll-down-command
     scroll-up-line scroll-down-line
     quit-window
-    other-frame other-window other-window-backward find-file-other-window
+    other-frame find-file-other-window
     next-window-any-frame previous-window-any-frame
     switch-to-prev-buffer switch-to-next-buffer
     switch-to-buffer switch-to-buffer-other-window bury-buffer
@@ -227,6 +227,8 @@
     (delete-all-space :around emacsvox--advice-delete-space-around)
     (kill-ring-save :after emacsvox--advice-kill-ring-save-after)
     (untabify :after emacsvox--advice-untabify-after)
+    (other-window :around emacsvox--advice-other-window-around)
+    (other-window-backward :around emacsvox--advice-other-window-around)
     (scroll-other-window :around emacsvox--advice-scroll-other-window-around)
     (scroll-other-window-up :around emacsvox--advice-scroll-other-window-around)
     (scroll-other-window-down :around emacsvox--advice-scroll-other-window-around)
@@ -1132,7 +1134,7 @@
                (lambda (icon) (push (list 'icon icon) events)))
               ((symbol-function 'emacsvox-speak-mode-line)
                (lambda () (push 'speak-mode-line events))))
-      (emacsvox--advice-other-window-after)
+      (emacsvox--advice-other-window-around #'ignore)
       (emacsvox--advice-switch-to-buffer-after)
       (emacsvox--advice-switch-to-buffer-after))
     (should
@@ -1178,6 +1180,32 @@
       (nreverse events)
       '((icon window-resize) speak-mode-line)))))
 
+(ert-deftest emacsvox-core-graphical-window-boundary-keeps-the-message ()
+  "Give the native boundary message once per request, including a full cycle."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq-local mode-line-format "Draft" header-line-format nil)
+      (let ((emacsvox-speak-messages t) (inhibit-message nil)
+            (emacsvox-last-message nil) (start (selected-window)))
+        (dolist (count '(1 1 -1 0 2))
+          (when (= count 2) (split-window-right))
+          (let* ((cmd (if (and (< count 0) (fboundp 'other-window-backward))
+                          'other-window-backward 'other-window))
+                 (out (emacsvox-test--command-output cmd count)))
+            (should (eq start (selected-window)))
+            (should (= 1 (length (cadr out))))
+            (should (string-search "No other window to select" (car out)))
+            (should-not (string-search "draft" (car out)))
+            (should-not (string-search "/select-object." (car out)))))
+        (let ((wire (car (emacsvox-test--command-output 'other-window))))
+          (should-not (eq start (selected-window)))
+          (should (string-search "Right window draft" wire))
+          (should (string-search "/select-object." wire)))))))
+
 (ert-deftest emacsvox-speak-windows-position-follows-the-selected-view ()
   "Identify each view of the same buffer in one destination announcement."
   (save-window-excursion
@@ -1185,7 +1213,7 @@
     (with-temp-buffer
       (switch-to-buffer (current-buffer))
       (setq-local mode-line-format "Draft" header-line-format nil)
-      (let ((split-window-keep-point t) speech)
+      (let ((split-window-keep-point t) (emacsvox-speak-messages nil) speech)
         (cl-letf (((symbol-function 'tts-stop) #'ignore)
                   ((symbol-function 'emacsvox-icon) #'ignore)
                   ((symbol-function 'tts-speak)
@@ -1196,7 +1224,7 @@
                         (let ((current-prefix-arg prefix))
                           (call-interactively command))
                         (should (equal (list (list expected occasion)) speech))))
-            (check 'other-window "draft" 'navigation)
+            (check 'other-window "draft" 'inspection)
             (check 'split-window-below "Split, top window draft" 'state-change)
             (check 'other-window "Bottom window draft" 'navigation)
             (check 'split-window-right "Split, bottom left window draft" 'state-change 25)
