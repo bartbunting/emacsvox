@@ -3,6 +3,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'treesit)
+(require 'emacsvox-test-speech)
 (load
  (expand-file-name "../lisp/integrations/emacsvox-treesit.el"
                    (file-name-directory (or load-file-name buffer-file-name)))
@@ -30,6 +31,31 @@
       (emacsvox--advice-treesit-forward-sexp-after))
     (should
      (equal (nreverse events) '(large-movement line)))))
+
+(ert-deftest emacsvox-treesit-inspect-reads-fresh-node-as-text ()
+  "Read the node immediately on entry and treat a percent sign literally."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "x % 4")
+      (goto-char (point-min))
+      (let ((emacsvox-speak-messages t)
+            (emacsvox-last-message nil)
+            (mode-line-misc-info nil))
+        (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t))
+                  ((symbol-function 'treesit-inspect-node-at-point)
+                   (lambda (&optional _arg)
+                     (setq treesit--inspect-name
+                           (if (bobp) "identifier" "operator %%")))))
+          (should (string-search "identifier"
+                                 (car (emacsvox-test--command-output #'emacsvox-treesit-inspect))))
+          (should treesit-inspect-mode)
+          (forward-char 2)
+          (let ((out (emacsvox-test--command-output #'emacsvox-treesit-inspect)))
+            (should (string-search "operator" (car out)))
+            (should (equal "operator %" (current-message)))
+            (should-not (string-search "identifier" (car out)))))))))
 
 (ert-deftest emacsvox-treesit-anonymous-node-keeps-named-voice ()
   "The explorer marks anonymous syntax nodes with an overlay."

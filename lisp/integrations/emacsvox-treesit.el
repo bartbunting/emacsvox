@@ -65,12 +65,11 @@
 (defun emacsvox-treesit-inspect ()
   "If inspect-mode is on, speak current node."
   (interactive)
-  
-  (cond
-   (treesit-inspect-mode (message (format-mode-line treesit--inspect-name)))
-   ((y-or-n-p "Turn on treesitter inspector?")
-    (treesit-inspect-mode)
-    (message (format-mode-line treesit--inspect-name)))))
+  (when (or treesit-inspect-mode (y-or-n-p "Turn on treesitter inspector?"))
+    (unless treesit-inspect-mode (treesit-inspect-mode 1))
+    ;; The normal post-command update has not run yet.
+    (treesit-inspect-node-at-point)
+    (message "%s" (format-mode-line treesit--inspect-name))))
 
 (provide 'emacsvox-treesit)
 ;;;  end of file
