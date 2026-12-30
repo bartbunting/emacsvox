@@ -605,6 +605,62 @@ Count the range in ARGUMENTS before ORIGINAL can move its end."
 
 (defvar emacsvox--message-presenter)
 
+(defun emacsvox--repl-history-pattern (pattern previous start)
+  "Protect a literal prefix from START quoted in a REPL history PATTERN.
+A repeated search reuses PREVIOUS with its existing marks."
+  (if (or (not (stringp pattern)) (eq pattern previous)
+          (not start) (not (<= (point-min) start (point))))
+      pattern
+    (let* ((raw (buffer-substring-no-properties start (point)))
+           (prefix (emacsvox--protect-choice-text raw start (point))))
+      (if (or (eq prefix raw) (not (equal pattern (concat "^" (regexp-quote raw)))))
+          pattern
+        ;; Quoting a metacharacter drops text properties and shifts all
+        ;; subsequent ranges.  Quote each run with its own speech marks.
+        (concat (propertize "^" 'emacsvox--repl-prefix-length (length raw))
+                (mapconcat
+                 (pcase-lambda (`(,from ,to ,props))
+                   (apply #'propertize (regexp-quote (substring raw from to)) props))
+                 (object-intervals prefix) ""))))))
+
+(defun emacsvox--repl-recall-prefix (args pattern start)
+  "Keep a marked PATTERN prefix when ARGS replaces REPL input from START."
+  (if-let* (start pattern
+            ((not (string-empty-p pattern)))
+            (size (get-text-property 0 'emacsvox--repl-prefix-length pattern))
+            (text (car args))
+            ((<= size (length text)))
+            ((<= (point-min) start (+ start size) (point-max)))
+            (prefix (substring text 0 size))
+            ((equal pattern (concat "^" (regexp-quote prefix)))))
+      (cons (concat (emacsvox--protect-choice-text prefix start (+ start size))
+                    (substring text size))
+            (cdr args))
+    args))
+
+(defun emacsvox--repl-history-around
+    (module key start-function target original &rest arguments)
+  "Read MODULE's input from START-FUNCTION after a recall by TARGET.
+Use KEY for repeated requests and preserve native boundary messages."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((tick (buffer-chars-modified-tick))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (and (equal (car args) "%s%s") (stringp result)
+                       (string-prefix-p "History item: " result))
+                  (and outer (funcall outer args result))))))
+      (prog1 (apply original arguments)
+        (when-let* (((/= tick (buffer-chars-modified-tick)))
+                    (start (funcall start-function)))
+          (emacsvox-aural-submit
+           (emacsvox-aural-source-substring start (point-max))
+           :module module :occasion 'navigation :facts '(:events (focus-entered))
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'large-movement))
+           :delivery-policy 'replaceable :replacement-key key
+           :interruption-policy 'lane))))))
+
 (defun emacsvox--region-deletion-around
     (target original beginning end arguments)
   "Call ORIGINAL and announce an interactive region deletion.

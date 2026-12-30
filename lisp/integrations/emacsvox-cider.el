@@ -35,6 +35,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-input-protection)
 (defvar cider-repl-use-pretty-printing)
 (defvar cider-repl-input-start-mark)
@@ -100,39 +101,14 @@
     (setq cider-repl-input-history (cons copy (cdr cider-repl-input-history)))))
 
 (defun emacsvox-cider--history-pattern (pattern)
-  "Protect a literal input prefix quoted in CIDER's history status."
-  (if (or (not (stringp pattern)) (eq pattern cider-repl-history-pattern)
-          (not (emacsvox-cider--input-start))
-          (< (point) cider-repl-input-start-mark))
-      pattern
-    (let* ((start cider-repl-input-start-mark)
-           (raw (buffer-substring-no-properties start (point)))
-           (prefix (emacsvox--protect-choice-text raw start (point))))
-      (if (or (eq prefix raw) (not (equal pattern (concat "^" (regexp-quote raw)))))
-          pattern
-        ;; Quoting a metacharacter drops text properties and shifts all
-        ;; subsequent ranges.  Quote each run with its own speech marks.
-        (concat (propertize "^" 'emacsvox-cider--prefix-length (length raw))
-                (mapconcat
-                 (pcase-lambda (`(,from ,to ,props))
-                   (apply #'propertize (regexp-quote (substring raw from to)) props))
-                 (object-intervals prefix) ""))))))
+  "Protect the input prefix in CIDER's history PATTERN."
+  (emacsvox--repl-history-pattern pattern cider-repl-history-pattern
+                                  (emacsvox-cider--input-start)))
 
 (defun emacsvox-cider--recall-prefix (args)
-  "Keep the marked search prefix when ARGS replaces the current input."
-  (if-let* ((pattern cider-repl-history-pattern)
-            ((not (string-empty-p pattern)))
-            (size (get-text-property 0 'emacsvox-cider--prefix-length pattern))
-            (text (car args))
-            ((<= size (length text)))
-            (start (emacsvox-cider--input-start))
-            ((<= (+ start size) (point-max)))
-            (prefix (substring text 0 size))
-            ((equal pattern (concat "^" (regexp-quote prefix)))))
-      (cons (concat (emacsvox--protect-choice-text prefix start (+ start size))
-                    (substring text size))
-            (cdr args))
-    args))
+  "Carry marks into CIDER's replacement ARGS."
+  (emacsvox--repl-recall-prefix args cider-repl-history-pattern
+                                (emacsvox-cider--input-start)))
 
 (dolist (entry '((cider-repl--add-to-input-history :after emacsvox-cider--remember-input)
                  (cider-repl-history-pattern :filter-return emacsvox-cider--history-pattern)
@@ -219,7 +195,6 @@
  emacsvox-cider--browse-targets #'emacsvox-cider--browse-feedback)
 
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
-(defvar emacsvox--message-presenter)
 
 (defun emacsvox-cider--present-line (icon)
   "Read the CIDER destination together with ICON."
@@ -245,31 +220,12 @@
     (push (list target :around (apply-partially #'emacsvox-cider--move target (car group)))
           emacsvox-cider--advice)))
 
-(defun emacsvox-cider--history (target original &rest arguments)
-  "Read all the input recalled by TARGET and leave boundary messages intact."
-  (if (not (ems-interactive-p target))
-      (apply original arguments)
-    (let* ((tick (buffer-chars-modified-tick))
-           (outer (bound-and-true-p emacsvox--message-presenter))
-           (emacsvox--message-presenter
-            (lambda (args result)
-              (or (and (equal (car args) "%s%s") (stringp result)
-                       (string-prefix-p "History item: " result))
-                  (and outer (funcall outer args result))))))
-      (prog1 (apply original arguments)
-        (when-let* (((/= tick (buffer-chars-modified-tick)))
-                    (start (emacsvox-cider--input-start)))
-          (emacsvox-aural-submit
-           (emacsvox-aural-source-substring start (point-max))
-           :module 'cider :occasion 'navigation :facts '(:events (focus-entered))
-           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'large-movement))
-           :delivery-policy 'replaceable :replacement-key 'cider-history
-           :interruption-policy 'lane))))))
-
 (dolist (target '(cider-repl-previous-matching-input cider-repl-previous-input
                   cider-repl-next-matching-input cider-repl-next-input
                   cider-repl-forward-input cider-repl-backward-input))
-  (push (list target :around (apply-partially #'emacsvox-cider--history target))
+  (push (list target :around
+              (apply-partially #'emacsvox--repl-history-around
+                               'cider 'cider-history #'emacsvox-cider--input-start target))
         emacsvox-cider--advice))
 
 (defvar cider-repl-output-start)

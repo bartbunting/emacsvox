@@ -39,6 +39,11 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
+
+(defvar slime-repl-input-start-mark)
+(defvar slime-repl-history-pattern)
+(declare-function slime-repl-history-yank-start "slime-repl")
 
 ;;;  Map Faces:
 
@@ -85,6 +90,38 @@
   "Current Slime targets and their native advice functions.")
 (setq emacsvox-slime--advice nil)
 
+(defun emacsvox-slime--input-start ()
+  "Return the start of the current accessible SLIME input."
+  (when (and (markerp slime-repl-input-start-mark)
+             (eq (marker-buffer slime-repl-input-start-mark) (current-buffer))
+             (<= (point-min) slime-repl-input-start-mark (point-max)))
+    (marker-position slime-repl-input-start-mark)))
+
+(defun emacsvox-slime--history-pattern (pattern)
+  "Protect SLIME's literal search PATTERN, including a search from mark."
+  (emacsvox--repl-history-pattern
+   pattern slime-repl-history-pattern
+   (and (emacsvox-slime--input-start) (slime-repl-history-yank-start))))
+
+(defun emacsvox-slime--recall-prefix (args)
+  "Keep marks on the prefix in SLIME's replacement ARGS."
+  (emacsvox--repl-recall-prefix
+   args slime-repl-history-pattern
+   (and (emacsvox-slime--input-start) (slime-repl-history-yank-start))))
+
+(push '(slime-repl-history-pattern :filter-return emacsvox-slime--history-pattern)
+      emacsvox-slime--advice)
+(push '(slime-repl-replace-input :filter-args emacsvox-slime--recall-prefix)
+      emacsvox-slime--advice)
+
+(dolist (target '(slime-repl-backward-input slime-repl-forward-input
+                  slime-repl-previous-matching-input slime-repl-previous-input
+                  slime-repl-next-matching-input slime-repl-next-input))
+  (push (list target :around
+              (apply-partially #'emacsvox--repl-history-around
+                               'slime 'slime-history #'emacsvox-slime--input-start target))
+        emacsvox-slime--advice))
+
 (defun emacsvox-slime--register-after-group (targets feedback)
   "Define and register after advice for TARGETS using FEEDBACK."
   (dolist (target targets)
@@ -104,9 +141,6 @@
 
 (emacsvox-slime--register-after-group
  '(slime-xref-next-line slime-xref-prev-line slime-goto-xref
-   slime-repl-backward-input slime-repl-forward-input
-   slime-repl-previous-matching-input slime-repl-previous-input
-   slime-repl-next-matching-input slime-repl-next-input
    slime-repl-end-of-defun slime-repl-beginning-of-defun
    slime-end-of-defun slime-beginning-of-defun
    slime-close-all-parens-in-sexp slime-repl-previous-prompt
