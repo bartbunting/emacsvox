@@ -696,6 +696,29 @@ Optional interactive prefix arg `log-msg' logs spoken info to
     (tts-with-punctuations 'some
                            (tts-speak  info))))
 
+(defun emacsvox-speak--protect-path (path &optional basename)
+  "Keep title marks on the last component of PATH when it names this buffer.
+With BASENAME return just that component, or the root directory itself."
+  (let* ((trimmed (directory-file-name path))
+         (base (file-name-nondirectory trimmed))
+         (offset (- (length trimmed) (length base)))
+         (property 'emacsvox-aural--password-source))
+    ;; The filename functions strip properties.  Slice the original
+    ;; string to retain its own masks and voices.
+    (when (and basename (not (string-empty-p base)))
+      (setq path (substring path offset (length trimmed))
+            offset 0))
+    (when-let* (((equal base (buffer-name)))
+                (name (emacsvox-aural--source-name nil t))
+                ((text-property-not-all 0 (length name) property nil name)))
+      (setq path (copy-sequence path))
+      (pcase-dolist (`(,start ,end ,props) (object-intervals name))
+        (when-let* ((kind (plist-get props property)))
+          (cl-loop for i from (+ offset start) below (+ offset end)
+                   unless (memq (get-text-property i property path) '(concealed concealed-text))
+                   do (put-text-property i (1+ i) property kind path)))))
+    path))
+
 (defun emacsvox-speak-buffer-filename (&optional filename)
   "Speak name of file being visited in current buffer.
 Speak default directory if invoked in a dired buffer, or when the
@@ -707,10 +730,7 @@ put in the kill ring for convenience."
         (location (or (buffer-file-name) default-directory)))
     (unless (and (stringp location) (not (string-empty-p location)))
       (user-error "No file or directory for this buffer"))
-    (when filename
-      ;; A root directory is its own last component.
-      (let ((name (file-name-nondirectory (directory-file-name location))))
-        (unless (string-empty-p name) (setq location name))))
+    (setq location (emacsvox-speak--protect-path location filename))
     (kill-new location)
     (tts-with-punctuations
       (if (string-match-p "[[:alnum:]]" location) tts-punctuation-mode 'all)

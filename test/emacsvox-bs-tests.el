@@ -258,11 +258,13 @@
           (switch-to-buffer target)
           (text-mode)
           (setq-local voice-lock-mode t
+                      buffer-file-name (expand-file-name (buffer-name) temporary-file-directory)
                       mode-name (list "Fruit" " Salad" (propertize " Recipe" 'personality 'inaudible))
                       header-line-format (list (propertize "Oranges" 'secret t)))
           (bs-show-in-buffer (list target))
           (setq menu (current-buffer))
           (should (eq target (bs--current-buffer)))
+          (should (search-forward "Test Oranges.md" (pos-eol) t))
           (should (search-forward "Test Oranges.md" (pos-eol) t))
           (dolist (cmd '(emacsvox-bs-speak-buffer-line emacsvox-speak-line bs-select))
             (let* ((out (emacsvox-test--command-output cmd))

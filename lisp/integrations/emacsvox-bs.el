@@ -73,8 +73,10 @@
        :compatibility-actions actions))))
 
 (declare-function emacsvox-speak--format-status "emacsvox-speak-status")
+(declare-function emacsvox-speak--protect-path "emacsvox-speak-status")
 
 (advice-add 'bs--get-name :filter-return #'emacsvox--protect-buffer-name)
+(advice-add 'bs--get-file-name :filter-return #'emacsvox-speak--protect-path)
 
 (defun emacsvox-bs--mode-label ()
   "Format the mode label in the target buffer."
@@ -131,7 +133,7 @@ Optional ICON precedes the row in the same native transaction."
                (let ((file (or buffer-file-name (bound-and-true-p list-buffers-directory))))
                  (concat
                   (emacsvox-aural--spoken-buffer-name) " " (emacsvox-bs--mode-label)
-                  (when file (format " visiting %s" file))
+                  (when file (format " visiting %s" (emacsvox-speak--protect-path file)))
                   (propertize " with size " 'personality 'voice-smoothen)
                   (number-to-string (buffer-size)))))))
         (emacsvox-bs--submit

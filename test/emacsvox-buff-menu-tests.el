@@ -358,10 +358,12 @@
           (switch-to-buffer target)
           (text-mode)
           (setq-local mode-name '("Fruit" " Salad")
+                      buffer-file-name (expand-file-name (buffer-name) temporary-file-directory)
                       header-line-format (list (propertize "Oranges" 'secret t)))
           (switch-to-buffer (setq menu (list-buffers-noselect nil (list target))))
           (goto-char (point-min))
           (should (search-forward "Test Oranges.md" nil t))
+          (should (search-forward "Test Oranges.md" (pos-eol) t))
           (should (eq (Buffer-menu-buffer t) target))
           (dolist (cmd '(emacsvox-list-buffers-speak-buffer-line
                          emacsvox-list-buffers-speak-name emacsvox-speak-line))

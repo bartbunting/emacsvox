@@ -2196,6 +2196,50 @@
           (should (eq (nth 3 (car calls)) 'all)))
         (should (eq tts-punctuation-mode 'none))))))
 
+(ert-deftest emacsvox-speak-status-filename-preserves-path-properties ()
+  "Reading the basename preserves its marked and muted words for a later paste."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let* ((leaf (concat (propertize "Quiet" 'personality 'inaudible) " "
+                         (propertize "Garden" 'secret t) ".txt"))
+           (buffer-file-name (concat temporary-file-directory leaf))
+           (voice-lock-mode t)
+           (kill-ring nil) (kill-ring-yank-pointer nil)
+           (interprogram-cut-function nil) (interprogram-paste-function nil)
+           (out (emacsvox-test--command-output #'emacsvox-speak-buffer-filename '(4))))
+      (should (equal-including-properties leaf (car kill-ring)))
+      (should-not (string-search "Quiet" (car out)))
+      (emacsvox-test--check-live-only out "Garden"))))
+
+(ert-deftest emacsvox-speak-status-graphical-protected-path ()
+  "Read and copy a matching filename without recording marked words."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rename-buffer "Garden Pears.txt" t)
+      (setq-local header-line-format (list (propertize "Pears" 'secret t))
+                  buffer-file-name (expand-file-name (buffer-name) temporary-file-directory))
+      (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (path buffer-file-name))
+        (dolist (prefix '(nil (4)))
+          (let ((out (emacsvox-test--command-output #'emacsvox-speak-buffer-filename prefix)))
+            (emacsvox-test--check-live-only out "Pears")
+            (should (equal (car kill-ring) (if prefix (buffer-name) path)))
+            (should-not (string-search "Pears" (emacsvox-aural--feedback-copy (car kill-ring))))
+            (should (equal-including-properties path (substring-no-properties buffer-file-name)))))
+        (setq buffer-file-name
+              (concat temporary-file-directory "Garden "
+                      (propertize "Pears" 'emacsvox-aural--password-source 'concealed) ".txt"))
+        (let ((wire (car (emacsvox-test--command-output #'emacsvox-speak-buffer-filename '(4)))))
+          (should (string-search "Garden" wire))
+          (should-not (string-search "Pears" wire)))
+        (setq buffer-file-name (expand-file-name "Pears/Other Pears.txt" temporary-file-directory))
+        (emacsvox-test--command-output #'emacsvox-speak-buffer-filename)
+        (should (equal-including-properties (car kill-ring) buffer-file-name))))))
+
 (ert-deftest emacsvox-speak-status-missing-directory-keeps-last-copy ()
   "An unavailable location has no path to copy."
   (with-temp-buffer

@@ -47,8 +47,10 @@
 ;;;   list buffers
 
 (declare-function emacsvox-speak--format-status "emacsvox-speak-status")
+(declare-function emacsvox-speak--protect-path "emacsvox-speak-status")
 
 (advice-add 'Buffer-menu--pretty-name :filter-return #'emacsvox--protect-buffer-name)
+(advice-add 'Buffer-menu--pretty-file-name :filter-return #'emacsvox-speak--protect-path)
 
 (defun emacsvox-buff-menu--notice (text &optional icon)
   "Read TEXT for a Buffer Menu boundary or result, with optional ICON."
@@ -93,7 +95,7 @@
                            (if (and noninteractive (stringp mode-name))
                                mode-name
                              (emacsvox-speak--format-status mode-name))
-                           (if file (format " visiting %s" file) "")
+                           (if file (format " visiting %s" (emacsvox-speak--protect-path file)) "")
                            (buffer-size))))))
     (emacsvox-aural-submit
      (if label (concat label ". " summary) summary)
