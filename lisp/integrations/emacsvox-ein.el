@@ -426,6 +426,10 @@ ORIGINAL takes WS and ARGS.  Stepping over Markdown may just move point."
   (push (list target :around (apply-partially #'emacsvox-ein--change-cells target))
         emacsvox-ein--advice))
 
+(defun emacsvox-ein--output-slot (cell name)
+  "Read NAME when the loaded EIN class defines it for CELL."
+  (and (slot-exists-p cell name) (slot-value cell name)))
+
 (defun emacsvox-ein--output (target original &rest args)
   "Report only the existing output changed by TARGET running ORIGINAL with ARGS.
 EIN can redraw an empty output area or reset an input prompt on its own."
@@ -438,17 +442,20 @@ EIN can redraw an empty output area or reset an input prompt on its own."
                     (list (if clear (car args) (cadr args)))))
            (before (cl-loop for cell in cells
                             when (and (slot-exists-p cell 'collapsed)
-                                      (slot-value cell 'outputs))
-                            collect (cons cell (slot-value cell 'collapsed)))))
+                                      (emacsvox-ein--output-slot cell 'outputs))
+                            collect (cons cell (emacsvox-ein--output-slot cell 'collapsed)))))
       (prog1 (apply original args)
         (if clear
-            (when (cl-some (lambda (pair) (null (slot-value (car pair) 'outputs))) before)
+            (when (cl-some (lambda (pair)
+                             (null (emacsvox-ein--output-slot (car pair) 'outputs)))
+                           before)
               (emacsvox-ein--delete-feedback target))
           (when-let* ((change (cl-find-if
                                (lambda (pair)
-                                 (not (eq (cdr pair) (slot-value (car pair) 'collapsed))))
+                                 (not (eq (cdr pair)
+                                          (emacsvox-ein--output-slot (car pair) 'collapsed))))
                                before)))
-            (let ((hidden (slot-value (car change) 'collapsed)))
+            (let ((hidden (emacsvox-ein--output-slot (car change) 'collapsed)))
               (emacsvox-ein--submit-message
                (format "%s%s output" (if hidden "Hid" "Showing")
                        (if all " all cell" " cell"))
