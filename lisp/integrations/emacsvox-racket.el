@@ -36,6 +36,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-input-protection)
 
 ;;;  Map Faces:
 
@@ -66,14 +67,61 @@
             (,feedback))))
       (push (list target :after advice-function) emacsvox-racket--advice))))
 
-(defun emacsvox-racket--selection-feedback ()
-  "Speak a selection in Racket's open-require-path UI."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-line))
+(defvar racket--orp/active)
+(defvar racket--orp/matches)
+(defvar racket--orp/match-index)
+(defvar emacsvox--minibuffer-choice)
+(declare-function racket--orp/eoinput "ext:racket-collection" ())
+(declare-function emacsvox--remember-minibuffer-choice "emacsvox-advice-input")
 
-(emacsvox-racket--register-after-group
- '(racket--orp/enter racket--orp/next racket--orp/prev racket--orp/quit)
- #'emacsvox-racket--selection-feedback)
+(defun emacsvox-racket--protect-matches (&rest _)
+  "Preserve the input's recording marks on the displayed module paths."
+  (when (and racket--orp/active racket--orp/matches (minibufferp))
+    (let* ((end (racket--orp/eoinput))
+           (mask (if (emacsvox-aural--concealed-input-p (minibuffer-prompt-end) end)
+                     'concealed-text
+                   (emacsvox--completion-field-mask end))))
+      (when mask (emacsvox--protect-yanked-range (1+ end) (point-max) mask)))))
+
+(push '(racket--orp/draw-matches :after emacsvox-racket--protect-matches)
+      emacsvox-racket--advice)
+
+(defun emacsvox-racket--match ()
+  "Keep point in the input while reading the selected path below it."
+  (when (and racket--orp/matches
+             (not (emacsvox-aural--concealed-input-p
+                   (minibuffer-prompt-end) (racket--orp/eoinput))))
+    (save-excursion
+      (goto-char (racket--orp/eoinput))
+      (when (looking-at-p "\n-> ")
+        (forward-char 4)
+        (emacsvox-aural-submit
+         (emacsvox-aural-source-substring (point) (pos-eol))
+         :module 'racket :occasion 'navigation
+         :facts (list :role 'candidate :states '(selected) :events '(focus-entered)
+                      :completion-index racket--orp/match-index)
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'select-object))
+         :interruption-policy (if tts-stop-immediately 'lane 'none))))))
+
+(defun emacsvox-racket--select (target original &rest args)
+  "Follow TARGET when ORIGINAL with ARGS selects a file or expands a directory."
+  (if (not (and racket--orp/active (ems-interactive-p target)))
+      (apply original args)
+    ;; Choosing a file leaves the minibuffer nonlocally.  A directory
+    ;; returns here with a new list.  Cancel uses the ordinary exit cue.
+    (let ((accept (and (eq target 'racket--orp/enter) racket--orp/matches
+                       (minibufferp) (fboundp 'emacsvox--remember-minibuffer-choice))))
+      (when accept
+        (emacsvox--remember-minibuffer-choice
+         'racket (list :role 'candidate :events '(accepted)
+                       :completion-index racket--orp/match-index) 'select-object))
+      (prog1 (apply original args)
+        (when accept (setq emacsvox--minibuffer-choice nil))
+        (emacsvox-racket--match)))))
+
+(dolist (target '(racket--orp/enter racket--orp/next racket--orp/prev))
+  (push (list target :around (apply-partially #'emacsvox-racket--select target))
+        emacsvox-racket--advice))
 
 (defun emacsvox-racket--profile-feedback ()
   "Speak an updated Racket profile view."

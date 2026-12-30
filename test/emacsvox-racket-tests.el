@@ -85,5 +85,67 @@
       (should-not (string-search "large-movement" (car out))))
     (should-not (cadr (emacsvox-test--command-output #'racket-indent-line)))))
 
+(ert-deftest emacsvox-racket-module-picker-reads-the-selected-path ()
+  "Moving the selection leaves point on the input and reads only the selected row."
+  (with-temp-buffer
+    (let ((racket--orp/active t) (racket--orp/matches nil) (racket--orp/match-index 0))
+      (insert "search")
+      (should-not (cadr (emacsvox-test--command-output #'racket--orp/next)))
+      (setq racket--orp/matches (list "Apple" (propertize "Pears" 'secret t) "Cherry"))
+      (racket--orp/draw-matches)
+      (dolist (step '((racket--orp/next 1 "Pears")
+                      (racket--orp/prev 0 "Apple")
+                      (racket--orp/prev 2 "Cherry")))
+        (let ((out (emacsvox-test--command-output (car step))))
+          (should (= (point) 7))
+          (should (= racket--orp/match-index (cadr step)))
+          (should (= 1 (length (cadr out))))
+          (should (string-search (nth 2 step) (car out)))
+          (should (string-search "/select-object." (car out)))
+          (should-not (string-search "search" (car out)))
+          (when (= 1 (cadr step)) (emacsvox-test--check-live-only out "Pears"))))
+      (setq racket--orp/active nil)
+      (should-not (cadr (emacsvox-test--command-output #'racket--orp/prev))))))
+
+(ert-deftest emacsvox-racket-graphical-module-picker-exit ()
+  "Keep a marked path live only, and distinguish acceptance from cancellation."
+  (skip-unless (display-graphic-p))
+  (let* ((file (make-temp-file "Pears" nil ".txt" "Module\n"))
+         (minibuffer-setup-hook (copy-sequence minibuffer-setup-hook))
+         (racket--orp/tq nil) (racket--orp/matches nil) (racket--orp/input "")
+         (racket--orp/active nil) (racket--orp/match-index 0))
+    (unwind-protect
+        (dolist (accept '(nil t))
+          (save-window-excursion
+            (let ((unread-command-events nil) started
+                  (events (list ?\C-n (if accept ?\r ?\C-g))))
+              (cl-letf (((symbol-function 'racket--orp/begin) #'ignore))
+                (minibuffer-with-setup-hook
+                    (lambda ()
+                      (add-hook
+                       'post-command-hook
+                       (lambda ()
+                         (unless started
+                           (setq started t racket--orp/input "px")
+                           (insert (propertize "px" 'secret t))
+                           (racket--orp/rx-matches (current-buffer) (concat "Alpha\n" file)))
+                         (unless unread-command-events
+                           (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                           (setq unread-command-events (list (or (pop events) ?\C-g)))))
+                       95 t))
+                  (let ((out (emacsvox-test--command-output #'racket-open-require-path)))
+                    (should-not events)
+                    (emacsvox-test--check-live-only out "Pears")
+                    (should (eq accept (equal buffer-file-name file)))
+                    (should (eq accept
+                                (cl-some
+                                 (lambda (plan)
+                                   (equal '(accepted)
+                                          (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                     :events)))
+                                 (cadr out))))))))))
+      (when-let* ((buffer (get-file-buffer file))) (kill-buffer buffer))
+      (delete-file file))))
+
 (provide 'emacsvox-racket-tests)
 ;;; emacsvox-racket-tests.el ends here
