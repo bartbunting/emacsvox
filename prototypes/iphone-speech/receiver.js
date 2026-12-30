@@ -37,7 +37,7 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
   let sshKeyboardConnected = false, sshKeyboardPublished = false;
   let epoch = 0, barrier = Promise.resolve(true), speaking = false;
   let queue = [], queuedChars = 0;
-  let voiceLookup, currentRate = speechRate;
+  let voiceLookup, currentRate = speechRate, localOutput = false;
   let permission = null;
   const waitingPermissions = new Map();
   const seenPermissions = new Set();
@@ -45,8 +45,9 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
   const visualLineCue = {type: 'cue', player: visualLinePlayer, label: 'Visual line'};
   let cueRequest = 0, activeCuePlayer;
 
-  function refreshVoice() {
-    const lookup = findVoice(speech).catch(() => null);
+  function refreshVoice(localTest = false) {
+    // Omnivox discovers its own voices. The offline test still uses Expo speech.
+    const lookup = nativeWire && !localTest ? Promise.resolve(null) : findVoice(speech).catch(() => null);
     voiceLookup = lookup;
     lookup.then(voice => {
       if (voiceLookup !== lookup) return;
@@ -110,6 +111,7 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
       urgentText = words;
     }
     if (!urgentText && !queue.length) return;
+    localOutput = true;
     speaking = true;
     const owner = epoch;
     barrier.then(async result => {
@@ -163,7 +165,7 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
     if (!item) return;
     const chars = typeof item === 'string' ? item.length : (item.text?.length ?? 0);
     if (queuedChars + chars > 1_000_000 || queue.length >= 1024) {
-      disconnect('Speech queue full. Activate Connect to retry.');
+      fail('Speech queue full. Activate Connect to retry.');
       return;
     }
     queue.push(item);
@@ -201,7 +203,7 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
   }
 
   function clearPermissions() {
-    stopNotification();
+    if (permission !== null) stopNotification();
     waitingPermissions.clear();
   }
 
@@ -216,7 +218,7 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
         else { silence(); drain(); }
       }
     } else if (!seenPermissions.has(record.id) && typeof record.text === 'string' && record.text) {
-      if (seenPermissions.size >= 256) return disconnect('Too many pending requests. Reconnect to refresh.');
+      if (seenPermissions.size >= 256) return fail('Too many pending requests. Reconnect to refresh.');
       seenPermissions.add(record.id);
       waitingPermissions.set(record.id, record.text);
       if (notificationPlayer) void speakNotification();
@@ -227,7 +229,12 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
     }
   }
 
-  function disconnect(message = 'Disconnected') {
+  function fail(message) {
+    connectionResult(message);
+    disconnect(message, true);
+  }
+
+  function disconnect(message = 'Disconnected', announce = false) {
     const old = socket;
     wire?.close();
     wire = null;
@@ -250,9 +257,13 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
     seenPermissions.clear();
     screen('');
     clearInterval(heartbeat);
-    silence();
+    // Connecting also passes through here. Leave unused synthesizers alone.
+    if (localOutput) {
+      silence();
+      localOutput = false;
+    } else stopCue();
     old?.close();
-    status(message);
+    status(message, announce);
   }
 
   function connect(attempt = 0) {
@@ -262,14 +273,14 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
     refreshVoice();
     // A fresh connection never reuses the previous audio queue or SSH frame.
     function networkFailed(message, retryStatus = 'Waiting for the relay to reconnect') {
-      if (!frameId) connectionResult(message);
+      connectionResult(message);
       const resumeCandidate = activeBeforeLock;
       const canRetry = sessionEstablished || Boolean(frameId) || attempt > 0;
       const next = sessionEstablished ? 1 : attempt + 1;
-      disconnect(message);
+      const retry = canRetry && next <= 4 && !background;
+      disconnect(retry ? retryStatus : message, !retry);
       activeBeforeLock = resumeCandidate;
-      if (canRetry && next <= 4 && !background) {
-        status(retryStatus);
+      if (retry) {
         sessionActive(true);
         retryTimer = setTimeout(() => connect(next), 1000 * Math.max(1, next - 1));
       }
@@ -298,7 +309,7 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
         return;
       }
       let record;
-      try { record = JSON.parse(event.data); } catch { disconnect('Invalid relay message'); return; }
+      try { record = JSON.parse(event.data); } catch { fail('Invalid relay message'); return; }
       lastReceived = now();
       if (record.type === 'discovering' && nativeWire) {
         status('Finding iPhone voices');
@@ -310,8 +321,7 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
           browserReady = true;
           current.send('browser-ready');
         }
-        if (!frameId || sshKeyboardConnected) sessionEstablished = true;
-        status('Connected');
+        reportReady();
         if (record.keyboard === true) {
           keyboard({sendKeys(text) {
             if (socket === current && ready && current.readyState === 1 &&
@@ -325,14 +335,14 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
         playback(record.ok === true ? 'Speech trace saved on the Emacs host.' : 'The Emacs host could not save the speech trace.');
       } else if (record.type === 'ssh' && typeof record.frame === 'string' &&
                  typeof record.client === 'string' && typeof record.server === 'string') {
-        if (frameId) return disconnect('Unexpected second SSH offer.');
+        if (frameId) return fail('Unexpected second SSH offer.');
         frameId = record.frame;
         if (nativeWire) {
           wire = openWire(nativeWire, line => {
             if (socket === current && current.readyState === 1) current.send(line);
-          }, () => disconnect('iPhone speech worker failed. Reconnect to retry.'));
+          }, () => fail('iPhone speech worker failed. Reconnect to retry.'));
           wire.opened.then(() => { if (socket === current) sshOffer(record); },
-            () => { if (socket === current) disconnect('Could not open the local Omnivox workers.'); });
+            () => { if (socket === current) fail('Could not open the local Omnivox workers.'); });
         } else sshOffer(record);
       } else if (record.type === 'open-url') {
         if (ready && browserReady && !background && record.frame === frameId && isWebLink(record.url)) {
@@ -366,8 +376,11 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
         if (text) enqueue({text, rate: currentRate});
       }
     };
-    current.onclose = current.onerror = () => {
-      if (socket === current) networkFailed('Disconnected. Activate Connect to retry.');
+    current.onclose = current.onerror = event => {
+      if (socket !== current) return;
+      if (event?.reason === 'Phone voice setup timed out') networkFailed('iPhone voice setup timed out. Activate Connect to retry.');
+      else if (!frameId && !sessionEstablished) networkFailed('Connection failed. Check the VPN and speech relay. Activate Connect to retry.');
+      else networkFailed('Lost the speech relay connection. Activate Connect to retry.');
     };
   }
 
@@ -393,20 +406,28 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
     }
   }
 
+  function reportReady() {
+    if (!ready || (frameId && !sshKeyboardConnected)) return;
+    // Stop Speech also gets a ready reply. Only the first one opens a session.
+    const first = !sessionEstablished;
+    sessionEstablished = true;
+    if (first) sessionActive(true, true);
+    status('Connected', first);
+  }
+
   function terminalConnected(frame) {
     if (!frame || frame !== frameId || sshKeyboardConnected) return;
     connectionResult('SSH terminal opened.');
     sshKeyboardConnected = true;
-    if (ready) sessionEstablished = true;
+    reportReady();
     publishSshKeyboard();
   }
 
   function terminalClosed(frame, message, retryable = false) {
     if (!frame || frameId !== frame) return;
     const detail = message || 'SSH terminal closed. Activate Connect to retry.';
-    connectionResult(message || 'SSH terminal closed.');
     if (retryable && retryNetworkLoss) retryNetworkLoss(detail, (message || 'SSH terminal closed.') + ' Retrying SSH.');
-    else disconnect(detail);
+    else fail(detail);
   }
 
   function stop() {
@@ -446,7 +467,7 @@ function createReceiver({ speech, cuePlayer, visualLinePlayer, tonePlayer, notif
     if (localWireTest('voice')) return;
     clearPermissions();
     silence();
-    refreshVoice();
+    refreshVoice(true);
     enqueue(mix ? mixedSample : 'This is the iPhone voice test.');
   }
 

@@ -6,6 +6,48 @@ const assert = require('node:assert/strict');
 const { createReceiver } = require('../receiver');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
+test('announce a connection once, only when both SSH and speech are usable', () => {
+  const notices = [], ws = {readyState: 1, send() {}, close() {}};
+  const receiver = createReceiver({openSocket: () => ws, speech: {stop: async () => true},
+    status: (text, announce) => { if (announce) notices.push(text); }});
+  const send = record => ws.onmessage({data: JSON.stringify(record)});
+  try {
+    receiver.connect();
+    send({type:'ssh', frame:'first', server:'s', client:'c'});
+    send({type:'ready', id:0});
+    assert.deepEqual(notices, []);
+    receiver.terminalConnected('first');
+    receiver.stop();
+    send({type:'ready', id:1});
+    receiver.appState('background');
+    assert.deepEqual(notices, ['Connected']);
+  } finally { receiver.disconnect(); }
+});
+
+test('announce only the final failure while the relay retries, ignoring late events', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const sockets = [], notices = [];
+  const receiver = createReceiver({
+    openSocket() { const ws = {close() {}}; sockets.push(ws); return ws; },
+    speech: {stop: async () => true}, status: (text, announce) => { if (announce) notices.push(text); },
+  });
+  try {
+    receiver.connect();
+    const first = sockets[0];
+    first.onmessage({data:JSON.stringify({type:'ssh', frame:'first', server:'s', client:'c'})});
+    receiver.terminalClosed('first', 'SSH timed out.', true);
+    for (const delay of [1000, 1000, 2000, 3000]) {
+      assert.deepEqual(notices, []);
+      t.mock.timers.tick(delay);
+      sockets.at(-1).onerror();
+      sockets.at(-1).onclose();
+    }
+    first.onclose();
+    assert.equal(notices.length, 1);
+    assert.match(notices[0], /VPN.*relay/);
+  } finally { receiver.disconnect(); }
+});
+
 test('open web links only for the negotiated foreground frame and discard late actions', async () => {
   const sent = [], opened = [], ws = {readyState: 1, send(text) { sent.push(text); }, close() {}};
   const nativeWire = {open: async () => {}, close: async () => {}, addListener: () => ({remove() {}})};

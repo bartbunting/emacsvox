@@ -287,6 +287,39 @@ The contracts are
 [[https://github.com/bartbunting/omnivox/blob/main/docs/protocols/control.md][control and discovery]] and
 [[https://github.com/bartbunting/omnivox/blob/main/docs/protocols/presentation-timeline.md][presentation timelines]].
 
+*** Test DECtalk directly with the phone mixer
+
+This private experiment builds US English DECtalk from a local checkout.
+Use it only under the terms of the [[https://github.com/dectalk/dectalk/blob/develop/LICENCE][DECtalk licence]]. Keep the output
+outside Git and hosted builds. The signed app still uses iOS voice providers.
+
+On Linux or WSL, use Python 3, GNU Make, GCC, Autoconf, Automake,
+pkg-config, Clang 21 and LLVM 21. Set =ZIG_ROOT= to the unpacked Zig
+0.17.1 directory for its Darwin headers. Run this check from the
+prototype directory. Each build gets a private output directory.
+
+#+begin_src sh
+build=$(mktemp -d "$HOME/.cache/emacsvox/iphone-dectalk.XXXXXXXX") &&
+  ./test/build-dectalk "$HOME/src/dectalk" \
+    "$ZIG_ROOT/lib/libc/include/any-darwin-any" "$build/result" --check-mixer
+#+end_src
+
+The helper reads DECtalk commit =986ea12= and builds an arm64
+=DectalkUS.xcframework= for iOS 16.4 and its simulator. Pass the absolute
+path of the accompanying =dtalk_us.dic= to =TextToSpeechStartupExFonix=.
+The engine returns audio in memory. Omnivox owns playback.
+
+=--check-mixer= needs the paired Omnivox checkout, its Rust toolchain,
+cached Cargo dependencies and ALSA development files. It checks the C
+interface for both Apple targets and runs the [[file:test/dectalk-mixer.c][nine-voice test]] on Linux
+with the pinned phone mixer. It checks speaker identity, sample counts,
+timing marks and signal levels without playing audio. Use =--asan= to
+include AddressSanitizer. Omit both options to build only DECtalk.
+
+Direct use in the app still needs an engine isolation decision under
+Omnivox ADR 0001, an Apple SDK link and physical tests of playback,
+interruption and independent reading and notification speech.
+
 *** Timing baseline in WSL
 
 On 24 November 2026, seven pairs of =C-n= presses crossed the loopback

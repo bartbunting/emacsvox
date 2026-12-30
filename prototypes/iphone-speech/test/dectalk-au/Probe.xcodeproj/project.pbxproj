@@ -1,0 +1,286 @@
+// !$*UTF8*$!
+/* Copyright (C) 2026 Emacsvox contributors
+   SPDX-License-Identifier: GPL-2.0-or-later */
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		DECA0000000000000000000F /* Probe.swift in Host sources */ = {isa = PBXBuildFile; fileRef = DECA00000000000000000001 /* Probe.swift */; };
+		DECA00000000000000000010 /* PhoneUnit.swift in Host sources */ = {isa = PBXBuildFile; fileRef = DECA00000000000000000002 /* PhoneUnit.swift */; };
+		DECA00000000000000000011 /* SpeechSource.swift in Host sources */ = {isa = PBXBuildFile; fileRef = DECA00000000000000000003 /* SpeechSource.swift */; };
+		DECA00000000000000000013 /* OmnivoxMobile.xcframework in Host libraries */ = {isa = PBXBuildFile; fileRef = DECA00000000000000000009 /* OmnivoxMobile.xcframework */; };
+		DECA00000000000000000015 /* DTSynth.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = DECA0000000000000000000C /* DTSynth.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DECA00000000000000000017 /* Unit.m in Unit sources */ = {isa = PBXBuildFile; fileRef = DECA00000000000000000004 /* Unit.m */; };
+		DECA00000000000000000018 /* Stream.c in Unit sources */ = {isa = PBXBuildFile; fileRef = DECA00000000000000000005 /* Stream.c */; };
+		DECA0000000000000000001A /* DectalkUS.xcframework in Unit libraries */ = {isa = PBXBuildFile; fileRef = DECA0000000000000000000A /* DectalkUS.xcframework */; };
+		DECA0000000000000000001C /* dtalk_us.dic in Unit resources */ = {isa = PBXBuildFile; fileRef = DECA00000000000000000008 /* dtalk_us.dic */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		DECA00000000000000000020 /* Extension proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DECA0000000000000000001E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DECA0000000000000000001F;
+			remoteInfo = DTSynth;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		DECA00000000000000000016 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			name = "Embed App Extensions";
+			files = ( DECA00000000000000000015 /* DTSynth.appex in Embed App Extensions */, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		DECA00000000000000000001 /* Probe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Probe.swift; sourceTree = "<group>"; };
+		DECA00000000000000000002 /* PhoneUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneUnit.swift; sourceTree = "<group>"; };
+		DECA00000000000000000003 /* SpeechSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechSource.swift; sourceTree = "<group>"; };
+		DECA00000000000000000004 /* Unit.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Unit.m; sourceTree = "<group>"; };
+		DECA00000000000000000005 /* Stream.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Stream.c; sourceTree = "<group>"; };
+		DECA00000000000000000006 /* Stream.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Stream.h; sourceTree = "<group>"; };
+		DECA00000000000000000007 /* Unit-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Unit-Info.plist; sourceTree = "<group>"; };
+		DECA00000000000000000008 /* dtalk_us.dic */ = {isa = PBXFileReference; lastKnownFileType = file; path = dtalk_us.dic; sourceTree = "<group>"; };
+		DECA00000000000000000009 /* OmnivoxMobile.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = OmnivoxMobile.xcframework; sourceTree = "<group>"; };
+		DECA0000000000000000000A /* DectalkUS.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = DectalkUS.xcframework; sourceTree = "<group>"; };
+		DECA0000000000000000000B /* DECtalkProbe.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DECtalkProbe.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DECA0000000000000000000C /* DTSynth.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = DTSynth.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		DECA00000000000000000014 /* Host libraries */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ( DECA00000000000000000013 /* OmnivoxMobile.xcframework in Host libraries */, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DECA0000000000000000001B /* Unit libraries */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ( DECA0000000000000000001A /* DectalkUS.xcframework in Unit libraries */, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		DECA0000000000000000000D /* Products */ = {isa = PBXGroup; children = ( DECA0000000000000000000B /* DECtalkProbe.app */, DECA0000000000000000000C /* DTSynth.appex */, ); name = Products; sourceTree = "<group>"; };
+		DECA0000000000000000000E /* Files */ = {
+			isa = PBXGroup;
+			children = (
+				DECA00000000000000000001 /* Probe.swift */,
+				DECA00000000000000000002 /* PhoneUnit.swift */,
+				DECA00000000000000000003 /* SpeechSource.swift */,
+				DECA00000000000000000004 /* Unit.m */,
+				DECA00000000000000000005 /* Stream.c */,
+				DECA00000000000000000006 /* Stream.h */,
+				DECA00000000000000000007 /* Unit-Info.plist */,
+				DECA00000000000000000008 /* dtalk_us.dic */,
+				DECA00000000000000000009 /* OmnivoxMobile.xcframework */,
+				DECA0000000000000000000A /* DectalkUS.xcframework */,
+				DECA0000000000000000000D /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		DECA00000000000000000023 /* DECtalkProbe */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DECA00000000000000000022 /* DECtalkProbe configurations */;
+			buildPhases = ( DECA00000000000000000012 /* Host sources */, DECA00000000000000000014 /* Host libraries */, DECA00000000000000000016 /* Embed App Extensions */, );
+			buildRules = ();
+			dependencies = ( DECA00000000000000000021 /* Extension dependency */, );
+			name = DECtalkProbe;
+			productName = DECtalkProbe;
+			productReference = DECA0000000000000000000B /* DECtalkProbe.app */;
+			productType = "com.apple.product-type.application";
+		};
+		DECA0000000000000000001F /* DTSynth */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DECA00000000000000000024 /* DTSynth configurations */;
+			buildPhases = ( DECA00000000000000000019 /* Unit sources */, DECA0000000000000000001B /* Unit libraries */, DECA0000000000000000001D /* Unit resources */, );
+			buildRules = ();
+			dependencies = ();
+			name = DTSynth;
+			productName = DTSynth;
+			productReference = DECA0000000000000000000C /* DTSynth.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		DECA0000000000000000001E /* Project object */ = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; };
+			buildConfigurationList = DECA00000000000000000025 /* Project configurations */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, );
+			mainGroup = DECA0000000000000000000E /* Files */;
+			productRefGroup = DECA0000000000000000000D /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = ( DECA00000000000000000023 /* DECtalkProbe */, DECA0000000000000000001F /* DTSynth */, );
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		DECA0000000000000000001D /* Unit resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ( DECA0000000000000000001C /* dtalk_us.dic in Unit resources */, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		DECA00000000000000000012 /* Host sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ( DECA0000000000000000000F /* Probe.swift in Host sources */, DECA00000000000000000010 /* PhoneUnit.swift in Host sources */, DECA00000000000000000011 /* SpeechSource.swift in Host sources */, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DECA00000000000000000019 /* Unit sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ( DECA00000000000000000017 /* Unit.m in Unit sources */, DECA00000000000000000018 /* Stream.c in Unit sources */, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DECA00000000000000000021 /* Extension dependency */ = {isa = PBXTargetDependency; target = DECA0000000000000000001F /* DTSynth */; targetProxy = DECA00000000000000000020 /* Extension proxy */; };
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		DECA00000000000000000026 /* Project Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SLICE = "ios-arm64";
+				"SLICE[sdk=iphonesimulator*]" = "ios-arm64-simulator";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		DECA00000000000000000027 /* Project Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SLICE = "ios-arm64";
+				"SLICE[sdk=iphonesimulator*]" = "ios-arm64-simulator";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		DECA00000000000000000028 /* DECtalkProbe Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "DECtalk Probe";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = org.emacsvox.DECtalkProbe;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/OmnivoxMobile.xcframework/$(SLICE)/Headers";
+			};
+			name = Debug;
+		};
+		DECA00000000000000000029 /* DECtalkProbe Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "DECtalk Probe";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = org.emacsvox.DECtalkProbe;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/OmnivoxMobile.xcframework/$(SLICE)/Headers";
+			};
+			name = Release;
+		};
+		DECA0000000000000000002A /* DTSynth Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/DectalkUS.xcframework/$(SLICE)/Headers";
+				INFOPLIST_FILE = "Unit-Info.plist";
+				PRODUCT_BUNDLE_IDENTIFIER = org.emacsvox.DECtalkProbe.DTSynth;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		DECA0000000000000000002B /* DTSynth Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/DectalkUS.xcframework/$(SLICE)/Headers";
+				INFOPLIST_FILE = "Unit-Info.plist";
+				PRODUCT_BUNDLE_IDENTIFIER = org.emacsvox.DECtalkProbe.DTSynth;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		DECA00000000000000000025 /* Project configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = ( DECA00000000000000000026 /* Project Debug */, DECA00000000000000000027 /* Project Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DECA00000000000000000022 /* DECtalkProbe configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = ( DECA00000000000000000028 /* DECtalkProbe Debug */, DECA00000000000000000029 /* DECtalkProbe Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DECA00000000000000000024 /* DTSynth configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = ( DECA0000000000000000002A /* DTSynth Debug */, DECA0000000000000000002B /* DTSynth Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = DECA0000000000000000001E /* Project object */;
+}

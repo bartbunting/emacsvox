@@ -7,9 +7,12 @@ const assert = require('node:assert/strict');
 const {createRequire} = require('node:module');
 const path = require('node:path');
 const {transformFileSync} = require('@babel/core');
-const {create, act} = require('react-test-renderer');
+const {create} = require('react-test-renderer');
 const React = createRequire(require.resolve('react-test-renderer'))('react');
 const {keyboardField} = require('./keyboard-field.cjs');
+
+// Socket events and button presses can finish work in a promise callback.
+const act = action => React.act(async () => { await action(); });
 
 // Load the production components and receiver. Only the phone and network
 // boundaries are stand-ins, so tab presses use React's real reconciliation.
@@ -38,8 +41,9 @@ for (const [input, hasShiftReturnShortcut] of [['field', true], ['terminal', tru
     const vpnHost = hasShiftReturnShortcut ? (input === 'field' ? '10.8.0.1' : '172.20.0.1') : '100.64.0.1';
     const profile = {host: input === 'terminal' ? '203.0.113.1' : vpnHost,
       port: '8822', username: 'test', pin: 'ssh-ed25519 AA==', input};
+    if (input === 'field' && hasShiftReturnShortcut) profile.connectOnOpen = 'yes';
     const logging = [], trace = {setSpeechLogging: on => logging.push(on), speechTrace: () => 'local speech sample'};
-    const levels = [], listeners = {}, records = [], announcements = [];
+    const levels = [], listeners = {}, records = [], announcements = [], queued = [];
     let clock = 50, trial;
     if (hasShiftReturnShortcut) {
       profile.worker = 'omnivox';
@@ -55,24 +59,37 @@ for (const [input, hasShiftReturnShortcut] of [['field', true], ['terminal', tru
       keepAwake() {}, saveProfile(next) { Object.assign(profile, next); }};
     const links = [];
     let dismiss;
-    const player = {};
+    const audio = [], headings = [];
+    const player = {isLoaded: true, play() { audio.push('played'); }, pause() {}, release() {}};
+    const mixer = {prepare: async () => audio.push('mixer'), permission() {}, queueTone() {},
+      stopPermission: async () => audio.push('stop permission'), stopEffects: async () => audio.push('stop effects')};
     const rn = Object.fromEntries(['Button', 'View', 'Text', 'ScrollView', 'SafeAreaView', 'Pressable',
       'KeyboardAvoidingView', 'Switch', 'TextInput', 'StatusBar', 'Modal'].map(name => [name, name]));
     rn.StyleSheet = {create: value => value, absoluteFill: {position: 'absolute'}};
-    rn.AppState = {currentState: 'active', addEventListener: () => ({remove() {}})};
-    rn.AccessibilityInfo = {sendAccessibilityEvent() {}, announceForAccessibility(text) { announcements.push(text); }};
+    let onState;
+    rn.AppState = {currentState: 'active', addEventListener: (_, listener) => {
+      onState = listener;
+      return {remove() { onState = null; }};
+    }};
+    const changeState = state => act(() => { rn.AppState.currentState = state; onState(state); });
+    rn.AccessibilityInfo = {sendAccessibilityEvent(view, event) { headings.push([view.title, event]); },
+      announceForAccessibility(text) { announcements.push(text); },
+      announceForAccessibilityWithOptions(text, options) { if (options.queue) queued.push(text); }};
     let App;
     const platform = {react: React, 'react-native': rn,
       expo: {registerRootComponent: root => { App = root; }, requireNativeView: (_, name) => name ?? 'NativeTerminal',
-        requireOptionalNativeModule: name => name === 'IphoneTerminal' ? ssh : name === 'IphoneOmnivox' ? trace : null},
-      'expo-asset': {}, 'expo-speech': {stop: async () => {}, getAvailableVoicesAsync: async () => []},
-      'expo-audio': {useAudioPlayer: () => player}, '@expo/dom-webview': {WebView: 'WebView'},
+        requireOptionalNativeModule: name => name === 'IphoneTerminal' ? ssh : name === 'IphoneOmnivox' ? trace : mixer},
+      'expo-asset': {Asset: {fromModule: () => ({downloadAsync: async () => ({localUri: 'local'})})}},
+      'expo-speech': {stop: async () => audio.push('stop'), getAvailableVoicesAsync: async () => { audio.push('voices'); return []; }},
+      'expo-audio': {createAudioPlayer: () => { audio.push('player'); return player; }},
+      '@expo/dom-webview': {WebView: 'WebView'},
       './assets/open-object.wav': 1, './assets/visual-line.wav': 2};
     platform['./panels'] = loadComponent('panels.js', platform);
     loadComponent('index.js', platform);
     let app;
     await act(() => {
-      app = create(React.createElement(App), {createNodeMock: ({type}) => ({
+      app = create(React.createElement(App), {createNodeMock: ({type, props}) => ({
+        title: props.children,
         focusKeyboard: () => focus.push(type), injectJavaScript: () => focus.push(type),
         sendKeys: (frame, bytes) => {
           if (app.root.findByType('NativeTerminal').props.keyboardEnabled) keys.push([frame, bytes]);
@@ -86,10 +103,21 @@ for (const [input, hasShiftReturnShortcut] of [['field', true], ['terminal', tru
       })});
     });
     t.after(() => act(() => app.unmount()));
+    assert.deepEqual(audio, []);
+    assert.deepEqual(headings, [['Terminal', 'focus']]);
     const presses = () => app.root.findAllByType('Pressable');
     const tabs = () => presses().filter(el => el.props.accessibilityRole === 'tab');
     const select = name => act(() => presses().find(el => el.props.accessibilityLabel === name).props.onPress());
     const button = title => app.root.findAllByType('Button').find(el => el.props.title === title);
+    if (profile.connectOnOpen === 'yes') {
+      assert.equal(sockets.length, 1);
+      assert.ok(button('Cancel connection'));
+      const automatic = sockets.pop();
+      await act(() => button('Cancel connection').props.onPress());
+      assert.equal(automatic.readyState, 3);
+      assert.deepEqual(audio, []);
+      assert.equal(queued.at(-1), 'Connection cancelled.');
+    }
     const hostField = () => app.root.findAllByType('TextInput').find(el => el.props.accessibilityLabel === 'Emacs host VPN IPv4 address');
     assert.deepEqual(tabs().map(el => [el.props.accessibilityLabel, el.props.accessibilityRole,
       el.props.accessibilityState.selected]), [['Terminal','tab',true], ['Diagnostics','tab',false], ['Settings','tab',false]]);
@@ -127,10 +155,34 @@ for (const [input, hasShiftReturnShortcut] of [['field', true], ['terminal', tru
       await act(() => button('Connect').props.onPress());
       assert.equal(sockets.length, 0);
       assert.ok(tabs()[2].props.accessibilityState.selected);
+      assert.match(queued.at(-1), /Settings/);
       await select('Connection');
       await act(() => hostField().props.onChangeText(vpnHost));
       await act(() => button('Save settings').props.onPress());
     }
+    for (let attempt = 0; attempt < 2; ++attempt) {
+      const before = queued.length;
+      await act(() => button('Connect').props.onPress());
+      const failed = sockets.pop();
+      assert.ok(button('Cancel connection'));
+      assert.equal(button('Disconnect'), undefined);
+      if (attempt) await changeState('inactive');
+      await act(() => { failed.onerror(); failed.onclose(); });
+      assert.ok(button('Connect'));
+      if (attempt) {
+        assert.equal(queued.length, before);
+        await changeState('active');
+      }
+      assert.match(queued.at(-1), /VPN.*relay/);
+      assert.equal(queued.length, before + 1);
+      assert.ok(savedHistory[0].endsWith(queued.at(-1)));
+    }
+    await act(() => button('Connect').props.onPress());
+    const cancelled = sockets.pop();
+    await act(() => button('Cancel connection').props.onPress());
+    await act(() => cancelled.onclose());
+    assert.ok(button('Connect'));
+    assert.equal(queued.at(-1), 'Connection cancelled.');
     await act(() => button('Connect').props.onPress());
     assert.equal(sockets.length, 1);
     const ws = sockets[0];
@@ -138,6 +190,9 @@ for (const [input, hasShiftReturnShortcut] of [['field', true], ['terminal', tru
     const receive = record => ws.onmessage({data: JSON.stringify(record)});
     await act(() => receive({type:'ssh', frame:'same-frame', client:'client', server:'server',
       host:'unused.test', port:'1', username:'unused', pin:'unused'}));
+    if (hasShiftReturnShortcut) assert.deepEqual(audio, []);
+    else assert.ok(audio.includes('voices'));
+    assert.ok(button('Cancel connection'));
     const terminal = app.root.findByType('NativeTerminal');
     assert.deepEqual(terminal.props.connection, {host:profile.host, port:profile.port,
       username:profile.username, pin:profile.pin, frame:'same-frame', client:'client', server:'server'});
@@ -152,13 +207,14 @@ for (const [input, hasShiftReturnShortcut] of [['field', true], ['terminal', tru
       terminal.props.onSessionStatus({nativeEvent: {state: 'connected'}});
       receive({type: 'ready', id: 0});
     });
+    assert.equal(queued.at(-1), 'Connected');
     await select('Diagnostics');
     assert.ok(tabs()[1].props.accessibilityState.selected);
     assert.match(savedHistory[0], /SSH terminal opened\./);
-    assert.equal(savedHistory.length, 2);
-    assert.equal(app.root.findAll(el => el.type === 'Text' && el.props.children === savedHistory[1]).length, 0);
+    assert.equal(savedHistory.length, 4);
+    assert.equal(app.root.findAll(el => el.type === 'Text' && el.props.children === savedHistory.at(-1)).length, 0);
     await select('Connection history');
-    assert.equal(app.root.findAll(el => el.type === 'Text' && el.props.children === savedHistory[1]).length, 1);
+    assert.equal(app.root.findAll(el => el.type === 'Text' && el.props.children === savedHistory.at(-1)).length, 1);
     assert.ok(button('Test iPhone Voice'));
     assert.equal(button('Test Open Object Sound'), undefined);
     await select('Audio tests');
@@ -339,5 +395,16 @@ for (const [input, hasShiftReturnShortcut] of [['field', true], ['terminal', tru
       await act(() => dismiss(true));
       assert.equal(sockets.length, 1);
     }
+    await select('Terminal');
+    assert.ok(button('Disconnect'));
+    assert.equal(queued.filter(text => text === 'Connected').length, 1);
+    const detail = 'The SSH host key does not match.';
+    await act(() => terminal.props.onSessionStatus({nativeEvent: {state: 'failed', frame: 'same-frame', detail}}));
+    assert.equal(queued.at(-1), detail);
+    assert.ok(button('Connect'));
+    await select('Diagnostics');
+    await select('Audio tests');
+    await act(() => button('Test Open Object Sound').props.onPress());
+    assert.equal(audio.at(-1), 'played');
   });
 }
