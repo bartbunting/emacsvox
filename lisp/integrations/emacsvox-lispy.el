@@ -90,23 +90,30 @@
   "Current Lispy targets and their native advice functions.")
 (setq emacsvox-lispy--advice nil)
 
+(defvar emacsvox-speak--passage-icon)
+
 (defun emacsvox-lispy--navigation-around (target orig-fun &rest args)
-  "Call ORIG-FUN once and report movement for Lispy TARGET."
-  (let ((origin (point))
-        (result (apply orig-fun args)))
-    (when (ems-interactive-p target)
-      (let ((emacsvox-show-point t))
-        (cond
-         ((eq origin (point))
-          (tts-notify "Did not move")
-          (emacsvox-icon 'tick-tick))
-         ((= ?\) (char-syntax (preceding-char)))
-          (emacsvox-icon 'select-object)
-          (emacsvox-speak-line))
-         (t
-          (emacsvox-icon 'select-object)
-          (emacsvox-speak-sexp)))))
-    result))
+  "Report TARGET's destination after ORIG-FUN and all its recursive calls."
+  (if (not (ems-interactive-p target))
+      (apply orig-fun args)
+    (let ((origin (point)) (source (current-buffer))
+          (tick (buffer-chars-modified-tick))
+          (selection (and (region-active-p) (mark t))))
+      (prog1 (apply orig-fun args)
+        (let ((emacsvox-show-point t) (emacsvox-aural-module 'lispy))
+          (cond
+           ((and (not (eq target 'lispy-view)) (eq source (current-buffer))
+                 (= origin (point)) (= tick (buffer-chars-modified-tick))
+                 (equal selection (and (region-active-p) (mark t))))
+            (tts-notify "Did not move")
+            (emacsvox-icon 'tick-tick))
+           ((use-region-p)
+            (let ((emacsvox-speak--passage-icon 'select-object))
+              (emacsvox-speak-region (region-beginning) (region-end))))
+           ((= ?\) (char-syntax (preceding-char)))
+            (emacsvox--present-code-line 'lispy 'select-object))
+           (t (emacsvox-speak-sexp))))))))
+
 
 (dolist
     (target
@@ -147,13 +154,56 @@
 
 ;;; Advice Insertions:
 
-(defun emacsvox--advice-lispy-clone-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-clone)
-    (emacsvox-speak-sexp) (emacsvox-icon 'yank-object)))
+(declare-function lispy--bounds-dwim "lispy")
+(defvar emacsvox-lispy--copy-buffer nil)
+(defvar emacsvox--quiet-progress-text)
 
-(push '(lispy-clone :after emacsvox--advice-lispy-clone-after)
+(defun emacsvox-lispy--copy-text (original &optional bounds)
+  "Keep speech marks on the plain text ORIGINAL copies from BOUNDS."
+  (let ((text (funcall original bounds)))
+    (if (and (eq emacsvox-lispy--copy-buffer (current-buffer)) bounds)
+        (save-match-data
+          (emacsvox--protect-choice-text text (car bounds) (cdr bounds)))
+      text)))
+
+(push '(lispy--string-dwim :around emacsvox-lispy--copy-text)
       emacsvox-lispy--advice)
+
+(defvar emacsvox--message-presenter)
+
+(defun emacsvox-lispy--edit (original args)
+  "Run ORIGINAL with ARGS without echoing automatic newlines or indentation."
+  (let* ((emacsvox--newline-echo-count 0)
+         (emacsvox--quiet-progress-text "Indenting region...")
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (message result)
+            (or (and outer (funcall outer message result))
+                (equal result "Indenting region...done")))))
+    (apply original args)))
+
+(defun emacsvox-lispy--copy-around (target original &rest args)
+  "Protect text copied by TARGET and report its final destination.
+Pass ARGS to ORIGINAL.  A swap is one step of a larger move."
+  (let ((emacsvox-lispy--copy-buffer (current-buffer)))
+    (cond
+     ((or (eq target 'lispy--swap-regions) (not (eq target ems--interactive-fn-name)))
+      (apply original args))
+     ((ems-interactive-p 'lispy-clone)
+      (let ((tick (buffer-chars-modified-tick)))
+        (prog1 (emacsvox-lispy--edit original args)
+          (unless (= tick (buffer-chars-modified-tick))
+            ;; At a closing delimiter the next expression can be unrelated.
+            (when-let* ((bounds (save-match-data (lispy--bounds-dwim))))
+              (let ((emacsvox-aural-module 'lispy)
+                    (emacsvox-speak--passage-icon 'yank-object))
+                (emacsvox-speak-region (car bounds) (cdr bounds))))))))
+     (t (emacsvox-lispy--navigation-around target #'emacsvox-lispy--edit original args)))))
+
+(dolist (target '(lispy--swap-regions lispy-move-left lispy-move-right lispy-clone))
+  (push (list target :around (apply-partially #'emacsvox-lispy--copy-around target))
+        emacsvox-lispy--advice))
+
 
 (defun emacsvox--advice-lispy-comment-after (&rest _)
   "speak."
@@ -233,8 +283,6 @@
 
 ;;; Advice Marking:
 
-(defvar emacsvox-speak--passage-icon)
-
 (defun emacsvox-lispy--mark-feedback ()
   "Read the selection Lispy left active."
   (when (use-region-p)
@@ -276,7 +324,6 @@
 
 ;;; Advice Kill/Yank:
 
-(declare-function lispy--bounds-dwim "lispy")
 (declare-function lispy--find-safe-regions "lispy" (beg end))
 (defvar lispy-safe-copy)
 
@@ -364,7 +411,6 @@ are in deletion order, so collect the parts in the opposite order."
     (push (list target :around function) emacsvox-lispy--advice)))
 
 (defvar lispy-safe-delete)
-(defvar emacsvox--message-presenter)
 
 (defun emacsvox--advice-lispy-kill-at-point-around (original &rest arguments)
   "Report the actual C-, deletion or a copy from a read-only buffer."
