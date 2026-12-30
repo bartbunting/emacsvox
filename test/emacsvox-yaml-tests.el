@@ -173,6 +173,21 @@
                   (should position)
                   (should-not (string-match "^s$" wire position)))))))))))
 
+(ert-deftest emacsvox-yaml-fill-cues-only-a-changed-block ()
+  "Check both the mode command and the usual paragraph key."
+  (dolist (command '(yaml-fill-paragraph fill-paragraph))
+    (with-temp-buffer
+      (yaml-mode)
+      (insert "Fruit: |\n  apple Pears cheese peach banana\nBanana: 2\n")
+      (goto-char 1) (search-forward "Pears")
+      (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+      (let ((fill-column 20) (emacsvox-speak-messages nil) (emacsvox-show-point nil))
+        (should (string-search "/fill-object." (car (emacsvox-test--command-output command))))
+        (should (equal (buffer-string) "Fruit: |\n  apple Pears cheese\n  peach banana\nBanana: 2\n"))
+        (should-not (cadr (emacsvox-test--command-output command)))
+        (emacsvox-test--check-live-only
+         (emacsvox-test--command-output 'emacsvox-speak-line) "Pears")))))
+
 (ert-deftest emacsvox-yaml-feedback-is-target-aware ()
   "Only matching interactive YAML motion speaks."
   (let ((ems--interactive-fn-name 'yaml-indent-line)

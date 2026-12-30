@@ -470,22 +470,74 @@ Receives the signed count.  The calling command owns confirmation.")
       (while (re-search-forward (format "[%c]+" 160) end 'no-error)
         (replace-match " ")))))
 
-(defun emacsvox--advice-center-line-after (&optional _count)
-  "Announce completion of interactive line centering."
-  (when (ems-interactive-p 'center-line)
-    (emacsvox-icon 'center)
-    (message "Centered current line")))
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
+(declare-function track-changes-register "track-changes")
+(declare-function track-changes-fetch "track-changes" (id func))
+(declare-function track-changes-unregister "track-changes" (id))
+
+(defun emacsvox--format-result (original arguments)
+  "Return (RESULT . CHANGED) after ORIGINAL formats text with ARGUMENTS.
+Filling and centering can delete and reinsert identical whitespace.
+Compare only the affected range, ignoring changes in text properties."
+  (require 'track-changes)
+  (let* ((source (current-buffer))
+         (tracker (track-changes-register #'ignore)))
+    (unwind-protect
+        (let ((result (apply original arguments)))
+          (cons result
+                (and (eq source (current-buffer))
+                     (track-changes-fetch
+                      tracker
+                      (lambda (start end before)
+                        (and (stringp before)
+                             (not (equal before (buffer-substring-no-properties start end)))))))))
+      (when (buffer-live-p source)
+        (with-current-buffer source (track-changes-unregister tracker))))))
+
+(defun emacsvox--format-around (target original arguments icon &optional text)
+  "Give ICON and optional TEXT only for a change by interactive TARGET.
+Return the result of ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (pcase-let ((`(,result . ,changed) (emacsvox--format-result original arguments)))
+      (when changed
+        (if text
+            (emacsvox-speak--echo-result
+             (or emacsvox-aural-module 'core) text '(:events (object-changed)) 'edit icon)
+          (emacsvox-icon icon)))
+      result)))
+
+(defun emacsvox--advice-center-line-around (original &rest arguments)
+  "Report centering by ORIGINAL with ARGUMENTS."
+  (emacsvox--format-around
+   'center-line original arguments 'center
+   (if (= 1 (abs (prefix-numeric-value (car arguments))))
+       "Centered current line" "Centered lines")))
 
 (defun emacsvox--advice-center-region-around (original &rest arguments)
   "Report the selection centered by ORIGINAL with ARGUMENTS."
   (emacsvox--region-edit-around
    'center-region "Centered" original arguments 'center))
 
-(defun emacsvox--advice-center-paragraph-after ()
-  "Announce completion of interactive paragraph centering."
-  (when (ems-interactive-p 'center-paragraph)
-    (emacsvox-icon 'center)
-    (message "Centered current paragraph")))
+(defun emacsvox--advice-center-paragraph-around (original &rest arguments)
+  "Report a paragraph centered by ORIGINAL with ARGUMENTS."
+  (emacsvox--format-around
+   'center-paragraph original arguments 'center "Centered current paragraph"))
+
+(defun emacsvox--advice-fill-paragraph-around (original &rest arguments)
+  "Follow ORIGINAL with ARGUMENTS to the paragraph or active selection."
+  (if (and (eq ems--interactive-fn-name 'fill-paragraph)
+           (cadr arguments) (use-region-p))
+      ;; Emacs delegates the active selection to `fill-region'.
+      (let ((ems--interactive-fn-name 'fill-region)) (apply original arguments))
+    (emacsvox--format-around
+     'fill-paragraph original arguments 'fill-object "Filled current paragraph")))
+
+(defun emacsvox--advice-lisp-fill-paragraph-around (original &rest arguments)
+  "Report a Lisp paragraph filled by ORIGINAL with ARGUMENTS."
+  (emacsvox--format-around
+   'lisp-fill-paragraph original arguments 'fill-object "Filled current paragraph"))
 
 (defun emacsvox--advice-fill-region-around (original &rest arguments)
   "Report the selection filled by ORIGINAL with ARGUMENTS."
@@ -589,9 +641,13 @@ Count the range in ARGUMENTS before ORIGINAL can move its end."
              changed
              (record (lambda (_start _end _old-length)
                        (when (eq source (current-buffer)) (setq changed t))))
-             (result (let ((after-change-functions
-                            (cons record after-change-functions)))
-                       (apply original arguments))))
+             (result
+              (if (memq target '(center-region fill-region))
+                  (let ((edit (emacsvox--format-result original arguments)))
+                    (setq changed (cdr edit))
+                    (car edit))
+                (let ((after-change-functions (cons record after-change-functions)))
+                  (apply original arguments)))))
         ;; Combined comment edits can run change hooks without editing text.
         ;; Conversely, case conversion may advance the tick without a change.
         (if (and changed (/= tick (buffer-chars-modified-tick)))

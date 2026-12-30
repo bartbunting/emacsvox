@@ -57,10 +57,9 @@
   (unless emacsvox-audio-indentation
     (emacsvox-toggle-audio-indentation)))
 
-(defun emacsvox--advice-yaml-fill-paragraph-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'yaml-fill-paragraph)
-    (emacsvox-icon 'fill-object)))
+(defun emacsvox--advice-yaml-fill-paragraph-around (original &rest arguments)
+  "Cue a paragraph changed by ORIGINAL with ARGUMENTS."
+  (emacsvox--format-around 'yaml-fill-paragraph original arguments 'fill-object))
 
 (defun emacsvox--advice-yaml-electric-backspace-around (orig-fun &rest args)
   "Report the edit made by ORIG-FUN with ARGS in YAML."
@@ -102,8 +101,8 @@
 (defconst emacsvox-yaml--advice
   '((yaml-indent-line :after emacsvox--advice-yaml-indent-line-after)
     (yaml-mode :after emacsvox--advice-yaml-mode-after)
-    (yaml-fill-paragraph :after
-     emacsvox--advice-yaml-fill-paragraph-after)
+    (yaml-fill-paragraph :around
+     emacsvox--advice-yaml-fill-paragraph-around)
     (yaml-electric-backspace :around
      emacsvox--advice-yaml-electric-backspace-around)
     (yaml-electric-bar-and-angle :around

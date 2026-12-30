@@ -1065,7 +1065,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 ;;;  Advice centering and filling commands:
 
 (advice-add
- 'center-line :after #'emacsvox--advice-center-line-after
+ 'center-line :around #'emacsvox--advice-center-line-around
  '((name . emacsvox)))
 
 (advice-add
@@ -1073,14 +1073,16 @@ When on a close delimiter, speak matching delimiter after a small delay. "
  '((name . emacsvox)))
 
 (advice-add
- 'center-paragraph :after #'emacsvox--advice-center-paragraph-after
+ 'center-paragraph :around #'emacsvox--advice-center-paragraph-around
  '((name . emacsvox)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (fill-paragraph lisp-fill-paragraph)
-    "Announce completion of interactive paragraph filling."
-  (emacsvox-icon 'fill-object)
-  (message "Filled current paragraph"))
+(advice-add
+ 'fill-paragraph :around #'emacsvox--advice-fill-paragraph-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'lisp-fill-paragraph :around #'emacsvox--advice-lisp-fill-paragraph-around
+ '((name . emacsvox)))
 
 (advice-add
  'fill-region :around #'emacsvox--advice-fill-region-around
