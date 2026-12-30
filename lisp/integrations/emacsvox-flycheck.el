@@ -36,6 +36,12 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-messages)
 
+(declare-function emacsvox-speak--present-source-line "emacsvox-speak")
+(declare-function flycheck-error-line "flycheck")
+(declare-function flycheck-error-p "flycheck")
+(declare-function flycheck-related-location-line "flycheck")
+(declare-function tabulated-list-get-id "tabulated-list")
+
 ;;;  Map faces
 
 (voice-setup-add-map
@@ -60,6 +66,60 @@
     (apply original arguments)))
 
 (defvar flycheck-error-list-buffer)
+
+(defun emacsvox-flycheck--list-command (command original &rest arguments)
+  "Read the row or source selected by COMMAND running ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p command))
+      (apply original arguments)
+    (let* ((listing (current-buffer))
+           (start (point))
+           (tick (buffer-chars-modified-tick))
+           (error-at-point (and (eq command 'flycheck-error-list-goto-error)
+                                (tabulated-list-get-id (car arguments)))))
+      (prog1 (apply original arguments)
+        (cond
+         ((eq (current-buffer) listing)
+          ;; Next and previous can visit the source in another window
+          ;; while keeping the list selected.  Return can toggle a group.
+          (when (and (or (/= start (point)) (/= tick (buffer-chars-modified-tick)))
+                     (tabulated-list-get-id))
+            (emacsvox-speak--present-source-line 'flycheck t)))
+         ((and (flycheck-error-p error-at-point)
+               (equal (flycheck-error-line error-at-point) (line-number-at-pos nil t)))
+          (emacsvox--present-diagnostic-line 'flycheck nil nil)))))))
+
+(defvar emacsvox-flycheck--related-visit nil
+  "Whether the current related location command reached its target.")
+
+(defun emacsvox-flycheck--related-location (location &rest _)
+  "Check that Flycheck reached LOCATION before reporting a visit."
+  (when (eq emacsvox-flycheck--related-visit 'pending)
+    (let ((line (flycheck-related-location-line location)))
+      (setq emacsvox-flycheck--related-visit
+            (or (null line) (= (line-number-at-pos nil t) line))))))
+
+(defun emacsvox-flycheck--related-command (command original &rest arguments)
+  "Keep the location count and source line together for COMMAND.
+Flycheck reports the count after ORIGINAL visits the target with ARGUMENTS."
+  (if (not (ems-interactive-p command))
+      (apply original arguments)
+    (let* ((emacsvox-flycheck--related-visit 'pending)
+           (outer emacsvox--message-presenter)
+           count
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (and outer (funcall outer args result))
+                  (when (and (eq t emacsvox-flycheck--related-visit)
+                             (equal (car args) "Related location %d/%d")
+                             (stringp result))
+                    (when (and emacsvox-speak-messages (not inhibit-message)
+                               (not (and (bound-and-true-p ems--message-filter)
+                                         (string-match-p ems--message-filter result))))
+                      (setq count result))
+                    t)))))
+      (prog1 (apply original arguments)
+        (when (eq emacsvox-flycheck--related-visit t)
+          (emacsvox--present-diagnostic-line 'flycheck count nil))))))
 
 (defun emacsvox-flycheck--confirmed (text)
   "Read TEXT together with the completion cue."
@@ -154,6 +214,20 @@ clears the previous results with a not-checked status first."
 
 (defun emacsvox-flycheck--install-advice ()
   "Install advice after the optional Flycheck package loads."
+  (dolist (command '(flycheck-error-list-next-error flycheck-error-list-previous-error
+                     flycheck-error-list-goto-error flycheck-error-list-toggle-group-at-point))
+    (when (and (fboundp command) (not (advice-member-p 'emacsvox command)))
+      (advice-add command :around (apply-partially #'emacsvox-flycheck--list-command command)
+                  '((name . emacsvox)))))
+  (when (fboundp 'flycheck-goto-related-location)
+    (unless (advice-member-p 'emacsvox 'flycheck-goto-related-location)
+      (advice-add 'flycheck-goto-related-location :after #'emacsvox-flycheck--related-location
+                  '((name . emacsvox))))
+    (dolist (command '(flycheck-error-list-visit-related-location flycheck-visit-related-location
+                       flycheck-next-related-location flycheck-previous-related-location))
+      (when (and (fboundp command) (not (advice-member-p 'emacsvox command)))
+        (advice-add command :around (apply-partially #'emacsvox-flycheck--related-command command)
+                    '((name . emacsvox))))))
   (dolist (command '(flycheck-next-error flycheck-previous-error flycheck-first-error))
     (when (and (fboundp command) (not (advice-member-p 'emacsvox command)))
       (advice-add command :around (apply-partially #'emacsvox-flycheck--navigate command)

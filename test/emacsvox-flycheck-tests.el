@@ -6,6 +6,7 @@
 (require 'package)
 (package-initialize)
 (require 'flycheck)
+(require 'xref)
 (require 'emacsvox-test-speech)
 
 (load
@@ -206,6 +207,125 @@
         (should (string-search "/task-done." (car out)))
         (should (string-search "Cleared errors" (car out))))
       (should-not (nth 1 (emacsvox-test--command-output #'flycheck-clear))))))
+
+(defmacro emacsvox-flycheck-test--with-list (&rest body)
+  "Run BODY with the error list selected and SOURCE still visible."
+  (declare (indent 0))
+  (let ((name (make-symbol "name")))
+    `(save-window-excursion
+       (with-temp-buffer
+         (emacsvox-flycheck-test--setup)
+         (let* ((source (current-buffer))
+                (,name (generate-new-buffer-name "*Fruit Errors*"))
+                (flycheck-error-list-buffer ,name)
+                (flycheck-error-list-display-buffer-action '(display-buffer-pop-up-window))
+                (emacsvox-speak-messages nil)
+                (emacsvox-show-point nil))
+           (unwind-protect
+               (progn
+                 (flycheck-list-errors)
+                 (select-window (get-buffer-window ,name))
+                 (goto-char (point-min))
+                 ,@body)
+             (when-let* ((list-buffer (get-buffer ,name)))
+               (kill-buffer list-buffer))))))))
+
+(ert-deftest emacsvox-flycheck-list-navigation-follows-selection ()
+  "Read a moved row once, then the visited source with Return."
+  (emacsvox-flycheck-test--with-list
+    (let ((list-window (selected-window))
+          (out (emacsvox-test--command-output #'flycheck-error-list-next-error)))
+      (should (eq list-window (selected-window)))
+      (should (= 2 (line-number-at-pos)))
+      ;; Each button can have its own plan.  Count the row and cue.
+      (should (= 2 (length (split-string (car out) "Wrong fruit"))))
+      (should (= 2 (length (split-string (car out) "/select-object"))))
+      (should-not (string-search "apple" (car out)))
+      (should-not (cadr (emacsvox-test--command-output #'flycheck-error-list-next-error)))
+      (setq out (emacsvox-test--command-output #'flycheck-error-list-previous-error))
+      (should (eq list-window (selected-window)))
+      (should (= 2 (length (split-string (car out) "Lime"))))
+      (emacsvox-test--check-live-only out "Lime")
+      (should-not (string-search "Pear" (car out)))
+      (setq out (emacsvox-test--command-output #'flycheck-error-list-goto-error))
+      (should (eq (window-buffer) source))
+      (should (= 2 (line-number-at-pos)))
+      (should (= 1 (length (cadr out))))
+      (should (string-search "/large-movement." (car out)))
+      (emacsvox-test--check-live-only out "Pear"))))
+
+(ert-deftest emacsvox-flycheck-list-skips-missing-destinations ()
+  "Do not announce a jump at the end of a list or past deleted source."
+  (emacsvox-flycheck-test--with-list
+    (goto-char (point-max))
+    (should-not (cadr (emacsvox-test--command-output #'flycheck-error-list-goto-error)))
+    (goto-char (point-min))
+    (forward-line 1)
+    (with-current-buffer source
+      (let ((inhibit-modification-hooks t))
+        (delete-region (line-end-position) (point-max))))
+    (should-not (cadr (emacsvox-test--command-output #'flycheck-error-list-goto-error)))))
+
+(ert-deftest emacsvox-flycheck-list-announces-changed-group ()
+  "A group header toggles the group without visiting a diagnostic."
+  (skip-unless (fboundp 'flycheck-error-list-toggle-group-at-point))
+  (emacsvox-flycheck-test--with-list
+    (flycheck-error-list-group-by-level)
+    (goto-char (point-min))
+    (dolist (cmd '(flycheck-error-list-goto-error flycheck-error-list-toggle-group-at-point))
+      (let ((size (buffer-size))
+            (out (emacsvox-test--command-output cmd)))
+        (should-not (= size (buffer-size)))
+        (should (derived-mode-p 'flycheck-error-list-mode))
+        (should (string-match-p "error\\|warning" (car out)))
+        (should-not (string-search "/large-movement." (car out)))
+        (should (= 2 (length (split-string (car out) "/select-object"))))))))
+
+(ert-deftest emacsvox-flycheck-list-visits-a-related-location ()
+  "Read a related source location after the list hands over focus."
+  (skip-unless (fboundp 'flycheck-error-list-visit-related-location))
+  (emacsvox-flycheck-test--with-list
+    (let ((xref--history (xref--make-xref-history))
+          (xref-history-storage #'xref-global-history))
+      (setf (flycheck-error-relations (tabulated-list-get-id))
+            (list (flycheck-related-location-new :line 3 :column 3)))
+      (let ((out (emacsvox-test--command-output #'flycheck-error-list-visit-related-location)))
+        (should (eq source (current-buffer)))
+        (should (= 3 (line-number-at-pos)))
+        (should (string-search "apple" (car out)))
+        (should (string-search "/large-movement." (car out)))
+        (should (= 1 (length (cadr out))))))))
+
+(ert-deftest emacsvox-flycheck-steps-through-related-locations ()
+  "Keep the location count with the new line when stepping in the source."
+  (skip-unless (fboundp 'flycheck-next-related-location))
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-flycheck-test--setup)
+      (goto-char 12)
+      (setf (flycheck-error-relations (get-char-property (point) 'flycheck-error))
+            (list (flycheck-related-location-new :line 3 :column 3)
+                  (flycheck-related-location-new :line 2 :column 3)))
+      (let ((xref--history (xref--make-xref-history))
+            (xref-history-storage #'xref-global-history)
+            (flycheck--related-location-walk nil)
+            (last-command nil)
+            (emacsvox-speak-messages t) (emacsvox-show-point nil)
+            (inhibit-message nil) (ems--message-filter nil))
+        (let* ((out (emacsvox-test--command-output #'flycheck-next-related-location))
+               (wire (car out)))
+          (should (= 3 (line-number-at-pos)))
+          (should (< (string-search "/large-movement." wire)
+                     (string-search "Related location 1/2" wire) (string-search "apple" wire)))
+          (should-not (string-match "^s$" wire (string-search "/large-movement." wire))))
+        (setq last-command 'flycheck-next-related-location)
+        (dolist (ems--message-filter '(nil "Related location"))
+          (let ((out (emacsvox-test--command-output #'flycheck-previous-related-location)))
+            (should (eq (not ems--message-filter)
+                        (and (string-search "Related location" (car out)) t)))
+            (if ems--message-filter
+                (should (string-search "apple" (car out)))
+              (emacsvox-test--check-live-only out "Pear"))))))))
 
 (ert-deftest emacsvox-flycheck-list-respects-the-display-action ()
   "Distinguish an error list in this window, another window and no window."
