@@ -43,23 +43,15 @@
 
 ;;;  advice
 
-(defun emacsvox--advice-makefile-next-dependency-after (&rest _)
-  "Speak line we moved to"
-  (when (ems-interactive-p 'makefile-next-dependency)
-    (let ((emacsvox-show-point t))
-      (emacsvox-speak-line) (emacsvox-icon 'large-movement))))
+(defun emacsvox-make-mode--dependency (target original &rest arguments)
+  "Highlight point when TARGET selects a dependency via ORIGINAL."
+  (let ((emacsvox-show-point t))
+    (apply #'emacsvox--code-movement-around
+           'make-mode target 'large-movement 'after original arguments)))
 
-(advice-add 'makefile-next-dependency :after
-            #'emacsvox--advice-makefile-next-dependency-after)
-
-(defun emacsvox--advice-makefile-previous-dependency-after (&rest _)
-  "Speak line we moved to"
-  (when (ems-interactive-p 'makefile-previous-dependency)
-    (let ((emacsvox-show-point t))
-      (emacsvox-speak-line) (emacsvox-icon 'large-movement))))
-
-(advice-add 'makefile-previous-dependency :after
-            #'emacsvox--advice-makefile-previous-dependency-after)
+(dolist (target '(makefile-next-dependency makefile-previous-dependency))
+  (advice-add target :around (apply-partially #'emacsvox-make-mode--dependency target)
+              '((name . emacsvox))))
 
 (defun emacsvox--advice-makefile-backslash-region-around (original &rest arguments)
   "Describe the requested operation on the original Makefile selection."

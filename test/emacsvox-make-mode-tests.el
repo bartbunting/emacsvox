@@ -19,10 +19,8 @@
   (load module nil nil))
 
 (defconst emacsvox-test--make-mode-advice
-  '((makefile-next-dependency :after
-                              emacsvox--advice-makefile-next-dependency-after)
-    (makefile-previous-dependency
-     :after emacsvox--advice-makefile-previous-dependency-after)
+  '((makefile-next-dependency :around emacsvox)
+    (makefile-previous-dependency :around emacsvox)
     (makefile-backslash-region
      :around emacsvox--advice-makefile-backslash-region-around))
   "Current callable Emacs 31 Make Mode targets and their native advice.")
@@ -32,7 +30,6 @@
   (dolist (entry emacsvox-test--make-mode-advice)
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp target))
-      (should (fboundp function))
       (should (advice-member-p function target))))
   (should-not (fboundp 'makefile-complete))
   (should
@@ -74,20 +71,26 @@
       (should (assoc "build" (cdr dependencies))))))
 
 (ert-deftest emacsvox-make-mode-navigation-is-target-aware ()
-  "Only the matching Make Mode movement command produces feedback."
-  (let ((ems--interactive-fn-name 'makefile-previous-dependency)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda ()
-                 (push (list 'line emacsvox-show-point) events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-makefile-next-dependency-after)
-      (emacsvox--advice-makefile-previous-dependency-after))
-    (should
-     (equal
-      (nreverse events)
-      '((line t) (icon large-movement))))))
+  "Read an actual dependency before its cue.  A miss leaves point quiet."
+  (with-temp-buffer
+    (makefile-mode)
+    (insert "market: apples\n\techo first\ngarden: " (propertize "Pears" 'secret t)
+            "\n\techo second\n")
+    (goto-char (point-min))
+    (should-not (nth 1 (emacsvox-test--command-output #'makefile-previous-dependency)))
+    (let* ((emacsvox-show-point nil)
+           (out (emacsvox-test--command-output #'makefile-next-dependency))
+           (wire (car out)))
+      (should (looking-at "garden:"))
+      (emacsvox-test--check-live-only out "Pears")
+      (should (= 1 (length (nth 1 out))))
+      (should (< (string-search "Pears" wire) (string-search "/large-movement." wire)))
+      (should-not emacsvox-show-point))
+    (should-not (nth 1 (emacsvox-test--command-output #'makefile-next-dependency)))
+    (let ((out (emacsvox-test--command-output #'makefile-previous-dependency)))
+      (should (bobp))
+      (should (string-search "apples" (car out)))
+      (should (= 1 (length (nth 1 out)))))))
 
 (ert-deftest emacsvox-make-mode-backslash-uses-native-region ()
   "Count the original selection, including when removing aligned backslashes."

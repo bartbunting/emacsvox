@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'sh-script)
 (require 'shell)
 
@@ -21,10 +22,8 @@
   '((sh-mode :after emacsvox--advice-sh-mode-after)
     (sh--maybe-here-document
      :around emacsvox--advice-sh--maybe-here-document-around)
-    (sh-beginning-of-command
-     :after emacsvox--advice-sh-beginning-of-command-after)
-    (sh-end-of-command
-     :after emacsvox--advice-sh-end-of-command-after))
+    (sh-beginning-of-command :around emacsvox)
+    (sh-end-of-command :around emacsvox))
   "Current Emacs 31 Sh Script targets and their direct native advice.")
 
 (ert-deftest emacsvox-sh-script-advice-is-directly-registered ()
@@ -32,7 +31,6 @@
   (dolist (entry emacsvox-test--sh-script-advice)
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp target))
-      (should (fboundp function))
       (should (advice-member-p function target))))
   (dolist (removed
            '(sh-indent-line sh-maybe-here-document sh-newline-and-indent))
@@ -60,19 +58,24 @@
         '(punctuation-policy (mode-line t)))))))
 
 (ert-deftest emacsvox-sh-script-navigation-is-target-aware ()
-  "Only the matching Sh command-navigation advice produces feedback."
-  (let ((ems--interactive-fn-name 'sh-end-of-command)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-sh-beginning-of-command-after)
-      (emacsvox--advice-sh-end-of-command-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon large-movement) line)))))
+  "Command motion reads its actual destination once, including a marked word."
+  (with-temp-buffer
+    (sh-mode)
+    (insert "echo " (propertize "Pears" 'secret t) "\necho apples\n")
+    (goto-char (point-min))
+    (should-not (nth 1 (emacsvox-test--command-output #'sh-beginning-of-command)))
+    (let* ((out (emacsvox-test--command-output #'sh-end-of-command))
+           (wire (car out)))
+      (should (eolp))
+      (emacsvox-test--check-live-only out "Pears")
+      (should (= 1 (length (nth 1 out))))
+      (should (< (string-search "/large-movement." wire) (string-search "Pears" wire))))
+    (goto-char (point-max))
+    (should-not (nth 1 (emacsvox-test--command-output #'sh-end-of-command)))
+    (let ((out (emacsvox-test--command-output #'sh-beginning-of-command)))
+      (should (looking-at "echo apples"))
+      (should (string-search "apples" (car out)))
+      (should (= 1 (length (nth 1 out)))))))
 
 (ert-deftest emacsvox-sh-script-comint-fontification-is-quiet ()
   "Preparing a hidden Shell fontification buffer must not announce its parent."
