@@ -117,7 +117,7 @@
 
 (dolist
     (target
-     '(lispy-goto-symbol lispy-splice lispy-view lispy-stringify
+     '(lispy-goto-symbol lispy-splice lispy-view
        lispy-ace-paren lispy-ace-symbol lispy-teleport lispy-ace-char
        lispy-ace-subword lispy-move-up lispy-move-down lispy-undo
        lispy-right-nostring lispy-left lispy-right lispy-up lispy-down
@@ -277,7 +277,7 @@ Pass ARGS to ORIGINAL.  A swap is one step of a larger move."
 
 (emacsvox-lispy--register-after-group
  '(lispy-barf lispy-slurp lispy-join lispy-split lispy-quotes
-   lispy-alt-multiline lispy-out-forward-newline lispy-parens-down
+   lispy-out-forward-newline lispy-parens-down
    lispy-meta-return)
  #'emacsvox-lispy--structure-feedback)
 
@@ -294,6 +294,95 @@ Pass ARGS to ORIGINAL.  A swap is one step of a larger move."
  #'emacsvox-lispy--mark-feedback)
 
 ;;; Advice WhiteSpace Manipulation:
+
+(declare-function emacsvox--protect-source-copy "emacsvox-advice-completion")
+
+(defun emacsvox-lispy--transfer (old beg end new start finish)
+  "Carry marks from OLD between BEG and END to NEW from START to FINISH."
+  (when (and (< beg end) (< start finish))
+    (dolist (prop '(emacsvox-aural--password-source personality))
+      (when-let* ((pos (text-property-not-all beg end prop nil old)))
+        (put-text-property start finish prop (get-text-property pos prop old) new)))))
+
+(defun emacsvox-lispy--align (target old new)
+  "Keep marks in order when TARGET reflows, quotes or unquotes OLD into NEW.
+Moving comments or rewriting a literal can defeat alignment.  Protect
+the replacement as a whole when the original offsets are ambiguous."
+  (let* ((quote-p (eq target 'lispy-stringify))
+         (unquote-p (eq target 'lispy-unstringify))
+         (i (if unquote-p 1 0)) (j (if quote-p 1 0))
+         (n (- (length old) i)) (m (- (length new) j))
+         (space '(?\s ?\t ?\n ?\r)))
+    (unless
+        (catch 'mismatch
+          (while (or (< i n) (< j m))
+            (let ((a i) (b j) (x (and (< i n) (aref old i))) (y (and (< j m) (aref new j))))
+              (cond
+               ((and quote-p x (eq y ?\\) (< (1+ j) m)
+                     (= (aref new (1+ j)) (if (= x ?\n) ?n x)))
+                (cl-incf i) (cl-incf j 2))
+               ((and unquote-p y (eq x ?\\) (< (1+ i) n)
+                     (= (aref old (1+ i)) (if (= y ?\n) ?n y)))
+                (cl-incf i 2) (cl-incf j))
+               ((and (not quote-p) (not unquote-p) (or (memq x space) (memq y space)))
+                (while (and (< i n) (memq (aref old i) space)) (cl-incf i))
+                (while (and (< j m) (memq (aref new j) space)) (cl-incf j)))
+               ((eq x y) (cl-incf i) (cl-incf j))
+               (t (throw 'mismatch nil)))
+              (emacsvox-lispy--transfer old a i new b j)))
+          t)
+      (when (emacsvox-aural--marked-string-p old)
+        (put-text-property 0 (length new) 'emacsvox-aural--password-source t new))
+      (when (cl-some (lambda (run)
+                       (emacsvox-aural-voice-inaudible-p (plist-get (nth 2 run) 'personality)))
+                     (object-intervals old))
+        (put-text-property 0 (length new) 'personality 'inaudible new)))
+    new))
+
+(defun emacsvox-lispy--rewrite (target original args)
+  "Retain marks on the text TARGET replaces by calling ORIGINAL with ARGS."
+  (let* ((buffer (current-buffer)) ranges
+         (capture
+          (lambda (beg end)
+            (when (and (eq buffer (current-buffer)) (< beg end))
+              (save-match-data
+                (let* ((plain (buffer-substring-no-properties beg end))
+                       (text (emacsvox--protect-choice-text plain beg end)))
+                  (when (or (emacsvox-aural--marked-string-p text)
+                            (text-property-not-all 0 (length text) 'personality nil text))
+                    (push (list (copy-marker beg) (copy-marker end t) text) ranges))))))))
+    (add-hook 'before-change-functions capture nil t)
+    (unwind-protect
+        (apply original args)
+      (when (buffer-live-p buffer)
+        (with-current-buffer buffer
+          (remove-hook 'before-change-functions capture t)
+          (save-match-data
+            (pcase-dolist (`(,start ,end ,old) ranges)
+              (when (and (<= (point-min) start end (point-max)) (< start end)
+                         (not (emacsvox--protect-source-copy old start end)))
+                (let ((new (buffer-substring-no-properties start end)))
+                  (emacsvox--protect-source-copy
+                   (emacsvox-lispy--align target old new) start end)))
+              (set-marker start nil)
+              (set-marker end nil))))))))
+
+(defun emacsvox-lispy--rewrite-around (target original &rest args)
+  "Restore marks before describing the result of TARGET with ARGS."
+  (pcase target
+    ('lispy-stringify
+     (emacsvox-lispy--navigation-around target #'emacsvox-lispy--rewrite target original args))
+    ('lispy-alt-multiline
+     (let ((edit (and (ems-interactive-p target) (buffer-chars-modified-tick))))
+       (prog1 (emacsvox-lispy--rewrite target original args)
+         (when (and edit (/= edit (buffer-chars-modified-tick)))
+           (emacsvox-lispy--structure-feedback)))))
+    (_ (emacsvox-lispy--rewrite target original args))))
+
+(dolist (target '(lispy--normalize-1 lispy-oneline lispy-multiline lispy-alt-multiline
+                  lispy-stringify lispy-unstringify))
+  (push (list target :around (apply-partially #'emacsvox-lispy--rewrite-around target))
+        emacsvox-lispy--advice))
 
 (defun emacsvox--advice-lispy-fill-after (&rest _)
   "speak."
