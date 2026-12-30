@@ -357,7 +357,10 @@ Return output and prompt strings, retaining an unfinished tail privately."
     (setq emacsvox-comint--pending-output "")
     (with-current-buffer buffer
       (set-syntax-table syntax)
+      ;; Comint can mark any unfinished output as a read-only prompt.
+      ;; Only the private copy needs to be editable when the line ends.
       (let ((case-fold-search fold-search)
+            (inhibit-read-only t)
             (inhibit-modification-hooks t))
         (goto-char (point-max))
         (insert prefix)

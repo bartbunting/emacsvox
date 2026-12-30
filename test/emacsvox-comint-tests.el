@@ -962,6 +962,27 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
         (should (equal (emacsvox-comint--pending-output-text) ""))
         (should-not (buffer-live-p accumulator))))))
 
+(ert-deftest emacsvox-comint-read-only-prompt-across-output-chunks ()
+  "Speak a split line without removing protection from the real transcript."
+  (let ((comint-prompt-read-only t))
+    (emacsvox-test--with-comint-output
+     'comint-mode nil
+     (lambda ()
+       (let* ((process (get-buffer-process (current-buffer)))
+              (emacsvox-comint-autospeak t)
+              (emacsvox-comint--pending-string-limit 4)
+              (out (emacsvox-test--command-output
+                    (lambda ()
+                      (interactive)
+                      (comint-output-filter process "Cedar")
+                      (comint-output-filter process " tree\nTest $ ")))))
+         (should (string-search "Cedar tree" (car out)))
+         (should (equal "Test $ Cedar tree\nTest $ Draft text" (buffer-string)))
+         (should-not (get-text-property (process-mark process) 'read-only))
+         (let ((start (- (marker-position (process-mark process)) 7)))
+           (should (get-text-property start 'read-only))
+           (should-error (delete-region start (1+ start)) :type 'text-read-only)))))))
+
 (ert-deftest emacsvox-comint-accumulator-preserves-chunk-and-prompt-semantics ()
   "Short and incremental assembly agree across all divisions of sample output."
   (dolist (case `((,(concat (make-string 40 ?λ) "\nSHELL> ") nil "SHELL> ")
@@ -2442,9 +2463,15 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                                 (overlay-put (make-overlay start (+ start 4)) 'invisible t)
                                 (when (eq case 'folded-mark)
                                   (overlay-put (make-overlay start (+ start 4)) 'secret t)))
-                               ('marked (put-text-property start (+ start 4)
-                                                           'emacsvox-aural--password-source t))
-                               ('replaced (subst-char-in-region start (+ start 4) ?P ?V)))
+                               ;; Simulate a filter editing a protected fragment
+                               ;; without relaxing the following output check.
+                               ('marked
+                                (let ((inhibit-read-only t))
+                                  (put-text-property start (+ start 4)
+                                                     'emacsvox-aural--password-source t)))
+                               ('replaced
+                                (let ((inhibit-read-only t))
+                                  (subst-char-in-region start (+ start 4) ?P ?V))))
                              (comint-output-filter proc "apple\n")))))
                (dolist (trace (list wire history log))
                  (should (string-search "apple" trace))
