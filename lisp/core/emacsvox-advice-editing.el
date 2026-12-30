@@ -670,7 +670,7 @@ Use KEY for repeated requests and preserve native boundary messages."
            (outer (bound-and-true-p emacsvox--message-presenter))
            (emacsvox--message-presenter
             (lambda (args result)
-              (or (and (equal (car args) "%s%s") (stringp result)
+              (or (and (member (car args) '("%s%s" "History item: %d")) (stringp result)
                        (string-prefix-p "History item: " result))
                   (and outer (funcall outer args result))))))
       (prog1 (apply original arguments)

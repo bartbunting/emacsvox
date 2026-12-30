@@ -151,7 +151,8 @@ Speech flushes as you type."
                       ;; Others delegate interactively under their own name.
                       ((or (memq this-command
                                  '(self-insert-command org-self-insert-command
-                                   haskell-indentation-common-electric-command))
+                                   haskell-indentation-common-electric-command
+                                   haskell-interactive-mode-space))
                            (eq (bound-and-true-p ems--interactive-fn-name)
                                'self-insert-command))
                        (prefix-numeric-value current-prefix-arg))

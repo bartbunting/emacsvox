@@ -207,6 +207,10 @@ including on continuation lines."
            haskell-cabal-next-section haskell-cabal-next-subsection
            haskell-cabal-previous-section haskell-cabal-previous-subsection
            haskell-cabal-section-end haskell-forward-sexp haskell-mode-jump-to-def
+           haskell-interactive-mode-bol haskell-interactive-mode-beginning
+           haskell-interactive-mode-prompt-next haskell-interactive-mode-prompt-previous
+           haskell-interactive-mode-error-backward haskell-interactive-mode-error-forward
+           haskell-interactive-switch haskell-interactive-switch-back
            haskell-mode-jump-to-def-or-tag haskell-mode-jump-to-tag
            haskell-mode-tag-find haskell-mode-goto-loc haskell-navigate-imports
            haskell-navigate-imports-go haskell-navigate-imports-return))
@@ -222,9 +226,60 @@ including on continuation lines."
         emacsvox--advice-haskell-cabal-mode-after)
       emacsvox-haskell--advice)
 
-;;; haskell-debugger:
+;;; Interactive input
 
-;;; haskell-interactive
+(defvar haskell-interactive-mode-prompt-start)
+(defvar haskell-interactive-mode-old-prompt-start)
+(defvar emacsvox-haskell--copying nil
+  "Non-nil when copying the current line to the prompt.")
+
+(defun emacsvox-haskell--history-entry (args)
+  "Keep marks on the history copy in ARGS.  Leave the process input alone."
+  ;; Haskell Mode has already advanced the prompt to the end of the input.
+  (let ((start haskell-interactive-mode-old-prompt-start))
+    (if (and (markerp start) (eq (marker-buffer start) (current-buffer))
+             (<= (point-min) start (point-max)))
+        (list (emacsvox--protect-choice-text (car args) start (point-max)))
+      args)))
+
+(defun emacsvox-haskell--prompt-copy (args)
+  "Keep marks on the line in ARGS when copying it to the prompt."
+  ;; Haskell Mode strips the prompt if present, keeping the line's suffix.
+  (if-let* (emacsvox-haskell--copying
+            (end (pos-eol))
+            (start (- end (length (car args))))
+            ((>= start (pos-bol))))
+      (list (emacsvox--protect-choice-text (car args) start end))
+    args))
+
+(defun emacsvox-haskell--input-start ()
+  "Return the start of the recalled input or the prompt if the input is empty."
+  (let ((start haskell-interactive-mode-prompt-start))
+    (when (and (markerp start) (eq (marker-buffer start) (current-buffer))
+               (<= (point-min) start (point-max)))
+      (if (< start (point-max))
+          (marker-position start)
+        (save-excursion (goto-char start) (pos-bol))))))
+
+(defun emacsvox-haskell--copy-line (original &rest args)
+  "Read the line copied by ORIGINAL with ARGS, including through Return."
+  (let ((emacsvox-haskell--copying t)
+        (target (if (eq ems--interactive-fn-name 'haskell-interactive-mode-return)
+                    'haskell-interactive-mode-return
+                  'haskell-interactive-copy-to-prompt)))
+    (apply #'emacsvox--repl-history-around
+           'haskell 'haskell-history #'emacsvox-haskell--input-start target original args)))
+
+(dolist (entry '((haskell-interactive-mode-history-add :filter-args emacsvox-haskell--history-entry)
+                 (haskell-interactive-mode-set-prompt :filter-args emacsvox-haskell--prompt-copy)
+                 (haskell-interactive-copy-to-prompt :around emacsvox-haskell--copy-line)))
+  (push entry emacsvox-haskell--advice))
+
+(dolist (target '(haskell-interactive-mode-history-previous haskell-interactive-mode-history-next))
+  (push (list target :around
+              (apply-partially #'emacsvox--repl-history-around
+                               'haskell 'haskell-history #'emacsvox-haskell--input-start target))
+        emacsvox-haskell--advice))
 
 ;;; Haskell and Cabal edits
 
@@ -266,8 +321,8 @@ including on continuation lines."
         (advice-add target where function '((name . emacsvox)))))))
 
 (dolist (feature '(haskell-mode haskell haskell-commands haskell-navigate-imports
-                   haskell-cabal haskell-indentation
-                   haskell-align-imports haskell-sort-imports))
+                   haskell-cabal haskell-indentation haskell-interactive-mode
+                   haskell-session haskell-align-imports haskell-sort-imports))
   (eval `(with-eval-after-load ',feature
            (emacsvox-haskell--install-advice))))
 
