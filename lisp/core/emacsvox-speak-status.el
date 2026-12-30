@@ -60,6 +60,52 @@ speech library load independently during native compilation.")
 
 ;;; Helper: Speak Frame Title
 
+(defun emacsvox-speak--styled-text (text)
+  "Keep each run of speech properties in styled title TEXT.
+Within :propertize, Emacs applies the first character's properties to
+the whole string.  Give it separate strings, keeping each %-escape intact."
+  (if (not (and (next-property-change 0 text)
+                (or (emacsvox-aural--marked-string-p text)
+                    (text-property-not-all 0 (length text) 'personality nil text))))
+      text
+    (let ((start 0) (size (length text)) parts)
+      (save-match-data
+        (while (< start size)
+          (let* ((end (next-property-change start text size))
+                 (escape (cl-position ?% text :start start :end end)))
+            (when escape
+              (setq end (if (and (= escape start)
+                                 (string-match (rx "%" (* (any "0-9")) anychar) text start))
+                            (match-end 0)
+                          (if (= escape start) size escape))))
+            (let ((part (substring text start end)))
+              ;; A mark inside a format code covers the expanded field.
+              (when (next-property-change 0 part)
+                (dolist (prop '(secret emacsvox-aural--password-source
+                                emacsvox--overlay-secret personality))
+                  (when-let* ((pos (text-property-not-all 0 (length part) prop nil part)))
+                    (put-text-property 0 (length part) prop (get-text-property pos prop part)
+                                       part))))
+              (push part parts))
+            (setq start end))))
+      (nreverse parts))))
+
+(defun emacsvox-speak--title-format (form &optional styled parents)
+  "Preserve marks in styled strings of FORM without evaluating Lisp.
+STYLED means that a surrounding field supplies properties.  PARENTS
+tracks nested forms so a circular reference cannot recurse forever."
+  (cond
+   ((stringp form) (if styled (emacsvox-speak--styled-text form) form))
+   ((or (not (consp form)) (eq (car form) :eval) (memq form parents)
+        (not (proper-list-p form))) form)
+   ((eq (car form) :propertize)
+    (cons :propertize
+          (cons (emacsvox-speak--title-format (cadr form) t (cons form parents))
+                (cddr form))))
+   (t
+    (let ((path (cons form parents)))
+      (mapcar (lambda (item) (emacsvox-speak--title-format item styled path)) form)))))
+
 (defun emacsvox-speak--format-frame-title (&optional window)
   "Format the current buffer's title for WINDOW without losing its properties."
   ;; Emacs 30 needs a face to distinguish adjacent %b fields in plain
@@ -67,7 +113,8 @@ speech library load independently during native compilation.")
   (let ((plain (or (stringp frame-title-format)
                    (and (proper-list-p frame-title-format)
                         (seq-every-p #'stringp frame-title-format)))))
-    (format-mode-line frame-title-format (and plain 'default) window (current-buffer))))
+    (format-mode-line (emacsvox-speak--title-format frame-title-format)
+                      (and plain 'default) window (current-buffer))))
 
 (defun emacsvox-speak--frame-title (frame)
   "Return FRAME's visible title with redaction marks intact."
@@ -349,7 +396,8 @@ name, or just the title or author as a separate field."
          (name (and protected (car emacsvox-aural--protected-source-name)))
          ;; Giving Emacs 30 a face keeps even adjacent %b expansions in
          ;; distinct intervals.  Preserve all explicit voices and faces.
-         (text (if literal form (format-mode-line form (and name 'default)))))
+         (text (if literal form
+                 (format-mode-line (emacsvox-speak--title-format form) (and name 'default)))))
     (when (and name (equal name (buffer-name)))
       (let ((property 'emacsvox-aural--password-source)
             (copies (cl-loop for (from to) in (object-intervals text)
@@ -488,7 +536,8 @@ the marked name and remaining detail, or nil without a whole field."
   (emacsvox-speak--protect-header-names
    (if (and (stringp header-line-format) (not (string-search "%" header-line-format)))
        header-line-format
-     (format-mode-line header-line-format nil nil (current-buffer)))))
+     (format-mode-line (emacsvox-speak--title-format header-line-format)
+                       nil nil (current-buffer)))))
 
 (defun emacsvox-speak--destination-text ()
   "Return the protected buffer name and distinct header detail for a move.

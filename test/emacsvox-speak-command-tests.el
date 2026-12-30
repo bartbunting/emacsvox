@@ -388,6 +388,47 @@
         (with-current-buffer buffer (set-buffer-modified-p nil))
         (kill-buffer buffer)))))
 
+(ert-deftest emacsvox-speak-status-graphical-styled-fields-keep-speech-marks ()
+  "Keep only the indicated spans private or silent when Emacs styles a field."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((voice-lock-mode t))
+        (dolist (prefix '("" "North " "%3b%% "))
+          (let* ((text (concat prefix (propertize "Pears" 'secret t) " South "
+                               (propertize "Muted" 'personality 'inaudible) " West"))
+                 (field (list :propertize text 'face 'bold))
+                 (original (copy-sequence text)))
+            (dolist (form (list field (list "East " field)
+                                (list 'emacs-version (list 80 field))
+                                (list :propertize (list "Start " text) 'face 'italic)))
+              (let* ((header-line-format form) (frame-title-format form)
+                     (mode-line-format form) (expected (format-mode-line form))
+                     (out (emacsvox-test--command-output #'emacsvox-speak-header-line)))
+                (emacsvox-test--check-live-only out "Pears")
+                (should-not (string-search "Muted" (car out)))
+                (dolist (word '("South" "West"))
+                  (should (string-search word (car out)))
+                  (should (string-search word (nth 2 out))))
+                (dolist (label (list (emacsvox-speak--formatted-header)
+                                     (emacsvox-speak--format-frame-title)
+                                     (emacsvox-speak--format-status mode-line-format)))
+                  (should (equal expected label))
+                  (should-not (string-search "Pears" (emacsvox-aural--feedback-copy label)))
+                  (should (eq 'inaudible
+                              (get-text-property (string-search "Muted" label)
+                                                 'personality label)))
+                  (should-not (get-text-property (string-search "West" label)
+                                                 'personality label)))
+                (should (equal-including-properties text original))))))
+        (let* ((code (concat "%" (propertize "b" 'secret t) " South"))
+               (header-line-format (list :propertize code 'face 'italic))
+               (header (emacsvox-speak--formatted-header)))
+          (should (equal header (format-mode-line header-line-format)))
+          (should (equal "hidden password South" (emacsvox-aural--feedback-copy header))))))))
+
 (ert-deftest emacsvox-speak-status-battery-crossing-alerts-once ()
   "Start with fresh hook state and follow real battery updates across charges."
   (require 'battery)
