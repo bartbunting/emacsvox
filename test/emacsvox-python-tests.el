@@ -374,6 +374,10 @@
                    "Left shifted block containing 1 line" shift-left)
                   (python-indent-shift-left 0 "    x" 1 "    x" nil nil)
                   (python-indent-shift-right 0 "x" 1 "x" nil nil)
+                  (indent-region nil "def a():\n  x\n" 1 "def a():\n    x\n"
+                   "Indented region containing 2 lines" indent-region)
+                  (indent-for-tab-command nil "def a():\n  x\n" 1 "def a():\n    x\n"
+                   "Indented region containing 2 lines" indent-region)
                   (indent-region nil "def a():\n    x\n" 1 "def a():\n    x\n" nil nil)))
     (pcase-let ((`(,cmd ,prefix ,text ,start ,result ,label ,kind) case))
       (with-temp-buffer
@@ -382,7 +386,8 @@
         (insert text)
         (goto-char start)
         (push-mark (point-max) t t)
-        (let* ((out (emacsvox-test--command-output cmd prefix))
+        (let* ((transient-mark-mode t)
+               (out (emacsvox-test--command-output cmd prefix))
                (plans (cadr out)))
           (should (equal result (buffer-string)))
           (if (not label)

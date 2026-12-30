@@ -173,8 +173,8 @@
     left-char right-char backward-char forward-char
     forward-word right-word backward-word left-word
     beginning-of-buffer end-of-buffer
-    tab-to-tab-stop indent-for-tab-command reindent-then-newline-and-indent
-    indent-sexp indent-pp-sexp indent-region indent-relative
+    tab-to-tab-stop reindent-then-newline-and-indent
+    indent-sexp indent-pp-sexp indent-relative
     backward-sentence forward-sentence
     forward-paragraph backward-paragraph
     forward-list backward-list up-list backward-up-list down-list
@@ -215,6 +215,8 @@
     (beginning-of-defun :around emacsvox--advice-beginning-of-defun-around)
     (end-of-defun :around emacsvox--advice-end-of-defun-around)
     (insert-char :after emacsvox--advice-insert-char-after)
+    (indent-for-tab-command :around emacsvox--advice-indent-for-tab-command-around)
+    (indent-region :around emacsvox--advice-indent-region-around)
     (kill-word :around emacsvox--advice-kill-word-around)
     (backward-kill-word :around emacsvox--advice-backward-kill-word-around)
     (kill-sexp :around emacsvox--advice-kill-sexp-around)
@@ -421,20 +423,82 @@
         'deleted)))
     (should-not events)))
 
-(ert-deftest emacsvox-core-indent-advice-preserves-feedback-order ()
-  "Indentation advice emits its icon before speaking the current column."
-  (let ((ems--interactive-fn-name 'indent-for-tab-command)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-current-column)
-               (lambda () (push 'speak-current-column events))))
-      (emacsvox--advice-indent-for-tab-command-after)
-      ;; The interactive marker was consumed by the first invocation.
-      (emacsvox--advice-indent-for-tab-command-after))
-    (should
-     (equal
-      (nreverse events) '((icon fill-object) speak-current-column)))))
+(ert-deftest emacsvox-core-tab-reports-the-resulting-column-once ()
+  "Tab can indent, insert whitespace or move point past the indentation."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (insert "abc")
+    (let ((tab-always-indent t) (tab-width 4) (indent-tabs-mode nil)
+          (emacsvox-speak-messages t) (inhibit-message nil) (emacsvox-last-message nil)
+          (indent-line-function (lambda () (indent-line-to 2))))
+      (let* ((out (emacsvox-test--command-output 'indent-for-tab-command))
+             (wire (car out)) (cue (string-search "/fill-object." wire)))
+        (should (equal "  abc" (buffer-string)))
+        (should (= 1 (length (cadr out))))
+        (should cue)
+        (when (display-graphic-p)
+          (should (string-search "Column 2" wire cue))
+          (should-not (string-match "^s$" wire cue))))
+      (should-not (cadr (emacsvox-test--command-output 'indent-for-tab-command)))
+      (goto-char (point-max))
+      (let* ((tab-always-indent nil)
+             (out (emacsvox-test--command-output 'indent-for-tab-command)))
+        (should (equal "  abc   " (buffer-string)))
+        (should (= 1 (length (cadr out))))
+        (when (display-graphic-p) (should (string-search "Column 8" (car out)))))
+      (goto-char 1)
+      (let* ((out (emacsvox-test--command-output 'indent-for-tab-command))
+             (plan (car (cadr out))))
+        (should (= 2 (current-column)))
+        (should (eq 'navigation (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                          :occasion)))))))
+
+(ert-deftest emacsvox-core-tab-leaves-completion-in-charge ()
+  "Report the completed field or the native failure without a column echo."
+  (require 'emacsvox-test-speech)
+  (dolist (input '("Pea" "Apple"))
+    (with-temp-buffer
+      (insert input)
+      (overlay-put (make-overlay (point-min) (point)) 'secret t)
+      (let* ((emacsvox-speak-messages t) (inhibit-message nil) (emacsvox-last-message nil)
+             (tab-always-indent 'complete) (tab-first-completion 'eol)
+             (completion-styles '(basic)) (indent-line-function #'ignore) (calls 0)
+             (completion-at-point-functions
+              (list (lambda () (cl-incf calls) (list (pos-bol) (point) '("Pears")))))
+             (out (emacsvox-test--command-output 'indent-for-tab-command))
+             (wire (car out)))
+        (should (= 1 calls))
+        (should-not (string-search "/fill-object." wire))
+        (should-not (string-search "Column" wire))
+        (if (equal input "Pea")
+            (progn
+              (should (equal "Pears" (buffer-string)))
+              (should (= 1 (length (cadr out))))
+              (should (string-search "/complete." wire))
+              (emacsvox-test--check-live-only out "Pears"))
+          (should (equal input (buffer-string)))
+          (when (display-graphic-p) (should (string-search "No match" wire))))))))
+
+(ert-deftest emacsvox-core-tab-and-region-indent-share-feedback ()
+  "Confirm a changed selection once and leave unchanged selections quiet."
+  (require 'emacsvox-test-speech)
+  (dolist (command '(indent-region indent-for-tab-command))
+    (with-temp-buffer
+      (insert "Apple\nPears\n")
+      (let ((emacsvox-speak-messages t) (inhibit-message nil) (emacsvox-last-message nil)
+            (transient-mark-mode t) (indent-region-function nil)
+            (indent-line-function (lambda () (indent-line-to 2))))
+        (goto-char 1) (set-mark (point-max))
+        (let* ((out (emacsvox-test--command-output command))
+               (wire (car out)))
+          (should (equal (buffer-string) "  Apple\n  Pears\n"))
+          (should (= 1 (length (cadr out))))
+          (should (string-search "/fill-object." wire))
+          (should-not (string-match-p "/time\\.\\|Indenting region\\|Column" wire))
+          (when (display-graphic-p) (should (string-search "Indented region" wire))))
+        (goto-char 1) (set-mark (point-max))
+        (should-not (cadr (emacsvox-test--command-output command)))))))
+
 
 (ert-deftest emacsvox-comment-dwim-speaks-active-region ()
   "Interactive comment DWIM speaks the affected region before its icon."

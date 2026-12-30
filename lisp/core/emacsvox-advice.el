@@ -619,9 +619,14 @@ When on a close delimiter, speak matching delimiter after a small delay. "
   (unless (and (derived-mode-p 'agent-shell-mode) (= (point) (point-max)))
     (tts-notify (emacsvox-get-current-percentage-verbosely))))
 
+(advice-add 'indent-for-tab-command :around #'emacsvox--advice-indent-for-tab-command-around
+            '((name . emacsvox)))
+(advice-add 'indent-region :around #'emacsvox--advice-indent-region-around
+            '((name . emacsvox)))
+
 (emacsvox-advice--define-interactive-after-advice
-    (tab-to-tab-stop indent-for-tab-command reindent-then-newline-and-indent
-     indent-sexp indent-pp-sexp indent-region indent-relative)
+    (tab-to-tab-stop reindent-then-newline-and-indent
+     indent-sexp indent-pp-sexp indent-relative)
     "Speak the current column after indenting."
   (emacsvox-icon 'fill-object)
   (emacsvox-speak-current-column))

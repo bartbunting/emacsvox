@@ -660,6 +660,46 @@ Count the range in ARGUMENTS before ORIGINAL can move its end."
         result))))
 
 (defvar emacsvox--message-presenter)
+(defvar emacsvox--quiet-progress-text)
+
+(defun emacsvox--advice-indent-for-tab-command-around (original &rest args)
+  "Report the column reached by ORIGINAL with ARGS unless Tab completed a field."
+  (cond
+   ((not (eq ems--interactive-fn-name 'indent-for-tab-command))
+    (apply original args))
+   ((use-region-p)
+    (setq ems--interactive-fn-name 'indent-region)
+    (apply original args))
+   (t
+    (let* ((start (point))
+           (source (current-buffer))
+           (edit (emacsvox--format-result original args)))
+      ;; Completion consumes the marker, even when it reports no match.
+      (when (and (ems-interactive-p 'indent-for-tab-command)
+                 (eq source (current-buffer)) (or (cdr edit) (/= start (point))))
+        (emacsvox-speak--echo-result
+         (or emacsvox-aural-module 'core) (format "Column %d" (current-column))
+         (if (cdr edit) '(:events (object-changed)) '(:events (focus-entered)))
+         (if (cdr edit) 'edit 'navigation) 'fill-object))
+      (car edit)))))
+
+(defun emacsvox--advice-indent-region-around (original &rest args)
+  "Report one completed indentation when ORIGINAL with ARGS changes the region."
+  (if (not (eq ems--interactive-fn-name 'indent-region))
+      (apply original args)
+    (let* ((emacsvox--quiet-progress-text "Indenting region...")
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (message result)
+              (or (and outer (funcall outer message result))
+                  (equal result "Indenting region...done"))))
+           (edit (emacsvox--format-result original args)))
+      ;; A mode such as Python can report a more specific result.
+      (when (and (ems-interactive-p 'indent-region) (cdr edit))
+        (emacsvox-speak--echo-result
+         (or emacsvox-aural-module 'core) "Indented region"
+         '(:events (object-changed)) 'edit 'fill-object))
+      (car edit))))
 
 (defun emacsvox--repl-return-result
     (module position start current output-start output-end prompt)

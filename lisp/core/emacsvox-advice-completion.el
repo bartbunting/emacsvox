@@ -490,6 +490,9 @@ the range passed to Emacs without requesting completions a second time."
 (defun emacsvox--advice-completion-at-point-around
     (original &rest arguments)
   "Speak text completed by an interactive `completion-at-point' call."
+  (when (eq ems--interactive-fn-name 'indent-for-tab-command)
+    ;; Let the completion provider own Tab, including its no-match message.
+    (setq ems--interactive-fn-name 'completion-at-point))
   (if (memq ems--interactive-fn-name '(completion-at-point dabbrev-completion))
       (emacsvox-advice-completion--in-region ems--interactive-fn-name original arguments)
     (apply original arguments)))
