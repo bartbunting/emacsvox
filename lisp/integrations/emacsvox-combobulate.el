@@ -76,10 +76,17 @@
   combobulate-vanish-node
   )
 
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-combobulate--present-line (&optional selection)
+  "Read the line with point highlighted, including the SELECTION cue after a move."
+  (let ((emacsvox-show-point t))
+    (emacsvox-speak--present-physical-line
+     nil (when selection (list (emacsvox-aural-compatibility-icon 'select-object))))))
+
 (defun emacsvox-combobulate-speak-line ()
   "Speak"
-  (let ((emacsvox-show-point  t))
-    (emacsvox-speak-line)))
+  (emacsvox-combobulate--present-line))
 
 (defconst emacsvox-combobulate--advice-targets
   '(combobulate-navigate-beginning-of-defun
@@ -92,26 +99,21 @@
     combobulate-navigate-up)
   "Current Combobulate navigation commands.")
 
-(cl-loop
- for target in emacsvox-combobulate--advice-targets
- for advice-function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "Speak after navigating with Combobulate."
-     (when (ems-interactive-p ',target)
-       (emacsvox-icon 'select-object)
-       (emacsvox-combobulate-speak-line)))))
+(defun emacsvox-combobulate--navigate (command original &rest arguments)
+  "Read the destination if COMMAND moves point in ORIGINAL with ARGUMENTS."
+  (let ((start (and (ems-interactive-p command) (point))))
+    (prog1 (apply original arguments)
+      (when (and start (/= start (point)))
+        (let ((emacsvox-aural-submission-module 'combobulate)
+              (emacsvox-aural-submission-occasion 'navigation))
+          (emacsvox-combobulate--present-line t))))))
 
 (defun emacsvox-combobulate--install-advice ()
   "Install advice after the optional Combobulate package loads."
   (dolist (target emacsvox-combobulate--advice-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (when (and (fboundp target)
-                 (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox)))))))
+    (when (and (fboundp target) (not (advice-member-p 'emacsvox target)))
+      (advice-add target :around (apply-partially #'emacsvox-combobulate--navigate target)
+                  '((name . emacsvox))))))
 
 (with-eval-after-load 'combobulate
   (emacsvox-combobulate--install-advice))

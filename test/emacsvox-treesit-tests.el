@@ -15,22 +15,28 @@
        '(treesit-end-of-defun
          treesit-beginning-of-defun
          treesit-forward-sexp))
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (should (commandp target))
-      (should (advice-member-p function target)))))
+    (should (commandp target))
+    (should (advice-member-p 'emacsvox target))))
 
 (ert-deftest emacsvox-treesit-feedback-is-target-aware ()
-  (let ((ems--interactive-fn-name 'treesit-beginning-of-defun) events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-treesit-end-of-defun-after)
-      (emacsvox--advice-treesit-beginning-of-defun-after)
-      (emacsvox--advice-treesit-forward-sexp-after))
-    (should
-     (equal (nreverse events) '(large-movement line)))))
+  "Read an interactive movement once and keep a repeated boundary quiet."
+  (with-temp-buffer
+    (insert "First " (propertize "Pear" 'secret t) "\nSecond")
+    (let ((emacsvox-speak-messages nil)
+          (treesit-defun-skipper nil))
+      (cl-letf (((symbol-function 'treesit-beginning-of-thing)
+                 (lambda (&rest _) (goto-char (point-min)) t)))
+        (let* ((out (emacsvox-test--command-output #'treesit-beginning-of-defun))
+               (wire (car out)))
+          (should (bobp))
+          (emacsvox-test--check-live-only out "Pear")
+          (should (< (string-search "/large-movement." wire) (string-search "Pear" wire)))
+          (should (length= (nth 1 out) 1)))
+        (should-not (nth 1 (emacsvox-test--command-output #'treesit-beginning-of-defun)))
+        (goto-char (point-max))
+        (should-not (nth 1 (emacsvox-test--command-output
+                            (lambda () (interactive) (treesit-beginning-of-defun 1)))))
+        (should (bobp))))))
 
 (ert-deftest emacsvox-treesit-inspect-reads-fresh-node-as-text ()
   "Read the node immediately on entry and treat a percent sign literally."

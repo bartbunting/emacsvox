@@ -46,19 +46,21 @@
 
 ;;;  Advice Interactive Commands:
 
-(cl-loop
- for target in
- '(treesit-end-of-defun treesit-beginning-of-defun treesit-forward-sexp)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Speak after an interactive tree-sitter navigation command."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'large-movement)
-         (emacsvox-speak-line)))
-     (advice-add ',target :after #',function))))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-treesit--navigate (command original &rest arguments)
+  "Read the destination if COMMAND moves point in ORIGINAL with ARGUMENTS."
+  (let ((start (and (ems-interactive-p command) (point))))
+    (prog1 (apply original arguments)
+      (when (and start (/= start (point)))
+        (let ((emacsvox-aural-submission-module 'treesit)
+              (emacsvox-aural-submission-occasion 'navigation))
+          (emacsvox-speak--present-physical-line
+           nil (list (emacsvox-aural-compatibility-icon 'large-movement))))))))
+
+(dolist (command '(treesit-end-of-defun treesit-beginning-of-defun treesit-forward-sexp))
+  (advice-add command :around (apply-partially #'emacsvox-treesit--navigate command)
+              '((name . emacsvox))))
 
 ;;; Interactive Helpers:
 
