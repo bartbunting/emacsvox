@@ -112,13 +112,88 @@
   "Current Sage shell targets and their native advice functions.")
 (setq emacsvox-sage--advice nil)
 
-(defun emacsvox--advice-sage-shell-help:describe-symbol-after (&rest _)
-  "speak."
-  (with-current-buffer (window-buffer (selected-window))
-    (emacsvox-icon 'help) (emacsvox-speak-buffer)))
+(defvar sage-shell-help:help-contents-list)
+(defvar sage-shell-help:help-contents-list-index)
+(defvar emacsvox-sage--topic nil)
+(defvar emacsvox-sage--page nil)
+(declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
+(declare-function emacsvox--protect-source-copy "emacsvox-advice-completion")
+(declare-function emacsvox-speak--buffer "emacsvox-speak")
 
-(push '(sage-shell-help:describe-symbol :after
-        emacsvox--advice-sage-shell-help:describe-symbol-after)
+(defun emacsvox-sage--topic (name)
+  "Keep speech marks on NAME from the selected source or shell input."
+  (with-selected-window (selected-window)
+    (save-match-data
+      (save-excursion
+        (let ((case-fold-search nil) (end (pos-eol)) (start (pos-bol))
+              (pattern (concat "\\_<" (regexp-quote name) "\\_>")))
+          (goto-char (min end (+ (point) (length name))))
+          (if (and (not (string-empty-p name))
+                   (or (re-search-backward pattern start t)
+                       (re-search-forward pattern end t)))
+              (emacsvox--protect-choice-text name (match-beginning 0) (match-end 0))
+            name))))))
+
+(defun emacsvox-sage--help-page (&rest _)
+  "Protect the new page before Sage copies it into Help history."
+  (when emacsvox-sage--topic
+    (setq emacsvox-sage--page (current-buffer))
+    (emacsvox--protect-symbol-copies emacsvox-sage--topic (point-min) (point-max))
+    ;; Sage reuses the last history entry when only properties changed.
+    (when-let* ((last (car sage-shell-help:help-contents-list))
+                ((emacsvox--protect-source-copy last (point-min) (point-max))))
+      (setcar sage-shell-help:help-contents-list (buffer-substring (point-min) (point-max))))))
+
+(push '(sage-shell-help:help-buffer-init :after emacsvox-sage--help-page)
+      emacsvox-sage--advice)
+
+(defun emacsvox-sage--read-page (page)
+  "Read PAGE only when Sage selected it."
+  (when (eq page (window-buffer))
+    (with-current-buffer page
+      (let ((emacsvox-aural-module 'sage))
+        (emacsvox-speak--buffer nil 'help)))))
+
+(defun emacsvox-sage--describe (original name &rest args)
+  "Read Help from ORIGINAL for NAME with ARGS once, without rereading input."
+  (if (not (or (ems-interactive-p 'sage-shell:help)
+               (ems-interactive-p 'emacsvox-sage-describe-symbol)
+               (ems-interactive-p 'sage-shell:send-input)))
+      (apply original name args)
+    (let* ((emacsvox-sage--topic (emacsvox-sage--topic name))
+           (emacsvox-sage--page nil)
+           (emacsvox--newline-echo-count 0)
+           ;; Sage formats the error before calling message.  Keep marks
+           ;; on that copy without changing the expression sent to Sage.
+           (missing (format "Object %s not found." emacsvox-sage--topic))
+           (show (symbol-function 'message)))
+      (prog1
+          (cl-letf (((symbol-function 'message)
+                     (lambda (format-string &rest values)
+                       (if (and (null values) (equal missing format-string))
+                           (funcall show "%s" missing)
+                         (apply show format-string values)))))
+            (apply original name args))
+        (emacsvox-sage--read-page emacsvox-sage--page)))))
+
+(push '(sage-shell-help:describe-symbol :around emacsvox-sage--describe)
+      emacsvox-sage--advice)
+
+(defun emacsvox-sage--history (original &rest args)
+  "Read the history destination reached by ORIGINAL with ARGS."
+  (let ((before sage-shell-help:help-contents-list-index)
+        (emacsvox--newline-echo-count 0))
+    (prog1 (apply original args)
+      (when (and (or (ems-interactive-p 'sage-shell-help:forward-history)
+                     (ems-interactive-p 'sage-shell-help:backward-history)
+                     (ems-interactive-p 'push-button))
+                 (/= before sage-shell-help:help-contents-list-index)
+                 (<= 0 sage-shell-help:help-contents-list-index)
+                 (< sage-shell-help:help-contents-list-index
+                    (length sage-shell-help:help-contents-list)))
+        (emacsvox-sage--read-page (current-buffer))))))
+
+(push '(sage-shell-help:forward-history :around emacsvox-sage--history)
       emacsvox-sage--advice)
 
 (defun emacsvox-sage--register-after-group (targets feedback)
@@ -132,16 +207,6 @@
           (when (ems-interactive-p ',target)
             (,feedback))))
       (push (list target :after advice-function) emacsvox-sage--advice))))
-
-(defun emacsvox-sage--help-feedback ()
-  "Speak a Sage help buffer."
-  (emacsvox-icon 'help)
-  (emacsvox-speak-buffer))
-
-(emacsvox-sage--register-after-group
- '(sage-shell-help:forward-history sage-shell-help:backward-history
-   sage-shell:help)
- #'emacsvox-sage--help-feedback)
 
 ;;;  Advice sage-edit:
 
@@ -213,9 +278,12 @@ Keep Sage's choice of process and any existing callback in ARGUMENTS."
 
 ;;;  sage comint interaction:
 
+(defvar emacsvox--message-presenter)
+
 (defun emacsvox-sage--indent-input (original &rest arguments)
-  "Keep the newline inserted by ORIGINAL in Sage's indentation buffer quiet."
-  (let ((emacsvox--newline-echo-count 0))
+  "Keep indentation guesses and newlines from ORIGINAL's scratch buffer quiet."
+  (let ((emacsvox--newline-echo-count 0)
+        (emacsvox--message-presenter #'always))
     (apply original arguments)))
 
 (push '(sage-shell:send-line-to-indenting-buffer-and-indent :around

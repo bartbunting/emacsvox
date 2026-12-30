@@ -293,5 +293,64 @@
        (should (string-search "Result" (car out)))
        (should (= 1 (length (cadr out))))))))
 
+(ert-deftest emacsvox-sage-help-selection-and-history ()
+  "Read just the selected page and preserve marked names across history."
+  (emacsvox-test--with-sage
+   (lambda (shell _process)
+     (let* ((sage-shell-help:help-buffer-name (generate-new-buffer-name " *Sage Help*"))
+            (sage-shell-help:help-contents-list nil)
+            (sage-shell-help:help-contents-list-index 0)
+            (emacsvox-speak-messages nil)
+            (name "Pears")
+            (sage-shell:help-completion-function
+             (lambda () (sage-shell-help:describe-symbol name))))
+       (unwind-protect
+           (cl-letf (((symbol-function 'sage-shell:send-command-to-string)
+                      (lambda (command &rest _)
+                        (cond
+                         ((string-search "print_source_line" command) "3")
+                         ((equal name "Missing") "Object `Missing` not found.")
+                         (t (format "Help for %s and details\n" name))))))
+             (insert name)
+             ;; The page is already in history when the name acquires a mark.
+             (let ((out (emacsvox-test--command-output 'sage-shell:help)))
+               (should (string-search "Help for Pears" (car out)))
+               (should-not (string-search "Previous" (car out)))
+               (should (= 1 (length (cadr out)))))
+             (switch-to-buffer shell)
+             (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+             (emacsvox-test--check-live-only (emacsvox-test--command-output 'sage-shell:help)
+                                             "Pears")
+             (switch-to-buffer shell)
+             (setq name "Missing")
+             (insert " Missing")
+             (overlay-put (make-overlay (- (point) 7) (point)) 'secret t)
+             (let* ((emacsvox-speak-messages t) (inhibit-message nil)
+                    (emacsvox-last-message nil)
+                    (out (emacsvox-test--command-output 'sage-shell:help)))
+               (should-not (string-match-p "Previous\\|Pears" (car out)))
+               (when (display-graphic-p) (emacsvox-test--check-live-only out "Missing"))
+               (with-current-buffer (messages-buffer)
+                 (save-excursion
+                   (goto-char (point-max))
+                   (search-backward "Object Missing not found.")
+                   (should (emacsvox-aural--marked-at-p (+ 7 (point)))))))
+             (setq name "Next")
+             (let ((out (emacsvox-test--command-output 'sage-shell:help)))
+               (should (string-search "Help for Next" (car out))))
+             (with-current-buffer (window-buffer)
+               (should (derived-mode-p 'sage-shell:help-mode))
+               (search-forward "[back]")
+               (backward-char)
+               (emacsvox-test--check-live-only
+                (emacsvox-test--command-output 'push-button) "Pears")
+               (should-not (cadr (emacsvox-test--command-output
+                                  'sage-shell-help:backward-history 0)))
+               (should (string-search
+                        "Help for Next" (car (emacsvox-test--command-output
+                                              'sage-shell-help:forward-history))))))
+         (when-let* ((page (get-buffer sage-shell-help:help-buffer-name)))
+           (kill-buffer page)))))))
+
 (provide 'emacsvox-sage-tests)
 ;;; emacsvox-sage-tests.el ends here
