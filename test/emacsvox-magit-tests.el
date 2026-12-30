@@ -2380,7 +2380,8 @@
           (switch-to-buffer (magit-status-setup-buffer directory))
           (setq emacsvox-magit-test--calls nil)
           (if failure
-              (funcall-interactively #'magit-stage-modified)
+              (let ((emacsvox-speak-messages t))
+                (funcall-interactively #'magit-stage-modified))
             ;; A command that returns without invoking Git has no outcome
             ;; to treat as successful, even in a populated Magit view.
             (let ((ems--interactive-fn-name 'magit-stage))
@@ -2410,7 +2411,8 @@
   (emacsvox-magit-test--with-repository
     (write-region "modified\n" nil "sample.txt" nil 'silent)
     (write-region "" nil ".git/index.lock" nil 'silent)
-    (funcall-interactively #'magit-stage-modified)
+    (let ((emacsvox-speak-messages t))
+      (funcall-interactively #'magit-stage-modified))
     (should (string-empty-p (emacsvox-magit-test--git "diff" "--cached" "--name-only")))
     (should (equal (emacsvox-magit-test--staging-messages t) '("Failed to stage changes")))
     (let ((facts (plist-get (cdar emacsvox-magit-test--calls) :facts)))
@@ -2574,7 +2576,8 @@
   (emacsvox-magit-test--with-repository
     (emacsvox-magit-test--git "remote" "add" "origin"
                              (expand-file-name "missing-remote.git"))
-    (let ((other (expand-file-name "second/")))
+    (let ((other (expand-file-name "second/"))
+          (emacsvox-speak-messages t))
       (make-directory other)
       (let ((default-directory other)) (emacsvox-magit-test--git "init" "-q"))
       (funcall-interactively #'magit-repolist-fetch (list directory other)))
@@ -2587,7 +2590,8 @@
   (emacsvox-magit-test--with-repository
     (emacsvox-magit-test--git "remote" "add" "origin"
                              (expand-file-name "missing-remote.git"))
-    (funcall-interactively #'magit-repolist-fetch (list directory))
+    (let ((emacsvox-speak-messages t))
+      (funcall-interactively #'magit-repolist-fetch (list directory)))
     (should (equal (emacsvox-magit-test--failed-fetch-messages)
                    '("Fetching 1 repository" "Failed to fetch 1 repository")))))
 
