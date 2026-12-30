@@ -215,5 +215,83 @@
                         "First" (car (emacsvox-test--command-output 'sage-shell:output-backward))))))
          (kill-buffer sage-shell:list-outputs-buffer))))))
 
+(defun emacsvox-test--sage-reply (process text)
+  "Pass TEXT to Sage's filter for PROCESS and capture its feedback."
+  (emacsvox-test--command-output
+   (lambda () (interactive) (sage-shell:output-filter process text))))
+
+(ert-deftest emacsvox-sage-read-completed-replies ()
+  "Read a split result once, with its source marks and without its prompt."
+  (dolist (command '(sage-shell:send-input sage-shell-edit:send-line*))
+    (emacsvox-test--with-sage
+     (lambda (shell process)
+       (with-temp-buffer
+         (if (eq command 'sage-shell:send-input) (switch-to-buffer shell)
+           (switch-to-buffer (current-buffer))
+           (sage-shell:sage-mode)
+           (setq-local sage-shell:process-buffer shell))
+         (insert "123")
+         (let ((emacsvox-word-echo t) (last-command-event ?\n))
+           (cl-letf (((symbol-function 'accept-process-output)
+                      (lambda (&rest _) (ert-fail "Blocked while reading Sage"))))
+             (should-not (cadr (emacsvox-test--command-output command)))))
+         (should-not (cadr (emacsvox-test--sage-reply process "Start Pears Muted")))
+         (with-current-buffer shell
+           (setq-local voice-lock-mode t)
+           (save-excursion
+             (goto-char (point-max))
+             (search-backward "Pears")
+             (overlay-put (make-overlay (point) (+ 5 (point))) 'secret t)
+             (search-forward "Muted")
+             (overlay-put (make-overlay (- (point) 5) (point)) 'personality 'inaudible)))
+         (let* ((out (emacsvox-test--sage-reply process " End\r\nsage: "))
+                (wire (car out)))
+           (should (string-search (if (eq command 'sage-shell:send-input)
+                                      "close-object" "task-done") wire))
+           (should (string-search "Start" wire))
+           (should (string-search "End" wire))
+           (should-not (string-match-p "Previous\\|Muted\\|sage:" wire))
+           (should (= 1 (length (cadr out))))
+           (emacsvox-test--check-live-only out "Pears"))
+         (let ((out (emacsvox-test--command-output 'emacsvox-sage-speak-output)))
+           (should-not (string-search "Muted" (car out)))
+           (emacsvox-test--check-live-only out "Pears"))
+         (should-not (cadr (emacsvox-test--sage-reply process "sage: "))))))))
+
+(ert-deftest emacsvox-sage-ignore-stale-and-unsent-input ()
+  "Stay quiet without a shell or file, after leaving, or on a later input."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (cl-letf (((symbol-function 'accept-process-output)
+               (lambda (&rest _) (ert-fail "Blocked without Sage"))))
+      (should-not (cadr (emacsvox-test--command-output 'sage-shell:send-input))))
+    (should-not (cadr (emacsvox-test--command-output 'sage-shell-edit:load-current-file))))
+  (dolist (case '(hidden replaced draft automatic))
+    (emacsvox-test--with-sage
+     (lambda (shell process)
+       (with-temp-buffer
+         (switch-to-buffer (current-buffer))
+         (setq-local sage-shell:process-buffer shell)
+         (insert "123")
+         (if (eq case 'automatic) (sage-shell-edit:send-line*)
+           (should-not (cadr (emacsvox-test--command-output 'sage-shell-edit:send-line*))))
+         (pcase case
+           ('hidden (switch-to-buffer (get-buffer "*scratch*")))
+           ('replaced (switch-to-buffer shell) (insert "456") (sage-shell:send-input))
+           ('draft (with-current-buffer shell (goto-char (point-max)) (insert "Draft"))))
+         (should-not (cadr (emacsvox-test--sage-reply process "Answer\r\nsage: "))))))))
+
+(ert-deftest emacsvox-sage-pasted-input ()
+  "Read the response to a pasted block after the final line."
+  (emacsvox-test--with-sage
+   (lambda (_shell proc)
+     (insert "123\n456")
+     (should-not (cadr (emacsvox-test--command-output 'sage-shell:send-input)))
+     (dotimes (_ 3)
+       (should-not (cadr (emacsvox-test--sage-reply proc ":"))))
+     (let ((out (emacsvox-test--sage-reply proc "Result\r\nsage: ")))
+       (should (string-search "Result" (car out)))
+       (should (= 1 (length (cadr out))))))))
+
 (provide 'emacsvox-sage-tests)
 ;;; emacsvox-sage-tests.el ends here

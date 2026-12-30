@@ -47,6 +47,10 @@
 (declare-function  sage-shell-help:describe-symbol "emacsvox-sage" t)
 (declare-function sage-shell-edit:process-alist "sage-shell-mode" nil)
 (defvar sage-shell:process-buffer)
+(defvar sage-shell:output-finished-p)
+(defvar sage-shell:output-filter-finished-hook)
+(defvar comint-last-input-end)
+(defvar emacsvox-speak--passage-icon)
 (declare-function sage-shell:last-output-beg-end "sage-shell-mode" nil)
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
@@ -59,24 +63,33 @@
       (process-buffer (car (cl-first  (sage-shell-edit:process-alist))))
     (string-trim  (apply #'buffer-substring (sage-shell:last-output-beg-end)))))
 
+(defun emacsvox-sage--output (&optional icon)
+  "Read the last completed shell result with ICON, excluding the prompt."
+  (let ((emacsvox-speak--passage-icon icon)
+        (emacsvox-aural-module 'sage))
+    (if-let* ((proc (get-buffer-process (current-buffer)))
+              ((and (markerp comint-last-input-end)
+                    (marker-position comint-last-input-end)
+                    (<= (point-min) comint-last-input-end (process-mark proc) (point-max))))
+              (bounds (sage-shell:last-output-beg-end))
+              (start (car bounds)) (end (cadr bounds))
+              ((and (<= (point-min) start) (< start end) (<= end (point-max)))))
+        (emacsvox-speak-region start end)
+      (when icon (emacsvox-icon icon)))))
+
 (defun emacsvox-sage-speak-output ()
   "Speak last output from Sage."
   (interactive)
   (cl-assert
    (memq  major-mode '(sage-shell-mode sage-shell:sage-mode))
    t "Not in a Sage buffer")
-  (cl-flet
-      ((say-it ()
-         (tts-speak
-          (apply #'buffer-substring (sage-shell:last-output-beg-end)))))
-    (cond
-     ((eq major-mode 'sage-shell-mode) (say-it))
-     ((eq major-mode 'sage-shell:sage-mode)
-      (cl-assert   (sage-shell-edit:process-alist) t "No running Sage.")
-      ;; Take the first one for now:
-      (with-current-buffer
-          (process-buffer (car (cl-first  (sage-shell-edit:process-alist))))
-        (say-it))))))
+  (let ((shell (if (eq major-mode 'sage-shell-mode)
+                   (current-buffer)
+                 (when-let* ((proc (caar (sage-shell-edit:process-alist))))
+                   (process-buffer proc)))))
+    (cl-assert (and shell (get-buffer-process shell)) t "No running Sage.")
+    (with-current-buffer shell
+      (when sage-shell:output-finished-p (emacsvox-sage--output)))))
 
 (defun emacsvox-sage-get-output-as-latex ()
   "Return most recent Sage output as LaTeX markup."
@@ -132,39 +145,49 @@
 
 ;;;  Advice sage-edit:
 
-(defun emacsvox-sage--task-feedback ()
-  "Announce completion of a Sage task."
-  (emacsvox-icon 'task-done))
+(defconst emacsvox-sage--edit-commands
+  '(sage-shell-blocks:send-current
+    sage-shell-edit:load-current-file sage-shell-edit:load-current-file-and-go
+    sage-shell-edit:load-file sage-shell-edit:load-file-and-go
+    sage-shell-edit:send--buffer sage-shell-edit:send--buffer-and-go
+    sage-shell-edit:send-buffer sage-shell-edit:send-buffer-and-go
+    sage-shell-edit:send-defun sage-shell-edit:send-defun-and-go
+    sage-shell-edit:send-line sage-shell-edit:send-line* sage-shell-edit:send-line-and-go
+    sage-shell-edit:send-region sage-shell-edit:send-region-and-go)
+  "Sage commands that report completion through the shell.")
 
-(emacsvox-sage--register-after-group
- '(
-   sage-shell-blocks:send-current
-   sage-shell-edit:load-current-file
-   sage-shell-edit:load-current-file-and-go
-   sage-shell-edit:load-file
-   sage-shell-edit:load-file-and-go
-   sage-shell-edit:send--buffer
-   sage-shell-edit:send--buffer-and-go
-   sage-shell-edit:send-buffer
-   sage-shell-edit:send-buffer-and-go
-   sage-shell-edit:send-defun
-   sage-shell-edit:send-defun-and-go
-   sage-shell-edit:send-line-and-go
-   sage-shell-edit:send-region
-   sage-shell-edit:send-region-and-go)
- #'emacsvox-sage--task-feedback)
+(defvar-local emacsvox-sage--pending nil
+  "Process and callback for the latest shell submission.")
 
-(dolist (target '(sage-shell-edit:send-line sage-shell-edit:send-line*))
-  (let ((advice-function
-         (intern (format "emacsvox--advice-%s-after" target))))
-    (eval
-     `(defun ,advice-function (&rest _)
-        ,(format "Speak output after `%s'." target)
-        (when (ems-interactive-p ',target)
-          (emacsvox-icon 'task-done))
-        (sit-for 0.1)
-        (emacsvox-sage-speak-output)))
-    (push (list target :after advice-function) emacsvox-sage--advice)))
+(defun emacsvox-sage--finish (process source command)
+  "Report COMMAND's result from PROCESS while SOURCE or its shell is selected."
+  (when (and process (process-live-p process)
+             (eq process (get-buffer-process (current-buffer)))
+             sage-shell:output-finished-p
+             (memq (window-buffer) (list source (current-buffer))))
+    (pcase command
+      ('sage-shell:send-input (emacsvox-sage--output 'close-object))
+      ((or 'sage-shell-edit:send-line 'sage-shell-edit:send-line*)
+       (emacsvox-sage--output 'task-done))
+      (_ (emacsvox-icon 'task-done)))))
+
+(defun emacsvox-sage--send (original &rest arguments)
+  "Follow the completion callback of an interactive send through ORIGINAL.
+Keep Sage's choice of process and any existing callback in ARGUMENTS."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command emacsvox-sage--edit-commands)
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let ((source (window-buffer)) (callback (plist-get arguments :callback)) done)
+        (setq done (lambda ()
+                     (prog1 (when callback (funcall callback))
+                       (when (eq (cdr emacsvox-sage--pending) done)
+                         (emacsvox-sage--finish (car emacsvox-sage--pending)
+                                                source command)))))
+        (apply original (plist-put (copy-sequence arguments) :callback done))))))
+
+(push '(sage-shell-edit:exec-command-base :around emacsvox-sage--send)
+      emacsvox-sage--advice)
 
 ;;;  sage-mode navigation:
 
@@ -189,6 +212,15 @@
       emacsvox-sage--advice)
 
 ;;;  sage comint interaction:
+
+(defun emacsvox-sage--indent-input (original &rest arguments)
+  "Keep the newline inserted by ORIGINAL in Sage's indentation buffer quiet."
+  (let ((emacsvox--newline-echo-count 0))
+    (apply original arguments)))
+
+(push '(sage-shell:send-line-to-indenting-buffer-and-indent :around
+        emacsvox-sage--indent-input)
+      emacsvox-sage--advice)
 
 (defun emacsvox--advice-sage-shell:list-outputs-after (&rest _)
   "Read the selected entry when Sage displays previous results."
@@ -288,14 +320,67 @@
         emacsvox--advice-sage-shell:copy-previous-output-to-kill-ring-around)
       emacsvox-sage--advice)
 
-(defun emacsvox--advice-sage-shell:send-input-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'sage-shell:send-input)
-    (sit-for 0.01) (accept-process-output)
-    (emacsvox-sage-speak-output) (emacsvox-icon 'close-object)))
+(defvar emacsvox-sage--sending nil
+  "Callback of an editor command when Sage dispatches it, possibly later.")
 
-(push '(sage-shell:send-input :after
-        emacsvox--advice-sage-shell:send-input-after)
+(defun emacsvox-sage--dispatch (original &rest arguments)
+  "Identify the request sent by ORIGINAL with ARGUMENTS in the chosen shell."
+  (let ((emacsvox-sage--sending (nth 4 arguments)))
+    (apply original arguments)))
+
+(push '(sage-shell-edit:exec-cmd-internal :around emacsvox-sage--dispatch)
+      emacsvox-sage--advice)
+
+(defun emacsvox-sage--input-finished (pending)
+  "Read the answer once, unless a later submission replaced PENDING."
+  (when (eq pending emacsvox-sage--pending)
+    (setq emacsvox-sage--pending nil)
+    (when (eq (cdr pending) 'sage-shell:send-input)
+      (emacsvox-sage--finish (car pending) (current-buffer) 'sage-shell:send-input))))
+
+(defun emacsvox-sage--input-sent (&rest _)
+  "Wait for the next prompt only after Sage has sent the input."
+  (let ((request (or emacsvox-sage--sending
+                     (and (ems-interactive-p 'sage-shell:send-input)
+                          (eq (window-buffer) (current-buffer))
+                          'sage-shell:send-input))))
+    (setq emacsvox-sage--pending
+          (and request (cons (get-buffer-process (current-buffer)) request))))
+  (when-let* ((pending emacsvox-sage--pending))
+    (if sage-shell:output-finished-p (emacsvox-sage--input-finished pending)
+      (push (lambda () (emacsvox-sage--input-finished pending))
+            sage-shell:output-filter-finished-hook))))
+
+(push '(sage-shell:comint-send-input :after emacsvox-sage--input-sent)
+      emacsvox-sage--advice)
+
+(defun emacsvox-sage--check-draft (process _string)
+  "Leave a draft alone when PROCESS writes at the start of the draft.
+Sage's terminal handling can include the draft in the next output line."
+  (when-let* ((buffer (process-buffer process)))
+    (with-current-buffer buffer
+      (when (and emacsvox-sage--pending
+                 (save-excursion
+                   (goto-char (process-mark process))
+                   (skip-chars-forward " \t")
+                   (not (eobp))))
+        (setq emacsvox-sage--pending nil)))))
+
+(push '(sage-shell:output-filter :before emacsvox-sage--check-draft)
+      emacsvox-sage--advice)
+
+(defun emacsvox-sage--send-lines (original lines &optional callback)
+  "Follow a pasted block through ORIGINAL until Sage has processed all LINES."
+  (if (not (ems-interactive-p 'sage-shell:send-input))
+      (funcall original lines callback)
+    (let ((process (get-buffer-process (current-buffer))) (source (current-buffer)))
+      (funcall original lines
+               (lambda ()
+                 (prog1 (when callback (funcall callback))
+                   (when (eq (car emacsvox-sage--pending) process)
+                     (emacsvox-sage--finish process source 'sage-shell:send-input))))))))
+
+(push '(sage-shell:-send--lines-internal :around emacsvox-sage--send-lines)
       emacsvox-sage--advice)
 
 ;;;  sage sagetext:
