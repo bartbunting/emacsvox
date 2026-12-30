@@ -110,6 +110,114 @@
             (should (string-search "/open-object." (car out)))
             (should (= (length (cadr out)) 1))))))))
 
+(defun emacsvox-elpy-test--send (command)
+  "Run COMMAND with Elpy's own echo and capture the input to Python."
+  (let* ((shell (generate-new-buffer " *Elpy echo*"))
+         (proc (make-pipe-process :name "elpy-test" :buffer shell :noquery t))
+         (elpy-shell-display-buffer-after-send nil)
+         (elpy-shell-add-to-shell-history nil)
+         (elpy-shell-echo-input t) (elpy-shell-echo-output nil)
+         (emacsvox-speak-messages t) (emacsvox-last-message nil)
+         (inhibit-message nil) sent)
+    (unwind-protect
+        (cl-letf (((symbol-function 'elpy-shell-get-or-create-process) (lambda (&rest _) proc))
+                  ((symbol-function 'elpy-shell--ensure-shell-running) (lambda () proc))
+                  ((symbol-function 'python-shell-get-process-or-error) (lambda (&rest _) proc))
+                  ((symbol-function 'python-shell-send-string)
+                   (lambda (code &rest _) (push code sent))))
+          (with-current-buffer shell
+            (compilation-shell-minor-mode 1)
+            (set-marker (process-mark proc) (point)))
+          (list (emacsvox-test--command-output command) sent
+                (with-current-buffer shell (buffer-string))))
+      (delete-process proc)
+      (kill-buffer shell))))
+
+(ert-deftest emacsvox-elpy-statement-and-empty-step ()
+  "Only an actual submission starts work.  Protect its echo and status."
+  (with-temp-buffer
+    (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+    (insert "# heading\nPears = Mute\n")
+    (overlay-put (make-overlay 11 16) 'secret t)
+    (overlay-put (make-overlay 19 23) 'personality 'inaudible)
+    (goto-char 11)
+    (pcase-let ((`(,out ,sent ,echo)
+                 (emacsvox-elpy-test--send 'elpy-shell-send-statement-and-step)))
+      (should (= (length sent) 1))
+      (should (string-search "Pears = Mute" (car sent)))
+      (should-not (emacsvox-aural--marked-string-p (car sent)))
+      (should (string-search "/progress." (car out)))
+      (unless noninteractive
+        (emacsvox-test--check-live-only out "Pears")
+        (should-not (string-search "Mute" (car out))))
+      (with-temp-buffer
+        (insert echo)
+        (goto-char 1)
+        (setq-local voice-lock-mode t)
+        (let ((line (emacsvox-test--command-output 'emacsvox-speak-line)))
+          (emacsvox-test--check-live-only line "Pears")
+          (should-not (string-search "Mute" (car line))))))
+    (should (eobp))
+    (pcase-let ((`(,out ,sent ,_)
+                 (emacsvox-elpy-test--send 'elpy-shell-send-statement-and-step)))
+      (should-not sent)
+      (should-not (cadr out)))))
+
+(ert-deftest emacsvox-elpy-whole-buffer-echo-keeps-the-right-copy ()
+  "Report a buffer once and keep the marked line across abbreviation."
+  (with-temp-buffer
+    (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+    (insert "Pears = 1\nskip = 2\nPears = 1\n")
+    (overlay-put (make-overlay 1 6) 'secret t)
+    (dolist (elpy-shell-echo-input-cont-prompt '(nil t))
+      (let ((elpy-shell-echo-input-lines-head 1) (elpy-shell-echo-input-lines-tail 1))
+        (goto-char 1)
+        (pcase-let ((`(,out ,sent ,echo)
+                     (emacsvox-elpy-test--send 'elpy-shell-send-region-or-buffer)))
+          (should (= (length sent) 1))
+          (should (string-search "skip = 2" (car sent)))
+          (should-not (string-search "skip" echo))
+          (unless noninteractive
+            (emacsvox-test--check-live-only out "Pears")
+            (should (= (length (split-string (car out) "Sent:")) 2)))
+          (with-temp-buffer
+            (insert echo)
+            (goto-char 1)
+            (search-forward "Pears")
+            (emacsvox-test--check-live-only
+             (emacsvox-test--command-output 'emacsvox-speak-line) "Pears")
+            (search-forward "Pears")
+            (let ((line (emacsvox-test--command-output 'emacsvox-speak-line)))
+              (should (string-search "Pears" (car line)))
+              (should (string-search "Pears" (nth 2 line))))))))))
+
+(ert-deftest emacsvox-elpy-nested-statement-and-indented-region ()
+  "Read a delegated statement once and keep marks past the Python wrapper."
+  (dolist (case '(("apple = 5; Pears = 1\n" elpy-shell-send-top-statement-and-step)
+                  ("    Pears = 1\n    apple = 2\n" elpy-shell-send-region-or-buffer)))
+    (with-temp-buffer
+      (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+      (insert (car case))
+      (goto-char 1)
+      (search-forward "Pears")
+      (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+      (goto-char 1)
+      (when (eq (cadr case) 'elpy-shell-send-region-or-buffer)
+        (push-mark (point-max) t t))
+      (let ((transient-mark-mode t))
+        (pcase-let ((`(,out ,sent ,echo) (emacsvox-elpy-test--send (cadr case))))
+          (should (= (length sent) 1))
+          (should (string-search "Pears" (car sent)))
+          (unless noninteractive
+            (emacsvox-test--check-live-only out "Pears")
+            (should (= (length (split-string (car out) "Sent:")) 2)))
+          (with-temp-buffer
+            (insert echo)
+            (goto-char 1)
+            (search-forward "Pears")
+            (emacsvox-test--check-live-only
+             (emacsvox-test--command-output 'emacsvox-speak-line) "Pears")))))))
+
 (ert-deftest emacsvox-elpy-started-and-completed-operations-are-distinct ()
   "Elpy does not claim asynchronous checks or submissions have completed."
   (with-temp-buffer

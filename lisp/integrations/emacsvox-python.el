@@ -211,6 +211,22 @@ are captured as compatibility actions instead of resolving independently."
 (advice-add 'python-check :after
             #'emacsvox--advice-python-check-after)
 
+(defun emacsvox-python--status-copy (text start end)
+  "Keep marks and current mutes on TEXT quoted from START through END."
+  (if (not (equal text (buffer-substring-no-properties start end)))
+      text
+    (let ((copy (emacsvox--protect-choice-text text start end))
+          (pos start))
+      ;; The status describes the current line while its overlays still apply.
+      (while (< pos end)
+        (let ((next (next-single-char-property-change pos 'personality nil end))
+              (voice (get-char-property pos 'personality)))
+          (when (and voice (emacsvox-aural-voice-inaudible-p voice))
+            (when (eq copy text) (setq copy (copy-sequence text)))
+            (put-text-property (- pos start) (- next start) 'personality voice copy))
+          (setq pos next)))
+      copy)))
+
 (defun emacsvox--advice-python-shell-send-region-around
     (original start end &rest args)
   "Protect Python's status line while ORIGINAL sends START to END with ARGS.
@@ -228,7 +244,7 @@ Restore marks on that exact copy, leaving the program sent to Python alone."
                      (goto-char start)
                      (skip-chars-forward "\n" end)
                      (setq values
-                           (cons (emacsvox--protect-choice-text
+                           (cons (emacsvox-python--status-copy
                                   (car values) (point) (min end (pos-eol)))
                                  (cdr values)))))
                  (apply notify control values))))

@@ -200,9 +200,10 @@
     (unwind-protect
         (with-temp-buffer
           (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
-          (insert "skip\n\nPears = Mute\nnext = 2\n")
+          (insert "skip\n\nPears = Mute + Plum\nnext = 2\n")
           (overlay-put (make-overlay 7 12) 'secret t)
           (put-text-property 15 19 'personality 'inaudible)
+          (overlay-put (make-overlay 22 26) 'personality 'inaudible)
           (goto-char 5)
           (push-mark (point-max) t t)
           (let ((proc (make-pipe-process :name "python-status" :buffer shell
@@ -213,18 +214,20 @@
                       ((symbol-function 'python-shell-send-string)
                        (lambda (code &rest _) (setq sent code))))
               (let ((out (emacsvox-test--command-output #'python-shell-send-region)))
-                (should (string-search "Pears = Mute\nnext = 2" sent))
+                (should (string-search "Pears = Mute + Plum\nnext = 2" sent))
                 (unless noninteractive
                   (emacsvox-test--check-live-only out "Pears")
-                  (should-not (string-search "Mute" (car out))))
+                  (should-not (string-search "Mute" (car out)))
+                  (should-not (string-search "Plum" (car out))))
                 (with-current-buffer (messages-buffer)
                   (save-excursion
                     (goto-char (point-max))
-                    (should (search-backward "Sent: Pears = Mute..." nil t))
+                    (should (search-backward "Sent: Pears = Mute + Plum..." nil t))
                     (should (get-text-property (+ 6 (point))
                                                'emacsvox-aural--password-source))
-                    (should (eq 'inaudible
-                                (get-text-property (+ 14 (point)) 'personality)))))))))
+                    (dolist (offset '(14 21))
+                      (should (eq 'inaudible
+                                  (get-text-property (+ offset (point)) 'personality))))))))))
       (kill-buffer shell))))
 
 (ert-deftest emacsvox-python-shell-feedback-cues-only-outer-command ()
