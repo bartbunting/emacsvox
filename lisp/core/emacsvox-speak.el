@@ -795,6 +795,20 @@ gets only a tone, keep these words and the tone together."
             (plist-put action-arguments :context context)
             :compatibility-actions compatibility-actions))))))))
 
+(defun emacsvox-speak--present-source-line (module &optional preview)
+  "Read the source line for a jump or PREVIEW in MODULE.
+A jump highlights point.  A preview keeps the configured point setting
+and plays the selection sound after the line."
+  (unless preview (tts-stop 'all))
+  (let ((emacsvox-aural-submission-module module)
+        (emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-aural-submission-facts '(:events (focus-entered)))
+        (emacsvox-show-point (or (not preview) emacsvox-show-point)))
+    (emacsvox-speak--present-physical-line
+     nil (list (if preview
+                   (emacsvox-aural-compatibility-icon 'select-object 'after)
+                 (emacsvox-aural-compatibility-icon 'large-movement))))))
+
 (defun emacsvox-speak-line (&optional arg)
   "Speaks current line.  With prefix ARG, speaks the rest of the
 line from point.  Negative prefix optional arg speaks from start

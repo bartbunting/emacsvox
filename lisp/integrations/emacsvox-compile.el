@@ -40,6 +40,7 @@
 (declare-function compilation-buffer-p "compile")
 (declare-function emacsvox-rg--empty-search-p "emacsvox-rg")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(declare-function emacsvox-speak--present-source-line "emacsvox-speak")
 (defvar compilation-exit-message-function)
 (defvar emacsvox--message-presenter)
 (defvar emacsvox-last-message)
@@ -89,18 +90,6 @@ DOCSTRING and BODY define the feedback function for each command."
 
 ;;;   advice  interactive commands
 
-(defun emacsvox-compile--present-line (preview module)
-  "Present the current line and cue for a jump or PREVIEW in MODULE."
-  (unless preview (tts-stop 'all))
-  (let ((emacsvox-aural-submission-module module)
-        (emacsvox-aural-submission-occasion 'navigation)
-        (emacsvox-aural-submission-facts '(:events (focus-entered)))
-        (emacsvox-show-point (or (not preview) emacsvox-show-point)))
-    (emacsvox-speak--present-physical-line
-     nil (list (if preview
-                   (emacsvox-aural-compatibility-icon 'select-object 'after)
-                 (emacsvox-aural-compatibility-icon 'large-movement))))))
-
 (defun emacsvox-compile--take-next-error ()
   "Consume an interactive Next Error command and return its kind."
   (let* ((command ems--interactive-fn-name)
@@ -120,13 +109,13 @@ DOCSTRING and BODY define the feedback function for each command."
     ;; `next-error' restores the calling buffer even when it selects a
     ;; window displaying a different buffer.
     (with-current-buffer (window-buffer)
-      (emacsvox-compile--present-line
-       (eq kind 'preview)
+      (emacsvox-speak--present-source-line
        (if (and (fboundp 'compilation-buffer-p)
                 (buffer-live-p next-error-last-buffer)
                 (compilation-buffer-p next-error-last-buffer))
            'compile
-         (or emacsvox-aural-module 'core))))))
+         (or emacsvox-aural-module 'core))
+       (eq kind 'preview)))))
 
 (advice-add 'next-error :after #'emacsvox--advice-next-error-after
             '((name . emacsvox)))
@@ -135,12 +124,12 @@ DOCSTRING and BODY define the feedback function for each command."
     (compilation-next-file compilation-previous-file compilation-next-error-function
      compile-goto-error compile-mouse-goto-error)
     "Speak the line containing the compilation error."
-  (emacsvox-compile--present-line nil 'compile))
+  (emacsvox-speak--present-source-line 'compile))
 
 (emacsvox-compile--define-interactive-after-advice
     (compilation-next-error compilation-previous-error)
     "Speak the selected compilation error."
-  (emacsvox-compile--present-line t 'compile))
+  (emacsvox-speak--present-source-line 'compile t))
 
 ;;; Compilation status
 
