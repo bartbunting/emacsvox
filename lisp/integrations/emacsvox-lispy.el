@@ -133,25 +133,11 @@
                ',target orig-fun args)))
     (push (list target :around advice-function) emacsvox-lispy--advice)))
 
-(defun emacsvox--advice-lispy-move-beginning-of-line-after (&rest _)
-  "Speak after moving to the beginning of a Lispy line."
-  (when (ems-interactive-p 'lispy-move-beginning-of-line)
-    (emacsvox-speak-line)
-    (emacsvox-icon 'left)))
-
-(push '(lispy-move-beginning-of-line :after
-        emacsvox--advice-lispy-move-beginning-of-line-after)
-      emacsvox-lispy--advice)
-
-(defun emacsvox--advice-lispy-move-end-of-line-after (&rest _)
-  "Speak after moving to the end of a Lispy line."
-  (when (ems-interactive-p 'lispy-move-end-of-line)
-    (emacsvox-speak-line)
-    (emacsvox-icon 'right)))
-
-(push '(lispy-move-end-of-line :after
-        emacsvox--advice-lispy-move-end-of-line-after)
-      emacsvox-lispy--advice)
+(dolist (entry '((lispy-move-beginning-of-line . left) (lispy-move-end-of-line . right)))
+  (push (list (car entry) :around
+              (apply-partially #'emacsvox--code-movement-around
+                               'lispy (car entry) (cdr entry) 'after))
+        emacsvox-lispy--advice))
 
 ;;; Advice Insertions:
 
@@ -230,18 +216,6 @@ Restore speech marks as soon as the plain text reaches its destination."
 (push '(lispy--teleport :around emacsvox-lispy--teleport)
       emacsvox-lispy--advice)
 
-(defun emacsvox--advice-lispy-comment-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-comment)
-    (emacsvox-icon 'select-object)
-    (cond
-     ((use-region-p)
-      (emacsvox-speak-region (region-beginning) (region-end)))
-     (t (emacsvox-speak-line)))))
-
-(push '(lispy-comment :after emacsvox--advice-lispy-comment-after)
-      emacsvox-lispy--advice)
-
 (declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
 
 (defun emacsvox-lispy--wrap (target original args)
@@ -307,17 +281,47 @@ An active selection or a prefix for a pair command asks for a wrap."
 
 ;;;  Slurp and barf:
 
-(defun emacsvox-lispy--structure-feedback ()
-  "Speak the line after a Lispy structure edit."
-  (let ((emacsvox-show-point t))
-    (emacsvox-icon 'select-object)
-    (emacsvox-speak-line)))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
-(emacsvox-lispy--register-after-group
- '(lispy-barf lispy-slurp lispy-join lispy-split
-   lispy-out-forward-newline lispy-parens-down
-   lispy-meta-return)
- #'emacsvox-lispy--structure-feedback)
+(defun emacsvox-lispy--structure-feedback (target changed)
+  "Read the result of TARGET, giving edit cues only for CHANGED text."
+  (let* ((formatting (memq target '(lispy-tab lispy-fill)))
+         (emacsvox-show-point (if formatting emacsvox-show-point t))
+         (emacsvox-aural-submission-module 'lispy)
+         (emacsvox-aural-submission-occasion (if changed 'edit 'navigation))
+         (emacsvox-aural-submission-delivery-policy 'replaceable)
+         (emacsvox-aural-submission-replacement-key 'speaker)
+         (emacsvox-aural-submission-interruption-policy (if tts-stop-immediately 'lane 'none))
+         (icons (cond
+                 ((not changed) nil)
+                 ((and (eq target 'lispy-tab) (buffer-modified-p))
+                  '(fill-object modified-object))
+                 (formatting '(fill-object))
+                 (t '(select-object)))))
+    (if (and (use-region-p) (or (not changed) (eq target 'lispy-comment)))
+        (let ((emacsvox-speak--passage-icon (if changed 'select-object 'mark-object)))
+          (emacsvox-speak-region (region-beginning) (region-end)))
+      (emacsvox-speak--present-physical-line
+       nil (mapcar #'emacsvox-aural-compatibility-icon icons)))))
+
+(defun emacsvox-lispy--structure-around (target original &rest args)
+  "Follow TARGET when ORIGINAL changes text, point, selection or a fold."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let* ((start (point)) (selection (and (region-active-p) (mark t)))
+           (fold (invisible-p (pos-eol)))
+           (edit (emacsvox--format-result #'emacsvox-lispy--edit (list original args))))
+      (when (or (cdr edit) (/= start (point))
+                (not (equal selection (and (region-active-p) (mark t))))
+                (not (equal fold (invisible-p (pos-eol)))))
+        (emacsvox-lispy--structure-feedback target (cdr edit)))
+      (car edit))))
+
+(dolist (target '(lispy-barf lispy-slurp lispy-join lispy-split lispy-comment
+                  lispy-out-forward-newline lispy-parens-down lispy-meta-return
+                  lispy-tab lispy-fill))
+  (push (list target :around (apply-partially #'emacsvox-lispy--structure-around target))
+        emacsvox-lispy--advice))
 
 ;;; Advice Marking:
 
@@ -409,24 +413,13 @@ the replacement as a whole when the original offsets are ambiguous."
     ('lispy-stringify
      (emacsvox-lispy--navigation-around target #'emacsvox-lispy--rewrite target original args))
     ('lispy-alt-multiline
-     (let ((edit (and (ems-interactive-p target) (buffer-chars-modified-tick))))
-       (prog1 (emacsvox-lispy--rewrite target original args)
-         (when (and edit (/= edit (buffer-chars-modified-tick)))
-           (emacsvox-lispy--structure-feedback)))))
+     (emacsvox-lispy--structure-around target #'emacsvox-lispy--rewrite target original args))
     (_ (emacsvox-lispy--rewrite target original args))))
 
 (dolist (target '(lispy--normalize-1 lispy-oneline lispy-multiline lispy-alt-multiline
                   lispy-stringify lispy-unstringify))
   (push (list target :around (apply-partially #'emacsvox-lispy--rewrite-around target))
         emacsvox-lispy--advice))
-
-(defun emacsvox--advice-lispy-fill-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-fill)
-    (emacsvox-icon 'fill-object) (emacsvox-speak-line)))
-
-(push '(lispy-fill :after emacsvox--advice-lispy-fill-after)
-      emacsvox-lispy--advice)
 
 (defun emacsvox-lispy--newline-feedback ()
   "Speak the new Lispy line."
@@ -436,16 +429,6 @@ the replacement as a whole when the original offsets are ambiguous."
 (emacsvox-lispy--register-after-group
  '(lispy-newline-and-indent lispy-newline-and-indent-plain)
  #'emacsvox-lispy--newline-feedback)
-
-(defun emacsvox--advice-lispy-tab-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-tab)
-    (emacsvox-icon 'fill-object)
-    (when (buffer-modified-p) (emacsvox-icon 'modified-object))
-    (emacsvox-speak-line)))
-
-(push '(lispy-tab :after emacsvox--advice-lispy-tab-after)
-      emacsvox-lispy--advice)
 
 ;;; Advice Kill/Yank:
 
@@ -712,9 +695,18 @@ Lispy calls the display function at the beginning of the form."
   (let ((emacsvox-show-point t))
     (emacsvox-speak-line)))
 
-(emacsvox-lispy--register-after-group
- '(lispy-outline-next lispy-outline-prev lispy-shifttab)
- #'emacsvox-lispy--outline-feedback)
+(defun emacsvox-lispy--heading (target original &rest args)
+  "Read a heading when TARGET moves there with ARGS."
+  (let ((start (point)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p target) (/= (point) start))
+        (emacsvox-lispy--outline-feedback)))))
+
+(dolist (target '(lispy-outline-next lispy-outline-prev))
+  (push (list target :around (apply-partially #'emacsvox-lispy--heading target))
+        emacsvox-lispy--advice))
+
+(emacsvox-lispy--register-after-group '(lispy-shifttab) #'emacsvox-lispy--outline-feedback)
 
 (defun emacsvox-lispy--install-advice ()
   "Install native advice after Lispy loads."
