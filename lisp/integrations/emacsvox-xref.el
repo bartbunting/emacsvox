@@ -154,19 +154,55 @@ selecting the window that shows the results."
 (defvar emacsvox-xref--visit-status nil
   "Status of a location display during the current interactive Xref command.")
 
-(defun emacsvox-xref--check-location (result)
-  "Remember whether Xref displayed a location and return RESULT unchanged.
-A failed display returns the error message in place of a window.
-Both the jump and the automatic first jump discard this result."
-  (when emacsvox-xref--visit-status
-    (setq emacsvox-xref--visit-status (if (window-live-p result) 'shown 'failed)))
-  ;; Next Error ignores the return value too.  Leave Xref's error
-  ;; message in place without announcing the unchanged window.
-  (when (and (not (window-live-p result)) (fboundp 'emacsvox-compile--take-next-error))
-    (emacsvox-compile--take-next-error))
-  result)
+(defun emacsvox-xref--at-location-p (location window)
+  "Check that WINDOW shows LOCATION, including the requested line and column.
+Xref can approximate a stale position by moving to the end of the file
+or counting a column past the end of a shortened line."
+  (and (window-live-p window)
+       (with-current-buffer (window-buffer window)
+         (let ((pos (window-point window)))
+           (cond
+            ((xref-buffer-location-p location)
+             (let ((target (xref-buffer-location-position location)))
+               (and (eq (current-buffer) (get-buffer (xref-buffer-location-buffer location)))
+                    (integer-or-marker-p target)
+                    (or (not (markerp target)) (eq (marker-buffer target) (current-buffer)))
+                    (= pos target))))
+            ((xref-file-location-p location)
+             (save-restriction
+               (widen)
+               (save-excursion
+                 (goto-char pos)
+                 (let ((inhibit-field-text-motion t)
+                       (column (xref-file-location-column location)))
+                   (and (equal (line-number-at-pos) (xref-file-location-line location))
+                        (or (null column) (equal (- pos (line-beginning-position)) column)))))))
+            ;; Backends can supply their own opaque location types.
+            (t t))))))
 
-(advice-add 'xref--show-location :filter-return #'emacsvox-xref--check-location
+(defun emacsvox-xref--check-location (original location &rest arguments)
+  "Track the window that ORIGINAL displays for LOCATION with ARGUMENTS.
+A failed display returns the error message in place of a window."
+  (let ((result (apply original location arguments)))
+    (when (or emacsvox-xref--visit-status ems--interactive-fn-name)
+      (let ((shown (emacsvox-xref--at-location-p location result)))
+        (when emacsvox-xref--visit-status
+          (setq emacsvox-xref--visit-status (if shown 'shown 'failed)))
+        ;; Next Error ignores the return value too.
+        (when (and (not shown) (fboundp 'emacsvox-compile--take-next-error))
+          (emacsvox-compile--take-next-error))))
+    result))
+
+(advice-add 'xref--show-location :around #'emacsvox-xref--check-location
+            '((name . emacsvox)))
+
+(defun emacsvox-xref--check-direct-visit (item &rest _)
+  "Check a sole definition or other direct visit to ITEM without a list."
+  (when (and emacsvox-xref--visit-status
+             (not (emacsvox-xref--at-location-p (xref-item-location item) (selected-window))))
+    (setq emacsvox-xref--visit-status 'failed)))
+
+(advice-add 'xref-pop-to-location :after #'emacsvox-xref--check-direct-visit
             '((name . emacsvox)))
 
 (defun emacsvox-xref--visit (command original &rest arguments)

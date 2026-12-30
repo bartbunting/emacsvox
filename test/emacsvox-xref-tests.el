@@ -165,6 +165,50 @@
               (emacsvox-test--check-live-only
                (emacsvox-test--command-output #'previous-error) "Pear"))))))))
 
+(ert-deftest emacsvox-xref-checks-approximate-locations ()
+  "Check absolute positions when a file or line has been shortened."
+  (require 'emacsvox-compile)
+  (let* ((file (make-temp-file "xref-fruit" nil ".el" "One apple.\nTwo pears."))
+         (target (find-file-noselect file))
+         (valid (xref-make-file-location file 2 5))
+         (xref--history (xref--make-xref-history))
+         (xref-history-storage #'xref-global-history)
+         (xref-show-definitions-function #'xref-show-definitions-buffer)
+         (xref-prompt-for-identifier nil)
+         (next-error-verbose nil) (next-error-highlight-no-select nil)
+         (emacsvox-speak-messages nil))
+    (with-current-buffer target
+      (narrow-to-region 14 (point-max)))
+    (unwind-protect
+        (dolist (location (list valid (xref-make-file-location file 1 15)
+                                (xref-make-file-location file 5 0)
+                                (xref-make-buffer-location target 200)))
+          (dolist (cmd '(xref-show-location-at-point xref-goto-xref
+                         next-error-no-select xref-find-definitions))
+            (save-window-excursion
+              (delete-other-windows)
+              (with-temp-buffer
+                (switch-to-buffer (current-buffer))
+                (xref--xref-buffer-mode)
+                (let ((item (xref-make "Stale result" location))
+                      (next-error-last-buffer (current-buffer)))
+                  (let ((inhibit-read-only t))
+                    (xref--insert-xrefs (list (list "Fruit" item))))
+                  (goto-char (point-min))
+                  (unless (eq cmd 'next-error-no-select) (forward-line 1))
+                  (setq-local xref-backend-functions (list (lambda () 'fruit)))
+                  (cl-letf (((symbol-function 'xref-backend-identifier-at-point) (lambda (_) "tree"))
+                            ((symbol-function 'xref-backend-definitions) (lambda (&rest _) (list item))))
+                    (let ((out (emacsvox-test--command-output cmd)))
+                      (should (get-buffer-window target))
+                      (if (eq location valid)
+                          (progn
+                            (should (string-search "pears" (car out)))
+                            (should (with-current-buffer target (buffer-narrowed-p))))
+                        (should-not (cadr out))))))))))
+      (kill-buffer target)
+      (delete-file file))))
+
 (ert-deftest emacsvox-xref-alias-feedback-is-not-duplicated ()
   "Only the invoked Xref alias consumes its interactive target."
   (let ((ems--interactive-fn-name 'pop-tag-mark)
