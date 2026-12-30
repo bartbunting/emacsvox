@@ -39,6 +39,8 @@
 (require 'emacsvox-preamble)
 
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(declare-function emacsvox-ibuffer--present-row "emacsvox-ibuffer")
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (defvar emacsvox-aural-submission-module)
 
 ;;;  Emacsvox Helpers:
@@ -101,8 +103,10 @@ entries disappeared even when the total stayed the same."
   "Read the selected row in the project's buffer list."
   (when (and (ems-interactive-p 'projectile-ibuffer)
              (derived-mode-p 'ibuffer-mode))
-    (emacsvox-icon 'task-done)
-    (emacsvox-speak-line)))
+    (if (fboundp 'emacsvox-ibuffer--present-row)
+        (emacsvox-ibuffer--present-row 'task-done)
+      (emacsvox-speak--present-physical-line
+       nil (list (emacsvox-aural-compatibility-icon 'task-done))))))
 
 (push '(projectile-ibuffer :after emacsvox--advice-projectile-ibuffer-after)
       emacsvox-projectile--advice)
@@ -110,9 +114,11 @@ entries disappeared even when the total stayed the same."
 (add-hook 'projectile-find-file-hook 'emacsvox-projectile-file-action)
 
 (defun emacsvox--advice-projectile-edit-dir-locals-after (&rest _)
-  "speak."
+  "Read the opened directory settings with the file cue."
   (when (ems-interactive-p 'projectile-edit-dir-locals)
-    (emacsvox-icon 'open-object) (emacsvox-speak-line)))
+    (let ((emacsvox-aural-submission-module 'projectile))
+      (emacsvox-speak--present-physical-line
+       nil (list (emacsvox-aural-compatibility-icon 'open-object))))))
 
 (push '(projectile-edit-dir-locals :after
         emacsvox--advice-projectile-edit-dir-locals-after)
