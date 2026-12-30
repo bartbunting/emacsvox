@@ -112,9 +112,45 @@ can then shorten the printed name from either end."
 
 ;;;  speech enable interactive commands 
 
+(defvar emacsvox--message-presenter)
+
+(defun emacsvox-ibuffer--setup (original &rest arguments)
+  "Keep routine setup messages from interrupting an explicit list reading.
+Run ORIGINAL with ARGUMENTS, leaving warnings and hook messages alone."
+  (if (not (memq ems--interactive-fn-name
+                 '(ibuffer ibuffer-list-buffers ibuffer-other-window ibuffer-jump
+                   project-list-buffers projectile-ibuffer)))
+      (apply original arguments)
+    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args text)
+              (or (and outer (funcall outer args text))
+                  (and (derived-mode-p 'ibuffer-mode)
+                       (stringp text)
+                       (or (member text '("Updating buffer list..." "Updating buffer list...done"
+                                          "Formats have changed, recompiling..."
+                                          "Formats have changed, recompiling...done"))
+                           (and (string-prefix-p "Commands: " text)
+                                (string-suffix-p " for help" text))))))))
+      (apply original arguments))))
+
+(advice-add 'ibuffer :around #'emacsvox-ibuffer--setup
+            '((name . emacsvox-ibuffer-setup)))
+
+(defun emacsvox-ibuffer--opened (target)
+  "Read the list displayed by TARGET, preserving the selected window."
+  (when-let* ((window (if (eq target 'ibuffer-list-buffers)
+                          (get-buffer-window "*Ibuffer*" 0)
+                        (selected-window))))
+    (with-selected-window window
+      (if (and (eq target 'ibuffer-jump) (ibuffer-current-buffer))
+          (emacsvox-ibuffer--present-row 'open-object)
+        (let ((emacsvox-aural-submission-module 'ibuffer))
+          (emacsvox-speak--destination 'open-object 'all))))))
+
 (cl-loop
  for target in
- '(ibuffer ibuffer-other-window ibuffer-list-buffers ibuffer-customize)
+ '(ibuffer ibuffer-other-window ibuffer-list-buffers ibuffer-jump ibuffer-customize)
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
@@ -122,8 +158,7 @@ can then shorten the printed name from either end."
      (defun ,function (&rest _)
        "Cue and speak after opening an Ibuffer-related display."
        (when (ems-interactive-p ',target)
-         (emacsvox-icon 'open-object)
-         (emacsvox-speak-mode-line)))
+         (emacsvox-ibuffer--opened ',target)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
@@ -237,8 +272,6 @@ can then shorten the printed name from either end."
       ',target :after #',function '((name . emacsvox))))))
 
 (defvar emacsvox--batch-save-observer)
-(defvar emacsvox--message-presenter)
-
 (defun emacsvox--advice-ibuffer-do-save-around (original &rest arguments)
   "Count completed saves when ORIGINAL processes ARGUMENTS.
 Ibuffer includes unchanged buffers in its final message.  A save hook

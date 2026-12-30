@@ -80,6 +80,39 @@
      (advice-member-p
       #'emacsvox--advice-quit-window-after 'quit-window))))
 
+(ert-deftest emacsvox-ibuffer-entry-reads-the-list-window ()
+  "Leave caller focus alone and avoid interrupting a list with setup messages."
+  (skip-when (get-buffer "*Ibuffer*"))
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (rename-buffer (generate-new-buffer-name "FruitNotes"))
+      (setq-local header-line-format "Earlier heading")
+      (let ((source (current-buffer)) (ibuffer-expert nil)
+            (ibuffer-use-other-window nil)
+            (ibuffer-hook (list (lambda () (message "List hook ran"))))
+            (emacsvox-speak-messages t) (emacsvox-last-message nil)
+            (inhibit-message nil))
+        (unwind-protect
+            (dolist (cmd '(ibuffer ibuffer-other-window ibuffer-list-buffers ibuffer-jump))
+              (switch-to-buffer source)
+              (delete-other-windows)
+              (setq emacsvox-last-message nil)
+              (let* ((out (emacsvox-test--command-output cmd))
+                     (wire (car out)))
+                (should (get-buffer-window "*Ibuffer*"))
+                (when (display-graphic-p) (should (string-search "List hook ran" wire)))
+                (should (eq (eq (window-buffer) source) (eq cmd 'ibuffer-list-buffers)))
+                (should-not (string-match-p "Commands:\\|Updating buffer\\|Formats have\\|Earlier heading" wire))
+                (if (eq cmd 'ibuffer-jump)
+                    (progn
+                      (should (eq (ibuffer-current-buffer) source))
+                      (should (string-search "FruitNotes" wire)))
+                  (should (string-search "*Ibuffer*" wire)))
+                (should (string-search "/open-object." wire))
+                (should-not (string-match "^s$" wire (string-search "/open-object." wire)))))
+          (when-let* ((buffer (get-buffer "*Ibuffer*"))) (kill-buffer buffer)))))))
+
 (ert-deftest emacsvox-ibuffer-navigation-feedback-is-target-aware ()
   "Only matching interactive Ibuffer navigation speaks and cues."
   (let ((ems--interactive-fn-name 'ibuffer-forward-line)
