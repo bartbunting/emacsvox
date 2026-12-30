@@ -125,18 +125,28 @@
 (push '(sp-delete-char :around emacsvox--advice-sp-delete-char-around)
       emacsvox-smartparens--advice)
 
+(defvar emacsvox-speak--passage-icon)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-smartparens--read-destination ()
+  "Read the destination with the movement cue and point highlighted."
+  (let ((emacsvox-show-point t)
+        (emacsvox-aural-submission-module 'smartparens)
+        (emacsvox-aural-submission-occasion 'navigation))
+    (emacsvox-speak--present-physical-line
+     nil (list (emacsvox-aural-compatibility-icon 'large-movement)))))
+
 (defun emacsvox-smartparens--movement-around (target orig-fun &rest args)
-  "Call ORIG-FUN once and speak movement by Smartparens TARGET."
-  (let ((start (point))
-        (end (line-end-position))
-        (result (apply orig-fun args)))
-    (when (ems-interactive-p target)
-      (let ((emacsvox-show-point t))
-        (emacsvox-icon 'large-movement)
-        (if (>= end (point))
-            (emacsvox-speak-region start (point))
-          (emacsvox-speak-line))))
-    result))
+  "Call ORIG-FUN with ARGS and read the movement made by TARGET."
+  (if (not (ems-interactive-p target))
+      (apply orig-fun args)
+    (let ((start (point)) (line (pos-bol)))
+      (prog1 (apply orig-fun args)
+        (unless (= start (point))
+          (if (= line (pos-bol))
+              (let ((emacsvox-speak--passage-icon 'large-movement))
+                (emacsvox-speak-region start (point)))
+            (emacsvox-smartparens--read-destination)))))))
 
 (dolist (target '(sp-forward-sexp sp-backward-sexp))
   (let ((advice-function

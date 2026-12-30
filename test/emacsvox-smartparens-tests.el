@@ -17,6 +17,41 @@
       (should (fboundp target))
       (should (advice-member-p function target)))))
 
+(ert-deftest emacsvox-smartparens-expression-motion-follows-the-destination ()
+  "Read a crossed expression on one line and the destination across lines."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (smartparens-strict-mode 1)
+    (setq-local voice-lock-mode t)
+    (insert "(Apple " (propertize "Pear" 'secret t) " "
+            (propertize "Plum" 'personality 'inaudible) ")\n"
+            "(Lime\n (Orange)\n Cherry)")
+    (let ((emacsvox-speak-messages nil)
+          (first-end (save-excursion (goto-char 1) (pos-eol)))
+          (second (save-excursion (goto-char 1) (forward-line) (point))))
+      (dolist (command '(sp-forward-sexp sp-backward-sexp))
+        (let ((forward (eq command 'sp-forward-sexp)))
+          (goto-char (if forward 1 first-end))
+          (let* ((out (emacsvox-test--command-output command)) (wire (car out)))
+            (should (= (point) (if forward first-end 1)))
+            (emacsvox-test--check-live-only out "Pear")
+            (should-not (string-search "Plum" wire))
+            (should (< (string-search "/large-movement." wire) (string-search "Apple" wire)))
+            (should-not (string-search "Lime" wire)))
+          (dolist (count '(1 -1))
+            (let ((ahead (eq forward (> count 0))))
+              (goto-char (if ahead second (point-max)))
+              (let* ((out (emacsvox-test--command-output command count)) (wire (car out)))
+                (should (= (point) (if ahead (point-max) second)))
+                (should (string-search (if ahead "Cherry" "Lime") wire))
+                (should-not (string-search "Orange" wire))
+                (should (length= (nth 1 out) 1)))))
+          (goto-char (if forward (point-max) 1))
+          (should-not (nth 1 (emacsvox-test--command-output command)))
+          (goto-char second)
+          (should-not (nth 1 (emacsvox-test--command-output command 0)))
+          (should (= (point) second)))))))
+
 (ert-deftest emacsvox-smartparens-backspace-reports-the-edit ()
   "Use the strict DEL binding, including paired and protected text."
   (dolist (case '(("abcXYZ" 4 -1 "abcYZ" "X")
