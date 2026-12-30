@@ -246,40 +246,56 @@
                            :events (operation-started)
                            :code-operation-kind ein:worksheet-execute-all-cells)))))))))
 
-(ert-deftest emacsvox-ein-output-reports-only-cells-with-output-state ()
-  "Read the actual visibility of a code cell and skip text cells."
-  (let (cell submissions)
-    (cl-letf (((symbol-function 'ein:worksheet-get-current-cell)
-               (lambda (&rest _) cell))
-              ((symbol-function 'emacsvox-ein--submit-message)
-               (lambda (text facts)
-                 (push (list text (plist-get facts :visibility)) submissions))))
-      (dolist (current (list (make-instance 'ein:codecell :collapsed t)
-                             (make-instance 'ein:codecell :collapsed nil)
-                             (make-instance 'ein:markdowncell) nil))
-        (setq cell current)
-        (let ((ems--interactive-fn-name 'ein:worksheet-toggle-output-km))
-          (emacsvox--advice-ein:worksheet-toggle-output-km-after))))
-    (should (equal (nreverse submissions)
-                   '(("Hid cell output" folded) ("Showing cell output" expanded))))))
+(ert-deftest emacsvox-ein-visible-output-changes ()
+  "An output command can redraw the area without changing any results."
+  (emacsvox-ein-test--worksheet
+   (lambda (sheet)
+     (dolist (key '("C-c C-e" "C-c C-l" "C-c C-S-l"))
+       (should-not (cadr (emacsvox-ein-test--key key))))
+     (dolist (cell (ein:worksheet-get-cells sheet))
+       (when (ein:codecell-p cell)
+         (ein:cell-append-output cell '(:output_type "stream" :stream "stdout" :text "Apple\n"))
+         (ein:cell-set-input-prompt cell 3)))
+     (pcase-dolist (`(,key ,prefix ,text)
+                    '(("C-c C-e" nil "Hid cell output")
+                      ("C-c C-e" nil "Showing cell output")
+                      ("C-c C-v" (4) "Hid all cell output")
+                      ("C-c C-v" (4) nil)
+                      ("C-c C-v" nil "Showing all cell output")
+                      ("C-c C-v" nil nil)
+                      ("C-c C-l" (4) "Cleared cell output")
+                      ("C-c C-l" nil nil)
+                      ("C-c C-S-l" nil "Cleared all cell output")
+                      ("C-c C-S-l" nil nil)))
+       (let ((out (emacsvox-ein-test--key key prefix)))
+         (if text
+             (progn
+               (should (string-search text (car out)))
+               (should (= (length (cadr out)) 1)))
+           (should-not (cadr out)))))
+     (ein:cell-goto (cadr (ein:worksheet-get-cells sheet)))
+     (let* ((debug-on-error nil)
+            (out (emacsvox-ein-test--key "C-c C-l")))
+       (should-not (string-search "Cleared" (car out)))
+       (unless noninteractive (should (string-search "No cell" (car out))))))))
 
-(ert-deftest emacsvox-ein-output-all-uses-prefix-state ()
-  "The all-output command reports the requested global visibility."
-  (let ((ems--interactive-fn-name
-         'ein:worksheet-set-output-visibility-all-km)
-        (current-prefix-arg '(4))
-        submission)
-    (cl-letf
-        (((symbol-function 'emacsvox-ein--submit-message)
-          (lambda (&rest arguments)
-            (setq submission arguments))))
-      (emacsvox--advice-ein:worksheet-set-output-visibility-all-km-after))
-    (should
-     (equal
-      submission
-      '("Hid all cell output"
-        (:role notebook-cell :events (visibility-changed)
-         :visibility folded))))))
+(ert-deftest emacsvox-ein-close-checks-that-the-notebook-closed ()
+  "A failed save can return normally while leaving the notebook open."
+  (emacsvox-ein-test--worksheet
+   (lambda (_sheet)
+     (let ((source (current-buffer))
+           (ein:notebook--opened-map (make-hash-table :test 'equal))
+           proceed)
+       (cl-letf (((symbol-function 'ein:notebook-ask-save)
+                  (lambda (_book callback)
+                    (when proceed (funcall callback) t))))
+         (should-not (cadr (emacsvox-ein-test--key "C-c C-#")))
+         (should (buffer-live-p source))
+         (setq proceed t)
+         (let ((out (emacsvox-ein-test--key "C-c C-#")))
+           (should-not (buffer-live-p source))
+           (should (string-search "Notebook closed" (car out)))
+           (should (= 1 (length (cadr out))))))))))
 
 (ert-deftest emacsvox-ein-save-reports-started-operation ()
   "Notebook saves use in-progress semantics."
