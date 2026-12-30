@@ -35,6 +35,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 ;;;  Advice interactive commands:
 
@@ -57,12 +58,39 @@
 
 (defun emacsvox-go-mode--selection-feedback ()
   "Speak the selected Go source line."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-line))
+  (emacsvox--present-code-line 'go-mode 'select-object))
+
+(dolist (target '(go-goto-imports godef-jump godef-jump-other-window))
+  (push (list target :around
+              (apply-partially #'emacsvox--code-movement-around
+                               'go-mode target 'select-object 'before))
+        emacsvox-go-mode--advice))
+
+(defun emacsvox-go-mode--import (original prefix package)
+  "Read the import changed by ORIGINAL, which normally restores point."
+  (if (not (ems-interactive-p 'go-import-add))
+      (funcall original prefix package)
+    (let* ((source (current-buffer)) start end
+           (changed (lambda (beg stop _old)
+                      (when (eq source (current-buffer))
+                        (setq start (min beg (or start beg))
+                              end (max stop (or end stop)))))))
+      (prog1 (let ((after-change-functions (cons changed after-change-functions)))
+               (funcall original prefix package))
+        ;; The command can add a whole block or remove a comment prefix.
+        (when start
+          (save-excursion
+            (goto-char (min end (point-max)))
+            (let ((limit (line-end-position)) (case-fold-search nil))
+              (goto-char start)
+              (beginning-of-line)
+              (when (search-forward (concat "\"" package "\"") limit t)
+                (emacsvox-go-mode--selection-feedback)))))))))
+
+(push '(go-import-add :around emacsvox-go-mode--import) emacsvox-go-mode--advice)
 
 (emacsvox-go-mode--register-after-group
- '(go-goto-imports go-import-add godef-jump godef-jump-other-window
-   go-mode-indent-line go-mode-insert-and-indent)
+ '(go-mode-indent-line go-mode-insert-and-indent)
  #'emacsvox-go-mode--selection-feedback)
 
 (defun emacsvox-go-mode--task-feedback ()
