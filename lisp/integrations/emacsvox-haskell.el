@@ -187,28 +187,6 @@ including on continuation lines."
 (push '(haskell-sort-imports-collect-imports :around emacsvox-haskell--sort-source)
       emacsvox-haskell--advice)
 
-(defun emacsvox-haskell--register-after-group (targets feedback)
-  "Define and register after advice for TARGETS using FEEDBACK."
-  (dolist (target targets)
-    (let ((advice-function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (eval
-       `(defun ,advice-function (&rest _)
-          ,(format "Provide speech feedback after `%s'." target)
-          (when (ems-interactive-p ',target)
-            (,feedback))))
-      (push (list target :after advice-function)
-            emacsvox-haskell--advice))))
-
-(defun emacsvox-haskell--task-feedback ()
-  "Speak the line after completing a Haskell editing task."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'task-done))
-
-(emacsvox-haskell--register-after-group
- '(haskell-align-imports haskell-auto-insert-module-template)
- #'emacsvox-haskell--task-feedback)
-
 (defvar emacsvox-haskell--navigating nil
   "Non-nil while a Haskell lookup owns any interactive tag fallback.")
 
@@ -235,17 +213,6 @@ including on continuation lines."
   (push (list target :around (apply-partially #'emacsvox-haskell--move target))
         emacsvox-haskell--advice))
 
-(defun emacsvox-haskell--reindent (target original &rest args)
-  "Report a changed line when interactive TARGET runs ORIGINAL with ARGS."
-  (let ((tick (buffer-chars-modified-tick)))
-    (prog1 (apply original args)
-      (when (and (ems-interactive-p target) (/= tick (buffer-chars-modified-tick)))
-        (emacsvox--present-code-line 'haskell 'large-movement 'before)))))
-
-(dolist (target '(haskell-cabal-indent-line haskell-delete-indentation))
-  (push (list target :around (apply-partially #'emacsvox-haskell--reindent target))
-        emacsvox-haskell--advice))
-
 (defun emacsvox--advice-haskell-cabal-mode-after (&rest _)
   "speak."
   (when (ems-interactive-p 'haskell-cabal-mode)
@@ -259,20 +226,36 @@ including on continuation lines."
 
 ;;; haskell-interactive
 
-;;; haskell-indentation
+;;; Haskell and Cabal edits
 
-(defun emacsvox-haskell--selection-feedback ()
-  "Speak the line selected by Haskell indentation."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'select-object))
+(defun emacsvox-haskell--edit (target icon phase original &rest args)
+  "Report the result of TARGET with ICON at PHASE after ORIGINAL takes ARGS."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let ((start (point))
+          (tick (buffer-chars-modified-tick))
+          ;; Alignment deletes and reinserts even unchanged declarations.
+          (before (and (eq target 'haskell-align-imports) (buffer-hash))))
+      (prog1 (apply original args)
+        (cond
+         ((and (/= tick (buffer-chars-modified-tick))
+               (or (not before) (not (equal before (buffer-hash)))))
+          (emacsvox-aural-call-with-submission
+           #'emacsvox-speak--present-physical-line
+           :arguments (list nil (list (emacsvox-aural-compatibility-icon icon phase)))
+           :module 'haskell :occasion 'edit :facts '(:events (object-changed))))
+         ((and (/= start (point)) (eq icon 'select-object))
+          (emacsvox--present-code-line 'haskell icon phase)))))))
 
-(emacsvox-haskell--register-after-group
- '(
-   haskell-indentation-common-electric-command
-   haskell-indentation-indent-backwards
-   haskell-indentation-indent-line haskell-indentation-indent-rigidly
-   haskell-indentation-newline-and-indent)
- #'emacsvox-haskell--selection-feedback)
+(dolist (group '((task-done after haskell-align-imports haskell-auto-insert-module-template)
+                 (large-movement before haskell-cabal-indent-line haskell-delete-indentation)
+                 (select-object after haskell-indentation-indent-backwards
+                                haskell-indentation-indent-line haskell-indentation-indent-rigidly
+                                haskell-indentation-newline-and-indent)))
+  (pcase-let ((`(,icon ,phase . ,targets) group))
+    (dolist (target targets)
+      (push (list target :around (apply-partially #'emacsvox-haskell--edit target icon phase))
+            emacsvox-haskell--advice))))
 
 (defun emacsvox-haskell--install-advice ()
   "Install advice for Haskell mode features loaded so far."

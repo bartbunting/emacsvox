@@ -152,5 +152,52 @@
     (search-forward "Pears")
     (should-not (emacsvox-aural--password-at-p (1- (point))))))
 
+(ert-deftest emacsvox-haskell-electric-keys-respect-typing-echo ()
+  "Echo punctuation once and stay quiet with a zero count."
+  (with-temp-buffer
+    (haskell-mode)
+    (let ((post-self-insert-hook '(emacsvox-post-self-insert-hook))
+          (emacsvox-word-echo nil) (electric-indent-mode nil) (electric-pair-mode nil))
+      (dolist (event '(?, ?\; ?\) ?\] ?\}))
+        (let ((last-input-event event) (last-command-event event)
+              (cmd (key-binding (vector event))))
+          (should (eq cmd 'haskell-indentation-common-electric-command))
+          (dolist (emacsvox-character-echo '(nil t))
+            (erase-buffer)
+            (insert "Apple ")
+            (dolist (count '(1 0 2))
+              (let* ((before (point))
+                     (out (emacsvox-test--command-output cmd count)))
+                (should (= (point) (+ before count)))
+                (should-not (string-search "Apple" (car out)))
+                (should (= (length (cadr out))
+                           (if (and (not noninteractive) emacsvox-character-echo
+                                    (> count 0))
+                               1 0)))))))))))
+
+(ert-deftest emacsvox-haskell-edit-feedback-requires-a-result ()
+  "Skip empty edits and repeated alignment.  Report real changes once."
+  (with-temp-buffer
+    (haskell-mode)
+    (insert "apple = 1\n")
+    (goto-char 1)
+    (dolist (cmd '(haskell-indentation-indent-line haskell-indentation-indent-backwards
+                   haskell-auto-insert-module-template haskell-align-imports))
+      (should-not (cadr (emacsvox-test--command-output cmd))))
+    (insert "import Pears\nimport qualified Data.List as List\n\n")
+    (goto-char 1)
+    (let ((out (emacsvox-test--command-output 'haskell-align-imports)))
+      (should (string-search "Pears" (car out)))
+      (should (string-search "task-done" (car out)))
+      (should (= 1 (length (cadr out)))))
+    (should-not (cadr (emacsvox-test--command-output 'haskell-align-imports)))
+    (erase-buffer)
+    (let ((buffer-file-name (expand-file-name "Garden.hs" temporary-file-directory))
+          (haskell-auto-insert-module-format-string "module %s where\n"))
+      (let ((out (emacsvox-test--command-output 'haskell-auto-insert-module-template)))
+        (should (string-search "Garden" (car out)))
+        (should (string-search "task-done" (car out)))
+        (should (= 1 (length (cadr out))))))))
+
 (provide 'emacsvox-haskell-tests)
 ;;; emacsvox-haskell-tests.el ends here

@@ -147,10 +147,11 @@ Speech flushes as you type."
                       ((and (eq last-command-event ?\n) emacsvox--newline-echo-count)
                        (prog1 emacsvox--newline-echo-count
                          (setq emacsvox--newline-echo-count 0)))
-                      ;; Org passes its count straight through.  Electric
-                      ;; keys can also delegate interactively while leaving
-                      ;; their own name in `this-command'.
-                      ((or (memq this-command '(self-insert-command org-self-insert-command))
+                      ;; Some electric keys pass the count straight through.
+                      ;; Others delegate interactively under their own name.
+                      ((or (memq this-command
+                                 '(self-insert-command org-self-insert-command
+                                   haskell-indentation-common-electric-command))
                            (eq (bound-and-true-p ems--interactive-fn-name)
                                'self-insert-command))
                        (prefix-numeric-value current-prefix-arg))
