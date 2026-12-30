@@ -382,5 +382,91 @@
          (setq-local sage-shell:input-ring-index 0)
          (should (string-search "Newer" (car (emacsvox-test--command-output next)))))))))
 
+(ert-deftest emacsvox-sage-run-or-visit ()
+  "Distinguish launching, visiting and staying in the same Sage process."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (let ((source (current-buffer)) (sage-shell:use-prompt-toolkit nil)
+          (sage-shell:input-history-cache-file nil) (comint-prompt-read-only t)
+          (shell (generate-new-buffer " *sage run*")) process)
+      (unwind-protect
+          (cl-letf (((symbol-function 'sage-shell:read-command) (lambda () "sage"))
+                    ((symbol-function 'sage-shell:shell-buffer-name)
+                     (lambda (&rest _) (buffer-name shell)))
+                    ((symbol-function 'sage-shell:start-sage-process)
+                     (lambda (_cmd buf)
+                       (setq process (make-pipe-process :name "sage-run-test" :buffer buf
+                                                        :noquery t)))))
+            (let ((wire (car (emacsvox-test--command-output 'sage-shell:run-new-sage))))
+              (should (process-live-p process))
+              (should (string-search "/progress." wire))
+              (should-not (string-search "/task-done." wire)))
+            (should-not (cadr (emacsvox-test--command-output 'sage-shell:run-sage)))
+            (switch-to-buffer source)
+            (let ((wire (car (emacsvox-test--command-output 'sage-shell:run-sage))))
+              (should (string-search "/open-object." wire))
+              (should-not (string-search "/progress." wire))))
+        (when process (delete-process process))
+        (kill-buffer shell)))))
+
+(ert-deftest emacsvox-sage-tex-load-waits-for-sage ()
+  "Keep the load result ahead of the cue on a shared speaker."
+  (emacsvox-test--with-sage
+   (lambda (shell process)
+     (setq-local emacsvox-speak-messages t)
+     (with-temp-buffer
+       (switch-to-buffer (current-buffer))
+       (setq-local sage-shell:process-buffer shell)
+       (let* ((buffer-file-name (expand-file-name "example.tex"))
+              (inhibit-message nil) (emacsvox-speak-messages t)
+              (sent (emacsvox-test--command-output 'sage-shell-sagetex:load-current-file)))
+         (should-not (string-search "/task-done." (car sent)))
+         (let ((wire (car (emacsvox-test--sage-reply process "sage: "))))
+           (should (string-search "/task-done." wire))
+           (when (display-graphic-p)
+             (let ((result (string-search "Done" wire)))
+               (should result)
+               (should-not (string-match "^s$" wire result))))))))))
+
+(ert-deftest emacsvox-sage-tex-requests-wait-for-start ()
+  "Follow the deferred launch, ignoring an invalid file and unrelated jobs."
+  (emacsvox-test--with-sage
+   (lambda (shell _process)
+     (with-temp-buffer
+       (switch-to-buffer (current-buffer))
+       (setq-local sage-shell:process-buffer shell)
+       (let ((emacsvox-speak-messages nil) (deferred:queue nil) jobs buffers)
+         (dolist (command '(sage-shell-sagetex:compile-current-file
+                            sage-shell-sagetex:load-current-file
+                            sage-shell-sagetex:run-latex-and-load-current-file))
+           (should-not (cadr (emacsvox-test--command-output command))))
+         (let ((buffer-file-name (expand-file-name "example.tex"))
+               (sage-shell-sagetex:pre-latex-command "tex")
+               (emacsvox-speak-messages t) (inhibit-message nil))
+           (unwind-protect
+               (cl-letf (((symbol-function 'deferred:schedule-worker) #'ignore)
+                         ((symbol-function 'start-process)
+                          (lambda (name buf &rest _)
+                            (let ((process (make-pipe-process :name name :buffer buf :noquery t)))
+                              (push (process-buffer process) buffers)
+                              (push process jobs)
+                              process))))
+                 (should-not (cadr (emacsvox-test--command-output 'sage-shell-sagetex:compile-current-file)))
+                 (should-not jobs)
+                 ;; A separate request can have exactly the same command text.
+                 (deferred:process (sage-shell:TeX-shell) (sage-shell:TeX-shell-command-option)
+                                   (sage-shell-sagetex:pre-command buffer-file-name))
+                 (let ((out (emacsvox-test--command-output
+                             (lambda () (interactive) (deferred:flush-queue!)))))
+                   (should (= 2 (length jobs)))
+                   (should (= 1 (length (cadr out))))
+                   (should (string-search "Launched compilation" (car out)))
+                   (should (string-search "/progress." (car out)))
+                   (should-not (string-search "/task-done." (car out)))))
+             (dolist (proc jobs)
+               (set-process-sentinel proc #'ignore)
+               (delete-process proc))
+             (mapc #'kill-buffer buffers))))))))
+
 (provide 'emacsvox-sage-tests)
 ;;; emacsvox-sage-tests.el ends here

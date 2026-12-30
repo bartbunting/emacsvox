@@ -53,6 +53,7 @@
 (defvar emacsvox-speak--passage-icon)
 (declare-function sage-shell:last-output-beg-end "sage-shell-mode" nil)
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
 
 ;;;  Helpers:
 
@@ -196,18 +197,6 @@
 (push '(sage-shell-help:forward-history :around emacsvox-sage--history)
       emacsvox-sage--advice)
 
-(defun emacsvox-sage--register-after-group (targets feedback)
-  "Define and register after advice for TARGETS using FEEDBACK."
-  (dolist (target targets)
-    (let ((advice-function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (eval
-       `(defun ,advice-function (&rest _)
-          ,(format "Provide speech feedback after `%s'." target)
-          (when (ems-interactive-p ',target)
-            (,feedback))))
-      (push (list target :after advice-function) emacsvox-sage--advice))))
-
 ;;;  Advice sage-edit:
 
 (defconst emacsvox-sage--edit-commands
@@ -218,7 +207,9 @@
     sage-shell-edit:send-buffer sage-shell-edit:send-buffer-and-go
     sage-shell-edit:send-defun sage-shell-edit:send-defun-and-go
     sage-shell-edit:send-line sage-shell-edit:send-line* sage-shell-edit:send-line-and-go
-    sage-shell-edit:send-region sage-shell-edit:send-region-and-go)
+    sage-shell-edit:send-region sage-shell-edit:send-region-and-go
+    sage-shell-sagetex:load-current-file sage-shell-sagetex:load-file
+    sage-shell-sagetex:send-environment)
   "Sage commands that report completion through the shell.")
 
 (defvar-local emacsvox-sage--pending nil
@@ -234,6 +225,7 @@
       ('sage-shell:send-input (emacsvox-sage--output 'close-object))
       ((or 'sage-shell-edit:send-line 'sage-shell-edit:send-line*)
        (emacsvox-sage--output 'task-done))
+      ;; Leave the shell's completion message in the queue.
       (_ (emacsvox-icon 'task-done)))))
 
 (defun emacsvox-sage--send (original &rest arguments)
@@ -375,14 +367,21 @@ Sage can also continue from the history entry used for a previous send."
 (push '(sage-shell:delete-output :around emacsvox-sage--delete-output)
       emacsvox-sage--advice)
 
-(defun emacsvox-sage--run-feedback ()
-  "Speak after starting a Sage process."
-  (emacsvox-icon 'task-done)
-  (emacsvox-speak-mode-line))
+(defun emacsvox-sage--run (original &rest arguments)
+  "Distinguish a new shell from a visit through ORIGINAL with ARGUMENTS."
+  (if (not (or (ems-interactive-p 'sage-shell:run-new-sage)
+               (ems-interactive-p 'sage-shell:run-sage)))
+      (apply original arguments)
+    (let* ((source (window-buffer)) (before (process-list))
+           (shell (apply original arguments))
+           (process (and (eq shell (window-buffer)) (get-buffer-process shell))))
+      (when (and process (process-live-p process))
+        (cond ((not (memq process before)) (emacsvox-speak--destination 'progress))
+              ((not (eq shell source)) (emacsvox-speak--destination 'open-object))))
+      shell)))
 
-(emacsvox-sage--register-after-group
- '(sage-shell:run-new-sage sage-shell:run-sage)
- #'emacsvox-sage--run-feedback)
+(dolist (command '(sage-shell:run-new-sage sage-shell:run-sage))
+  (push (list command :around #'emacsvox-sage--run) emacsvox-sage--advice))
 
 (defun emacsvox--advice-sage-shell:copy-previous-output-to-kill-ring-around
     (original &rest arguments)
@@ -466,23 +465,75 @@ Sage's terminal handling can include the draft in the next output line."
 (push '(sage-shell:-send--lines-internal :around emacsvox-sage--send-lines)
       emacsvox-sage--advice)
 
-;;;  sage sagetext:
+;;; SageTeX
 
-(defun emacsvox-sage--sagetex-feedback ()
-  "Speak after completing a SageTeX task."
-  (emacsvox-icon 'task-done)
-  (emacsvox-speak-mode-line))
+(declare-function emacsvox--report-process-start "emacsvox-advice-messages")
+(defvar emacsvox-sage--builds (make-hash-table :test #'eq :weakness 'key)
+  "Source buffers of interactive builds waiting for Sage or a process.")
 
-(emacsvox-sage--register-after-group
- '(sage-shell-sagetex:compile-current-file
-   sage-shell-sagetex:compile-file
-   sage-shell-sagetex:error-mode
-   sage-shell-sagetex:load-current-file
-   sage-shell-sagetex:load-file
-   sage-shell-sagetex:run-latex-and-load-current-file
-   sage-shell-sagetex:run-latex-and-load-file
-   sage-shell-sagetex:send-environment)
- #'emacsvox-sage--sagetex-feedback)
+(defun emacsvox-sage--build (original file)
+  "Track the first LaTeX pass requested through ORIGINAL for FILE.
+Sage may defer constructing the command until a busy shell is ready."
+  (let ((command ems--interactive-fn-name))
+    (when (and (memq command '(sage-shell-sagetex:compile-file
+                               sage-shell-sagetex:compile-current-file
+                               sage-shell-sagetex:run-latex-and-load-file
+                               sage-shell-sagetex:run-latex-and-load-current-file))
+               (stringp file) (ems-interactive-p command))
+      ;; Give concurrent requests for the same file distinct identities.
+      (setq file (copy-sequence file))
+      (puthash file (window-buffer) emacsvox-sage--builds))
+    (funcall original file)))
+
+(dolist (command '(sage-shell-sagetex:compile-file sage-shell-sagetex:run-latex-and-load-file))
+  (push (list command :around #'emacsvox-sage--build) emacsvox-sage--advice))
+
+(defun emacsvox-sage--build-command (original file)
+  "Follow FILE into the command returned by ORIGINAL."
+  (let ((command (funcall original file)))
+    (when-let* ((source (gethash file emacsvox-sage--builds)))
+      (remhash file emacsvox-sage--builds)
+      (puthash command source emacsvox-sage--builds))
+    command))
+
+(push '(sage-shell-sagetex:pre-command :around emacsvox-sage--build-command)
+      emacsvox-sage--advice)
+
+(defun emacsvox-sage--launch (original start shell args)
+  "Follow START through ORIGINAL for Sage's SHELL and ARGS only.
+Creating a deferred object does not mean the process has started."
+  (let* ((command (cadr args))
+         (source (gethash command emacsvox-sage--builds)))
+    (if (not source)
+        (funcall original start shell args)
+      (remhash command emacsvox-sage--builds)
+      (funcall original
+               (lambda (&rest parameters)
+                 (let ((process (apply start parameters)))
+                   (when (and (processp process) (process-live-p process)
+                              (eq source (window-buffer)))
+                     (with-current-buffer source
+                       (emacsvox--report-process-start
+                        "Launched compilation" 'compile
+                        '(:role code-operation :code-operation-kind compile))))
+                   process))
+               shell args))))
+
+(push '(deferred:process-buffer-gen :around emacsvox-sage--launch)
+      emacsvox-sage--advice)
+
+(defun emacsvox-sage--error-view (original &rest arguments)
+  "Read the SageTeX error view if ORIGINAL with ARGUMENTS opens it."
+  (let ((before (window-buffer)))
+    (prog1 (apply original arguments)
+      (when (or (ems-interactive-p 'sage-shell-sagetex:error-mode)
+                (not (eq before (window-buffer))))
+        (with-current-buffer (window-buffer)
+          (when (derived-mode-p 'sage-shell-sagetex:error-mode)
+            (emacsvox-speak--destination 'open-object)))))))
+
+(dolist (command '(sage-shell-sagetex:insert-error sage-shell-sagetex:error-mode))
+  (push (list command :around #'emacsvox-sage--error-view) emacsvox-sage--advice))
 
 (defun emacsvox-sage--install-advice ()
   "Install advice for Sage shell features loaded so far."
