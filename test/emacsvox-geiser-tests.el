@@ -18,21 +18,6 @@
       (should (fboundp target))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-geiser-around-advice-calls-original-once ()
-  "Geiser REPL advice preserves the result without duplicate sends."
-  (with-temp-buffer
-    (let ((ems--interactive-fn-name 'geiser-repl--maybe-send)
-          (calls 0))
-      (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
-                ((symbol-function 'emacsvox-speak-region) #'ignore))
-        (should
-         (eq 'sent
-             (emacsvox--advice-geiser-repl--maybe-send-around
-              (lambda ()
-                (cl-incf calls)
-                'sent))))
-        (should (= calls 1))))))
-
 (defun emacsvox-test--geiser-repl ()
   "Start an isolated Geiser buffer with a Comint prompt and a local pipe."
   (let ((geiser-repl-superparen-mode-p nil) (geiser-repl-autoeval-mode-p nil))
@@ -83,6 +68,65 @@
                   (should (string-search "task-done" wire))
                   (should (string-search "modules" wire))
                   (should (string-search "fruit" wire)))))))))))
+
+(ert-deftest emacsvox-geiser-return-follows-actual-input ()
+  "Check both names for Return with complete, recalled and incomplete input."
+  (dolist (command '(geiser-repl-maybe-send geiser-repl--maybe-send))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let ((process (emacsvox-test--geiser-repl)) (emacsvox-speak-messages nil)
+              (inhibit-message nil) sent)
+          (should (eq (key-binding (kbd "RET")) 'geiser-repl-maybe-send))
+          (setq-local comint-input-sender (lambda (_process text) (push text sent)))
+          (insert "(list Pears " (propertize "Mute" 'personality 'inaudible) ")")
+          (setq-local voice-lock-mode t)
+          (save-excursion
+            (search-backward "Pears")
+            (overlay-put (make-overlay (point) (+ 5 (point))) 'secret t))
+          (let* ((out (emacsvox-test--command-output command)) (wire (car out)))
+            (should (equal sent '("(list Pears Mute)")))
+            (should (string-search "close-object" wire))
+            (should-not (string-search "Pears" wire))
+            (should (= 1 (length (nth 1 out)))))
+          (comint-output-filter process "Result\nfruit> ")
+          (goto-char (point-max))
+          (search-backward "Pears")
+          (let ((out (emacsvox-test--command-output command)))
+            (should (equal (buffer-substring-no-properties (process-mark process) (point-max))
+                           "(list Pears Mute)"))
+            (should-not (string-search "close-object" (car out)))
+            (should-not (string-search "Mute" (car out)))
+            (emacsvox-test--check-live-only out "Pears")
+            (emacsvox-test--check-live-only
+             (emacsvox-test--command-output #'emacsvox-speak-line) "Pears"))
+          (delete-region (process-mark process) (point-max))
+          (insert "(+ 12")
+          (let ((wire (car (emacsvox-test--command-output command))))
+            (should-not (string-search "close-object" wire))
+            (should (= 1 (length sent)))
+            (should (string-search "\n" (buffer-substring-no-properties
+                                          (process-mark process) (point-max))))))))))
+
+(ert-deftest emacsvox-geiser-exit-requires-an-exit-request ()
+  "A declined or busy exit leaves the interpreter open."
+  (with-temp-buffer
+    (let ((proc (emacsvox-test--geiser-repl))
+          (geiser-repl-query-on-exit-p t) (emacsvox-speak-messages nil) sent)
+      (setq-local comint-input-sender (lambda (_process text) (push text sent)))
+      (dolist (kind '(cancel busy send force))
+        (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) (not (eq kind 'cancel))))
+                  ((symbol-function 'geiser-eval--pending-requests-p) (lambda () (eq kind 'busy)))
+                  ((symbol-function 'geiser-repl--exit-cmd) (lambda (&rest _) "(quit)"))
+                  ((symbol-function 'comint-kill-subjob) (lambda () proc)))
+          (let ((wire (car (emacsvox-test--command-output
+                            #'geiser-repl-exit (and (eq kind 'force) '(4))))))
+            (if (memq kind '(cancel busy))
+                (progn
+                  (should-not sent)
+                  (should-not (string-search "close-object" wire)))
+              (should (equal sent '("(quit)")))
+              (should (string-search "close-object" wire)))))))))
 
 (provide 'emacsvox-geiser-tests)
 ;;; emacsvox-geiser-tests.el ends here

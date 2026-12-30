@@ -39,6 +39,10 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
+
+(declare-function emacsvox--protect-source-copy "emacsvox-advice-completion")
+(declare-function comint-bol "comint")
 
 ;;;  Map Faces:
 
@@ -136,14 +140,6 @@
    geiser-xref-callees geiser-xref-callers geiser-xref-generic-methods)
  #'emacsvox-geiser--movement-feedback)
 
-(defun emacsvox--advice-geiser-repl-exit-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'geiser-repl-exit)
-    (emacsvox-icon 'close-object) (emacsvox-speak-line)))
-
-(push '(geiser-repl-exit :after emacsvox--advice-geiser-repl-exit-after)
-      emacsvox-geiser--advice)
-
 (defvar comint-last-input-start)
 (defvar comint-last-input-end)
 
@@ -173,18 +169,50 @@ must come from that buffer, even if the command started in source."
 (push '(geiser-repl--send :around emacsvox-geiser--import)
       emacsvox-geiser--advice)
 
-(defun emacsvox--advice-geiser-repl--maybe-send-around (orig-fun &rest args)
-  "Call ORIG-FUN once, then speak submitted output when interactive."
-  (let ((start (point))
-        (result (apply orig-fun args)))
-    (when (ems-interactive-p 'geiser-repl--maybe-send)
-      (emacsvox-icon 'close-object)
-      (emacsvox-speak-region start (point)))
+(defun emacsvox-geiser--exit (original &rest arguments)
+  "Cue an exit only after sending the command or signalling the process."
+  (let* ((process (get-buffer-process (current-buffer)))
+         (before (emacsvox-geiser--input-end))
+         (result (apply original arguments)))
+    (when (and (ems-interactive-p 'geiser-repl-exit) process
+               (or (eq result process) (not (process-live-p process))
+                   (not (equal before (emacsvox-geiser--input-end)))))
+      (emacsvox-icon 'close-object))
     result))
 
-(push '(geiser-repl--maybe-send :around
-        emacsvox--advice-geiser-repl--maybe-send-around)
+(push '(geiser-repl-exit :around emacsvox-geiser--exit) emacsvox-geiser--advice)
+
+(defun emacsvox-geiser--grab-input (original &rest arguments)
+  "Restore speech marks on a matching copy of a previous Comint field."
+  (let ((start (point-max))
+        (text (save-excursion
+                (let ((field (comint-bol)))
+                  (emacsvox-aural-source-substring
+                   (field-beginning field) (field-end field))))))
+    (prog1 (apply original arguments)
+      (emacsvox--protect-source-copy text start (point-max)))))
+
+(push '(geiser-repl--grab-input :around emacsvox-geiser--grab-input)
       emacsvox-geiser--advice)
+
+(defun emacsvox-geiser--return (target original &rest arguments)
+  "Distinguish a submission by TARGET from recall, indentation and navigation."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((buffer (current-buffer)) (position (point))
+          (before (emacsvox-geiser--input-end)))
+      (prog1 (apply original arguments)
+        (cond
+         ((not (eq buffer (current-buffer)))
+          (emacsvox--present-code-line 'geiser 'large-movement))
+         ((not (equal before (emacsvox-geiser--input-end)))
+          (emacsvox-icon 'close-object))
+         ((/= position (point))
+          (emacsvox--present-code-line 'geiser 'select-object)))))))
+
+(dolist (target '(geiser-repl-maybe-send geiser-repl--maybe-send))
+  (push (list target :around (apply-partially #'emacsvox-geiser--return target))
+        emacsvox-geiser--advice))
 
 (defun emacsvox--advice-geiser-repl--doc-module-after (&rest _)
   "speak."
