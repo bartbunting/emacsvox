@@ -61,5 +61,55 @@
                 (should-not (string-search "/task-done." wire))))))
       (delete-process job))))
 
+(ert-deftest emacsvox-rpm-spec-tag-result ()
+  "Keep the missing-tag message and distinguish replacements from insertions."
+  (with-temp-buffer
+    (insert "Name: apple\nVersion: 1\n")
+    (goto-char 1)
+    (let ((emacsvox-speak-messages t) (inhibit-message nil) (tag "Release"))
+      (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) tag))
+                ((symbol-function 'read-from-minibuffer) (lambda (&rest _) "2")))
+        (let ((wire (car (emacsvox-test--command-output 'rpm-insert-tag '(4)))))
+          (should-not (string-search "Inserted" wire))
+          (when (display-graphic-p) (should (string-search "Release tag not found" wire))))
+        (setq tag "Version")
+        (let ((wire (car (emacsvox-test--command-output 'rpm-insert-tag '(4)))))
+          (should (string-search "Version: 2" (buffer-string)))
+          (should-not (string-search "Inserted" wire))
+          (when (display-graphic-p) (should (string-search "Changed tag entry" wire))))
+        (should-not (cadr (emacsvox-test--command-output 'rpm-insert-tag '(4))))
+        (setq tag "Release")
+        (let ((wire (car (emacsvox-test--command-output 'rpm-insert-tag))))
+          (should (string-search "Release: 2" (buffer-string)))
+          (when (display-graphic-p) (should (string-search "Inserted tag entry" wire))))))))
+
+(ert-deftest emacsvox-rpm-spec-graphical-tag-input-keeps-marks ()
+  "Keep privacy and mute properties when accepting or editing a tag value."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (cmd '(rpm-insert-tag rpm-change-tag rpm-change-packager))
+      (dolist (append-text '(nil t))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (setq-local voice-lock-mode t)
+          (insert "Packager: Pears Mute")
+          (overlay-put (make-overlay (- (point) 10) (- (point) 5)) 'secret t)
+          (put-text-property (- (point) 4) (point) 'personality 'inaudible)
+          (goto-char 1)
+          (let ((minibuffer-history nil) (emacsvox-show-point nil)
+                (unread-command-events (if append-text '(32 97 98 99 13) '(13))))
+            (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "Packager")))
+              (emacsvox-test--command-output cmd (and (eq cmd 'rpm-insert-tag) '(4))))
+            (should (equal (buffer-string)
+                           (if append-text "Packager: Pears Mute abc" "Packager: Pears Mute")))
+            (dolist (text (list (buffer-string) (car minibuffer-history)))
+              (with-temp-buffer
+                (setq-local voice-lock-mode t)
+                (insert text)
+                (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
+                  (emacsvox-test--check-live-only out "Pears")
+                  (should-not (string-search "Mute" (car out)))
+                  (when append-text (should (string-search "abc" (car out)))))))))))))
+
 (provide 'emacsvox-rpm-spec-tests)
 ;;; emacsvox-rpm-spec-tests.el ends here

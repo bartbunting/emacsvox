@@ -205,13 +205,18 @@ Keep it readable on recall without carrying display or editing properties."
 
 (defvar read-regexp-map)
 (defvar query-replace-to-history-variable)
+(defvar emacsvox-replace--value-depth nil
+  "Minibuffer depth of a value being read for insertion or replacement.")
 
 (defun emacsvox-search--read-input (original &rest arguments)
-  "Retain speech marks in the regexp and replacement prompts.
+  "Retain speech marks in regexp and replacement prompts.
 Pass other prompts and ARGUMENTS straight through to ORIGINAL."
   ;; Map Query Replace reads the list directly after the regexp.
   ;; The edit keys and embedded prompts use a separate string reader.
-  (if (or (and (bound-and-true-p read-regexp-map)
+  (if (or (and emacsvox-replace--value-depth
+               (= emacsvox-replace--value-depth (1+ (minibuffer-depth)))
+               (null (nth 2 arguments)))
+          (and (bound-and-true-p read-regexp-map)
                (eq (nth 2 arguments) read-regexp-map))
           (and (stringp (car arguments))
                (or (and emacsvox-replace--prompt-state

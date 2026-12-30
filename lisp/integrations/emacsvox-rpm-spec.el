@@ -69,14 +69,35 @@
       (push (list target :after advice-function)
             emacsvox-rpm-spec--advice))))
 
-(defun emacsvox-rpm-spec--insertion-feedback (target)
-  "Announce the RPM entry inserted by TARGET."
-  (message "Inserted %s entry"
-           (car (last (split-string (symbol-name target) "-")))))
+(defvar emacsvox-replace--value-depth)
 
-(emacsvox-rpm-spec--register-after-group
- emacsvox-rpm-spec-insertion-commands
- #'emacsvox-rpm-spec--insertion-feedback)
+(defun emacsvox-rpm-spec--tag-value (original &rest args)
+  "Keep speech marks on the tag value read by ORIGINAL with ARGS."
+  (let ((emacsvox-replace--value-depth (1+ (minibuffer-depth))))
+    (apply original args)))
+
+(push '(rpm-change :around emacsvox-rpm-spec--tag-value) emacsvox-rpm-spec--advice)
+
+(defun emacsvox-rpm-spec--insert (target original &rest args)
+  "Report an entry inserted or replaced by TARGET through ORIGINAL with ARGS."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let* ((tag (eq target 'rpm-insert-tag))
+           (tick (buffer-chars-modified-tick))
+           ;; Accepting the old value also deletes and reinserts the tag.
+           (before (and tag current-prefix-arg (buffer-hash))))
+      (prog1 (if tag (apply #'emacsvox-rpm-spec--tag-value original args)
+               (apply original args))
+        (when (/= tick (buffer-chars-modified-tick))
+          (cond ((not before)
+                 (message "Inserted %s entry"
+                          (car (last (split-string (symbol-name target) "-")))))
+                ((not (equal before (buffer-hash)))
+                 (message "Changed tag entry"))))))))
+
+(dolist (target emacsvox-rpm-spec-insertion-commands)
+  (push (list target :around (apply-partially #'emacsvox-rpm-spec--insert target))
+        emacsvox-rpm-spec--advice))
 
 ;;;  Advice navigation 
 (defvar emacsvox-rpm-spec-navigation-commands
