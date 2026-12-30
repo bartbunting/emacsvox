@@ -41,6 +41,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-advice-search)
 (require 'sql)
 (defvar emacsvox-speak-messages)
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
@@ -139,8 +140,8 @@
 
 (advice-add 'sql-send-region :around #'emacsvox--advice-sql-send-region-around)
 
-(defun emacsvox-sql--debug-value (buffer text)
-  "Restore marks from BUFFER on SQL's printed copy of TEXT.
+(defun emacsvox-sql--debug-value (buffer text input)
+  "Restore marks from BUFFER or prompt INPUT on SQL's printed copy of TEXT.
 SQL trims trailing whitespace and prints the result with %S.  Apply
 marks to the display copy only, so the query stays plain."
   (let* ((start (car emacsvox-sql--region))
@@ -149,7 +150,9 @@ marks to the display copy only, so the query stays plain."
                         (<= end (cdr emacsvox-sql--region)))
                    (with-current-buffer buffer
                      (emacsvox--protect-choice-text text start end))
-                 text))
+                 (if (and input (string-prefix-p text input))
+                     (substring input 0 (length text))
+                   text)))
          (printed (format "%S" text)))
     (if (equal printed (concat "\"" text "\""))
         (concat "\"" copy "\"")
@@ -164,12 +167,23 @@ marks to the display copy only, so the query stays plain."
         (put-text-property 0 (length printed) 'personality 'inaudible printed))
       printed)))
 
+(defun emacsvox-sql--read-send (spec)
+  "Read SQL using the original interactive SPEC and keep the prompt's marks."
+  (emacsvox-replace--read-template
+   (lambda ()
+     (let ((args (advice-eval-interactive-spec spec)))
+       (emacsvox-replace--mark-template (car args))
+       args))))
+
 (defun emacsvox-sql--send (original text)
   "Run ORIGINAL with TEXT and cue a successful interactive submission once."
+  (interactive #'emacsvox-sql--read-send)
   (let* ((source (current-buffer))
          (shell (and sql-buffer (get-buffer sql-buffer)))
          (command ems--interactive-fn-name)
-         (confirm (and (memq command '(sql-send-buffer sql-send-region))
+         (input (and (eq command 'sql-send-string) text))
+         (confirm (and (memq command '(sql-send-buffer sql-send-region
+                                        sql-send-paragraph sql-send-string))
                        (ems-interactive-p command)))
          (show (symbol-function 'message)))
     (prog1
@@ -180,7 +194,7 @@ marks to the display copy only, so the query stays plain."
                  ((not (eq shell (current-buffer))) (apply show control values))
                  ((equal control ">>SQL> %S")
                   (funcall show ">>SQL> %s"
-                           (emacsvox-sql--debug-value source (car values))))
+                           (emacsvox-sql--debug-value source (car values) input)))
                  ((and (not values) (equal control "Process mark set"))
                   (let ((emacsvox-speak-messages nil)) (apply show control values)))
                  ((and (equal control "Sent string to buffer %s") (stringp (car values)))
@@ -192,7 +206,7 @@ marks to the display copy only, so the query stays plain."
                                         (not (sql-buffer-hidden-p shell)))))))
                     (funcall show control (emacsvox--protect-buffer-name (car values)))))
                  (t (apply show control values))))))
-          (funcall original text))
+          (funcall original (if input (substring-no-properties text) text)))
       (when confirm
         (emacsvox-aural-submit-actions
          :module 'sql :occasion 'state-change
