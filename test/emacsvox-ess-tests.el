@@ -50,6 +50,48 @@
         (should-not (string-search "/mark-object."
                                    (car (emacsvox-test--command-output cmd))))))))
 
+(ert-deftest emacsvox-ess-tab-reports-the-edit-or-completion ()
+  "Indent and complete through the R binding, including an unchanged line."
+  (with-temp-buffer
+    (let ((ess-mode-hook nil) (ess-use-flymake nil)) (ess-r-mode))
+    (let ((tab-always-indent t) (ess-tab-complete-in-script nil)
+          (ess-first-tab-never-complete nil) (calls 0)
+          (tab (key-binding (kbd "TAB"))))
+      (insert "f <- function() {\nApple + 1\n}\n")
+      (goto-char 1) (forward-line 1) (end-of-line)
+      (let ((out (emacsvox-test--command-output tab)))
+        (should (> (current-indentation) 0))
+        (should (string-search "Apple" (car out)))
+        (should-not (string-search "/complete." (car out))))
+      (should-not (cadr (emacsvox-test--command-output tab)))
+      (erase-buffer) (insert "x <- App")
+      (let ((tab-always-indent 'complete)
+            (completion-at-point-functions
+             (list (lambda ()
+                     (cl-incf calls)
+                     (list (- (point) 3) (point) '("Apple"))))))
+        (let ((out (emacsvox-test--command-output tab)))
+          (should (equal "x <- Apple" (buffer-string)))
+          (should (string-search "Apple" (car out)))
+          (should (string-search "/complete." (car out)))
+          (should (= 1 calls)))))))
+
+(ert-deftest emacsvox-ess-indent-block-requires-a-change ()
+  "Do not repeat the progress report or claim another edit on a second pass."
+  (dolist (cmd '(ess-indent-exp ess-indent-or-complete))
+    (with-temp-buffer
+      (let ((ess-mode-hook nil) (ess-use-flymake nil)) (ess-r-mode))
+      (insert "f <- function() {\nx + 1\n}\n")
+      (let ((transient-mark-mode t) (emacsvox-speak-messages t) (inhibit-message nil))
+        (if (eq cmd 'ess-indent-exp) (goto-char 17)
+          (goto-char 1) (push-mark (point-max) t t))
+        (let ((wire (car (emacsvox-test--command-output cmd))))
+          (should (string-search "/fill-object." wire))
+          (should-not (string-match "^s$" wire (string-search "/fill-object." wire)))
+          (should-not (string-search "/time." wire))
+          (should-not (string-search "Indenting region" wire)))
+        (should-not (cadr (emacsvox-test--command-output cmd)))))))
+
 (ert-deftest emacsvox-ess-feedback-is-target-aware ()
   "Only the matching interactive ESS evaluator provides feedback."
   (let ((ems--interactive-fn-name 'ess-eval-buffer)

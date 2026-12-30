@@ -40,6 +40,10 @@
 (declare-function emacsvox--marked-lines-after "emacsvox-advice")
 (declare-function emacsvox--restriction-around "emacsvox-advice")
 (declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
+(declare-function emacsvox-advice-completion--in-region "emacsvox-advice-completion")
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status")
+(defvar emacsvox--quiet-progress-text)
+(defvar emacsvox--message-presenter)
 (defvar ess-language)
 
 ;;;  Editing
@@ -48,14 +52,19 @@
   "Current ESS targets and their native advice functions.")
 (setq emacsvox-ess--advice nil)
 
-(defun emacsvox--advice-ess-indent-command-after (&rest _)
-  "Speak the line after interactive ESS indentation."
-  (when (ems-interactive-p 'ess-indent-command)
-    (emacsvox-speak-line)))
+(defun emacsvox-ess--indent-line (original &rest args)
+  "Read the line only when ORIGINAL with ARGS changes its indentation.
+Leave an unchanged line to completion when Tab tries both operations."
+  (let ((indent (current-indentation)) (start (point)))
+    (prog1 (apply original args)
+      (when (and (or (/= indent (current-indentation))
+                     (and (eq ems--interactive-fn-name 'ess-indent-command)
+                          (/= start (point))))
+                 (or (ems-interactive-p 'ess-indent-command)
+                     (ems-interactive-p 'ess-indent-or-complete)))
+        (emacsvox-speak-line)))))
 
-(push '(ess-indent-command :after
-        emacsvox--advice-ess-indent-command-after)
-      emacsvox-ess--advice)
+(push '(ess-indent-command :around emacsvox-ess--indent-line) emacsvox-ess--advice)
 
 (defun emacsvox--advice-ess-smart-underscore-around
     (original &rest args)
@@ -122,14 +131,32 @@ Other languages delegate to the usual self insertion hook."
 (push '(ess-narrow-to-defun-or-para :around emacsvox-ess--narrow)
       emacsvox-ess--advice)
 
-(defun emacsvox--advice-ess-indent-exp-after (&rest _)
-  "Report indenting an ESS expression."
-  (when (ems-interactive-p 'ess-indent-exp)
-    (emacsvox-icon 'fill-object)
-    (message "Indented current s expression ")))
+(defun emacsvox-ess--indent (target original &rest args)
+  "Follow TARGET through line, block or completion work in ORIGINAL with ARGS."
+  (cond
+   ((not (eq ems--interactive-fn-name target)) (apply original args))
+   ((and (eq target 'ess-indent-or-complete) (not (use-region-p)))
+    (emacsvox-advice-completion--in-region target original args))
+   (t
+    (let* ((tick (buffer-chars-modified-tick))
+           (emacsvox--quiet-progress-text "Indenting region...")
+           (outer emacsvox--message-presenter)
+           (emacsvox--message-presenter
+            (lambda (arguments result)
+              (or (and outer (funcall outer arguments result))
+                  (equal result "Indenting region...done")))))
+      (prog1 (apply original args)
+        (when (and (ems-interactive-p target) (/= tick (buffer-chars-modified-tick)))
+          (emacsvox-speak--echo-result
+           'ess (if (eq target 'ess-indent-exp) "Indented current expression"
+                  "Indented region")
+           '(:role code-construct :events (object-changed)
+             :syntax-role indentation :code-edit-kind indent-region)
+           'edit 'fill-object)))))))
 
-(push '(ess-indent-exp :after emacsvox--advice-ess-indent-exp-after)
-      emacsvox-ess--advice)
+(dolist (target '(ess-indent-exp ess-indent-or-complete))
+  (push (list target :around (apply-partially #'emacsvox-ess--indent target))
+        emacsvox-ess--advice))
 
 ;;;  Evaluators
 
