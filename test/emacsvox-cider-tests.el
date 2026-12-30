@@ -2,6 +2,8 @@
 
 ;;; Code:
 (require 'ert)
+(require 'ert-x)
+(require 'emacsvox-test-speech)
 (require 'package)
 (package-initialize)
 (dolist (feature
@@ -72,6 +74,74 @@
           (should (eq (emacsvox-aural-concrete-content-voice-request
                        (emacsvox-aural-concrete-plan-content plan))
                       (cadr sample))))))))
+
+(defun emacsvox-test--cider-repl ()
+  "Set up an offline REPL with one old prompt and an active input area."
+  (cider-repl-mode)
+  (cider-repl-reset-markers)
+  (let ((cider-repl-prompt-function (lambda (ns) (concat ns "> "))))
+    (cider-repl--insert-prompt "fruit")
+    (insert "(old " (propertize "Peach" 'secret t) ")\n18\n")
+    (cider-repl--mark-input-start)
+    (cider-repl--insert-prompt "garden"))
+  (setq-local voice-lock-mode t))
+
+(ert-deftest emacsvox-cider-history-search-protects-the-prefix ()
+  "Keep a prefix protected in both the history status and consecutive matches."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--cider-repl)
+      (let* ((prefix "Pears. +Mute")
+             (cider-repl-input-history (list (concat prefix " Apple") (concat prefix " Fig")))
+             (cider-repl-history-pattern nil) (cider-repl-input-history-position -1)
+             (cider-repl-wrap-history nil) (last-command nil)
+             (inhibit-message nil) (emacsvox-speak-messages t))
+        (insert "Pears. +" (propertize "Mute" 'personality 'inaudible))
+        (overlay-put (make-overlay cider-repl-input-start-mark
+                                   (+ cider-repl-input-start-mark 5))
+                     'secret t)
+        (dolist (suffix '("Apple" "Fig"))
+          (let ((out (emacsvox-test--command-output #'cider-repl-previous-input)))
+            (should (equal (cider-repl--current-input) (concat prefix " " suffix)))
+            (should (equal cider-repl-history-pattern (concat "^" (regexp-quote prefix))))
+            (emacsvox-test--check-live-only out "Pears")
+            (should-not (string-search "Mute" (car out)))
+            (should (string-search suffix (nth 2 out)))
+            (setq last-command 'cider-repl--history-replace)))
+        (when (display-graphic-p)
+          (let ((out (emacsvox-test--command-output #'cider-repl-previous-input)))
+            (should (string-search "Beginning of history" (car out)))
+            (should-not (string-search "Pears" (prin1-to-string (cdr out))))
+            (should-not (string-search "Mute" (car out)))))))))
+
+(ert-deftest emacsvox-cider-current-session-history-keeps-speech-marks ()
+  "Remember speech marks in this session without changing the saved text."
+  (with-temp-buffer
+    (emacsvox-test--cider-repl)
+    (let ((cider-repl-input-history nil) (cider-repl-history-pattern nil)
+          (cider-repl-input-history-position -1) (last-command nil))
+      (insert "(list " (propertize "Pears" 'secret t) " "
+              (propertize "Mute" 'personality 'inaudible) " Apple)")
+      (let ((input (cider-repl--current-input)) sent)
+        ;; CIDER ignores duplicate entries.  A protected submission
+        ;; must keep its marks even when the previous one was plain.
+        (setq cider-repl-input-history (list (copy-sequence input)))
+        (cl-letf (((symbol-function 'cider-nrepl-send-eval-request)
+                   (lambda (text &rest _) (setq sent text))))
+          (cider-repl--send-input t))
+        (should (equal-including-properties sent "(list Pears Mute Apple)"))
+        (should (equal cider-repl-input-history (list input)))
+        (ert-with-temp-file file
+          (cider-repl--history-write file)
+          (with-temp-buffer
+            (insert-file-contents file)
+            (should (equal-including-properties (list input) (read (current-buffer)))))))
+      (cider-repl--insert-prompt "garden")
+      (let ((out (emacsvox-test--command-output #'cider-repl-backward-input)))
+        (emacsvox-test--check-live-only out "Pears")
+        (should-not (string-search "Mute" (car out)))
+        (should (string-search "Apple" (nth 2 out)))))))
 
 (provide 'emacsvox-cider-tests)
 ;;; emacsvox-cider-tests.el ends here

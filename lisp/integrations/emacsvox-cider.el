@@ -35,7 +35,11 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (defvar cider-repl-use-pretty-printing)
+(defvar cider-repl-input-start-mark)
+(defvar cider-repl-input-history)
+(defvar cider-repl-history-pattern)
 
 ;;;  Map Faces:
 
@@ -78,6 +82,62 @@
 
 (defvar emacsvox-cider--advice nil
   "Current CIDER targets and their native advice functions.")
+
+(defun emacsvox-cider--input-start ()
+  "Return the start of accessible input in the current REPL."
+  (when (and (markerp cider-repl-input-start-mark)
+             (eq (marker-buffer cider-repl-input-start-mark) (current-buffer))
+             (<= (point-min) cider-repl-input-start-mark (point-max)))
+    (marker-position cider-repl-input-start-mark)))
+
+(defun emacsvox-cider--remember-input (text)
+  "Keep speech marks on TEXT in the in-memory history, including duplicates."
+  (when-let* ((entry (car cider-repl-input-history))
+              ((equal entry text))
+              (start (emacsvox-cider--input-start))
+              (copy (emacsvox--protect-choice-text entry start (point-max)))
+              ((not (eq entry copy))))
+    (setq cider-repl-input-history (cons copy (cdr cider-repl-input-history)))))
+
+(defun emacsvox-cider--history-pattern (pattern)
+  "Protect a literal input prefix quoted in CIDER's history status."
+  (if (or (not (stringp pattern)) (eq pattern cider-repl-history-pattern)
+          (not (emacsvox-cider--input-start))
+          (< (point) cider-repl-input-start-mark))
+      pattern
+    (let* ((start cider-repl-input-start-mark)
+           (raw (buffer-substring-no-properties start (point)))
+           (prefix (emacsvox--protect-choice-text raw start (point))))
+      (if (or (eq prefix raw) (not (equal pattern (concat "^" (regexp-quote raw)))))
+          pattern
+        ;; Quoting a metacharacter drops text properties and shifts all
+        ;; subsequent ranges.  Quote each run with its own speech marks.
+        (concat (propertize "^" 'emacsvox-cider--prefix-length (length raw))
+                (mapconcat
+                 (pcase-lambda (`(,from ,to ,props))
+                   (apply #'propertize (regexp-quote (substring raw from to)) props))
+                 (object-intervals prefix) ""))))))
+
+(defun emacsvox-cider--recall-prefix (args)
+  "Keep the marked search prefix when ARGS replaces the current input."
+  (if-let* ((pattern cider-repl-history-pattern)
+            ((not (string-empty-p pattern)))
+            (size (get-text-property 0 'emacsvox-cider--prefix-length pattern))
+            (text (car args))
+            ((<= size (length text)))
+            (start (emacsvox-cider--input-start))
+            ((<= (+ start size) (point-max)))
+            (prefix (substring text 0 size))
+            ((equal pattern (concat "^" (regexp-quote prefix)))))
+      (cons (concat (emacsvox--protect-choice-text prefix start (+ start size))
+                    (substring text size))
+            (cdr args))
+    args))
+
+(dolist (entry '((cider-repl--add-to-input-history :after emacsvox-cider--remember-input)
+                 (cider-repl-history-pattern :filter-return emacsvox-cider--history-pattern)
+                 (cider-repl--replace-input :filter-args emacsvox-cider--recall-prefix)))
+  (push entry emacsvox-cider--advice))
 
 (defun emacsvox-cider--register-after-group (targets feedback)
   "Define and register after advice for TARGETS using FEEDBACK."
