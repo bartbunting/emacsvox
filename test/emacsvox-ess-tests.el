@@ -92,6 +92,54 @@
           (should-not (string-search "Indenting region" wire)))
         (should-not (cadr (emacsvox-test--command-output cmd)))))))
 
+(ert-deftest emacsvox-ess-help-follows-the-window-and-protects-the-topic ()
+  "Check Help in both windows and keep a discarded error page out of success feedback."
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((ess-mode-hook nil) (ess-use-flymake nil)) (ess-r-mode))
+      (insert "Pears(item)\n")
+      (overlay-put (make-overlay 1 6) 'secret t)
+      (let* ((source (current-buffer))
+             (ess-current-process-name "ESS-test")
+             (title "*help[ESS-test](Pears)*")
+             (ess-help-kill-bogus-buffers t) (ess-help-own-frame nil)
+             (emacsvox-speak-messages t) (inhibit-message nil)
+             (doc (concat "Pears(number)\n" (make-string 180 ?x))))
+        (cl-letf (((symbol-function 'ess-force-buffer-current) #'ignore)
+                  ((symbol-function 'ess-find-help-file) (lambda (&rest _) "Pears"))
+                  ((symbol-function 'ess-process-get) #'ignore)
+                  ((symbol-function 'ess--help-major-mode) #'ess-help-mode)
+                  ((symbol-function 'ess--flush-help-into-current-buffer)
+                   (lambda (&rest _) (insert doc) (goto-char 1))))
+          (dolist (ess-help-pop-to-buffer '(nil t))
+            (switch-to-buffer source) (delete-other-windows)
+            (goto-char (if ess-help-pop-to-buffer 9 3))
+            (let ((out (emacsvox-test--command-output 'ess-display-help-on-object))
+                  (window (get-buffer-window title)) line status)
+              (unwind-protect
+                  (progn
+                    (should (window-live-p window))
+                    (should (eq ess-help-pop-to-buffer (eq window (selected-window))))
+                    (should (string-search "/help." (car out)))
+                    (with-selected-window window
+                      (should-not (string-search "Pears" (emacsvox-aural--feedback-buffer-name)))
+                      (goto-char 1)
+                      (setq line (emacsvox-test--command-output 'emacsvox-speak-line)
+                            status (emacsvox-test--command-output 'emacsvox-speak-mode-line))))
+                ;; A live buffer reference prints its actual name until it closes.
+                (when (get-buffer title) (kill-buffer title)))
+              (emacsvox-test--check-live-only line "Pears")
+              (emacsvox-test--check-live-only status "Pears")
+              (when ess-help-pop-to-buffer
+                (emacsvox-test--check-live-only out "Pears"))))
+          (switch-to-buffer source) (goto-char 3)
+          (setq doc "No documentation for Pears\n")
+          (let ((out (emacsvox-test--command-output 'ess-display-help-on-object)))
+            (should-not (get-buffer title))
+            (should-not (string-search "/help." (car out)))
+            (when (display-graphic-p)
+              (emacsvox-test--check-live-only out "Pears"))))))))
+
 (ert-deftest emacsvox-ess-feedback-is-target-aware ()
   "Only the matching interactive ESS evaluator provides feedback."
   (let ((ems--interactive-fn-name 'ess-eval-buffer)

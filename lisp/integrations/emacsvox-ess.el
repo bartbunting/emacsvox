@@ -42,6 +42,9 @@
 (declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
 (declare-function emacsvox-advice-completion--in-region "emacsvox-advice-completion")
 (declare-function emacsvox-speak--echo-result "emacsvox-speak-status")
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(declare-function emacsvox-speak--remember-name "emacsvox-speak-status")
+(declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
 (defvar emacsvox--quiet-progress-text)
 (defvar emacsvox--message-presenter)
 (defvar ess-language)
@@ -176,13 +179,50 @@ Other languages delegate to the usual self insertion hook."
 
 ;;;  Switchers
 
-(defun emacsvox--advice-ess-display-help-on-object-after (&rest _)
-  "Announce help."
-  (when (ems-interactive-p 'ess-display-help-on-object)
-    (emacsvox-icon 'help) (message "Displayed help in other window.")))
+(defun emacsvox-ess--topic (object)
+  "Keep marks on OBJECT from the symbol at point or its enclosing call."
+  (let ((range (bounds-of-thing-at-point 'symbol)))
+    (unless (and range (equal object (buffer-substring-no-properties
+                                      (car range) (cdr range))))
+      (setq range (ignore-errors
+                    (save-excursion
+                      (backward-up-list)
+                      (bounds-of-thing-at-point 'symbol)))))
+    (if range (emacsvox--protect-choice-text object (car range) (cdr range))
+      object)))
 
-(push '(ess-display-help-on-object :after
-        emacsvox--advice-ess-display-help-on-object-after)
+(defun emacsvox-ess--protect-help (topic buffer)
+  "Protect copies of TOPIC in BUFFER before ESS can quote a failed lookup."
+  (with-current-buffer buffer
+    (emacsvox--protect-symbol-copies topic (point-min) (point-max))
+    (let ((suffix (concat "(" topic ")*")))
+      (when (and (emacsvox-aural--marked-string-p topic)
+                 (string-suffix-p suffix (buffer-name)))
+        (emacsvox-speak--remember-name
+         (concat (string-remove-suffix suffix (buffer-name)) suffix))))))
+
+(defun emacsvox-ess--help (original object &rest args)
+  "Follow the Help window returned by ORIGINAL for OBJECT with ARGS.
+ESS returns nil after discarding an error page."
+  (if (not (or (ems-interactive-p 'ess-display-help-on-object)
+               (ems-interactive-p 'ess-help)))
+      (apply original object args)
+    (let ((topic (emacsvox-ess--topic object))
+          (check (symbol-function 'ess--help-kill-bogus-buffer-maybe)))
+      (cl-letf (((symbol-function 'ess--help-kill-bogus-buffer-maybe)
+                 (lambda (buffer)
+                   (emacsvox-ess--protect-help topic buffer)
+                   (funcall check buffer))))
+        (let ((result (apply original object args)))
+          (when-let* ((window (cond ((window-live-p result) result)
+                                    ((buffer-live-p result) (get-buffer-window result t)))))
+            (if (eq window (selected-window))
+                (emacsvox-speak--destination 'help)
+              (emacsvox-speak--echo-result
+               'ess "Displayed help in other window." nil 'navigation 'help)))
+          result)))))
+
+(push '(ess-display-help-on-object :around emacsvox-ess--help)
       emacsvox-ess--advice)
 
 (defun emacsvox-ess--switch-feedback ()
