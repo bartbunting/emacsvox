@@ -35,8 +35,14 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
-;;;  Advice edeitor to speak
+(declare-function emacsvox--marked-lines-after "emacsvox-advice")
+(declare-function emacsvox--restriction-around "emacsvox-advice")
+(declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
+(defvar ess-language)
+
+;;;  Editing
 
 (defvar emacsvox-ess--advice nil
   "Current ESS targets and their native advice functions.")
@@ -53,16 +59,30 @@
 
 (defun emacsvox--advice-ess-smart-underscore-around
     (original &rest args)
-  "Call ORIGINAL once with ARGS and speak inserted text."
-  (let ((start (point))
-        (result (apply original args)))
-    (when (ems-interactive-p 'ess-smart-underscore)
-      (tts-speak (buffer-substring start (point))))
-    result))
+  "Echo the operator or literal key inserted by ORIGINAL with ARGS.
+ESS can remove surrounding spaces or replace an operator with one key.
+Other languages delegate to the usual self insertion hook."
+  (if (not (and (or (ems-interactive-p 'ess-insert-assign)
+                    (ems-interactive-p 'ess-smart-underscore))
+                (equal ess-language "S")))
+      (apply original args)
+    (let* ((source (current-buffer)) start finish
+           (observe (lambda (beg end _old)
+                      (when (eq source (current-buffer))
+                        (setq start beg finish end)))))
+      (prog1 (let ((after-change-functions (cons observe after-change-functions)))
+               (apply original args))
+        (when (and start (eq source (current-buffer)) (= finish (point))
+                   (< start finish))
+          (cond
+           ((= finish (1+ start))
+            (let ((last-command-event (char-before))) (emacsvox-post-self-insert-hook)))
+           (emacsvox-character-echo
+            (tts-speak (emacsvox-aural-source-substring start finish)))))))))
 
-(push '(ess-smart-underscore :around
-        emacsvox--advice-ess-smart-underscore-around)
-      emacsvox-ess--advice)
+(dolist (target '(ess-insert-assign ess-smart-underscore))
+  (push (list target :around #'emacsvox--advice-ess-smart-underscore-around)
+        emacsvox-ess--advice))
 
 ;;;  Structure commands 
 
@@ -78,23 +98,28 @@
             (,feedback))))
       (push (list target :after advice-function) emacsvox-ess--advice))))
 
-(defun emacsvox-ess--structure-feedback ()
-  "Speak after moving across an ESS function."
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-line))
-
-(emacsvox-ess--register-after-group
- '(ess-beginning-of-function ess-end-of-function)
- #'emacsvox-ess--structure-feedback)
+(dolist (target '(ess-goto-beginning-of-function-or-para
+                  ess-goto-end-of-function-or-para
+                  ess-beginning-of-function ess-end-of-function))
+  (push (list target :around
+              (apply-partially #'emacsvox--code-movement-around
+                               'ess target 'large-movement 'before))
+        emacsvox-ess--advice))
 
 (defun emacsvox--advice-ess-mark-function-after (&rest _)
-  "Report the ESS function selected by the mark."
-  (when (ems-interactive-p 'ess-mark-function)
-    (emacsvox-icon 'select-object)
-    (message "Marked function containing %s lines."
-             (count-lines (point) (mark)))))
+  "Count the lines ESS selected in a function or paragraph."
+  (emacsvox--marked-lines-after 'ess-mark-function-or-para "block")
+  (emacsvox--marked-lines-after 'ess-mark-function "block"))
 
-(push '(ess-mark-function :after emacsvox--advice-ess-mark-function-after)
+(dolist (target '(ess-mark-function-or-para ess-mark-function))
+  (push (list target :after #'emacsvox--advice-ess-mark-function-after)
+        emacsvox-ess--advice))
+
+(defun emacsvox-ess--narrow (original &rest args)
+  "Describe the bounds left by ORIGINAL with ARGS."
+  (emacsvox--restriction-around 'ess-narrow-to-defun-or-para original args))
+
+(push '(ess-narrow-to-defun-or-para :around emacsvox-ess--narrow)
       emacsvox-ess--advice)
 
 (defun emacsvox--advice-ess-indent-exp-after (&rest _)
