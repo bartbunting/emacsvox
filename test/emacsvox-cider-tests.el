@@ -195,5 +195,47 @@
           (should-not (string-search "Apple" (car out)))
           (should-not (string-search "/large-movement." (car out))))))))
 
+(ert-deftest emacsvox-cider-return-keeps-to-this-interaction ()
+  "An unfinished form or a pending evaluation cannot replay the transcript."
+  (save-window-excursion
+    (dolist (case '(incomplete pending closing blank result recall))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (emacsvox-test--cider-repl)
+        (let ((cider-repl-input-history nil)
+              (emacsvox-speak-messages t) (inhibit-message nil)
+              (cider-repl-prompt-function (lambda (_) "garden> ")))
+          (pcase case
+            ((or 'incomplete 'closing) (insert "(inc 120"))
+            ((or 'pending 'result) (insert "(inc 120)"))
+            ('recall
+             (goto-char (point-min))
+             (search-forward "(old")
+             (put-text-property (match-beginning 0) (pos-eol) 'cider-old-input 1)))
+          (cl-letf (((symbol-function 'cider-nrepl-send-eval-request)
+                     (lambda (_input &rest _)
+                       (when (eq case 'result)
+                         (cider-repl-emit-result (current-buffer) "121" nil)
+                         (cider-repl-emit-prompt (current-buffer))))))
+            (let* ((target (if (eq case 'closing) #'cider-repl-closing-return #'cider-repl-return))
+                   (out (emacsvox-test--command-output target))
+                   (wire (car out)))
+              (should-not (string-search "fruit" wire))
+              (if (eq case 'recall)
+                  (emacsvox-test--check-live-only out "Peach")
+                (should-not (string-search "Peach" wire)))
+              (pcase case
+                ('incomplete
+                 (should-not (string-search "/close-object." wire))
+                 (when (display-graphic-p)
+                   (should (string-search "input not complete" wire))))
+                ((or 'pending 'closing)
+                 (should (string-search "/close-object." wire))
+                 (should-not (string-search "120" wire)))
+                ('blank (should (string-search "garden" wire)))
+                ('result
+                 (should (string-search "121" wire))
+                 (should-not (string-search "120" wire)))))))))))
+
 (provide 'emacsvox-cider-tests)
 ;;; emacsvox-cider-tests.el ends here

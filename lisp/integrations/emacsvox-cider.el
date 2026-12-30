@@ -272,19 +272,39 @@
   (push (list target :around (apply-partially #'emacsvox-cider--history target))
         emacsvox-cider--advice))
 
-(defun emacsvox-cider--return-feedback ()
-  "Speak output inserted by a CIDER REPL return."
-  (save-excursion
-    (goto-char
-     (previous-single-property-change (point) 'face nil (point-min)))
-    (emacsvox-speak-range))
-  (emacsvox-icon 'close-object))
+(defvar cider-repl-output-start)
+(defvar cider-repl-output-end)
+(defvar cider-repl-prompt-start-mark)
 
-(defconst emacsvox-cider--return-targets
-  '(cider-repl-closing-return cider-repl-return)
-  "CIDER REPL return commands.")
-(emacsvox-cider--register-after-group
- emacsvox-cider--return-targets #'emacsvox-cider--return-feedback)
+(defun emacsvox-cider--return (target original &rest arguments)
+  "Limit feedback for TARGET to the input or result changed by ORIGINAL."
+  (let ((start (and (ems-interactive-p target) (emacsvox-cider--input-start)))
+        (position (point)))
+    (prog1 (apply original arguments)
+      (when-let* (start (current (emacsvox-cider--input-start)))
+        (cond
+         ;; Return also recalls old input or indents an unfinished form.
+         ;; Leave CIDER's incomplete input message audible.
+         ((= current start)
+          (cond ((< position start) (emacsvox-cider--present-line 'select-object))
+                ((or (not emacsvox-speak-messages) inhibit-message)
+                 (emacsvox-speak-line))))
+         ;; CIDER marks the output independently of font locking and
+         ;; advances the input marker again when the next prompt arrives.
+         ((and (<= start cider-repl-output-start)
+               (< cider-repl-output-start cider-repl-output-end)
+               (<= cider-repl-output-end current))
+          (emacsvox-aural-submit
+           (emacsvox-aural-source-substring cider-repl-output-start cider-repl-output-end)
+           :module 'cider :occasion 'navigation
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object 'after))))
+         ((>= cider-repl-prompt-start-mark start)
+          (emacsvox-cider--present-line 'close-object))
+         (t (emacsvox-icon 'close-object)))))))
+
+(dolist (target '(cider-repl-return cider-repl-closing-return))
+  (push (list target :around (apply-partially #'emacsvox-cider--return target))
+        emacsvox-cider--advice))
 
 (defun emacsvox-cider--delete-feedback ()
   "Confirm deletion of CIDER output or input."
