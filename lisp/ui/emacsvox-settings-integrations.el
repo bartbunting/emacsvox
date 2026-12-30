@@ -52,6 +52,7 @@
     (org . emacsvox-settings-integrations--org)
     (markdown . emacsvox-settings-integrations--markdown)
     (info . emacsvox-settings-integrations--info)
+    (corfu . emacsvox-settings-integrations--corfu)
     (agent . emacsvox-settings-integrations--agent)
     (comint . emacsvox-settings-integrations--comint)
     (eat . emacsvox-settings-integrations--eat))
@@ -80,6 +81,7 @@ settings.  Changes retain the scope shown by each control."
     (markdown "Markdown reading" markdown-mode emacsvox-markdown emacsvox)
     (info "Info reading" info emacsvox-info emacsvox-info)
     (notmuch "Notmuch mail" notmuch emacsvox-notmuch emacsvox-notmuch)
+    (corfu "Corfu completion" corfu emacsvox-corfu emacsvox-corfu)
     (vertico "Vertico completion" vertico emacsvox-vertico emacsvox-vertico)
     (eww "EWW browser" eww emacsvox-eww emacsvox-eww))
   "Integration ID, label, package or packages, speech feature and Custom group.
@@ -595,6 +597,9 @@ stay local.  Term also honours its own autospeak default."
     (emacsvox-settings-integrations--info-chunk emacsvox-info
      emacsvox-info-select-node-speak-chunk "Read when entering a node"
      ((screenfull . "screenful from point") (node . "entire node")))
+    (emacsvox-settings-integrations--corfu-input emacsvox-corfu
+     emacsvox-corfu-input-feedback "Input label"
+     ((speech . "speech") (earcon . "earcon") (both . "both")))
     (emacsvox-settings-integrations--org-feedback emacsvox-org
      emacsvox-org-table-after-movement-function "After moving in a table"
      ((emacsvox-org-table-speak-current-element . "cell")
@@ -771,6 +776,10 @@ Numeric controls accept positive integers or none.")
               ('emacsvox-info-select-node-speak-chunk
                '((screenfull . "Screenful: read about one window height from point")
                  (node . "Entire node: read all of the selected node")))
+              ('emacsvox-corfu-input-feedback
+               '((speech . "Speech, say Input before the text")
+                 (earcon . "Earcon, replace Input with a sound when earcons are on")
+                 (both . "Both, play the sound and say Input")))
               ('emacsvox-agent-shell-input-state-feedback
                '((speech . "Speech: say Editing or Browsing")
                  (earcon . "Earcon: play the editing or browsing sound")
@@ -902,6 +911,8 @@ Numeric controls accept positive integers or none.")
           "This controls speech after moving between Org table cells. Column headers come from the first row; row headers come from the first column. Buffer-local settings take precedence over this global default.")
          ('emacsvox-info-select-node-speak-chunk
           "This controls automatic speech after interactive Info node navigation. Screenful starts at point and uses the window height; it is not restricted to the visible text. Changing this default does not read the current node. Buffer-local settings take precedence.")
+         ('emacsvox-corfu-input-feedback
+          "When no candidate is selected, Return keeps your input. This choice changes only the Input label wherever you use Corfu, including Shell. You still hear the text, completion count and opening suggestion. Earcon and Both use the corfu-input cue. With auditory icons off you hear Input. Buffer-local settings take precedence.")
          ('emacsvox-agent-shell-input-state-feedback
           "This controls feedback when activating inline editing or returning to browsing. Editing uses agent-input-on; browsing uses agent-input-off. The bundled sounds are 08-pop-and-collapse-on and 08-pop-and-collapse-off. With Earcon or Both selected, moving out of input plays the browsing sound without replacing destination speech. Movement within input keeps editing active. Earcons require auditory icons to be enabled. Submission confirmations and prompt reading remain separate. The global default applies immediately; buffer-local overrides take precedence.")
          ('emacsvox-agent-shell-input-activation
@@ -1206,6 +1217,30 @@ Existing buffers keep their current reading mode and local overrides."
    ("C-q" "Close menus" transient-quit-all)]
   (interactive)
   (transient-setup 'emacsvox-settings-integrations--markdown nil nil :scope (emacsvox-aural-menu--context)))
+
+(defun emacsvox-settings-integrations--corfu-input ()
+  "Choose how Corfu signals that no candidate is selected.
+Say Input, play an earcon or do both. With auditory icons off you
+hear Input. This global default keeps the text and count spoken.
+Use w to save it for future sessions."
+  (interactive)
+  (emacsvox-settings-integrations--choose 'emacsvox-settings-integrations--corfu-input))
+(defun emacsvox-settings-integrations--corfu-save ()
+  "Save the global Corfu input label choice for future sessions.
+Buffer-local overrides remain unchanged."
+  (interactive)
+  (emacsvox-settings-integrations--save-options 'emacsvox-corfu))
+(transient-define-prefix emacsvox-settings-integrations--corfu ()
+  "Control feedback when Corfu is on the input."
+  ["Corfu completion (global default)"
+   ("i" (lambda () (emacsvox-settings-integrations--label 'emacsvox-settings-integrations--corfu-input))
+    emacsvox-settings-integrations--corfu-input :transient transient--do-suspend)
+   ("w" "Save input label default" emacsvox-settings-integrations--corfu-save :transient t)]
+  ["Finish"
+   ("q" "Back" emacsvox-settings-integrations--back :transient transient--do-replace)
+   ("C-q" "Close menus" transient-quit-all)]
+  (interactive)
+  (transient-setup 'emacsvox-settings-integrations--corfu nil nil :scope (emacsvox-aural-menu--context)))
 
 (defun emacsvox-settings-integrations--info-chunk ()
   "Choose automatic speech after interactive Info node navigation.

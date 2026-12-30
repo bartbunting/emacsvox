@@ -55,6 +55,9 @@
                    (actions
                     (plist-get arguments :compatibility-actions)))
         (should (equal content "Input ema, 2 completions, emacs/"))
+        (should (eq (get-text-property 0 'personality content) 'voice-annotate))
+        (should (eq (get-text-property (string-search "ema" content) 'personality content)
+                    'voice-bolden))
         (should (eq (get-text-property (string-search "emacs/" content) 'personality content)
                     'voice-bolden))
         (should
@@ -72,6 +75,37 @@
            #'emacsvox-aural-compatibility-action-value
            actions)
           '(open-object)))))))
+
+(ert-deftest emacsvox-corfu-input-label-feedback ()
+  "Only the input label changes, and disabled earcons retain the spoken label."
+  (pcase-dolist
+      (`(,style ,icons ,input ,expected ,cues)
+       '((earcon t "ema" "ema, 2 completions, emacs/" (open-object corfu-input))
+         (earcon t "" "2 completions, emacs/" (open-object corfu-input))
+         (both t "ema" "Input ema, 2 completions, emacs/" (open-object corfu-input))
+         (earcon nil "ema" "Input ema, 2 completions, emacs/" (open-object))))
+    (with-temp-buffer
+      (insert input)
+      (setq-local emacsvox-corfu-input-feedback style
+                  emacsvox-use-icons icons)
+      (let ((corfu-mode t)
+            (completion-in-region--data (list (point-min-marker) (point-max-marker)))
+            (corfu--candidates '("emacs/" "emacsvox/"))
+            (corfu--index -1)
+            (corfu--total 2)
+            presentations)
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest args)
+                     (push (list text (mapcar #'emacsvox-aural-compatibility-action-value
+                                              (plist-get args :compatibility-actions)))
+                           presentations))))
+          (emacsvox--advice-corfu--update-after)
+          (emacsvox--advice-corfu--update-after))
+        (should (equal presentations (list (list expected cues))))
+        (unless (string-empty-p input)
+          (let ((text (caar presentations)))
+            (should (eq (get-text-property (string-search input text) 'personality text)
+                        'voice-bolden))))))))
 
 (ert-deftest emacsvox-corfu-update-formats-changed-candidate-once ()
   "Candidate change detection and speech share one formatted snapshot."
@@ -839,6 +873,31 @@ Return a capture for each command.  Leave the final text for review."
             (should (equal '(completion-session-closed)
                            (plist-get (emacsvox-aural-concrete-plan-facts (car (nth 1 closed)))
                                       :events)))))))))
+
+(ert-deftest emacsvox-corfu-graphical-input-earcon ()
+  "Opening and returning to input cue it once, including after expansion."
+  (save-window-excursion
+    (dolist (input '("a" "ap"))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (setq-local emacsvox-corfu-input-feedback 'earcon)
+        (pcase-let ((`(,opening ,first ,back ,closed)
+                     (emacsvox-test--corfu-keys
+                      '("<down>" "<up>" "RET") input '("apple" "apricot") 'prompt)))
+          (should (equal (buffer-string) "ap"))
+          (dolist (step (list opening back))
+            (should (= (length (nth 1 step)) 1))
+            (should-not (string-search "Input" (car step)))
+            (should (string-search "ap" (car step)))
+            (should (string-search "2 completions" (car step)))
+            (let ((cue (string-search "/button." (car step))))
+              (should cue)
+              (should-not (string-search "/button." (car step) (1+ cue)))))
+          (should (string-search "apple" (car opening)))
+          (should-not (string-search "apple" (car back)))
+          (should (string-search "1 of 2" (car first)))
+          (should-not (string-search "/button." (car first)))
+          (should-not (string-search "/button." (car closed))))))))
 
 (ert-deftest emacsvox-corfu-graphical-cycle-announces-each-insertion ()
   "The original command and both transient repeats are steps in one cycle."

@@ -1839,11 +1839,34 @@ input and the number of choices. For example@comma{} with @code{alpha} and @code
 as choices@comma{} completing @code{al} gives “alp@comma{} 2 choices”. If Ido shows
 “No match”@comma{} either key repeats it.
 
-You can hear a choice in the list even when a fold hides the letters
-you typed in the document. If Company selects a candidate when it
-opens the list@comma{} you hear that candidate when message speech is on.
-As you narrow the Company list@comma{} Emacsvox avoids repeating the same
-selection if it stays in the same row.
+@cindex Corfu, input label
+@vindex emacsvox-corfu-input-feedback
+
+When Corfu opens a list with no candidate selected@comma{} “Input” introduces
+the part of the line you are completing. For example@comma{} suppose the only
+matching directories are @code{project/} and @code{project-old/}. In Shell@comma{} type
+@code{cd pr} and press @kbd{@key{TAB}}. The line now reads @code{cd project}. You hear
+“Input project@comma{} 2 completions@comma{} project/”. The first @code{project} is on
+the line. The second@comma{} with the slash@comma{} is a suggestion.
+
+With Corfu's default keys@comma{} @kbd{@key{RET}} at this point closes the list and
+keeps @code{cd project}. To choose the suggested directory@comma{} press Down
+first. You can then press @kbd{@key{RET}} to accept it or Up to return to
+your input.
+
+To replace “Input” with a sound@comma{} press @kbd{C-e H /} after Corfu has
+loaded. Type @code{Corfu} and press @kbd{@key{TAB} @key{RET}} to find @emph{Input label}.
+Press @kbd{@key{RET}} again and choose @emph{Earcon} for the @code{corfu-input} sound@comma{}
+@emph{Both} for the sound and the word@comma{} or @emph{Speech} to restore the default.
+The choice applies wherever you use Corfu. Press @kbd{w} to save it for
+future sessions. You still hear the text@comma{} count and opening suggestion.
+With auditory icons off@comma{} you hear “Input” in all three cases.
+
+You can hear a choice in a completion list even when a fold hides the
+letters you typed in the document. If Company selects a candidate
+when it opens the list@comma{} you hear that candidate when message speech
+is on. As you narrow the Company list@comma{} Emacsvox avoids repeating the
+same selection if it stays in the same row.
 
 @kindex M-/
 @findex dabbrev-expand

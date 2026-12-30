@@ -88,11 +88,34 @@ input and the number of choices. For example, with =alpha= and =alpine=
 as choices, completing =al= gives “alp, 2 choices”. If Ido shows
 “No match”, either key repeats it.
 
-You can hear a choice in the list even when a fold hides the letters
-you typed in the document. If Company selects a candidate when it
-opens the list, you hear that candidate when message speech is on.
-As you narrow the Company list, Emacsvox avoids repeating the same
-selection if it stays in the same row.
+#+cindex: Corfu, input label
+#+vindex: emacsvox-corfu-input-feedback
+
+When Corfu opens a list with no candidate selected, “Input” introduces
+the part of the line you are completing. For example, suppose the only
+matching directories are =project/= and =project-old/=. In Shell, type
+=cd pr= and press ~TAB~. The line now reads =cd project=. You hear
+“Input project, 2 completions, project/”. The first =project= is on
+the line. The second, with the slash, is a suggestion.
+
+With Corfu's default keys, ~RET~ at this point closes the list and
+keeps =cd project=. To choose the suggested directory, press Down
+first. You can then press ~RET~ to accept it or Up to return to
+your input.
+
+To replace “Input” with a sound, press ~C-e H /~ after Corfu has
+loaded. Type =Corfu= and press ~TAB RET~ to find /Input label/.
+Press ~RET~ again and choose /Earcon/ for the =corfu-input= sound,
+/Both/ for the sound and the word, or /Speech/ to restore the default.
+The choice applies wherever you use Corfu. Press ~w~ to save it for
+future sessions. You still hear the text, count and opening suggestion.
+With auditory icons off, you hear “Input” in all three cases.
+
+You can hear a choice in a completion list even when a fold hides the
+letters you typed in the document. If Company selects a candidate
+when it opens the list, you hear that candidate when message speech
+is on. As you narrow the Company list, Emacsvox avoids repeating the
+same selection if it stays in the same row.
 
 #+kindex: M-/
 #+findex: dabbrev-expand

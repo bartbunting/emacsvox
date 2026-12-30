@@ -2047,6 +2047,11 @@ PERSISTENT requires durable references instead of generated handles."
      'point-marker
      :summary "Buffer point was reached within selected text"
      :fallback 'button))
+  (unless (emacsvox-aural-cue 'corfu-input)
+    (emacsvox-aural-register-cue
+     'corfu-input
+     :summary "Corfu is on the input with no candidate selected"
+     :owner 'corfu :fallback 'button))
   (dolist (definition emacsvox-aural-default-tone-definitions)
     (unless (emacsvox-aural-tone (car definition))
       (emacsvox-aural-register-tone

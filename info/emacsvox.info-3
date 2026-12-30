@@ -14,6 +14,160 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Terminal Multiplexers,  Next: EAT Full-screen Applications,  Prev: Terminal Privacy,  Up: Terminal Speech
+
+12.6 Hear a shell inside tmux or GNU Screen
+===========================================
+
+With ‘tmux’ or GNU Screen, you can work in several shells in one
+terminal.  Emacsvox uses the visible status bar or numbered caption to
+identify the current window.  It follows the cursor into a recognised
+pane or region, even when one multiplexer runs inside the other.
+Changes to the clock or an inactive pane normally stay quiet.  A *note
+region you choose to monitor: terminal-regions. can include those cells.
+Emacsvox cancels pending feedback when you change panes, switch windows
+or open a recognised window chooser.
+
+   In ‘tmux’, a numbered window can contain several panes.  They share
+the window name, often the name of the program in the selected pane.  To
+try the default keys, start with one pane in semi-character or character
+mode.  Press ‘C-b’, release it, then press the next key.
+
+  1. Press ‘C-b "’ (double quote) to split the window into two panes.
+     You hear “Split, bottom pane”.  For side-by-side panes, use ‘C-b %’
+     (percent) instead.  You hear “Split, right pane”.
+  2. Press ‘C-b o’ to move to the next pane.  With two Bash prompts you
+     might hear “Top pane, bash”.  Press it again to hear “Bottom pane,
+     bash”.  With a single pane you hear “Only one pane” followed by the
+     window name.
+  3. Press ‘C-e q w’ to check the layout.  For example, you might hear
+     “tmux window 0, bash.  2 panes.  Top pane.  Bottom pane, selected.”
+     When several positions have the same label, “Middle pane 1 of 2”
+     means the first of two middle panes, counting from the top.
+  4. Press ‘C-b z’ to zoom the selected pane.  You might hear “Zoomed,
+     bottom pane, bash”.  The pane fills this window and the others keep
+     running.  The text stays the same size.  Press ‘C-b z’ again to
+     restore the split, or ‘C-b o’ to restore it and move to the next
+     pane.  While zoomed, ‘C-e q w’ describes only the visible pane.
+  5. Press ‘C-b n’ for the next window or ‘C-b p’ for the previous one.
+     If you have only one window, both panes belong to it.  You stay in
+     the same pane and hear “No next window” or “No previous window”
+     when ‘tmux’ displays that message on the status bar.
+  6. Press ‘C-b c’ to create a second window.  Use ‘C-b p’ to return to
+     the split window.  You might hear “Window 0, bash, top pane”.  If
+     you left that window zoomed, you hear “Window 0, bash, zoomed”.
+
+   To read the ‘tmux’ manual in Emacs, use ‘M-x man <RET> tmux <RET>’ in
+semi-character mode.  You can also run ‘man tmux’ at the shell.
+
+   In GNU Screen, each region can show a different numbered window.  To
+show the number and name even with one region, press ‘C-a :’, type
+‘caption always’ and press ‘<RET>’.  The command prompt can be silent
+until the caption appears.  To keep it for future sessions, put ‘caption
+always’ on a line in ‘~/.screenrc’.  The caption uses one row per region
+in every Screen session that uses this file.
+
+  1. Press ‘C-a S’ to create a region below the current one or ‘C-a |’
+     (vertical bar) for a region to its right.  After a horizontal split
+     you stay in the top region and hear “Split, top region”.
+  2. Press ‘C-a <TAB>’ to move to the next region.  If you hear “Bottom
+     region, empty”, press ‘C-a c’ to create a window there.  Press ‘C-e
+     q w’ to hear both names and your position.  Use ‘C-a S-<TAB>’ to go
+     back.
+  3. Use ‘C-a n’ and ‘C-a p’ for the next and previous windows in the
+     selected region.  Press ‘C-a N’ to check the current window.  If
+     there is only one window, a move can give “No other window”.
+  4. To keep just the selected region, press ‘C-a Q’.  To remove the
+     selected region from a split, press ‘C-a X’ (capital X). The
+     windows keep running.  Lowercase ‘C-a x’ locks the display.
+
+   When you change numbered windows, you hear the number, visible name
+and your position in a split.  Names can contain private text.  When a
+program changes the name on its own, Emacsvox stays quiet.  To check
+your position without hearing names, press ‘C-e q e’.
+
+   When one program runs inside the other and both status lines are
+recognisable, Emacsvox names the program as you change windows or open
+an inner control.  For example, with Screen inside a ‘tmux’ pane, press
+‘C-a "’ to hear “Screen.  Windows” and the current choice.  As you move,
+you hear just the window number and name.  Press ‘C-e q w’ to check
+which program is on the outside.
+
+   The outer program receives its prefix first.  To send a literal ‘C-b’
+through ‘tmux’, press ‘C-b C-b’.  To send a literal ‘C-a’ through
+Screen, press ‘C-a a’.  For example, when a second ‘tmux’ session runs
+inside the first, ‘C-b C-b w’ opens the inner window chooser.  These
+examples assume the default prefixes.
+
+   Emacsvox needs a recognisable status bar or caption and clear pane
+boundaries.  For *note layout review: (emacsvox)EAT Screen Review.,
+Emacsvox uses only the displayed text and styling.  It cannot list
+hidden panes.  In ‘tmux’, press ‘C-b i’ to hear the current window and
+pane numbers.  Press ‘C-b q’ to display the pane numbers briefly.  When
+Emacsvox can read the whole set, you hear each number with its position
+in the split and which pane is active.
+
+   Try these steps at a shell prompt in either ‘tmux’ or GNU Screen.
+
+  1. In Term character mode or in semi-character mode, type ‘echo
+     hello’.  Press Left to hear “o”, then Right to hear “End of
+     terminal row”.  Press ‘C-w’ to hear the deletion of “hello”.  Press
+     ‘C-c C-c’ to cancel the unfinished line.
+  2. Type ‘echo hello’ again and press ‘<RET>’.  With the default
+     settings, you hear “hello” followed by the shell prompt.
+  3. Press Up to recall the command.  You hear “echo hello”.  Press Down
+     to return to the empty prompt.  You hear “Empty terminal input”.
+     If you had started a draft, you hear the text the shell restores.
+     Emacsvox needs the same prompt and the recalled command on one row.
+  4. Type ‘clear’ and press ‘<RET>’.  When the same prompt returns at
+     the top of the shell, you hear it once.  Use ‘C-e S p’ to change
+     *note prompt feedback: (emacsvox)Terminal Command Status.
+     throughout this terminal.
+
+   After a single-line command or an answer to a question, Emacsvox
+follows *note running output: (emacsvox)Terminal Running Output. in the
+active pane.  You hear completed lines while the program works, even as
+the original command scrolls away.  When the same prompt returns, you
+hear the remaining output followed by your chosen prompt feedback.
+Terse leaves routine lines for review.  A matching prompt suggests the
+shell is ready for input.  For reports of success or failure, see *note
+shell integration and command status: (emacsvox)Terminal Command Status.
+
+   If a program stops to ask a question, you can hear it before the
+shell returns.  For example, when SSH asks whether you recognise a host
+key, you hear the warning, fingerprint and question together.  Press
+‘C-e q b’ to hear them again before you answer.  Emacsvox never answers
+for you.
+
+   Keep foreground speech and alternate-screen output on for automatic
+questions.  Even with prompt feedback set to Silent, Emacsvox can
+recognise a question mark, a colon or a yes/no choice followed by a
+space at the cursor.  You hear the question even if a long explanation
+exceeds the output limit.  If the program asks again, you hear the new
+request without the preceding answer.  For passwords, use *note
+protected input: (emacsvox)Terminal Privacy.
+
+   Typing again, leaving the pane or changing its width ends the pending
+reply.  A height change can preserve a reply when the command and all
+earlier rows stay in place.  A wrapped command, a changed prompt or a
+redraw that replaces the entire pane at once can prevent a reading.  If
+a program redraws fields in place, you may miss the returning prompt.
+Press ‘C-e q l’ to check the cursor row.  Emacsvox skips replies to
+multiline pastes and drafts when the echo could be mistaken for output.
+
+   Before repeating a command, press ‘C-e q l’ to check for a question
+or ‘C-e q b’ to hear the active area.  Use ‘C-e q o’ to *note review the
+reply: (emacsvox)Terminal Command Output. in this pane.  To check the
+row above the prompt, press ‘C-e q r’ and then ‘p’.  Press ‘q’ to
+return.
+
+* Menu:
+
+* Choose editing and output independently: Terminal Multiplexer Settings.  Choose which edits, replies and window changes to hear.
+* Use tmux prompts, choosers and help: tmux Controls.  Answer questions, browse lists and select text in tmux.
+* Use GNU Screen prompts, lists and help: GNU Screen Controls.  Follow a prompt, a help page or a selection in GNU Screen.
+
+
 File: emacsvox.info,  Node: Terminal Multiplexer Settings,  Next: tmux Controls,  Up: Terminal Multiplexers
 
 12.6.1 Choose editing and output independently

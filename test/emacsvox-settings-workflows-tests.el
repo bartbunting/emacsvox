@@ -1799,6 +1799,36 @@
              (should-not buffer-read-only))
          (with-current-buffer source (emacsvox-agent-shell--input-cleanup)))))))
 
+(ert-deftest emacsvox-settings-integrations-corfu-input-feedback ()
+  "Find the input label, browse passively, then apply and save the default."
+  (emacsvox-test--integration-defaults 'emacsvox-corfu
+   (lambda ()
+     (emacsvox-test--with-settings
+       (set-default 'emacsvox-corfu-input-feedback 'speech)
+       (with-current-buffer source
+         (setq-local emacsvox-corfu-input-feedback 'both))
+       ;; The pinned menu environment does not include the optional popup.
+       (cl-letf* ((loaded (symbol-function 'emacsvox-settings-integrations--loaded-p))
+                  ((symbol-function 'emacsvox-settings-integrations--loaded-p)
+                   (lambda (kind) (or (eq kind 'corfu) (funcall loaded kind)))))
+         (execute-kbd-macro (vconcat (kbd "/") "Corfu" (kbd "TAB RET"))))
+       (should (eq (emacsvox-test--menu-focused-command)
+                   'emacsvox-settings-integrations--corfu-input))
+       (execute-kbd-macro (kbd "RET <down> q"))
+       (should (eq (default-value 'emacsvox-corfu-input-feedback) 'speech))
+       (execute-kbd-macro (kbd "i ? 2"))
+       (should (derived-mode-p 'help-mode))
+       (should (string-search "corfu-input" (buffer-string)))
+       (execute-kbd-macro (kbd "q 2"))
+       (should (eq (default-value 'emacsvox-corfu-input-feedback) 'earcon))
+       (should (eq (buffer-local-value 'emacsvox-corfu-input-feedback source) 'both))
+       (should-not (file-exists-p custom-file))
+       (execute-kbd-macro (kbd "w q"))
+       (should (eq (oref transient--prefix command) 'emacsvox-aural-menu))
+       (set-default 'emacsvox-corfu-input-feedback 'speech)
+       (load custom-file nil t)
+       (should (eq (default-value 'emacsvox-corfu-input-feedback) 'earcon))))))
+
 (ert-deftest emacsvox-settings-integrations-agent-input-feedback ()
   "Feedback choices support browsing, Help, local overrides and explicit Save."
   (skip-unless (require 'agent-shell nil t))
