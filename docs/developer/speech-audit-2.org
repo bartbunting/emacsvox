@@ -1,5 +1,5 @@
 #+title: Second speech output audit
-#+date: 2026-12-30
+#+date: 2026-12-31
 #+startup: overview
 
 * Scope and evidence
@@ -28,7 +28,7 @@ Use a fresh Emacs with source or verified byte-code. Check the final
 point, selection or edit against the presentation facts, delivery and
 replay. Use only synthetic data for speech captures.
 
-** Restart checkpoint for 30 December 2026
+** Restart checkpoint for 31 December 2026
 
 Use =git worktree list= to locate =fix/speech-audit-2=. The
 [[*How to interpret hidden content][visibility review]] started from =16d388ac6=. The audit branch
@@ -48,7 +48,8 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Languages and interactive evaluation][group 4, languages and interactive evaluation]] with YAML.
+1. Continue [[file:speech-audit-priorities.org::*Languages and interactive evaluation][group 4, languages and interactive evaluation]] with Racket.
+   Listen to [[*YAML, formatting and Tab][YAML and Tab]] and [[*Lispy][Lispy]] with typing echo on and off.
    Check [[*ESS source and Help][ESS]], [[*Haskell and Cabal][Haskell and Cabal]] and [[*RPM builds and tag values][RPM]] with their installed tools.
    Listen to [[*Python source, Help and shell input][Python source, Help and shell input]] and [[*Notebook cells and tracebacks][notebook cells and tracebacks]].
    Review [[*Source edits and movement][source edits]], [[*Compiler and formatter results][compiler results]] and [[*Interpreter input and results][interpreter input]]. Listen to the
@@ -2788,6 +2789,34 @@ Interactive copy now says “Nothing copied” without reading or
 writing the clipboard. Check both an empty buffer and a view
 narrowed to an empty range. Recheck the guard after upgrading
 Lispy. (=bcdfa4d50=)
+
+Narrowing without a mark could fail. Toggling a selection off
+could read the old region. Check the accessible bounds and the
+active selection after each command. Moving several times in one
+command now reads the final destination. Tab and structural edits
+could report a change in an already modified buffer even when
+nothing happened. Listen for a selection, an edit or a move to a
+different heading. (=1b360bb2a=, =b4b1d398f=, =ea8c5365e=)
+
+Cloning, moving, reformatting or quoting an expression could lose
+protection and muted voices. Try a repeated word, an escaped quote
+and a comment that changes position. When the original words cannot
+be matched reliably, protection or silence extends to the rewritten
+passage. Check the neighbouring expressions separately. The move
+checks used a controlled destination for Teleport.
+(=b4b1d398f=, =7ee1a964e=, =56fad9a7e=)
+
+Typed delimiters follow typing echo. A deliberate wrap reads the
+selection. Check a character literal at the end of a buffer.
+Compare inline and separate Help for a marked function name ending
+in a question mark. Closing the hint should leave it silent.
+(=c4b707f9b=, =0eb09d578=)
+
+Checks with Lispy 20230314.1738 on both Emacs versions compared
+472 editing and navigation commands per version with plain Lispy.
+In separate checks, expanding a form at its closing parenthesis
+with =lispy-down-slurp= and using Tab or Backtab on some outline
+headings raised errors in plain Lispy too. Recheck after upgrading.
 
 ** Optional Python Mode and Smartparens
 
@@ -5930,6 +5959,24 @@ replacement or a missing tag. It now confirms only a change. Try
 accepting and extending a marked tag value. Read it in the buffer
 and recall it from the prompt history. (=3b7efec6a=)
 
+** YAML, formatting and Tab
+
+In YAML Mode 20260830.2340, try typing a bar, greater-than sign,
+hyphen and full stop at the start and end of a line. Check typing
+echo and the separate line cue for an automatic newline. Repeat
+indentation and narrowing to a block literal. In Emacs 31, reusing
+a narrowed YAML buffer sometimes gave a syntax warning in plain
+YAML Mode too. (=bc482f3c4=, =a54d39af4=)
+
+Filling and centring can replace spaces with identical text. Of
+35 cases per version, only ten changed the text. Repeat the command
+after a change and listen for a false success cue. Check a selected
+paragraph and a single line. Tab can indent, complete a field or
+report no match. It used to give a column even after completion.
+Check the actual result in Python, Corfu and Agent Shell. Emacs 30
+lacks the command for moving to the next completion column, so
+that graphical check ran only on Emacs 31. (=9d91f54f0=, =44de49c9f=)
+
 ** Project commands
 
 Project, Projectile and Related could read a header alone. They now
@@ -6012,6 +6059,11 @@ Selecting a window or buffer, opening a file and splitting a window
 could cancel their own sounds. These paths now stop previous speech
 before the existing cue. The check compares the selected window with
 the name that reaches speech.  (=9b18b466c=)
+
+With one window, =other-window= could interrupt “No other window
+to select” with a selection sound. Try repeating it, then turn off
+message speech. The current view can be read without a move cue.
+Check a zero count and a full cycle with two windows. (=d26623acc=)
 
 ** File state in the mode line
 

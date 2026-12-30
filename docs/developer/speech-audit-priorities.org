@@ -1,10 +1,10 @@
 #+title: Remaining work in the second speech audit
-#+date: 2026-12-30
+#+date: 2026-12-31
 #+startup: overview
 
 * How to use this list
 
-Start with the [[file:speech-audit-2.org::*Restart checkpoint for 30 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
+Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
 Resume at [[*Languages and interactive evaluation][languages and interactive evaluation]] in group 4. Keep the
 remaining checks in groups 2 and 3 on the list.
 
@@ -348,7 +348,10 @@ Use actual mode commands, structured edits and local interpreters
 where available. Check error locations, prompt voices, folded syntax,
 evaluation results and changes in mapped faces.
 
-Check =yaml=, =lispy=, =racket=, =sage= and =sql=.
+Check =racket=, =sage= and =sql=.
+
+Listen to [[file:speech-audit-2.org::*YAML, formatting and Tab][YAML and Tab]] and [[file:speech-audit-2.org::*Lispy][Lispy]]. Compare typing, wrapping and
+repeating a command with no change. Review protected names in Help.
 
 Listen to [[file:speech-audit-2.org::*ESS source and Help][ESS]] with R, [[file:speech-audit-2.org::*Haskell and Cabal][Haskell and Cabal]] with GHCi and [[file:speech-audit-2.org::*RPM builds and tag values][RPM]] with =rpmbuild=.
 Check whether Change Tag, Quiet and Ignore Dependencies should use
