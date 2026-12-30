@@ -82,17 +82,19 @@
 
 (ert-deftest emacsvox-ibuffer-entry-reads-the-list-window ()
   "Leave caller focus alone and avoid interrupting a list with setup messages."
-  (skip-when (get-buffer "*Ibuffer*"))
   (save-window-excursion
     (delete-other-windows)
     (with-temp-buffer
       (rename-buffer (generate-new-buffer-name "FruitNotes"))
       (setq-local header-line-format "Earlier heading")
-      (let ((source (current-buffer)) (ibuffer-expert nil)
+      (let ((source (current-buffer)) (previous (get-buffer "*Ibuffer*"))
+            (ibuffer-expert nil)
             (ibuffer-use-other-window nil)
             (ibuffer-hook (list (lambda () (message "List hook ran"))))
             (emacsvox-speak-messages t) (emacsvox-last-message nil)
             (inhibit-message nil))
+        (when previous
+          (with-current-buffer previous (rename-buffer " *saved Ibuffer*" t)))
         (unwind-protect
             (dolist (cmd '(ibuffer ibuffer-other-window ibuffer-list-buffers ibuffer-jump))
               (switch-to-buffer source)
@@ -111,7 +113,9 @@
                   (should (string-search "*Ibuffer*" wire)))
                 (should (string-search "/open-object." wire))
                 (should-not (string-match "^s$" wire (string-search "/open-object." wire)))))
-          (when-let* ((buffer (get-buffer "*Ibuffer*"))) (kill-buffer buffer)))))))
+          (when-let* ((buffer (get-buffer "*Ibuffer*"))) (kill-buffer buffer))
+          (when (buffer-live-p previous)
+            (with-current-buffer previous (rename-buffer "*Ibuffer*"))))))))
 
 (ert-deftest emacsvox-ibuffer-navigation-feedback-is-target-aware ()
   "Only matching interactive Ibuffer navigation speaks and cues."
