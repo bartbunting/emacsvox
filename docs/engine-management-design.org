@@ -118,9 +118,8 @@ The sibling Omnivox checkout at =54d401d= was also inspected:
 =omnivox-cli/src/engine.rs=, =omnivox-tts/src/piper.rs=,
 =omnivox-flite-helper/src/lib.rs=, =docs/FLITE.md=, =docs/RHVOICE.md=,
 the vendored =third-party/piper1-gpl/libpiper/include/piper.h=, and
-=docs/plans/NEXT_STEPS.md=. Its roadmap names sherpa-onnx with Inflect Micro
-and Kitten Nano, and Speech Dispatcher, as future proposals. These are the
-additional named candidates in this design; they are not implemented features.
+=docs/plans/NEXT_STEPS.md=. The roadmap at that revision listed sherpa-onnx
+with Inflect Micro and Kitten Nano as candidates.
 
 * Engine list
 
@@ -700,12 +699,8 @@ in the development launcher so subsequent desktop sessions inherit it.
 | RuTTS | Existing fixed voices and companion management. Additional lexical resources or runtimes need their own review; they are not interchangeable voice files. |
 | TGSpeechBox | Existing experimental language/profile inventory and companion management. Advertise only actual supported profiles; no arbitrary native feature editor. |
 | sherpa-onnx | Candidate separate helper with model-format providers for Inflect Micro and Kitten Nano. Runtime and model packages remain separate; each model's dependencies, speakers, licence and performance are validated. |
-| Speech Dispatcher | Candidate Linux adapter with externally owned playback. Needs a truthful external-playback lifecycle and explicit limits on volume, pan, mixing, effects, completion and independent notification routing. |
 
 Prefer direct PCM-producing helpers for the current speech experience.
-Speech Dispatcher remains an investigation: installing its modules does not
-establish that it respects Omnivox's main/notification audio controls. Its
-retained proposal must be reconciled with current contracts before adoption.
 
 An engine candidate graduates only after proving discovery, exact selection,
 first-audio latency, cancellation, memory use with both lanes, useful reading
@@ -815,8 +810,7 @@ delivered UI action must have a usable supported path.
    lanes, exact preview, high-rate reading and recovery. After that gate, add
    the verified module and reviewed database provider using the same UI.
 8. *Further providers.* Evaluate sherpa-onnx model families, then supported
-   RHVoice/OS additions as separate slices. Speech Dispatcher has its own
-   external-playback acceptance gate and cannot delay the PCM-based providers.
+   RHVoice/OS additions as separate slices.
 
 For every acquisition slice, verify that progress preserves point, drafts and
 foreground speech, and that restart affects only the identified session.
@@ -844,8 +838,6 @@ question unresolved. The bounded questions are:
 - Which concrete voice packages pass format, per-voice licensing and native
   acceptance? Catalogue population follows those results; no entire upstream
   collection is promised.
-- Can externally owned playback satisfy the required notification controls?
-  That question belongs to the later Speech Dispatcher investigation.
 
 Routine investigation and implementation can proceed at High. Escalate for a
 specific unresolved architectural choice, then return to High once it settles.
