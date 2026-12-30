@@ -99,7 +99,9 @@
     (let ((origin (point)) (source (current-buffer))
           (tick (buffer-chars-modified-tick))
           (selection (and (region-active-p) (mark t))))
-      (prog1 (apply orig-fun args)
+      (prog1 (if (eq target 'lispy-teleport)
+                 (emacsvox-lispy--edit orig-fun args)
+               (apply orig-fun args))
         (let ((emacsvox-show-point t) (emacsvox-aural-module 'lispy))
           (cond
            ((and (not (eq target 'lispy-view)) (eq source (current-buffer))
@@ -113,7 +115,6 @@
            ((= ?\) (char-syntax (preceding-char)))
             (emacsvox--present-code-line 'lispy 'select-object))
            (t (emacsvox-speak-sexp))))))))
-
 
 (dolist
     (target
@@ -155,6 +156,7 @@
 ;;; Advice Insertions:
 
 (declare-function lispy--bounds-dwim "lispy")
+(declare-function emacsvox--protect-source-copy "emacsvox-advice-completion")
 (defvar emacsvox-lispy--copy-buffer nil)
 (defvar emacsvox--quiet-progress-text)
 
@@ -204,6 +206,29 @@ Pass ARGS to ORIGINAL.  A swap is one step of a larger move."
   (push (list target :around (apply-partially #'emacsvox-lispy--copy-around target))
         emacsvox-lispy--advice))
 
+(defun emacsvox-lispy--teleport (original beg end &rest args)
+  "Protect the expression ORIGINAL moves from BEG to END with ARGS.
+Lispy can insert indentation or fail after it inserts the expression.
+Restore speech marks as soon as the plain text reaches its destination."
+  (let* ((source (current-buffer))
+         (plain (buffer-substring-no-properties beg end))
+         (text (save-match-data
+                 (emacsvox--protect-choice-text plain (min beg end) (max beg end))))
+         (restore (lambda (start finish old-length)
+                    (when (and text (zerop old-length) (eq source (current-buffer))
+                               (emacsvox--protect-source-copy text start finish))
+                      (setq text nil)))))
+    (if (eq text plain)
+        (apply original beg end args)
+      (add-hook 'after-change-functions restore nil t)
+      (unwind-protect
+          (apply original beg end args)
+        (when (buffer-live-p source)
+          (with-current-buffer source
+            (remove-hook 'after-change-functions restore t)))))))
+
+(push '(lispy--teleport :around emacsvox-lispy--teleport)
+      emacsvox-lispy--advice)
 
 (defun emacsvox--advice-lispy-comment-after (&rest _)
   "speak."
@@ -294,8 +319,6 @@ Pass ARGS to ORIGINAL.  A swap is one step of a larger move."
  #'emacsvox-lispy--mark-feedback)
 
 ;;; Advice WhiteSpace Manipulation:
-
-(declare-function emacsvox--protect-source-copy "emacsvox-advice-completion")
 
 (defun emacsvox-lispy--transfer (old beg end new start finish)
   "Carry marks from OLD between BEG and END to NEW from START to FINISH."

@@ -152,6 +152,54 @@
           (should-not (string-match-p "Indenting\\|/time\\.\\|Apple\\|Cherry" (car out)))
           (emacsvox-test--check-live-only out "Pears"))))))
 
+(ert-deftest emacsvox-lispy-teleport-keeps-the-moved-copy-protected ()
+  "Move to the selected list before or after the source from either delimiter."
+  (dolist (backwards '(nil t))
+    (dolist (left '(nil t))
+      (dolist (selected '(nil t))
+        (with-temp-buffer
+          (emacs-lisp-mode)
+          (lispy-mode 1)
+          (insert (if backwards "(Plum)\n(Apple (Pears) Berry)\n"
+                    "(Apple (Pears) Berry)\n(Plum)\n"))
+          (let* ((transient-mark-mode t) (emacsvox-speak-messages t) (inhibit-message nil)
+                 (beg (if backwards 15 8)) (end (+ beg 7)))
+            (overlay-put (make-overlay (1+ beg) (1- end)) 'secret t)
+            (goto-char (if left beg end))
+            (when selected (set-mark (if left end beg)))
+            (cl-letf (((symbol-function 'lispy-ace-paren)
+                       (lambda (&rest _)
+                         (goto-char 1)
+                         (search-forward "(Plum")
+                         (backward-char 5)
+                         (point))))
+              (let ((out (emacsvox-test--command-output 'lispy-teleport)))
+                (should (= 1 (length (cadr out))))
+                (emacsvox-test--check-live-only out "Pears")
+                (should (equal (and (use-region-p) t) selected))
+                (goto-char 1)
+                (search-forward "(Plum (Pears))")
+                (should (emacsvox-aural--marked-at-p (- (point) 3)))
+                (should-not (emacsvox-aural--marked-at-p (- (point) 10)))))))))))
+
+(ert-deftest emacsvox-lispy-teleport-protects-before-reindentation ()
+  "An indentation failure after the insertion still leaves the moved text marked."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (insert "(Pears)\n(Plum)\n")
+    (overlay-put (make-overlay 2 7) 'secret t)
+    (goto-char 1)
+    (let ((before after-change-functions))
+      (cl-letf (((symbol-function 'lispy--reindent)
+                 (lambda (&rest _) (user-error "Indentation failed"))))
+        (should-error (lispy-down-slurp) :type 'user-error))
+      (should (equal before after-change-functions)))
+    (goto-char 1)
+    (search-forward "Pears")
+    (should (emacsvox-aural--marked-at-p (1- (point))))
+    (search-forward "Plum")
+    (should-not (emacsvox-aural--marked-at-p (1- (point))))))
+
 (ert-deftest emacsvox-lispy-back-follows-the-buffer-at-the-same-position ()
   "The same position in a different buffer is a successful visit."
   (save-window-excursion
