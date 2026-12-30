@@ -45,6 +45,7 @@
 (declare-function py-beginning-of-block "ext:python-mode" ())
 (declare-function py-forward-block "ext:python-mode" (&optional bol))
 (declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
+(declare-function emacsvox-advice-completion--in-region "emacsvox-advice-completion")
 (declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
 (defvar py-dotted-expression-syntax-table)
 (defvar py-result)
@@ -378,19 +379,55 @@ package-specific feedback around speech."
 
 ;;;   whitespace management and indentation
 
-(cl-loop
- for target in
- (list 'py-fill-paragraph 'py-fill-comment 'py-fill-string)
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "Present an interactive Python Mode fill operation."
-     (when (ems-interactive-p ',target)
-       (emacsvox-py--submit-actions
-        (emacsvox-py--edit-facts 'fill-paragraph 'paragraph)
-        'edit))))
- (push (list target :after advice-function) emacsvox-py--advice))
+(defun emacsvox-py--fill (target original &rest arguments)
+  "Cue interactive TARGET if ORIGINAL fills text with ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((tick (buffer-chars-modified-tick)))
+      (prog1 (apply original arguments)
+        (unless (= tick (buffer-chars-modified-tick))
+          (emacsvox-py--submit-actions
+           (emacsvox-py--edit-facts 'fill-paragraph 'paragraph) 'edit))))))
+
+(dolist (target '(py-fill-paragraph py-fill-comment py-fill-string))
+  (push (list target :around (apply-partially #'emacsvox-py--fill target))
+        emacsvox-py--advice))
+
+(defun emacsvox-py--indent-line (original &rest arguments)
+  "Read the resulting column if ORIGINAL with ARGUMENTS changes indentation."
+  (if (not (or (ems-interactive-p 'py-indent-line)
+               (ems-interactive-p 'py-indent-or-complete)))
+      (apply original arguments)
+    (let ((indent (current-indentation)) (column (current-column)))
+      (prog1 (apply original arguments)
+        (when (or (/= indent (current-indentation)) (/= column (current-column)))
+          (emacsvox-py--submit-text
+           (format "Column %d" (current-column))
+           (emacsvox-py--edit-facts 'indent-line 'indentation)
+           'edit '(fill-object)))))))
+
+(defun emacsvox-py--tab (original &rest arguments)
+  "Follow Python Mode's choice of indentation or completion through ORIGINAL.
+Pass ARGUMENTS once.  Tab can restore point and return nil after a
+successful completion, so use the observed edit to identify the result."
+  (cond
+   ((not (eq ems--interactive-fn-name 'py-indent-or-complete))
+    (apply original arguments))
+   ((use-region-p)
+    (let ((ems--interactive-fn-name 'py-indent-region))
+      (apply original arguments)))
+   (t
+    (let ((tick (buffer-chars-modified-tick)) result)
+      (emacsvox-advice-completion--in-region
+       'py-indent-or-complete
+       (lambda ()
+         (setq result (apply original arguments))
+         (or result (/= tick (buffer-chars-modified-tick))))
+       nil)
+      result))))
+
+(push '(py-indent-line :around emacsvox-py--indent-line) emacsvox-py--advice)
+(push '(py-indent-or-complete :around emacsvox-py--tab) emacsvox-py--advice)
 
 (defun emacsvox--advice-py-newline-and-indent-after (&rest _)
   "Present the indentation of a newly inserted line."
@@ -548,7 +585,7 @@ Compare the original lines to distinguish both directions of a shift."
    py-backward-section py-backward-statement-bol py-backward-statements
    py-backward-top-level py-backward-top-level-p
    py-backward-try-block py-backward-try-block-bol
-   py-match-paren py-indent-or-complete
+   py-match-paren
    py-beginning py-beginning-of-block-bol
    py-beginning-of-block-current-column
    py-beginning-of-block-or-clause py-beginning-of-class

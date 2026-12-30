@@ -24,7 +24,6 @@
     python-shell-send-file
     python-shell-send-buffer
     python-shell-send-string
-    python-fill-paragraph
     python-mark-defun)
   "Python commands using direct after advice.")
 
@@ -52,7 +51,7 @@
 (ert-deftest emacsvox-python-advice-is-directly-registered ()
   "Python advice is attached directly to current Emacs 31 targets."
   (dolist (target '(python-indent-shift-left python-indent-shift-right
-                    python-indent-region))
+                    python-indent-region python-fill-paragraph))
     (should (advice-member-p
              (intern (format "emacsvox--advice-%s-around" target))
              target)))
@@ -245,6 +244,14 @@
       '(((:role code-operation :events (operation-started)
           :code-operation-kind python-shell-send-buffer)
          state-change))))))
+
+(ert-deftest emacsvox-python-fill-skips-unmodified-code ()
+  "A paragraph fill can succeed on code without changing the buffer."
+  (with-temp-buffer
+    (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+    (insert "value = 42")
+    (should-not (cadr (emacsvox-test--command-output #'python-fill-paragraph)))
+    (should (equal "value = 42" (buffer-string)))))
 
 (ert-deftest emacsvox-python-indentation-uses-native-bounds ()
   "Python indentation submits explicit bounds as one aural transaction."

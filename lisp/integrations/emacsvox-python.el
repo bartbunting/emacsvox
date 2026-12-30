@@ -321,15 +321,18 @@ Restore marks on that exact copy, leaving the program sent to Python alone."
 (advice-add 'python-indent-dedent-line-backspace :around
             #'emacsvox--advice-python-indent-dedent-line-backspace-around)
 
-(defun emacsvox--advice-python-fill-paragraph-after (&rest _)
-  "Cue an interactive paragraph fill."
-  (when (ems-interactive-p 'python-fill-paragraph)
-    (emacsvox-python--submit-actions
-     (emacsvox-python--edit-facts 'fill-paragraph 'paragraph)
-     'edit)))
+(defun emacsvox--advice-python-fill-paragraph-around (original &rest arguments)
+  "Cue an interactive fill only if ORIGINAL with ARGUMENTS changes text."
+  (if (not (ems-interactive-p 'python-fill-paragraph))
+      (apply original arguments)
+    (let ((tick (buffer-chars-modified-tick)))
+      (prog1 (apply original arguments)
+        (unless (= tick (buffer-chars-modified-tick))
+          (emacsvox-python--submit-actions
+           (emacsvox-python--edit-facts 'fill-paragraph 'paragraph) 'edit))))))
 
-(advice-add 'python-fill-paragraph :after
-            #'emacsvox--advice-python-fill-paragraph-after)
+(advice-add 'python-fill-paragraph :around
+            #'emacsvox--advice-python-fill-paragraph-around)
 
 (defun emacsvox-python--indent-around
     (target kind original start end &rest args)

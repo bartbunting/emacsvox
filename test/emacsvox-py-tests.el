@@ -154,6 +154,74 @@
                           (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
                                      :code-edit-kind))))))))))
 
+(ert-deftest emacsvox-py-tab-follows-the-completed-range ()
+  "Tab may restore point after a fast completion or the normal provider."
+  (save-window-excursion
+    (dolist (provider '(fast fallback neither))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (python-mode)
+        (insert "values = App")
+        (let* ((py-do-completion-p t)
+               (py-verbose-p nil)
+               (emacsvox-speak-messages nil)
+               (fast 0) (fallback 0)
+               (completion-at-point-functions
+                (list (lambda ()
+                        (cl-incf fallback)
+                        (when (eq provider 'fallback)
+                          (list (- (point) 3) (point) '("Apple")))))))
+          (cl-letf (((symbol-function 'py-fast-complete)
+                     (lambda ()
+                       (cl-incf fast)
+                       (when (eq provider 'fast)
+                         (completion-in-region (- (point) 3) (point) '("Apple"))))))
+            (let ((out (emacsvox-test--command-output #'py-indent-or-complete)))
+              (should (= fast 1))
+              (should (= fallback (if (eq provider 'fast) 0 1)))
+              (if (eq provider 'neither)
+                  (should-not (cadr out))
+                (should (equal "values = Apple" (buffer-string)))
+                (should (= 1 (length (cadr out))))
+                (should (string-search "Apple" (car out)))
+                (should-not (string-search "values" (car out)))))))))))
+
+(ert-deftest emacsvox-py-tab-distinguishes-indentation-and-no-change ()
+  "Use the column for a line, the block size for a region and no false moves."
+  (save-window-excursion
+    (dolist (region '(nil t))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (python-mode)
+        (setq-local py-indent-offset 4)
+        (insert "def one():\nvalue = 1\n")
+        (goto-char (point-min))
+        (if region (push-mark (point-max) t t) (forward-line 1))
+        (let* ((transient-mark-mode t)
+               (out (emacsvox-test--command-output #'py-indent-or-complete)))
+          (should (equal (buffer-string) "def one():\n    value = 1\n"))
+          (should (= (length (cadr out)) 1))
+          (should (string-search (if region "containing 2 lines" "Column 4")
+                                 (car out)))
+          (if region
+              (progn (goto-char (point-min)) (push-mark (point-max) t t))
+            (beginning-of-line))
+          (should-not (cadr (emacsvox-test--command-output #'py-indent-or-complete))))))))
+
+(ert-deftest emacsvox-py-fill-needs-an-edit ()
+  "Cue a reformatted comment and stay quiet on ordinary code."
+  (with-temp-buffer
+    (python-mode)
+    (insert "x = 1")
+    (should-not (cadr (emacsvox-test--command-output #'py-fill-paragraph)))
+    (erase-buffer)
+    (insert "# A fruit seller takes a selection of fruit to a busy market every day.")
+    (goto-char 5)
+    (let* ((fill-column 23) (py-comment-fill-column 20)
+           (out (emacsvox-test--command-output #'py-fill-paragraph)))
+      (should (> (count-lines (point-min) (point-max)) 1))
+      (should (string-search "fill-object" (car out))))))
+
 (ert-deftest emacsvox-py-process-filter-calls-original-once ()
   "Process output passes explicit arguments once and preserves its result."
   (with-temp-buffer
