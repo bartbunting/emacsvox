@@ -10,43 +10,11 @@
                    (file-name-directory (or load-file-name buffer-file-name)))
  nil nil)
 
-(ert-deftest emacsvox-sql-advice-is-directly-registered ()
-  (dolist (target '(sql-send-region sql-send-buffer))
-    (let ((function (intern (format "emacsvox--advice-%s-around" target))))
-      (should (commandp target))
-      (should (advice-member-p function target)))))
-
 (ert-deftest emacsvox-sql-defers-optional-sqlplus-advice ()
   (dolist (target emacsvox-sql--sqlplus-targets)
     (should-not (fboundp target))
     (should
      (fboundp (intern (format "emacsvox--advice-%s-after" target))))))
-
-(ert-deftest emacsvox-sql-send-region-runs-once ()
-  (let ((ems--interactive-fn-name 'sql-send-region) (calls 0) events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events))))
-      (should
-       (eq 'result
-           (emacsvox--advice-sql-send-region-around
-            (lambda (&rest args)
-              (setq calls (1+ calls))
-              (should (equal args '(2 7)))
-              'result)
-            2 7))))
-    (should (= calls 1))
-    (should (equal (nreverse events) '(select-object mark-object)))))
-
-(ert-deftest emacsvox-sql-programmatic-send-runs-once-quietly ()
-  (let ((calls 0) events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (&rest args) (push args events))))
-      (should
-       (eq 'result
-           (emacsvox--advice-sql-send-buffer-around
-            (lambda () (setq calls (1+ calls)) 'result)))))
-    (should (= calls 1))
-    (should-not events)))
 
 (ert-deftest emacsvox-sql-statement-motion-reads-the-final-line-once ()
   (with-temp-buffer
@@ -73,6 +41,7 @@
     (with-temp-buffer
       (let ((shell (generate-new-buffer "*SQL Test*"))
             (sql-input-ring-file-name nil)
+            (sql-debug-send nil)
             (sql-connection nil)
             (emacsvox-speak-messages nil) process)
         (unwind-protect
@@ -85,6 +54,7 @@
               (with-current-buffer shell
                 (let ((sql-interactive-product 'postgres))
                   (sql-interactive-mode))
+                (setq-local sql-buffer (buffer-name shell))
                 (setq process (make-pipe-process :name "sql-test" :buffer shell :noquery t)))
               (should (sql-buffer-live-p shell 'postgres))
               (cl-letf (((symbol-function 'sql-get-login)
@@ -106,5 +76,104 @@
          (should (eq (window-buffer) shell))
          (should (string-search "SQL Test" (car out))))
        (should-not (cadr (emacsvox-test--command-output 'sql-product-interactive)))))))
+
+(ert-deftest emacsvox-sql-submission-follows-one-real-send ()
+  (emacsvox-test--sql-session
+   (lambda (shell)
+     (let ((sql-display-sqli-buffer-function nil) (sql-send-terminator t)
+           (emacsvox-speak-messages t)
+           (send (symbol-function 'comint-simple-send)) writes)
+       (insert "SELECT 24;\nSELECT 17;   \n")
+       (set-mark (line-beginning-position 0))
+       (cl-letf (((symbol-function 'comint-simple-send)
+                  (lambda (proc text)
+                    (should (eq (process-buffer proc) shell))
+                    (push text writes)
+                    (funcall send proc text))))
+         (dolist (command '(sql-send-region sql-send-buffer))
+           (setq writes nil)
+           (let* ((out (emacsvox-test--command-output command))
+                  (wire (car out)))
+             (should (equal writes (if (eq command 'sql-send-buffer)
+                                       '("SELECT 24;\nSELECT 17;") '("SELECT 17;"))))
+             (should (= 1 (length (cadr out))))
+             (should (< (string-search "select-object" wire)
+                        (string-search "mark-object" wire)))
+             (should-not (string-search "Process mark set" wire))))
+         (setq writes nil)
+         (let ((out (emacsvox-test--command-output
+                     (lambda () (interactive) (sql-send-buffer)))))
+           (should (equal writes '("SELECT 24;\nSELECT 17;")))
+           (should-not (cadr out)))
+         ;; PostgreSQL may need a separate terminator for one submission.
+         (erase-buffer)
+         (insert "SELECT 5")
+         (setq writes nil)
+         (let ((out (emacsvox-test--command-output 'sql-send-buffer)))
+           (should (equal (nreverse writes) '("SELECT 5" "\\g")))
+           (should (= 1 (length (cadr out))))))))))
+
+(ert-deftest emacsvox-sql-rejected-send-has-no-cues ()
+  (emacsvox-test--sql-session
+   (lambda (shell)
+     (dolist (connected '(nil t))
+       (let ((sql-buffer (and connected shell)) rejected)
+         (cl-letf (((symbol-function 'sql-input-sender)
+                    (lambda (&rest _) (user-error "Rejected input"))))
+           (let ((out (emacsvox-test--command-output
+                       (lambda ()
+                         (interactive)
+                         (condition-case err (call-interactively 'sql-send-buffer)
+                           (user-error (setq rejected (cadr err))))))))
+             (should (equal rejected (if connected "Rejected input" "No SQL process started")))
+             (should-not (cadr out)))))))))
+
+(ert-deftest emacsvox-sql-send-line-reads-the-destination-after-comments ()
+  (emacsvox-test--sql-session
+   (lambda (shell)
+     (insert "SELECT 1;\n-- Example\n\nSELECT 'Pears';\n")
+     (goto-char (point-min))
+     (search-forward "Pears")
+     (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+     (goto-char (point-min))
+     (let* ((sql-display-sqli-buffer-function nil)
+            (out (emacsvox-test--command-output 'sql-send-line-and-next)))
+       (should (looking-at "SELECT 'Pears'"))
+       (should (= (length (cadr out)) 1))
+       (emacsvox-test--check-live-only out "Pears"))
+     (goto-char (point-min))
+     (let* ((emacsvox-speak-messages t)
+            (sql-display-sqli-buffer-function t)
+            (out (emacsvox-test--command-output 'sql-send-line-and-next)))
+       (should (eq (current-buffer) shell))
+       (should (string-search "SQL Test" (car out)))
+       (should-not (string-search "Sent string" (car out)))
+       (should-not (string-search "Pears" (car out)))))))
+
+(ert-deftest emacsvox-sql-debug-keeps-marks-without-changing-the-query ()
+  (emacsvox-test--sql-session
+   (lambda (_shell)
+     (let ((sql-debug-send t) (sql-display-sqli-buffer-function nil)
+           (emacsvox-speak-messages t) (message-log-max t)
+           (send (symbol-function 'comint-simple-send)) writes)
+       (dolist (query '("SELECT 'Pears';" "SELECT 1 AS \"Pears\";"))
+         (erase-buffer)
+         (insert query "  \n")
+         (search-backward "Pears")
+         (overlay-put (make-overlay (point) (+ 5 (point))) 'secret t)
+         (let* ((emacsvox-last-message nil)
+                (out (cl-letf (((symbol-function 'comint-simple-send)
+                                (lambda (proc text)
+                                  (push text writes)
+                                  (funcall send proc text))))
+                       (emacsvox-test--command-output 'sql-send-buffer))))
+           (should (equal-including-properties (car writes) query))
+           (when (display-graphic-p) (emacsvox-test--check-live-only out "Pears"))
+           (with-current-buffer (messages-buffer)
+             (save-excursion
+               (goto-char (point-max))
+               (search-backward (format ">>SQL> %S" query))
+               (search-forward "Pears")
+               (should (get-text-property (1- (point)) 'emacsvox-aural--password-source))))))))))
 
 (provide 'emacsvox-sql-tests)
