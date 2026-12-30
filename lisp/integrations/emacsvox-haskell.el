@@ -34,7 +34,9 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (declare-function haskell-indentation-mode "ext:haskell-indentation" (&optional arg))
+(declare-function haskell-sort-imports-decl-points "ext:haskell-sort-imports" ())
 
 ;;;  Map Faces:
 
@@ -154,6 +156,36 @@
   "Current Haskell mode targets and their native advice functions.")
 (setq emacsvox-haskell--advice nil)
 
+(defun emacsvox-haskell--align-source (line)
+  "Keep marks on the fields Haskell Mode extracts from LINE."
+  ;; The caller uses the match data to divide the line before padding it.
+  (when line
+    (save-match-data
+      (emacsvox--protect-choice-text line (pos-bol) (pos-eol)))))
+
+(push '(haskell-align-imports-line-match-it :filter-return emacsvox-haskell--align-source)
+      emacsvox-haskell--advice)
+
+(defun emacsvox-haskell--sort-source (original &rest args)
+  "Protect the declarations collected by ORIGINAL with ARGS.
+Identical imports can be merged.  Keep marks from every occurrence,
+including on continuation lines."
+  (let ((start (point)) (imports (apply original args)))
+    (save-excursion
+      (save-match-data
+        (let ((end (point)) (copies (make-hash-table :test #'equal)))
+          (goto-char start)
+          (while (re-search-forward "^import" end t)
+            (pcase-let* ((`(,beg . ,last) (haskell-sort-imports-decl-points))
+                         (text (buffer-substring-no-properties beg last)))
+              (puthash text (emacsvox--protect-choice-text
+                             (gethash text copies text) beg last)
+                       copies)))
+          (mapcar (lambda (text) (gethash text copies text)) imports))))))
+
+(push '(haskell-sort-imports-collect-imports :around emacsvox-haskell--sort-source)
+      emacsvox-haskell--advice)
+
 (defun emacsvox-haskell--register-after-group (targets feedback)
   "Define and register after advice for TARGETS using FEEDBACK."
   (dolist (target targets)
@@ -231,7 +263,8 @@
                  (not (advice-member-p function target)))
         (advice-add target where function '((name . emacsvox)))))))
 
-(dolist (feature '(haskell-mode haskell-cabal haskell-indentation))
+(dolist (feature '(haskell-mode haskell-cabal haskell-indentation
+                   haskell-align-imports haskell-sort-imports))
   (eval `(with-eval-after-load ',feature
            (emacsvox-haskell--install-advice))))
 

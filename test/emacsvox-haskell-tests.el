@@ -2,6 +2,7 @@
 
 ;;; Code:
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'package)
 (package-initialize)
 (mapc #'require '(haskell-mode haskell-cabal haskell-indentation))
@@ -15,6 +16,77 @@
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp target))
       (should (advice-member-p function target)))))
+
+(ert-deftest emacsvox-haskell-imports-retain-marks-and-mutes ()
+  "Carry marks through padding, sorting and the combined import command."
+  (dolist (cmd '(haskell-align-imports haskell-sort-imports haskell-mode-format-imports))
+    (with-temp-buffer
+      (haskell-mode)
+      (setq-local voice-lock-mode t)
+      (insert "module Garden where\n\nimport Pears\nimport qualified Data.List as List\n"
+              "import Mute\nimport Apple (peel,\n              Peach)\n\napple x = x + 1\n")
+      (goto-char 1)
+      (search-forward "Pears")
+      (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+      (search-forward "Mute")
+      (put-text-property (- (point) 4) (point) 'personality 'inaudible)
+      (search-forward "Peach")
+      (put-text-property (- (point) 5) (point) 'secret t)
+      (goto-char 1) (search-forward "import")
+      (let ((emacsvox-show-point nil))
+        (dotimes (_ 2)
+          (let ((out (emacsvox-test--command-output cmd)))
+            (when (string-search "Pears" (car out))
+              (emacsvox-test--check-live-only out "Pears")))
+          (save-excursion
+            (goto-char 1)
+            (unless (eq cmd 'haskell-align-imports)
+              (should (search-forward "\n\nimport Apple" nil t)))
+            (unless (eq cmd 'haskell-sort-imports)
+              (should (re-search-forward "^import   +Pears$" nil t)))
+            (dolist (word '("Pears" "Peach" "Mute"))
+              (goto-char 1)
+              (search-forward word)
+              (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
+                (if (equal word "Mute")
+                    (progn
+                      (should (string-search "import" (car out)))
+                      (should-not (string-search word (car out))))
+                  (emacsvox-test--check-live-only out word))))))))))
+
+(ert-deftest emacsvox-haskell-merged-imports-use-both-copies ()
+  "When duplicates collapse, marks from either copy still apply."
+  (dolist (index '(1 2))
+    (with-temp-buffer
+      (haskell-mode)
+      ;; Haskell Mode rewrites only a group that needs sorting after deduplication.
+      (insert "module Garden where\n\nimport Pears\nimport Zulu\nimport Pears\n\nfruit = 1\n")
+      (goto-char 1)
+      (search-forward "Pears" nil nil index)
+      (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+      (haskell-sort-imports)
+      (goto-char 1)
+      (search-forward "import Pears")
+      (should (looking-at "\nimport Zulu"))
+      (should-not (search-forward "Pears" nil t))
+      (emacsvox-test--check-live-only
+       (emacsvox-test--command-output 'emacsvox-speak-line) "Pears"))))
+
+(ert-deftest emacsvox-haskell-distinct-lines-keep-separate-marks ()
+  "Padding two identical imports must not mark the other copy."
+  (with-temp-buffer
+    (haskell-mode)
+    (insert "import Pears\nimport qualified Data.List as List\nimport Pears\n\nfruit = 1\n")
+    (goto-char 1)
+    (search-forward "Pears")
+    (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+    (haskell-align-imports)
+    (goto-char 1)
+    (search-forward "Pears")
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output 'emacsvox-speak-line) "Pears")
+    (search-forward "Pears")
+    (should-not (emacsvox-aural--password-at-p (1- (point))))))
 
 (provide 'emacsvox-haskell-tests)
 ;;; emacsvox-haskell-tests.el ends here
