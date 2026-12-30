@@ -1,5 +1,5 @@
 #+title: Second speech output audit
-#+date: 2026-12-22
+#+date: 2026-12-30
 #+startup: overview
 
 * Scope and evidence
@@ -28,11 +28,11 @@ Use a fresh Emacs with source or verified byte-code. Check the final
 point, selection or edit against the presentation facts, delivery and
 replay. Use only synthetic data for speech captures.
 
-** Restart checkpoint for 22 December 2026
+** Restart checkpoint for 30 December 2026
 
 Use =git worktree list= to locate =fix/speech-audit-2=. The
 [[*How to interpret hidden content][visibility review]] started from =16d388ac6=. The audit branch
-continued from local master at =0b17fb3e3=. Check
+fast-forwarded from =ebfd539d0= to local master at =b0faffbde=. Check
 =git status --short= and compare the branch tip with master.
 Read =AGENTS.md= and run =make check-emacs=. Run
 =make bytecode-check= before starting a fresh profile and
@@ -47,9 +47,9 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Resume at [[file:speech-audit-priorities.org::*Errors, code navigation and debugging][group 4, diagnostics and source navigation]]. Start with
-   the [[*Flycheck diagnostics and ElDoc][Flycheck]], [[*Flymake diagnostic before the source line][Flymake]] and [[*Following Xref results and source visits][Xref]] lists. Check [[*Source visits and debugger stops][source visits]]
-   and [[*Project commands][project commands]] with other backends.
+1. Continue [[file:speech-audit-priorities.org::*Languages and interactive evaluation][group 4, languages and interactive evaluation]]. Listen to the
+   [[*Flycheck diagnostics and ElDoc][Flycheck]], [[*Flymake diagnostic before the source line][Flymake]] and [[*Following Xref results and source visits][Xref]] lists, [[*Source visits and debugger stops][source visits]],
+   [[*Syntax trees][syntax navigation]] and [[*Project commands][project commands]].
    Groups 2 and 3 still have open checks in the [[file:speech-audit-priorities.org][priority list]].
    Check Query Replace and Ispell decisions under [[*Pasting a replacement][replacement prompts]]
    and [[*Ispell completion and message checks][spelling checks]]. Review [[*Evil paste][Evil paste]],
@@ -60,8 +60,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    [[*Reading Consult choices and destinations][Consult previews]], [[*Popup menus][Popup]] filters, [[*Embark results][Embark]] and [[*Marginalia annotations][Marginalia]].
    Compare actual commands with speech plans, voices, sounds, queues
    and replay. Check [[*Keeping speech on the starting frame][continuous reading and replay]] on separate outputs.
-   Confirm new announcements, voices, tones, icons and
-   rule fields before adding them.
+   Use standard row, source line and navigation feedback for silent
+   commands. Confirm new announcements, voices, tones, icons and
+   rule fields outside that scope.
 2. Return to [[*Flashcard checks to finish][Org SRS]] and listen to [[*Orgalist in text and mail][Orgalist]] in drafts.
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
    listening checks. Then work through the specialist tools.
@@ -70,6 +71,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    live speech, record redaction and the [[*Reviewing recorded voices][recorder status tip]].
    Run the full unit, integration, graphical and documentation
    checks on the finished branch. Run the listening checks separately.
+
+** Earlier checks
 
 The Emacs 31 batch run at =6c252c612= passed 6,418 tests and skipped
 764. One EAT test, =emacsvox-eat-mc-unconfirmed-file=, failed. All
@@ -2842,6 +2845,19 @@ zero. Character commands keep their own zero behaviour. Recheck
 zero counts and copying past the end after upgrading Smartparens.
 (=05d70b74b=)
 
+Crossing lines with a backward expression move could read the
+whole expression. Both directions now read the destination line
+and use the same cue. A clone retains overlay masks and explicit
+voices on both copies through undo and redo. Verify this with
+one marked word and a second muted one. (=a0750fa44=, =438a3b291=)
+
+Check a command that changes nothing, a structural edit that
+keeps point still and a selection that changes only the mark.
+Feedback follows the result. Indentation progress no longer competes
+with the edit. At the end of a complete top-level list, both barf
+commands and =sp-transpose-sexp= still signal an error in Smartparens
+20260129.1214. Plain Emacs reproduced it on both versions. (=a4383dc10=)
+
 ** Deleting whitespace
 
 Whitespace commands could leave out the configured edit cue or repeat it
@@ -3612,6 +3628,12 @@ literally, preserving the original explanation.  (=b245814da=)
 
 ** Ibuffer names and copies
 
+Opening or jumping into Ibuffer used to interrupt the sound with
+setup messages. Check the list in either window, including
+=ibuffer-list-buffers= with a distinct header in the calling buffer.
+The list keeps its focus policy. A message from an Ibuffer hook
+remains audible. (=27d5e8c29=)
+
 Navigation and line reading could disclose part of a protected
 title even when only a few letters fit. Keep the speech mark on
 the name column before Ibuffer shortens it. Check both ends, a
@@ -3655,6 +3677,12 @@ BS read its own mode for every row. Buffer Menu could read a Lisp
 form as a mode name. Format the label in the target buffer and
 keep explicit title masks in both summaries and printed rows.
 Selection in BS keeps the full mode label and its voices. (=e13318eb6=)
+
+When a file has the same name as the buffer, the filename column
+can repeat a marked word. Both lists and the filename command keep
+the title marks on that copy. Read the full path and the basename,
+then paste each. Verify that a visible marked word is spoken live
+and kept out of records. A concealed word stays silent. (=a9c986b4e=)
 
 BS cycling spoke a list of other buffers before the destination.
 Keep that list on screen and speak the destination once. The
@@ -5583,9 +5611,12 @@ diagnostic. Return in the diagnostics list reads the source once.
 The legacy compilation command uses the ordinary compilation hooks.
 It used to play Done while the process was still running.  (=ea6a65ce7=)
 
-Check Space in the list and the distinct bindings in Emacs 30.2
-and 31.0.90. Space displays a source preview in silence. In 31.0.90,
-Control o also previews it and n and p use Next Error.
+Space now reads the preview while the list stays selected.
+Emacs 31 also binds ~C-o~ to the preview and uses Next Error for
+~n~ and ~p~. Check a file displayed twice with different window
+positions. Return, preview and Next Error skip the success cue
+and unrelated line if a narrowing or deletion prevents the visit.
+(=4dc4656ee=)
 
 ** Flycheck diagnostics and ElDoc
 
@@ -5607,9 +5638,17 @@ process. Clearing an empty list stays quiet. Opening the list
 distinguishes the current window from another window and skips
 the announcement when no window appears.  (=3cead5537=)
 
-Check Flycheck's list movement, Return and refresh separately.
-Try a second request before a check finishes. Listen for the
-diagnostic and source line together when a checker reports late.
+In the list, ~n~ and ~p~ read the new row, even though another
+window can show its source. Return reads the visited line or the
+changed group heading. Stepping through related locations keeps
+the count with the line. Check the count with message speech off
+and with the message filtered. (=01dbd0021=)
+
+A second request could signal completion at the end of the first
+check. Try ~g~ in the list while a check is running. Wait for the
+requested check, then repeat and close the list or change its
+source before it finishes. A late result for the old selection
+stays quiet. (=2ab6ddd39=, =656290130=)
 
 ** Marks and voices on Xref results
 
@@ -5625,6 +5664,11 @@ It does not visit files, search for moved lines or guess which marks
 apply after the line changes. Check a refresh with the source open,
 including a narrowed source and a stale result.  (=0b36d81a8=)
 
+With Eglot and clangd, two references on one line could produce
+two complete copies in the same row. Verify each matching copy
+separately even beside a stale one. The check covered a local C
+project on Emacs 30.2 and 31.0.90. (=8fb320f45=)
+
 ** Following Xref results and source visits
 
 A list can have focus while the command still has the original
@@ -5635,10 +5679,18 @@ message in place of a window. A failed manual or automatic visit keeps
 the error clear of success cues. A step that stays on the same result
 no longer announces movement.  (=f1d7a752d=)
 
-On an Emacs upgrade, retest the return value of =xref--show-location=,
-including a stale location. Check the preview, other window and frame
-commands, the forward history command and explicit list boundaries.
-Some of these still give generic feedback or no speech.
+Preview reads the source in its own window. Moving between groups
+or stepping without a preview reads the selected row. Check a
+definition in the other window and frame, quitting with a jump,
+and history in both directions. The cue and line stay together.
+(=ae9f3e5e3=)
+
+Xref can return an error string or open a window at an approximate
+position. Try Next Error, a direct definition, a preview and Return
+after shortening the file or letting a column fall beyond a line.
+Emacs still moves to its chosen position. Emacsvox skips success
+feedback there. A valid location inside a narrowing still speaks.
+(=d1d4b6a3a=, =16cd48cd0=)
 
 ** Source visits and debugger stops
 
@@ -5655,7 +5707,16 @@ An isolated Python debugger stepped through three distinct source
 lines on Emacs 30.2 and 31.0.90. Dumb Jump 20261116.314 uses its
 jump hook for visits and returns. A search found a Python
 definition and returned to the caller. Previews and misses keep
-their own messages. Retest with modified files.  (=dbbee1777=)
+their own messages. (=dbbee1777=)
+
+Retest a Python debugger stop after shortening the source. GUD
+can leave a live marker on a different line. Check the requested
+line before reading the stop. The movement cue and source line
+now play together. (=0c8f29d39=, =78d7b78f2=)
+
+Dumb Jump previews now
+keep marked and muted words when the line matches an open file,
+including a file with changes elsewhere. (=b4b27866d=)
 
 Consult 20261004.957 displays separate choices for matches that Xref
 joins on one line. A directory search could read muted words and
@@ -5672,6 +5733,11 @@ explicit voices, muting and redaction when a passage still matches
 the open source. Try a source line with tabs and a marked word,
 then change the source and check the stale result.  (=f53baf6b7=)
 
+Visiting a match in the other window was silent. Both visits now
+read the requested line with the selection cue. Try the second
+line of an indented match, then narrow or shorten the source so
+Elisp Refs cannot reach it. (=df2836334=)
+
 DevDocs can open a page in another window and keep focus in the
 editor. Speech follows the documentation window to the requested
 section. Try both window settings and a browser search.  (=b21f2129a=)
@@ -5682,6 +5748,23 @@ collapse a directory twice. Only an actual change gets the cue.
 With a side window on Emacs 31, ~q~ can leave it open. The close
 sound now requires a real exit. Recheck ~SPC~ and ~RET~ at the end
 of the list, where plain Emacs could signal an error.  (=3be0be84d=)
+
+Space, the bracket commands and a forced refresh now use the
+expansion feedback. Return identifies a directory or buffer and
+handles the empty final row. File and tag handlers still announce
+their own destinations once. Checks used the side window on Emacs
+31 and a separate frame on Emacs 30.2. (=2601267d1=)
+
+** Syntax trees
+
+The Tree-sitter inspector could miss the first node, read an old
+one or treat a percent sign as a format directive. Check entry
+and the next command on a C remainder expression. (=dbb7e4675=)
+
+Tree-sitter and Combobulate now keep the movement cue with the
+line and skip it when point stays put. On each Emacs version, 24
+of 44 moves with C and JSON grammars changed the position. The
+other 20 gave no movement cue. (=b676f5810=)
 
 ** Project commands
 
@@ -5696,9 +5779,14 @@ test or run now leaves its result to Compilation. Real processes
 exited with status 0, 1 and 2. Removing entries from the project list
 keeps the completion sound only for a change.  (=ce59d3d42=)
 
+Project now reads the row in the displayed Buffer Menu window or
+the selected Ibuffer window. Projectile reads the project row and
+the first line of the opened directory settings with their usual
+cues. Try both viewers with message speech on. Check the selected
+window and listen for setup messages. (=22b2eb26c=)
+
 Check the launch feedback for long builds and asynchronous shell
-commands. The latter can start silently. Check the project buffer
-list with message speech on, including the extra setup messages.
+commands. Both can start silently.
 
 ** Process outcomes
 
@@ -8194,6 +8282,12 @@ insertion filters and avoids a duplicate minibuffer echo. Errors and
 manual line reading remain available.  (=b5bdea080=)
 
 * Regression coverage
+
+** Help before the first voice selection
+
+Running the Buffer Menu Help return test alone could stop before
+~q~ because no voice had been selected. Its silent speaker now
+has a default voice while opening Help too. (=09c6e5a9b=)
 
 ** Three checks that depended on the test environment
 

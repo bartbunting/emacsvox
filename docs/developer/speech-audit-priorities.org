@@ -1,11 +1,11 @@
 #+title: Remaining work in the second speech audit
-#+date: 2026-12-22
+#+date: 2026-12-30
 #+startup: overview
 
 * How to use this list
 
-Start with the [[file:speech-audit-2.org::*Restart checkpoint for 22 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Resume at [[*Errors, code navigation and debugging][diagnostics and source navigation]] in group 4. Keep the
+Start with the [[file:speech-audit-2.org::*Restart checkpoint for 30 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
+Resume at [[*Languages and interactive evaluation][languages and interactive evaluation]] in group 4. Keep the
 remaining checks in groups 2 and 3 on the list.
 
 - [[*4. Development, navigation and settings][Group 4, development, navigation and settings]]. Check diagnostics,
@@ -334,15 +334,13 @@ Match the reported error, symbol, function and source location with
 point. Check stale diagnostics, empty results, narrowing, failed
 jumps, returning from a definition, evaluation and debugger exits.
 
-Recheck changes in =compile=, =debugger=, =treesit= and =combobulate=.
-Follow up [[file:speech-audit-2.org::*Flymake diagnostic before the source line][Flymake]], [[file:speech-audit-2.org::*Flycheck diagnostics and ElDoc][Flycheck]] and [[file:speech-audit-2.org::*Following Xref results and source visits][Xref]] in their lists. Include previews,
-stale destinations and automatic jumps. Recheck [[file:speech-audit-2.org::*Marks and voices on Xref results][Xref result voices]].
-
-Recheck [[file:speech-audit-2.org::*Source visits and debugger stops][source visits]] in =eglot=, =dumb-jump= and =gud=. Follow up
-[[file:speech-audit-2.org::*Project commands][project commands]] in =project=, =projectile= and =related=.
-Listen to [[file:speech-audit-2.org::*Elisp Refs, DevDocs and Speedbar][Elisp Refs, DevDocs and Speedbar]]. Check Speedbar's side
-window and list boundaries. Continue with =smartparens= and
-=muggle-smartparens=.
+Listen to [[file:speech-audit-2.org::*Flymake diagnostic before the source line][Flymake]], [[file:speech-audit-2.org::*Flycheck diagnostics and ElDoc][Flycheck]] and [[file:speech-audit-2.org::*Following Xref results and source visits][Xref]] with both the list and source visible.
+Compare previews, automatic jumps and stale locations. Check [[file:speech-audit-2.org::*Marks and voices on Xref results][Xref result voices]],
+[[file:speech-audit-2.org::*Source visits and debugger stops][source visits and stops]] and [[file:speech-audit-2.org::*Project commands][project commands]] in a working project.
+Check process starts separately from exit reports. Listen to
+[[file:speech-audit-2.org::*Elisp Refs, DevDocs and Speedbar][Elisp Refs, DevDocs and Speedbar]] in a side window and at list boundaries.
+Try [[file:speech-audit-2.org::*Syntax trees][syntax navigation]] and Smartparens edits with speech and sounds on,
+including repeated commands that leave point and text unchanged.
 
 ** Languages and interactive evaluation
 
