@@ -32,6 +32,9 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-messages)
+
+(defvar compilation-start-hook)
 
 ;;;  Advice insertion commands:
 
@@ -97,15 +100,26 @@
     rpm-build-install rpm-build-binary rpm-build-source rpm-build-all)
   "Build commands from rpm-spec that are speech-enabled.")
 
-(defun emacsvox-rpm-spec--build-feedback (target)
-  "Announce the RPM build launched by TARGET."
-  (emacsvox-icon 'task-done)
-  (message "Launched build %s"
-           (car (last (split-string (symbol-name target) "-")))))
+(defun emacsvox-rpm-spec--build (target original &rest args)
+  "Confirm TARGET when ORIGINAL with ARGS starts an RPM process.
+Several commands return normally after refusing a short circuit build."
+  (if (not (eq target ems--interactive-fn-name))
+      (apply original args)
+    (let* ((started
+            (lambda (process)
+              (when (and (derived-mode-p 'rpmbuild-mode)
+                         (processp process) (process-live-p process)
+                         (ems-interactive-p target))
+                (emacsvox--report-process-start
+                 (format "Launched build %s"
+                         (car (last (split-string (symbol-name target) "-"))))
+                 'compile '(:role code-operation :code-operation-kind compile)))))
+           (compilation-start-hook (cons started compilation-start-hook)))
+      (apply original args))))
 
-(emacsvox-rpm-spec--register-after-group
- emacsvox-rpm-spec-build-commands
- #'emacsvox-rpm-spec--build-feedback)
+(dolist (target emacsvox-rpm-spec-build-commands)
+  (push (list target :around (apply-partially #'emacsvox-rpm-spec--build target))
+        emacsvox-rpm-spec--advice))
 
 ;;;  advice toggles 
 (defvar emacsvox-rpm-spec-toggle-commands
