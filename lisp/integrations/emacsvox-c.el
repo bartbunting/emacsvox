@@ -283,41 +283,28 @@ and their meanings. ")
 
 (defun emacsvox-c--semantics ()
   "Describe the current C line for explicit reading or a blocked move."
-  (let  ((semantics (mapcar 'car (c-guess-basic-syntax)))
-         (description ""))
-    (setq description
-          (mapconcat
-           #'(lambda (sem)
-               (cdr (assq  sem emacsvox-c-syntactic-table)))
-           semantics
-           " "))
-    (condition-case nil
-        (cond
-         ((or (memq 'block-close semantics)
-              (memq 'defun-close semantics)
-              (memq 'class-close semantics)
-              (memq 'inline-close semantics)
-              (memq 'brace-list-close semantics))
-          ;; append the line
-          (setq description
-                (concat description
-                        ;; that begins this block
-                        (let ((start nil))
-                          (save-excursion
-                            (forward-line 0)
-                            (search-forward "}" nil t)
-                            (forward-char 1)
-                            (backward-sexp 1)
-                            (setq start (point))
-                            (forward-line 0)
-                            (skip-syntax-forward " ")
-                            (and (= start (point))
-                                 (forward-line -1)
-                                 (forward-line 0))
-                            (setq start (point))
-                            (end-of-line)
-                            (buffer-substring start (point))))))))
-      (error nil))
+  (let* ((syntax (mapcar #'car (c-guess-basic-syntax)))
+         (description
+          (mapconcat (lambda (key) (cdr (assq key emacsvox-c-syntactic-table))) syntax " ")))
+    (when (cl-intersection syntax '(block-close defun-close class-close
+                                    inline-close brace-list-close))
+      (save-excursion
+        (beginning-of-line)
+        ;; Search already leaves point just past the closing brace, even
+        ;; when it is the last character in the buffer.
+        (when (save-match-data (search-forward "}" (pos-eol) t))
+          (condition-case nil
+              (progn
+                (backward-sexp)
+                (let ((brace (point)))
+                  (back-to-indentation)
+                  (when (= brace (point))
+                    (forward-line -1)
+                    (back-to-indentation)))
+                (setq description
+                      (concat description ". "
+                              (emacsvox-aural-source-substring (point) (pos-eol)))))
+            (scan-error nil)))))
     description))
 
 ;;;   indenting commands

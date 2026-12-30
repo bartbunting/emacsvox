@@ -187,6 +187,25 @@
       (should-not (nth 1 (emacsvox-test--command-output #'c-next-statement 0)))
       (should (= (point) start)))))
 
+(ert-deftest emacsvox-c-closing-brace-describes-its-opening-line ()
+  "Read the matching C heading at end of buffer, with and without a newline."
+  (dolist (separator '(" " "\n"))
+    (dolist (suffix '("" "\n"))
+      (with-temp-buffer
+        (c-mode)
+        (insert "int garden(int Pears)" separator "{\n  return 3;\n}" suffix)
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+        (search-forward "}")
+        (let* ((start (point))
+               (out (emacsvox-test--command-output #'emacsvox-c-speak-semantics)))
+          (should (= start (point)))
+          (should (string-search "function definition" (car out)))
+          (should-not (string-search "definitionint" (car out)))
+          (should (string-search "int garden" (car out)))
+          (emacsvox-test--check-live-only out "Pears"))))))
+
 (ert-deftest emacsvox-c-statement-boundary-reports-failure-once ()
   "A blocked move leaves point alone and includes context without a pause."
   (with-temp-buffer
