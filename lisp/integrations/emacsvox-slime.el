@@ -205,7 +205,7 @@
         emacsvox-slime--advice))
 
 (defun emacsvox-slime--shortcut (original &rest arguments)
-  "Echo the literal dispatch character inside input.  Let shortcuts speak for themselves."
+  "Echo a literal dispatch character in input and leave shortcuts alone."
   (let ((typed (and (ems-interactive-p 'slime-handle-repl-shortcut)
                     (> (point) slime-repl-input-start-mark) (point))))
     (prog1 (apply original arguments)
