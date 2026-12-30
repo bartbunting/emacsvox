@@ -45,6 +45,7 @@
 (declare-function py-beginning-of-block "ext:python-mode" ())
 (declare-function py-forward-block "ext:python-mode" (&optional bol))
 (declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
+(declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
 (defvar py-dotted-expression-syntax-table)
 (defvar py-result)
 (defvar py-output-buffer)
@@ -236,7 +237,7 @@ package-specific feedback around speech."
       ((string-match-p "class" name) 'class)
       ((string-match-p "def\\|function" name) 'function)
       ((string-match-p "block\\|clause" name) 'block)
-      ((string-match-p "statement" name) 'statement)
+      ((string-match-p "statement\\|assignment" name) 'statement)
       ((string-match-p "expression\\|paren\\|list" name) 'expression)
       ((string-match-p "comment" name) 'comment)
       ((string-match-p "section" name) 'section)
@@ -454,9 +455,44 @@ Compare the original lines to distinguish both directions of a shift."
         emacsvox-py--advice))
 
 ;;;   buffer navigation
+
+(defun emacsvox-py--navigate (target original &rest arguments)
+  "Report movement by interactive TARGET through ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((start (point)) (tick (buffer-chars-modified-tick)))
+      (prog1 (apply original arguments)
+        (cond
+         ((= (point) start))
+         ((and (eq target 'py-match-paren)
+               (/= tick (buffer-chars-modified-tick))
+               (= (point) (1+ start)) (eq (char-before) ?%))
+          (let ((last-command-event ?%)) (emacsvox-post-self-insert-hook)))
+         ((memq target '(py-forward-into-nomenclature py-backward-into-nomenclature))
+          ;; Forward motion ends immediately after the word component.
+          (emacsvox-py--submit-text
+           (emacsvox-aural-source-substring (min start (point)) (max start (point)))
+           '(:role code-construct :events (focus-entered) :syntax-role identifier)
+           'navigation))
+         (t (emacsvox-py--present-current-line
+             (emacsvox-py--navigation-facts target) 'navigation)))))))
+
 (cl-loop
  for target in
  '(
+   py-forward-into-nomenclature py-backward-into-nomenclature
+   py-forward-assignment py-forward-assignment-bol
+   py-forward-indent py-forward-indent-bol py-forward-region
+   py-backward-assignment py-backward-assignment-bol
+   py-backward-block-current-column py-backward-indent py-backward-indent-bol
+   py-backward-region py-beginning-of-assignment py-beginning-of-block-or-clause-bol
+   py-beginning-of-def py-beginning-of-def-bol py-beginning-of-def-or-class-bol
+   py-end-of-block-bol py-end-of-block-or-clause-bol py-end-of-class-bol
+   py-end-of-clause-bol py-end-of-def py-end-of-def-bol py-end-of-def-or-class-bol
+   py-up-block py-up-block-bol py-up-block-or-clause py-up-block-or-clause-bol
+   py-up-class py-up-class-bol py-up-clause py-up-clause-bol
+   py-up-def py-up-def-bol py-up-def-or-class py-up-def-or-class-bol
+   py-up-minor-block py-up-minor-block-bol py-up-statement
    py-goto-block-or-clause-up py-goto-clause-up
    py-previous-class py-previous-clause py-previous-def-or-class
    py-forward-block
@@ -553,16 +589,8 @@ Compare the original lines to distinguish both directions of a shift."
    py-backward-def py-forward-def
    py-backward-def-or-class py-forward-def-or-class
    py-beginning-of-def-or-class py-end-of-def-or-class)
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "Speak current statement after moving"
-     (when (ems-interactive-p ',target)
-       (emacsvox-py--present-current-line
-        (emacsvox-py--navigation-facts ',target)
-        'navigation))))
- (push (list target :after advice-function) emacsvox-py--advice))
+ do (push (list target :around (apply-partially #'emacsvox-py--navigate target))
+          emacsvox-py--advice))
 
 (cl-loop
  for target in
@@ -617,47 +645,6 @@ Compare the original lines to distinguish both directions of a shift."
         (emacsvox-py--operation-facts ',target 'completed)
         'state-change))))
  (push (list target :after advice-function) emacsvox-py--advice))
-
-(defun emacsvox-py--word-tail ()
-  "Return the identifier text from point to its syntactic end."
-  (let ((start (point)))
-    (save-excursion
-      (skip-syntax-forward "w_")
-      (when (> (point) start)
-        (emacsvox-aural-source-substring start (point))))))
-
-(defun emacsvox-py--present-word-tail ()
-  "Present the current identifier tail as navigation."
-  (if-let* ((content (emacsvox-py--word-tail)))
-      (emacsvox-py--submit-text
-       content
-       '(:role code-construct
-         :events (focus-entered)
-         :syntax-role identifier)
-       'navigation)
-    (emacsvox-py--submit-actions
-     '(:role code-construct
-       :events (focus-entered)
-       :syntax-role identifier)
-     'navigation)))
-
-(defun emacsvox--advice-py-forward-into-nomenclature-after (&rest _)
-  "Speak rest of current word"
-  (when (ems-interactive-p 'py-forward-into-nomenclature)
-    (emacsvox-py--present-word-tail)))
-
-(defun emacsvox--advice-py-backward-into-nomenclature-after (&rest _)
-  "Speak rest of current word"
-  (when (ems-interactive-p 'py-backward-into-nomenclature)
-    (emacsvox-py--present-word-tail)))
-
-(dolist
-    (entry
-     '((py-forward-into-nomenclature
-        emacsvox--advice-py-forward-into-nomenclature-after)
-       (py-backward-into-nomenclature
-        emacsvox--advice-py-backward-into-nomenclature-after)))
-  (push (list (car entry) :after (cadr entry)) emacsvox-py--advice))
 
 ;;;  the process buffer
 

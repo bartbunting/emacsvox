@@ -173,22 +173,57 @@
       (should (equal received '(process "output"))))))
 
 (ert-deftest emacsvox-py-navigation-is-one-semantic-line-presentation ()
-  "Python Mode navigation submits the inferred source construct once."
-  (let ((ems--interactive-fn-name 'py-forward-statement)
-        submissions)
-    (cl-letf
-        (((symbol-function 'emacsvox-py--present-current-line)
-          (lambda (&rest arguments)
-            (push arguments submissions))))
-      (emacsvox--advice-py-forward-block-after)
-      (emacsvox--advice-py-forward-statement-after))
-    (should
-     (equal
-      submissions
-      '(((:role code-construct
-          :events (boundary-entered focus-entered)
-          :syntax-role statement)
-         navigation))))))
+  "Read the destination once and stay quiet at a boundary."
+  (with-temp-buffer
+    (python-mode)
+    (insert "def orchard():\n    apples = 1\n    return apples\n")
+    (dolist (case '((py-beginning-of-def function) (py-forward-statement statement)))
+      (let* ((out (emacsvox-test--command-output (car case)))
+             (plans (cadr out)))
+        (should (= 1 (length plans)))
+        (should (string-search "orchard" (car out)))
+        (should (eq (cadr case)
+                    (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                               :syntax-role)))))
+    (goto-char (point-min))
+    (dolist (cmd '(py-beginning-of-def py-backward-statement py-backward-indent))
+      (should-not (cadr (emacsvox-test--command-output cmd))))
+    (goto-char (point-max))
+    (dolist (cmd '(py-forward-assignment py-forward-statement))
+      (should-not (cadr (emacsvox-test--command-output cmd))))))
+
+(ert-deftest emacsvox-py-identifier-follows-each-component ()
+  "Read exactly the part crossed in a mixed-case name, including the last."
+  (with-temp-buffer
+    (python-mode)
+    (insert "PearsBucket")
+    (overlay-put (make-overlay 1 6) 'secret t)
+    (goto-char 1)
+    (dolist (case '((py-forward-into-nomenclature 6 "Pears" "Bucket")
+                    (py-forward-into-nomenclature 12 "Bucket" "Pears")
+                    (py-backward-into-nomenclature 6 "Bucket" "Pears")
+                    (py-backward-into-nomenclature 1 "Pears" "Bucket")))
+      (pcase-let* ((`(,cmd ,end ,word ,other) case)
+                   (out (emacsvox-test--command-output cmd)))
+        (should (= end (point)))
+        (should (string-search word (car out)))
+        (should-not (string-search other (car out)))
+        (when (equal word "Pears") (emacsvox-test--check-live-only out word))))
+    (should-not (cadr (emacsvox-test--command-output #'py-backward-into-nomenclature)))))
+
+(ert-deftest emacsvox-py-match-paren-respects-typing-echo ()
+  "The prefix form inserts a percent sign instead of moving."
+  (with-temp-buffer
+    (python-mode)
+    (insert "unrelated")
+    (let ((emacsvox-word-echo nil) (last-command-event ?%))
+      (dolist (emacsvox-character-echo '(nil t))
+        (let ((wire (car (emacsvox-test--command-output #'py-match-paren '(4)))))
+          (should (eq (char-before) ?%))
+          (should-not (string-search "unrelated" wire))
+          (when (display-graphic-p)
+            (should (eq emacsvox-character-echo
+                        (and (string-search "percent" wire) t)))))))))
 
 (ert-deftest emacsvox-py-mark-feedback-is-native-and-not-duplicated ()
   "A generated mark command has one advice entry and one selection submission."
