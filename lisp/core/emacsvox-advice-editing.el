@@ -337,6 +337,24 @@ The password prompt owns its own feedback."
           (emacsvox-speak-char t))))
       result)))
 
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox--present-code-line (module icon &optional phase)
+  "Read MODULE's destination with ICON at its usual PHASE."
+  (emacsvox-aural-call-with-submission
+   #'emacsvox-speak--present-physical-line
+   :arguments (list nil (list (emacsvox-aural-compatibility-icon icon phase)))
+   :module module :occasion 'navigation :facts '(:events (focus-entered))))
+
+(defun emacsvox--code-movement-around (module target icon phase original &rest arguments)
+  "Read the destination of TARGET in MODULE only when ORIGINAL moves.
+Pass ARGUMENTS through unchanged.  Play ICON at PHASE with the line."
+  (let ((start (point)) (buffer (current-buffer)))
+    (prog1 (apply original arguments)
+      (when (and (ems-interactive-p target)
+                 (or (not (eq buffer (current-buffer))) (/= (point) start)))
+        (emacsvox--present-code-line module icon phase)))))
+
 (defun emacsvox--code-deletion-around
     (module target original arguments &optional line-break region-command)
   "Present a character or selection removed by TARGET in MODULE.

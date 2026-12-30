@@ -142,7 +142,7 @@
         (should (equal (buffer-string) "a"))
         (should-not feedback)))))
 
-(defconst emacsvox-test--c-navigation-after-targets
+(defconst emacsvox-test--c-navigation-targets
   '(c-up-conditional
     c-forward-conditional
     c-backward-conditional
@@ -157,7 +157,7 @@
     c-up-conditional-with-else
     c-down-conditional-with-else
     c-down-conditional)
-  "CC Mode navigation commands with direct after advice.")
+  "CC Mode navigation commands with direct advice.")
 
 (ert-deftest emacsvox-c-statement-commands-use-the-prefix-once ()
   "The ordinary and universal prefixes reach the same statement with one cue."
@@ -222,41 +222,58 @@
 
 (ert-deftest emacsvox-c-navigation-advice-is-directly-registered ()
   "CC Mode navigation advice uses native advice directly."
-  (dolist (target emacsvox-test--c-navigation-after-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (should (fboundp target))
-      (should (fboundp function))
-      (should (advice-member-p function target)))))
+  (dolist (target emacsvox-test--c-navigation-targets)
+    (should (fboundp target))
+    (should (advice-member-p 'emacsvox target))))
 
 (ert-deftest emacsvox-c-navigation-feedback-is-target-aware ()
-  "Only matching interactive C navigation speaks and cues."
-  (let ((ems--interactive-fn-name 'c-forward-conditional)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest _) (push 'line events))))
-      (emacsvox--advice-c-backward-conditional-after)
-      (emacsvox--advice-c-forward-conditional-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon large-movement) line)))))
+  "The interactive movement gets one cue.  Its programmatic use stays quiet."
+  (with-temp-buffer
+    (c-mode)
+    (insert "#if RED\nint apple;\n#endif\nint " (propertize "Pears" 'secret t) ";\n")
+    (goto-char 1)
+    (let* ((out (emacsvox-test--command-output #'c-forward-conditional))
+           (wire (car out)))
+      (should (looking-at "int Pears"))
+      (emacsvox-test--check-live-only out "Pears")
+      (should (= 1 (length (nth 1 out))))
+      (should (< (string-search "/large-movement." wire) (string-search "Pears" wire))))
+    (goto-char 1)
+    (should-not (nth 1 (emacsvox-test--command-output
+                        (lambda () (interactive) (c-forward-conditional 1)))))
+    (should (looking-at "int Pears"))
+    (goto-char 1)
+    (should-not (nth 1 (emacsvox-test--command-output #'c-beginning-of-defun)))
+    (should (bobp))))
 
 (ert-deftest emacsvox-c-conditional-feedback-preserves-reference-order ()
   "Conditional descent speaks the destination before its cue."
-  (let ((ems--interactive-fn-name 'c-down-conditional-with-else)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest _) (push 'line events))))
-      (emacsvox--advice-c-down-conditional-with-else-after))
-    (should
-     (equal
-      (nreverse events)
-      '(line (icon large-movement))))))
+  (with-temp-buffer
+    (c-mode)
+    (insert "#if RED\nint apple;\n#else\nint pear;\n#endif\n")
+    (goto-char 1)
+    (let* ((out (emacsvox-test--command-output #'c-down-conditional-with-else))
+           (wire (car out)))
+      (should (looking-at "int apple"))
+      (should (= 1 (length (nth 1 out))))
+      (should (< (string-search "apple" wire) (string-search "/large-movement." wire))))))
+
+(ert-deftest emacsvox-c-statements-and-functions-read-the-destination-once ()
+  "Keep a statement, function or selection cue with the destination."
+  (with-temp-buffer
+    (c-mode)
+    (insert "int garden(void)\n{\n  int apple;\n  return 3;\n}\n")
+    (dolist (item '((c-end-of-statement "item" "apple")
+                    (c-beginning-of-defun "paragraph" "garden")
+                    (c-mark-function "mark-object" "garden")))
+      (goto-char (point-min))
+      (forward-line 2)
+      (back-to-indentation)
+      (let* ((out (emacsvox-test--command-output (car item)))
+             (wire (car out)))
+        (should (= 1 (length (nth 1 out))))
+        (should (< (string-search (format "/%s." (nth 1 item)) wire)
+                   (string-search (nth 2 item) wire)))))))
 
 (defconst emacsvox-test--c-formatting-after-targets
   '(c-indent-defun

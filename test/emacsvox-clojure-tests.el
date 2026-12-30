@@ -56,5 +56,23 @@
           (dolist (word '("outer" "Muted" "Folded" "Extra"))
             (should-not (string-search word (car out)))))))))
 
+(ert-deftest emacsvox-clojure-logical-motion-follows-point ()
+  "Read one destination on a logical move, preserving counts and boundaries."
+  (with-temp-buffer
+    (clojure-mode)
+    (insert "(apple)\n(pear " (propertize "Pears" 'secret t) ")")
+    (goto-char 1)
+    (should-not (nth 1 (emacsvox-test--command-output #'clojure-backward-logical-sexp)))
+    (let ((out (emacsvox-test--command-output #'clojure-forward-logical-sexp 2)))
+      (should (eobp))
+      (emacsvox-test--check-live-only out "Pears")
+      (should (< (string-search "/large-movement." (car out)) (string-search "Pears" (car out))))
+      (should (= 1 (length (nth 1 out)))))
+    (should-not (nth 1 (emacsvox-test--command-output #'clojure-forward-logical-sexp)))
+    (let ((out (emacsvox-test--command-output #'clojure-backward-logical-sexp 2)))
+      (should (bobp))
+      (should (string-search "apple" (car out)))
+      (should (= 1 (length (nth 1 out)))))))
+
 (provide 'emacsvox-clojure-tests)
 ;;; emacsvox-clojure-tests.el ends here
