@@ -692,6 +692,37 @@
     (should
      (memq target emacsvox-magit--navigation-targets))))
 
+(ert-deftest emacsvox-magit-jump-distinguishes-motion-expansion-and-missing-targets ()
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (magit-section-mode)
+      (emacsvox-magit-enable-aural-context)
+      (let ((inhibit-read-only t) (emacsvox-speak-messages t) (emacsvox-last-message nil))
+        (magit-insert-section (status)
+          (magit-insert-section (untracked nil t)
+            (magit-insert-heading "Untracked files")
+            (insert "Lime.txt\n"))
+          (magit-insert-section (unstaged)
+            (magit-insert-heading "Unstaged changes")
+            (insert "Plum.txt\n")))
+        (goto-char (point-min))
+        (should-not (cadr (emacsvox-test--command-output 'magit-section-up)))
+        (should-not (cadr (emacsvox-test--command-output 'magit-jump-to-untracked)))
+        (let* ((out (emacsvox-test--command-output 'magit-jump-to-untracked '(4)))
+               (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+          (should (equal (plist-get facts :events) '(visibility-changed)))
+          (should (eq (plist-get facts :visibility) 'expanded)))
+        (should-not (cadr (emacsvox-test--command-output 'magit-jump-to-untracked '(4))))
+        (let ((out (emacsvox-test--command-output 'magit-jump-to-unstaged)))
+          (should (= (length (cadr out)) 1))
+          (should (string-search "Unstaged changes" (car out))))
+        (let ((out (emacsvox-test--command-output 'magit-jump-to-staged)))
+          (should (looking-at "Unstaged changes"))
+          (should-not (string-search "Unstaged changes" (car out)))
+          (when (display-graphic-p)
+            (should (string-search "Staged changes" (car out)))))))))
+
 (ert-deftest emacsvox-magit-view-kinds-cover-the-interface ()
   "Every distinct Magit interface family should expose a view kind."
   (dolist
@@ -1103,7 +1134,9 @@
    (advice-member-p
     #'emacsvox--advice-magit-diff-show-or-scroll-down-around
     'magit-diff-show-or-scroll-down))
-  (dolist (target emacsvox-magit--reference-navigation-targets)
+  (dolist (target (append emacsvox-magit--navigation-targets
+                          emacsvox-magit--section-movement-targets
+                          emacsvox-magit--reference-navigation-targets))
     (should
      (advice-member-p
       (intern (format "emacsvox--advice-%s-around" target))

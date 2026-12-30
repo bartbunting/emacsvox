@@ -609,15 +609,21 @@ ICON, OCCASION, TARGET, SECTION, EVENT, and VISIBILITY describe the existing
     magit-jump-to-assume-unchanged)
   "Current Magit section jumpers that bypass the movement hook.")
 
+(defun emacsvox-magit--navigation-position ()
+  "Identify the selected row and any shift selection at its start."
+  (list (selected-window) (current-buffer) (point) (and mark-active (mark t))))
+
+(defvar emacsvox-magit--navigation-origin nil
+  "Position before a section command runs its movement hook.")
+
 (defun emacsvox-magit--section-moved (section)
   "Present SECTION after an interactive central section movement."
   (let ((target ems--interactive-fn-name))
-    (when
-        (and
-         (memq target emacsvox-magit--section-movement-targets)
-         (ems-interactive-p target))
-      (emacsvox-magit-present-line
-       'select-object 'navigation target section))))
+    (when (and (memq target emacsvox-magit--section-movement-targets)
+               (ems-interactive-p target)
+               (not (equal emacsvox-magit--navigation-origin
+                           (emacsvox-magit--navigation-position))))
+      (emacsvox-magit-present-line 'select-object 'navigation target section))))
 
 (defconst emacsvox-magit--navigation-targets
   (append
@@ -634,18 +640,33 @@ ICON, OCCASION, TARGET, SECTION, EVENT, and VISIBILITY describe the existing
    emacsvox-magit--section-jump-targets)
   "Current Magit navigation commands.")
 
+(defun emacsvox-magit--call-navigation (original target arguments)
+  "Read the destination of TARGET after calling ORIGINAL with ARGUMENTS.
+Leave a failed section jump's diagnostic audible."
+  (if (not (eq target ems--interactive-fn-name))
+      (apply original arguments)
+    (let* ((emacsvox-magit--navigation-origin (emacsvox-magit--navigation-position))
+           (expand (and (car arguments) (memq target emacsvox-magit--section-jump-targets)
+                        (magit-current-section)))
+           (hidden (emacsvox-magit--section-value expand 'hidden)))
+      (prog1 (apply original arguments)
+        ;; Central movement commands report through the section hook.
+        (when (and (not (memq target emacsvox-magit--section-movement-targets))
+                   (ems-interactive-p target))
+          (cond
+           ((not (equal emacsvox-magit--navigation-origin
+                        (emacsvox-magit--navigation-position)))
+            (emacsvox-magit-present-line 'select-object 'navigation target))
+           ((and hidden (not (emacsvox-magit--section-value expand 'hidden)))
+            (emacsvox-magit--present-visibility target expand))))))))
+
 (cl-loop
- for target in emacsvox-magit--navigation-targets
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "speak"
-     (when (ems-interactive-p ',target)
-       (emacsvox-magit-present-line
-        'select-object
-        'navigation
-        ',target)))))
+ for target in (append emacsvox-magit--navigation-targets
+                       emacsvox-magit--section-movement-targets)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do (eval `(defun ,function (original &rest arguments)
+             "Present movement in a Magit view."
+             (emacsvox-magit--call-navigation original ',target arguments))))
 
 ;;;  Section Toggle:
 
@@ -1616,7 +1637,6 @@ Only present the invocation that applies the transient's selected values."
 
 (defconst emacsvox-magit--simple-advice-targets
   (append
-   emacsvox-magit--navigation-targets
    emacsvox-magit--show-targets
    '(magit-section-hide
      magit-section-cycle-global
@@ -2017,7 +2037,9 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
         (unless (advice-member-p function target)
           (advice-add
            target :around function '((name . emacsvox)))))))
-  (dolist (target emacsvox-magit--reference-navigation-targets)
+  (dolist (target (append emacsvox-magit--navigation-targets
+                          emacsvox-magit--section-movement-targets
+                          emacsvox-magit--reference-navigation-targets))
     (let ((function
            (intern (format "emacsvox--advice-%s-around" target))))
       (when
