@@ -101,25 +101,32 @@ DOCSTRING and BODY define the feedback function for each command."
                    (emacsvox-aural-compatibility-icon 'select-object 'after)
                  (emacsvox-aural-compatibility-icon 'large-movement))))))
 
+(defun emacsvox-compile--take-next-error ()
+  "Consume an interactive Next Error command and return its kind."
+  (let* ((command ems--interactive-fn-name)
+         (kind (cond ((memq command '(next-error-no-select previous-error-no-select
+                                      next-error-this-buffer-no-select
+                                      previous-error-this-buffer-no-select
+                                      compilation-display-error))
+                      'preview)
+                     ((memq command '(next-error previous-error first-error
+                                      goto-next-locus next-match))
+                      'jump))))
+    (and kind (ems-interactive-p command) kind)))
+
 (defun emacsvox--advice-next-error-after (&rest _)
   "Read the destination before a preview restores the original window."
-  (let* ((command ems--interactive-fn-name)
-         (preview (memq command '(next-error-no-select previous-error-no-select
-                                  next-error-this-buffer-no-select
-                                  previous-error-this-buffer-no-select
-                                  compilation-display-error))))
-    (when (and (or preview (memq command '(next-error previous-error first-error
-                                           goto-next-locus next-match)))
-               (ems-interactive-p command))
-      ;; `next-error' restores the calling buffer even when it selects a
-      ;; window displaying a different buffer.
-      (with-current-buffer (window-buffer)
-        (emacsvox-compile--present-line
-         preview (if (and (fboundp 'compilation-buffer-p)
-                          (buffer-live-p next-error-last-buffer)
-                          (compilation-buffer-p next-error-last-buffer))
-                     'compile
-                   (or emacsvox-aural-module 'core)))))))
+  (when-let* ((kind (emacsvox-compile--take-next-error)))
+    ;; `next-error' restores the calling buffer even when it selects a
+    ;; window displaying a different buffer.
+    (with-current-buffer (window-buffer)
+      (emacsvox-compile--present-line
+       (eq kind 'preview)
+       (if (and (fboundp 'compilation-buffer-p)
+                (buffer-live-p next-error-last-buffer)
+                (compilation-buffer-p next-error-last-buffer))
+           'compile
+         (or emacsvox-aural-module 'core))))))
 
 (advice-add 'next-error :after #'emacsvox--advice-next-error-after
             '((name . emacsvox)))

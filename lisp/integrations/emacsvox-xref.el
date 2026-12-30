@@ -41,6 +41,7 @@
 
 (declare-function emacsvox-advice-completion--restore-typed-voices
                   "emacsvox-advice-completion")
+(declare-function emacsvox-compile--take-next-error "emacsvox-compile")
 
 (defun emacsvox-xref--goto-source (location entry)
   "Locate LOCATION in the current buffer, using ENTRY for a file location.
@@ -159,6 +160,10 @@ A failed display returns the error message in place of a window.
 Both the jump and the automatic first jump discard this result."
   (when emacsvox-xref--visit-status
     (setq emacsvox-xref--visit-status (if (window-live-p result) 'shown 'failed)))
+  ;; Next Error ignores the return value too.  Leave Xref's error
+  ;; message in place without announcing the unchanged window.
+  (when (and (not (window-live-p result)) (fboundp 'emacsvox-compile--take-next-error))
+    (emacsvox-compile--take-next-error))
   result)
 
 (advice-add 'xref--show-location :filter-return #'emacsvox-xref--check-location

@@ -129,6 +129,41 @@
                 (should-not (memq (emacsvox-aural-concrete-action-cue act)
                                   '(select-object large-movement)))))))))))
 
+(ert-deftest emacsvox-xref-next-error-requires-a-destination ()
+  "A failed jump or preview must not announce the window left selected."
+  (require 'emacsvox-compile)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (insert "A " (propertize "Pear" 'secret t) " tree.\n")
+      (let ((found (xref-make "First match" (xref-make-buffer-location (current-buffer) 1)))
+            (missing (xref-make "Missing" (xref-make-bogus-location "Unavailable")))
+            (next-error-verbose nil)
+            (next-error-highlight nil)
+            (next-error-highlight-no-select nil)
+            (emacsvox-speak-messages nil))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (xref--xref-buffer-mode)
+          (let ((inhibit-read-only t))
+            (xref--insert-xrefs (list (list "Fruit" found missing))))
+          (goto-char (point-min))
+          (let ((next-error-last-buffer (current-buffer)))
+            (emacsvox-test--check-live-only
+             (emacsvox-test--command-output #'next-error-no-select) "Pear")
+            (should (eq (xref--item-at-point) found))
+            (should-not (nth 1 (emacsvox-test--command-output #'next-error-no-select)))
+            (should (eq (xref--item-at-point) missing))
+            (forward-line -1)
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (insert "Unrelated text.")
+              (let ((out (emacsvox-test--command-output #'next-error)))
+                (should-not (string-search "Unrelated" (car out)))
+                (should-not (nth 1 out)))
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output #'previous-error) "Pear"))))))))
+
 (ert-deftest emacsvox-xref-alias-feedback-is-not-duplicated ()
   "Only the invoked Xref alias consumes its interactive target."
   (let ((ems--interactive-fn-name 'pop-tag-mark)
