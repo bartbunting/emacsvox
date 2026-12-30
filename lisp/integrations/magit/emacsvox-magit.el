@@ -1305,17 +1305,55 @@ Magit still supplies the actual text and runs the normal copy command."
          (replace-regexp-in-string
           (if (< (prefix-numeric-value prefix) 0) "^\\+.*\n?" "^-.*\n?") "" source))))))
 
+(defun emacsvox-magit--section-value-bounds (section)
+  "Find SECTION's value in its own heading, if it is printed there."
+  (when-let* ((value (emacsvox-magit--section-value section 'value))
+              ((stringp value)) ((not (string-empty-p value)))
+              (start (emacsvox-magit--section-value section 'start))
+              ((<= (point-min) start (point-max))))
+    (save-match-data
+      (save-excursion
+        (goto-char start)
+        (let ((case-fold-search nil))
+          ;; A file heading can also show the status and a previous name.
+          ;; The commit or branch name precedes the summary in a log.
+          (when (if (eq (emacsvox-magit--section-value section 'type) 'file)
+                    (progn (goto-char (pos-eol)) (search-backward value start t))
+                  (search-forward value (pos-eol) t))
+            (cons (match-beginning 0) (match-end 0))))))))
+
+(defun emacsvox-magit--section-copy-source (prefix)
+  "Return the protected source of a section copy with PREFIX."
+  (if (use-region-p)
+      (emacsvox-magit--hunk-copy-source prefix)
+    (when-let* ((section (and (bound-and-true-p magit-root-section)
+                              (magit-current-section)))
+                ;; The revision at a branch tip has different text from the name.
+                ((or prefix (not (memq (emacsvox-magit--section-value section 'type)
+                                       '(branch tag)))))
+                (bounds (emacsvox-magit--section-value-bounds section))
+                ((emacsvox-aural--masked-completion-p (car bounds) (cdr bounds))))
+      (emacsvox--plain-copy-source (car bounds) (cdr bounds)))))
+
+(defvar magit-revision-stack)
+
 (defun emacsvox-magit--call-copy-command (original target arguments)
   "Call copy command ORIGINAL for TARGET with ARGUMENTS."
   (if (not (ems-interactive-p target))
       (apply original arguments)
     ;; Magit displays the value before Emacs decides whether to accept it.
-    (pcase-let ((`(,result . ,copied)
-                 (let ((emacsvox-speak-messages nil))
-                   (emacsvox--observe-copy
-                    original arguments
-                    (and (eq target 'magit-copy-section-value)
-                         (emacsvox-magit--hunk-copy-source (car arguments)))))))
+    (pcase-let* ((source (and (eq target 'magit-copy-section-value)
+                              (emacsvox-magit--section-copy-source (car arguments))))
+                 (stack (bound-and-true-p magit-revision-stack))
+                 (`(,result . ,copied)
+                  (let ((emacsvox-speak-messages nil))
+                    (emacsvox--observe-copy original arguments source))))
+      ;; Magit saves commits separately for later insertion in a draft.
+      (when-let* ((entry (and source (car (bound-and-true-p magit-revision-stack))))
+                  ((not (eq stack magit-revision-stack)))
+                  (revision (car entry))
+                  ((string-prefix-p source revision)))
+        (setcar entry (emacsvox--filter-kill 0 (length source) (lambda () revision) source)))
       (emacsvox-magit--submit-text
        (if copied (emacsvox-magit--copied-content copied) "Nothing to copy here")
        (append

@@ -225,17 +225,37 @@ OPERATION and LABEL describe the trailer."
        (if saved 'save-object 'warn-user)))
     result))
 
+(defun emacsvox-magit--protect-inserted-revision (revision start end _old)
+  "Restore the marks of REVISION on Git's output inserted from START to END."
+  (save-match-data
+    (save-excursion
+      (goto-char start)
+      (while (re-search-forward (rx word-start (>= 4 xdigit) word-end) end t)
+        (let ((id (match-string-no-properties 0)) (beg (match-beginning 0)))
+          (cond
+           ((string-prefix-p id revision)
+            (emacsvox--restore-inserted-masks
+             beg (emacsvox-aural--mask-passwords (substring revision 0 (length id)))))
+           ((string-prefix-p revision id)
+            ;; A full revision expanded from a protected abbreviation.
+            (emacsvox--protect-yanked-range beg (point) t t))))))))
+
 (defun emacsvox--advice-magit-pop-revision-stack-around
     (original revision toplevel &rest arguments)
-  "Present REVISION inserted into a commit message."
-  (if
-      (or
-       (not (bound-and-true-p git-commit-mode))
-       (not (eq ems--interactive-fn-name 'magit-pop-revision-stack)))
-      (apply original revision toplevel arguments)
-    (let ((tick (buffer-chars-modified-tick))
-          (result (apply original revision toplevel arguments)))
-      (when (ems-interactive-p 'magit-pop-revision-stack)
+  "Retain marks on inserted REVISION and report insertion in a commit draft."
+  (let* ((tick (buffer-chars-modified-tick))
+         (source (current-buffer))
+         (watch (and (emacsvox-aural--marked-string-p revision)
+                     (string-match-p (rx string-start (>= 4 xdigit) string-end) revision)
+                     (apply-partially #'emacsvox-magit--protect-inserted-revision revision))))
+    (when watch (add-hook 'after-change-functions watch nil t))
+    (prog1 (unwind-protect
+               (apply original revision toplevel arguments)
+             (when (and watch (buffer-live-p source))
+               (with-current-buffer source
+                 (remove-hook 'after-change-functions watch t))))
+      (when (and (bound-and-true-p git-commit-mode)
+                 (ems-interactive-p 'magit-pop-revision-stack))
         (let ((changed (/= tick (buffer-chars-modified-tick))))
           (emacsvox-magit--submit-text
            (if changed
@@ -245,8 +265,7 @@ OPERATION and LABEL describe the trailer."
             'insert-revision
             (if changed 'operation-completed 'operation-failed))
            'state-change
-           (if changed 'yank-object 'warn-user))))
-      result)))
+           (if changed 'yank-object 'warn-user)))))))
 
 (defun emacsvox--advice-magit-diff-while-committing-after (&rest _)
   "Present the commit diff displayed by the user."
