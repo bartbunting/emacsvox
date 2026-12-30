@@ -3555,10 +3555,13 @@ for a session is also separate from choosing it at startup.
    buffer override before saving again. For host-side settings, use the
    owning editor's application or restart procedure, not a voice-palette Save.
 
-Customize saves need a normal initialisation destination. If Emacsvox reports
-"Settings were not saved" because normal initialisation was skipped, possibly
-with the =-q= startup option, restart with your usual configuration and save
-again. A temporary change in that session is not a successful saved default.
+Customize needs a file for saved settings. The
+[[windows-startup-options][standalone Windows desktop]] provides one in its own profile. If you
+started it with =-Clean=, restart without that option before saving.
+If Emacsvox reports "Settings were not saved" because normal initialisation
+was skipped, possibly with the =-q= startup option, restart with your
+usual configuration and save again. A temporary change in that session
+is not a successful saved default.
 For spelling, the tone editor's ~W~ saves the tone itself; use ~S~ in its
 parent Spelling feedback menu to save voice, tone and earcon enablement too.
 

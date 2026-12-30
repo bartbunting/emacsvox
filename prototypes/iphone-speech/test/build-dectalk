@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 Emacsvox contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Build private arm64 DECtalk libraries from a local checkout on Linux or WSL."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import subprocess
+import tempfile
+
+APP = Path(__file__).resolve().parents[1]
+DECTALK = "986ea12ec8dac85881394d7bd7daf1f1d5098b9a"
+LANGUAGE = ["LANGUAGE=ENGLISH -DENGLISH_US -DACNA", "LANG_CODE=us"]
+MINIMUM = "16.4"
+BUILDER_HASH = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+
+
+def snapshot(source, revision, dest, *files):
+    dest.mkdir()
+    with tempfile.TemporaryFile() as archive:
+        subprocess.run(["git", "-C", source, "archive", revision, *files],
+                       stdout=archive, check=True)
+        archive.seek(0)
+        subprocess.run(["tar", "-x", "-C", dest], stdin=archive, check=True)
+
+
+def build(cwd, *command):
+    result = subprocess.run(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if result.returncode:
+        raise SystemExit(f"{command[0]} failed in {cwd}\n" +
+                         result.stdout[-4000:].decode(errors="replace"))
+
+
+def configure(source, headers):
+    # Autoconf normally runs Git in the source directory. This is a clean archive.
+    config = source / "configure.ac"
+    config.write_bytes(re.sub(rb"m4_esyscmd_s\([^\n]+", DECTALK[:7].encode() + b",",
+                              config.read_bytes(), count=1))
+    build(source, "autoreconf", "-si")
+    build(source, "./configure", "--disable-audio", "--prefix=/unused")
+    dapi = source / "dapi/src"
+    (dapi / "darwin-headers").symlink_to(headers, target_is_directory=True)
+
+    # --disable-audio still selects the desktop driver. Use the upstream silent
+    # driver, match the current callback declaration and supply its missing init.
+    for path in (dapi / "Makefile", dapi / "nt/Makefile"):
+        path.write_bytes(path.read_bytes().replace(b"linux_audio.", b"disable_audio."))
+    driver = dapi / "nt/disable_audio.c"
+    driver.write_bytes(b"#include <string.h>\n" +
+                       driver.read_bytes().replace(b"HANDLE16 hDev", b"HWAVEOUT hDev") +
+                       b"\nLONG OSS_WaveInit(void) { return MMSYSERR_NOTSUPPORTED; }\n")
+
+    # With an explicit dictionary, avoid desktop configuration and user dictionaries.
+    lts = dapi / "lts/lsw_main.c"
+    lookup = b"linux_get_dict_names(main_dict_name,user_dict_name,foreign_dict_name);"
+    lts.write_bytes(lts.read_bytes().replace(
+        lookup, b"foreign_dict_name[0] = user_dict_name[0] = 0;\n"
+                b"  if (!phTTS->dictionary_file_name[0]) " + lookup))
+    # A shortened diphthong can have a negative transition length. Use the
+    # engine's division fallback instead of reading before its reciprocal table.
+    transitions = dapi / "ph/ph_setar.c"
+    code = transitions.read_bytes()
+    if code.count(b"if (temp < 50)") != 1:
+        raise SystemExit("Check the DECtalk transition table guard.")
+    transitions.write_bytes(code.replace(b"if (temp < 50)", b"if (temp > 0 && temp < 50)"))
+
+    # Speaker commands such as "np" end before the five bytes of "index".
+    commands = dapi / "cmd/cm_cmd.c"
+    code = commands.read_bytes()
+    comparison = b'memcmp(CT[pCmd_t->cmd_index].c_name,"index",5)'
+    if code.count(comparison) != 4:
+        raise SystemExit("Check the DECtalk index command comparisons.")
+    commands.write_bytes(code.replace(comparison, comparison.replace(b"memcmp", b"strncmp")))
+    return dapi
+
+
+def library(dapi, name, flags):
+    out = Path("../build/dectalk") / name
+    archive = out / "libtts_us.a"
+    settings = [*LANGUAGE, f"OUTPUT_DIR={out}", "DECTALK_INSTALL_PREFIX=/unused",
+                "DEBUG_FLAGS=-fPIC", "CC=clang-21 -std=gnu11 " + " ".join(flags)]
+    build(dapi, "make", "-j4", "-f", "Makefile.sub", *settings)
+    ar = "llvm-ar-21 --format=darwin rcs" if name != "host" else "llvm-ar-21 rcs"
+    build(dapi, "make", archive, *settings, f"AR={ar}")
+    return dapi / archive
+
+
+def verify(archive, platform):
+    objects = subprocess.check_output(["llvm-ar-21", "t", archive]).splitlines()
+    info = subprocess.check_output(["llvm-objdump-21", "--macho", "--private-headers", archive],
+                                   text=True)
+    if (not objects or re.findall(r"platform +(\S+)", info) != [platform] * len(objects)
+            or re.findall(r"minos +(\S+)", info) != [MINIMUM] * len(objects)
+            or len(re.findall(r"\bARM64\b", info)) != len(objects)):
+        raise SystemExit(f"Unexpected objects in {archive}")
+    symbols = set(subprocess.check_output(["llvm-nm-21", "-gj", "--defined-only", archive],
+                                          text=True).splitlines())
+    required = {"StartupExFonix", "Shutdown", "OpenInMemory", "AddBuffer", "Reset",
+                "SetRate", "Speak", "Sync", "CloseInMemory", "Version", "GetSpeaker"}
+    missing = {"_TextToSpeech" + fn for fn in required} - symbols
+    if missing or b"disable_audio.o" not in objects or b"linux_audio.o" in objects:
+        raise SystemExit(f"Check memory-only driver and missing symbols {sorted(missing)}")
+    print(f"{platform} arm64, minimum {MINIMUM}, {len(objects)} objects", flush=True)
+
+
+def framework(dapi, result):
+    directory = result / "DectalkUS.xcframework"
+    libraries = []
+    for suffix in ("", "-simulator"):
+        name = "ios-arm64" + suffix
+        folder = directory / name
+        headers = folder / "Headers"
+        headers.mkdir(parents=True)
+        for file in ("api/ttsapi.h", "osf/dtmmedefs.h"):
+            shutil.copyfile(dapi / file, headers / Path(file).name)
+        archive = library(dapi, name, ["-target", f"arm64-apple-ios{MINIMUM}{suffix}",
+                                       "-isystem", "../darwin-headers"])
+        verify(archive, "iossimulator" if suffix else "ios")
+        shutil.copyfile(archive, folder / archive.name)
+        entry = dict(LibraryIdentifier=name, SupportedArchitectures=["arm64"],
+                     LibraryPath=archive.name, HeadersPath="Headers", SupportedPlatform="ios")
+        if suffix:
+            entry["SupportedPlatformVariant"] = "simulator"
+        libraries.append(entry)
+    (directory / "Info.plist").write_bytes(plistlib.dumps(dict(
+        CFBundlePackageType="XFWK", XCFrameworkFormatVersion="1.0", AvailableLibraries=libraries)))
+
+
+def check_swift(probe, include, stream, engine, mixer, dictionary, asan):
+    mounts = [(probe, "probe"), (include, "include"), (stream, "Stream.o"),
+              (engine, "tts.a"), (mixer, "rust.a"), (dictionary, "dtalk_us.dic")]
+    subprocess.run([
+        "docker", "run", "--rm", "--network", "none", "--pull=never", "--cpus=2",
+        "--user", f"{os.getuid()}:{os.getgid()}", "-e", "CLANG_MODULE_CACHE_PATH=/tmp/clang",
+        *[part for path, name in mounts for part in ("-v", f"{path.resolve()}:/{name}:ro")],
+        "swift:6.3-noble", "bash", "-ec",
+        "swiftc -frontend -parse /probe/Probe.swift /probe/PhoneUnit.swift && "
+        "swiftc -swift-version 5 -warnings-as-errors -module-cache-path /tmp/swift "
+        + ("-sanitize=address " if asan else "") +
+        "-I /include -import-objc-header /probe/Stream.h /probe/SpeechSource.swift "
+        "/probe/Check.swift /Stream.o /tts.a /rust.a -Xlinker --gc-sections -o /tmp/check "
+        "&& timeout 20 /tmp/check",
+    ], check=True)
+
+
+def check_mixer(work, dapi, result, asan, swift):
+    worker = work / "worker"
+    checkout = subprocess.check_output([APP / "omnivox-source"], text=True).strip()
+    revision = (APP / "omnivox-revision").read_text().strip()
+    snapshot(checkout, revision, worker)
+    probe = APP / "test/dectalk-au"
+    include = worker / "omnivox-ios/include"
+    cc = ["clang-21", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", include]
+    tests = [APP / "test/dectalk-mixer.c", probe / "Check.c"]
+    framework = result / "DectalkUS.xcframework"
+    for suffix in ("", "-simulator"):
+        headers = framework / ("ios-arm64" + suffix) / "Headers"
+        subprocess.run([*cc, *tests, probe / "Stream.c", "-isystem", headers, "-isystem", dapi / "darwin-headers",
+                        "-target", f"arm64-apple-ios{MINIMUM}{suffix}", "-fsyntax-only"],
+                       check=True)
+    flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-g"] if asan else []
+    native = library(dapi, "host", flags)
+    target = Path(os.environ.get("CARGO_TARGET_DIR", worker / "target")).resolve()
+    subprocess.run(["cargo", "build", "--locked", "--offline", "-p", "omnivox-ios",
+                    "--target-dir", target], cwd=worker, check=True,
+                   env=dict(os.environ, CARGO_PROFILE_DEV_DEBUG="0", CARGO_INCREMENTAL="0"))
+    cc.extend([*flags, "-isystem", framework / "ios-arm64/Headers"])
+    stream = work / "Stream.o"
+    mixer = target / "debug/libomnivox_ios.a"
+    dictionary = result / "dtalk_us.dic"
+    subprocess.run([*cc, "-c", probe / "Stream.c", "-o", stream], check=True)
+    for test in tests:
+        executable = work / test.stem
+        extra = [stream] if test.parent == probe else []
+        subprocess.run([*cc, test, *extra, native, mixer, "-lasound", "-ldl", "-lpthread",
+                        "-lm", "-o", executable], check=True)
+        subprocess.run([executable, dictionary], cwd=work, check=True, timeout=30)
+    if swift:
+        check_swift(probe, include, stream, native, mixer, dictionary, asan)
+    print(f"Tested the Linux build of the Omnivox phone mixer at {revision}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path, help="local DECtalk Git checkout")
+    parser.add_argument("headers", type=Path, help="Zig lib/libc/include/any-darwin-any")
+    parser.add_argument("output", type=Path, help="new private directory outside the checkouts")
+    parser.add_argument("--check-mixer", action="store_true", help="run all nine voices through Omnivox")
+    parser.add_argument("--check-swift", action="store_true", help="also test the host in the offline Swift container")
+    parser.add_argument("--asan", action="store_true", help="also check the host engine with AddressSanitizer")
+    args = parser.parse_args()
+    source, headers, output = (p.resolve() for p in (args.source, args.headers, args.output))
+    if output.exists() or APP.parents[1] in output.parents or source in output.parents:
+        parser.error("Choose a new directory outside the source trees.")
+    if not (headers / "TargetConditionals.h").is_file():
+        parser.error("Expected the Darwin include directory containing TargetConditionals.h.")
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory(prefix="dectalk-ios-") as temp:
+        work = Path(temp)
+        tree, result = work / "dectalk", work / "private"
+        snapshot(source, DECTALK, tree, "LICENCE", "src/dapi", "src/dtalkml", "src/licunix",
+                 "src/udicunix", "src/samplosf", "src/Makefile*", "src/dectalkf*.h",
+                 "src/config*", "src/install-sh")
+        dapi = configure(tree / "src", headers)
+        dictionary = Path("../../build/dic/dtalk_us.dic")
+        build(dapi / "dic", "make", dictionary, *LANGUAGE, "U_LANG_CODE=US", "OUTPUT_DIR=../../build/dic")
+        result.mkdir()
+        shutil.copyfile(dapi / "dic" / dictionary, result / dictionary.name)
+        shutil.copyfile(tree / "LICENCE", result / "LICENCE")
+        (result / "dectalk-revision").write_text(DECTALK + "\n")
+        (result / "builder.sha256").write_text(BUILDER_HASH + "\n")
+        framework(dapi, result)
+        if args.check_mixer or args.asan or args.check_swift:
+            check_mixer(work, dapi, result, args.asan, args.check_swift)
+        shutil.copytree(result, output)
+    print(output)
+
+
+if __name__ == "__main__":
+    main()

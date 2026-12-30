@@ -26,6 +26,76 @@
 (defconst emacsvox-startup-tests--root
   (expand-file-name "../" (file-name-directory (or load-file-name buffer-file-name))))
 
+(defun emacsvox-startup-tests--windows-session (settings action)
+  "Start a fresh -Q Emacs with launcher SETTINGS and evaluate ACTION."
+  (let ((startup (expand-file-name "utils/emacsvox-windows-startup.el"
+                                   emacsvox-startup-tests--root)))
+    (setenv "EMACSVOX_NATIVE_SETTINGS"
+            (base64-encode-string (encode-coding-string (json-serialize settings) 'utf-8) t))
+    (with-temp-buffer
+      (let ((status
+             (call-process
+              (expand-file-name invocation-name invocation-directory) nil t nil
+              "-Q" "--batch" "--eval"
+              (prin1-to-string
+               `(condition-case failure
+                    (progn
+                      (setq load-prefer-newer t native-comp-enable-subr-trampolines nil
+                            emacsvox-speak-messages nil tts-quiet t)
+                      (load ,startup nil t t)
+                      (require 'emacsvox-advice)
+                      (require 'omnivox-language)
+                      (require 'cus-edit)
+                      ,action)
+                  (error (princ (format "%S" failure)) (kill-emacs 1)))))))
+        (unless (eq status 0) (ert-fail (buffer-string)))))))
+
+(ert-deftest emacsvox-startup-windows-profile-saves-and-restores-voices ()
+  "The native -Q launcher keeps Customize inside the selected profile."
+  (ert-with-temp-directory home
+    (let* ((process-environment (copy-sequence process-environment))
+           (root emacsvox-startup-tests--root)
+           (default-directory root)
+           (profile (expand-file-name "test profile" home))
+           (settings (expand-file-name "emacsvox-customizations.el" profile))
+           (launch (list :Root root :Profile profile
+                         :Omnivox (expand-file-name "servers/log-null" root)))
+           (voices '(("ja-JP" usual ((exact "ja-JP" (("clarus" "ja-jp:adult-female-1"))))))))
+      (make-directory profile)
+      (setenv "HOME" home)
+      (with-temp-file (expand-file-name "init.el" profile)
+        (insert "(error \"Unexpected profile init\")"))
+      (emacsvox-startup-tests--windows-session
+       (append launch '(:Clean :false))
+       `(customize-save-variable 'emacsvox-language-voice-preferences ',voices))
+      (should (file-exists-p settings))
+      (emacsvox-startup-tests--windows-session
+       (append launch '(:Clean t))
+       `(progn
+          (require 'emacsvox-aural-routing-profiles)
+          (require 'emacsvox-aural-schemes)
+          (unless (and (not emacsvox-language-voice-preferences)
+                       (not (file-equal-p user-emacs-directory ,profile))
+                       (file-equal-p user-emacs-directory (getenv "OMNIVOX_CONFIG_DIR"))
+                       (file-in-directory-p emacsvox-aural-schemes-file user-emacs-directory)
+                       (file-in-directory-p emacsvox-aural-routing-profiles-file user-emacs-directory))
+            (error "Clean session shares saved settings"))
+          (condition-case problem
+              (progn (customize-save-variable 'emacsvox-reading-language "ja-JP")
+                     (error "Clean session saved settings"))
+            (user-error (unless (string-search "-Clean" (error-message-string problem))
+                          (error "Missing recovery instructions"))))))
+      (emacsvox-startup-tests--windows-session
+       (append launch (list :Result (expand-file-name "result" home)))
+       '(when (or (custom-file t) emacsvox-language-voice-preferences)
+          (error "Speech check accessed saved settings")))
+      (emacsvox-startup-tests--windows-session
+       launch `(unless (equal emacsvox-language-voice-preferences ',voices)
+                 (error "Voice preferences did not survive restart")))
+      (with-temp-file settings (insert "(error \"Damaged settings\")"))
+      (emacsvox-startup-tests--windows-session
+       launch '(when (custom-file t) (error "Saving could overwrite unread settings"))))))
+
 (ert-deftest emacsvox-startup-debugger-evaluation ()
   "The debugger speaks whether it loads before or after package setup."
   (let ((emacs (expand-file-name invocation-name invocation-directory))

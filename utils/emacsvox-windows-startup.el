@@ -12,8 +12,38 @@
         tts-program (gethash "Omnivox" settings))
   (setenv "TTS_PROGRAM" tts-program)
   (setenv "ESPEAK_NG_DATA" (expand-file-name "espeak-ng-data" (file-name-directory tts-program)))
+  (setq emacsvox-welcome--windows-installation
+        (cons tts-program (expand-file-name "lisp/emacsvox-setup.el" (gethash "Root" settings)))
+        emacsvox-windows--clean (eq t (gethash "Clean" settings)))
   (setenv "EMACSVOX_NATIVE_RESULT" (let ((result (gethash "Result" settings)))
                                      (and (stringp result) result))))
+
+;; Personal palettes and routing live outside the installed Emacs profile.
+;; Redirect their stores before the corresponding defcustoms are loaded.
+(when emacsvox-windows--clean
+  (let ((directory (file-name-as-directory (make-temp-file "emacsvox-clean-" t))))
+    (setq user-emacs-directory directory
+          emacsvox-aural-schemes-file (expand-file-name "aural-schemes.el" directory)
+          emacsvox-aural-routing-profiles-file (expand-file-name "aural-routing-profiles.el" directory)
+          emacsvox-aural-personal-sound-packs-directory nil
+          emacsvox-sound-library-directory (expand-file-name "sounds/" directory))
+    (setenv "OMNIVOX_CONFIG_DIR" directory)
+    ;; Leave any files the user created alone.
+    (add-hook 'kill-emacs-hook (lambda () (ignore-errors (delete-directory directory))))))
+
+;; The launcher uses -Q.  Initialise only this profile's Customize file,
+;; before speech starts, and keep the installer check independent of it.
+(unless (or emacsvox-windows--clean (getenv "EMACSVOX_NATIVE_RESULT"))
+  (let ((file (expand-file-name "emacsvox-customizations.el" user-emacs-directory)))
+    (condition-case problem
+        (progn
+          (when (file-exists-p file) (load file nil t t))
+          ;; Customize requires a loaded init destination even with custom-file.
+          (setq user-init-file file custom-file file))
+      (error
+       (display-warning 'emacsvox
+                        (format "Cannot load %s. Saving is disabled. %s"
+                                file (error-message-string problem)))))))
 
 (defun emacsvox-windows-check ()
   "Check fresh graphical startup, both routing acknowledgements and speech."

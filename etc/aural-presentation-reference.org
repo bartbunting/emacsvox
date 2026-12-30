@@ -529,6 +529,7 @@ Default spatialization is =neutral=, =stereo=, or =pre-spatialized=.  Mark HRTF 
 | =chime-start= | =prompt= | =core= | - | A chime service started |
 | =close-object= | =cue= | =core= | - | An object, view, or container was closed |
 | =complete= | =cue= | =core= | - | A completion was accepted or completed |
+| =corfu-input= | =cue= | =corfu= | =button= | Corfu is on the input with no candidate selected |
 | =delete-object= | =cue= | =core= | - | An object was deleted |
 | =deselect-object= | =cue= | =core= | - | A mark or selection was removed |
 | =desktop-login= | =prompt= | =core= | - | A desktop session login completed |

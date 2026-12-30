@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 Emacsvox contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Assemble a private Xcode test project. No signing, uploads or Expo build."""
+import argparse
+import os
+from pathlib import Path
+import plistlib
+import runpy
+import shutil
+import subprocess
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+APP = HERE.parents[1]
+BUILDER = runpy.run_path(str(HERE.parent / "build-dectalk"))
+SLICES = {"ios-arm64": "ios", "ios-arm64-simulator": "iossimulator"}
+
+
+def check_engine(source):
+    stamp = source / "builder.sha256"
+    if not stamp.is_file() or stamp.read_text().strip() != BUILDER["BUILDER_HASH"]:
+        raise SystemExit("Rebuild DECtalk with the current test/build-dectalk before staging.")
+    if (source / "dectalk-revision").read_text().strip() != BUILDER["DECTALK"]:
+        raise SystemExit("Use the engine from this checkout's test/build-dectalk.")
+    if not (source / "dtalk_us.dic").stat().st_size:
+        raise SystemExit("Empty US English dictionary.")
+    framework = source / "DectalkUS.xcframework"
+    info = plistlib.loads((framework / "Info.plist").read_bytes())
+    if {entry["LibraryIdentifier"] for entry in info["AvailableLibraries"]} != SLICES.keys():
+        raise SystemExit("Expected the iPhone and arm64 simulator libraries.")
+    for folder, platform in SLICES.items():
+        BUILDER["verify"](framework / folder / "libtts_us.a", platform)
+
+
+def prepare_mixer(temp):
+    # Reuse the phone worker's pin, archive verification and build flags. The
+    # normal receiver's assets and Expo sources stay out of the Xcode project.
+    for name in ("omnivox-revision", "wire-icons.sha256", "assets/visual-line.wav",
+                 "modules/iphone-mixer/ios/IphoneMixer.podspec"):
+        (temp / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(APP / name, temp / name)
+    subprocess.run([APP / "stage-omnivox", temp], check=True)
+    return temp / "modules/iphone-mixer/ios"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("engine", type=Path, help="private directory from test/build-dectalk")
+    parser.add_argument("output", type=Path, help="new directory outside source control")
+    args = parser.parse_args()
+    engine, output = args.engine.resolve(), args.output.resolve()
+    in_git = any((p / ".git").is_file() or (p / ".git/HEAD").is_file() for p in output.parents)
+    if output.exists() or engine in output.parents or in_git:
+        parser.error("Choose a new directory outside Git and the engine directory.")
+    os.umask(0o077)
+    check_engine(engine)
+    with tempfile.TemporaryDirectory(prefix="dectalk-probe-") as work:
+        temp = Path(work)
+        mixer = prepare_mixer(temp)
+        project = temp / "private"
+        project.mkdir()
+        for name in ("Probe.swift", "PhoneUnit.swift", "SpeechSource.swift", "Stream.h",
+                     "Stream.c", "Unit.m", "Unit-Info.plist", "Probe.xcodeproj/project.pbxproj"):
+            (project / name).parent.mkdir(exist_ok=True)
+            shutil.copyfile(HERE / name, project / name)
+        for name in ("dtalk_us.dic", "LICENCE", "dectalk-revision", "builder.sha256"):
+            shutil.copyfile(engine / name, project / name)
+        framework = Path("DectalkUS.xcframework")
+        (project / framework).mkdir()
+        shutil.copyfile(engine / framework / "Info.plist", project / framework / "Info.plist")
+        for folder in SLICES:
+            base = framework / folder
+            (project / base / "Headers").mkdir(parents=True)
+            for name in ("libtts_us.a", "Headers/ttsapi.h", "Headers/dtmmedefs.h"):
+                shutil.copyfile(engine / base / name, project / base / name)
+        shutil.copyfile(temp / "omnivox-revision", project / "omnivox-revision")
+        shutil.copyfile(mixer / "OmnivoxSounds.bundle/Omnivox-LICENSE.txt", project / "Omnivox-LICENSE.txt")
+        shutil.copytree(mixer / "OmnivoxMobile.xcframework", project / "OmnivoxMobile.xcframework")
+        shutil.copytree(project, output)
+    print(output / "Probe.xcodeproj")
+
+
+if __name__ == "__main__":
+    main()

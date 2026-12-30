@@ -59,6 +59,23 @@
 (declare-function emacsvox-advice-completion--restore-result "emacsvox-advice-completion")
 (declare-function emacsvox-speak--highlight-text "emacsvox-speak" (text start end voice))
 
+(defgroup emacsvox-corfu nil
+  "Speech feedback for Corfu completion."
+  :group 'emacsvox
+  :group 'corfu)
+
+(defcustom emacsvox-corfu-input-feedback 'speech
+  "How to announce that Corfu has no candidate selected.
+Speech says “Input” before the current text.  Earcon plays the
+corfu-input cue in place of that word.  Both plays the cue and says
+“Input”.  With auditory icons off, all three choices say “Input”.
+The input text, completion count and opening suggestion remain spoken.
+This default applies wherever you use Corfu, including Shell."
+  :type '(choice (const :tag "Speech" speech)
+                 (const :tag "Earcon" earcon)
+                 (const :tag "Both" both))
+  :group 'emacsvox-corfu)
+
 ;;;  Map Faces:
 
 (defconst emacsvox-corfu--face-map
@@ -219,16 +236,15 @@ INDEX snapshots a selection that Corfu may clear while completing."
       ((natnump index) (list :states '(selected) :completion-index index))
       ((eq index -1) '(:completion-index -1))))))
 
-(defun emacsvox-corfu--submit (text facts occasion icon)
-  "Submit voiced TEXT with FACTS, OCCASION, and compatibility ICON."
+(defun emacsvox-corfu--submit (text facts occasion &rest icons)
+  "Submit voiced TEXT with FACTS, OCCASION, and ordered compatibility ICONS."
   (let ((arguments
          (list
           :facts facts
           :module 'corfu
           :occasion occasion
           :compatibility-actions
-          (when icon
-            (list (emacsvox-aural-compatibility-icon icon))))))
+          (mapcar #'emacsvox-aural-compatibility-icon (delq nil icons)))))
     (if (and (stringp text) (not (string-empty-p text)))
         (apply #'emacsvox-aural-submit text arguments)
       (apply #'emacsvox-aural-submit-actions arguments))))
@@ -266,16 +282,26 @@ audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
       (emacsvox-corfu--reset-state)
     (emacsvox-corfu--present-candidate icon force snapshot)))
 
+(defun emacsvox-corfu--input-icon ()
+  "Return the input cue when Corfu is on the input and earcons are enabled."
+  (and (eq corfu--index -1)
+       (memq emacsvox-corfu-input-feedback '(earcon both))
+       (emacsvox-aural-icons-enabled-p)
+       'corfu-input))
+
 (defun emacsvox-corfu--focus-text ()
   "Read the selected row or the actual input retained by Return."
   (or (emacsvox-corfu--candidate-with-annotation)
       (let* ((data (emacsvox-completion-field--bounds))
              (beg (car data)) (end (cadr data))
+             (label (unless (and (eq emacsvox-corfu-input-feedback 'earcon)
+                                 (emacsvox-corfu--input-icon))
+                      (emacsvox-corfu--voice "Input" 'voice-annotate)))
              (input (when (and (emacsvox-aural--completion-range-p beg end) (< beg end))
-                      (emacsvox-aural-source-substring beg end))))
-        (concat (emacsvox-corfu--voice "Input" 'voice-annotate)
-                (when input (concat " " (emacsvox-corfu--voice input 'voice-bolden)))
-                (emacsvox-corfu--count-text ", ")))))
+                      (emacsvox-corfu--voice
+                       (emacsvox-aural-source-substring beg end) 'voice-bolden))))
+        (concat (mapconcat #'identity (delq nil (list label input)) " ")
+                (emacsvox-corfu--count-text (when (or label input) ", "))))))
 
 (defun emacsvox-corfu--opening-text (text)
   "Add the first suggestion to TEXT once, without calling it selected."
@@ -295,7 +321,8 @@ audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
        (if (eq icon 'open-object) (emacsvox-corfu--opening-text text) text)
        (emacsvox-corfu--candidate-facts)
        'navigation
-       (or icon (emacsvox-corfu--navigation-icon)))
+       (or icon (emacsvox-corfu--navigation-icon))
+       (emacsvox-corfu--input-icon))
       (setq emacsvox-corfu--prev-candidate text
             emacsvox-corfu--prev-index index))))
 
@@ -611,7 +638,7 @@ candidate count.  Consuming the interactive marker prevents generic
                (if opening-p (emacsvox-corfu--opening-text snapshot) snapshot)
              (emacsvox-corfu--expansion-text emacsvox-corfu--pending-expansion t))
            (emacsvox-corfu--candidate-facts 'completion-input-updated -1)
-           'state-change 'complete)
+           'state-change 'complete (emacsvox-corfu--input-icon))
           ;; Remember the popup snapshot too, so another unchanged update
           ;; cannot replace the expansion with its first candidate.
           (setq emacsvox-corfu--pending-expansion nil

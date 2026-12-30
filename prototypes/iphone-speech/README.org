@@ -159,9 +159,11 @@ use existing SSH. Under Speech and sounds, enable “Use Omnivox on
 iPhone”, then activate “Save settings”.
 
 Pair your external keyboard with the iPhone. On the Terminal tab, activate
-Connect. The status may read “Finding iPhone voices” while Omnivox starts.
-Once it reads “Connected”, activate “Focus Emacs keyboard” to type in the
-“Emacs keyboard” field. You can switch to any live buffer in the session.
+Connect. While the app opens SSH and starts speech, you can activate
+“Cancel connection”. When both are ready, VoiceOver announces “Connected”
+and the button changes to Disconnect. Activate “Focus Emacs keyboard” to
+type in the “Emacs keyboard” field. You can switch to any live buffer in
+the session.
 
 To type directly into the terminal, open Settings, then Keyboard and
 terminal. Turn off “Use Emacs keyboard field” and save. Return to Terminal
@@ -254,9 +256,11 @@ selection. Speech resumes with fresh output. After an explicit Disconnect,
 use Connect to resume. “Keep awake while connected” in Settings, Keyboard
 and terminal, prevents automatic lock while the app is in the foreground.
 
-If Connect fails, first check that the relay is running, SSH is available
-and that the VPN address in the app belongs to the host. In Diagnostics,
-expand Connection history for the six most recent SSH results. A port
+If the connection fails, VoiceOver announces the reason after any automatic
+retries finish. To hear it again, swipe left from Connect to the connection
+status. Check that the relay is running, SSH is available and the VPN
+address in the app belongs to the host. In Diagnostics, expand Connection
+history for the six most recent connection results. A port
 failure points you towards the VPN, SSH listener or port. A host-key or
 authentication failure calls for checking the two public keys. If local
 speech is silent, activate “Test iPhone Voice” in Diagnostics and check the

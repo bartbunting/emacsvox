@@ -160,6 +160,11 @@ and engines, open the tutorial or manual, and start normal use. Move between
 actions with ~TAB~ and ~S-TAB~, activate one with ~RET~, and use ~q~ to
 return. Arrow keys read the instructions normally.
 
+If you started the standalone Windows desktop, /Integrate with my existing
+Emacs/ shows the startup lines for your installation. You can review and
+copy them without changing your init file. See
+[[windows-startup-options][Windows startup options]].
+
 Toggle /Show this welcome screen at startup/ to stop showing it automatically.
 The choice is saved in this Emacs profile and survives application upgrades.
 Open the screen again through Help's /Emacsvox welcome/ entry, ~C-h W~, or

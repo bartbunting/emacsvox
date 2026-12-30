@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDisplayName</key>
+  <string>DECtalk generator</string>
+  <key>CFBundleExecutable</key>
+  <string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key>
+  <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>$(PRODUCT_NAME)</string>
+  <key>CFBundlePackageType</key>
+  <string>XPC!</string>
+  <key>CFBundleShortVersionString</key>
+  <string>$(MARKETING_VERSION)</string>
+  <key>CFBundleVersion</key>
+  <string>$(CURRENT_PROJECT_VERSION)</string>
+  <key>NSExtension</key>
+  <dict>
+    <key>NSExtensionPointIdentifier</key>
+    <string>com.apple.AudioUnit</string>
+    <key>NSExtensionPrincipalClass</key>
+    <string>DTFactory</string>
+    <key>NSExtensionAttributes</key>
+    <dict>
+      <key>AudioComponents</key>
+      <array>
+        <dict>
+          <key>name</key>
+          <string>Emacsvox: DECtalk Probe</string>
+          <key>description</key>
+          <string>US English speech for the local Omnivox test</string>
+          <key>manufacturer</key>
+          <string>Emvx</string>
+          <key>subtype</key>
+          <string>Dtkp</string>
+          <key>type</key>
+          <string>augn</string>
+          <key>tags</key>
+          <array>
+            <string>Synthesizer</string>
+          </array>
+          <key>version</key>
+          <integer>65536</integer>
+        </dict>
+      </array>
+    </dict>
+  </dict>
+</dict>
+</plist>

@@ -5,7 +5,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {AccessibilityInfo, AppState, KeyboardAvoidingView, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View} from 'react-native';
 import {registerRootComponent, requireNativeView, requireOptionalNativeModule} from 'expo';
 import {Asset} from 'expo-asset';
-import {useAudioPlayer} from 'expo-audio';
+import {createAudioPlayer} from 'expo-audio';
 import * as Speech from 'expo-speech';
 import {WebView} from '@expo/dom-webview';
 import {keyboardSource, keyboardTestSource, createKeyboardFocus} from './keyboard';
@@ -46,6 +46,26 @@ function prepareAudio() {
       .catch(error => { audioPreparation = undefined; throw error; });
   }
   return audioPreparation;
+}
+
+// The receiver must keep its identity when a diagnostic opens or closes.
+// Omnivox plays its own cues, so leave the fallback players idle until needed.
+function useDirectCue(source, needed) {
+  const player = useRef(null);
+  useEffect(() => {
+    if (needed && !player.current) player.current = createAudioPlayer(source, {downloadFirst: true});
+  }, [needed, source]);
+  useEffect(() => () => {
+    player.current?.release();
+    player.current = null;
+  }, []);
+  return useMemo(() => ({
+    get isLoaded() { return player.current?.isLoaded; },
+    get currentTime() { return player.current?.currentTime; },
+    seekTo: (...args) => player.current.seekTo(...args),
+    play: () => player.current.play(),
+    pause: () => player.current?.pause(),
+  }), []);
 }
 
 function App() {
@@ -156,12 +176,40 @@ function Session({settings, save, active, reconnect, history, setHistory}) {
   const terminalTab = tab === 'Terminal';
   const [draft, setDraft] = useState(settings);
   const [status, setStatus] = useState('Disconnected');
-  const [activeSession, setActiveSession] = useState(false);
+  const [connection, setConnection] = useState('idle');
+  const activeSession = connection !== 'idle';
+  const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  const [notice, setNotice] = useState(null);
+  function connectionStatus(message, announce) {
+    setStatus(message);
+    if (announce) setNotice({message});
+  }
+  useEffect(() => {
+    if (!notice || !foreground) return;
+    // Let VoiceOver finish reading the changed button before giving the result.
+    const id = requestAnimationFrame(() => {
+      if (AppState.currentState === 'active') {
+        AccessibilityInfo.announceForAccessibilityWithOptions(notice.message, {queue: true});
+        setNotice(null);
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [notice, foreground]);
   const [playback, setPlayback] = useState('');
   const [offer, setOffer] = useState(null);
   const terminalRef = useRef(null);
   const [focusNewTerminal] = useState(createKeyboardFocus);
-  const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  const terminalHeading = useRef(null);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!foreground || !terminalTab || opened.current) return;
+    const id = requestAnimationFrame(() => {
+      if (!terminalHeading.current) return;
+      opened.current = true;
+      AccessibilityInfo.sendAccessibilityEvent(terminalHeading.current, 'focus');
+    });
+    return () => cancelAnimationFrame(id);
+  }, [foreground, terminalTab]);
   const [voice, setVoice] = useState('');
   const [keyboard, setKeyboard] = useState(null);
   const [screen, setScreen] = useState('');
@@ -174,8 +222,10 @@ function Session({settings, save, active, reconnect, history, setHistory}) {
   const sshMode = Boolean(ssh) && settings.transport === 'ssh';
   const useWire = sshMode && Boolean(nativeWire) && settings.worker === 'omnivox';
   const mixed = !useWire && Boolean(native) && settings.audio === 'mixed';
-  const directCue = useAudioPlayer(sound, {downloadFirst: true});
-  const directChime = useAudioPlayer(chime, {downloadFirst: true});
+  const localTests = foreground && tab === 'Diagnostics' && diagnosticSection === 'Audio tests' && !offer;
+  const needCues = !mixed && (localTests || (!useWire && activeSession));
+  const directCue = useDirectCue(sound, needCues);
+  const directChime = useDirectCue(chime, needCues);
   const adapters = useMemo(() => mixed ? mixerAdapters(native, Speech, setTiming, () => nativeChimeReady)
     : {speech: Speech, cuePlayer: directCue, visualLinePlayer: directChime}, [mixed, directCue, directChime]);
   const [prepared, setPrepared] = useState(!mixed);
@@ -191,7 +241,7 @@ function Session({settings, save, active, reconnect, history, setHistory}) {
     tonePlayer: native?.queueTone && {
       prepare: prepareAudio, play: (hz, ms) => native.queueTone(hz, ms), stop: () => native.stopEffects(),
     },
-    status: setStatus, playback: setPlayback, voiceStatus: setVoice, keyboard: setKeyboard,
+    status: connectionStatus, playback: setPlayback, voiceStatus: setVoice, keyboard: setKeyboard,
     connectionResult: text => {
       const entry = new Date().toLocaleString() + '. ' + text;
       setHistory(previous => [entry, ...previous].slice(0, 6));
@@ -200,7 +250,11 @@ function Session({settings, save, active, reconnect, history, setHistory}) {
       setOffer(value);
       if (!value) setReviewOpen(false);
     },
-    sessionActive: value => { active.current = value; setActiveSession(value); },
+    sessionActive: (value, established) => {
+      active.current = value;
+      setConnection(established ? 'connected' : value ? 'connecting' : 'idle');
+      if (!established) setNotice(null);
+    },
     openWebLink: ssh?.hasWebBrowser && (async (frame, url) => {
       if (!terminalRef.current || browserShowing.current || AppState.currentState !== 'active') return;
       browserShowing.current = true;
@@ -231,7 +285,7 @@ function Session({settings, save, active, reconnect, history, setHistory}) {
         }
       }
     }, () => {
-      if (live) { setAudioFailed(true); setStatus('Could not prepare the native mixer.'); }
+      if (live) { setAudioFailed(true); connectionStatus('Could not prepare the native mixer.', true); }
     });
     return () => { live = false; };
   }, [mixed, prepareAttempt]);
@@ -259,7 +313,7 @@ function Session({settings, save, active, reconnect, history, setHistory}) {
     if (!validHost(host) || (sshMode && (!/^\d{1,5}$/.test(settings.port) ||
         Number(settings.port) < 1 || Number(settings.port) > 65535 || !settings.username ||
         !/^ssh-ed25519 [A-Za-z0-9+/=]+(?: .*)?$/.test(settings.pin)))) {
-      setStatus('Enter the private VPN address and connection details for your Emacs host in Settings, then save.');
+      connectionStatus('Enter the private VPN address and connection details for your Emacs host in Settings, then save.', true);
       setTab('Settings');
       return;
     }
@@ -268,7 +322,6 @@ function Session({settings, save, active, reconnect, history, setHistory}) {
       reconnect.current = true;
       setPrepareAttempt(n => n + 1);
     } else if (prepared) {
-      if (native && !mixed) void prepareAudio().catch(() => {});
       receiver.connect();
     }
   }
@@ -359,10 +412,12 @@ function Session({settings, save, active, reconnect, history, setHistory}) {
     <ScrollView style={styles.surface} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled"
       pointerEvents={terminalTab ? 'auto' : 'none'} accessibilityElementsHidden={!terminalTab || reviewOpen}
       importantForAccessibility={terminalTab && !reviewOpen ? 'auto' : 'no-hide-descendants'}>
-      <Text accessibilityRole="header" style={styles.heading}>Terminal</Text>
+      <Text ref={terminalHeading} accessible accessibilityRole="header" style={styles.heading}>Terminal</Text>
       <Text accessibilityLabel={'Connection status. ' + status} style={styles.status}>{status}</Text>
       <View style={styles.actions}>
-        {activeSession ? <Action title="Disconnect" onPress={() => receiver.disconnect()} />
+        {connection === 'connecting' ? <Action title="Cancel connection" accessibilityLabel="Connecting. Cancel connection"
+            onPress={() => receiver.disconnect('Connection cancelled.', true)} />
+          : activeSession ? <Action title="Disconnect" onPress={() => receiver.disconnect('Disconnected', true)} />
           : <Action title="Connect" disabled={!prepared && !audioFailed} onPress={connect} />}
         <Action title="Stop Speech" onPress={() => { cancelTrial(); receiver.stop(); }} />
       </View>

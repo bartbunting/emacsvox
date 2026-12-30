@@ -113,6 +113,7 @@
                          emacsvox-settings-integrations--org
                          emacsvox-settings-integrations--markdown
                          emacsvox-settings-integrations--info
+                         emacsvox-settings-integrations--corfu
                          emacsvox-settings-integrations--eww
                          emacsvox-settings-integrations--notmuch)))
       (user-error "Open the Emacsvox menu first"))

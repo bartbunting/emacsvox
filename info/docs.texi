@@ -116,7 +116,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1838 commands and 289 options.
+This chapter documents a total of 1838 commands and 290 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -9651,6 +9651,26 @@ land.
 
 CORFU ==  Completion Overlay Region FUnction.
 This module speech-enables corfu.
+
+@subsection emacsvox-corfu Options
+
+@defvar {User Option} emacsvox-corfu-input-feedback
+@verbatim
+How to announce that Corfu has no candidate selected.
+Speech says “Input” before the current text.  Earcon plays the
+corfu-input cue in place of that word.  Both plays the cue and says
+“Input”.  With auditory icons off, all three choices say “Input”.
+The input text, completion count and opening suggestion remain spoken.
+This default applies wherever you use Corfu, including Shell.
+@end verbatim
+
+Default Value:
+
+@verbatim
+speech
+@end verbatim
+
+@end defvar
 
 @node emacsvox-corfu-input
 @section emacsvox-corfu-input

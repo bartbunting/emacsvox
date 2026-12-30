@@ -1469,6 +1469,7 @@ SECTION-ONLY speaks its section while retaining the button's facts and cues."
                          emacsvox-settings-integrations--org
                          emacsvox-settings-integrations--markdown
                          emacsvox-settings-integrations--info
+                         emacsvox-settings-integrations--corfu
                          emacsvox-settings-integrations--eww
                          emacsvox-settings-integrations--notmuch)))
     (keymap-set map "RET" #'transient-push-button)

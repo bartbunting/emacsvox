@@ -143,6 +143,11 @@ and engines@comma{} open the tutorial or manual@comma{} and start normal use. Mo
 actions with @kbd{@key{TAB}} and @kbd{S-@key{TAB}}@comma{} activate one with @kbd{@key{RET}}@comma{} and use @kbd{q} to
 return. Arrow keys read the instructions normally.
 
+If you started the standalone Windows desktop@comma{} @emph{Integrate with my existing
+Emacs} shows the startup lines for your installation. You can review and
+copy them without changing your init file. See
+@ref{windows-startup-options, , Windows startup options}.
+
 Toggle @emph{Show this welcome screen at startup} to stop showing it automatically.
 The choice is saved in this Emacs profile and survives application upgrades.
 Open the screen again through Help's @emph{Emacsvox welcome} entry@comma{} @kbd{C-h W}@comma{} or
@@ -1106,8 +1111,12 @@ your init file. This rollback leaves the checkout and known-good
 @node Persistent Startup
 @section Persistent Startup
 
-After @ref{Confirming First Speech, , Confirming First Speech} succeeds@comma{} add these forms to your init file@comma{}
-replacing the example path with the checkout's absolute path:
+On native Windows@comma{} the @ref{windows-startup-options, , standalone desktop} can show you the startup lines
+with your installed paths. You can also keep using its separate profile.
+
+On GNU/Linux@comma{} macOS or WSL2@comma{} @ref{Confirming First Speech, , confirm first speech} before editing
+your init file. Add these forms and replace the example path with the
+checkout's absolute path.
 
 @lisp
 (setenv "TTS_PROGRAM" "omnivox")
@@ -1830,11 +1839,34 @@ input and the number of choices. For example@comma{} with @code{alpha} and @code
 as choices@comma{} completing @code{al} gives “alp@comma{} 2 choices”. If Ido shows
 “No match”@comma{} either key repeats it.
 
-You can hear a choice in the list even when a fold hides the letters
-you typed in the document. If Company selects a candidate when it
-opens the list@comma{} you hear that candidate when message speech is on.
-As you narrow the Company list@comma{} Emacsvox avoids repeating the same
-selection if it stays in the same row.
+@cindex Corfu, input label
+@vindex emacsvox-corfu-input-feedback
+
+When Corfu opens a list with no candidate selected@comma{} “Input” introduces
+the part of the line you are completing. For example@comma{} suppose the only
+matching directories are @code{project/} and @code{project-old/}. In Shell@comma{} type
+@code{cd pr} and press @kbd{@key{TAB}}. The line now reads @code{cd project}. You hear
+“Input project@comma{} 2 completions@comma{} project/”. The first @code{project} is on
+the line. The second@comma{} with the slash@comma{} is a suggestion.
+
+With Corfu's default keys@comma{} @kbd{@key{RET}} at this point closes the list and
+keeps @code{cd project}. To choose the suggested directory@comma{} press Down
+first. You can then press @kbd{@key{RET}} to accept it or Up to return to
+your input.
+
+To replace “Input” with a sound@comma{} press @kbd{C-e H /} after Corfu has
+loaded. Type @code{Corfu} and press @kbd{@key{TAB} @key{RET}} to find @emph{Input label}.
+Press @kbd{@key{RET}} again and choose @emph{Earcon} for the @code{corfu-input} sound@comma{}
+@emph{Both} for the sound and the word@comma{} or @emph{Speech} to restore the default.
+The choice applies wherever you use Corfu. Press @kbd{w} to save it for
+future sessions. You still hear the text@comma{} count and opening suggestion.
+With auditory icons off@comma{} you hear “Input” in all three cases.
+
+You can hear a choice in a completion list even when a fold hides the
+letters you typed in the document. If Company selects a candidate
+when it opens the list@comma{} you hear that candidate when message speech
+is on. As you narrow the Company list@comma{} Emacsvox avoids repeating the
+same selection if it stays in the same row.
 
 @kindex M-/
 @findex dabbrev-expand
@@ -7222,10 +7254,13 @@ buffer override before saving again. For host-side settings@comma{} use the
 owning editor's application or restart procedure@comma{} not a voice-palette Save.
 @end enumerate
 
-Customize saves need a normal initialisation destination. If Emacsvox reports
-"Settings were not saved" because normal initialisation was skipped@comma{} possibly
-with the @code{-q} startup option@comma{} restart with your usual configuration and save
-again. A temporary change in that session is not a successful saved default.
+Customize needs a file for saved settings. The
+@ref{windows-startup-options, , standalone Windows desktop} provides one in its own profile. If you
+started it with @code{-Clean}@comma{} restart without that option before saving.
+If Emacsvox reports "Settings were not saved" because normal initialisation
+was skipped@comma{} possibly with the @code{-q} startup option@comma{} restart with your
+usual configuration and save again. A temporary change in that session
+is not a successful saved default.
 For spelling@comma{} the tone editor's @kbd{W} saves the tone itself; use @kbd{S} in its
 parent Spelling feedback menu to save voice@comma{} tone and earcon enablement too.
 
@@ -13932,6 +13967,11 @@ PowerShell installer from a Windows checkout. The advanced manual route
 requires an existing native Emacs. Neither Setup nor the guided installation
 requires WSL@comma{} Docker@comma{} Rust@comma{} or a system MSYS2 installation.
 
+Both installers give you a standalone desktop for everyday use. You can
+also use the same installation from your own Emacs configuration. Try
+speech in the standalone desktop first@comma{} then choose
+@ref{windows-startup-options, , how to start Emacsvox}.
+
 @subsection Using a Windows Setup Build
 
 Run the development Setup executable to install @code{Emacsvox Windows} for your
@@ -14037,7 +14077,7 @@ two announcements@comma{} and closes that test. Confirm both by listening. After
 .\bin\emacsvox.ps1
 @end example
 
-The last command opens the isolated desktop with Windows speech by default.
+The last command opens the standalone desktop with Windows speech by default.
 @code{OMNIVOX_ENGINE} remains an explicit selection for separately configured
 engines. Native optional-engine installation@comma{} ARM64@comma{} and other native roles
 are not supplied by this guided installer.
@@ -14050,6 +14090,46 @@ overwritten.
 
 Muting JAWS speech does not disable its shortcuts. If @kbd{M-<} or @kbd{M->} is
 intercepted@comma{} try @code{JAWSKey+3} before the key.
+
+@subsection Choose how to start Emacsvox on Windows
+
+@anchor{windows-startup-options}
+
+Open Emacsvox from the Start menu after Setup@comma{} or run @code{.\bin\emacsvox.ps1}
+from the guided installation. This leaves your personal Emacs init file
+alone. Options you save with Customize go into @code{emacsvox-customizations.el}
+in the installation's @code{profile} directory. The same profile survives an
+upgrade. A change made only for the current buffer lasts until you close it.
+
+To use your own Emacs configuration@comma{} start the standalone desktop and
+press @kbd{C-h W}. Choose @emph{Integrate with my existing Emacs} and press @kbd{@key{RET}}.
+Read the startup lines with the arrows. Press @kbd{@key{TAB}} to hear @emph{Copy startup
+lines} and @kbd{@key{RET}} to copy them. Press @kbd{q} to return. Your init file is
+still unchanged.
+
+Use the Windows Emacs version shown on the screen so the compiled files
+match. Paste the lines once into your personal init file@comma{} save it and
+restart your usual Emacs. Press @kbd{C-e l} to hear a line. Each profile has
+its own Customize settings. Personal palettes and routing profiles under
+@code{~/.emacsvox/} are shared when both sessions use the same home directory.
+After upgrading@comma{} check the paths on the welcome screen and replace the
+lines if they changed. Remove both lines to undo the integration or before
+uninstalling Emacsvox.
+
+If speech fails after a settings change@comma{} try a clean diagnostic session.
+From a guided checkout run @code{.\bin\emacsvox.ps1 -Clean}. For the default
+Setup installation@comma{} run this command in PowerShell.
+
+@example
+& "$env:LOCALAPPDATA\Emacsvox\Desktop Dev\Launcher\Start.ps1" -Clean
+@end example
+
+The welcome screen announces a clean session. It uses a temporary profile
+and skips your saved Customize options@comma{} personal palettes@comma{} routing profiles@comma{}
+personal sound packs and Omnivox configuration. Customize saves are disabled.
+Compare the same reading task@comma{} then start normally without @code{-Clean} to
+use your settings again. The separate @code{-Check} command runs the two speech
+tests and closes its test session.
 
 @subsection Manual Native Installation
 

@@ -91,6 +91,7 @@
     ("Presentation features and scoped rules" emacsvox-settings-workflows emacsvox-settings-presentation "f")
     ("Saved setups, profiles and drafts" emacsvox-settings-workflows emacsvox-settings-setups "p")
     ("Integration speech settings" emacsvox-settings-integrations emacsvox-settings-integrations "a")
+    ("Corfu input label speech earcon or both" emacsvox-settings-integrations emacsvox-settings-integrations--corfu "i")
     ("Shell/comint automatic output speech" emacsvox-settings-integrations emacsvox-settings-integrations--comint "s")
     ("Shell/comint background output monitoring" emacsvox-settings-integrations emacsvox-settings-integrations--comint "b")
     ("Terminal automatic foreground speech" emacsvox-settings-integrations emacsvox-settings-integrations--eat "s")
@@ -213,6 +214,8 @@
 (defconst emacsvox-settings--search-aliases
   '(("Capitalisation indication and camel case" "Capitalization indication and camel case")
     ("Agent processing start and finish cues" "Agent processing lifecycle cues")
+    ("Corfu input label speech earcon or both"
+     "Shell tab completion" "Corfu completion" "emacsvox-corfu-input-feedback")
     ("Terminal running output" "short groups" "latest line" "all lines in order")
     ("Terminal progress feedback" "progress bars" "terminal percentages" "progress milestones")
     ("Terminal periodic interval" "periodic progress" "progress interval")
