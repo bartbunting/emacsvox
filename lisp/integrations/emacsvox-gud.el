@@ -36,6 +36,8 @@
 
 ;;;   Advise key helpers:
 
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
 (defun emacsvox-gud--displayed-line (original file line &rest arguments)
   "Read the stop when ORIGINAL displays LINE of FILE with ARGUMENTS.
 GUD can keep the previous arrow for a missing file or move it to the
@@ -47,8 +49,10 @@ end of a shortened file when the requested line no longer exists."
           (goto-char result)
           (when (and (= (point) result) (= (line-number-at-pos nil t) line)
                      (not (and (eobp) (bolp))))
-            (emacsvox-icon 'large-movement)
-            (emacsvox-speak-line)))))
+            (emacsvox-aural-call-with-submission
+             #'emacsvox-speak--present-physical-line
+             :arguments (list nil (list (emacsvox-aural-compatibility-icon 'large-movement)))
+             :module 'gud :occasion 'navigation :facts '(:events (focus-entered)))))))
     result))
 
 (advice-add 'gud-display-line :around #'emacsvox-gud--displayed-line)
