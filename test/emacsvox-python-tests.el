@@ -25,9 +25,6 @@
     python-shell-send-buffer
     python-shell-send-string
     python-fill-paragraph
-    python-indent-shift-left
-    python-indent-shift-right
-    python-indent-region
     python-mark-defun
     python-nav-up-list
     python-nav-if-name-main
@@ -51,6 +48,11 @@
 
 (ert-deftest emacsvox-python-advice-is-directly-registered ()
   "Python advice is attached directly to current Emacs 31 targets."
+  (dolist (target '(python-indent-shift-left python-indent-shift-right
+                    python-indent-region))
+    (should (advice-member-p
+             (intern (format "emacsvox--advice-%s-around" target))
+             target)))
   (dolist (target emacsvox-test--python-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -202,21 +204,21 @@
 (ert-deftest emacsvox-python-indentation-uses-native-bounds ()
   "Python indentation submits explicit bounds as one aural transaction."
   (with-temp-buffer
-    (insert "one\ntwo\nthree\n")
+    (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+    (insert "def one():\n          two\n          three\n")
     (let ((ems--interactive-fn-name 'indent-region)
           submitted)
       (cl-letf
           (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (setq submitted (cons content arguments)))))
-        (emacsvox--advice-python-indent-region-after
-         (point-min) (point-max)))
+        (python-indent-region (point-min) (point-max)))
       (let* ((arguments (cdr submitted))
              (facts (plist-get arguments :facts)))
         (should
          (equal
           (car submitted)
-          "Indented region   containing 3 lines"))
+          "Indented region containing 3 lines"))
         (should
          (equal
           facts
@@ -236,14 +238,12 @@
           (((symbol-function 'emacsvox-python--submit-text)
             (lambda (&rest arguments)
               (push arguments submitted))))
-        (emacsvox--advice-python-indent-shift-right-after
-         (point-min) (point-max))
-        (emacsvox--advice-python-indent-shift-left-after
-         (point-min) (point-max)))
+        (python-indent-shift-right (point-min) (point-max))
+        (python-indent-shift-left (point-min) (point-max)))
       (should
        (equal
         submitted
-        '(("Left shifted block  containing 2 lines"
+        '(("Left shifted block containing 2 lines"
            (:role code-construct :events (object-changed)
             :syntax-role block :code-edit-kind shift-left)
            edit)))))))
@@ -252,7 +252,7 @@
   "Python indent speech and compatibility cue share one resolved object."
   (with-temp-buffer
     (python-mode)
-    (insert "one\ntwo\n")
+    (insert "def one():\n          two\n")
     (let ((ems--interactive-fn-name 'indent-region)
           prepared)
       (cl-letf
@@ -261,14 +261,13 @@
            ((symbol-function 'emacsvox-icon)
             (lambda (&rest _)
               (ert-fail "Native indentation called legacy icon transport"))))
-        (emacsvox--advice-python-indent-region-after
-         (point-min) (point-max)))
+        (python-indent-region (point-min) (point-max)))
       (let* ((plan (emacsvox-aural-concrete-plan-at 0 prepared))
              (before (emacsvox-aural-concrete-plan-before plan)))
         (should
          (equal
           (substring-no-properties prepared)
-          "Indented region   containing 2 lines"))
+          "Indented region containing 2 lines"))
         (should
          (= 1
             (cl-count
@@ -309,6 +308,35 @@
       (should
        (eq (plist-get standard-arguments :occasion) 'navigation))
       (should (equal supplied "line")))))
+
+(ert-deftest emacsvox-python-shift-counts-the-original-lines ()
+  "Report the lines Python shifted even when the selection shrinks or grows."
+  (dolist (case '((python-indent-shift-left nil "    x\n    y\n" 1 "x\ny\n"
+                   "Left shifted block containing 2 lines" shift-left)
+                  (python-indent-shift-right nil "x\ny\nz\n" 1 "    x\n    y\n    z\n"
+                   "Right shifted block containing 3 lines" shift-right)
+                  (python-indent-shift-right -1 "  x\n  y\n" 2 "  x\n y\n"
+                   "Left shifted block containing 1 line" shift-left)
+                  (python-indent-shift-left 0 "    x" 1 "    x" nil nil)
+                  (python-indent-shift-right 0 "x" 1 "x" nil nil)
+                  (indent-region nil "def a():\n    x\n" 1 "def a():\n    x\n" nil nil)))
+    (pcase-let ((`(,cmd ,prefix ,text ,start ,result ,label ,kind) case))
+      (with-temp-buffer
+        (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+        (setq-local python-indent-offset 4)
+        (insert text)
+        (goto-char start)
+        (push-mark (point-max) t t)
+        (let* ((out (emacsvox-test--command-output cmd prefix))
+               (plans (cadr out)))
+          (should (equal result (buffer-string)))
+          (if (not label)
+              (should-not plans)
+            (should (string-search label (car out)))
+            (should (= 1 (length plans)))
+            (should (eq kind (plist-get
+                              (emacsvox-aural-concrete-plan-facts (car plans))
+                              :code-edit-kind)))))))))
 
 (ert-deftest emacsvox-python-navigation-feedback-is-target-aware ()
   "Only the matching Python navigation command produces feedback."

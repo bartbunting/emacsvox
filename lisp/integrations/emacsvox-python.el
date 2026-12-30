@@ -304,43 +304,59 @@ are captured as compatibility actions instead of resolving independently."
 (advice-add 'python-fill-paragraph :after
             #'emacsvox--advice-python-fill-paragraph-after)
 
-(defun emacsvox--advice-python-indent-shift-left-after
-    (start end &rest _)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'python-indent-shift-left)
-    (emacsvox-python--submit-text
-     (format "Left shifted block  containing %s lines"
-             (count-lines start end))
-     (emacsvox-python--edit-facts 'shift-left 'block)
-     'edit)))
+(defun emacsvox-python--indent-around
+    (target kind original start end &rest args)
+  "Report interactive TARGET's edit KIND over the original Python lines.
+ORIGINAL takes START, END and ARGS.  Both Python and rigid indentation
+skip a partial first line.  A negative right shift moves lines left."
+  (if (not (ems-interactive-p target))
+      (apply original start end args)
+    (let* ((first (save-excursion
+                    (goto-char start)
+                    (unless (bolp) (forward-line 1))
+                    (point)))
+           (lines (if (< first end) (count-lines first end) 0))
+           (tick (buffer-chars-modified-tick))
+           (count (and (car args) (prefix-numeric-value (car args))))
+           (edit (if (and (eq kind 'shift-right) count (< count 0))
+                     'shift-left
+                   kind)))
+      (prog1 (apply original start end args)
+        (when (and (> lines 0) (not (eq count 0))
+                   (/= tick (buffer-chars-modified-tick)))
+          (emacsvox-python--submit-text
+           (format "%s containing %d line%s"
+                   (pcase edit
+                     ('shift-left "Left shifted block")
+                     ('shift-right "Right shifted block")
+                     ('indent-region "Indented region"))
+                   lines (if (= lines 1) "" "s"))
+           (emacsvox-python--edit-facts edit 'block)
+           'edit))))))
 
-(advice-add 'python-indent-shift-left :after
-            #'emacsvox--advice-python-indent-shift-left-after)
+(defun emacsvox--advice-python-indent-shift-left-around (original &rest args)
+  "Report lines shifted left by ORIGINAL with ARGS."
+  (apply #'emacsvox-python--indent-around
+         'python-indent-shift-left 'shift-left original args))
 
-(defun emacsvox--advice-python-indent-shift-right-after
-    (start end &rest _)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'python-indent-shift-right)
-    (emacsvox-python--submit-text
-     (format "Right shifted block  containing %s lines"
-             (count-lines start end))
-     (emacsvox-python--edit-facts 'shift-right 'block)
-     'edit)))
+(advice-add 'python-indent-shift-left :around
+            #'emacsvox--advice-python-indent-shift-left-around)
 
-(advice-add 'python-indent-shift-right :after
-            #'emacsvox--advice-python-indent-shift-right-after)
+(defun emacsvox--advice-python-indent-shift-right-around (original &rest args)
+  "Report lines shifted right by ORIGINAL with ARGS."
+  (apply #'emacsvox-python--indent-around
+         'python-indent-shift-right 'shift-right original args))
 
-(defun emacsvox--advice-python-indent-region-after (start end)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'indent-region)
-    (emacsvox-python--submit-text
-     (format "Indented region   containing %s lines"
-             (count-lines start end))
-     (emacsvox-python--edit-facts 'indent-region 'block)
-     'edit)))
+(advice-add 'python-indent-shift-right :around
+            #'emacsvox--advice-python-indent-shift-right-around)
 
-(advice-add 'python-indent-region :after
-            #'emacsvox--advice-python-indent-region-after)
+(defun emacsvox--advice-python-indent-region-around (original &rest args)
+  "Report the region indented by ORIGINAL with ARGS."
+  (apply #'emacsvox-python--indent-around
+         'indent-region 'indent-region original args))
+
+(advice-add 'python-indent-region :around
+            #'emacsvox--advice-python-indent-region-around)
 
 ;;;   buffer navigation
 
