@@ -114,13 +114,33 @@
 (advice-add 'speedbar-prev :around
             #'emacsvox--advice-speedbar-prev-around)
 
-(defun emacsvox--advice-speedbar-edit-line-after (&rest _)
-  "Cue a successful interactive selection."
-  (when (ems-interactive-p 'speedbar-edit-line)
-    (emacsvox-icon 'large-movement)))
+(defun emacsvox-speedbar--activate (original &rest arguments)
+  "Follow Return at the button chosen by Speedbar.
+Capture the protected label before ORIGINAL redraws the list with ARGUMENTS."
+  (cond
+   ((not (eq ems--interactive-fn-name 'speedbar-edit-line))
+    (apply original arguments))
+   ;; Speedbar looks one character past point for the start of a button.
+   ((eobp) (message "No target on this line") nil)
+   ((not (get-text-property (point) 'speedbar-function))
+    (apply original arguments))
+   (t
+    (let ((bar (current-buffer))
+          (directory default-directory)
+          (label (emacsvox-aural-source-substring
+                  (previous-single-property-change (1+ (point)) 'speedbar-function nil (pos-bol))
+                  (next-single-property-change (point) 'speedbar-function nil (pos-eol)))))
+      (prog1 (apply original arguments)
+        ;; File and tag handlers consume the interactive command themselves.
+        (when (ems-interactive-p 'speedbar-edit-line)
+          (let ((emacsvox-aural-submission-module 'speedbar))
+            (cond
+             ((not (eq bar (current-buffer)))
+              (emacsvox-speak--destination 'large-movement 'all))
+             ((not (equal directory default-directory))
+              (emacsvox-aural--submit-passage label 'large-movement))))))))))
 
-(advice-add 'speedbar-edit-line :after
-            #'emacsvox--advice-speedbar-edit-line-after)
+(advice-add 'speedbar-do-function-pointer :around #'emacsvox-speedbar--activate)
 
 (defun emacsvox--advice-speedbar-tag-find-after (&rest _)
   "Speak the line selected by a tag operation."
@@ -160,7 +180,7 @@
      (cond ((and (eq before ?+) (eq after ?-)) 'open-object)
            ((and (eq before ?-) (eq after ?+)) 'close-object)))))
 
-(defun emacsvox-speedbar--change-expansion (target original args)
+(defun emacsvox-speedbar--change-expansion (target original &rest args)
   "Call ORIGINAL with ARGS and report an interactive TARGET's result."
   (if (not (ems-interactive-p target))
       (apply original args)
@@ -170,17 +190,22 @@
 
 (defun emacsvox--advice-speedbar-expand-line-around (original &rest args)
   "Read the row after an expansion request."
-  (emacsvox-speedbar--change-expansion 'speedbar-expand-line original args))
+  (apply #'emacsvox-speedbar--change-expansion 'speedbar-expand-line original args))
 
 (advice-add 'speedbar-expand-line :around
             #'emacsvox--advice-speedbar-expand-line-around)
 
 (defun emacsvox--advice-speedbar-contract-line-around (original &rest args)
   "Read the row after a contraction request."
-  (emacsvox-speedbar--change-expansion 'speedbar-contract-line original args))
+  (apply #'emacsvox-speedbar--change-expansion 'speedbar-contract-line original args))
 
 (advice-add 'speedbar-contract-line :around
             #'emacsvox--advice-speedbar-contract-line-around)
+
+(dolist (command '(speedbar-toggle-line-expansion speedbar-flush-expand-line
+                   speedbar-expand-line-descendants speedbar-contract-line-descendants))
+  (advice-add command :around (apply-partially #'emacsvox-speedbar--change-expansion command)
+              '((name . emacsvox))))
 
 (defun emacsvox--advice-speedbar-up-directory-around (orig-fun)
   "Cue and speak the directory selected by an interactive move."
