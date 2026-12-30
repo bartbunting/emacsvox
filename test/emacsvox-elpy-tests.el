@@ -77,6 +77,69 @@
             (should-not (string-match "^s$" wire (string-search "Spelling" wire))))
           (goto-char (point-max)))))))
 
+(ert-deftest emacsvox-elpy-documentation-follows-the-real-window ()
+  "Keep the selected window and protect names when reading Help again."
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((source (current-buffer))
+            (emacsvox-speak-messages nil))
+        (insert "a.Pears(item)")
+        (overlay-put (make-overlay 3 8) 'secret t)
+        (cl-letf (((symbol-function 'elpy-rpc-get-docstring)
+                   (lambda ()
+                     (and (<= (point) 8)
+                          "Pears(number)\nOne a.Pears item.\nOr Pearsauce."))))
+          (dolist (help-window-select '(nil t))
+            (switch-to-buffer source)
+            (delete-other-windows)
+            (goto-char (if help-window-select 11 4))
+            (let* ((out (emacsvox-test--command-output 'elpy-doc))
+                   (doc (get-buffer-window "*Python Doc*")))
+              (unwind-protect
+                  (progn
+                    (should (window-live-p doc))
+                    (should (string-search "/help." (car out)))
+                    (should (string-search
+                             (if (eq doc (selected-window)) "Python Doc" "other window")
+                             (car out)))
+                    (with-selected-window doc
+                      (goto-char 1)
+                      (emacsvox-test--check-live-only
+                       (emacsvox-test--command-output 'emacsvox-speak-line) "Pears")
+                      (forward-line 1)
+                      (emacsvox-test--check-live-only
+                       (emacsvox-test--command-output 'emacsvox-speak-line) "Pears")
+                      (search-forward "Pearsauce")
+                      (should-not (emacsvox-aural--password-at-p (match-beginning 0)))))
+                (kill-buffer "*Python Doc*")))))))))
+
+(ert-deftest emacsvox-elpy-definitions-report-results-without-the-regexp ()
+  "Keep the exact match count and the selected result's marks."
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((source (current-buffer)) (emacsvox-speak-messages t) (inhibit-message nil))
+        (pcase-dolist (`(,text ,expected)
+                       '(("def Pears():\n    pass\nclass Apple:\n    pass\n" "2 matches")
+                         ("x = 1\n" "no matches")))
+          (switch-to-buffer source)
+          (erase-buffer)
+          (insert text)
+          (goto-char 1)
+          (when (search-forward "Pears" nil t)
+            (overlay-put (make-overlay (- (point) 5) (point)) 'secret t))
+          (let ((out (emacsvox-test--command-output 'elpy-occur-definitions)))
+            (unwind-protect
+                (progn
+                  (should (string-search expected (car out)))
+                  (should-not (string-search "async" (car out)))
+                  (should-not (string-search "/progress." (car out)))
+                  (when (string-prefix-p "def " text)
+                    (should (string-search "/open-object." (car out)))
+                    (goto-char (text-property-not-all 1 (point-max) 'occur-target nil))
+                    (emacsvox-test--check-live-only
+                     (emacsvox-test--command-output 'emacsvox-speak-line) "Pears")))
+              (kill-buffer "*Occur*"))))))))
+
 (ert-deftest emacsvox-elpy-selection-reports-the-marked-lines ()
   "A block selection can leave point where it started."
   (with-temp-buffer

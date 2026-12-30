@@ -40,6 +40,9 @@
 
 (declare-function emacsvox-speak--destination-text "emacsvox-speak-status" ())
 (declare-function emacsvox--navigate-diagnostic "emacsvox-advice-messages")
+(declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
+(defvar emacsvox--message-presenter)
+(defvar python-dotty-syntax-table)
 
 ;;;  Advice Interactive Commands:
 
@@ -57,7 +60,7 @@
   "Source buffer and bounds while Elpy prepares a shell submission.")
 
 (defconst emacsvox-elpy--started-targets
-  (append '(elpy-check elpy-occur-definitions elpy-rgrep-symbol)
+  (append '(elpy-check elpy-rgrep-symbol)
           emacsvox-elpy--submission-targets)
   "Elpy commands that start checking, searching, or code execution.")
 
@@ -247,15 +250,73 @@ Elpy dedents, abbreviates and inserts continuation prompts."
        :code-operation-kind elpy-disable)
      'state-change 'off)))
 
-(defun emacsvox--advice-elpy-doc-after (&rest _)
-  "Report displaying Elpy documentation."
-  (when (ems-interactive-p 'elpy-doc)
-    (emacsvox-elpy--submit-message
-     "Displayed help in other window"
-     '(:role code-construct
-       :events (focus-entered)
-       :syntax-role documentation)
-     'navigation 'help)))
+(defun emacsvox-elpy--identifier ()
+  "Keep the speech marks on the dotted name Elpy looks up at point."
+  (with-syntax-table python-dotty-syntax-table
+    (when-let* ((range (bounds-of-thing-at-point 'symbol)))
+      (emacsvox--protect-choice-text
+       (buffer-substring-no-properties (car range) (cdr range))
+       (car range) (cdr range)))))
+
+(defun emacsvox-elpy--documentation (original &rest args)
+  "Keep marks on the name in the Help window shown by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'elpy-doc))
+      (apply original args)
+    (let ((doc (symbol-function 'elpy-rpc-get-docstring))
+          (pydoc (symbol-function 'elpy-rpc-get-pydoc-documentation))
+          name)
+      ;; Elpy can retry from the enclosing call, then prompt for a name.
+      (cl-letf (((symbol-function 'elpy-rpc-get-docstring)
+                 (lambda (&rest options)
+                   (setq name (emacsvox-elpy--identifier))
+                   (apply doc options)))
+                ((symbol-function 'elpy-rpc-get-pydoc-documentation)
+                 (lambda (input &rest options)
+                   (let ((source (emacsvox-elpy--identifier)))
+                     (setq name
+                           (if (and (equal input source)
+                                    (not (emacsvox-aural--marked-string-p input)))
+                               source input)))
+                   (apply pydoc input options))))
+        (prog1 (apply original args)
+          (when-let* ((window (get-buffer-window "*Python Doc*")))
+            (let ((selected (eq window (selected-window))))
+              (with-selected-window window
+                (when (stringp name)
+                  (emacsvox--protect-symbol-copies name (point-min) (point-max))
+                  (when-let* ((leaf (car (last (split-string name "\\." t))))
+                              ((not (equal name leaf))))
+                    (emacsvox--protect-symbol-copies leaf (point-min) (point-max))))
+                (emacsvox-elpy--submit-text
+                 (if selected (emacsvox-speak--destination-text)
+                   "Displayed help in other window")
+                 '(:role code-construct :events (focus-entered)
+                   :syntax-role documentation)
+                 'navigation 'help)))))))))
+
+(defun emacsvox-elpy--definitions (original &rest args)
+  "Read the result of ORIGINAL with ARGS without Elpy's internal regexp."
+  (if (not (ems-interactive-p 'elpy-occur-definitions))
+      (apply original args)
+    (let* (count
+           (outer emacsvox--message-presenter)
+           (emacsvox--message-presenter
+            (lambda (arguments result)
+              (or (and outer (funcall outer arguments result))
+                  (when (equal (car arguments) "Searched %d %s%s; %s %s%s")
+                    (when (and emacsvox-speak-messages (not inhibit-message)
+                               (stringp result)
+                               (not (and (bound-and-true-p ems--message-filter)
+                                         (string-match-p ems--message-filter result))))
+                      (setq count (format "%s %s" (nth 4 arguments) (nth 5 arguments))))
+                    t)))))
+      (prog1 (apply original args)
+        (with-current-buffer (window-buffer)
+          (when (or count (derived-mode-p 'occur-mode))
+            (emacsvox-elpy--submit-text
+             (string-join (delq nil (list (emacsvox-speak--destination-text) count)) " ")
+             '(:role code-construct :events (focus-entered) :syntax-role destination)
+             'navigation (when (derived-mode-p 'occur-mode) 'open-object))))))))
 
 (defconst emacsvox-elpy--navigation-targets
   '(elpy-flymake-next-error elpy-flymake-previous-error
@@ -330,7 +391,8 @@ Elpy dedents, abbreviates and inserts continuation prompts."
   (append emacsvox-elpy--task-targets
           emacsvox-elpy--destination-targets
           (remq 'elpy-shell-send-statement-and-step emacsvox-elpy--step-targets)
-          '(elpy-enable elpy-disable elpy-doc elpy-shell--flash-and-message-region
+          '(elpy-enable elpy-disable elpy-doc elpy-occur-definitions
+            elpy-shell--flash-and-message-region
             elpy-shell--python-shell-send-string-echo-advice)
           emacsvox-elpy--movement-targets)
   "Current Elpy targets that receive native advice.")
@@ -339,6 +401,8 @@ Elpy dedents, abbreviates and inserts continuation prompts."
   "Install native advice after the optional Elpy package loads."
   (dolist (target emacsvox-elpy--advice-targets)
     (let* ((around (cond
+                    ((eq target 'elpy-doc) #'emacsvox-elpy--documentation)
+                    ((eq target 'elpy-occur-definitions) #'emacsvox-elpy--definitions)
                     ((memq target emacsvox-elpy--movement-targets)
                      (apply-partially #'emacsvox-elpy--move target))
                     ((or (memq target emacsvox-elpy--submission-targets)
