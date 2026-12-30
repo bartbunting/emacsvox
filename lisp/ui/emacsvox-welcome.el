@@ -57,6 +57,9 @@ automated speech checks, and sessions already in use keep their current buffer."
 (defvar emacsvox-welcome--offered nil)
 (defvar emacsvox-welcome--initial-input nil)
 (defvar emacsvox-welcome--timer nil)
+(defvar emacsvox-welcome--windows-installation nil
+  "Pair of installed Omnivox and setup paths from the Windows launcher.")
+(defvar emacsvox-windows--clean nil)
 
 (defun emacsvox-welcome--preference-file ()
   "Return the preference file for the current profile."
@@ -75,6 +78,8 @@ automated speech checks, and sessions already in use keep their current buffer."
 (defun emacsvox-welcome-toggle-startup ()
   "Toggle and persist the startup welcome choice in this Emacs profile."
   (interactive)
+  (when emacsvox-windows--clean
+    (user-error "Restart without -Clean to change your welcome preference"))
   (let* ((enabled (not (emacsvox-welcome--enabled-p)))
          (file (emacsvox-welcome--preference-file)) temporary)
     (make-directory (file-name-directory file) t)
@@ -130,6 +135,37 @@ automated speech checks, and sessions already in use keep their current buffer."
   "Getting started.  TAB and Shift-TAB choose actions; RET activates; q returns."
   (setq-local truncate-lines nil))
 
+(defun emacsvox-welcome--windows-integration ()
+  "Show startup forms for this installation without editing any files."
+  (pcase-let* ((`(,server . ,setup) emacsvox-welcome--windows-installation)
+               (snippet (format "(setenv \"TTS_PROGRAM\" %S)\n(load-file %S)\n"
+                                server setup))
+               (buffer (get-buffer-create "*Emacsvox Windows Integration*")))
+    (with-current-buffer buffer
+      (emacsvox-welcome-mode)
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert "Integrate with my existing Emacs\n\n"
+                "You can keep using the standalone desktop without changing anything.\n"
+                "For your own configuration, use Windows Emacs " emacs-version
+                " to match the compiled files.\n"
+                "Review these lines and add them once to your personal init file.\n"
+                "Your standalone Customize settings stay in their own profile.\n\n")
+        (insert-text-button
+         "Copy startup lines" 'follow-link t
+         'action (lambda (_)
+                   (kill-new snippet)
+                   (tts-speak "Startup lines copied. Your init file is unchanged.")))
+        (insert "\n\n" snippet
+                "\nRestart your usual Emacs and press C-e l to hear a line.\n"
+                "To undo, remove both lines and restart. After an upgrade, check the paths again.\n"
+                "Press q to return to the welcome screen.\n")
+        (goto-char (point-min))))
+    (pop-to-buffer-same-window buffer)
+    (tts-speak
+     (format "Integrate with Windows Emacs %s. Read with the arrows. Tab, then Enter copies the startup lines. q returns."
+             emacs-version))))
+
 (defun emacsvox-welcome--render ()
   "Render the welcome page without playing speech."
   (let ((inhibit-read-only t))
@@ -137,25 +173,34 @@ automated speech checks, and sessions already in use keep their current buffer."
     (insert "Welcome to Emacsvox\n\n"
             "Emacsvox speaks as you work in Emacs.\n"
             "TAB / Shift-TAB: choose an action. RET: activate. q: return.\n\n")
+    (when emacsvox-windows--clean
+      (insert "Clean diagnostic session. Restart normally to use your saved settings.\n\n"))
     (dolist (entry '(("Test speech" . emacsvox-welcome-test-speech)
                      ("Adjust speech rate" . tts-set-rate)
                      ("Adjust volumes and output" . emacsvox-welcome-output)
                      ("Choose voices and engines" . emacsvox-welcome-voices)
                      ("Emacs tutorial" . help-with-tutorial)
-                     ("Emacsvox manual" . emacsvox-open-info)
-                     ("Start using Emacs" . quit-window)))
+                     ("Emacsvox manual" . emacsvox-open-info)))
       (insert-text-button (car entry) 'follow-link t
                           'action (lambda (_) (call-interactively (cdr entry))))
       (insert "\n"))
+    (when emacsvox-welcome--windows-installation
+      (insert-text-button "Integrate with my existing Emacs" 'follow-link t
+                          'action (lambda (_) (emacsvox-welcome--windows-integration)))
+      (insert "\n"))
+    (insert-text-button "Start using Emacs" 'follow-link t
+                        'action (lambda (_) (quit-window)))
+    (insert "\n")
     (insert "\nBasic keys\n"
             "Arrow keys move and speak. C-e l speaks the current line.\n"
             "C-e s stops speech. C-e H opens voices, sounds and settings.\n"
             "C-h t opens the Emacs tutorial. C-h C-e describes Emacsvox.\n"
             "C-g cancels an unfinished command. C-x C-c exits Emacs.\n\n")
-    (insert-text-button
-     (format "[%s] Show this welcome screen at startup"
-             (if (emacsvox-welcome--enabled-p) "X" " "))
-     'follow-link t 'action (lambda (_) (emacsvox-welcome-toggle-startup)))
+    (unless emacsvox-windows--clean
+      (insert-text-button
+       (format "[%s] Show this welcome screen at startup"
+               (if (emacsvox-welcome--enabled-p) "X" " "))
+       'follow-link t 'action (lambda (_) (emacsvox-welcome-toggle-startup))))
     (insert "\nReopen at any time with C-h W or M-x emacsvox-welcome.\n")
     (goto-char (point-min))))
 
@@ -168,7 +213,10 @@ automated speech checks, and sessions already in use keep their current buffer."
       (emacsvox-welcome-mode)
       (emacsvox-welcome--render))
     (pop-to-buffer-same-window buffer)
-    (tts-speak "Welcome to Emacsvox. Press Tab to choose an action, Enter to open it, or q to return.")))
+    (tts-speak (concat (if emacsvox-windows--clean
+                           "Clean diagnostic session. "
+                         "Welcome to Emacsvox. ")
+                       "Press Tab to choose an action, Enter to open it, or q to return."))))
 
 (defun emacsvox-welcome--maybe-show ()
   "Offer welcome once after startup and speech readiness, before user activity."

@@ -674,8 +674,12 @@ that failed rather than adding configuration at several layers at once.
 :DESCRIPTION: Add Emacsvox to personal configuration safely.
 :END:
 
-After [[*Confirming First Speech][Confirming First Speech]] succeeds, add these forms to your init file,
-replacing the example path with the checkout's absolute path:
+On native Windows, the [[windows-startup-options][standalone desktop]] can show you the startup lines
+with your installed paths. You can also keep using its separate profile.
+
+On GNU/Linux, macOS or WSL2, [[*Confirming First Speech][confirm first speech]] before editing
+your init file. Add these forms and replace the example path with the
+checkout's absolute path.
 
 #+begin_src emacs-lisp
 (setenv "TTS_PROGRAM" "omnivox")

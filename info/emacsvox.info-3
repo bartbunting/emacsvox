@@ -2350,6 +2350,11 @@ manual route requires an existing native Emacs.  Neither Setup nor the
 guided installation requires WSL, Docker, Rust, or a system MSYS2
 installation.
 
+   Both installers give you a standalone desktop for everyday use.  You
+can also use the same installation from your own Emacs configuration.
+Try speech in the standalone desktop first, then choose *note how to
+start Emacsvox: windows-startup-options.
+
 16.4.1 Using a Windows Setup Build
 ----------------------------------
 
@@ -2455,7 +2460,7 @@ the installation:
      .\bin\emacsvox.ps1 -Check
      .\bin\emacsvox.ps1
 
-   The last command opens the isolated desktop with Windows speech by
+   The last command opens the standalone desktop with Windows speech by
 default.  ‘OMNIVOX_ENGINE’ remains an explicit selection for separately
 configured engines.  Native optional-engine installation, ARM64, and
 other native roles are not supplied by this guided installer.
@@ -2469,7 +2474,45 @@ directory; unknown partial trees are not overwritten.
    Muting JAWS speech does not disable its shortcuts.  If ‘M-<’ or ‘M->’
 is intercepted, try ‘JAWSKey+3’ before the key.
 
-16.4.3 Manual Native Installation
+16.4.3 Choose how to start Emacsvox on Windows
+----------------------------------------------
+
+Open Emacsvox from the Start menu after Setup, or run
+‘.\bin\emacsvox.ps1’ from the guided installation.  This leaves your
+personal Emacs init file alone.  Options you save with Customize go into
+‘emacsvox-customizations.el’ in the installation's ‘profile’ directory.
+The same profile survives an upgrade.  A change made only for the
+current buffer lasts until you close it.
+
+   To use your own Emacs configuration, start the standalone desktop and
+press ‘C-h W’.  Choose _Integrate with my existing Emacs_ and press
+‘<RET>’.  Read the startup lines with the arrows.  Press ‘<TAB>’ to hear
+_Copy startup lines_ and ‘<RET>’ to copy them.  Press ‘q’ to return.
+Your init file is still unchanged.
+
+   Use the Windows Emacs version shown on the screen so the compiled
+files match.  Paste the lines once into your personal init file, save it
+and restart your usual Emacs.  Press ‘C-e l’ to hear a line.  Each
+profile has its own Customize settings.  Personal palettes and routing
+profiles under ‘~/.emacsvox/’ are shared when both sessions use the same
+home directory.  After upgrading, check the paths on the welcome screen
+and replace the lines if they changed.  Remove both lines to undo the
+integration or before uninstalling Emacsvox.
+
+   If speech fails after a settings change, try a clean diagnostic
+session.  From a guided checkout run ‘.\bin\emacsvox.ps1 -Clean’.  For
+the default Setup installation, run this command in PowerShell.
+
+     & "$env:LOCALAPPDATA\Emacsvox\Desktop Dev\Launcher\Start.ps1" -Clean
+
+   The welcome screen announces a clean session.  It uses a temporary
+profile and skips your saved Customize options, personal palettes,
+routing profiles, personal sound packs and Omnivox configuration.
+Customize saves are disabled.  Compare the same reading task, then start
+normally without ‘-Clean’ to use your settings again.  The separate
+‘-Check’ command runs the two speech tests and closes its test session.
+
+16.4.4 Manual Native Installation
 ---------------------------------
 
 This route requires native Emacs 30.2 or newer already installed.  It

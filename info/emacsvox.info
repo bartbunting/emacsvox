@@ -16,9 +16,9 @@ This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 Indirect:
 emacsvox.info-1: 384
-emacsvox.info-2: 304763
-emacsvox.info-3: 608789
-emacsvox.info-4: 944565
+emacsvox.info-2: 305228
+emacsvox.info-3: 609417
+emacsvox.info-4: 947526
 
 Tag Table:
 (Indirect)
@@ -26,345 +26,346 @@ Node: Top384
 Node: Introduction2491
 Node: Emacs Key Notation3608
 Node: Where To Begin8510
-Node: Using This Manual12634
-Node: Answering Emacs Prompts13738
-Node: Filenames And Example Commands17810
-Node: Manual Reading Routes20655
-Node: Finding Help In Info23000
-Node: Manual Editions And Formats25853
-Node: Installation26959
-Ref: debian-installation29321
-Node: Obtaining Emacsvox32001
-Ref: wsl-guided-installation36229
-Node: Installing Remote Emacsvox37952
-Node: Updating Emacsvox Under WSL241827
-Node: Building And Testing The Speech Server44922
-Node: Quick Installation47712
-Node: Confirming First Speech50157
-Node: Recovering From No Speech54329
-Node: Persistent Startup58360
-Node: Guided Tutorial59543
-Node: Tutorial Practice Buffer62097
-Node: Tutorial Reading65069
-Node: Tutorial Editing67491
-Node: Tutorial Help And Buffers70114
-Node: Tutorial Structured Navigation72521
-Node: Tutorial Temporary Settings76230
-Node: Tutorial Voice Experiments79987
-Node: Tutorial Exercise Answers85604
-Ref: tutorial-answer-186058
-Ref: tutorial-answer-286635
-Ref: tutorial-answer-387222
-Ref: tutorial-answer-487895
-Ref: tutorial-answer-588509
-Ref: tutorial-answer-689100
-Node: Tutorial Next Steps90019
-Node: Basic Usage91560
-Node: Overview94609
-Node: Working95367
-Ref: Working-Footnote-198115
-Ref: Working-Footnote-298201
-Node: Reading98301
-Ref: wrapped-row-reading101984
-Node: Reading Without Moving Point106255
-Node: Reading From Point109359
-Node: Delayed Phonetic Reading111637
-Node: Editing Text With Speech112702
-Node: Selecting Text With Speech114767
-Node: Copying Text Between Buffers117386
-Node: Moving Text Safely120217
-Node: Choosing Earlier Copied Text122412
-Node: Recovering Text Edits125575
-Node: Copying Through The Clipboard127597
-Node: Searching And Replacing Text129162
-Node: Reviewing Text Replacements130566
-Node: Speech System133128
-Node: Controlling Echo134349
-Node: Speech Output Control135090
-Ref: Use The Indentation Menu136884
-Ref: Hear symbols in filenames and code138646
-Ref: most-punctuation138682
-Ref: Edit Punctuation Pronunciations139828
-Ref: Save And Activate Changes142144
-Ref: activate-host-punctuation142171
-Ref: Choose where a word pronunciation applies144818
-Ref: Work With Named Profiles146508
-Node: Miscellaneous148708
-Node: Voice-lock151486
-Node: Status Information152457
-Node: Using Online Help154668
-Node: Audio Desktop163942
-Node: Desktop Objects165118
-Node: Working With Windows167412
-Node: Reference And Draft Windows169515
-Node: Closing Windows Safely172620
-Node: Object Oriented Desktop174070
-Node: Context-Sensitive Interaction174978
-Node: Aural Presentation178407
-Node: Choosing A Presentation Change181626
-Node: Aural Home185911
-Node: Previewing An Installed Voice186547
-Node: Returning From Settings187796
-Ref: Navigate menus and read Help189867
-Ref: settings-menu-navigation189897
-Ref: Review an item without changing the selection192617
-Ref: settings-menu-review192664
-Ref: Choose navigation and announcement preferences195127
-Node: Finding Settings And Actions197630
-Node: Presentation Model204612
-Node: Presentation Modalities208509
-Node: Explaining Presentation210019
-Node: Adjusting Presentation222521
-Node: Heading Voice Walkthrough224521
-Node: Guided Feedback Changes227299
-Node: Choosing A Voice For An Item232492
-Node: Managing Feedback Rules234359
-Node: Presentation Options236087
-Node: Voices And Routing236926
-Node: Personal Palette Walkthrough242598
-Node: Palette Inheritance Walkthrough245477
-Node: Renaming Voices And Palettes247761
-Node: Editing Named Voices249214
-Ref: voice-saving-procedure255587
-Node: Changing A Palette Physical Voice257406
-Node: Voice Adjustments260209
-Node: Voice Fallbacks264417
-Ref: Work with engine-specific parameters267734
-Node: Voices In Context269948
-Node: Emoji Speech Names272489
-Node: Installed Voices And Engines277824
-Ref: reading-language280078
-Node: Physical Voice Experiments288765
-Node: Keeping A Voice Experiment290946
-Node: Speech Engine Preferences293342
-Ref: Edit Saved Engine Configuration293839
-Ref: Choose The Shared Preferred Engine295195
-Node: Sounds And Space296749
-Ref: mail-quotation-levels301887
-Node: Sound Pack Walkthrough304763
-Node: Changing One Sound306140
-Node: Changing Tones307611
-Node: Spatial Presentation Controls309218
-Node: Personal Sound Packs311988
-Node: Aural Speech Output318391
-Node: Reading Scope And Punctuation319555
-Ref: Adjust reading controls321673
-Ref: reading-controls-and-filters321698
-Ref: Filter text and adjust speech boundaries323430
-Ref: reading-filters323472
-Ref: Choose Unicode exceptions326285
-Ref: Use Emacs word and phrase dictionaries327306
-Ref: Adjust indentation feedback329823
-Ref: Set capitalisation feedback and its beeps332562
-Ref: Choose spelling feedback336933
-Ref: Use the shared tone editor339743
-Ref: spelling-tone-editor339771
-Ref: Try a tone without changing live feedback342525
-Ref: Shape the pitch and waveform344543
-Ref: Shape loudness with an envelope346252
-Ref: Reuse a tone through presets348929
-Ref: Apply save or discard the draft349966
-Ref: When a tone cannot be played351578
-Ref: Choose typing and point feedback352265
-Ref: Hear Caps Lock state while typing353549
-Ref: caps-lock-feedback353584
-Node: Notification Routing356257
-Node: Output Volumes359631
-Node: Integration Speech Settings360770
-Ref: Integration speech settings360973
-Ref: Shell/comint Term EAT and Ghostel361876
-Ref: Shell/comint and EAT361913
-Ref: Agent Shell Org and EWW363066
-Ref: Notmuch and shared choice-list navigation364242
-Node: Presentation Profiles365124
-Node: Presentation Profile Walkthrough367637
-Node: Saving And Startup369587
-Ref: Try a change or leave it unfinished370384
-Ref: Store a voice without changing today's setup370819
-Ref: Use a saved voice or setup now371233
-Ref: Start the next session with it371790
-Ref: Share a palette or make a backup372953
-Node: Sharing Voice Palettes373409
-Node: Presentation Troubleshooting374603
-Ref: speech-status378481
-Node: Saved Voice Change Not Audible380253
-Node: Settings Lost After Restart382389
-Node: Feedback Differs Between Buffers384748
-Node: Aural Doctor Inspection386991
-Node: Inspecting Changed Settings388347
-Node: Reporting Speech Problems389689
-Node: Recovering Aural Changes391323
-Node: Unconfirmed Speech Changes392578
-Node: Voice Lock394199
-Node: Emacs Packages397711
-Node: Working With Files400353
-Node: Opening A Document401520
-Node: Saving A Working Copy403520
-Node: Browsing Files With Dired406064
-Node: Document Authoring410013
-Node: Writing An Org Document411187
-Node: Reviewing An Org Document413229
-Ref: flyspell-corrections416690
-Node: Structured Editing417464
-Node: Browsing Structure418482
-Ref: mermaid-flowcharts421071
-Ref: managed-muggles422189
-Node: Reading Markdown And Org Tables431798
-Node: Web Browsing444922
-Node: Opening A Web Page446626
-Node: Navigating A Web Page448171
-Ref: eww-html-tables449843
-Node: Following Web Links450719
-Node: Recovering A Web Page453377
-Node: Messaging456167
-Node: Editing Code456682
-Node: Development Environment457201
-Node: Desktop Management460533
-Node: Personal Information Management461013
-Node: Desktop Applications461815
-Ref: Prepare the isolated OCR environment464504
-Ref: Recognise and read a document466806
-Ref: Configure recognition and diagnose the adapter467965
-Node: Notmuch Mail470174
-Node: Starting Notmuch471861
-Node: Notmuch Hello And Searches472485
-Ref: Refresh an existing result474689
-Ref: Choose less automatic feedback475064
-Node: Notmuch Search Results475859
-Ref: notmuch-reply-tree477704
-Node: Notmuch Messages And Attachments479850
-Ref: notmuch-html-tables485839
-Node: Notmuch Tags And Archiving487903
-Node: Notmuch Speech And Privacy489234
-Ref: Notmuch fields and privacy489462
-Node: Notmuch Support Boundaries494976
-Node: Notmuch Troubleshooting496253
-Node: Agent Shell497207
-Node: Starting An Agent Shell Session499057
-Node: Answering Agent Questions512167
-Node: Agent Shell Speech And Privacy515694
-Ref: agent-shell-frame-subscriptions517343
-Node: Agent Shell Permissions522557
-Node: Reading Agent Responses524419
-Node: Agent Shell Transcript Navigation525856
-Node: Agent Shell Source Blocks531803
-Ref: agent-shell-text-trees532757
-Node: Agent Shell Tables537896
-Node: Agent Shell Recovery544147
-Node: Terminal Speech545762
-Node: EAT Automatic Feedback550338
-Node: Terminal Running Output553144
-Node: Terminal Command Status557521
-Node: Terminal Interpreters560827
-Node: Terminal Input Feedback563308
-Node: Terminal Screen Changes567808
-Node: EAT Terminal Completion569741
-Node: EAT Screen Review573205
-Node: Terminal Command Output581766
-Node: Frozen Terminal Review586041
-Ref: terminal-regions588307
-Node: EAT Feedback Preferences591323
-Node: Terminal Privacy595975
-Node: Terminal Multiplexers599220
-Node: Terminal Multiplexer Settings608789
-Node: tmux Controls610719
-Node: GNU Screen Controls615673
-Node: EAT Full-screen Applications619808
-Node: Terminal Pager622519
-Node: Terminal Finder624456
-Node: Terminal Process Lists625551
-Node: Midnight Commander628480
-Node: Terminal Dialogues631436
-Node: Interactive Git Staging633197
-Node: Terminal Mixer634555
-Node: Terminal Display Recovery635807
-Node: Nano in EAT637992
-Node: Vim in EAT641597
-Node: Vim navigation644004
-Node: Vim editing and selection647787
-Node: Vim search and command results651712
-Node: Vim over SSH or inside tmux653663
-Node: EAT Terminal Access656297
-Node: EAT Input Modes657888
-Node: EAT Empty Return660754
-Node: EAT Shell Integration661943
-Node: EAT Passwords And Privacy662964
-Node: EAT Clipboard Trust666788
-Node: EAT Display Limits668394
-Node: EAT In Eshell672191
-Node: Ghostel Terminal Access673143
-Node: Ghostel Input Modes675163
-Node: Ghostel Reports677354
-Node: Ghostel Display679400
-Node: Ghostel Privacy680544
-Node: Running Terminal Based Applications681690
-Node: Starting Term682854
-Node: Term Input Modes683963
-Node: Term Speech Feedback686210
-Node: Reviewing The Term Screen687750
-Node: Term Help And Recovery691237
-Node: Speech Backends692324
-Node: Supported Platform Routes694257
-Node: Installing An Omnivox Release Binary698578
-Node: Installing An Omnivox Windows Release Under WSL2705219
-Node: Optional Omnivox Engine Modules710176
-Ref: Inspect running engines710598
-Ref: Browse voices and variants712849
-Ref: Install and activate voice packages716294
-Ref: Remove or import managed voices719798
-Ref: Configure and check an engine720979
-Ref: Manage the installed Omnivox release723084
-Node: Trying Native Windows Emacsvox729015
-Ref: Download And Verify Omnivox735752
-Ref: Install And Check The Native Server737452
-Ref: Start Native Emacsvox738917
-Ref: Verify Speech And Report Problems739788
-Node: Installing Omnivox From Source742104
-Node: Building Omnivox For WSL2743533
-Node: Selecting And Checking Omnivox749208
-Ref: Remote workstation speech setup755453
-Ref: remote-frame-speech758408
-Ref: iphone-speech-preview760272
-Node: Compatibility Speech Servers761254
-Node: Backend Diagnostics And Ownership762869
-Node: Emacsvox Keyboard Commands768569
-Node: Everyday Reading Commands770229
-Node: Everyday Editing Commands772997
-Node: Everyday Workspace Commands776368
-Node: Everyday Help Commands778773
-Node: Everyday Speech Commands780983
-Node: Emacsvox Key Prefixes782820
-Node: Finding Tasks786593
-Node: Finding Reading Tasks787955
-Node: Finding Editing Tasks790742
-Node: Finding Voice Tasks792275
-Node: Finding Settings Tasks794434
-Node: Finding Application Tasks796380
-Node: Finding Problem Tasks800343
-Node: Emacsvox Terminology803547
-Node: Working Context Terms804968
-Node: Editing Terms807856
-Node: Presentation Resource Terms810827
-Node: Speech And Settings Terms812929
-Node: Copyright814771
-Node: Acknowledgments815354
-Node: Developer Guide816380
-Node: Documentation Maintenance820434
-Node: Speech Server Protocols826539
-Ref: Testing A Direct Legacy Server838187
-Ref: Commands That Queue Output838746
-Ref: Commands That Set State841978
-Node: Integration Maintenance844449
-Ref: Background startup ownership and failure recovery860557
-Ref: Supported Emacs versions863710
-Ref: Native Windows builds866947
-Ref: Offline Windows development bundle869163
-Ref: Public Windows installer previews878184
-Ref: Remote preview validation881248
-Ref: Internal ownership and renderer tests906150
-Ref: Upstream contract layers910234
-Node: Authoring Sound Packs944565
-Node: Concept Index948738
+Node: Using This Manual12891
+Node: Answering Emacs Prompts13995
+Node: Filenames And Example Commands18067
+Node: Manual Reading Routes20912
+Node: Finding Help In Info23257
+Node: Manual Editions And Formats26110
+Node: Installation27216
+Ref: debian-installation29578
+Node: Obtaining Emacsvox32258
+Ref: wsl-guided-installation36486
+Node: Installing Remote Emacsvox38209
+Node: Updating Emacsvox Under WSL242084
+Node: Building And Testing The Speech Server45179
+Node: Quick Installation47969
+Node: Confirming First Speech50414
+Node: Recovering From No Speech54586
+Node: Persistent Startup58617
+Node: Guided Tutorial60008
+Node: Tutorial Practice Buffer62562
+Node: Tutorial Reading65534
+Node: Tutorial Editing67956
+Node: Tutorial Help And Buffers70579
+Node: Tutorial Structured Navigation72986
+Node: Tutorial Temporary Settings76695
+Node: Tutorial Voice Experiments80452
+Node: Tutorial Exercise Answers86069
+Ref: tutorial-answer-186523
+Ref: tutorial-answer-287100
+Ref: tutorial-answer-387687
+Ref: tutorial-answer-488360
+Ref: tutorial-answer-588974
+Ref: tutorial-answer-689565
+Node: Tutorial Next Steps90484
+Node: Basic Usage92025
+Node: Overview95074
+Node: Working95832
+Ref: Working-Footnote-198580
+Ref: Working-Footnote-298666
+Node: Reading98766
+Ref: wrapped-row-reading102449
+Node: Reading Without Moving Point106720
+Node: Reading From Point109824
+Node: Delayed Phonetic Reading112102
+Node: Editing Text With Speech113167
+Node: Selecting Text With Speech115232
+Node: Copying Text Between Buffers117851
+Node: Moving Text Safely120682
+Node: Choosing Earlier Copied Text122877
+Node: Recovering Text Edits126040
+Node: Copying Through The Clipboard128062
+Node: Searching And Replacing Text129627
+Node: Reviewing Text Replacements131031
+Node: Speech System133593
+Node: Controlling Echo134814
+Node: Speech Output Control135555
+Ref: Use The Indentation Menu137349
+Ref: Hear symbols in filenames and code139111
+Ref: most-punctuation139147
+Ref: Edit Punctuation Pronunciations140293
+Ref: Save And Activate Changes142609
+Ref: activate-host-punctuation142636
+Ref: Choose where a word pronunciation applies145283
+Ref: Work With Named Profiles146973
+Node: Miscellaneous149173
+Node: Voice-lock151951
+Node: Status Information152922
+Node: Using Online Help155133
+Node: Audio Desktop164407
+Node: Desktop Objects165583
+Node: Working With Windows167877
+Node: Reference And Draft Windows169980
+Node: Closing Windows Safely173085
+Node: Object Oriented Desktop174535
+Node: Context-Sensitive Interaction175443
+Node: Aural Presentation178872
+Node: Choosing A Presentation Change182091
+Node: Aural Home186376
+Node: Previewing An Installed Voice187012
+Node: Returning From Settings188261
+Ref: Navigate menus and read Help190332
+Ref: settings-menu-navigation190362
+Ref: Review an item without changing the selection193082
+Ref: settings-menu-review193129
+Ref: Choose navigation and announcement preferences195592
+Node: Finding Settings And Actions198095
+Node: Presentation Model205077
+Node: Presentation Modalities208974
+Node: Explaining Presentation210484
+Node: Adjusting Presentation222986
+Node: Heading Voice Walkthrough224986
+Node: Guided Feedback Changes227764
+Node: Choosing A Voice For An Item232957
+Node: Managing Feedback Rules234824
+Node: Presentation Options236552
+Node: Voices And Routing237391
+Node: Personal Palette Walkthrough243063
+Node: Palette Inheritance Walkthrough245942
+Node: Renaming Voices And Palettes248226
+Node: Editing Named Voices249679
+Ref: voice-saving-procedure256052
+Node: Changing A Palette Physical Voice257871
+Node: Voice Adjustments260674
+Node: Voice Fallbacks264882
+Ref: Work with engine-specific parameters268199
+Node: Voices In Context270413
+Node: Emoji Speech Names272954
+Node: Installed Voices And Engines278289
+Ref: reading-language280543
+Node: Physical Voice Experiments289230
+Node: Keeping A Voice Experiment291411
+Node: Speech Engine Preferences293807
+Ref: Edit Saved Engine Configuration294304
+Ref: Choose The Shared Preferred Engine295660
+Node: Sounds And Space297214
+Ref: mail-quotation-levels302352
+Node: Sound Pack Walkthrough305228
+Node: Changing One Sound306605
+Node: Changing Tones308076
+Node: Spatial Presentation Controls309683
+Node: Personal Sound Packs312453
+Node: Aural Speech Output318856
+Node: Reading Scope And Punctuation320020
+Ref: Adjust reading controls322138
+Ref: reading-controls-and-filters322163
+Ref: Filter text and adjust speech boundaries323895
+Ref: reading-filters323937
+Ref: Choose Unicode exceptions326750
+Ref: Use Emacs word and phrase dictionaries327771
+Ref: Adjust indentation feedback330288
+Ref: Set capitalisation feedback and its beeps333027
+Ref: Choose spelling feedback337398
+Ref: Use the shared tone editor340208
+Ref: spelling-tone-editor340236
+Ref: Try a tone without changing live feedback342990
+Ref: Shape the pitch and waveform345008
+Ref: Shape loudness with an envelope346717
+Ref: Reuse a tone through presets349394
+Ref: Apply save or discard the draft350431
+Ref: When a tone cannot be played352043
+Ref: Choose typing and point feedback352730
+Ref: Hear Caps Lock state while typing354014
+Ref: caps-lock-feedback354049
+Node: Notification Routing356722
+Node: Output Volumes360096
+Node: Integration Speech Settings361235
+Ref: Integration speech settings361438
+Ref: Shell/comint Term EAT and Ghostel362341
+Ref: Shell/comint and EAT362378
+Ref: Agent Shell Org and EWW363531
+Ref: Notmuch and shared choice-list navigation364707
+Node: Presentation Profiles365589
+Node: Presentation Profile Walkthrough368102
+Node: Saving And Startup370052
+Ref: Try a change or leave it unfinished370849
+Ref: Store a voice without changing today's setup371284
+Ref: Use a saved voice or setup now371698
+Ref: Start the next session with it372255
+Ref: Share a palette or make a backup373418
+Node: Sharing Voice Palettes373874
+Node: Presentation Troubleshooting375068
+Ref: speech-status378946
+Node: Saved Voice Change Not Audible380718
+Node: Settings Lost After Restart382854
+Node: Feedback Differs Between Buffers385376
+Node: Aural Doctor Inspection387619
+Node: Inspecting Changed Settings388975
+Node: Reporting Speech Problems390317
+Node: Recovering Aural Changes391951
+Node: Unconfirmed Speech Changes393206
+Node: Voice Lock394827
+Node: Emacs Packages398339
+Node: Working With Files400981
+Node: Opening A Document402148
+Node: Saving A Working Copy404148
+Node: Browsing Files With Dired406692
+Node: Document Authoring410641
+Node: Writing An Org Document411815
+Node: Reviewing An Org Document413857
+Ref: flyspell-corrections417318
+Node: Structured Editing418092
+Node: Browsing Structure419110
+Ref: mermaid-flowcharts421699
+Ref: managed-muggles422817
+Node: Reading Markdown And Org Tables432426
+Node: Web Browsing445550
+Node: Opening A Web Page447254
+Node: Navigating A Web Page448799
+Ref: eww-html-tables450471
+Node: Following Web Links451347
+Node: Recovering A Web Page454005
+Node: Messaging456795
+Node: Editing Code457310
+Node: Development Environment457829
+Node: Desktop Management461161
+Node: Personal Information Management461641
+Node: Desktop Applications462443
+Ref: Prepare the isolated OCR environment465132
+Ref: Recognise and read a document467434
+Ref: Configure recognition and diagnose the adapter468593
+Node: Notmuch Mail470802
+Node: Starting Notmuch472489
+Node: Notmuch Hello And Searches473113
+Ref: Refresh an existing result475317
+Ref: Choose less automatic feedback475692
+Node: Notmuch Search Results476487
+Ref: notmuch-reply-tree478332
+Node: Notmuch Messages And Attachments480478
+Ref: notmuch-html-tables486467
+Node: Notmuch Tags And Archiving488531
+Node: Notmuch Speech And Privacy489862
+Ref: Notmuch fields and privacy490090
+Node: Notmuch Support Boundaries495604
+Node: Notmuch Troubleshooting496881
+Node: Agent Shell497835
+Node: Starting An Agent Shell Session499685
+Node: Answering Agent Questions512795
+Node: Agent Shell Speech And Privacy516322
+Ref: agent-shell-frame-subscriptions517971
+Node: Agent Shell Permissions523185
+Node: Reading Agent Responses525047
+Node: Agent Shell Transcript Navigation526484
+Node: Agent Shell Source Blocks532431
+Ref: agent-shell-text-trees533385
+Node: Agent Shell Tables538524
+Node: Agent Shell Recovery544775
+Node: Terminal Speech546390
+Node: EAT Automatic Feedback550966
+Node: Terminal Running Output553772
+Node: Terminal Command Status558149
+Node: Terminal Interpreters561455
+Node: Terminal Input Feedback563936
+Node: Terminal Screen Changes568436
+Node: EAT Terminal Completion570369
+Node: EAT Screen Review573833
+Node: Terminal Command Output582394
+Node: Frozen Terminal Review586669
+Ref: terminal-regions588935
+Node: EAT Feedback Preferences591951
+Node: Terminal Privacy596603
+Node: Terminal Multiplexers599848
+Node: Terminal Multiplexer Settings609417
+Node: tmux Controls611347
+Node: GNU Screen Controls616301
+Node: EAT Full-screen Applications620436
+Node: Terminal Pager623147
+Node: Terminal Finder625084
+Node: Terminal Process Lists626179
+Node: Midnight Commander629108
+Node: Terminal Dialogues632064
+Node: Interactive Git Staging633825
+Node: Terminal Mixer635183
+Node: Terminal Display Recovery636435
+Node: Nano in EAT638620
+Node: Vim in EAT642225
+Node: Vim navigation644632
+Node: Vim editing and selection648415
+Node: Vim search and command results652340
+Node: Vim over SSH or inside tmux654291
+Node: EAT Terminal Access656925
+Node: EAT Input Modes658516
+Node: EAT Empty Return661382
+Node: EAT Shell Integration662571
+Node: EAT Passwords And Privacy663592
+Node: EAT Clipboard Trust667416
+Node: EAT Display Limits669022
+Node: EAT In Eshell672819
+Node: Ghostel Terminal Access673771
+Node: Ghostel Input Modes675791
+Node: Ghostel Reports677982
+Node: Ghostel Display680028
+Node: Ghostel Privacy681172
+Node: Running Terminal Based Applications682318
+Node: Starting Term683482
+Node: Term Input Modes684591
+Node: Term Speech Feedback686838
+Node: Reviewing The Term Screen688378
+Node: Term Help And Recovery691865
+Node: Speech Backends692952
+Node: Supported Platform Routes694885
+Node: Installing An Omnivox Release Binary699206
+Node: Installing An Omnivox Windows Release Under WSL2705847
+Node: Optional Omnivox Engine Modules710804
+Ref: Inspect running engines711226
+Ref: Browse voices and variants713477
+Ref: Install and activate voice packages716922
+Ref: Remove or import managed voices720426
+Ref: Configure and check an engine721607
+Ref: Manage the installed Omnivox release723712
+Node: Trying Native Windows Emacsvox729643
+Ref: windows-startup-options736438
+Ref: Download And Verify Omnivox738713
+Ref: Install And Check The Native Server740413
+Ref: Start Native Emacsvox741878
+Ref: Verify Speech And Report Problems742749
+Node: Installing Omnivox From Source745065
+Node: Building Omnivox For WSL2746494
+Node: Selecting And Checking Omnivox752169
+Ref: Remote workstation speech setup758414
+Ref: remote-frame-speech761369
+Ref: iphone-speech-preview763233
+Node: Compatibility Speech Servers764215
+Node: Backend Diagnostics And Ownership765830
+Node: Emacsvox Keyboard Commands771530
+Node: Everyday Reading Commands773190
+Node: Everyday Editing Commands775958
+Node: Everyday Workspace Commands779329
+Node: Everyday Help Commands781734
+Node: Everyday Speech Commands783944
+Node: Emacsvox Key Prefixes785781
+Node: Finding Tasks789554
+Node: Finding Reading Tasks790916
+Node: Finding Editing Tasks793703
+Node: Finding Voice Tasks795236
+Node: Finding Settings Tasks797395
+Node: Finding Application Tasks799341
+Node: Finding Problem Tasks803304
+Node: Emacsvox Terminology806508
+Node: Working Context Terms807929
+Node: Editing Terms810817
+Node: Presentation Resource Terms813788
+Node: Speech And Settings Terms815890
+Node: Copyright817732
+Node: Acknowledgments818315
+Node: Developer Guide819341
+Node: Documentation Maintenance823395
+Node: Speech Server Protocols829500
+Ref: Testing A Direct Legacy Server841148
+Ref: Commands That Queue Output841707
+Ref: Commands That Set State844939
+Node: Integration Maintenance847410
+Ref: Background startup ownership and failure recovery863518
+Ref: Supported Emacs versions866671
+Ref: Native Windows builds869908
+Ref: Offline Windows development bundle872124
+Ref: Public Windows installer previews881145
+Ref: Remote preview validation884209
+Ref: Internal ownership and renderer tests909111
+Ref: Upstream contract layers913195
+Node: Authoring Sound Packs947526
+Node: Concept Index951699
 
 End Tag Table
 

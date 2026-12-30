@@ -8,6 +8,14 @@ Maintained by Emacsvox Contributors.
 
 Released notes are preserved in [[file:NEWS-2026.12.0][NEWS for Emacsvox 2026.12.0]].
 
+** Choose how to start Emacsvox on Windows
+
+The standalone Windows desktop now remembers Customize settings in its
+own profile. Press ~C-h W~ and choose /Integrate with my existing Emacs/
+to review and copy startup lines for your personal init file. To try
+speech without your saved settings, start the PowerShell launcher with
+=-Clean=. Start normally to use your settings again.
+
 ** Check which voice spoke
 
 Press ~C-e H D v~ or run ~M-x emacsvox-speech-status RET~ after

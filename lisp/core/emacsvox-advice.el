@@ -2603,6 +2603,8 @@ TARGET identifies the command, STATE is its new value, and SETTING names it."
   ;; Check before suppressing its warning or changing saved-value properties.
   (require 'cus-edit)
   (unless user-init-file
+    (when (bound-and-true-p emacsvox-windows--clean)
+      (user-error "Settings were not saved. Restart without -Clean to save changes"))
     (user-error
      (concat "Settings were not saved. This session skipped normal initialization, "
              "possibly because of the -q option in your startup. "

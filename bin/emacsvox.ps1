@@ -1,10 +1,12 @@
 # Copyright (C) 2026 Emacsvox contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 [CmdletBinding()]
-param([switch]$Diagnose, [switch]$Check)
+param([switch]$Diagnose, [switch]$Check, [switch]$Clean)
 . (Join-Path $PSScriptRoot '..\utils\emacsvox-windows-common.ps1')
 Assert-NativeWindows
-if ($Diagnose -and $Check) { throw 'Choose either -Diagnose or -Check.' }
+if (($Diagnose -and $Check) -or ($Clean -and ($Check -or $Diagnose))) {
+    throw 'Choose only one of -Diagnose, -Check or -Clean.'
+}
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).ProviderPath
 Assert-WindowsLocalPath $root
 $configFile = Join-Path $root 'native-install.json'
@@ -23,11 +25,12 @@ Invoke-EmacsvoxNative $selected.Program @('-Q', '--batch', '--eval',
     (Get-EmacsvoxLoadExpression (Join-Path $root 'utils\emacsvox-native-bytecode.el')), '--funcall', 'emacsvox-native-bytecode-main') $environment | Out-Null
 Write-Host "Native Windows Emacs $($selected.Version): $($selected.Program)"
 Write-Host "Omnivox: $($config.Omnivox); engine: $($environment.OMNIVOX_ENGINE)"
-Write-Host "Isolated profile: $($config.Profile)"
+if ($Clean) { Write-Host 'Clean diagnostic session with a temporary profile.' }
+else { Write-Host "Standalone profile: $($config.Profile)" }
 if ($Diagnose) { Write-Host 'Speech was not tested.'; return }
 $arguments = @('-Q', '--no-splash', '--name', 'Emacsvox Native Windows',
     '--eval', (Get-EmacsvoxLoadExpression (Join-Path $root 'utils\emacsvox-windows-startup.el')))
-$data = @{ Root = $root; Profile = $config.Profile; Omnivox = $config.Omnivox; Result = $null }
+$data = @{ Root = $root; Profile = $config.Profile; Omnivox = $config.Omnivox; Result = $null; Clean = [bool]$Clean }
 if ($Check) {
     New-Item -ItemType Directory -Force $config.Logs | Out-Null
     $result = Join-Path $config.Logs ("native-startup-$([guid]::NewGuid().ToString('N')).txt")

@@ -236,6 +236,11 @@ start normal use.  Move between actions with ‘<TAB>’ and ‘S-<TAB>’,
 activate one with ‘<RET>’, and use ‘q’ to return.  Arrow keys read the
 instructions normally.
 
+   If you started the standalone Windows desktop, _Integrate with my
+existing Emacs_ shows the startup lines for your installation.  You can
+review and copy them without changing your init file.  See *note Windows
+startup options: windows-startup-options.
+
    Toggle _Show this welcome screen at startup_ to stop showing it
 automatically.  The choice is saved in this Emacs profile and survives
 application upgrades.  Open the screen again through Help's _Emacsvox
@@ -1229,9 +1234,13 @@ File: emacsvox.info,  Node: Persistent Startup,  Prev: Recovering From No Speech
 3.9 Persistent Startup
 ======================
 
-After *note Confirming First Speech: Confirming First Speech. succeeds,
-add these forms to your init file, replacing the example path with the
-checkout's absolute path:
+On native Windows, the *note standalone desktop:
+windows-startup-options. can show you the startup lines with your
+installed paths.  You can also keep using its separate profile.
+
+   On GNU/Linux, macOS or WSL2, *note confirm first speech: Confirming
+First Speech. before editing your init file.  Add these forms and
+replace the example path with the checkout's absolute path.
 
      (setenv "TTS_PROGRAM" "omnivox")
      (load-file "/path/to/emacsvox/lisp/emacsvox-setup.el")
