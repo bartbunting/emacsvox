@@ -34,6 +34,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-input-protection)
 (declare-function haskell-indentation-mode "ext:haskell-indentation" (&optional arg))
 (declare-function haskell-sort-imports-decl-points "ext:haskell-sort-imports" ())
@@ -208,24 +209,42 @@ including on continuation lines."
  '(haskell-align-imports haskell-auto-insert-module-template)
  #'emacsvox-haskell--task-feedback)
 
-(defun emacsvox-haskell--movement-feedback ()
-  "Speak after a large Haskell source movement."
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-line))
+(defvar emacsvox-haskell--navigating nil
+  "Non-nil while a Haskell lookup owns any interactive tag fallback.")
 
-(emacsvox-haskell--register-after-group
- '(
-   haskell-cabal-beginning-of-section haskell-cabal-beginning-of-subsection
-   haskell-cabal-end-of-section haskell-cabal-end-of-subsection
-   haskell-cabal-goto-benchmark-section haskell-cabal-goto-common-section
-   haskell-cabal-goto-executable-section haskell-cabal-goto-exposed-modules
-   haskell-cabal-goto-library-section haskell-cabal-goto-test-suite-section
-   haskell-cabal-next-section haskell-cabal-next-subsection
-   haskell-cabal-previous-section haskell-cabal-previous-subsection
-   haskell-cabal-section-end haskell-cabal-indent-line
-   haskell-delete-indentation haskell-forward-sexp haskell-mode-jump-to-def
-   haskell-mode-jump-to-def-or-tag haskell-mode-jump-to-tag)
- #'emacsvox-haskell--movement-feedback)
+(defun emacsvox-haskell--move (target original &rest args)
+  "Report TARGET's destination once when ORIGINAL with ARGS changes it."
+  (if (or emacsvox-haskell--navigating (not (eq ems--interactive-fn-name target)))
+      (apply original args)
+    (let ((emacsvox-haskell--navigating t))
+      (apply #'emacsvox--code-movement-around
+             'haskell target 'large-movement 'before original args))))
+
+(dolist (target
+         '(haskell-cabal-beginning-of-section haskell-cabal-beginning-of-subsection
+           haskell-cabal-end-of-section haskell-cabal-end-of-subsection
+           haskell-cabal-goto-benchmark-section haskell-cabal-goto-common-section
+           haskell-cabal-goto-executable-section haskell-cabal-goto-exposed-modules
+           haskell-cabal-goto-library-section haskell-cabal-goto-test-suite-section
+           haskell-cabal-next-section haskell-cabal-next-subsection
+           haskell-cabal-previous-section haskell-cabal-previous-subsection
+           haskell-cabal-section-end haskell-forward-sexp haskell-mode-jump-to-def
+           haskell-mode-jump-to-def-or-tag haskell-mode-jump-to-tag
+           haskell-mode-tag-find haskell-mode-goto-loc haskell-navigate-imports
+           haskell-navigate-imports-go haskell-navigate-imports-return))
+  (push (list target :around (apply-partially #'emacsvox-haskell--move target))
+        emacsvox-haskell--advice))
+
+(defun emacsvox-haskell--reindent (target original &rest args)
+  "Report a changed line when interactive TARGET runs ORIGINAL with ARGS."
+  (let ((tick (buffer-chars-modified-tick)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p target) (/= tick (buffer-chars-modified-tick)))
+        (emacsvox--present-code-line 'haskell 'large-movement 'before)))))
+
+(dolist (target '(haskell-cabal-indent-line haskell-delete-indentation))
+  (push (list target :around (apply-partially #'emacsvox-haskell--reindent target))
+        emacsvox-haskell--advice))
 
 (defun emacsvox--advice-haskell-cabal-mode-after (&rest _)
   "speak."
@@ -263,7 +282,8 @@ including on continuation lines."
                  (not (advice-member-p function target)))
         (advice-add target where function '((name . emacsvox)))))))
 
-(dolist (feature '(haskell-mode haskell-cabal haskell-indentation
+(dolist (feature '(haskell-mode haskell haskell-commands haskell-navigate-imports
+                   haskell-cabal haskell-indentation
                    haskell-align-imports haskell-sort-imports))
   (eval `(with-eval-after-load ',feature
            (emacsvox-haskell--install-advice))))

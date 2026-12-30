@@ -5,7 +5,8 @@
 (require 'emacsvox-test-speech)
 (require 'package)
 (package-initialize)
-(mapc #'require '(haskell-mode haskell-cabal haskell-indentation))
+(mapc #'require '(haskell-mode haskell-cabal haskell-indentation
+                  haskell-commands haskell-navigate-imports))
 (load (expand-file-name "../lisp/integrations/emacsvox-haskell.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
@@ -16,6 +17,69 @@
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp target))
       (should (advice-member-p function target)))))
+
+(ert-deftest emacsvox-haskell-cabal-follows-the-actual-section ()
+  "Leave a missing section's message intact and skip movement at a boundary."
+  (with-temp-buffer
+    (haskell-cabal-mode)
+    (insert "name: baskets\nversion: 1\n\nlibrary\n  exposed-modules: Pears\n")
+    (goto-char 1)
+    (let ((emacsvox-speak-messages t) (inhibit-message nil))
+      (should-not (cadr (emacsvox-test--command-output 'haskell-cabal-previous-section)))
+      (let ((out (emacsvox-test--command-output 'haskell-cabal-goto-library-section)))
+        (should (looking-at "library"))
+        (should (string-search "library" (car out)))
+        (should (= 1 (length (cadr out)))))
+      (should-not (cadr (emacsvox-test--command-output 'haskell-cabal-section-end)))
+      (let ((wire (car (emacsvox-test--command-output 'haskell-cabal-goto-benchmark-section))))
+        (should-not (string-search "large-movement" wire))
+        (should-not (string-search "library" wire))
+        (when (display-graphic-p) (should (string-search "benchmark" wire)))))))
+
+(ert-deftest emacsvox-haskell-import-navigation-and-return ()
+  "Follow the import and the return to the previous source line."
+  (with-temp-buffer
+    (haskell-mode)
+    (insert "module Garden where\n\nimport Pears\n\napple x = x + 1\n")
+    (goto-char 1) (search-forward "Pears")
+    (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+    (forward-line 2)
+    (let ((here (point)) (haskell-navigate-imports-start-point nil))
+      (emacsvox-test--check-live-only
+       (emacsvox-test--command-output 'haskell-navigate-imports) "Pears")
+      (should (string-search
+               "apple" (car (emacsvox-test--command-output 'haskell-navigate-imports '(4)))))
+      (should (= (point) here))
+      (should-not (cadr (emacsvox-test--command-output 'haskell-navigate-imports-return))))))
+
+(ert-deftest emacsvox-haskell-tag-fallback-reports-one-destination ()
+  "Follow the nested interactive tag lookup even at the same offset."
+  (save-window-excursion
+    (with-temp-buffer
+      (insert "fruit = Pears 2\n")
+      (goto-char 1)
+      (let ((dest (current-buffer)) (folder (make-temp-file "haskell-tags-" t)))
+        (unwind-protect
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (haskell-mode)
+              (insert "fruit")
+              (goto-char 1)
+              (cl-letf (((symbol-function 'haskell-session-maybe) #'ignore)
+                        ((symbol-function 'haskell-ident-at-point) (lambda () "fruit"))
+                        ((symbol-function 'haskell-cabal--find-tags-dir) #'ignore))
+                (should-not (cadr (emacsvox-test--command-output
+                                   'haskell-mode-jump-to-def-or-tag)))
+                (with-temp-file (expand-file-name "TAGS" folder))
+                (cl-letf (((symbol-function 'haskell-cabal--find-tags-dir)
+                           (lambda () (file-name-as-directory folder)))
+                          ((symbol-function 'xref-find-definitions)
+                           (lambda (_) (switch-to-buffer dest))))
+                  (let ((out (emacsvox-test--command-output 'haskell-mode-jump-to-def-or-tag)))
+                    (should (eq (current-buffer) dest))
+                    (should (string-search "Pears" (car out)))
+                    (should (= 1 (length (cadr out))))))))
+          (delete-directory folder t))))))
 
 (ert-deftest emacsvox-haskell-imports-retain-marks-and-mutes ()
   "Carry marks through padding, sorting and the combined import command."
