@@ -653,6 +653,19 @@ The new view has its own folds.  Keep an explicit mute on either copy."
     (emacsvox-advice-completion--restore-typed-voices text beg end)
     t))
 
+(defun emacsvox--protect-symbol-copies (name beg end)
+  "Keep speech marks on whole occurrences of NAME between BEG and END."
+  (when (and (stringp name) (> (length name) 0)
+             (or (emacsvox-aural--marked-string-p name)
+                 (text-property-not-all 0 (length name) 'personality nil name)))
+    (save-match-data
+      (save-excursion
+        (goto-char beg)
+        (let ((case-fold-search nil)
+              (pattern (concat "\\_<" (regexp-quote name) "\\_>")))
+          (while (re-search-forward pattern end t)
+            (emacsvox--protect-source-copy name (match-beginning 0) (point))))))))
+
 (defun emacsvox-advice-completion--restore-input (input start end)
   "Restore masks and voices on INPUT after completion replaces START through END."
   (let ((size (length input)) (overlay 'emacsvox--overlay-secret))

@@ -35,8 +35,12 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-provider-workflows)
+
+(declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
+(defvar pydoc-after-finish-hook)
 
 ;;;  Map Faces->Voices
 
@@ -77,19 +81,44 @@
 
 ;;;  Advice Interactive Commands:
 
-(defun emacsvox--advice-pydoc-after (&rest _)
-  "Present documentation displayed by an interactive Pydoc command."
-  (when (ems-interactive-p 'pydoc)
-    (emacsvox-pydoc--present-buffer)))
+(defconst emacsvox-pydoc--lookups
+  '(pydoc pydoc-at-point pydoc-at-point-no-jedi pydoc-at-point-jedi
+    pydoc-treesit-at-point)
+  "Pydoc commands that can open a documentation window.")
+
+(defun emacsvox--advice-pydoc-around (original &rest arguments)
+  "Present the Pydoc window populated by ORIGINAL with ARGUMENTS.
+Only a completed lookup owns a document.  The selected window may
+still display the source, and an earlier document may still be open."
+  (let ((target ems--interactive-fn-name))
+    (if (not (and (memq target emacsvox-pydoc--lookups)
+                  (ems-interactive-p target)))
+        (apply original arguments)
+      (let* ((name (if (eq target 'pydoc) (car arguments)
+                     (when-let* ((bounds (bounds-of-thing-at-point 'symbol)))
+                       (emacsvox--protect-choice-text
+                        (buffer-substring-no-properties (car bounds) (cdr bounds))
+                        (car bounds) (cdr bounds)))))
+             document
+             (pydoc-after-finish-hook
+              (cons (lambda ()
+                      (when (derived-mode-p 'pydoc-mode)
+                        (setq document (current-buffer))))
+                    pydoc-after-finish-hook)))
+        (prog1 (apply original arguments)
+          (when-let* (((buffer-live-p document))
+                      (window (get-buffer-window document)))
+            (with-selected-window window
+              (emacsvox--protect-symbol-copies name (point-min) (point-max))
+              (emacsvox-pydoc--present-buffer))))))))
 
 (defun emacsvox-pydoc--install-advice ()
   "Install advice after the optional Pydoc package loads."
-  (when (and (fboundp 'pydoc)
-             (not (advice-member-p
-                   #'emacsvox--advice-pydoc-after 'pydoc)))
-    (advice-add
-     'pydoc :after #'emacsvox--advice-pydoc-after
-     '((name . emacsvox)))))
+  (dolist (target emacsvox-pydoc--lookups)
+    (when (and (fboundp target)
+               (not (advice-member-p #'emacsvox--advice-pydoc-around target)))
+      (advice-add target :around #'emacsvox--advice-pydoc-around
+                  '((name . emacsvox))))))
 
 (with-eval-after-load 'pydoc
   (emacsvox-pydoc--install-advice))
