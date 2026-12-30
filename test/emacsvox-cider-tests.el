@@ -143,5 +143,57 @@
         (should-not (string-search "Mute" (car out)))
         (should (string-search "Apple" (nth 2 out)))))))
 
+(ert-deftest emacsvox-cider-repl-prompts-stop-at-the-edge ()
+  "Read the destination with one cue, and stay quiet at both ends."
+  (with-temp-buffer
+    (emacsvox-test--cider-repl)
+    (dolist (pair '((cider-repl-previous-prompt . "fruit")
+                    (cider-repl-next-prompt . "garden")))
+      (let* ((out (emacsvox-test--command-output (car pair)))
+             (wire (car out)))
+        (should (= 1 (length (nth 1 out))))
+        (should (< (string-search "/large-movement." wire) (string-search (cdr pair) wire)))
+        (when (eq (car pair) 'cider-repl-previous-prompt)
+          (emacsvox-test--check-live-only out "Peach"))
+        (should-not (nth 1 (emacsvox-test--command-output (car pair))))))))
+
+(ert-deftest emacsvox-cider-inspection-stops-at-the-last-cause ()
+  "Only a change of cause or inspected object gets a movement cue."
+  (with-temp-buffer
+    (let ((cider-error-buffer (current-buffer))
+          (cider-inspector-skip-uninteresting nil))
+      (insert (propertize "Cause one\n" 'cause 0)
+              (propertize "Cause Pears\n" 'cause 1 'secret t 'cider-value-idx 1))
+      (dolist (command '(cider-stacktrace-next-cause cider-inspector-next-inspectable-object))
+        (goto-char (point-min))
+        (let ((out (emacsvox-test--command-output command)))
+          (emacsvox-test--check-live-only out "Pears")
+          (should (= 1 (length (nth 1 out))))
+          (should (string-search "/select-object." (car out)))
+          (should-not (nth 1 (emacsvox-test--command-output command))))))))
+
+(ert-deftest emacsvox-cider-recall-reads-whole-input-once ()
+  "Include the first line on recall and keep the boundary message clear."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--cider-repl)
+      (let ((cider-repl-input-history (list (concat "(fruit " (propertize "Pears" 'secret t)
+                                                    "\n   Apple)")))
+            (cider-repl-history-pattern nil) (cider-repl-input-history-position -1)
+            (cider-repl-wrap-history nil) (last-command nil)
+            (inhibit-message nil) (emacsvox-speak-messages t))
+        (let ((out (emacsvox-test--command-output #'cider-repl-backward-input)))
+          (emacsvox-test--check-live-only out "Pears")
+          (should (string-search "Apple" (car out)))
+          (should-not (string-search "History item" (car out)))
+          (should (= 1 (length (nth 1 out)))))
+        (setq last-command 'cider-repl--history-replace)
+        (let ((out (emacsvox-test--command-output #'cider-repl-backward-input)))
+          (when (display-graphic-p)
+            (should (string-search "Beginning of history" (car out))))
+          (should-not (string-search "Apple" (car out)))
+          (should-not (string-search "/large-movement." (car out))))))))
+
 (provide 'emacsvox-cider-tests)
 ;;; emacsvox-cider-tests.el ends here
