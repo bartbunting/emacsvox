@@ -48,7 +48,8 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Languages and interactive evaluation][group 4, languages and interactive evaluation]] with Racket.
+1. Continue [[file:speech-audit-priorities.org::*Version control and package management][group 4, version control and package management]] with Magit.
+   Listen to [[*Racket source and Help][Racket source and Help]], [[*Sage input and results][Sage input and results]] and [[*SQL statements and submissions][SQL statements and submissions]].
    Listen to [[*YAML, formatting and Tab][YAML and Tab]] and [[*Lispy][Lispy]] with typing echo on and off.
    Check [[*ESS source and Help][ESS]], [[*Haskell and Cabal][Haskell and Cabal]] and [[*RPM builds and tag values][RPM]] with their installed tools.
    Listen to [[*Python source, Help and shell input][Python source, Help and shell input]] and [[*Notebook cells and tracebacks][notebook cells and tracebacks]].
@@ -5977,6 +5978,71 @@ Check the actual result in Python, Corfu and Agent Shell. Emacs 30
 lacks the command for moving to the next completion column, so
 that graphical check ran only on Emacs 31. (=9d91f54f0=, =44de49c9f=)
 
+** Racket source and Help
+
+In Racket Mode 20261210.1435, type a smart bracket or a lambda with
+typing echo on and off. The whole line used to interrupt typing.
+Try moving among definitions, uses and tail positions. Repeat the
+last move at a boundary. Plain Racket Mode also reported errors
+closing delimiters at the first two buffer positions. Select the
+source window for these checks. Racket can use the last event's
+window position when looking up a use. (=dba76d375=, =a30d90329=)
+
+Open Require Path, move below the query and use =C-n= and =C-p=.
+Check the selected row as the list rotates. Return can expand a
+directory or accept a file. Compare both with cancelling. In the
+profiler, refresh twice and leave before the reply. Only the current
+visible result should speak. Visit a row and the footer separately.
+(=a06f68a36=, =194f79221=)
+
+Describe a marked name ending in a question mark. Check the
+[[*Identifying the destination with a custom header][header]], the requested entry, a missing name and Recent Feedback.
+Follow links and use Back, Forward and Up, including a page change
+where point stays at the same position. The checks used the real
+Racket modes with controlled replies. Listen again with Racket
+installed. (=0fefbcb0f=, =c0d06065d=)
+
+** Sage input and results
+
+In Sage Shell Mode 20260523.1504, move across blocks and outputs,
+use the output list and return to the process. Deleting output
+should give a cue only when it shortens the transcript. (=5e47317cd=)
+
+Return could wait indefinitely with no process or read a previous
+result before the new one arrived. With a local process delaying
+each reply by over a quarter of a second, Return took under six
+milliseconds. Two successive results were read in order. Check
+Send Line, a load from the editor and typing a new draft before a
+reply. The temporary indentation buffer should stay quiet. Check
+history in both directions, an empty entry and a long response
+split across a read-only prompt. (=521d8bd5c=, =52ae5983e=, =0469f25ae=)
+
+Open Help, look up a missing name and revisit a marked name.
+The transcript used to interrupt Help. Starting Sage and visiting
+a running session should sound different. A queued SageTeX run
+gets one progress cue when the first pass starts. The checks used
+controlled process output and local success and failure commands.
+Repeat with SageMath and TeX installed. (=469740396=, =605930a00=)
+
+** SQL statements and submissions
+
+Move to the beginning and end of a statement with =C-M-a= and
+=C-M-e=. In 112 cases on each Emacs version, 84 moves read the
+destination once and 22 stayed quiet at the same position. The
+other six reached the recursion limit in plain SQL Mode too.
+Compare displaying the interpreter in another window, selecting
+it and repeating the same command. (=b48f9d651=)
+
+Sending a buffer or region could give a cue with no connection.
+Check a rejected send, a statement needing a separate terminator
+and Send Line followed by a comment. The confirmation means SQL
+sent the query. Check the database result separately. With
+=sql-debug-send= enabled, verify the displayed query, Messages and
+Recent Feedback with a marked word and an escaped identifier.
+The eight local PostgreSQL replies matched with debugging on and
+off in graphical Emacs 30.2 and 31.0.90. The optional SQLplus
+package was unavailable. (=c7dbc6acf=)
+
 ** Project commands
 
 Project, Projectile and Related could read a header alone. They now
@@ -6086,6 +6152,12 @@ a word muted in either copy should stay silent. The short status
 and the BS, Dired and Transient summaries use the same rule.
 With a visible marked word, check both live speech and the label
 saved in Recent Feedback. (=9b835a986=)
+
+In a styled header the first character used to set the marks and
+voice for the whole string. Compare a marked first word and a
+marked last word in the header, mode line and frame title. Include
+a percent escape, padding and a nested conditional. The displayed
+text should stay the same. (=91e655ed1=)
 
 ** Protected titles in a buffer name
 

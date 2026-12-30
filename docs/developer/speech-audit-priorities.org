@@ -5,7 +5,7 @@
 * How to use this list
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Resume at [[*Languages and interactive evaluation][languages and interactive evaluation]] in group 4. Keep the
+Resume at [[*Version control and package management][version control and package management]] in group 4. Keep the
 remaining checks in groups 2 and 3 on the list.
 
 - [[*4. Development, navigation and settings][Group 4, development, navigation and settings]]. Check diagnostics,
@@ -348,7 +348,10 @@ Use actual mode commands, structured edits and local interpreters
 where available. Check error locations, prompt voices, folded syntax,
 evaluation results and changes in mapped faces.
 
-Check =racket=, =sage= and =sql=.
+Listen to [[file:speech-audit-2.org::*Racket source and Help][Racket source and Help]], [[file:speech-audit-2.org::*Sage input and results][Sage input and results]] and [[file:speech-audit-2.org::*SQL statements and submissions][SQL commands]] with the
+interpreters installed. Check a delayed reply and a rejected send.
+Decide whether Send Paragraph and Send String should have the
+same cues as Send Buffer and Send Region.
 
 Listen to [[file:speech-audit-2.org::*YAML, formatting and Tab][YAML and Tab]] and [[file:speech-audit-2.org::*Lispy][Lispy]]. Compare typing, wrapping and
 repeating a command with no change. Review protected names in Help.
