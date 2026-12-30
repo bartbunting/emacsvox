@@ -32,7 +32,8 @@ replay. Use only synthetic data for speech captures.
 
 Use =git worktree list= to locate =fix/speech-audit-2=. The
 [[*How to interpret hidden content][visibility review]] started from =16d388ac6=. The audit branch
-fast-forwarded from =ebfd539d0= to local master at =b0faffbde=. Check
+fast-forwarded from =ebfd539d0= to local master at =b0faffbde=.
+Merge =7968db9fb= included master through =13cdef354=. Check
 =git status --short= and compare the branch tip with master.
 Read =AGENTS.md= and run =make check-emacs=. Run
 =make bytecode-check= before starting a fresh profile and
@@ -47,7 +48,8 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Languages and interactive evaluation][group 4, languages and interactive evaluation]] with Python.
+1. Continue [[file:speech-audit-priorities.org::*Languages and interactive evaluation][group 4, languages and interactive evaluation]] with ESS.
+   Listen to [[*Python source, Help and shell input][Python source, Help and shell input]] and [[*Notebook cells and tracebacks][notebook cells and tracebacks]].
    Review [[*Source edits and movement][source edits]], [[*Compiler and formatter results][compiler results]] and [[*Interpreter input and results][interpreter input]]. Listen to the
    [[*Flycheck diagnostics and ElDoc][Flycheck]], [[*Flymake diagnostic before the source line][Flymake]] and [[*Following Xref results and source visits][Xref]] lists, [[*Source visits and debugger stops][source visits]],
    [[*Syntax trees][syntax navigation]] and [[*Project commands][project commands]].
@@ -62,8 +64,10 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    Compare actual commands with speech plans, voices, sounds, queues
    and replay. Check [[*Keeping speech on the starting frame][continuous reading and replay]] on separate outputs.
    Use standard row, source line and navigation feedback for silent
-   commands. Confirm new announcements, voices, tones, icons and
-   rule fields outside that scope.
+   commands. Use the existing progress cue and launch text for
+   confirmed builds, tests, runs and background shell jobs. Confirm
+   new announcements, voices, tones, icons and rule fields outside
+   that scope.
 2. Return to [[*Flashcard checks to finish][Org SRS]] and listen to [[*Orgalist in text and mail][Orgalist]] in drafts.
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
    listening checks. Then work through the specialist tools.
@@ -5834,6 +5838,53 @@ displayed process window even when the source stays selected. Local
 checks used Tcl and Guile on both versions and Lua 5.4 on Emacs 31.
 (=3d3fb6f17=, =865885511=, =2a04f425d=)
 
+** Python source, Help and shell input
+
+Python could count lines after a block had shrunk, claim a move at a
+boundary or keep a marked line in a send message. Compare positive,
+zero and negative shifts, including a partial first line. Check a missing
+main block and sends beginning with blank lines. A real Python 3.14.4
+process returned 42 for buffer, region, function, block and statement
+sends. (=cbfaeb19d=, =a7e6f3398=, =ae1bc1971=)
+
+Pydoc and Python Mode could read the draft left in the source window.
+Check a new Help result, a reused output buffer and an interpreter in
+a side window. Read the documentation again. Visible marked names
+should survive in live speech alone, including repeated names.
+(=6625ec19b=, =d0c485d80=)
+
+Check Python Mode navigation, selections and narrowing with positive
+and negative counts. Compare Tab on an indented line with a completion
+and a fill that leaves the paragraph unchanged. In 561 trials on each
+Emacs version, 76 missing reports and 141 false reports fell to zero.
+All 527 completed commands had the same outcome with speech enabled
+or disabled. The other 34 raised the same errors with Python Mode
+20261217.942 alone, including invalid search patterns and argument
+counts. A bare universal argument also fails on a region shift. A
+zero right shift can dedent. (=5490f6f4a=, =22eda6a8b=, =0826c8833=)
+
+Elpy could interrupt a diagnostic, read the wrong window or repeat
+part of a submission. Compare a block selected at point, assignment
+visits, a shell echo, Help from inside an argument list and a list
+with no definitions. Listen for the match count without the internal
+pattern. A real Python process evaluated the submitted code. The
+tests controlled Elpy's definition and Help replies. Elpy 20261110.1656
+could loop on an indented first line without Emacsvox when expanding
+a selection or finding the start of a statement. (=645fef555=,
+=ab62f587b=, =14f11f858=)
+
+** Notebook cells and tracebacks
+
+EIN key bindings could repeat moves and edits or confirm execution
+after a lost connection. Compare a code cell, a Markdown cell, a
+deferred request and a batch. Hide and clear outputs twice. Check a
+failed save, a closed notebook and a traceback preview followed by
+a jump and return. EIN 20251212.1623 could try to select a deleted
+buffer on close without Emacsvox. The warning stays in Messages.
+These checks used local worksheets and controlled kernel replies.
+Repeat with a connected Jupyter kernel. (=16739331f=, =5e850fd37=,
+=741cc5c76=, =e9f4c28d0=, =1df7339af=)
+
 ** Project commands
 
 Project, Projectile and Related could read a header alone. They now
@@ -5853,8 +5904,16 @@ the first line of the opened directory settings with their usual
 cues. Try both viewers with message speech on. Check the selected
 window and listen for setup messages. (=22b2eb26c=)
 
-Check the launch feedback for long builds and asynchronous shell
-commands. Both can start silently.
+A save question could repeat an earlier result before a build. A
+delegated Projectile or Cargo command could start silently. Listen
+for one launch cue after the process starts, followed separately by
+the result. Real builds, tests and runs covered success and nonzero
+exits on both Emacs versions. (=a430f4cda=, =efff67d94=)
+
+Across 72 local shell jobs, commands still running at return had
+one start report. Commands that had already finished kept their
+result alone. Try a trailing ampersand, a delayed window and a
+cancelled command through the shell, Project and Projectile. (=bfe01caef=)
 
 ** Process outcomes
 
