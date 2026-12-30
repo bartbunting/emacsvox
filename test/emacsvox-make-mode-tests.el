@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'imenu)
 (require 'make-mode)
 
@@ -23,7 +24,7 @@
     (makefile-previous-dependency
      :after emacsvox--advice-makefile-previous-dependency-after)
     (makefile-backslash-region
-     :after emacsvox--advice-makefile-backslash-region-after))
+     :around emacsvox--advice-makefile-backslash-region-around))
   "Current callable Emacs 31 Make Mode targets and their native advice.")
 
 (ert-deftest emacsvox-make-mode-advice-is-directly-registered ()
@@ -89,23 +90,28 @@
       '((line t) (icon large-movement))))))
 
 (ert-deftest emacsvox-make-mode-backslash-uses-native-region ()
-  "Backslash feedback counts the explicit FROM and TO arguments."
+  "Count the original selection, including when removing aligned backslashes."
   (with-temp-buffer
-    (insert "one\ntwo\nthree\n")
-    (let ((ems--interactive-fn-name 'makefile-backslash-region)
-          events)
-      (cl-letf (((symbol-function 'message)
-                 (lambda (format-string &rest arguments)
-                   (push (apply #'format format-string arguments) events)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events))))
-        (emacsvox--advice-makefile-backslash-region-after
-         (point-min) (point-max) nil))
-      (should
-       (equal
-        (nreverse events)
-        '("Backslashed region containing 3 lines"
-          (icon select-object)))))))
+    (makefile-mode)
+    (insert "One\nTwo\nThree\nFour\n")
+    (let ((makefile-backslash-column 19)
+          (makefile-backslash-align t)
+          (plain (buffer-string)))
+      (dolist (item '((nil "Aligned backslashes in 4 selected lines")
+                      ((4) "Removed backslashes from 4 selected lines")
+                      ((4) "No change")))
+        (goto-char (point-min))
+        (push-mark (point-max) t t)
+        (let* ((out (emacsvox-test--command-output #'makefile-backslash-region (car item)))
+               (wire (car out)))
+          (if (car item)
+              (should (equal (buffer-string) plain))
+            (should (= 3 (cl-count ?\\ (buffer-string)))))
+          (should (string-search (cadr item) wire))
+          (should (= 1 (length (nth 1 out))))
+          (if (equal "No change" (cadr item))
+              (should-not (string-search "/select-object." wire))
+            (should (string-search "/select-object." wire))))))))
 
 (provide 'emacsvox-make-mode-tests)
 ;;; emacsvox-make-mode-tests.el ends here

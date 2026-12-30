@@ -35,6 +35,7 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'make-mode)
 
 ;; Emacs 30.1 retired the Makefile target browser in favor of Imenu.
@@ -60,16 +61,15 @@
 (advice-add 'makefile-previous-dependency :after
             #'emacsvox--advice-makefile-previous-dependency-after)
 
-(defun emacsvox--advice-makefile-backslash-region-after
-    (from to &rest _)
-  "Speak how many lines we backslashed"
-  (when (ems-interactive-p 'makefile-backslash-region)
-    (message "Backslashed region containing %s lines"
-             (count-lines from to))
-    (emacsvox-icon 'select-object)))
+(defun emacsvox--advice-makefile-backslash-region-around (original &rest arguments)
+  "Describe the requested operation on the original Makefile selection."
+  (emacsvox--region-edit-around
+   'makefile-backslash-region
+   (if (nth 2 arguments) "Removed backslashes from" "Aligned backslashes in")
+   original arguments 'select-object))
 
-(advice-add 'makefile-backslash-region :after
-            #'emacsvox--advice-makefile-backslash-region-after)
+(advice-add 'makefile-backslash-region :around
+            #'emacsvox--advice-makefile-backslash-region-around)
 
 ;;;  personalities 
 
