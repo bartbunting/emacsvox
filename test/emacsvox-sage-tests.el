@@ -140,5 +140,80 @@
               (should (equal kill-ring '("Older")))))
         (delete-process process)))))
 
+(defun emacsvox-test--with-sage (action)
+  "Call ACTION with a Sage shell and its pipe, without starting Sage."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((sage-shell:input-history-cache-file nil)) (sage-shell-mode))
+      (insert "sage: old\n")
+      (setq-local sage-shell:use-prompt-toolkit nil
+                  sage-shell:output-filter-finished-hook nil
+                  sage-shell:output-finished-p t
+                  comint-input-sender #'ignore
+                  comint-last-input-end (copy-marker (point)))
+      (insert "Previous result\nsage: ")
+      (let ((proc (make-pipe-process :name "sage-test" :noquery t
+                                     :buffer (current-buffer))))
+        (unwind-protect
+            (progn
+              (set-marker (process-mark proc) (point))
+              (funcall action (current-buffer) proc))
+          (delete-process proc))))))
+
+(ert-deftest emacsvox-sage-blocks-and-shell-visit ()
+  "Read block moves and the actual prompt once, including a negative count."
+  (emacsvox-test--with-sage
+   (lambda (shell _proc)
+     (with-temp-buffer
+       (switch-to-buffer (current-buffer))
+       (setq-local sage-shell:process-buffer shell)
+       (insert "### First\n123\n### Second\n456\n")
+       (goto-char (point-min))
+       (should-not (cadr (emacsvox-test--command-output 'sage-shell-blocks:backward)))
+       (let ((out (emacsvox-test--command-output 'sage-shell-blocks:backward -1)))
+         (should (looking-at "### Second"))
+         (should (string-search "Second" (car out)))
+         (should (= 1 (length (cadr out)))))
+       (let ((out (emacsvox-test--command-output 'sage-shell-edit:pop-to-process-buffer)))
+         (should (eq shell (window-buffer)))
+         (should (string-search "sage:" (car out)))
+         (should-not (string-search "task-done" (car out))))))))
+
+(ert-deftest emacsvox-sage-output-list-and-deletion ()
+  "Follow result selection and do not confirm empty deletions."
+  (emacsvox-test--with-sage
+   (lambda (_shell _proc)
+     (let ((out (emacsvox-test--command-output 'sage-shell:delete-output)))
+       (should (string-search "delete-object" (car out)))
+       (should (= 1 (length (cadr out))))
+       (let ((facts (emacsvox-aural-concrete-plan-facts (caadr out))))
+         (should (eq 'delete-output (plist-get facts :command-operation)))
+         (should (eq 'deletion (plist-get facts :edit-operation))))
+       (should (string-search "sage:" (car out)))
+       (should-not (string-search "Previous" (buffer-string))))
+     (should-not (cadr (emacsvox-test--command-output 'sage-shell:delete-output)))
+     (let ((sage-shell:list-outputs-buffer (generate-new-buffer " *sage outputs*")))
+       (unwind-protect
+           (progn
+             (setq-local sage-shell:-inputs-outputs-cached
+                         '("In [1]: First\nOut[1]: 1\n" "\nIn [2]: Second\nOut[2]: 2\n"))
+             (let ((out (emacsvox-test--command-output 'sage-shell:list-outputs)))
+               (should (eq (window-buffer) sage-shell:list-outputs-buffer))
+               (should (string-search "First" (car out))))
+             (with-current-buffer (window-buffer)
+               (save-excursion
+                 (search-forward "Second")
+                 (overlay-put (make-overlay (- (point) 6) (point)) 'secret t))
+               (let ((out (emacsvox-test--command-output 'sage-shell:output-forward 5)))
+                 (should (looking-at "In .2.: Second"))
+                 (should (= 1 (length (cadr out))))
+                 (emacsvox-test--check-live-only out "Second"))
+               (should-not (cadr (emacsvox-test--command-output 'sage-shell:output-forward)))
+               (should (string-search
+                        "First" (car (emacsvox-test--command-output 'sage-shell:output-backward))))))
+         (kill-buffer sage-shell:list-outputs-buffer))))))
+
 (provide 'emacsvox-sage-tests)
 ;;; emacsvox-sage-tests.el ends here

@@ -48,6 +48,7 @@
 (declare-function sage-shell-edit:process-alist "sage-shell-mode" nil)
 (defvar sage-shell:process-buffer)
 (declare-function sage-shell:last-output-beg-end "sage-shell-mode" nil)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 ;;;  Helpers:
 
@@ -142,7 +143,6 @@
    sage-shell-edit:load-current-file-and-go
    sage-shell-edit:load-file
    sage-shell-edit:load-file-and-go
-   sage-shell-edit:pop-to-process-buffer
    sage-shell-edit:send--buffer
    sage-shell-edit:send--buffer-and-go
    sage-shell-edit:send-buffer
@@ -168,22 +168,35 @@
 
 ;;;  sage-mode navigation:
 
-(defun emacsvox-sage--movement-feedback ()
-  "Speak after moving through Sage blocks."
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-line))
+(dolist (target '(sage-shell-blocks:forward sage-shell-blocks:backward
+                  sage-shell:output-forward sage-shell:output-backward))
+  (push (list target :around
+              (apply-partially #'emacsvox--code-movement-around
+                               'sage target 'large-movement 'before))
+        emacsvox-sage--advice))
 
-(emacsvox-sage--register-after-group
- '(sage-shell-blocks:forward sage-shell-blocks:backward)
- #'emacsvox-sage--movement-feedback)
+(defun emacsvox-sage--visit-shell (original &rest arguments)
+  "Read the Sage prompt or output selected by ORIGINAL with ARGUMENTS."
+  (let ((source (window-buffer)))
+    (prog1 (apply original arguments)
+      (when (and (ems-interactive-p 'sage-shell-edit:pop-to-process-buffer)
+                 (not (eq source (window-buffer))))
+        (with-selected-window (selected-window)
+          (when (derived-mode-p 'sage-shell-mode)
+            (emacsvox--present-code-line 'sage 'open-object 'before)))))))
+
+(push '(sage-shell-edit:pop-to-process-buffer :around emacsvox-sage--visit-shell)
+      emacsvox-sage--advice)
 
 ;;;  sage comint interaction:
 
 (defun emacsvox--advice-sage-shell:list-outputs-after (&rest _)
-  "speak."
+  "Read the selected entry when Sage displays previous results."
   (when (ems-interactive-p 'sage-shell:list-outputs)
-    (with-current-buffer (window-buffer (selected-window))
-      (emacsvox-icon 'open-object) (emacsvox-speak-line))))
+    (with-selected-window (selected-window)
+      (when (and (derived-mode-p 'sage-shell:list-outputs-mode)
+                 (> (buffer-size) 0))
+        (emacsvox--present-code-line 'sage 'open-object 'before)))))
 
 (push '(sage-shell:list-outputs :after
         emacsvox--advice-sage-shell:list-outputs-after)
@@ -230,13 +243,21 @@
 (push '(sage-shell:send-eof :after emacsvox--advice-sage-shell:send-eof-after)
       emacsvox-sage--advice)
 
-(defun emacsvox--advice-sage-shell:delete-output-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'sage-shell:delete-output)
-    (emacsvox-icon 'delete-object) (emacsvox-speak-line)))
+(defun emacsvox-sage--delete-output (original &rest arguments)
+  "Read the remaining line if ORIGINAL removed output with ARGUMENTS."
+  (let ((size (buffer-size)))
+    (prog1 (apply original arguments)
+      (when (and (ems-interactive-p 'sage-shell:delete-output)
+                 (< (buffer-size) size))
+        (emacsvox-aural-call-with-submission
+         #'emacsvox-speak--present-physical-line
+         :arguments (list nil (list (emacsvox-aural-compatibility-icon 'delete-object)))
+         :module 'sage :occasion 'edit
+         :facts '(:role command-interaction :command-interaction-kind repl
+                  :events (object-changed) :command-operation delete-output
+                  :edit-operation deletion))))))
 
-(push '(sage-shell:delete-output :after
-        emacsvox--advice-sage-shell:delete-output-after)
+(push '(sage-shell:delete-output :around emacsvox-sage--delete-output)
       emacsvox-sage--advice)
 
 (defun emacsvox-sage--run-feedback ()
