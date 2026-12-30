@@ -291,6 +291,8 @@
                                      (plist-get args :compatibility-actions))
                              (when (memq 'modified states) '(modified-object)))))))))))
 
+(defvar tts-default-voice)
+
 (ert-deftest emacsvox-buff-menu-graphical-help-quit-announces-destination ()
   "With both buffer lists loaded, q closes one view and reads the destination."
   (skip-unless (display-graphic-p))
@@ -301,6 +303,7 @@
          (file (expand-file-name "Example.txt" directory))
          (plain (generate-new-buffer "HelpDestination"))
          (tts-speaker-process (make-pipe-process :name "help-return" :noquery t))
+         (tts-default-voice 'neutral)
          (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
          (emacsvox-play-program nil) (emacsvox-speak-messages nil)
          (help-window-select t) (use-dialog-box nil)
