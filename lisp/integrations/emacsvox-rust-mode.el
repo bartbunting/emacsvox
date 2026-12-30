@@ -32,8 +32,8 @@
 
 ;;   Required modules:
 
-(eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-input-protection)
 
 (declare-function emacsvox--protect-source-copy "emacsvox-advice-completion")
@@ -52,23 +52,11 @@
 
 ;;;  Interactive Commands: (rust-mode
 
-(defconst emacsvox-rust-mode--task-targets
-  '(rust-compile
-    rust-run
-    rust-test
-    rust-run-clippy
-    rust-promote-module-into-dir)
-  "Rust Mode commands that dispatch tasks.")
-
-(cl-loop
- for target in emacsvox-rust-mode--task-targets
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "speak."
-     (when (ems-interactive-p ',target)
-       (emacsvox-icon 'task-done))))) 
+;; Cargo commands start asynchronous jobs.  Compilation reports their result.
+(defun emacsvox--advice-rust-promote-module-into-dir-after (&rest _)
+  "Confirm an interactive module move."
+  (when (ems-interactive-p 'rust-promote-module-into-dir)
+    (emacsvox-icon 'task-done)))
 
 (defun emacsvox--advice-rust-dbg-wrap-or-unwrap-after (&rest _)
   "speak."
@@ -126,17 +114,9 @@
                       (emacsvox-rust-mode--protect-heading text column))))))))))))
 
 (defun emacsvox--advice-rust-format-buffer-after (&rest _)
-  "speak."
-  (cond
-   ((buffer-live-p (get-buffer rust-rustfmt-buffername))
-    (emacsvox-icon 'open-object))
-   (t (emacsvox-icon 'task-done))))
-
-(defun emacsvox--advice-rust-goto-format-problem-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'rust-goto-format-problem)
-    (let ((emacsvox-show-point t))
-      (emacsvox-speak-line) (emacsvox-icon 'large-movement))))
+  "Cue an interactive format result, leaving automatic saves alone."
+  (when (ems-interactive-p 'rust-format-buffer)
+    (emacsvox-icon (if (get-buffer rust-rustfmt-buffername) 'open-object 'task-done))))
 
 (defun emacsvox--advice-rust-enable-format-on-save-after (&rest _)
   "speak."
@@ -149,19 +129,18 @@
     (emacsvox-icon 'off) (message "Disabled format on save")))
 
 (defconst emacsvox-rust-mode--navigation-targets
-  '(rust-beginning-of-defun rust-end-of-defun)
-  "Rust Mode definition navigation commands.")
+  '(rust-beginning-of-defun rust-end-of-defun rust-goto-format-problem
+    rustic-beginning-of-defun rustic-end-of-defun rustic-beginning-of-function)
+  "Rust and Rustic definition and diagnostic navigation commands.")
 
-(cl-loop
- for target in emacsvox-rust-mode--navigation-targets
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "speak."
-     (when (ems-interactive-p ',target)
-       (emacsvox-icon 'large-movement)
-       (emacsvox-speak-line)))))
+(defun emacsvox-rust-mode--navigate (target original &rest arguments)
+  "Read actual movements by TARGET with its usual point highlighting."
+  (let ((emacsvox-show-point
+         (or emacsvox-show-point
+             (not (memq target '(rust-beginning-of-defun rust-end-of-defun))))))
+    (apply #'emacsvox--code-movement-around 'rust-mode target 'large-movement
+           (if (eq target 'rust-goto-format-problem) 'after 'before)
+           original arguments)))
 
 (defun emacsvox-rust-mode-setup ()
   "Setup additional keys etc."
@@ -172,40 +151,17 @@
     (define-key rust-mode-map (kbd "C-c C-r")'rust-run)
     (define-key rust-mode-map (kbd "C-c C-t")'rust-test)))
 
-;;; Interactive Commands: rustic
-
-(defconst emacsvox-rust-mode--rustic-targets
-  '(rustic-beginning-of-defun
-    rustic-end-of-defun
-    rustic-beginning-of-function)
-  "Current Rustic navigation commands.")
-
-(cl-loop
- for target in emacsvox-rust-mode--rustic-targets
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "speak."
-     (when (ems-interactive-p ',target)
-       (let ((emacsvox-show-point t))
-         (emacsvox-icon 'large-movement)
-         (emacsvox-speak-line))))))
-
 (defconst emacsvox-rust-mode--advice-targets
-  (append
-   emacsvox-rust-mode--task-targets
-   '(rust-dbg-wrap-or-unwrap
-     rust-format-buffer
-     rust-goto-format-problem
-     rust-enable-format-on-save
-     rust-disable-format-on-save)
-   emacsvox-rust-mode--navigation-targets
-   emacsvox-rust-mode--rustic-targets)
-  "Current Rust Mode and Rustic targets receiving native advice.")
+  '(rust-promote-module-into-dir rust-dbg-wrap-or-unwrap rust-format-buffer
+    rust-enable-format-on-save rust-disable-format-on-save)
+  "Rust commands receiving feedback after a synchronous action.")
 
 (defun emacsvox-rust-mode--install-advice ()
   "Install advice for currently loaded Rust packages."
+  (dolist (target emacsvox-rust-mode--navigation-targets)
+    (when (and (fboundp target) (not (advice-member-p 'emacsvox target)))
+      (advice-add target :around (apply-partially #'emacsvox-rust-mode--navigate target)
+                  '((name . emacsvox)))))
   (dolist (target emacsvox-rust-mode--advice-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))

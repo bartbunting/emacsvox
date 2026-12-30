@@ -19,16 +19,70 @@
       (should (advice-member-p function target))))
   (should-not (fboundp 'rustic-end-of-string)))
 
-(ert-deftest emacsvox-rust-mode-navigation-is-target-aware ()
-  "Only matching interactive Rust navigation speaks."
-  (let ((ems--interactive-fn-name 'rust-beginning-of-defun) events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-rust-end-of-defun-after)
-      (emacsvox--advice-rust-beginning-of-defun-after))
-    (should (equal (nreverse events) '(large-movement line)))))
+(ert-deftest emacsvox-rust-mode-navigation-follows-point ()
+  "Read each actual Rust or Rustic movement with its cue."
+  (with-temp-buffer
+    (let ((rust-always-locate-project-on-open nil)
+          (emacsvox-speak-messages nil))
+      (rust-mode)
+      (insert "fn orange() {\n    println!(\"fruit\");\n}\nfn apple() {}\n")
+      (dolist (cmd '(rust-beginning-of-defun rustic-beginning-of-defun
+                     rust-end-of-defun rustic-end-of-defun))
+        (should (advice-member-p 'emacsvox cmd))
+        (let ((forward (memq cmd '(rust-end-of-defun rustic-end-of-defun))))
+          (goto-char (if forward (point-max) (point-min)))
+          (should-not (nth 1 (emacsvox-test--command-output cmd)))
+          (goto-char (if forward (point-min) (point-max)))
+          (let ((out (emacsvox-test--command-output cmd)))
+            (should (= 1 (length (nth 1 out))))
+            (should (string-search "large-movement" (car out)))
+            (if forward
+                (should (= (line-number-at-pos) 3))
+              (should (string-search "apple" (car out)))))))
+      (let ((out (emacsvox-test--command-output
+                  (lambda () (interactive) (goto-char (point-max))
+                    (rust-beginning-of-defun)))))
+        (should-not (nth 1 out))
+        (should (looking-at "fn apple"))))))
+
+(ert-deftest emacsvox-rust-mode-format-miss-keeps-the-message ()
+  "Leave rustfmt's own report audible if there is no error buffer."
+  (with-temp-buffer
+    (let ((rust-rustfmt-buffername (generate-new-buffer-name "*no rustfmt*"))
+          (inhibit-message nil) (emacsvox-speak-messages t))
+      (insert "fn orange() {}\n")
+      (goto-char (point-min))
+      (let ((wire (car (emacsvox-test--command-output #'rust-goto-format-problem))))
+        (should-not (string-search "large-movement" wire))
+        (should-not (string-search "orange" wire))
+        (when (display-graphic-p)
+          (should (string-search "no problems" wire)))))))
+
+(ert-deftest emacsvox-rust-mode-reports-only-interactive-formatting ()
+  "Do not add an interactive completion cue to automatic formatting."
+  (with-temp-buffer
+    (let ((rust-format-on-save t)
+          (rust-rustfmt-buffername (generate-new-buffer-name "*no rustfmt*"))
+          (emacsvox-speak-messages nil))
+      (cl-letf (((symbol-function 'rust--format-call) #'ignore)
+                ((symbol-function 'executable-find) (lambda (&rest _) "rustfmt")))
+        (should-not (nth 1 (emacsvox-test--command-output
+                            (lambda () (interactive) (rust-before-save-method)))))
+        (should (string-search "task-done"
+                               (car (emacsvox-test--command-output #'rust-format-buffer))))))))
+
+(ert-deftest emacsvox-rust-mode-cargo-dispatch-is-not-completion ()
+  "Wait for the compilation result before reporting success."
+  (with-temp-buffer
+    (let ((rust-buffer-project (expand-file-name "Cargo.toml"))
+          (emacsvox-speak-messages nil)
+          launches)
+      (cl-letf (((symbol-function 'compile)
+                 (lambda (command &rest _) (push command launches) (current-buffer))))
+        (dolist (cmd '(rust-compile rust-test rust-run rust-run-clippy))
+          (let ((out (emacsvox-test--command-output cmd)))
+            (should (pop launches))
+            (should-not (string-search "task-done" (car out)))))))))
 
 (ert-deftest emacsvox-rust-mode-protects-rustfmt-copies ()
   "Keep source marks in the diagnostic buffer and its optional echo."
