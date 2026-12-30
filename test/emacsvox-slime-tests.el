@@ -148,5 +148,45 @@
                 (should (string-search "comma" wire))
               (should-not (string-search "comma" wire)))))))))
 
+(ert-deftest emacsvox-slime-package-feedback-uses-the-new-prompt ()
+  "Read the changed prompt without replaying drafts or another buffer."
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((slime-dispatching-connection
+             (make-pipe-process :name "slime-package" :buffer (current-buffer) :noquery t)))
+        (setf (slime-lisp-package) "FRUIT"
+              (slime-lisp-package-prompt-string) "FRUIT")
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (emacsvox-test--slime-repl)
+          (insert "Draft")
+          (let ((repl (current-buffer)) (answer (propertize "Pears" 'secret t))
+                (emacsvox-speak-messages nil))
+            (cl-letf (((symbol-function 'slime-output-buffer) (lambda (&rest _) repl))
+                      ((symbol-function 'slime-current-package) (lambda () nil))
+                      ((symbol-function 'slime-read-package-name) (lambda (&rest _) answer))
+                      ((symbol-function 'slime-repl-shortcut-eval)
+                       (lambda (&rest _) (list answer answer)))
+                      ((symbol-function 'completing-read) (lambda (&rest _) "change-package")))
+              (let ((out (emacsvox-test--command-output #'slime-repl-set-package)))
+                (should (equal (slime-repl-current-input) "Draft"))
+                (should (eobp))
+                (should-not (string-search "Draft" (car out)))
+                (emacsvox-test--check-live-only out "Pears"))
+              (should-not (nth 1 (emacsvox-test--command-output #'slime-repl-set-package)))
+              (goto-char slime-repl-input-start-mark)
+              (setq answer "Plum")
+              (let ((out (emacsvox-test--command-output #'slime-handle-repl-shortcut)))
+                (should (string-search "Plum" (car out)))
+                (should (= 1 (length (nth 1 out)))))
+              (with-temp-buffer
+                (switch-to-buffer (current-buffer))
+                (insert "Alternate")
+                (setq answer "Cherry")
+                (let ((wire (car (emacsvox-test--command-output #'slime-repl-set-package))))
+                  (should (string-search "Cherry" wire))
+                  (should-not (string-search "Alternate" wire))
+                  (should-not (string-search "Draft" wire)))))))))))
+
 (provide 'emacsvox-slime-tests)
 ;;; emacsvox-slime-tests.el ends here

@@ -202,17 +202,19 @@
 
 (push '(slime-handle-repl-shortcut :around emacsvox-slime--shortcut) emacsvox-slime--advice)
 
-(defun emacsvox-slime--repl-return-feedback ()
-  "Speak output produced by a Slime REPL command."
-  (save-excursion
-    (goto-char
-     (previous-single-property-change (point) 'face nil (point-min)))
-    (emacsvox-speak-range))
-  (emacsvox-icon 'close-object))
+(defun emacsvox-slime--package-prompt (start)
+  "Read the package prompt inserted at START, leaving any draft alone."
+  (when-let* (start ((ems-interactive-p 'slime-repl-set-package))
+                    (end (emacsvox-slime--input-start))
+                    ((<= (point-min) start end)))
+    (emacsvox-aural-submit
+     (emacsvox-aural-source-substring start end)
+     :module 'slime :occasion 'navigation
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object 'after))))
+  start)
 
-(emacsvox-slime--register-after-group
- '(slime-repl-set-package)
- #'emacsvox-slime--repl-return-feedback)
+(push '(slime-repl-insert-prompt :filter-return emacsvox-slime--package-prompt)
+      emacsvox-slime--advice)
 
 (defun emacsvox-slime--completion-around (target orig-fun &rest args)
   "Call ORIG-FUN once and speak completion performed by Slime TARGET."
