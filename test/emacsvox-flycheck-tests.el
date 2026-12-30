@@ -154,6 +154,47 @@
             (should-not (string-search "Checking buffer" wire))
             (should (eq (eq status 'finished) (and (string-search "/task-done." wire) t)))))))))
 
+(ert-deftest emacsvox-flycheck-completion-follows-the-requested-check ()
+  "Wait for an explicit recheck queued behind a running checker."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rename-buffer (generate-new-buffer-name "FruitSource"))
+      (text-mode)
+      (let* ((checker (make-symbol "fruit-check"))
+             (flycheck-checkers (list checker))
+             (flycheck-check-syntax-automatically nil)
+             (flycheck-interrupt-running-checks nil)
+             (flycheck-auto-display-errors-after-checking nil)
+             (emacsvox-speak-messages nil)
+             callback
+             (finish (lambda () (interactive) (funcall callback 'finished nil))))
+        (flycheck-define-generic-checker
+         checker "Wait for a result."
+         :start (lambda (_ cb) (setq callback cb))
+         :modes '(text-mode))
+        (flycheck-mode 1)
+        (dolist (first '(explicit automatic cancelled refused))
+          (if (eq first 'explicit)
+              (emacsvox-test--command-output #'flycheck-buffer)
+            (flycheck-buffer))
+          (let ((previous callback))
+            (emacsvox-test--command-output #'flycheck-buffer)
+            (should (flycheck-deferred-check-p))
+            (if (eq first 'cancelled)
+                (flycheck-clear t)
+              (let ((buffer-read-only (eq first 'refused)))
+                (should-not (string-search "/task-done."
+                                           (car (emacsvox-test--command-output finish))))))
+            (when (memq first '(cancelled refused))
+              (should-not (flycheck-running-p))
+              (flycheck-buffer))
+            (should (flycheck-running-p))
+            (should-not (eq callback previous))
+            (let ((wire (car (emacsvox-test--command-output finish))))
+              (should (= (if (memq first '(cancelled refused)) 1 2)
+                         (length (split-string wire "/task-done\\.")))))))))))
+
 (ert-deftest emacsvox-flycheck-clear-reports-an-actual-change ()
   "Keep the sound and words together only on a real clear."
   (save-window-excursion

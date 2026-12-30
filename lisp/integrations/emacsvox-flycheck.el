@@ -92,13 +92,32 @@ clears the previous results with a not-checked status first."
          (emacsvox-aural-diagnostic-log-event
           'flycheck-feedback-error :condition (car err)))))))
 
+(defun emacsvox-flycheck--queued-status (status)
+  "Follow a requested recheck past the previous check's final STATUS."
+  (unless (bound-and-true-p flycheck-deferred-syntax-check)
+    (remove-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--queued-status t)
+    ;; Flycheck clears the deferred flag and the old results before
+    ;; starting the queued check.  An explicit replacement tracks itself.
+    (when (and (eq status 'not-checked) (bound-and-true-p flycheck-mode)
+               (not (eq ems--interactive-fn-name 'flycheck-buffer)))
+      (add-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--status nil t))))
+
+(defun emacsvox-flycheck--after-deferred-check (&rest _)
+  "Forget a queued request that Flycheck declined without reporting a status."
+  (when (and (not (bound-and-true-p flycheck-deferred-syntax-check))
+             (memq #'emacsvox-flycheck--queued-status
+                   (bound-and-true-p flycheck-status-changed-functions)))
+    (remove-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--queued-status t)))
+
 (defun emacsvox--advice-flycheck-buffer-after (&rest _)
   "Distinguish a running check from an immediate result or refusal."
   (when (ems-interactive-p 'flycheck-buffer)
     (pcase (bound-and-true-p flycheck-last-status-change)
       ('running
-       ;; A deferred request has not yet started its own check.
-       (unless (bound-and-true-p flycheck-deferred-syntax-check)
+       (if (bound-and-true-p flycheck-deferred-syntax-check)
+           (progn
+             (remove-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--status t)
+             (add-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--queued-status nil t))
          (add-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--status nil t))
        (tts-speak "Checking buffer."))
       ('finished (emacsvox-icon 'task-done)))))
@@ -126,6 +145,7 @@ clears the previous results with a not-checked status first."
   '((flycheck-list-errors
      emacsvox--advice-flycheck-list-errors-after)
     (flycheck-buffer emacsvox--advice-flycheck-buffer-after)
+    (flycheck-perform-deferred-syntax-check emacsvox-flycheck--after-deferred-check)
     (flycheck-clear emacsvox--advice-flycheck-clear-around :around)
     (flycheck-compile emacsvox--advice-flycheck-compile-after)
     (flycheck-error-list-refresh
