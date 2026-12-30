@@ -187,10 +187,24 @@ DOCSTRING and BODY define the feedback function for each command."
      (emacsvox-aural-diagnostic-log-event
       'compilation-feedback-error :outcome event :condition (car err)))))
 
-(defun emacsvox-compile--started (_process)
+(defun emacsvox-compile--started (process)
   "Confirm an interactive launch once the process has started."
   (let ((command ems--interactive-fn-name))
-    (when (and (memq command '(compile recompile rst-compile)) (ems-interactive-p command))
+    ;; Project calls Compile interactively.  Projectile and Rust call it
+    ;; as a function, so the initiating command still owns the feedback.
+    (when (and (memq command
+                     '(compile recompile rst-compile
+                       projectile-configure-project projectile-compile-project
+                       projectile-test-project projectile-run-project
+                       projectile-install-project projectile-package-project
+                       projectile-configure-subproject projectile-compile-subproject
+                       projectile-test-subproject projectile-run-subproject
+                       projectile-install-subproject projectile-package-subproject
+                       projectile-run-test-at-point
+                       rust-compile rust-compile-release rust-test rust-check
+                       rust-run rust-run-release rust-run-clippy))
+               (processp process) (process-live-p process)
+               (ems-interactive-p command))
       (emacsvox-compile--report
        (let ((emacsvox-speak-messages nil)) (message "Launched compilation"))
        'operation-started))))
