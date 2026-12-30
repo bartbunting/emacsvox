@@ -23,7 +23,7 @@
   "Compilation navigation commands using generated native after advice.")
 
 (defconst emacsvox-test--compile-direct-advice
-  '((next-error :after emacsvox--advice-next-error-after)
+  '((next-error :around emacsvox--advice-next-error-around)
     (compilation-handle-exit :around emacsvox-compile--exit-around))
   "Compilation functions using individually named native advice.")
 

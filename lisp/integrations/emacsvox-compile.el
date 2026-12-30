@@ -90,20 +90,24 @@ DOCSTRING and BODY define the feedback function for each command."
 
 ;;;   advice  interactive commands
 
+(defun emacsvox-compile--next-error-kind (command)
+  "Return the kind of error navigation requested by COMMAND."
+  (cond ((memq command '(next-error-no-select previous-error-no-select
+                         next-error-this-buffer-no-select
+                         previous-error-this-buffer-no-select
+                         compilation-display-error))
+         'preview)
+        ((memq command '(next-error previous-error first-error
+                         goto-next-locus next-match))
+         'jump)))
+
 (defun emacsvox-compile--take-next-error ()
   "Consume an interactive Next Error command and return its kind."
   (let* ((command ems--interactive-fn-name)
-         (kind (cond ((memq command '(next-error-no-select previous-error-no-select
-                                      next-error-this-buffer-no-select
-                                      previous-error-this-buffer-no-select
-                                      compilation-display-error))
-                      'preview)
-                     ((memq command '(next-error previous-error first-error
-                                      goto-next-locus next-match))
-                      'jump))))
+         (kind (emacsvox-compile--next-error-kind command)))
     (and kind (ems-interactive-p command) kind)))
 
-(defun emacsvox--advice-next-error-after (&rest _)
+(defun emacsvox-compile--present-next-error ()
   "Read the destination before a preview restores the original window."
   (when-let* ((kind (emacsvox-compile--take-next-error)))
     ;; `next-error' restores the calling buffer even when it selects a
@@ -117,7 +121,21 @@ DOCSTRING and BODY define the feedback function for each command."
          (or emacsvox-aural-module 'core))
        (eq kind 'preview)))))
 
-(advice-add 'next-error :after #'emacsvox--advice-next-error-after
+(defun emacsvox--advice-next-error-around (original &rest arguments)
+  "Present the destination unless the backend already handled the command."
+  (let* ((requested (emacsvox-compile--next-error-kind ems--interactive-fn-name))
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (args result)
+            ;; A backend can report a miss and return normally.  Emacs
+            ;; still prints a locus message that would interrupt it.
+            (or (and requested (null ems--interactive-fn-name)
+                     (equal (car args) "%s locus from %s"))
+                (and outer (funcall outer args result))))))
+    (prog1 (apply original arguments)
+      (emacsvox-compile--present-next-error))))
+
+(advice-add 'next-error :around #'emacsvox--advice-next-error-around
             '((name . emacsvox)))
 
 (emacsvox-compile--define-interactive-after-advice
