@@ -3,6 +3,7 @@
 ;;; Code:
 (require 'cl-lib)
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'package)
 (package-initialize)
 ;; No server runs in these tests.  Keep EIN's shutdown hook from loading
@@ -24,6 +25,84 @@
       (should (advice-member-p function target))))
   (dolist (target emacsvox-ein--removed-targets)
     (should-not (fboundp target))))
+
+(defun emacsvox-ein-test--worksheet (check)
+  "Run CHECK in a rendered local worksheet with no kernel connection."
+  (let* ((events (ein:events-new))
+         (spec (make-ein:$kernelspec :name "python3" :language "python"))
+         (kernel (ein:kernel-new "local" "fruit.ipynb" spec "/" events))
+         (sheet (ein:worksheet-new 4 (lambda () "fruit.ipynb") kernel events))
+         (book (make-ein:$notebook
+                :url-or-port "local" :notebook-path "fruit.ipynb"
+                :worksheets (list sheet) :kernel kernel :nbformat 4
+                :events events :kernelspec spec :notebook-name "fruit.ipynb"))
+         (ein:kill-ring nil) (ein:kill-ring-yank-pointer nil)
+         (emacsvox-speak-messages nil))
+    (save-window-excursion
+      (unwind-protect
+          (progn
+            (ein:worksheet-class-bind-events events)
+            (ein:notebook--worksheet-render book sheet)
+            (switch-to-buffer (ein:worksheet-buffer sheet))
+            (let* ((first (ein:worksheet-get-current-cell))
+                   (second (ein:worksheet-insert-cell-below sheet 'markdown first t))
+                   (third (ein:worksheet-insert-cell-below sheet 'code second t)))
+              (ein:cell-set-text first "Apple = 1")
+              (ein:cell-set-text second "Select Pears")
+              (ein:cell-set-text third "Orange = 2")
+              (ein:cell-goto second)
+              (search-forward "Pears")
+              (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+              (ein:cell-goto first)
+              (funcall check sheet)))
+        (when-let* ((buffer (ein:worksheet-buffer sheet)))
+          (with-current-buffer buffer
+            (set-buffer-modified-p nil)
+            (let ((kill-buffer-query-functions nil))
+              (kill-buffer buffer))))))))
+
+(defun emacsvox-ein-test--key (keys &optional prefix)
+  "Run the notebook command bound to KEYS with PREFIX and collect its speech."
+  (let ((emacsvox-speak-messages t) (emacsvox-last-message nil) (inhibit-message nil))
+    (emacsvox-test--command-output (lookup-key ein:notebook-mode-map (kbd keys)) prefix)))
+
+(ert-deftest emacsvox-ein-cell-navigation-reports-real-moves-once ()
+  "Preserve boundary messages and speak the cell selected by the key."
+  (emacsvox-ein-test--worksheet
+   (lambda (sheet)
+     (dolist (key '("C-c C-p" "C-c <up>" "C-c C-m"))
+       (let ((out (emacsvox-ein-test--key key)))
+         (if noninteractive (should-not (cadr out))
+           (should (string-search "No previous" (car out)))
+           (should (= 1 (length (cadr out)))))))
+     (let ((out (emacsvox-ein-test--key "C-c C-n")))
+       (emacsvox-test--check-live-only out "Pears")
+       (should (= (length (cadr out)) 1))
+       (should (= 2 (length (split-string (car out) "^s$")))))
+     (let ((out (emacsvox-ein-test--key "C-c <down>")))
+       (should (string-search "Moved cell down" (car out)))
+       (should (= (length (cadr out)) 1))
+       (should (eq (ein:worksheet-get-current-cell)
+                   (car (last (ein:worksheet-get-cells sheet))))))
+     (dolist (key '("C-c C-n" "C-c <down>"))
+       (let ((out (emacsvox-ein-test--key key)))
+         (if noninteractive (should-not (cadr out))
+           (should (string-search "No next" (car out)))
+           (should (= 1 (length (cadr out)))))))
+     (emacsvox-test--check-live-only (emacsvox-ein-test--key "C-c .") "Pears"))))
+
+(ert-deftest emacsvox-ein-structural-keys-report-one-change ()
+  "Exercise the key wrappers and their delegated worksheet commands together."
+  (emacsvox-ein-test--worksheet
+   (lambda (sheet)
+     (pcase-dolist (`(,key ,size ,result)
+                    '(("C-c C-b" 4 "empty code cell") ("C-c C-a" 5 "empty code cell")
+                      ("C-c C-t" 5 "markdown cell") ("C-c C-u" 5 "raw cell")
+                      ("C-c C-m" 4 "Apple") ("C-c C-k" 3 "empty code cell")))
+       (let ((out (emacsvox-ein-test--key key)))
+         (should (= (ein:worksheet-ncells sheet) size))
+         (should (= 1 (length (cadr out))))
+         (should (string-search result (car out))))))))
 
 (ert-deftest emacsvox-ein-feedback-is-target-aware ()
   "Only the matching interactive EIN command provides feedback."
