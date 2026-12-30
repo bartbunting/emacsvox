@@ -19,6 +19,7 @@
   (dolist
       (entry
        '((yaml-indent-line nil)
+         (yaml-narrow-to-block-literal nil)
          (yaml-mode nil)
          (yaml-fill-paragraph (&optional justify region))
          (yaml-electric-backspace (arg))
@@ -188,15 +189,40 @@
         (emacsvox-test--check-live-only
          (emacsvox-test--command-output 'emacsvox-speak-line) "Pears")))))
 
-(ert-deftest emacsvox-yaml-feedback-is-target-aware ()
-  "Only matching interactive YAML motion speaks."
-  (let ((ems--interactive-fn-name 'yaml-indent-line)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-yaml-electric-bar-and-angle-around #'ignore)
-      (emacsvox--advice-yaml-indent-line-after))
-    (should (equal events '(line)))))
+(ert-deftest emacsvox-yaml-indent-follows-the-line ()
+  "Read a changed line once, including movement to its indentation."
+  (with-temp-buffer
+    (yaml-mode)
+    (insert "Name: test\nFruit:\nPears\n")
+    (goto-char 1)
+    (let ((last-command nil) (yaml-indent-offset 2) (emacsvox-show-point nil))
+      (should-not (cadr (emacsvox-test--command-output 'yaml-indent-line)))
+      (forward-line 2)
+      (overlay-put (make-overlay (point) (pos-eol)) 'secret t)
+      (dotimes (_ 2)
+        (beginning-of-line)
+        (emacsvox-test--check-live-only
+         (emacsvox-test--command-output 'yaml-indent-line) "Pears")
+        (should (= (current-column) 2))
+        (should-not (cadr (emacsvox-test--command-output 'yaml-indent-line)))))))
+
+(ert-deftest emacsvox-yaml-narrow-reports-the-visible-lines ()
+  "Use the restriction cue only when the accessible block changes."
+  (with-temp-buffer
+    (yaml-mode)
+    (insert "Fruit: |\n  Pears\n  Apples\nOther: Peach\n")
+    (goto-char 1) (forward-line 1)
+    (let ((cmd 'yaml-narrow-to-block-literal) (emacsvox-speak-messages nil))
+      (let ((wire (car (emacsvox-test--command-output cmd))))
+        (should (equal "  Pears\n  Apples\n" (buffer-string)))
+        (should (string-search "Narrowed to 2 lines" wire))
+        (should (string-search "/mark-object." wire)))
+      (should-not (string-search "/mark-object." (car (emacsvox-test--command-output cmd))))
+      (widen)
+      (goto-char 1)
+      (let ((wire (car (emacsvox-test--command-output cmd))))
+        (should (string-search "Whole buffer accessible" wire))
+        (should-not (string-search "/mark-object." wire))))))
 
 (provide 'emacsvox-yaml-tests)
 ;;; emacsvox-yaml-tests.el ends here

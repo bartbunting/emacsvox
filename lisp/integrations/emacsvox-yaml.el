@@ -47,10 +47,19 @@
   yaml-narrow-to-block-literal
   )
 
-(defun emacsvox--advice-yaml-indent-line-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'yaml-indent-line)
-    (emacsvox-speak-line)))
+(declare-function emacsvox--restriction-around "emacsvox-advice")
+
+(defun emacsvox--advice-yaml-narrow-around (original &rest args)
+  "Report the accessible lines after ORIGINAL narrows a block with ARGS."
+  (emacsvox--restriction-around 'yaml-narrow-to-block-literal original args))
+
+(defun emacsvox--advice-yaml-indent-line-around (original &rest args)
+  "Read a line changed or entered by ORIGINAL with ARGS."
+  (let ((indent (current-indentation)) (start (point)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p 'yaml-indent-line)
+                 (or (/= indent (current-indentation)) (/= start (point))))
+        (emacsvox-speak-line)))))
 
 (defun emacsvox--advice-yaml-mode-after (&rest _)
   "speak."
@@ -99,7 +108,8 @@
             (emacsvox-speak-line)))))))
 
 (defconst emacsvox-yaml--advice
-  '((yaml-indent-line :after emacsvox--advice-yaml-indent-line-after)
+  '((yaml-indent-line :around emacsvox--advice-yaml-indent-line-around)
+    (yaml-narrow-to-block-literal :around emacsvox--advice-yaml-narrow-around)
     (yaml-mode :after emacsvox--advice-yaml-mode-after)
     (yaml-fill-paragraph :around
      emacsvox--advice-yaml-fill-paragraph-around)
