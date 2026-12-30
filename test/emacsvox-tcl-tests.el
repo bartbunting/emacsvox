@@ -8,6 +8,7 @@
 
 (require 'ert)
 (require 'tcl)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -22,7 +23,7 @@
     (tcl-electric-brace :after emacsvox--advice-tcl-electric-brace-after)
     (switch-to-tcl :before emacsvox--advice-switch-to-tcl-before)
     (tcl-eval-region :after emacsvox--advice-tcl-eval-region-after)
-    (tcl-eval-defun :after emacsvox--advice-tcl-eval-defun-after)
+    (tcl-eval-defun :around emacsvox--advice-tcl-eval-defun-around)
     (tcl-help-on-word :after emacsvox--advice-tcl-help-on-word-after)
     (tcl-indent-exp :after emacsvox--advice-tcl-indent-exp-after)
     (tcl-indent-line :after emacsvox--advice-tcl-indent-line-after))
@@ -48,25 +49,42 @@
       (emacsvox--advice-tcl-electric-brace-after))
     (should (equal events '(?})))))
 
-(ert-deftest emacsvox-tcl-eval-defun-uses-current-navigation-api ()
-  "Defun feedback uses `beginning-of-defun', not Tcl's obsolete alias."
-  (with-temp-buffer
-    (insert "proc example {} {\n  return 1\n}\n")
-    (goto-char (point-max))
-    (let ((ems--interactive-fn-name 'tcl-eval-defun)
-          (navigation-calls 0)
-          events)
-      (cl-letf (((symbol-function 'beginning-of-defun)
-                 (lambda (&optional _arg)
-                   (setq navigation-calls (1+ navigation-calls))
-                   (goto-char (point-min))))
-                ((symbol-function 'message)
-                 (lambda (format-string &rest arguments)
-                   (push (apply #'format format-string arguments) events))))
-        (emacsvox--advice-tcl-eval-defun-after))
-      (should (= navigation-calls 1))
-      (should
-       (equal events '("Evaluated  proc example {} {"))))))
+(ert-deftest emacsvox-tcl-eval-defun-describes-the-sent-region ()
+  "Report the requested proc even at its first character or after switching."
+  (save-window-excursion
+    (with-temp-buffer
+      (insert "Interpreter prompt")
+      (let ((inferior-tcl-buffer (current-buffer))
+            (inhibit-message nil) (emacsvox-speak-messages t)
+            (show (symbol-function 'message)))
+        (with-temp-buffer
+          (tcl-mode)
+          (insert "proc apple {} {\n    return 7\n}\n\nproc Pears {} {\n    return 12\n}\n")
+          (goto-char (point-min))
+          (search-forward "Pears")
+          (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+          (let ((source (current-buffer)) (start (pos-bol)))
+            (dolist (prefix '(nil (4)))
+              (switch-to-buffer source)
+              (goto-char start)
+              (let ((emacsvox-last-message nil) sent messages)
+                (cl-letf (((symbol-function 'inferior-tcl-proc) (lambda () 'test))
+                          ((symbol-function 'tcl-send-region)
+                           (lambda (_process from to)
+                             (setq sent (buffer-substring-no-properties from to))))
+                          ((symbol-function 'tcl-send-string) #'ignore)
+                          ((symbol-function 'message)
+                           (lambda (fmt &rest args)
+                             (when (and fmt (string-prefix-p "Evaluat" fmt))
+                               (push (apply #'format fmt args) messages))
+                             (apply show fmt args))))
+                  (let ((out (emacsvox-test--command-output #'tcl-eval-defun prefix)))
+                    (should (string-prefix-p "proc Pears" sent))
+                    (should (equal messages '("Evaluating proc Pears {} {")))
+                    (should (eq (current-buffer) (if prefix inferior-tcl-buffer source)))
+                    (when (display-graphic-p)
+                      (emacsvox-test--check-live-only out "Pears")
+                      (should-not (string-search "apple" (car out))))))))))))))
 
 (ert-deftest emacsvox-tcl-help-speaks-current-help-buffer ()
   "Interactive Tcl help cues and speaks the help buffer."
