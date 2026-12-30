@@ -47,6 +47,7 @@
 (declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
 (defvar emacsvox--quiet-progress-text)
 (defvar emacsvox--message-presenter)
+(defvar emacsvox-last-message)
 (defvar ess-language)
 
 ;;;  Editing
@@ -182,14 +183,14 @@ Other languages delegate to the usual self insertion hook."
   (if (not (ems-interactive-p target))
       (apply original args)
     (let ((source (current-buffer)) (window (selected-window))
-          (start (point)) (previous emacsvox-last-message))
+          (start (point)) (previous (bound-and-true-p emacsvox-last-message)))
       (prog1 (apply original args)
         (cond
          ((or (not (eq source (current-buffer))) (not (eq window (selected-window))))
           (emacsvox-speak--destination 'select-object))
          ((/= start (point))
           ;; Keep the evaluation result ahead of the new line on a shared speaker.
-          (let* ((reported (not (eq previous emacsvox-last-message)))
+          (let* ((reported (not (eq previous (bound-and-true-p emacsvox-last-message))))
                  (emacsvox-aural-submission-delivery-policy (when reported 'ordered))
                  (emacsvox-aural-submission-interruption-policy (when reported 'none)))
             (emacsvox--present-code-line 'ess 'select-object 'before)))
