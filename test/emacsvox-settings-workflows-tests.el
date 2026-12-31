@@ -2223,9 +2223,9 @@
        (should (eq (default-value 'emacsvox-info-select-node-speak-chunk) 'node))
        ;; The saved choice reaches the existing node reader; local values survive.
        (let (read)
-         (cl-letf (((symbol-function 'emacsvox-speak-buffer) (lambda () (setq read 'node)))
+         (cl-letf (((symbol-function 'emacsvox-speak--buffer) (lambda (&rest _) (setq read 'node)))
                    ((symbol-function 'emacsvox-info-speak-current-window) (lambda () (setq read 'screenfull)))
-                   ((symbol-function 'emacsvox-speak-line) (lambda () (setq read 'line))))
+                   ((symbol-function 'emacsvox--present-code-line) (lambda (&rest _) (setq read 'line))))
            (with-temp-buffer (emacsvox-info-visit-node))
            (should (eq read 'node))
            (with-current-buffer source (emacsvox-info-visit-node))

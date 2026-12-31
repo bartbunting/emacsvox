@@ -1001,14 +1001,10 @@
             speech cues)
         (cl-letf (((symbol-function 'emacsvox-icon)
                    (lambda (cue &rest _) (push cue cues)))
-                  ((symbol-function 'emacsvox-speak-region)
-                   (lambda (start end &rest _)
-                     (push (list 'screenfull (current-buffer)
-                                 (buffer-substring-no-properties start end)) speech)))
-                  ((symbol-function 'emacsvox-speak-buffer)
-                   (lambda (&rest _)
-                     (push (list 'node (current-buffer)
-                                 (buffer-substring-no-properties (point-min) (point-max))) speech))))
+                  ((symbol-function 'emacsvox-aural--submit-passage)
+                   (lambda (text &optional cue)
+                     (push (list (current-buffer) (substring-no-properties text)) speech)
+                     (when cue (push cue cues)))))
           (unwind-protect
               (progn
                 (execute-kbd-macro (kbd "<f8>"))
@@ -1018,9 +1014,16 @@
                     (execute-kbd-macro (kbd (if (eq policy 'screenfull) "i" "RET")))
                     (should (derived-mode-p 'Info-mode))
                     (should (= (length speech) 1))
-                    (should (eq (caar speech) policy))
-                    (should (eq (cadar speech) (current-buffer)))
-                    (should (string-match-p "Emacsvox" (nth 2 (car speech))))
+                    (should (eq (caar speech) (current-buffer)))
+                    (let ((text (cadar speech)))
+                      (should (string-match-p "Emacsvox" text))
+                      (should (equal text
+                                     (buffer-substring-no-properties
+                                      (if (eq policy 'node) (point-min) (point))
+                                      (if (eq policy 'node) (point-max)
+                                        (save-excursion
+                                          (vertical-motion (window-body-height))
+                                          (point)))))))
                     (should (= (cl-count 'open-object cues) 1))
                     (execute-kbd-macro (kbd "q")))))
             (when transient--prefix (execute-kbd-macro (kbd "C-q")))
