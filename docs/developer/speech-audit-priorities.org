@@ -399,9 +399,11 @@ the middle of a node.
 Check [[file:speech-audit-2.org::*Man and WoMan pages][Man and WoMan]], [[file:speech-audit-2.org::*View pages and shortcuts][View and its shortcut menu]], [[file:speech-audit-2.org::*Messages and News][Messages and News]] and
 [[file:speech-audit-2.org::*Line and page scrolling][scrolling on one or two speakers]]. Keep a second window open.
 
-Continue with =which-key=, =proced=, =transient=,
-=muggle-navigate=, =keymap=, =hydra=, =muggles-core=,
-=muggles=, =muggles-ui=, =extra-muggles=.
+Listen to [[file:speech-audit-2.org::*Which-Key parent bindings and standard Help][Which-Key]] and [[file:speech-audit-2.org::*Hydra hints and shortcut menus][Hydra and the shortcut menus]]. Check
+the shortcut browser, prefix recovery and key conflicts with your
+own bindings. Try the media and folding menus with their packages.
+
+Continue with =transient= and =proced=.
 
 ** Settings, previews and diagnostics
 

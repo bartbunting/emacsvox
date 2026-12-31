@@ -49,8 +49,9 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][group 4, windows and Help]] with Which-Key, shortcut
-   menus and Proced. See the [[file:speech-audit-packages.org][package index]] for the full list.
+1. Continue [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][group 4, windows and Help]] with Transient
+   and Proced. See the [[file:speech-audit-packages.org][package index]] for the full list.
+   Listen to [[*Which-Key parent bindings and standard Help][Which-Key]] and [[*Hydra hints and shortcut menus][Hydra and the shortcut menus]].
    Listen to [[*Man and WoMan pages][Man and WoMan]], [[*View pages and shortcuts][View]], [[*Messages and News][Messages and News]] and [[*Line and page scrolling][scrolling]].
    Listen to [[*Helpful settings and source links][Helpful]], [[*Apropos matches and values][Apropos]], [[*Help pages and source locations][Help links]] and [[*Info nodes, links and pages][Info]].
    Listen to [[*Selecting, rearranging and closing windows][window commands]], [[*Tabs and Tab Switcher][tabs]], [[*Avy jumps and copies][Avy]] and [[*EXWM windows and workspaces][EXWM]].
@@ -1002,6 +1003,20 @@ with the integration unloaded. The adapter handles that specific
 failure. Back at the start stays on page one. Forward after the
 last page opens standard Help without a scroll sound. The other
 paging commands keep their normal wraparound. (=a4c83fdb1=)
+
+** Which-Key parent bindings and standard Help
+
+Undo Key could interrupt the parent bindings to say “undo”. Enter
+a nested prefix and use =C-h u= or Undo Key directly. Listen for
+Undo and the parent page together. With automatic speech off you
+hear just the confirmation. Reviewing the page should still read
+its bindings without repeating Undo.
+
+Use =C-h h= for standard Help. The direct command used to play
+Help even if there was no page, while the shortcut could open
+Help silently. Check the new page, a missing Help command and
+the on and off sounds when you toggle automatic speech.
+(=bb1d971ca=)
 
 ** Looking up a command
 
@@ -6397,6 +6412,35 @@ Opening Messages could say it was in another window even when
 Emacs used the selected one. Listen for the actual location and the
 opening cue. Check the same cue before the status of the News buffer.
 The stop now comes before the cue. (=81cf27b01=)
+
+** Hydra hints and shortcut menus
+
+The optional LV window can reuse the same characters even when
+their properties change. A repeated hint now keeps both a new
+privacy mark and an existing overlay. Marked words remain audible
+and stay out of recorded feedback. There is no extra copy of the
+hint in a speech cache. Closing a missing window no longer stops
+speech or plays a deletion sound. (=c39eb2d7d=)
+
+Press =?= twice in Navigator, View, Repeatable Yank and Smartparens
+with message speech off. Listen for the names of the keys and
+their actions. The short visual hint could omit most of them.
+Check Brightness, HideShow, Options and Undo in the older collection
+too. The Help descriptions stay separate from the documentation
+Hydra generates for each command. (=f8adbaac7=, =fb26b85ed=,
+=880714ad1=)
+
+Listen for Navigator, then the first line reached and the optional
+hint. Switch to View and back. Check the order of the exit and
+entry sounds and the hint setting on return. Try the echo area
+and the LV window. Recreating a hint window on each movement
+should not sound like deleting a window. (=9c67e1272=)
+
+In the older collection, =C-c o p= toggles Lispy and Smartparens
+together. If one is on, it switches to the other. If both are off,
+both turn on. Check all four combinations. The command now checks
+for both packages before toggling and reports both modes when
+both are active. (=fa6a4090c=)
 
 ** Returning from Help
 
