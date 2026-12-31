@@ -36,6 +36,8 @@
 (require 'emacsvox-preamble)
 
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-table-reader)
+(require 'rect)
 (require 'table)
 
 ;;;  Update command remap list.
@@ -219,32 +221,47 @@ can remove several characters one at a time, moving backwards."
 
 ;;;  speak cell contents:
 
+(defun emacsvox-etable--read-cell (moving)
+  "Read the current cell and include the selection cue when MOVING."
+  (table--finish-delayed-tasks)
+  (let ((cell (table--probe-cell 'no-error)))
+    (unless cell (user-error "Can't identify cell."))
+    (let* ((source
+            (mapconcat
+             (lambda (span)
+               (string-trim
+                (emacsvox-aural-source-substring (car span) (cdr span))))
+             (extract-rectangle-bounds (car cell) (cdr cell)) " "))
+           (text (if (string-blank-p source)
+                     (emacsvox-table-reader--empty-cell-text "blank")
+                   (emacsvox-aural--describe-folds
+                    (emacsvox-aural--describe-passwords (string-trim source) t)))))
+      (emacsvox-table-reader--submit-source
+       (if (eq (get-text-property 0 'emacsvox-aural--folded text) 'cue-only)
+           (propertize " " 'emacsvox-aural--folded t)
+         text)
+       'etable '(:role field :events (focus-entered))
+       (if moving 'navigation 'inspection) (when moving 'select-object) 'main))))
+
 (defun emacsvox-etable-speak-cell ()
   "Speak current cell."
   (interactive)
-  (let ((cell (table--probe-cell 'no-error)))
-    (cond
-     (cell
-      (emacsvox-speak-rectangle
-       (car cell)
-       (cdr cell)))
-     (t (error "Can't identify cell.")))))
+  (emacsvox-etable--read-cell nil))
 
-(cl-loop for target in
-         '(table-forward-cell table-backward-cell)
-         for function =
-         (intern (format "emacsvox--advice-%s-after" target))
+(cl-loop for target in '(table-forward-cell table-backward-cell)
+         for function = (intern (format "emacsvox--advice-%s-around" target))
          do
          (eval
           `(progn
-             (defun ,function (&rest _)
-               "Speak the cell selected by an interactive table command."
-               (when (ems-interactive-p ',target)
-                 (table--finish-delayed-tasks)
-                 (emacsvox-icon 'select-object)
-                 (emacsvox-etable-speak-cell)))
-             (advice-add
-              ',target :after #',function '((name . emacsvox))))))
+             (defun ,function (original &rest args)
+               "Read the destination after an interactive move to another cell."
+               (if (not (ems-interactive-p ',target))
+                   (apply original args)
+                 (let ((start (point)))
+                   (prog1 (apply original args)
+                     (unless (= start (point))
+                       (emacsvox-etable--read-cell t))))))
+             (advice-add ',target :around #',function '((name . emacsvox))))))
 
 (provide  'emacsvox-etable)
 

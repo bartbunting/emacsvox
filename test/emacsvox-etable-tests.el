@@ -34,8 +34,8 @@
      :around emacsvox--advice-*table--cell-newline-and-indent-around)
     (*table--cell-open-line
      :after emacsvox--advice-*table--cell-open-line-after)
-    (table-forward-cell :after emacsvox--advice-table-forward-cell-after)
-    (table-backward-cell :after emacsvox--advice-table-backward-cell-after))
+    (table-forward-cell :around emacsvox--advice-table-forward-cell-around)
+    (table-backward-cell :around emacsvox--advice-table-backward-cell-around))
   "Native advice registrations in the table integration.")
 
 (ert-deftest emacsvox-etable-advice-is-directly-registered ()
@@ -217,22 +217,58 @@ Return the resulting row and captured feedback."
       (nreverse events)
       '((icon open-object) "Opened 3 blank lines")))))
 
+(defmacro emacsvox-etable-test--with-table (&rest body)
+  "Run BODY at the first cell of a real editable table."
+  (declare (indent 0) (debug t))
+  `(let ((real-last-command nil) (last-command nil)
+         (table-cache-buffer-name (generate-new-buffer-name " *etable-test*"))
+         (table-cell-buffer nil) (table-cell-info-lu-coordinate nil)
+         (table-update-timer nil) (emacsvox-speak-messages nil))
+     (save-window-excursion
+       (unwind-protect
+           (with-temp-buffer
+             (switch-to-buffer (current-buffer))
+             (insert "+------------+--------+\n|Ap?le Cider |Pears   |\n"
+                     "+------------+--------+\n|Blue        |        |\n"
+                     "+------------+--------+\n")
+             (goto-char 26)
+             (table-recognize)
+             (table--finish-delayed-tasks)
+             (goto-char 26)
+             (setq-local voice-lock-mode t)
+             (put-text-property 28 29 'personality 'inaudible)
+             (overlay-put (make-overlay 32 37) 'secret t)
+             (overlay-put (make-overlay 39 44) 'secret t)
+             ,@body)
+         (when table-update-timer (cancel-timer table-update-timer))
+         (when (get-buffer table-cache-buffer-name)
+           (kill-buffer table-cache-buffer-name))))))
+
 (ert-deftest emacsvox-etable-navigation-feedback-is-target-aware ()
-  "Only the matching interactive table navigation command speaks."
-  (let ((ems--interactive-fn-name 'table-forward-cell)
-        events)
-    (cl-letf (((symbol-function 'table--finish-delayed-tasks)
-               (lambda () (push 'finish events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-etable-speak-cell)
-               (lambda () (push 'speak-cell events))))
-      (emacsvox--advice-table-backward-cell-after)
-      (emacsvox--advice-table-forward-cell-after))
-    (should
-     (equal
-      (nreverse events)
-      '(finish (icon select-object) speak-cell)))))
+  "Tab reads one destination.  No movement makes no selection sound."
+  (emacsvox-etable-test--with-table
+    (let* ((emacsvox-table-reader-empty-cell-phrase "empty field")
+           (forward (key-binding (kbd "TAB")))
+           (back (key-binding (kbd "<backtab>")))
+           (out (emacsvox-test--command-output forward)))
+      (should (eq forward 'table-forward-cell))
+      (should (eq back 'table-backward-cell))
+      (should (looking-at "Pears"))
+      (emacsvox-test--check-live-only out "Pears")
+      (should (= 1 (length (cadr out))))
+      (should (< (string-search "s\n" (car out))
+                 (string-search "/select-object." (car out))))
+      (dolist (count '(0 4))
+        (should (string-empty-p (car (emacsvox-test--command-output forward count)))))
+      (let ((empty (emacsvox-test--command-output back -2)))
+        (should (= 1 (length (cadr empty))))
+        (should (string-search "empty field" (car empty))))
+      (let ((first (emacsvox-test--command-output forward)))
+        (emacsvox-test--check-live-only first "Cider")
+        (should-not (string-search "question mark" (car first))))
+      (let ((here (emacsvox-test--command-output (key-binding (kbd "C-e .")))))
+        (emacsvox-test--check-live-only here "Cider")
+        (should-not (string-search "/select-object." (car here)))))))
 
 (provide 'emacsvox-etable-tests)
 ;;; emacsvox-etable-tests.el ends here
