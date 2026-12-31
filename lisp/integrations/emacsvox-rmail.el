@@ -132,8 +132,12 @@
 (emacsvox-rmail--define-advice rmail :after
   (emacsvox-rmail--present-current))
 
-(emacsvox-rmail--define-advice rmail-expunge-and-save :after
-  (emacsvox-icon 'save-object))
+(emacsvox-rmail--define-advice rmail-summary-quit :after
+  (emacsvox-speak--destination 'close-object 'all))
+
+(emacsvox-rmail--define-advice rmail-summary-wipe :after
+  (emacsvox-icon 'close-object)
+  (emacsvox-rmail--present-current nil t))
 
 ;;;   message navigation
 
@@ -718,6 +722,61 @@ FIRST identifies the first change, which can differ from START."
 
 (dolist (target emacsvox-rmail--summary-flags)
   (advice-add target :around #'emacsvox-rmail--flag-row))
+
+;;;   expunging and saving
+
+(defconst emacsvox-rmail--expunge-commands
+  '(rmail-expunge rmail-only-expunge rmail-expunge-and-save
+    rmail-summary-expunge rmail-summary-expunge-and-save))
+
+(defun emacsvox-rmail--expunge-result (count saved)
+  "Report COUNT messages removed from the folder and a confirmed write if SAVED."
+  (if (> count 0)
+      (let ((destination (if (derived-mode-p 'rmail-summary-mode)
+                             (emacsvox-rmail--row)
+                           (emacsvox-rmail--summary rmail-current-message))))
+        (emacsvox-aural-submit
+         (concat (if (= count 1) "1 message expunged" (format "%d messages expunged" count))
+                 ". " (or destination "No messages"))
+         :module 'rmail :occasion 'state-change :facts '(:role message)
+         :compatibility-actions
+         (delq nil (list (emacsvox-aural-compatibility-icon 'delete-object)
+                         (and saved (emacsvox-aural-compatibility-icon 'save-object))))))
+    (when saved (emacsvox-icon 'save-object))))
+
+(defun emacsvox-rmail--expunge (original &rest args)
+  "Report only removals and writes completed by ORIGINAL with ARGS."
+  (if (not (cl-some #'ems-interactive-p emacsvox-rmail--expunge-commands))
+      (apply original args)
+    (let* ((folder rmail-buffer)
+           (before (buffer-local-value 'rmail-total-messages folder))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (arguments text)
+              (or (and (or (eq (current-buffer) folder)
+                           (derived-mode-p 'rmail-summary-mode))
+                       (or (member text '("Computing summary lines..."
+                                          "Computing summary lines...done"
+                                          "Expunging deleted messages..."
+                                          "Expunging deleted messages...done"
+                                          "No previous message" "No preceding message"
+                                          "No mail."))
+                           (string-prefix-p "Saving file " text)))
+                  (and outer (funcall outer arguments text)))))
+           saved
+           (observe (lambda () (setq saved t))))
+      ;; Declining to expunge still allows Rmail to save pending changes.
+      (unwind-protect
+          (progn
+            (with-current-buffer folder (add-hook 'after-save-hook observe nil t))
+            (prog1 (apply original args)
+              (emacsvox-rmail--expunge-result
+               (- before (buffer-local-value 'rmail-total-messages folder)) saved)))
+        (when (buffer-live-p folder)
+          (with-current-buffer folder (remove-hook 'after-save-hook observe t)))))))
+
+(dolist (target emacsvox-rmail--expunge-commands)
+  (advice-add target :around #'emacsvox-rmail--expunge))
 
 ;;;   message labels and headers
 

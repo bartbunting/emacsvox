@@ -22,7 +22,6 @@
   '(rmail-quit
     rmail-bury
     rmail
-    rmail-expunge-and-save
     rmail-beginning-of-message
     rmail-first-message
     rmail-first-unseen-message
@@ -270,7 +269,8 @@
 
 (ert-deftest emacsvox-rmail-exit-reads-the-buffer-and-its-header ()
   (skip-unless (display-graphic-p))
-  (dolist (command '(rmail-bury rmail-quit))
+  (require 'rmailsum)
+  (dolist (command '(rmail-bury rmail-quit rmail-summary-quit))
     (let ((draft (generate-new-buffer "Rmail draft")))
       (unwind-protect
           (save-window-excursion
@@ -280,6 +280,7 @@
             (emacsvox-rmail-test--folder
              '("Pear")
              (lambda ()
+               (when (eq command 'rmail-summary-quit) (rmail-summary))
                (let* ((out (emacsvox-test--command-output command))
                       (wire (car out)))
                  (should (eq draft (current-buffer)))
@@ -667,6 +668,77 @@
          (should (string-search (if (zerop arg) "/on.ogg" "/off.ogg") wire))
          (should (string-empty-p
                   (car (emacsvox-test--command-output #'rmail-toggle-header arg)))))))))
+
+(ert-deftest emacsvox-rmail-expunge-distinguishes-a-write-from-a-removal ()
+  "A declined expunge can still save pending flags.  Never confirm an idle save."
+  (require 'rmailsum)
+  (dolist (summary '(nil t))
+    (emacsvox-rmail-test--folder
+     '("Apple" "Pear" "Plum")
+     (lambda ()
+       (let* ((folder rmail-buffer) (file buffer-file-name)
+              (save (if summary 'rmail-summary-expunge-and-save 'rmail-expunge-and-save))
+              (allow nil) (rmail-confirm-expunge (lambda (&rest _) allow))
+              (writes 0) (emacsvox-speak-messages t) (inhibit-message nil))
+         (rmail-show-message 1)
+         (rmail-delete-forward 2)
+         (add-hook 'after-save-hook (lambda () (cl-incf writes)) nil t)
+         (when summary (rmail-summary))
+         (let ((wire (car (emacsvox-test--command-output save))))
+           (should (= 1 writes))
+           (should (= 3 (buffer-local-value 'rmail-total-messages folder)))
+           (should (string-search "save-object" wire))
+           (should-not (string-search "delete-object" wire))
+           (should-not (string-search "expunged" wire)))
+         ;; Summary refresh can reset the punctuation mode without speech.
+         (should-not (nth 1 (emacsvox-test--command-output save)))
+         (should (= 1 writes))
+         (setq allow t)
+         (let* ((out (emacsvox-test--command-output save))
+                (wire (car out)))
+           (should (= 2 writes))
+           (should (= 1 (length (nth 1 out))))
+           (should (string-search "save-object" wire))
+           (should (string-search "delete-object" wire))
+           (should (string-search "2 messages expunged" wire))
+           (should (string-search "Plum" wire)))
+         (with-temp-buffer
+           (insert-file-contents file)
+           (should-not (search-forward "Apple" nil t))
+           (should (search-forward "Plum" nil t)))
+         (should-not (nth 1 (emacsvox-test--command-output save)))
+         (should (= 2 writes)))))))
+
+(ert-deftest emacsvox-rmail-expunge-last-message ()
+  "An empty folder has no destination message and may still be unsaved."
+  (require 'rmailsum)
+  (dolist (summary '(nil t))
+    (emacsvox-rmail-test--folder
+     '("Plum")
+     (lambda ()
+       (let ((rmail-confirm-expunge nil)
+             (expunge (if summary 'rmail-summary-expunge 'rmail-expunge)))
+         (rmail-delete-message)
+         (when summary (rmail-summary))
+         (let ((wire (car (emacsvox-test--command-output expunge))))
+           (should (string-search "delete-object" wire))
+           (should-not (string-search "save-object" wire))
+           (should (string-search "1 message expunged" wire))
+           (should (string-search "No messages" wire))))))))
+
+(ert-deftest emacsvox-rmail-summary-wipe-returns-to-the-folder ()
+  (skip-unless (display-graphic-p))
+  (require 'rmailsum)
+  (emacsvox-rmail-test--folder
+   '("Apple" "Plum")
+   (lambda ()
+     (rmail-show-message 2)
+     (rmail-summary)
+     (let ((wire (car (emacsvox-test--command-output #'rmail-summary-wipe))))
+       (should (eq (current-buffer) rmail-buffer))
+       (should (string-search "close-object" wire))
+       (should (string-search "Plum" wire))
+       (should-not (string-search "Apple" wire))))))
 
 (provide 'emacsvox-rmail-tests)
 ;;; emacsvox-rmail-tests.el ends here
