@@ -1388,5 +1388,91 @@
       (should-not (string-search "modified-object"
                                  (car (emacsvox-test--command-output command)))))))
 
+(ert-deftest emacsvox-posting-message-end-and-start-of-headers ()
+  "Both jumps report the destination once, including from a narrowed body."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil message-kill-buffer-query nil)
+    (insert "Subject: " (propertize "Oranges" 'secret t) "\n"
+            mail-header-separator "\nA reply\n")
+    (let ((wire (car (emacsvox-test--command-output #'message-goto-eoh))))
+      (should (looking-at-p (regexp-quote mail-header-separator)))
+      (should (string-search "large-movement" wire)))
+    (narrow-to-region (point) (point-max))
+    (let ((out (emacsvox-test--command-output #'message-widen-and-recenter)))
+      (should (= (point) 1))
+      (should (string-search "large-movement" (car out)))
+      (emacsvox-test--check-live-only out "Oranges"))))
+
+(ert-deftest emacsvox-posting-message-fill-and-sort-once ()
+  "Only an actual change should trigger sorting or filling feedback."
+  (pcase-dolist (`(,cmd ,cue)
+                 '((message-sort-headers "task-done")
+                   (message-fill-paragraph "fill-object")
+                   (fill-paragraph "fill-object")
+                   (message-fill-yanked-message "fill-object")))
+    (ert-info ((symbol-name cmd))
+      (with-temp-buffer
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil fill-column 25)
+        (insert "Subject: Reply\nFrom: Author <author@example.invalid>\n"
+                mail-header-separator "\n> one two three four\n> five six\n")
+        (goto-char (point-min))
+        (search-forward "one ")
+        (let ((before (buffer-string))
+              (first (emacsvox-test--command-output cmd)))
+          (should-not (equal before (buffer-string)))
+          (should (string-search cue (car first)))
+          (should (= 1 (length (nth 1 first)))))
+        (let ((before (buffer-string))
+              (again (emacsvox-test--command-output cmd)))
+          (should (equal before (buffer-string)))
+          (should-not (string-search cue (car again))))))))
+
+(ert-deftest emacsvox-posting-message-edit-feedback ()
+  "Use the normal edit cues for draft cuts, marked text and line breaks."
+  (pcase-dolist (`(,cmd ,start ,cue)
+                 '((message-kill-address "To: " "delete-object")
+                   (message-kill-to-signature "Hello " "delete-object")
+                   (message-elide-region "Hello " "delete-object")
+                   (message-mark-inserted-region "Hello " "modified-object")
+                   (message-split-line "> One " "open-object")))
+    (ert-info ((symbol-name cmd))
+      (with-temp-buffer
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil)
+        (insert "To: " (propertize "Pears" 'secret t) " <pear@example.invalid>,\n"
+                "   two@example.invalid\nSubject: Reply\n"
+                mail-header-separator "\nHello world\n> One two\n\n-- \nWriter\n")
+        (goto-char (point-min))
+        (search-forward start)
+        (when (memq cmd '(message-elide-region message-mark-inserted-region))
+          (set-mark (point))
+          (search-forward "One"))
+        (let* ((interprogram-cut-function nil) (kill-ring nil)
+               (before (buffer-string))
+               (out (emacsvox-test--command-output cmd)))
+          (should-not (equal before (buffer-string)))
+          (should (string-search cue (car out)))
+          (should (= 1 (length (nth 1 out))))
+          (should-not (string-search "Pears" (prin1-to-string (cdr out))))
+          (when (eq cmd 'message-kill-address)
+            (should (equal (message-field-value "To") "two@example.invalid")))
+          (should (string-suffix-p "-- \nWriter\n" (buffer-string))))))))
+
+(ert-deftest emacsvox-posting-message-reviews-actual-expiry ()
+  "Read the whole Expires field, including any date already in the draft."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil message-kill-buffer-query nil)
+    (insert "Expires: " (propertize "Earlier" 'secret t) "\nSubject: Reply\n"
+            mail-header-separator "\nText\n")
+    (let ((out (emacsvox-test--command-output #'message-insert-expires 3)))
+      (should (string-search "modified-object" (car out)))
+      (should (string-search "Expires" (car out)))
+      (should (string-match-p "[0-9]\\{4\\}" (car out)))
+      (when (string-search "Earlier" (message-field-value "Expires"))
+        (emacsvox-test--check-live-only out "Earlier")))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

@@ -32,6 +32,7 @@
 
 ;;;  requires
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-input-protection)
 (require 'emacsvox-advice-search)
 (require 'emacsvox-mail-quotes)
@@ -348,6 +349,7 @@ Leave FIRST and any transformed field values to Message."
   '((message-to-list-only "To" "Cc")
     (message-insert-to "To")
     (message-insert-newsgroups "Newsgroups")
+    (message-insert-expires "Expires")
     (message-insert-wide-reply "To" "Cc")
     (message-widen-reply "To" "Cc")
     (message-generate-unsubscribed-mail-followup-to "Mail-Followup-To")
@@ -691,6 +693,48 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
    '(:role message-part :message-part-kind body :mail-action-kind select
      :events (focus-entered))
    'navigation 'large-movement))
+
+(emacsvox-message--define-advice message-goto-eoh :after
+  (emacsvox-message--echo
+   "End of message headers"
+   '(:role message-part :message-part-kind header :mail-action-kind select
+     :events (focus-entered))
+   'navigation 'large-movement))
+
+(emacsvox-message--define-advice message-widen-and-recenter :after
+  (emacsvox-message--speak-destination nil))
+
+(defconst emacsvox-message--format-commands
+  '((message-sort-headers task-done "Sorted headers")
+    (message-fill-paragraph fill-object "Filled current paragraph")
+    (message-fill-yanked-message fill-object "Filled quoted text")
+    (message-mark-inserted-region modified-object "Marked inserted text")
+    (message-mark-insert-file yank-object "Inserted file with markers")
+    (message-elide-region delete-object "Elided selection")))
+
+(defun emacsvox-message--format (original &rest args)
+  "Report text changes made by an interactive call to ORIGINAL with ARGS."
+  (let ((entry (assq ems--interactive-fn-name emacsvox-message--format-commands)))
+    (if entry
+        (emacsvox--format-around (car entry) original args (cadr entry) (caddr entry))
+      (apply original args))))
+
+(dolist (entry emacsvox-message--format-commands)
+  (advice-add (car entry) :around #'emacsvox-message--format))
+
+(emacsvox-message--define-advice message-split-line :after
+  (emacsvox--speak-region-result "Inserted a line break" 'edit 'line-created 'open-object))
+
+(defun emacsvox-message--kill (original &rest args)
+  "Let the underlying region kill report the range removed by ORIGINAL with ARGS."
+  (let ((command ems--interactive-fn-name))
+    (if (and (memq command '(message-kill-address message-kill-to-signature))
+             (ems-interactive-p command))
+        (let ((ems--interactive-fn-name 'kill-region)) (apply original args))
+      (apply original args))))
+
+(advice-add 'message-kill-address :around #'emacsvox-message--kill)
+(advice-add 'message-kill-to-signature :around #'emacsvox-message--kill)
 
 (defun emacsvox--advice-message-insert-signature-around (original &rest arguments)
   "Report whether ORIGINAL inserted a signature with ARGUMENTS."
