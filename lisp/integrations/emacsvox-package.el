@@ -36,6 +36,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-completion)
 (require 'calendar)
 (require 'package)
 
@@ -75,13 +76,41 @@ Respect the message filter and repeat deliberate requests."
         (let ((emacsvox-last-message nil)) (report))
       (report))))
 
+(defun emacsvox-package--field (column &optional copy)
+  "Read COLUMN from the printed package row, or prepare a separate COPY.
+Only the row itself uses the menu's folds and temporary highlights."
+  (let* ((cell (aref (tabulated-list-get-entry) column))
+         (value (if (consp cell) (car cell) cell))
+         (heading (car (aref tabulated-list-format column)))
+         (limit (pos-eol))
+         (beg (text-property-any (pos-bol) limit 'tabulated-list-column-name heading)))
+    (if (not (and beg (<= (+ beg (length value)) limit)
+                  (equal value (buffer-substring-no-properties beg (+ beg (length value))))))
+        (copy-sequence value)
+      (let ((end (+ beg (length value))))
+        (if copy
+            (emacsvox--protect-choice-text (substring-no-properties value) beg end)
+          (let ((text (emacsvox-aural-source-substring beg end)))
+            ;; The button and row metadata hold plain copies of other cells.
+            (remove-list-of-text-properties
+             0 (length text) '(display help-echo button action category package-desc
+                               auditory-icon emacsvox-aural--button-start
+                               tabulated-list-entry tabulated-list-id) text)
+            text))))))
+
+(defun emacsvox-package--name ()
+  "Read the name on this row with its usual emphasis and any mutes."
+  (let ((name (emacsvox-package--field 0)))
+    (emacsvox-speak--highlight-text name 0 (length name) 'voice-bolden-medium)
+    name))
+
 (defun emacsvox-package--summary (occasion)
   "Report the current package name, status cue and description for OCCASION."
   (let* ((entry (tabulated-list-get-entry))
-         (name (propertize (car (aref entry 0)) 'personality 'voice-bolden-medium))
+         (name (emacsvox-package--name))
          ;; Prepare the summary before assigning it to this row.
          (text (propertize
-                (emacsvox-aural--replay-copy (concat name ": " (aref entry 4)) t)
+                (emacsvox-aural--replay-copy (concat name ": " (emacsvox-package--field 4)) t)
                 emacsvox-aural-object-property (list 'package (line-beginning-position))))
          (facts (append '(:role field :field-kind summary)
                         (when (eq occasion 'navigation) '(:events (focus-entered)))
@@ -153,13 +182,35 @@ A prefix gives the number of rows to move.  Zero reviews the current row."
 
 ;;;  Managing packages:
 
-(defun emacsvox--advice-package-menu-describe-package-after (&rest _)
-  "Speak displayed description."
-  (when (ems-interactive-p 'package-menu-describe-package)
-    (emacsvox-speak-help)))
+(defun emacsvox-package--protect-help (name fields)
+  "Keep speech marks on NAME and the matching FIELDS in Package Help."
+  (when-let* ((buffer (get-buffer "*Help*")))
+    (with-current-buffer buffer
+      (emacsvox--protect-symbol-copies name (point-min) (point-max))
+      (save-match-data
+        (save-excursion
+          (let ((case-fold-search nil))
+            (pcase-dolist (`(,label . ,value) fields)
+              (goto-char (point-min))
+              (when (and (not (string-empty-p value))
+                         (re-search-forward (rx bol (* blank) (literal label) ":" (+ blank)
+                                                (group (literal value)) eol) nil t))
+                (emacsvox--protect-source-copy value (match-beginning 1) (match-end 1))))))))))
 
-(advice-add 'package-menu-describe-package :after
-            #'emacsvox--advice-package-menu-describe-package-after)
+(defun emacsvox--advice-package-menu-describe-package-around (original &rest args)
+  "Read the description opened by ORIGINAL with ARGS, keeping this row's marks."
+  (if (not (ems-interactive-p 'package-menu-describe-package)) (apply original args)
+    (let* ((name (and (tabulated-list-get-entry) (emacsvox-package--field 0 t)))
+           (fields (when name
+                     (list (cons "Version" (emacsvox-package--field 1 t))
+                           (cons "Archive" (emacsvox-package--field 3 t))
+                           (cons "Summary" (emacsvox-package--field 4 t))))))
+      (prog1 (apply original args)
+        (when name (emacsvox-package--protect-help name fields))
+        (emacsvox-speak-help)))))
+
+(advice-add 'package-menu-describe-package :around
+            #'emacsvox--advice-package-menu-describe-package-around)
 
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
@@ -282,8 +333,8 @@ that Package Menu reports while progress messages are silent."
 (defvar emacsvox-package--upgrade-marks nil
   "Cons of packages flagged for installation and deletion during U.")
 
-(defun emacsvox-package--mark-report (position entry flag)
-  "Read the change to FLAG for ENTRY at POSITION before the next row."
+(defun emacsvox-package--mark-report (position flag)
+  "Read the change to FLAG at POSITION before the next row."
   (let* ((cleared (eq flag ?\s))
          (action (pcase flag
                    (?I "Marked for installation.")
@@ -292,7 +343,7 @@ that Package Menu reports while progress messages are silent."
          ;; Delete moves back to the row it clears.  The line already names it.
          (text (if (= position (line-beginning-position)) action
                  (concat action " "
-                         (propertize (car (aref entry 0)) 'font-lock-face 'package-name)))))
+                         (save-excursion (goto-char position) (emacsvox-package--field 0))))))
     (emacsvox-aural-submit
      (propertize (emacsvox-aural--replay-copy text t)
                  emacsvox-aural-object-property (list 'package position))
@@ -321,7 +372,7 @@ that Package Menu reports while progress messages are silent."
            (result (apply original args))
            (after (char-after row))
            (changed (and entry (not (eq before after)))))
-      (when changed (emacsvox-package--mark-report row entry after))
+      (when changed (emacsvox-package--mark-report row after))
       ;; Keep the two packages distinct.  The destination should not
       ;; interrupt the report of the change on the original row.
       (let ((emacsvox-aural-submission-delivery-policy (when changed 'ordered))

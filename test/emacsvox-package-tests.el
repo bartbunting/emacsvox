@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'package)
 
 (let ((module
@@ -39,7 +40,7 @@
           :after emacsvox--advice-package-show-package-list-after)
          (list-packages :after emacsvox--advice-list-packages-after)
          (package-menu-describe-package
-          :after emacsvox--advice-package-menu-describe-package-after)
+          :around emacsvox--advice-package-menu-describe-package-around)
          (package-menu-execute
           :around emacsvox--advice-package-menu-execute-around)
          (package-menu-mark-upgrades
@@ -707,6 +708,70 @@
               (check "DEL" 3 ?\s local 'unmark "Unmarked")
               (check "DEL" 3 ?\s local))))
       (delete-directory dir))))
+
+(defun emacsvox-test--package-mark-words ()
+  "Apply speech marks to the printed cells without changing package metadata."
+  (let ((inhibit-read-only t))
+    (setq-local voice-lock-mode t)
+    (goto-char (point-min))
+    (while (re-search-forward (rx (or "Pears" "Peach" "Fold" "Mute")) nil t)
+      (pcase (match-string-no-properties 0)
+        ("Fold" (overlay-put (make-overlay (match-beginning 0) (point)) 'invisible t))
+        ("Mute" (put-text-property (match-beginning 0) (point) 'personality 'inaudible))
+        (_ (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))))
+    (goto-char (point-min))))
+
+(ert-deftest emacsvox-package-printed-cells-and-help ()
+  "Keep the row's marks through movement, flagging and the Help page."
+  ;; Package summaries use the actual echo area.
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (package-menu-mode)
+      (let* ((old-help (get-buffer "*Help*"))
+             (package--initialized t) (package-archives nil)
+             (package-alist nil) (package-archive-contents nil)
+             (built (package-desc-create :name 'PearsBuilt :version '(1)
+                                         :kind 'single :dir 'builtin
+                                         :summary "Use Peach Fold Mute safely"))
+             (new (package-desc-create :name 'PearsFresh :version '(1)
+                                       :kind 'single :summary "Available"))
+             (tabulated-list-entries (mapcar #'package-menu--print-info-simple (list new built)))
+             (tabulated-list-sort-key nil)
+             (emacsvox-speak-messages t) (inhibit-message nil) (help-window-select t)
+             (help-mode-hook (list (lambda () (setq-local voice-lock-mode t)))))
+        (when old-help (with-current-buffer old-help (rename-buffer " *prior help*" t)))
+        (unwind-protect
+            (progn
+              (tabulated-list-print)
+              (emacsvox-test--package-mark-words)
+              (let ((out (emacsvox-test--command-output 'package-menu-mark-install)))
+                (should (string-search "Marked for installation" (car out)))
+                (emacsvox-test--check-live-only out "Pears")
+                (should (eq built (tabulated-list-get-id))))
+              (dolist (cmd '(emacsvox-package-summarize-line emacsvox-package-previous-line
+                             emacsvox-package-next-line))
+                (let ((out (emacsvox-test--command-output cmd)))
+                  (emacsvox-test--check-live-only out "Pears")
+                  (should-not (string-search "/button." (car out)))
+                  (when (eq built (tabulated-list-get-id))
+                    (emacsvox-test--check-live-only out "Peach")
+                    (should-not (string-search "Fold" (car out)))
+                    (should-not (string-search "Mute" (car out))))))
+              (let ((out (emacsvox-test--command-output 'package-menu-describe-package)))
+                (should (derived-mode-p 'help-mode))
+                (emacsvox-test--check-live-only out "Pears")
+                (emacsvox-test--check-live-only out "Peach")
+                (should (string-search "Fold" (car out)))
+                (should-not (string-search "Mute" (car out))))
+              (goto-char (point-min))
+              (search-forward "Peach")
+              (beginning-of-line)
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output 'emacsvox-speak-line) "Peach"))
+          (when-let* ((help (get-buffer "*Help*"))) (kill-buffer help))
+          (when old-help (with-current-buffer old-help (rename-buffer "*Help*"))))))))
 
 (provide 'emacsvox-package-tests)
 ;;; emacsvox-package-tests.el ends here
