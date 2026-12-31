@@ -4,8 +4,8 @@
 
 * How much is left
 
-At =8a9b68aa3=, 37 integration files still need command checks.
-Another 53 have specific follow-ups and 147 need listening, live
+At =72646cead=, 37 integration files still need command checks.
+Another 50 have specific follow-ups and 150 need listening, live
 tools or checks after upgrades. These groups describe the next
 step for each file. Work on shared speech behaviour and settings
 can affect many packages at once.
@@ -79,13 +79,6 @@ answers and focus. Include Shell with Comint.
 [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-motion.el][agent-shell-motion]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-navigation.el][agent-shell-navigation]],
 [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-presentation.el][agent-shell-presentation]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-render.el][agent-shell-render]],
 [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-tables.el][agent-shell-tables]], [[file:../../lisp/integrations/emacsvox-gptel.el][gptel]], [[file:../../lisp/integrations/emacsvox-ellama.el][ellama]].
-
-** [[file:speech-audit-priorities.org::*Other structured documents and tables][Other structured documents and tables]]
-
-Check insertion after indentation, filters, sorting, ranges and empty
-cells. Include Gridtext and the shared table reader.
-
-[[file:../../lisp/integrations/emacsvox-texinfo.el][texinfo]], [[file:../../lisp/integrations/emacsvox-etable.el][etable]], [[file:../../lisp/integrations/emacsvox-ses.el][ses]].
 
 ** [[file:speech-audit-priorities.org::*Mail, contacts and chat][Mail, contacts and chat]]
 
@@ -189,6 +182,9 @@ skipped sections and changes in the length of a correction.
 ** [[file:speech-audit-priorities.org::*Other structured documents and tables][Other structured documents and tables]]
 
 Listen to document movement, visible content, previews and folds.
+Check Texinfo insertions, table edits, SES movement and formulas.
+
+[[file:../../lisp/integrations/emacsvox-texinfo.el][texinfo]], [[file:../../lisp/integrations/emacsvox-etable.el][etable]], [[file:../../lisp/integrations/emacsvox-ses.el][ses]].
 
 [[file:../../lisp/integrations/emacsvox-annotate.el][annotate]], [[file:../../lisp/integrations/emacsvox-denote.el][denote]], [[file:../../lisp/integrations/emacsvox-rst.el][rst]], [[file:../../lisp/integrations/emacsvox-nxml.el][nxml]], [[file:../../lisp/integrations/emacsvox-sgml-mode.el][sgml-mode]], [[file:../../lisp/integrations/emacsvox-enriched.el][enriched]], [[file:../../lisp/integrations/emacsvox-auctex.el][auctex]],
 [[file:../../lisp/integrations/emacsvox-reftex.el][reftex]], [[file:../../lisp/integrations/emacsvox-bibtex.el][bibtex]], [[file:../../lisp/integrations/emacsvox-folding.el][folding]], [[file:../../lisp/integrations/emacsvox-hideshow.el][hideshow]], [[file:../../lisp/integrations/emacsvox-hide-lines.el][hide-lines]].

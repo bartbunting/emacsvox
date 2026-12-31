@@ -9,7 +9,7 @@ by the next check for each package. Use the priorities below for
 the order of work and the remaining listening checks.
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Continue [[*Other structured documents and tables][Texinfo and tables]] in group 3.
+Continue [[*Mail, contacts and chat][mail and chat]] in group 3.
 
 - [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Check editing, search,
   [[*Interruption, replay and engine support][interruption and replay]], presentation rules, voices and sounds.
@@ -281,15 +281,15 @@ row and column movement, prefix arguments, links, export messages and
 review of hidden material. Include XML, TeX and text tables.
 
 Listen to the [[file:speech-audit-2.org::*Structured documents][reStructuredText, XML, SGML and HTML checks]].
-Review Texinfo insertion, including the text that survives reindentation.
+Listen to [[file:speech-audit-2.org::*Texinfo insertions][Texinfo commands]], including the directive that survives reindentation.
 Listen to [[file:speech-audit-2.org::*AUCTeX][AUCTeX and Wizards]], [[file:speech-audit-2.org::*BibTeX][BibTeX]] and [[file:speech-audit-2.org::*Enriched text][Enriched text]].
 Listen to [[file:speech-audit-2.org::*RefTeX contents and index][RefTeX previews, jumps and index entries]].
 Listen to [[file:speech-audit-2.org::*Hideshow and Hide Lines][Hideshow and Hide Lines]] and [[file:speech-audit-2.org::*Folding mode commands][Folding mode]]. Recheck
 [[file:speech-audit-2.org::*Reading selective display and saving folded files][selective display and saved line breaks]] after an Emacs upgrade.
 Listen to [[file:speech-audit-2.org::*Annotate and Denote][Annotate and Denote]], the [[file:speech-audit-2.org::*Gridtext and the table browser][table browser]], [[file:speech-audit-2.org::*Editable text tables and spreadsheets][editable tables and SES]].
-Recheck Gridtext activation, its input format and short rows. Continue
-with table filters, entry speech and sorting. Check empty cells,
-ranges and covered cells in SES. Listen to the [[file:speech-audit-2.org::*Settings titles and rule previews][table settings preview]]
+Listen to short rows, filters and sorting. Compare word echo in a
+text table with SES movement and range recalculation. Repeat a
+marked result. Listen to the [[file:speech-audit-2.org::*Settings titles and rule previews][table settings preview]]
 and [[file:speech-audit-2.org::*Text trees in documents][text tree transitions]]. Check the separate =tabulate= helper if a
 reader starts using it.
 

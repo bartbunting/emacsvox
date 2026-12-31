@@ -49,8 +49,9 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Other structured documents and tables][group 3]] with [[*Texinfo insertions][Texinfo insertions]] and
-   [[*Editable text tables and spreadsheets][tables and spreadsheets]].
+1. Continue [[file:speech-audit-priorities.org::*Mail, contacts and chat][group 3]] with [[*Rmail messages and deletion flags][Rmail]], [[*Reviewing a draft][Message]] and [[*Quotation depth][mail quotations]].
+   Listen to [[*Texinfo insertions][Texinfo insertions]], [[*Gridtext and the table browser][Gridtext and table filters]] and
+   [[*Editable text tables and spreadsheets][editable tables and spreadsheets]].
    Listen to [[*Templates, typing and keyboard macros][Yasnippet fields and Typo choices]].
    Listen to [[*Evil motion][Evil paging]], [[*Evil search][word searches]], [[*Leaving incremental search][Isearch]], [[*Ispell completion and message checks][Ispell]] and
    [[*Templates, typing and keyboard macros][Tempo templates]].
@@ -5175,11 +5176,21 @@ current folds. All 25 browser tests passed graphically on Emacs
 30.2 and 31.0.90 and with Emacs 31 byte-code.
 (=712d55f17=, =336514950=, =85906b283=)
 
-Gridtext still needs a decision about its prompt and activation.
-In a fresh session the =C-e #= prefix lacked =a=, =s= and =l= until
-the module loaded. The prompt asks for tuples, but the reader
-accepts separator positions such as =(4 11)=. It can also drop the
-last value from a short row. Retest with =Tan|Fig= and =Z=.
+In a fresh session, try =C-e # a=, =s= and =l=. Gridtext now asks
+for separator positions. With =(4 11)=, the fourth and eleventh
+characters separate the fields. A row containing =Tan|Fig= keeps
+both values. A row containing just =Z= has two empty cells after
+the first. Try =()= for a single column. (=59fd77651=)
+
+Edit the row and column filters separately with a prefix on =f=
+and =g=. Check quoted labels and a formatter that discards text
+properties. An invalid index leaves the working filter intact
+and the error omits the row. Sort with =#= and listen for the
+final selection. Open UTF-8 CSV data and try a missing resource.
+The local server checks covered a successful response and a 404
+on both versions. All 97 graphical table checks passed on both
+versions and with Emacs 31 byte-code.
+(=fb3a57868=, =6c19c7096=, =994ef992f=, =7ae3f22e2=)
 
 ** Tabulated List cells
 
@@ -5201,6 +5212,16 @@ only the second muted. The cell cache can be ahead of the display.
 All 11 table tests passed on both Emacs versions and with Emacs 31
 byte-code. (=0b46f772e=)
 
+Check an empty cell with =TAB=, Shift Tab and =C-e .=. With word
+echo on, try Space followed by =C-b x= inside a cell. Speech could
+move point back to the cell start. The 35 key sequences now match
+plain Emacs, including its behaviour when a space at the right
+edge wraps to another line. Check the border before continuing
+there. Plain Emacs can put the letter outside the table and signal
+a type error. Compare Return and =C-j= with =C-o= and listen for
+a single response. All 14 graphical tests passed on both versions
+and with Emacs 31 byte-code. (=43d2daae9=, =a98c28da8=, =5743153da=)
+
 In SES, =TAB= read the previous cell. It now uses the position
 Emacs computes for redisplay. Try a counted step after adding a
 column. Emacs 30 and 31 can reach different cells. Check that speech
@@ -5218,6 +5239,38 @@ with Voice Lock on. The test sheet saved on both Emacs versions
 matched the file saved by plain SES byte for byte. All seven SES
 tests passed graphically on both versions and with Emacs 31
 byte-code. (=da0e8effb=)
+
+Check SES arrow keys, Home, End and Shift Tab. Home and End keep
+their direction sounds. End can enter the next row on Emacs 30.2.
+Listen for the actual destination. Move across a long value that
+covers a second cell. A vertical step into the covered cell with
+an Emacsvox row command reaches the owner. The summary for a named
+covered cell identifies that owner. Empty values use the configured
+table phrase. Select a row and a column with =M-h= and =M-H=.
+(=b1e517812=, =ab4b492bf=)
+
+Insert and delete rows and columns. One result replaces the
+internal progress sounds. A counted =C-d= or Backspace can visit
+one cell several times in plain SES. Check the number actually
+cleared. Fourteen edit sequences matched plain Emacs for point
+and cell contents on both versions. (=b615f8863=, =1b034328f=)
+
+Put a division by zero in A1 and a valid number in B1. Recalculate
+both cells in either direction and then the entire sheet. Listen
+for the first failure without a completion cue. Check a dependent
+cell and a value too wide for its column. Repeat with =C-e a=.
+A printed result or error must keep its marks on repeat and copy.
+Avoid two cells that depend on each other. Plain SES still had
+two cells left after ten passes on both versions.
+(=aa0887c75=)
+
+Try Return, string entry, paste, history and a declined confirmation.
+Use a muted word next to a marked one, including inside a formula.
+Accepting an unchanged value stays quiet after the prompt closes.
+A changed value gets one edit cue after calculation succeeds.
+Both versions saved the same six-cell sheet as plain Emacs, byte
+for byte. All 21 SES tests passed graphically on both versions and
+with Emacs 31 byte-code. (=4dec71b72=, =6259d0465=, =4f5e4cbb8=)
 
 ** Text trees in documents
 
@@ -5329,12 +5382,22 @@ both versions and with Emacs 31 byte-code. (=c9b1798ae=)
 
 ** Texinfo insertions
 
-After inserting an end tag or a list item, Emacs can place point
-on a blank line. The corresponding sound plays with the blank-line
-cue. In a table, the item text is spoken. =C-c C-o= has the same
-difference between an example and a table. Decide whether to read
-the inserted directive. A closing directive can have no name when
-there is no open environment.
+After inserting a directive, check what survives reindentation.
+If point finishes on a blank line, listen for the directive and
+the line cue together. Try an example, a list item, a closing
+directive with no opening environment and a quoted word. Check
+a partly marked block name in the prompt, at both delimiters and
+in history. Quotation follows the typing echo setting.
+
+Move out of a nested environment and open the structure list.
+Listen for the result number and heading. Plain Emacs can select
+the first of two identical chapters. An unmatched opening bracket
+in a title can also cause an invalid regular expression.
+
+The 34 graphical command cases matched plain Emacs for point on
+both versions. All 99 graphical checks passed on both versions
+and with Emacs 31 byte-code, including AUCTeX, Typo and input.
+(=c30464a70=, =a4f63ee05=, =cda17aef5=)
 
 ** Enriched text
 
