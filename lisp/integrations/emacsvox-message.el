@@ -449,6 +449,61 @@ Leave FIRST and any transformed field values to Message."
 
 (advice-add 'message-add-archive-header :around #'emacsvox-message--archive)
 
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(defvar emacsvox--batch-save-observer)
+
+(defun emacsvox-message--rename (original &rest args)
+  "Preserve recipient and input markings on the name assigned by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'message-rename-buffer))
+      (apply original args)
+    (let ((emacsvox-message--field-source (current-buffer))
+          (emacsvox-replace--value-depth (1+ (minibuffer-depth)))
+          (before (buffer-name)))
+      (prog1 (apply original args)
+        (unless (equal before (buffer-name))
+          (emacsvox-speak-mode-line))))))
+
+(defun emacsvox-message--postpone (original &rest args)
+  "Report where ORIGINAL with ARGS left the user after saving the draft."
+  (if (not (ems-interactive-p 'message-dont-send))
+      (apply original args)
+    (let* ((draft (current-buffer))
+           saved
+           (emacsvox--batch-save-observer
+            (lambda () (when (eq draft (current-buffer)) (setq saved t)))))
+      (prog1 (apply original args)
+        (cond
+         (saved (emacsvox-speak--destination 'save-object))
+         ((not (eq draft (window-buffer))) (emacsvox-speak--destination 'select-object)))))))
+
+(defun emacsvox-message--close (original &rest args)
+  "Report the destination only if ORIGINAL with ARGS closes the draft."
+  (if (not (ems-interactive-p 'message-kill-buffer))
+      (apply original args)
+    (let* ((draft (current-buffer))
+           (file buffer-file-name)
+           (queries kill-buffer-query-functions)
+           ;; Message clears the file name before asking the buffer's
+           ;; queries, then runs its cleanup even when they refuse.
+           (kill-buffer-query-functions
+            (when queries
+              (list (lambda ()
+                      (let ((kill-buffer-query-functions queries))
+                        (or (run-hook-with-args-until-failure 'kill-buffer-query-functions)
+                            (when (eq draft (current-buffer))
+                              (throw 'emacsvox-message-keep-draft nil)))))))))
+      (unwind-protect
+          (prog1 (catch 'emacsvox-message-keep-draft (apply original args))
+            (unless (buffer-live-p draft)
+              (emacsvox-speak--destination 'close-object 'all)))
+        (when (and file (buffer-live-p draft))
+          (with-current-buffer draft
+            (unless buffer-file-name (setq buffer-file-name file))))))))
+
+(advice-add 'message-rename-buffer :around #'emacsvox-message--rename)
+(advice-add 'message-dont-send :around #'emacsvox-message--postpone)
+(advice-add 'message-kill-buffer :around #'emacsvox-message--close)
+
 (defun emacsvox-message--attachment-count ()
   "Count attachments in the draft without expanding MML or reading files."
   (save-excursion

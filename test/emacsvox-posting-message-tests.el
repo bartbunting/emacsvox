@@ -1620,5 +1620,86 @@
         (should-error (emacsvox-test--command-output #'message-add-archive-header))
         (should (equal before (buffer-string)))))))
 
+(ert-deftest emacsvox-posting-message-rename-keeps-the-recipient-private ()
+  "Protect recipient names in the prompt, mode line and later draft feedback."
+  (skip-unless (display-graphic-p))
+  (dolist (prompt '(nil t))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil voice-lock-mode t)
+        (insert "To: " (propertize "Pears" 'secret t) " <writer@example.invalid>\n"
+                "Subject: Test\n" mail-header-separator "\nDraft\n")
+        (let* ((select-enable-clipboard nil) (select-enable-primary nil)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               (kill-ring (list (concat (propertize "Plums" 'secret t) " ")))
+               (kill-ring-yank-pointer kill-ring) (minibuffer-history nil)
+               (unread-command-events (and prompt '(1 25 13)))
+               (rename (emacsvox-test--command-output #'message-rename-buffer
+                                                      (and prompt '(4)))))
+          (dolist (out (list rename (emacsvox-test--command-output #'emacsvox-speak-mode-line)))
+            (emacsvox-test--check-live-only out "Pears")
+            (when prompt (emacsvox-test--check-live-only out "Plums")))
+          (should-not (string-search "Pears" (emacsvox-aural--feedback-buffer-name)))
+          (unless prompt
+            (should-not (nth 1 (emacsvox-test--command-output #'message-rename-buffer)))))))))
+
+(ert-deftest emacsvox-posting-message-query-can-keep-a-draft ()
+  "Do not run close actions or forget the draft file when a query says no."
+  (save-window-excursion
+    ;; An ordinary buffer is needed because temporary buffers suppress kill hooks.
+    (let ((draft (generate-new-buffer "example-draft"))
+          (file (make-temp-name (expand-file-name "example-draft" temporary-file-directory)))
+          calls closed)
+      (unwind-protect
+          (progn
+            (switch-to-buffer draft)
+            (message-mode)
+            (setq-local buffer-file-name file buffer-auto-save-file-name nil
+                        message-kill-buffer-query nil
+                        message-kill-actions (list (lambda () (setq closed t)))
+                        kill-buffer-query-functions (list (lambda () (push 'query calls) nil)))
+            (insert "Subject: Test\n" mail-header-separator "\nUnsaved draft.\n")
+            (let ((wire (car (emacsvox-test--command-output #'message-kill-buffer))))
+              (should-not (string-search "close-object" wire))
+              (should (eq (current-buffer) draft))
+              (should (equal buffer-file-name file))
+              (should (equal calls '(query)))
+              (should-not closed))
+            (setq-local kill-buffer-query-functions (list (lambda () (push 'allowed calls) t)))
+            (let ((wire (car (emacsvox-test--command-output #'message-kill-buffer))))
+              (should-not (buffer-live-p draft))
+              (should closed)
+              (should (equal calls '(allowed query)))
+              (should (string-search "close-object" wire))))
+        (when (buffer-live-p draft)
+          (with-current-buffer draft
+            (setq-local buffer-file-name nil kill-buffer-query-functions nil))
+          (kill-buffer draft))))))
+
+(ert-deftest emacsvox-posting-message-postpone-reviews-destination ()
+  "A confirmed write before postponement reports the new buffer and save cue."
+  (save-window-excursion
+    (let* ((dir (make-temp-file "postpone" t))
+           (file (expand-file-name "draft" dir)))
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (message-mode)
+            (setq-local buffer-file-name file message-kill-buffer-query nil
+                        buffer-auto-save-file-name nil
+                        message-postpone-actions nil message-return-action nil)
+            (insert "Subject: Postpone\n" mail-header-separator "\nA draft.\n")
+            (let ((draft (current-buffer))
+                  (wire (car (emacsvox-test--command-output #'message-dont-send))))
+              (should-not (eq (window-buffer) draft))
+              (should (string-search "save-object" wire))
+              (should-not (string-search "sent" wire))
+              (with-temp-buffer
+                (insert-file-contents file)
+                (should (string-search "A draft." (buffer-string))))))
+        (delete-directory dir t)))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
