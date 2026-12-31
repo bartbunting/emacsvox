@@ -129,6 +129,97 @@ Call ORIGINAL once.  Keep plain values available for Lisp printing."
               (setq value (emacsvox-yasnippet--marked-result copy value)))))))
     value))
 
+(defvar emacsvox-yasnippet--trial-name)
+
+(defun emacsvox-yasnippet--definition (definition)
+  "Keep the editor's speech marks in a parsed snippet DEFINITION.
+Yasnippet reads plain text both for a trial and for the loaded table.
+Leave command forms and on-disk compilation alone."
+  (when (derived-mode-p 'snippet-mode)
+    (let* ((body (nth 1 definition))
+           (start (when (stringp body) (- (point-max) (length body)))))
+      (when (and start (<= (point-min) start)
+                 (equal body (buffer-substring-no-properties start (point-max))))
+        (setf (nth 1 definition) (emacsvox--protect-typed-text body start (point-max))))
+      (save-match-data
+        (save-excursion
+          (goto-char (point-min))
+          (when (re-search-forward "^# --\\s-*\n" nil t)
+            (let ((end (point)))
+              (goto-char (point-min))
+              (while (re-search-forward "^# *\\(name\\|key\\) *: *\\(.*?\\)[[:space:]]*$" end t)
+                (let* ((index (if (equal "name" (match-string 1)) 2 0))
+                       (value (nth index definition)))
+                  (when (equal value (match-string-no-properties 2))
+                    (setf (nth index definition)
+                          (emacsvox--protect-typed-text
+                           value (match-beginning 2) (match-end 2))))))))))))
+  (when (boundp 'emacsvox-yasnippet--trial-name)
+    (setq emacsvox-yasnippet--trial-name (nth 2 definition)))
+  definition)
+
+(defvar yas--tables)
+(defvar yas--editing-template)
+(declare-function yas--template-name "yasnippet" (template))
+(declare-function yas--table-hash "yasnippet" (table))
+
+(defvar-local emacsvox-yasnippet--title nil
+  "Protected title for a test or editing buffer created from a snippet name.")
+
+(defun emacsvox-yasnippet--prepare-title (name)
+  "Keep marks from the snippet title on the spoken and recorded NAME."
+  (if (not (equal name emacsvox-yasnippet--title))
+      (setq emacsvox-yasnippet--title nil)
+    (let* ((source (car emacsvox-aural--protected-source-name))
+           (title (if (equal source name)
+                      (emacsvox-yasnippet--marked-result emacsvox-yasnippet--title source)
+                    emacsvox-yasnippet--title)))
+      (setq emacsvox-aural--protected-source-name
+            (cons title (substring-no-properties (emacsvox-aural--feedback-copy title)))))))
+
+(defun emacsvox-yasnippet--remember-title (title)
+  "Record TITLE if Emacs stripped its properties when creating this buffer."
+  (when (and (equal (buffer-name) title) (object-intervals title))
+    (setq emacsvox-yasnippet--title title)
+    (add-function :after (local 'emacsvox-aural--prepare-source-name-function)
+                  #'emacsvox-yasnippet--prepare-title)))
+
+(defun emacsvox-yasnippet--trial (original &rest args)
+  "Keep the template name when ORIGINAL creates a trial buffer with ARGS."
+  (let (emacsvox-yasnippet--trial-name)
+    (prog1 (apply original args)
+      (when emacsvox-yasnippet--trial-name
+        (emacsvox-yasnippet--remember-title
+         (format "*testing snippet: %s*" emacsvox-yasnippet--trial-name))))))
+
+(defun emacsvox-yasnippet--visit (template)
+  "Keep the name of TEMPLATE when Yasnippet opens a generated editor."
+  (when (and (eq template (bound-and-true-p yas--editing-template))
+             (not buffer-file-name) (fboundp 'yas--template-name))
+    (emacsvox-yasnippet--remember-title (format "*%s*" (yas--template-name template)))))
+
+(defun emacsvox-yasnippet--name-row (key entries)
+  "Keep each name's marks on the printed list of ENTRIES for KEY."
+  ;; Yasnippet builds the list in reverse table order, then %s drops
+  ;; string properties.  Match the entire row before copying the marks.
+  (let (names)
+    (maphash (lambda (name _) (push (format "%s" name) names)) entries)
+    (let ((row (format "   key %s maps snippets: (%s)\n" key (string-join names " "))))
+      (when (and (search-forward row nil t) (object-intervals row))
+        (emacsvox--protect-source-copy row (- (point) (length row)) (point))))))
+
+(defun emacsvox-yasnippet--names ()
+  "Restore speech marks on the table of triggers and their snippet names."
+  (when (and (get-buffer "*YASnippet Tables by NAMEHASH*") (fboundp 'yas--table-hash))
+    (with-current-buffer "*YASnippet Tables by NAMEHASH*"
+      (save-match-data
+        (save-excursion
+          (goto-char (point-min))
+          (let ((case-fold-search nil))
+            (maphash (lambda (_ table)
+                       (maphash #'emacsvox-yasnippet--name-row (yas--table-hash table)))
+                     yas--tables)))))))
+
 (defvar emacsvox-yasnippet--active nil
   "Non-nil while the outer snippet command owns feedback.")
 
@@ -210,6 +301,16 @@ EXPANDED indicates an edit.  FIELD means point reached a new field."
   (dolist (target '(yas-expand-snippet yas-new-snippet))
     (when (fboundp target)
       (advice-add target :around #'emacsvox-yasnippet--capture '((name . emacsvox)))))
+  (when (fboundp 'yas--parse-template)
+    (advice-add 'yas--parse-template :filter-return #'emacsvox-yasnippet--definition
+                '((name . emacsvox))))
+  (when (fboundp 'yas-tryout-snippet)
+    (advice-add 'yas-tryout-snippet :around #'emacsvox-yasnippet--trial '((name . emacsvox-trial))))
+  (when (fboundp 'yas--visit-snippet-file-1)
+    (advice-add 'yas--visit-snippet-file-1 :after #'emacsvox-yasnippet--visit '((name . emacsvox))))
+  (when (fboundp 'yas-describe-table-by-namehash)
+    (advice-add 'yas-describe-table-by-namehash :after #'emacsvox-yasnippet--names
+                '((name . emacsvox-names))))
   (when (fboundp 'yas--restore-backquotes)
     (advice-add 'yas--restore-backquotes :before #'emacsvox-yasnippet--wrap '((name . emacsvox))))
   (when (fboundp 'yas--eval-for-string)

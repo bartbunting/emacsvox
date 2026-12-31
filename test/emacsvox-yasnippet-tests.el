@@ -290,5 +290,66 @@
                          (lambda () (interactive) (yas-expand)))))
       (should (bobp)))))
 
+(ert-deftest emacsvox-yasnippet-editor-protects-loaded-and-test-copies ()
+  "Check the template body, its trial buffer name and both snippet tables."
+  (let ((yas--tables (make-hash-table)) (yas--menu-table (make-hash-table))
+        (yas--direct-keymaps nil) (yas-snippet-dirs nil) (yas-use-menu nil)
+        (yas-verbosity 3) (yas-indent-line 'fixed)
+        (emacsvox-speak-messages nil)
+        (trial "*testing snippet: RedPears*")
+        (tables '("*YASnippet Tables*" "*YASnippet Tables by NAMEHASH*")))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (snippet-mode)
+            (setq-local yas--guessed-modes '(text-mode))
+            (insert "# name: RedPears\n# key: Peach\n# --\nName: ${1:Carrot} RedMelonMute")
+            (goto-char (point-min))
+            (dolist (word '("Pears" "Peach" "Melon"))
+              (search-forward word)
+              (overlay-put (make-overlay (- (point) 5) (point)) 'secret t))
+            (put-text-property (point) (point-max) 'personality 'inaudible)
+            (yas-load-snippet-buffer 'text-mode t)
+            (with-current-buffer (messages-buffer)
+              (save-excursion
+                (goto-char (point-max))
+                (search-backward "RedPears")
+                (should-not (string-search
+                             "Pears" (emacsvox-aural--feedback-copy
+                                      (emacsvox-aural-source-substring (pos-bol) (pos-eol)))))))
+            (save-current-buffer
+              (emacsvox-test--command-output 'yas-tryout-snippet)
+              (setq-local voice-lock-mode t)
+              (should (equal (buffer-name) trial))
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output 'emacsvox-speak-mode-line) "Pears")
+              (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
+                (emacsvox-test--check-live-only out "Melon")
+                (should-not (string-search "Mute" (car out)))
+                (should-not (string-search "Pears" (prin1-to-string (cdr out))))))
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (text-mode)
+              (setq-local voice-lock-mode t)
+              (yas-minor-mode 1)
+              (let ((out (emacsvox-test--command-output 'yas-insert-snippet)))
+                (should (equal "Name: Carrot RedMelonMute" (buffer-string)))
+                (emacsvox-test--check-live-only out "Melon")
+                (should-not (string-search "Mute" (car out))))
+              (yas-define-snippets 'text-mode '(("Peach" "Other" "Another Name")))
+              (yas-describe-tables)
+              (yas-describe-table-by-namehash)
+              (dolist (table tables)
+                (with-current-buffer table
+                  (goto-char (point-min))
+                  (search-forward "RedPears")
+                  (beginning-of-line)
+                  (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
+                    (emacsvox-test--check-live-only out "Pears")
+                    (emacsvox-test--check-live-only out "Peach"))))))
+        (dolist (name (cons trial tables))
+          (when-let* ((buffer (get-buffer name))) (kill-buffer buffer)))))))
+
 (provide 'emacsvox-yasnippet-tests)
 ;;; emacsvox-yasnippet-tests.el ends here
