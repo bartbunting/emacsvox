@@ -194,52 +194,98 @@
           (when (frame-live-p home) (select-frame home))
           (when (frame-live-p created) (delete-frame created)))))))
 
-(defconst emacsvox-test--tab-switcher-after-targets
-  '(tab-list
-    tab-switcher
-    tab-switcher-execute
-    tab-switcher-prev-line
-    tab-switcher-next-line
-    tab-switcher-unmark
-    tab-switcher-backup-unmark
-    tab-switcher-delete
-    tab-switcher-delete-backwards
-    tab-switcher-select)
-  "Emacs 31 Tab Switcher commands with direct advice.")
+(ert-deftest emacsvox-tab-switcher-entry-and-mark-results ()
+  "Read the initial tab, actual flags, destination rows and executed deletions."
+  (emacsvox-test--with-tabs
+    (tab-bar-new-tab)
+    (tab-bar-rename-tab (concat "Fruit " (propertize "Pears" 'secret t)))
+    (tab-bar-new-tab)
+    (tab-bar-rename-tab "Notes")
+    (let ((emacsvox-speak-messages t) (inhibit-message nil) switcher)
+      (unwind-protect
+          (progn
+            (let* ((out (emacsvox-test--command-output 'tab-list)) (wire (car out)))
+              (should (derived-mode-p 'tab-switcher-mode))
+              (setq switcher (current-buffer))
+              (should (= 1 (length (cadr out))))
+              (should (< (string-search "/open-object." wire) (string-search "Fruit" wire)
+                         (string-search "Commands" wire)))
+              (emacsvox-test--check-live-only out "Pears"))
+            (should-not (cadr (emacsvox-test--command-output 'tab-switcher-execute)))
+            (should-not (cadr (emacsvox-test--command-output 'tab-switcher-next-line 0)))
+            (let ((wire (car (emacsvox-test--command-output 'tab-switcher-unmark))))
+              (should-not (string-search "/deselect-object." wire))
+              (should (string-search "Writer" wire)))
+            (emacsvox-test--check-live-only
+             (emacsvox-test--command-output 'tab-switcher-prev-line) "Pears")
+            (let ((wire (car (emacsvox-test--command-output 'tab-switcher-delete))))
+              (should (< (string-search "/delete-object." wire) (string-search "Writer" wire))))
+            (let ((out (emacsvox-test--command-output 'tab-switcher-delete-backwards)))
+              (should (string-search "Marked for deletion" (car out)))
+              (emacsvox-test--check-live-only out "Pears"))
+            (should (string-search "/deselect-object."
+                                   (car (emacsvox-test--command-output 'tab-switcher-unmark))))
+            (should (string-search "/task-done."
+                                   (car (emacsvox-test--command-output 'tab-switcher-execute))))
+            (should (= 3 (length (tab-bar-tabs))))
+            (should-not (cadr (emacsvox-test--command-output 'tab-switcher-execute))))
+        (when (buffer-live-p switcher) (kill-buffer switcher))))))
 
-(ert-deftest emacsvox-tab-switcher-advice-is-directly-registered ()
-  "Current Tab Switcher advice uses native advice directly."
-  (dolist (target emacsvox-test--tab-switcher-after-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (should (fboundp target))
-      (should (fboundp function))
-      (should (advice-member-p function target)))))
+(ert-deftest emacsvox-tab-switcher-visible-row-and-selection ()
+  "Read the actual label, excluding folds, and return to the right line."
+  (emacsvox-test--with-tabs
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "First line\nDestination line")
+      (goto-char (pos-bol))
+      (tab-bar-rename-tab "Fruit Pears Peach")
+      (tab-bar-new-tab)
+      (tab-bar-rename-tab "Notes")
+      (let ((wire (car (emacsvox-test--command-output 'tab-switcher))))
+        (should (derived-mode-p 'tab-switcher-mode))
+        (should (string-search "Fruit" wire))
+        (should-not (string-search "Commands" wire)))
+      (let ((list (current-buffer)))
+        (unwind-protect
+            (progn
+              (save-excursion
+                (search-forward "Pears")
+                (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+                (search-forward "Peach")
+                (overlay-put (make-overlay (match-beginning 0) (point)) 'invisible t))
+              (call-interactively #'tab-switcher-prev-line)
+              (let ((out (emacsvox-test--command-output 'tab-switcher-next-line)))
+                (emacsvox-test--check-live-only out "Pears")
+                (should-not (string-search "Peach" (prin1-to-string out))))
+              (let* ((out (emacsvox-test--command-output 'tab-switcher-select))
+                     (wire (car out)))
+                (should-not (buffer-live-p list))
+                (should (looking-at "Destination line"))
+                (should (= 1 (length (cadr out))))
+                (should (< (string-search "s\n" wire) (string-search "/select-object." wire)
+                           (string-search "Destination line" wire)))))
+          (when (buffer-live-p list) (kill-buffer list)))))))
 
-(ert-deftest emacsvox-tab-switcher-movement-is-target-aware ()
-  "Only matching interactive Tab Switcher movement speaks and cues."
-  (let ((ems--interactive-fn-name 'tab-switcher-next-line)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest _) (push 'line events))))
-      (emacsvox--advice-tab-switcher-prev-line-after)
-      (emacsvox--advice-tab-switcher-next-line-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon large-movement) line)))))
-
-(ert-deftest emacsvox-tab-switcher-alias-feedback-is-not-duplicated ()
-  "Opening the switcher through `tab-list' produces one cue."
-  (let ((ems--interactive-fn-name 'tab-list)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events))))
-      (emacsvox--advice-tab-switcher-after)
-      (emacsvox--advice-tab-list-after))
-    (should (equal events '(open-object)))))
+(ert-deftest emacsvox-tab-switcher-graphical-automatic-name ()
+  "Protect tab titles derived from a buffer with a marked header."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-tabs
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rename-buffer "Fruit Pears" t)
+      (setq-local header-line-format '("Fruit " (:propertize "Pears" secret t)))
+      (let ((tab-bar-tab-name-function #'tab-bar-tab-name-current))
+        (tab-bar-rename-tab "")
+        (tab-bar-new-tab)
+        (tab-bar-rename-tab "Notes")
+        (let ((out (emacsvox-test--command-output 'tab-switcher)))
+          (should (derived-mode-p 'tab-switcher-mode))
+          (unwind-protect
+              (progn
+                (emacsvox-test--check-live-only out "Pears")
+                (should-not (buffer-modified-p))
+                (should (string-search "Pears" (alist-get 'name (tab-switcher-current-tab t)))))
+            (kill-buffer (current-buffer))))))))
 
 (provide 'emacsvox-tab-bar-tests)
 ;;; emacsvox-tab-bar-tests.el ends here

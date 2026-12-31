@@ -196,85 +196,110 @@ tab and a hook can block some or all of a requested deletion."
 
 ;;; Tab Switcher commands:
 
-(cl-loop
- for target in '(tab-list tab-switcher)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue after interactively opening the Tab Switcher."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'open-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-tab-bar--protect-list (buffer)
+  "Keep automatic titles protected in the list printed in BUFFER."
+  (with-current-buffer buffer
+    (save-excursion
+      (goto-char (point-min))
+      (while (not (eobp))
+        (when-let* ((start (+ (point) tab-switcher-column 1))
+                    ((< start (pos-eol)))
+                    (tab (get-text-property start 'tab))
+                    ((not (alist-get 'explicit-name tab)))
+                    (name (emacsvox-tab-bar--name tab))
+                    ((equal name (buffer-substring-no-properties start (pos-eol)))))
+          (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords name)))
+        (forward-line 1))))
+  buffer)
 
-(defun emacsvox--advice-tab-switcher-execute-after (&rest _)
-  "Cue after interactively deleting marked tabs."
-  (when (ems-interactive-p 'tab-switcher-execute)
-    (emacsvox-icon 'task-done)))
+(advice-add 'tab-switcher-noselect :filter-return #'emacsvox-tab-bar--protect-list
+            '((name . emacsvox)))
 
-(advice-add
- 'tab-switcher-execute :after
- #'emacsvox--advice-tab-switcher-execute-after
- '((name . emacsvox)))
+(defun emacsvox-tab-bar--row (icon &optional hint)
+  "Read the visible tab row with ICON and optional HINT."
+  (let* ((flag (+ (pos-bol) tab-switcher-column))
+         (start (1+ flag))
+         (text (when (and (< start (pos-eol)) (get-text-property start 'tab))
+                 (emacsvox-aural-source-substring start (pos-eol))))
+         (actions (list (emacsvox-aural-compatibility-icon icon))))
+    (cond
+     (text
+      ;; The tab property holds an entire window configuration.
+      (remove-list-of-text-properties 0 (length text) '(tab) text)
+      (emacsvox-aural-submit
+       (concat (when (eq (char-after flag) ?D) "Marked for deletion, ")
+               text (when hint (concat ". " hint)))
+       :module 'tab-bar :occasion 'navigation :facts '(:events (focus-entered))
+       :compatibility-actions actions))
+     ((eq icon 'large-movement)
+      (emacsvox--present-code-line 'tab-bar icon))
+     (t (emacsvox-aural-submit-actions :module 'tab-bar :occasion 'state-change
+                                       :compatibility-actions actions)))))
 
-(cl-loop
- for target in '(tab-switcher-prev-line tab-switcher-next-line)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive Tab Switcher movement."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'large-movement)
-         (emacsvox-speak-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-tab-bar--list (original &rest args)
+  "Read the initial row of the switcher opened by ORIGINAL with ARGS."
+  (if (not (or (ems-interactive-p 'tab-list) (ems-interactive-p 'tab-switcher)))
+      (apply original args)
+    (let* (hint
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (arguments text)
+              (cond
+               ((equal (car arguments) "Commands: d, x; RET; q to quit; ? for help.")
+                (when (and emacsvox-speak-messages (not inhibit-message)
+                           (not (and (bound-and-true-p ems--message-filter)
+                                     (string-match-p ems--message-filter text))))
+                  (setq hint text))
+                t)
+               ((equal (car arguments) "Added new tab at %s") t)
+               (outer (funcall outer arguments text))))))
+      (prog1 (apply original args)
+        (when (derived-mode-p 'tab-switcher-mode)
+          (when hint (setq emacsvox-last-message (emacsvox-aural--replay-copy hint)))
+          (emacsvox-tab-bar--row 'open-object hint))))))
 
-(cl-loop
- for target in '(tab-switcher-unmark tab-switcher-backup-unmark)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactively unmarking a tab."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'unmark-object)
-         (emacsvox-speak-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(dolist (target '(tab-list tab-switcher))
+  (advice-add target :around #'emacsvox-tab-bar--list '((name . emacsvox))))
 
-(cl-loop
- for target in '(tab-switcher-delete tab-switcher-delete-backwards)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactively marking a tab for deletion."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'delete-object)
-         (emacsvox-speak-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-tab-bar--mark-count ()
+  "Count flags that Tab Switcher can execute."
+  (save-excursion
+    (goto-char (point-min))
+    (let ((pattern (concat "^" (make-string tab-switcher-column ?\s) "D"))
+          (count 0))
+      (save-match-data
+        (while (re-search-forward pattern nil t)
+          (when (get-text-property (point) 'tab) (cl-incf count))))
+      count)))
 
-(defun emacsvox--advice-tab-switcher-select-after (&rest _)
-  "Cue and speak after interactively selecting a tab."
-  (when (ems-interactive-p 'tab-switcher-select)
-    (emacsvox-icon 'select-object)
-    (emacsvox-speak-line)))
+(defun emacsvox-tab-bar--switcher (target original &rest args)
+  "Read TARGET's actual result after calling ORIGINAL with ARGS."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let* ((start (pos-bol))
+           (action (pcase target
+                     ((or 'tab-switcher-delete 'tab-switcher-delete-backwards) 'delete-object)
+                     ((or 'tab-switcher-unmark 'tab-switcher-backup-unmark) 'unmark-object)))
+           (marks (and action (emacsvox-tab-bar--mark-count)))
+           (count (and (memq target '(tab-switcher-select tab-switcher-execute))
+                       (length (funcall tab-bar-tabs-function)))))
+      (prog1 (apply original args)
+        (cond
+         (count
+          (when (< (length (funcall tab-bar-tabs-function)) count)
+            (if (eq target 'tab-switcher-select)
+                (emacsvox--present-code-line 'tab-bar 'select-object)
+              (emacsvox-tab-bar--row 'task-done))))
+         ((and action (/= marks (emacsvox-tab-bar--mark-count)))
+          (emacsvox-tab-bar--row action))
+         ((/= start (pos-bol))
+          (emacsvox-tab-bar--row 'large-movement)))))))
 
-(advice-add
- 'tab-switcher-select :after
- #'emacsvox--advice-tab-switcher-select-after
- '((name . emacsvox)))
+(dolist (target '(tab-switcher-select tab-switcher-execute
+                  tab-switcher-prev-line tab-switcher-next-line
+                  tab-switcher-unmark tab-switcher-backup-unmark
+                  tab-switcher-delete tab-switcher-delete-backwards))
+  (advice-add target :around (apply-partially #'emacsvox-tab-bar--switcher target)
+              '((name . emacsvox))))
 
 (provide 'emacsvox-tab-bar)
 
