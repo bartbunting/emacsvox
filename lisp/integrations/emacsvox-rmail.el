@@ -197,7 +197,9 @@ Omit the movement sound for a zero-count REVIEW."
 (defun emacsvox-rmail--edge (command count)
   "Name the end reached by a failed COMMAND with signed COUNT."
   (let ((step (if (memq command '(rmail-next-message rmail-next-undeleted-message
-                                 rmail-next-same-subject rmail-delete-forward))
+                                 rmail-next-same-subject rmail-delete-forward
+                                 rmail-summary-next-msg rmail-summary-next-all
+                                 rmail-summary-scroll-msg-up rmail-summary-delete-forward))
                   count (- count))))
     (cond ((< step 0) "First message") ((> step 0) "Last message"))))
 
@@ -417,6 +419,76 @@ Omit the movement sound for a zero-count REVIEW."
 
 (dolist (target emacsvox-rmail--summary-commands)
   (advice-add target :around #'emacsvox-rmail--open-summary))
+
+(declare-function rmail-summary-msg-number "rmailsum" ())
+(declare-function emacsvox--speak-scrolled-window "emacsvox-advice-windows" ())
+
+(defun emacsvox-rmail--row-number ()
+  "Return the number of the row Rmail will visit, or zero in an empty list."
+  (save-excursion
+    (when (eobp) (forward-line -1))
+    (rmail-summary-msg-number)))
+
+(defconst emacsvox-rmail--row-commands
+  '(rmail-summary-next-msg rmail-summary-previous-msg
+    rmail-summary-next-all rmail-summary-previous-all
+    rmail-summary-first-message rmail-summary-last-message rmail-summary-goto-msg
+    rmail-summary-next-same-subject rmail-summary-previous-same-subject
+    rmail-summary-next-labeled-message rmail-summary-previous-labeled-message))
+
+(defun emacsvox-rmail--move-row (original &rest args)
+  "Read the row selected by ORIGINAL with ARGS before the message pane updates."
+  (interactive #'emacsvox-rmail--read-filter)
+  (if-let* ((command (cl-find-if #'ems-interactive-p emacsvox-rmail--row-commands)))
+      (let* ((start (emacsvox-rmail--row-number))
+             (outer (bound-and-true-p emacsvox--message-presenter))
+             missing
+             (emacsvox--message-presenter
+              (lambda (arguments text)
+                (or (and (derived-mode-p 'rmail-summary-mode)
+                         (or (member text '("No preceding message" "No following message"))
+                             (when (string-match-p "\\`Message [0-9]+ not found\\'" text)
+                               (setq missing text))))
+                    (and outer (funcall outer arguments text))))))
+        (prog1 (apply original args)
+          (let ((same (= start (emacsvox-rmail--row-number))))
+            (emacsvox-rmail--present-row
+             (or missing
+                 (when (and same (memq command '(rmail-summary-next-msg
+                                                 rmail-summary-previous-msg
+                                                 rmail-summary-next-all
+                                                 rmail-summary-previous-all)))
+                   (emacsvox-rmail--edge command (car args))))
+             same))))
+    (apply original args)))
+
+(dolist (target emacsvox-rmail--row-commands)
+  (advice-add target :around #'emacsvox-rmail--move-row))
+
+(defconst emacsvox-rmail--scroll-commands
+  '(rmail-summary-scroll-msg-up rmail-summary-scroll-msg-down))
+
+(defun emacsvox-rmail--scroll (original &rest args)
+  "Read the page or message reached by ORIGINAL with ARGS from the summary."
+  (if-let* ((command (cl-find-if #'ems-interactive-p emacsvox-rmail--scroll-commands)))
+      (let* ((row (emacsvox-rmail--row-number))
+             (window (get-buffer-window rmail-buffer))
+             (start (and window (window-start window)))
+             (offset (and window (window-vscroll window t))))
+        (prog1 (apply original args)
+          (cond ((/= row (emacsvox-rmail--row-number)) (emacsvox-rmail--present-row))
+                ((not window) (emacsvox-rmail--read-edge))
+                ((and (window-live-p window)
+                      (or (/= start (window-start window))
+                          (/= offset (window-vscroll window t))))
+                 (with-selected-window window (emacsvox--speak-scrolled-window)))
+                (t (emacsvox-rmail--present-row
+                    (emacsvox-rmail--edge command (prefix-numeric-value (car args)))
+                    t)))))
+    (apply original args)))
+
+(dolist (target emacsvox-rmail--scroll-commands)
+  (advice-add target :around #'emacsvox-rmail--scroll))
 
 ;;;  delete and undelete messages
 
