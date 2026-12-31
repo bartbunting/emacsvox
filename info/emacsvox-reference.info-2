@@ -3290,9 +3290,10 @@ Infrequently used wizards archived for posterity.
  -- Command: emacsvox-clipfile-copy (start end &optional prompt)
      ‘C-e C-M-c’
 
-     Use file-based Emacsvox Clipboard --
-     dis a convenient way of sharing information between independent
-     Emacsvox sessions running on  different machines.
+     Copy the text from START to END to the Emacsvox clipboard file.
+     With a prefix argument PROMPT, choose a different file for this copy.
+     The file stores plain text for other sessions that share it.  If you
+     have unsaved edits in that file, the copy leaves them untouched.
 
      (fn START END &optional PROMPT)
 
@@ -3302,7 +3303,10 @@ Infrequently used wizards archived for posterity.
  -- Command: emacsvox-clipfile-paste (&optional paste-table)
      ‘C-e C-M-y’
 
-     Yank contents of the Emacsvox clipboard at point.
+     Insert the saved Emacsvox clipboard file at point.
+     Leave point after the inserted text and the mark at its start.
+     With a prefix argument PASTE-TABLE, insert the current session’s
+     table clipboard instead, using the destination mode’s markup.
 
      (fn &optional PASTE-TABLE)
 
