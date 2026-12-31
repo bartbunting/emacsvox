@@ -246,10 +246,67 @@ Protected windows can remain, and a window parameter can veto the command."
         (emacsvox-speak--destination nil))
       result)))
 
-(defun emacsvox--advice-split-window-vertically-after (&rest _)
-  "Announce an interactive vertical window split."
-  (when (ems-interactive-p 'split-window-vertically)
-    (emacsvox-speak--window-destination 'window-resize t)))
+(defconst emacsvox--window-split-commands
+  '(split-window-below split-window-right split-window-vertically
+    split-window-horizontally split-root-window-below split-root-window-right))
+
+(defun emacsvox--advice-split-window-around (original &rest arguments)
+  "Announce a split only when ORIGINAL with ARGUMENTS adds a window.
+A split-window parameter can return an existing window instead."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command emacsvox--window-split-commands)
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let ((before (window-list nil 'nomini)))
+        (prog1 (apply original arguments)
+          (when (cl-set-difference (window-list nil 'nomini) before)
+            (emacsvox-speak--window-destination 'window-resize t)))))))
+
+(defun emacsvox--advice-swap-windows-around (original &rest arguments)
+  "Read the selected view after ORIGINAL swaps windows with ARGUMENTS."
+  (let ((window (and (ems-interactive-p 'window-swap-states) (selected-window)))
+        (buffer (window-buffer)))
+    (prog1 (apply original arguments)
+      (when (and window (or (not (eq window (selected-window)))
+                            (not (eq buffer (window-buffer)))))
+        (emacsvox-speak--window-destination 'task-done nil "Swapped windows")))))
+
+(defun emacsvox--advice-delete-frame-around (original &rest arguments)
+  "Check which frames ORIGINAL removed or iconified with ARGUMENTS."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(delete-frame delete-other-frames))
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let ((before (mapcar (lambda (frame) (cons frame (frame-visible-p frame)))
+                            (frame-list))))
+        (prog1 (apply original arguments)
+          (when (cl-some (lambda (entry)
+                           (or (not (frame-live-p (car entry)))
+                               (and (eq t (cdr entry))
+                                    (not (eq t (frame-visible-p (car entry)))))))
+                         before)
+            (emacsvox-speak--window-destination
+             (if (eq command 'delete-frame) 'close-object 'window-resize))))))))
+
+(defun emacsvox--advice-delete-windows-on-around (original &rest arguments)
+  "Report a view dismissed by ORIGINAL with ARGUMENTS.
+The only window on a frame can switch buffers instead of closing."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(delete-windows-on quit-windows-on delete-completion-window))
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let* ((completion (eq command 'delete-completion-window))
+             (buffer (if completion (window-buffer)
+                       (get-buffer (or (car arguments) (current-buffer)))))
+             (before (if completion (list (selected-window))
+                       (and buffer (get-buffer-window-list buffer 'nomini t)))))
+        (prog1 (apply original arguments)
+          (when (cl-some (lambda (window)
+                           (or (not (window-live-p window))
+                               (not (eq buffer (window-buffer window)))))
+                         before)
+            (emacsvox-speak--window-destination
+             (if (eq command 'quit-windows-on) 'close-object 'window-resize))))))))
 
 (defun emacsvox--advice-delete-window-around (original &rest arguments)
   "Play the close cue only if ORIGINAL with ARGUMENTS removed the window."
@@ -260,11 +317,6 @@ Protected windows can remain, and a window parameter can veto the command."
       (if (window-live-p window) (emacsvox-speak--destination nil)
         (emacsvox-speak--window-destination 'close-object)))
     result))
-
-(defun emacsvox--advice-split-window-horizontally-after (&rest _)
-  "Announce an interactive horizontal window split."
-  (when (ems-interactive-p 'split-window-horizontally)
-    (emacsvox-speak--window-destination 'window-resize t)))
 
 (defun emacsvox-speak-announce-server-buffer ()
   "Announce opening of an emacsclient buffer."

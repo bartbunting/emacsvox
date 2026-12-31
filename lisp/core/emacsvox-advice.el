@@ -1370,15 +1370,20 @@ Pass ARGUMENTS through to the composer."
     "Announce the destination after quitting a window."
   (emacsvox-speak--destination 'close-object 'all))
 
-(emacsvox-advice--define-interactive-after-advice
-    (delete-windows-on delete-other-frames delete-completion-window)
-    "Announce a change to the window configuration."
-  (emacsvox-speak--destination 'window-resize))
+(dolist (command '(delete-frame delete-other-frames))
+  (advice-add command :around #'emacsvox--advice-delete-frame-around
+              '((name . emacsvox))))
 
-(emacsvox-advice--define-interactive-after-advice
-    (split-window-below split-window-right)
-    "Announce the selected view after splitting the window."
-  (emacsvox-speak--window-destination 'window-resize t))
+(dolist (command '(delete-windows-on quit-windows-on delete-completion-window))
+  (advice-add command :around #'emacsvox--advice-delete-windows-on-around
+              '((name . emacsvox))))
+
+(dolist (command emacsvox--window-split-commands)
+  (advice-add command :around #'emacsvox--advice-split-window-around
+              '((name . emacsvox))))
+
+(advice-add 'window-swap-states :around #'emacsvox--advice-swap-windows-around
+            '((name . emacsvox)))
 
 ;; Advice on `other-window-backward' waits for its definition on Emacs 30.
 (dolist (target emacsvox--window-selection-commands)
@@ -1779,11 +1784,6 @@ can prevent COMMAND from exposing the whole buffer."
  '((name . emacsvox)))
 
 (advice-add
- 'split-window-vertically :after
- #'emacsvox--advice-split-window-vertically-after
- '((name . emacsvox)))
-
-(advice-add
  'delete-window :around #'emacsvox--advice-delete-window-around
  '((name . emacsvox)))
 
@@ -1792,11 +1792,6 @@ can prevent COMMAND from exposing the whole buffer."
     "Announce the current window dimensions."
   (message "Current window has %s lines and %s columns"
            (window-height) (window-width)))
-
-(advice-add
- 'split-window-horizontally :after
- #'emacsvox--advice-split-window-horizontally-after
- '((name . emacsvox)))
 
 (dolist (command '(transpose-chars transpose-lines transpose-words transpose-sexps))
   (advice-add command :around #'emacsvox--advice-transpose-around

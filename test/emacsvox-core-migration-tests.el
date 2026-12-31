@@ -186,8 +186,6 @@
     switch-to-prev-buffer switch-to-next-buffer
     switch-to-buffer switch-to-buffer-other-window bury-buffer
     next-buffer previous-buffer switch-to-buffer-other-frame
-    delete-windows-on delete-other-frames delete-completion-window
-    split-window-below split-window-right
     shrink-window shrink-window-if-larger-than-buffer balance-windows)
   "Core commands migrated with generated native after advice.")
 
@@ -248,11 +246,19 @@
     (move-to-window-line-top-bottom :around emacsvox--advice-move-to-window-line-around)
     (delete-other-windows :around
      emacsvox--advice-delete-other-windows-around)
-    (split-window-vertically :after
-     emacsvox--advice-split-window-vertically-after)
+    (delete-frame :around emacsvox--advice-delete-frame-around)
+    (delete-other-frames :around emacsvox--advice-delete-frame-around)
+    (delete-windows-on :around emacsvox--advice-delete-windows-on-around)
+    (quit-windows-on :around emacsvox--advice-delete-windows-on-around)
+    (delete-completion-window :around emacsvox--advice-delete-windows-on-around)
+    (window-swap-states :around emacsvox--advice-swap-windows-around)
+    (split-window-below :around emacsvox--advice-split-window-around)
+    (split-window-right :around emacsvox--advice-split-window-around)
+    (split-window-vertically :around emacsvox--advice-split-window-around)
+    (split-window-horizontally :around emacsvox--advice-split-window-around)
+    (split-root-window-right :around emacsvox--advice-split-window-around)
+    (split-root-window-below :around emacsvox--advice-split-window-around)
     (delete-window :around emacsvox--advice-delete-window-around)
-    (split-window-horizontally :after
-     emacsvox--advice-split-window-horizontally-after)
     (call-last-kbd-macro :around
      emacsvox--advice-call-last-kbd-macro-around)
     (progress-reporter-do-update :around
@@ -1238,19 +1244,69 @@
         (should-not feedback)))))
 
 (ert-deftest emacsvox-core-window-configuration-advice-preserves-feedback ()
-  "Generic window changes emit resize feedback once when interactive."
-  (let ((ems--interactive-fn-name 'split-window-right)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
-      (emacsvox--advice-split-window-right-after)
-      (emacsvox--advice-split-window-right-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon window-resize) speak-mode-line)))))
+  "Report the real split or swap once, including a veto and a direct call."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((window (selected-window)))
+      (should-not (cadr (emacsvox-test--command-output 'window-swap-states)))
+      (dolist (cmd '(split-window-below split-window-vertically split-root-window-below
+                     split-window-right split-window-horizontally split-root-window-right))
+        (let ((previous (window-parameter window 'split-window)))
+          (unwind-protect
+              (progn
+                (set-window-parameter window 'split-window (lambda (w &rest _) w))
+                (should-not (cadr (emacsvox-test--command-output cmd)))
+                (should (one-window-p 'nomini)))
+            (set-window-parameter window 'split-window previous)))
+        (let* ((wire (car (emacsvox-test--command-output cmd)))
+               (cue (string-search "/window-resize." wire)))
+          (should (< cue (string-search "Split" wire)))
+          (should-not (string-search "/window-resize." wire (1+ cue))))
+        (delete-other-windows))
+      (let ((right (split-window-right)))
+        (with-temp-buffer
+          (set-window-buffer right (current-buffer))
+          (let ((wire (car (emacsvox-test--command-output 'window-swap-states))))
+            (should (eq right (selected-window)))
+            (should (< (string-search "/task-done." wire)
+                       (string-search "Swapped windows" wire) (string-search "right window" wire))))
+          (let ((ems--interactive-fn-name 'other-command))
+            (window-swap-states)
+            (should (eq window (selected-window)))
+            (should (eq ems--interactive-fn-name 'other-command))))))))
+
+(ert-deftest emacsvox-core-window-dismissal-checks-the-target ()
+  "No change cue for a missing view, an ignored deletion or a lone completion."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((completion-reference-buffer (current-buffer)))
+      (should-not (cadr (emacsvox-test--command-output 'delete-completion-window)))
+      (with-temp-buffer
+        (let ((buffer (current-buffer)) (home (selected-window)) icons)
+          (cl-letf (((symbol-function 'emacsvox-icon) (lambda (name) (push name icons)))
+                    ((symbol-function 'emacsvox-speak-mode-line) #'ignore))
+            (dolist (cmd '(delete-windows-on quit-windows-on))
+              (funcall-interactively cmd buffer)
+              (should-not icons)
+              (let ((target (split-window-right)))
+                (set-window-buffer target buffer)
+                (set-window-dedicated-p target t)
+                (set-window-parameter target 'delete-window 'ignore)
+                (funcall-interactively cmd (buffer-name buffer))
+                (should (eq buffer (window-buffer target)))
+                (should-not icons)
+                (set-window-parameter target 'delete-window nil)
+                (funcall-interactively cmd buffer)
+                (should-not (window-live-p target))
+                (should (equal icons (list (if (eq cmd 'quit-windows-on)
+                                               'close-object 'window-resize))))
+                (setq icons nil)))
+            (select-window (split-window-right))
+            (call-interactively #'delete-completion-window)
+            (should (eq home (selected-window)))
+            (should (equal icons '(window-resize)))))))))
 
 (ert-deftest emacsvox-core-window-line-speaks-each-real-step-once ()
   "Check the direct command, the M-r cycle, prefixes and unchanged point."
@@ -1307,7 +1363,11 @@
                        (cue (string-search "/select-object." wire)))
                   (should (eq created (selected-frame)))
                   (should (< cue (string-search "orchard" wire)))
-                  (should-not (string-search "/select-object." wire (1+ cue))))))
+                  (should-not (string-search "/select-object." wire (1+ cue)))))
+              (should (string-search "/close-object."
+                                     (car (emacsvox-test--command-output 'delete-frame))))
+              (should-not (frame-live-p created))
+              (should (eq home (selected-frame))))
           (select-frame home)
           (when (frame-live-p created) (delete-frame created)))))))
 
