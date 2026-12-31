@@ -441,17 +441,21 @@ The echo area and filter output have their own visibility."
                 (error (user-error "The table filter could not format this cell")))))
     (unless (stringp text)
       (user-error "A table filter must return text"))
-    ;; A change of case can keep the original offsets.  An arbitrary
-    ;; rewrite can move or repeat a marked or muted part of the cell.
-    (if (and (= (length text) (length cell)) (string-equal-ignore-case text cell))
-        (emacsvox-table-ui--transfer-value text (emacsvox--plain-yank-choice cell))
-      (let ((safe (emacsvox--filter-kill 0 (length cell) (lambda () text) cell)))
-        (if (cl-some (lambda (span)
-                       (emacsvox-aural-voice-inaudible-p
-                        (plist-get (nth 2 span) 'personality)))
-                     (object-intervals cell))
-            (propertize safe 'personality 'inaudible)
-          safe)))))
+    (emacsvox-table-ui--protected-value text cell)))
+
+(defun emacsvox-table-ui--protected-value (text source)
+  "Restore marks on TEXT after formatting or reading SOURCE."
+  ;; A change of case can keep the original offsets.  An arbitrary
+  ;; rewrite can move or repeat a marked or muted part of the source.
+  (if (and (= (length text) (length source)) (string-equal-ignore-case text source))
+      (emacsvox-table-ui--transfer-value text (emacsvox--plain-yank-choice source))
+    (let ((safe (emacsvox--filter-kill 0 (length source) (lambda () text) source)))
+      (if (cl-some (lambda (span)
+                     (emacsvox-aural-voice-inaudible-p
+                      (plist-get (nth 2 span) 'personality)))
+                   (object-intervals source))
+          (propertize safe 'personality 'inaudible)
+        safe))))
 
 (defun emacsvox-table-ui--filter-token (token column-p)
   "Return a label or one cell for TOKEN, using row indexes for COLUMN-P."
@@ -484,32 +488,74 @@ The echo area and filter output have their own visibility."
   "Handle one TOKEN in a row filter."
   (emacsvox-table-ui--filter-token token nil))
 
-(defun emacsvox-table-speak-row-filtered  (&optional prefix)
-  "Speaks a table row after applying a specified row filter.
-Optional prefix arg prompts for a new filter."
+(defvar emacsvox-replace--value-depth)
+
+(defun emacsvox-table-ui--filter-label (label literal)
+  "Restore each mark on LABEL from its LITERAL, including escaped quotes."
+  (let ((quoted (emacsvox--quoted-choice label)))
+    (emacsvox-table-ui--protected-value
+     label
+     (if (not (string-suffix-p quoted literal)) literal
+       (replace-regexp-in-string
+        "\\\\[\"\\\\]"
+        (lambda (pair)
+          (emacsvox-table-ui--protected-value (substring pair 1) pair))
+        (substring literal (- 1 (length quoted)) -1) t t)))))
+
+(defun emacsvox-table-ui--read-filter (prompt initial)
+  "Read one filter at PROMPT with quoted labels from INITIAL."
+  (let* ((default (if (and initial (proper-list-p initial))
+                      (concat "(" (mapconcat #'emacsvox--quoted-choice initial " ") ")")
+                    "("))
+         (emacsvox-replace--value-depth (1+ (minibuffer-depth)))
+         (input (read-string prompt default))
+         (parsed (condition-case nil (read-from-string input) (error nil)))
+         (tokens (car parsed)))
+    (unless (and parsed (proper-list-p tokens)
+                 (string-blank-p (substring input (cdr parsed))))
+      (user-error "Enter a list of table indexes and quoted labels"))
+    (if (not (object-intervals input)) tokens
+      ;; Use the reader's end positions.  Identical labels can have
+      ;; different voices or marks, and a comment can contain either.
+      (let ((offset (when (string-match (rx string-start (* space) "(") input)
+                      (match-end 0))))
+        (mapcar
+         (lambda (token)
+           (let ((start offset))
+             (setq offset (and start (ignore-errors (cdr (read-from-string input start)))))
+             (if (not (stringp token)) token
+               (if offset (emacsvox-table-ui--filter-label token (substring input start offset))
+                 (emacsvox-table-ui--protected-value token input)))))
+         tokens)))))
+
+(defun emacsvox-table-ui--filtered (column-p prefix)
+  "Read a filtered row or, for COLUMN-P, a column.  PREFIX edits the filter."
+  (let* ((key (emacsvox-table-ui-generate-key))
+         ;; Keep the original string keys for saved row filters.
+         (key (if column-p (vector 'column key) key))
+         (current (if column-p emacsvox-table-speak-column-filter
+                    emacsvox-table-speak-row-filter))
+         (edit (or prefix (not (and current (proper-list-p current)))))
+         (filter (if edit
+                     (emacsvox-table-ui--read-filter
+                      (if column-p "Specify column filter as a list: "
+                        "Specify row filter as a list: ")
+                      (or current (emacsvox-table-ui-filter-get key)))
+                   current))
+         (text (mapconcat (if column-p #'emacsvox-table-handle-column-filter-token
+                            #'emacsvox-table-handle-row-filter-token)
+                          filter " ")))
+    ;; A malformed filter must not replace the last working one.
+    (when edit
+      (if column-p (setq emacsvox-table-speak-column-filter filter)
+        (setq emacsvox-table-speak-row-filter filter))
+      (emacsvox-table-ui-filter-set key filter))
+    (message "%s" text)))
+
+(defun emacsvox-table-speak-row-filtered (&optional prefix)
+  "Read the filtered row.  With PREFIX, edit its filter first."
   (interactive "P")
-  
-  (and emacsvox-table-speak-row-filter
-       (push emacsvox-table-speak-row-filter minibuffer-default))
-  (unless (and  emacsvox-table-speak-row-filter
-                (listp emacsvox-table-speak-row-filter)
-                (not prefix))
-    (setq emacsvox-table-speak-row-filter
-          (read-minibuffer
-           "Specify row filter as a list: "
-           (format
-            "%s"
-            (or
-             (emacsvox-table-ui-filter-get (emacsvox-table-ui-generate-key))
-             "("))))
-    (emacsvox-table-ui-filter-set
-     (emacsvox-table-ui-generate-key)
-     emacsvox-table-speak-row-filter))
-  (message "%s"
-   (mapconcat
-    #'emacsvox-table-handle-row-filter-token
-    emacsvox-table-speak-row-filter
-    " ")))
+  (emacsvox-table-ui--filtered nil prefix))
 
 (defvar emacsvox-table-speak-column-filter nil
   "Template specifying how a column is filtered before it is spoken.")
@@ -520,20 +566,10 @@ Optional prefix arg prompts for a new filter."
   "Handle one TOKEN in a column filter."
   (emacsvox-table-ui--filter-token token t))
 
-(defun emacsvox-table-speak-column-filtered  (&optional prefix)
-  "Speaks a table column after applying a specified column filter.
-Optional prefix arg prompts for a new filter."
+(defun emacsvox-table-speak-column-filtered (&optional prefix)
+  "Read the filtered column.  With PREFIX, edit its filter first."
   (interactive "P")
-  (unless (and  emacsvox-table-speak-column-filter
-                (listp emacsvox-table-speak-column-filter)
-                (not prefix))
-    (setq emacsvox-table-speak-column-filter
-          (read-minibuffer "Specify column filter as a list: " "(")))
-  (message "%s"
-   (mapconcat
-    #'emacsvox-table-handle-column-filter-token
-    emacsvox-table-speak-column-filter
-    " ")))
+  (emacsvox-table-ui--filtered t prefix))
 
 ;;;   what to do when point moves
 
@@ -1366,7 +1402,8 @@ future  use."
   (gethash key emacsvox-table-ui-filter-table))
 
 (defun emacsvox-table-ui-filter-load (file)
-  "Load saved filter settings."
+  "Load filter settings from FILE.
+Choose a file you trust.  This command loads it as Emacs Lisp."
   (interactive
    (list
     (read-file-name "Load filter settings  from file: "

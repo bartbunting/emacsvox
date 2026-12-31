@@ -790,5 +790,91 @@
           (should (string-search (funcall formatter "Oranges") (prin1-to-string (cdr out))))
           (should-not (string-search (funcall formatter "Plum") (car out))))))))
 
+(ert-deftest emacsvox-table-ui-filters-round-trip-independently ()
+  "Recall quoted labels for both directions and keep a working filter on error."
+  (emacsvox-table-ui-test--with-view [["Name" "Fruit"] ["Red" "Pears"]]
+    (let ((emacsvox-table-ui-filter-table (make-hash-table :test 'equal))
+          (file (make-temp-file "table-filter-" nil ".el"))
+          (minibuffer-default '("Original"))
+          (row '(0 "Fruit \"name\"" 1))
+          (column '(1 "Kind" (0 0))))
+      (unwind-protect
+          (progn
+            (emacsvox-table-goto 1 1)
+            (cl-letf (((symbol-function 'read-string)
+                       (lambda (&rest _) (prin1-to-string row))))
+              (emacsvox-table-speak-row-filtered))
+            (cl-letf (((symbol-function 'read-string)
+                       (lambda (&rest _) (prin1-to-string column))))
+              (emacsvox-table-speak-column-filtered))
+            (dolist (bad '("(0 . 1)" "(1" "(1) extra" "(2)" "1"))
+              (cl-letf (((symbol-function 'read-string) (lambda (&rest _) bad)))
+                (should-error (emacsvox-table-speak-row-filtered t) :type 'user-error)
+                (should-error (emacsvox-table-speak-column-filtered t) :type 'user-error))
+              (should (equal emacsvox-table-speak-row-filter row))
+              (should (equal emacsvox-table-speak-column-filter column)))
+            (emacsvox-table-ui-filter-save file)
+            (clrhash emacsvox-table-ui-filter-table)
+            (setq emacsvox-table-speak-row-filter nil
+                  emacsvox-table-speak-column-filter nil)
+            (emacsvox-table-ui-filter-load file)
+            (cl-letf (((symbol-function 'read-string)
+                       (lambda (_prompt default) default)))
+              (emacsvox-table-speak-row-filtered)
+              (emacsvox-table-speak-column-filtered))
+            (should (equal emacsvox-table-speak-row-filter row))
+            (should (equal emacsvox-table-speak-column-filter column))
+            (should (equal minibuffer-default '("Original"))))
+        (delete-file file)))))
+
+(ert-deftest emacsvox-table-ui-filter-labels-keep-their-own-marks ()
+  "Read marked labels live on first entry and on recall."
+  (skip-unless (display-graphic-p))
+  (emacsvox-table-ui-test--with-marked-cell
+    (let* ((emacsvox-table-ui-filter-table (make-hash-table :test 'equal))
+           (kill-ring (list (concat "\"Title\" \"Title\" \"Hi \\\""
+                                    (propertize "Peach" 'secret t)
+                                    "\\\" " (propertize "Mute" 'personality 'inaudible)
+                                    "\" 1)")))
+           (kill-ring-yank-pointer kill-ring)
+           (minibuffer-history nil)
+           (emacsvox-speak-messages t))
+      (dolist (cmd '(emacsvox-table-speak-row-filtered emacsvox-table-speak-column-filtered))
+        (dolist (events '((25 13) nil (13)))
+          (let* ((emacsvox-last-message nil)
+                 (unread-command-events events)
+                 (out (emacsvox-test--command-output cmd (when (equal events '(13)) '(4)))))
+            (emacsvox-test--check-live-only out "Peach")
+            (emacsvox-test--check-live-only out "Berries")
+            (should (string-search "Hi" (car out)))
+            (should-not (string-search "Mute" (car out)))
+            (should-not (string-search "Peach" (emacsvox-aural--feedback-copy
+                                                 (car minibuffer-history))))))))))
+
+(ert-deftest emacsvox-table-ui-duplicate-labels-keep-separate-marks-on-disk ()
+  "Preserve which copy has a mark, even after a comment or a repeat."
+  (emacsvox-table-ui-test--with-view [["Name" "Fruit"] ["Red" "Pears"]]
+    (let* ((emacsvox-table-ui-filter-table (make-hash-table :test 'equal))
+           (file (make-temp-file "table-filter-" nil ".el"))
+           (input (concat "(; \"Title\"\n\"Title\" \""
+                          (propertize "Title" 'secret t) "\" \""
+                          (propertize "Title" 'personality 'inaudible) "\" 1)")))
+      (unwind-protect
+          (progn
+            (cl-letf (((symbol-function 'read-string) (lambda (&rest _) input)))
+              (emacsvox-table-speak-column-filtered))
+            (emacsvox-table-ui-filter-save file)
+            (clrhash emacsvox-table-ui-filter-table)
+            (setq emacsvox-table-speak-column-filter nil)
+            (emacsvox-table-ui-filter-load file)
+            (cl-letf (((symbol-function 'read-string) (lambda (_prompt default) default)))
+              (emacsvox-table-speak-column-filtered))
+            (pcase-let ((`(,a ,b ,c 1) emacsvox-table-speak-column-filter))
+              (should (equal (emacsvox-aural--feedback-copy a) "Title"))
+              (should-not (string-search "Title" (emacsvox-aural--feedback-copy b)))
+              (should (equal (emacsvox-aural--feedback-copy c) "Title"))
+              (should (eq 'inaudible (get-text-property 0 'personality c)))))
+        (delete-file file)))))
+
 (provide 'emacsvox-table-ui-tests)
 ;;; emacsvox-table-ui-tests.el ends here
