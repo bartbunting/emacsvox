@@ -149,6 +149,7 @@
       (emacsvox-aural-call-with-submission
        #'emacsvox-speak--present-physical-line :arguments (list nil actions)
        :module 'vdiff :occasion (if moving 'navigation 'state-change)
+       :interruption-policy (when tts-stop-immediately 'lane)
        :facts (when moving '(:events (focus-entered)))))))
 
 (defun emacsvox-vdiff--move (target original &rest args)
@@ -246,24 +247,80 @@ to a new destination should read another hunk."
    vdiff-files vdiff-files3)
  #'emacsvox-vdiff--open-feedback)
 
-;;;  open/close Folds:
-(defun emacsvox-vdiff--open-fold-feedback ()
-  "Speak an opened VDiff fold."
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-line))
+;;;  Open and close folds:
 
-(emacsvox-vdiff--register-after-group
- '(vdiff-open-all-folds vdiff-open-fold)
- #'emacsvox-vdiff--open-fold-feedback)
+(defvar vdiff-mode)
+(defvar vdiff-3way-mode)
+(defvar emacsvox-speak--reading-transform-function)
 
-(defun emacsvox-vdiff--close-fold-feedback ()
-  "Speak a closed VDiff fold."
-  (emacsvox-icon 'close-object)
-  (emacsvox-speak-line))
+(defun emacsvox-vdiff--protect-fold (ovr)
+  "Keep marks on the visible part of the first line displayed by OVR."
+  (when-let* ((buffer (overlay-buffer ovr))
+              (text (overlay-get ovr 'display)) ((stringp text)))
+    (with-current-buffer buffer
+      (save-match-data
+        (save-excursion
+          (goto-char (overlay-start ovr))
+          (skip-chars-forward " \t\r" (pos-eol))
+          ;; The default label trims, clips or pads the first line.
+          ;; A custom label can include an exact copy anywhere.
+          (when-let* ((source (buffer-substring-no-properties (point) (pos-eol)))
+                      (label (string-remove-suffix "\n" text))
+                      (from (if (string-match (rx bos "+--" (+ digit) " lines: ") label)
+                                (match-end 0)
+                              (string-search source label)))
+                      (size (min (length source) (- (length label) from)))
+                      (end (+ from size))
+                      (part (substring text from end))
+                      ((string-prefix-p part source)))
+            (when (string-match-p (rx bos (* "-") eos) (substring label end))
+              (overlay-put ovr 'emacsvox-vdiff--label-end end))
+            (let ((copy (emacsvox--protect-choice-text part (point) (+ (point) size))))
+              (unless (eq copy part)
+                (overlay-put ovr 'display
+                             (concat (substring text 0 from) copy (substring text end)))))))))))
 
-(emacsvox-vdiff--register-after-group
- '(vdiff-close-all-folds vdiff-close-fold vdiff-close-other-folds)
- #'emacsvox-vdiff--close-fold-feedback)
+(push '(vdiff--set-closed-fold-props :after emacsvox-vdiff--protect-fold)
+      emacsvox-vdiff--advice)
+
+(defun emacsvox-vdiff--read-fold (reader text start end unit)
+  "Read a closed fold's label, or pass TEXT, START, END and UNIT to READER."
+  (if-let* (((eq unit 'line))
+            (ovr (vdiff--overlay-at-pos start t))
+            ((eq (overlay-get ovr 'vdiff-type) 'fold))
+            (label (overlay-get ovr 'display)) ((stringp label)))
+      (substring (string-remove-suffix "\n" label) 0 (overlay-get ovr 'emacsvox-vdiff--label-end))
+    (if reader (funcall reader text start end unit) text)))
+
+(defun emacsvox-vdiff--fold-reader ()
+  "Use VDiff labels only during a comparison, preserving the mode's reader."
+  (if (or vdiff-mode vdiff-3way-mode)
+      (progn
+        (make-local-variable 'emacsvox-speak--reading-transform-function)
+        (add-function :around (var emacsvox-speak--reading-transform-function)
+                      #'emacsvox-vdiff--read-fold))
+    (when (local-variable-p 'emacsvox-speak--reading-transform-function)
+      (remove-function (var emacsvox-speak--reading-transform-function)
+                       #'emacsvox-vdiff--read-fold))))
+
+(defun emacsvox-vdiff--fold (target original &rest args)
+  "Confirm TARGET only when ORIGINAL changes a fold in the range in ARGS."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let ((before
+           (cl-loop for ovr in (overlays-in (or (car args) (point-min))
+                                           (or (cadr args) (point-max)))
+                    when (eq (overlay-get ovr 'vdiff-type) 'fold)
+                    collect (cons ovr (overlay-get ovr 'vdiff-fold-open)))))
+      (prog1 (apply original args)
+        (when (cl-loop for (ovr . open) in before
+                       thereis (not (eq open (overlay-get ovr 'vdiff-fold-open))))
+          (emacsvox-vdiff--feedback
+           (if (memq target '(vdiff-open-fold vdiff-open-all-folds)) 'open-object 'close-object)))))))
+
+(dolist (target '(vdiff-open-fold vdiff-open-all-folds vdiff-close-fold
+                  vdiff-close-all-folds vdiff-close-other-folds))
+  (push (list target :around (apply-partially #'emacsvox-vdiff--fold target))
+        emacsvox-vdiff--advice))
 
 (defun emacsvox-vdiff--install-advice ()
   "Install native advice after VDiff loads."
@@ -274,6 +331,8 @@ to a new destination should read another hunk."
         (advice-add target where function '((name . emacsvox)))))))
 
 (with-eval-after-load 'vdiff
+  (add-hook 'vdiff-mode-hook #'emacsvox-vdiff--fold-reader)
+  (add-hook 'vdiff-3way-mode-hook #'emacsvox-vdiff--fold-reader)
   (emacsvox-vdiff--install-advice))
 
 ;;;  Setup:

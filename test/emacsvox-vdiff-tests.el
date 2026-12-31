@@ -140,5 +140,35 @@ Enable FOLDS only for the fold checks."
        (emacsvox-test--check-live-only
         (emacsvox-test--command-output 'emacsvox-speak-line) "Pears")))))
 
+(ert-deftest emacsvox-vdiff-fold-preview ()
+  "Read only the displayed preview.  Opening reveals the rest once."
+  (let ((intro (concat "Top\nSecond\n   Pears Mute " (make-string 240 ?a)
+                       " Tail\n" (make-string 14 ?\n))))
+    (emacsvox-test--vdiff
+     (concat intro "Old\n") (concat intro "New\n")
+     (lambda (a _b)
+       (should-not (cadr (emacsvox-test--command-output 'vdiff-close-fold)))
+       (dolist (cmd '(vdiff-next-fold emacsvox-speak-line emacsvox-speak-overlay-properties))
+         (let ((out (emacsvox-test--command-output cmd)))
+           (should (string-search "lines" (car out)))
+           (emacsvox-test--check-live-only out "Pears")
+           (should-not (string-search "Mute" (car out)))
+           (should-not (string-search "Tail" (prin1-to-string out)))))
+       (let ((out (emacsvox-test--command-output 'vdiff-open-fold)))
+         (should (= 1 (length (cadr out))))
+         (should (< (string-search "/open-object." (car out)) (string-search "Tail" (car out))))
+         (should-not (cadr (emacsvox-test--command-output 'vdiff-open-fold))))
+       (let ((out (emacsvox-test--command-output 'vdiff-close-all-folds)))
+         (should (= 1 (length (cadr out))))
+         (should (string-search "/close-object." (car out)))
+         (should-not (string-search "Tail" (car out)))
+         (should-not (cadr (emacsvox-test--command-output 'vdiff-close-all-folds))))
+       (vdiff-quit)
+       (with-current-buffer a
+         (goto-char 1)
+         (forward-line 2)
+         (should (string-search "Tail" (car (emacsvox-test--command-output 'emacsvox-speak-line))))))
+     t)))
+
 (provide 'emacsvox-vdiff-tests)
 ;;; emacsvox-vdiff-tests.el ends here
