@@ -40,8 +40,6 @@
     (what-cursor-position :around emacsvox--advice-what-cursor-position-around)
     (describe-char :around emacsvox--advice-describe-char-around)
     (describe-text-properties :around emacsvox--advice-describe-text-properties-around)
-    (apropos-follow :after
-     emacsvox--advice-apropos-follow-after)
     (help-with-tutorial :after
      emacsvox--advice-help-with-tutorial-after)
     (view-emacs-news :after
@@ -71,8 +69,10 @@
 (defconst emacsvox-test--apropos-targets
   '(apropos apropos-char apropos-library
     apropos-unicode apropos-user-option apropos-value apropos-variable
-    apropos-command apropos-documentation)
-  "Apropos commands using generated native after advice.")
+    apropos-command apropos-documentation apropos-function
+    apropos-local-variable apropos-local-value apropos-follow
+    apropos-next-symbol apropos-previous-symbol)
+  "Apropos commands with navigation or result feedback.")
 
 (ert-deftest emacsvox-help-advice-is-directly-registered ()
   "Migrated Help advice uses native advice directly."
@@ -86,10 +86,7 @@
       (should (fboundp function))
       (should (advice-member-p function target))))
   (dolist (target emacsvox-test--apropos-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (should (fboundp function))
-      (should (advice-member-p function target)))))
+    (should (advice-member-p 'emacsvox target))))
 
 (ert-deftest emacsvox-describe-mode-feedback-preserves-order ()
   "Interactive mode help announces its message before the Help icon."
@@ -278,39 +275,150 @@
       (nreverse events)
       '(speak-help)))))
 
-(ert-deftest emacsvox-apropos-feedback-is-target-aware ()
-  "Only the matching Apropos command cues and announces its result window."
-  (let ((ems--interactive-fn-name 'apropos-command)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message
-                        (apply #'format format-string arguments))
-                  events))))
-      (emacsvox--advice-apropos-variable-after "wrong")
-      (emacsvox--advice-apropos-command-after "right"))
-    (should
-     (equal
-      (nreverse events)
-      '((icon help)
-        (message "Displayed apropos in other window."))))))
+(defun emacsvox-test--apropos-pages (test)
+  "Run TEST with fresh Apropos and Help buffers and a single window."
+  (require 'apropos)
+  (require 'emacsvox-test-speech)
+  (let* ((names '("*Apropos*" "*Help*"))
+         (old (mapcar #'get-buffer names))
+         (apropos-do-all nil) (apropos-sort-by-scores nil)
+         (help-window-select nil) (emacsvox-speak-messages nil))
+    (save-window-excursion
+      (delete-other-windows)
+      (dolist (buffer old)
+        (when buffer (with-current-buffer buffer (rename-buffer " *saved page*" t))))
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (funcall test))
+        (cl-mapc (lambda (name buffer)
+                   (when (get-buffer name) (kill-buffer name))
+                   (when buffer (with-current-buffer buffer (rename-buffer name))))
+                 names old)))))
 
-(ert-deftest emacsvox-apropos-follow-feedback-preserves-order ()
-  "Following an Apropos result cues selection before speaking Help."
-  (let ((ems--interactive-fn-name 'apropos-follow)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-help)
-               (lambda () (push 'speak-help events))))
-      (emacsvox--advice-apropos-follow-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) speak-help)))))
+(ert-deftest emacsvox-apropos-announces-only-new-results ()
+  "An unsuccessful search can leave a previous page on display."
+  (emacsvox-test--apropos-pages
+   (lambda ()
+     (let ((source (current-buffer)))
+       (dolist (match '(nil t nil t))
+         (switch-to-buffer source)
+         (cl-letf (((symbol-function 'apropos-read-pattern)
+                    (lambda (_) (if match "^forward-char$" "^missing-command-7993$"))))
+           (let* ((wire (car (emacsvox-test--command-output #'apropos-command)))
+                  (cue (string-search "/help." wire)))
+             (if match
+                 (progn
+                   (should cue)
+                   (should-not (string-search "/help." wire (1+ cue)))
+                   (should (get-buffer-window "*Apropos*")))
+               (should-not cue))))))
+     (pop-to-buffer "*Apropos*")
+     (goto-char (point-min))
+     (let ((wire (car (emacsvox-test--command-output #'apropos-next-symbol))))
+       (should (string-search "/item." wire))
+       (should (string-search "forward-char" wire)))
+     (should (string-search "No next symbol"
+                            (car (emacsvox-test--command-output #'apropos-next-symbol))))
+     (should-not (cadr (emacsvox-test--command-output #'apropos-next-symbol)))
+     (should (string-search "forward-char"
+                            (car (emacsvox-test--command-output #'apropos-previous-symbol))))
+     (should (string-search "No previous symbol"
+                            (car (emacsvox-test--command-output #'apropos-previous-symbol))))
+     (emacsvox-test--command-output #'apropos-next-symbol)
+     (let* ((wire (car (emacsvox-test--command-output #'apropos-follow)))
+            (stop (string-search "s\n" wire))
+            (cue (string-search "/help." wire)))
+       (should (eq (current-buffer) (get-buffer "*Help*")))
+       (should (and stop cue (< stop cue)))
+       (should-not (string-search "/select-object." wire))
+       (should (string-search "forward-char" wire))))))
+
+(defvar-local emacsvox-test--apropos-fruit nil
+  "Sample fruit for a local value search.")
+
+(ert-deftest emacsvox-apropos-keeps-local-marks-and-omits-concealed-fields ()
+  "Check the actual search match separately from the global value preview."
+  (emacsvox-test--apropos-pages
+   (lambda ()
+     (let ((source (current-buffer)))
+       (dolist (concealed '(nil t))
+         (switch-to-buffer source)
+         (setq-local emacsvox-test--apropos-fruit
+                     (concat "Orchard " (if concealed
+                                            (propertize "Cider" 'emacsvox-aural--password-source
+                                                        'concealed)
+                                          (propertize "Pears" 'secret t))))
+         (cl-letf (((symbol-function 'apropos-read-pattern) (lambda (_) "Orchard")))
+           (should (string-search "/help."
+                                  (car (emacsvox-test--command-output #'apropos-local-value)))))
+         (pop-to-buffer "*Apropos*")
+         (goto-char (point-min))
+         (should (search-forward "emacsvox-test--apropos-fruit" nil t))
+         (should (search-forward "Orchard " nil t))
+         (beginning-of-line)
+         (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+           (should (string-search "Orchard" (car out)))
+           (should-not (string-search "Cider" (buffer-string)))
+           (should-not (string-search "Cider" (prin1-to-string out)))
+           (unless concealed (emacsvox-test--check-live-only out "Pears"))))))))
+
+(ert-deftest emacsvox-apropos-protects-property-lists ()
+  "Separators inside a property and omitted matches leave later marks intact."
+  (require 'apropos)
+  (let ((symbol (make-symbol "orchard"))
+        (apropos-regexp "Fruit"))
+    (put symbol 'emacsvox-sensitive t)
+    (put symbol 'first "Fruit | text")
+    (put symbol 'ignored "Unrelated")
+    (put symbol 'sample (propertize "FruitPears" 'secret t))
+    (put symbol 'saved-value '("FruitBerry"))
+    (put symbol 'masked (propertize "FruitCider" 'emacsvox-aural--password-source 'concealed))
+    (put symbol 'last "FruitApple")
+    (dolist (filter '(nil t))
+      (let* ((text (apropos-format-plist symbol " | " filter))
+             (record (emacsvox-aural--feedback-copy text)))
+        (should (eq filter (not (string-search "Unrelated" text))))
+        (should (string-search "Fruit | text" record))
+        (should (string-search "FruitApple" record))
+        (should-not (string-search "FruitCider" text))
+        (dolist (word '("FruitPears" "FruitBerry"))
+          (should (string-search word text))
+          (should-not (string-search word record)))))))
+
+(ert-deftest emacsvox-apropos-protects-variable-preview-and-expansion ()
+  "A name search prints a separate preview with a button for long values."
+  (emacsvox-test--apropos-pages
+   (lambda ()
+     (let ((source (current-buffer))
+           (variable 'emacsvox-test--apropos-fruit)
+           (suffix (make-string (+ (frame-width) 30) ?x)))
+       (dolist (hidden '(nil t))
+         (switch-to-buffer source)
+         (cl-progv (list variable)
+             (list (concat (if hidden
+                               (propertize "Cider" 'emacsvox-aural--password-source 'concealed)
+                             (propertize "Pears" 'secret t))
+                           suffix))
+           (cl-letf (((symbol-function 'apropos-read-pattern)
+                      (lambda (_) "^emacsvox-test--apropos-fruit$")))
+             (let ((help-window-select t))
+               (emacsvox-test--command-output #'apropos-variable)))
+           (should (eq (window-buffer) (get-buffer "*Apropos*")))
+           (set-buffer (window-buffer))
+           (goto-char (point-min))
+           (should (search-forward "Value: " nil t))
+           (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+             (should-not (string-search "Cider" (buffer-string)))
+             (should-not (string-search "Cider" (prin1-to-string out)))
+             (unless hidden (emacsvox-test--check-live-only out "Pears")))
+           (goto-char (1- (pos-eol)))
+           (should (button-at (point)))
+           (let ((inhibit-message nil) (emacsvox-speak-messages t) (emacsvox-last-message nil))
+             (let ((out (emacsvox-test--command-output #'push-button)))
+               (should-not (string-search "Cider" (prin1-to-string out)))
+               (when (and (display-graphic-p) (not hidden))
+                 (emacsvox-test--check-live-only out "Pears"))))))))))
 
 (ert-deftest emacsvox-tutorial-feedback-is-target-aware ()
   "Interactive tutorial display configures and speaks its window in order."

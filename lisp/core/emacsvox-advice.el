@@ -2538,22 +2538,23 @@ the speech properties of matching text, leaving folds with the source."
  '((name . emacsvox)))
 
 ;;;  apropos and friends
-(emacsvox-advice--define-interactive-after-advice
-    (apropos apropos-char apropos-library
-     apropos-unicode apropos-user-option apropos-value apropos-variable
-     apropos-command apropos-documentation)
-    "Announce display of interactive Apropos results."
-  (emacsvox-icon 'help)
-  (message "Displayed apropos in other window."))
+(advice-add 'apropos-print :before #'emacsvox--apropos-values
+            '((name . emacsvox)))
+(advice-add 'apropos-format-plist :around #'emacsvox--apropos-plist
+            '((name . emacsvox)))
+(advice-add 'apropos-print-doc :before #'emacsvox--apropos-excerpt
+            '((name . emacsvox)))
 
-(defun emacsvox--advice-apropos-follow-after (&rest _)
-  "Speak Help displayed by interactively following an Apropos result."
-  (when (ems-interactive-p 'apropos-follow)
-    (emacsvox-icon 'select-object) (emacsvox-speak-help)))
+(dolist (target '(apropos apropos-char apropos-library apropos-unicode
+                  apropos-user-option apropos-value apropos-variable
+                  apropos-command apropos-documentation apropos-function
+                  apropos-local-variable apropos-local-value apropos-follow))
+  (advice-add target :around (apply-partially #'emacsvox--apropos-search target)
+              '((name . emacsvox))))
 
-(advice-add
- 'apropos-follow :after #'emacsvox--advice-apropos-follow-after
- '((name . emacsvox)))
+(dolist (target '(apropos-next-symbol apropos-previous-symbol))
+  (advice-add target :around (apply-partially #'emacsvox--apropos-move target)
+              '((name . emacsvox))))
 
 ;;;  toggling debug state
 

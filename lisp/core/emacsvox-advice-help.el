@@ -285,6 +285,152 @@ SENSITIVE applies to the entire setting, including its saved form."
       (emacsvox-aural--feedback-argument value)
     value))
 
+;;; Apropos results
+
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
+(declare-function emacsvox-speak--destination "emacsvox-speak-status"
+                  (icon &optional all))
+(declare-function emacsvox--present-code-line "emacsvox-advice-editing"
+                  (module icon &optional phase))
+
+(defun emacsvox--help-page-state (name)
+  "Identify the last contents of the buffer called NAME, if any."
+  (when-let* ((buffer (get-buffer name)))
+    (cons buffer (buffer-chars-modified-tick buffer))))
+
+(defun emacsvox--help-page-window (name previous)
+  "Return the window showing a new page called NAME since PREVIOUS."
+  (when-let* ((state (emacsvox--help-page-state name))
+              ((not (equal state previous)))
+              ((> (buffer-size (car state)) 0)))
+    (get-buffer-window (car state) 'visible)))
+
+(defun emacsvox--apropos-search (target original &rest arguments)
+  "Announce the page actually displayed by TARGET.
+A search with no matches can leave an older page on display.
+Following a link can open Help, another library or a settings page.
+Preserve ORIGINAL's return value and ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((follow (eq target 'apropos-follow))
+           (before (emacsvox--help-page-state "*Apropos*"))
+           (help (and follow (emacsvox--help-page-state "*Help*")))
+           (window (selected-window))
+           (buffer (current-buffer)))
+      (prog1 (apply original arguments)
+        (let ((result (emacsvox--help-page-window "*Apropos*" before)))
+          (cond
+           ((and follow (emacsvox--help-page-window "*Help*" help))
+            (emacsvox-speak-help))
+           (result
+            (if (eq result (selected-window))
+                (emacsvox-speak--destination 'help)
+              (emacsvox-speak--echo-result
+               'apropos "Displayed Apropos in other window." nil 'navigation 'help)))
+           ((and follow (or (not (eq window (selected-window)))
+                            (not (eq buffer (current-buffer)))))
+            (emacsvox-speak--destination 'select-object))))))))
+
+(defun emacsvox--apropos-move (target original &rest arguments)
+  "Read the symbol reached by TARGET or the end of its list.
+Pass ARGUMENTS to ORIGINAL and leave its return value intact."
+  (let ((start (point)))
+    (prog1 (apply original arguments)
+      (when (and (ems-interactive-p target) (/= (point) start))
+        (if (eq (face-at-point) 'apropos-symbol)
+            (emacsvox--present-code-line 'apropos 'item)
+          (emacsvox-aural-submit
+           (if (eq target 'apropos-next-symbol) "No next symbol" "No previous symbol")
+           :module 'apropos :occasion 'navigation :facts '(:events (operation-failed))))))))
+
+;;; Apropos values
+
+(defun emacsvox--apropos-printed (text value sensitive)
+  "Keep marks on VALUE in TEXT, including a SENSITIVE option.
+A literal copy of a password field can expose its original contents."
+  (let ((safe (emacsvox--help-safe-value value)))
+    (emacsvox--help-printed-text
+     (if (eq value safe) text (prin1-to-string safe)) safe sensitive)))
+
+(defvar apropos--current)
+(defvar apropos-accumulator)
+
+(defun emacsvox--apropos-values (&rest _)
+  "Protect matching values in the search buffer before Apropos prints them.
+Only visit the matches, after scoring and before changing buffers.
+The function and variable occupy separate slots in each result."
+  (when (memq (car-safe apropos--current) '(apropos-value apropos-local-value))
+    (save-match-data
+      (let ((print-escape-newlines t))
+        (dolist (entry apropos-accumulator)
+          (let ((symbol (car entry)))
+            (when (and (nth 2 entry) (fboundp symbol))
+              (setf (nth 2 entry)
+                    (emacsvox--apropos-printed (nth 2 entry) (symbol-function symbol) nil)))
+            (when (and (nth 3 entry) (boundp symbol))
+              (let ((value (symbol-value symbol)))
+                ;; Apropos skips the newest entry in these histories.
+                (when (memq symbol '(command-history minibuffer-history))
+                  (setq value (cdr value)))
+                (setf (nth 3 entry)
+                      (emacsvox--apropos-printed
+                       (nth 3 entry) value (get symbol 'emacsvox-sensitive)))))))))))
+
+(defun emacsvox--apropos-excerpt (item _index type _keys)
+  "Protect ITEM's variable preview and its button before the next TYPE.
+Apropos prints this extra line even for an ordinary name search.
+Both supported versions insert it just before the group description."
+  (when (and (eq type 'apropos-group) (boundp (car item)) (bolp))
+    (save-excursion
+      (save-match-data
+        (let ((end (1- (point))))
+          (forward-line -1)
+          (when (looking-at "  Value: ")
+            (goto-char (match-end 0))
+            (let* ((symbol (car item))
+                   (value (symbol-value symbol))
+                   (print-escape-newlines t)
+                   (text (prin1-to-string value))
+                   (marked (emacsvox--apropos-printed
+                            text value (get symbol 'emacsvox-sensitive))))
+              (unless (eq text marked)
+                (let ((short (truncate-string-to-width
+                              marked (- (window-width) 20) nil nil t)))
+                  (delete-region (point) end)
+                  (insert short)
+                  (unless (equal short marked)
+                    (buttonize-region (1- (point)) (point)
+                                      (lambda (_) (message "Value: %s" marked)))))))))))))
+
+(defun emacsvox--apropos-plist (original symbol separator &optional compare)
+  "Protect the properties of SYMBOL that ORIGINAL prints with SEPARATOR.
+COMPARE can skip any property.  Match each printed key at the start of
+the next entry so a value containing SEPARATOR cannot shift later marks."
+  (when-let* ((text (funcall original symbol separator compare)))
+    (save-match-data
+      (let ((pairs (symbol-plist symbol)) (pos 0) (last 0) pieces
+            (sensitive (get symbol 'emacsvox-sensitive)))
+        (while (and pairs (< pos (length text)))
+          (let* ((key (pop pairs)) (value (pop pairs))
+                 (prefix (format "%s " key)))
+            (when (eq pos (string-search prefix text pos))
+              (let* ((start (+ pos (length prefix)))
+                     (printed (format "%S" value))
+                     (end (+ start (length printed))))
+                (when (eq start (string-search printed text start))
+                  (push (substring text last start) pieces)
+                  (push (emacsvox--apropos-printed
+                         (substring text start end) value
+                         (and sensitive (memq key '(standard-value saved-value
+                                                    customized-value theme-value))))
+                        pieces)
+                  (setq last end pos (+ end (length separator))))))))
+        (if (= last (length text))
+            (apply #'concat (nreverse pieces))
+          ;; The printer may abbreviate an object differently on a second pass.
+          (emacsvox--apropos-printed text (symbol-plist symbol) sensitive))))))
+
 (defun emacsvox--protect-variable-help-value (original start end variable value buffer)
   "Use BUFFER's privacy rules for each printed VALUE of VARIABLE.
 Emacs supplies START and END for the current, global and original
