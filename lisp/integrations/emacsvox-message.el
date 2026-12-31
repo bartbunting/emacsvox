@@ -33,6 +33,7 @@
 ;;;  requires
 (require 'emacsvox-preamble)
 (require 'emacsvox-input-protection)
+(require 'emacsvox-advice-search)
 (require 'emacsvox-mail-quotes)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
@@ -221,13 +222,15 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
  'message-setup-1 :after #'emacsvox--advice-message-setup-1-after
  '((name . emacsvox)))
 
-(defun emacsvox-message--compose-fields (headers)
-  "Read HEADERS from the draft with the marks and voices on each value."
+(defun emacsvox-message--compose-fields (headers &optional editing)
+  "Read HEADERS with the speech marks and voices on each value.
+For EDITING use the current header restriction and keep the actual
+characters, even when the source display folds or masks a value."
   ;; Message's mail-fetch-field strips all properties before it joins
   ;; repeated headers.  Unfold each value while its source is available.
   (save-excursion
     (save-restriction
-      (message-narrow-to-headers-or-head)
+      (unless editing (message-narrow-to-headers-or-head))
       (let ((case-fold-search t))
         (cl-loop
          for header in headers collect
@@ -238,13 +241,87 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
              (let ((start (point)))
                (while (and (= (forward-line 1) 0) (looking-at "[ \t]")))
                (let* ((end (if (eq (char-before) ?\n) (1- (point)) (point)))
-                      (value (emacsvox-aural--feedback-copy
-                              (emacsvox-aural-source-substring start end) t))
+                      (source (emacsvox-aural-source-substring start end))
+                      (value (if editing (emacsvox--plain-yank-choice source)
+                               (emacsvox-aural--feedback-copy source t)))
                       (unfolded (string-trim
                                  (replace-regexp-in-string "\n[ \t]+" " " value t t))))
                  (unless (string-empty-p unfolded)
                    (push unfolded values)))))
            (when values (string-join (nreverse values) ", "))))))))
+
+(defvar emacsvox-message--field-source nil
+  "Buffer supplying headers for an interactive draft edit.")
+
+(defun emacsvox-message--fetch-field (original header &optional first)
+  "Keep marks when ORIGINAL reads HEADER for a draft edit.
+Leave FIRST and any transformed field values to Message."
+  (let ((value (funcall original header first)))
+    (if (not (and value (not first) (eq emacsvox-message--field-source (current-buffer))))
+        value
+      (let ((source (save-match-data
+                      (car (emacsvox-message--compose-fields (list header) t)))))
+        (if (equal value source) source value)))))
+
+(advice-add 'message-fetch-field :around #'emacsvox-message--fetch-field)
+
+(defun emacsvox-message--subject-prefix ()
+  "Return the part of the first Subject before its last physical line."
+  (save-match-data
+    (save-excursion
+      (save-restriction
+        (message-narrow-to-headers)
+        (let ((case-fold-search t))
+          (when (re-search-forward "^Subject:" nil t)
+            (let ((start (pos-bol)) (end (pos-bol)))
+              (while (and (zerop (forward-line)) (looking-at-p "[ \t]"))
+                (setq end (point)))
+              (when (> end start)
+                (cons start (buffer-substring-no-properties start end))))))))))
+
+(defun emacsvox-message--finish-subject (prefix)
+  "Remove PREFIX only if Message replaced just the final continuation line."
+  (when prefix
+    (save-match-data
+      (save-excursion
+        (save-restriction
+          (message-narrow-to-headers)
+          (let* ((start (car prefix))
+                 (end (+ start (length (cdr prefix)))))
+            (when (and (<= (point-min) start end (point-max))
+                       (equal (cdr prefix) (buffer-substring-no-properties start end))
+                       (progn (goto-char end) (looking-at-p "Subject: ")))
+              (delete-region start end))))))))
+
+(defun emacsvox-message--read-subject (spec)
+  "Retain marks when Message prompts for the subject in interactive SPEC."
+  (let ((emacsvox-replace--value-depth (1+ (minibuffer-depth))))
+    (advice-eval-interactive-spec spec)))
+
+(defun emacsvox-message--change-subject (original &rest args)
+  "Retain both subjects and announce the change made by ORIGINAL with ARGS."
+  ;; Emacs 30 prompts in the interactive form and 31 in the function body.
+  (interactive #'emacsvox-message--read-subject)
+  (if (not (ems-interactive-p 'message-change-subject))
+      (apply original args)
+    (let* ((prefix (emacsvox-message--subject-prefix))
+           (before (buffer-chars-modified-tick))
+           (emacsvox-replace--value-depth (1+ (minibuffer-depth)))
+           (emacsvox-message--field-source (current-buffer))
+           (result (atomic-change-group
+                     (prog1 (apply original args)
+                       (unless (= before (buffer-chars-modified-tick))
+                         (emacsvox-message--finish-subject prefix))))))
+      (unless (= before (buffer-chars-modified-tick))
+        (when-let* ((subject (car (emacsvox-message--compose-fields '("Subject")))))
+          (emacsvox-message--present
+           (concat "Subject " subject)
+           '(:role field :field-kind subject :mail-action-kind modify
+             :events (operation-completed))
+           'modified-object)))
+      result)))
+
+(advice-add 'message-change-subject :around #'emacsvox-message--change-subject)
 
 (defun emacsvox-message--attachment-count ()
   "Count attachments in the draft without expanding MML or reading files."

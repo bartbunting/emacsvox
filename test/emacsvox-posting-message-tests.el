@@ -1184,5 +1184,70 @@
         (should mark-active)
         (should-not (buffer-modified-p))))))
 
+(ert-deftest emacsvox-posting-message-subject-preserves-headers-and-marks ()
+  "A replacement covers the entire folded Subject and retains both values."
+  (skip-unless (display-graphic-p))
+  (dolist (break '(" " "\n   " "\n\t " "\nSubject: "))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil voice-lock-mode t)
+        (insert "To: team@example.invalid\nSubject: Re: " (propertize "Pears" 'secret t)
+                break (propertize "Mute" 'personality 'inaudible) " subject\n"
+                "Cc: other@example.invalid\n" mail-header-separator "\nHello\n")
+        (let* ((original (buffer-string))
+               (repeated (equal break "\nSubject: "))
+               (select-enable-clipboard nil) (select-enable-primary nil)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               (kill-ring (list (concat (propertize "Peach" 'secret t) " New "
+                                        (propertize "Still" 'personality 'inaudible))))
+               (kill-ring-yank-pointer kill-ring)
+               (minibuffer-history nil) (unread-command-events '(25 13)))
+          (set-buffer-modified-p nil)
+          (buffer-enable-undo)
+          (let ((out (emacsvox-test--command-output #'message-change-subject)))
+            (should (string-search "modified-object" (car out)))
+            (dolist (speech (list out (emacsvox-test--command-output
+                                       #'emacsvox-message-speak-compose-status)))
+              (emacsvox-test--check-live-only speech "Peach")
+              (emacsvox-test--check-live-only speech "Pears")
+              (should-not (string-search "Mute" (car speech)))
+              (should-not (string-search "Still" (car speech)))))
+          (should-not (string-search "Peach" (emacsvox-aural--feedback-copy
+                                               (car minibuffer-history))))
+          (should (equal (buffer-string)
+                         (concat "To: team@example.invalid\n"
+                                 "Subject: Peach New Still (was: Pears"
+                                 (if repeated ", " " ") "Mute subject)\n"
+                                 (when repeated "Subject: Mute subject\n")
+                                 "Cc: other@example.invalid\n" mail-header-separator "\nHello\n")))
+          (undo-boundary)
+          (undo 1)
+          (should (equal original (buffer-string))))))))
+
+(ert-deftest emacsvox-posting-message-declined-subject-leaves-a-folded-field-alone ()
+  "Keep the continuation line and skip edit feedback on unchanged or empty input."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (message-mode)
+      (setq-local buffer-file-name nil message-kill-buffer-query nil)
+      (insert "Subject: Old\n  title\n" mail-header-separator "\nBody\n")
+      (set-buffer-modified-p nil)
+      (let ((original (buffer-string)) (minibuffer-history nil))
+        (dolist (answer '("Old title" "" "   "))
+          (let* ((unread-command-events (append answer '(13)))
+                 (out (emacsvox-test--command-output #'message-change-subject)))
+            (should-not (string-search "modified-object" (car out)))
+            (should (equal original (buffer-string)))))
+        (let ((unread-command-events '(7)))
+          (should (eq 'cancel
+                      (condition-case nil
+                          (emacsvox-test--command-output #'message-change-subject)
+                        (quit 'cancel))))
+          (should (equal original (buffer-string))))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
