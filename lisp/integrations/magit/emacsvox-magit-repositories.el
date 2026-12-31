@@ -47,6 +47,7 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-input-protection)
+(require 'emacsvox-advice-search)
 (require 'tabulated-list)
 (defvar magit-repolist-columns)
 
@@ -372,23 +373,45 @@ Keep marks on the corresponding path component when Magit expands it."
           'notification 'warn-user)
          (signal (car error-data) (cdr error-data)))))))
 
+(declare-function emacsvox-speak--remember-visited-path "emacsvox-speak-status" (source))
+
+(defun emacsvox-magit--read-repository-file (spec)
+  "Read the repository selection and file with SPEC, keeping the file's marks."
+  (emacsvox-replace--read-template
+   (lambda ()
+     (let ((args (advice-eval-interactive-spec spec)))
+       (emacsvox-replace--mark-template (cadr args))
+       args))))
+
 (defun emacsvox--advice-magit-repolist-find-file-other-frame-around
     (original repositories file &rest arguments)
-  "Present FILE opened across REPOSITORIES."
-  (if
-      (not
-       (ems-interactive-p 'magit-repolist-find-file-other-frame))
+  "Present FILE after ORIGINAL visits it in REPOSITORIES with ARGUMENTS."
+  (interactive #'emacsvox-magit--read-repository-file)
+  (if (not (ems-interactive-p 'magit-repolist-find-file-other-frame))
       (apply original repositories file arguments)
-    (let* ((result (apply original repositories file arguments))
-           (description
-            (emacsvox-magit--repository-set-description repositories)))
-      (emacsvox-magit--submit-text
-       (format "Opened %s in %s" file description)
-       (append
-        (emacsvox-magit-view-facts 'repositories 'operation-completed)
-        '(:vcs-operation find-file))
-       'state-change 'open-object)
-      result)))
+    (let ((open (symbol-function 'find-file-other-frame))
+          (paths (emacsvox-magit--marked-directories))
+          (plain (substring-no-properties file))
+          (visited 0))
+      (cl-letf (((symbol-function 'find-file-other-frame)
+                 (lambda (name &rest args)
+                   (let* ((dir (gethash default-directory paths default-directory))
+                          (buffer (apply open name args)))
+                     (when (and (equal name plain) (buffer-live-p buffer))
+                       (cl-incf visited)
+                       (with-current-buffer buffer
+                         (emacsvox-speak--remember-visited-path
+                          (if (file-name-absolute-p file) file (concat dir file)))))
+                     buffer))))
+        (prog1 (apply original repositories plain arguments)
+          (when (> visited 0)
+            (emacsvox-magit--submit-text
+             (format "Opened %s in %s" file
+                     (emacsvox-magit--repository-set-description repositories))
+             (append
+              (emacsvox-magit-view-facts 'repositories 'operation-completed)
+              '(:vcs-operation find-file))
+             'state-change 'open-object)))))))
 
 (defconst emacsvox-magit--repolist-around-advice
   '((tabulated-list-print emacsvox-magit--repolist-print)

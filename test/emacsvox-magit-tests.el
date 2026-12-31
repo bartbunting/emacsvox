@@ -3542,5 +3542,50 @@
                    (let ((line (emacsvox-aural-source-substring (pos-bol) (pos-eol))))
                      (should-not (string-search "Pears" (emacsvox-aural--feedback-copy line))))))))))))))
 
+(ert-deftest emacsvox-magit-empty-repository-list-opens-no-file ()
+  "Do not report a visit when the repository loop did no work."
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (narrow-to-region (point-min) (point-min))
+     (cl-letf (((symbol-function 'emacsvox-magit--submit-text)
+                (lambda (&rest _) (ert-fail "Reported an empty visit"))))
+       (funcall-interactively #'magit-repolist-find-file-other-frame 'all "sample.txt")))))
+
+(ert-deftest emacsvox-magit-repository-visit-keeps-file-and-directory-marks ()
+  "Carry prompt and row marks to the opened file and its qualified title."
+  (skip-unless (display-graphic-p))
+  (with-temp-buffer
+    (let ((visited (current-buffer)) (minibuffer-history nil)
+          (kill-ring nil) (kill-ring-yank-pointer nil)
+          (interprogram-paste-function nil) (interprogram-cut-function nil))
+      (emacsvox-magit-test--repolist
+       (lambda ()
+         (search-forward "Pears")
+         (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+         (magit-repolist-mark)
+         (cl-letf (((symbol-function 'find-file-other-frame)
+                    (lambda (file)
+                      (should (equal-including-properties file "Peach.txt"))
+                      (should (equal default-directory "/src/Pears/"))
+                      (let ((path (expand-file-name file)))
+                        (with-current-buffer visited (setq-local buffer-file-name path)))
+                      visited)))
+           (minibuffer-with-setup-hook
+               (lambda ()
+                 (insert "Peach.txt")
+                 (overlay-put (make-overlay (- (point) 9) (- (point) 4)) 'secret t)
+                 (setq unread-command-events (list 13)))
+             (let ((out (emacsvox-test--command-output 'magit-repolist-find-file-other-frame)))
+               (should (string-search "Opened Peach.txt in 1 repository" (car out)))
+               (emacsvox-test--check-live-only out "Peach"))))))
+      (rename-buffer "Peach.txt<Pears>" t)
+      (let ((out (emacsvox-test--command-output 'emacsvox-speak-buffer-filename)))
+        (dolist (word '("Peach" "Pears"))
+          (emacsvox-test--check-live-only out word)
+          (should-not (string-search word (emacsvox-aural--feedback-buffer-name)))
+          (should-not (string-search word (emacsvox-aural--feedback-copy (car kill-ring))))))
+      (should (equal (car kill-ring) buffer-file-name))
+      (should (equal-including-properties buffer-file-name "/src/Pears/Peach.txt")))))
+
 (provide 'emacsvox-magit-tests)
 ;;; emacsvox-magit-tests.el ends here

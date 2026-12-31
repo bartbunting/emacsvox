@@ -3733,5 +3733,31 @@
       (kill-buffer emacsvox-notifications-buffer)
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-speak-status-visited-path-follows-the-file-and-qualified-title ()
+  "Preserve visible suffixes and stop marking an unrelated file with the same name."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+          (interprogram-cut-function nil) (interprogram-paste-function nil)
+          (source (concat "/src/" (propertize "Peach" 'secret t)
+                          "/./" (propertize "Pears" 'secret t) ".txt")))
+      (setq-local buffer-file-name (expand-file-name source))
+      (rename-buffer "Pears.txt" t)
+      (emacsvox-speak--remember-visited-path source)
+      (should-not (string-search "Pears" (emacsvox-aural--feedback-buffer-name)))
+      (rename-buffer "Pears.txt<Peach>" t)
+      (dolist (prefix '(nil (4)))
+        (let* ((out (emacsvox-test--command-output 'emacsvox-speak-buffer-filename prefix))
+               (copy (emacsvox-aural--feedback-copy (car kill-ring))))
+          (emacsvox-test--check-live-only out "Pears")
+          (unless prefix (emacsvox-test--check-live-only out "Peach"))
+          (should (string-suffix-p ".txt" copy))
+          (should-not (string-search "Pears" copy))
+          (should-not (string-search "Peach" copy))))
+      (setq-local buffer-file-name "/other/Peach/Pears.txt")
+      (should (equal (emacsvox-aural--feedback-buffer-name) (buffer-name)))
+      (emacsvox-test--command-output 'emacsvox-speak-buffer-filename)
+      (should (equal-including-properties (car kill-ring) buffer-file-name)))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
