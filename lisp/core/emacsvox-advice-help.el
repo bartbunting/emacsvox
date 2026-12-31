@@ -264,6 +264,27 @@ code point, nearby display text and even masked widget properties."
 (declare-function emacsvox--mark-printed-value "emacsvox-advice-editing"
                   (start end value &optional sensitive))
 
+(defun emacsvox--help-printed-text (text value &optional sensitive)
+  "Keep speech marks and explicit voices on VALUE as printed in TEXT.
+SENSITIVE applies to the entire setting, including its saved form."
+  (if (not (and (stringp text)
+                (or sensitive
+                    (and (stringp value)
+                         (text-property-not-all 0 (length value) 'personality nil value))
+                    (emacsvox-aural--private-printed-value-p value))))
+      text
+    (with-temp-buffer
+      (let ((inhibit-read-only t))
+        (insert text)
+        (emacsvox--mark-printed-value (point-min) (point-max) value sensitive)
+        (buffer-string)))))
+
+(defun emacsvox--help-safe-value (value)
+  "Keep concealed fields out of literal and rendered views of VALUE."
+  (if (emacsvox-aural--private-printed-value-p value nil t)
+      (emacsvox-aural--feedback-argument value)
+    value))
+
 (defun emacsvox--protect-variable-help-value (original start end variable value buffer)
   "Use BUFFER's privacy rules for each printed VALUE of VARIABLE.
 Emacs supplies START and END for the current, global and original
