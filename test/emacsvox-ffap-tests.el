@@ -78,18 +78,21 @@
   (save-window-excursion
     (with-temp-buffer
       (switch-to-buffer (current-buffer))
-      (let* (calls
+      (let* (calls result
              (url "https://example.invalid/")
-             (ffap-url-fetcher (lambda (name) (push name calls) 'browser))
+             (ffap-url-fetcher (lambda (name) (push name calls) result))
              (source (current-buffer)))
         (insert "See " url)
         (cl-letf (((symbol-function 'ffap-prompter) (lambda (&rest _) url)))
-          (dolist (command '(find-file-at-point ffap ffap-next-url ffap-other-window ffap-read-only))
-            (goto-char 1)
-            (let ((out (emacsvox-test--command-output command)))
-              (should (equal (pop calls) url))
-              (should (eq source (window-buffer)))
-              (should-not (string-search "/open-object." (car out))))))))))
+          (dolist (response (list 'browser source (list source)))
+            (setq result response)
+            (dolist (command '(find-file-at-point ffap ffap-next-url ffap-other-window ffap-read-only))
+              (goto-char 1)
+              (let ((out (emacsvox-test--command-output command)))
+                (should (equal (pop calls) url))
+                (should-not calls)
+                (should (eq source (window-buffer)))
+                (should-not (string-search "/open-object." (car out)))))))))))
 
 (ert-deftest emacsvox-ffap-handlers-can-select-without-returning-a-buffer ()
   "Read the buffer selected by a custom file or URL handler."
