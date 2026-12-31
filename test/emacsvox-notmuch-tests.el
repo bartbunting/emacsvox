@@ -636,6 +636,62 @@ Return the beginning of the inserted row."
                        '("Search field" "Review 123, 13456 messages" "Next, 1234567 messages"
                          "Review 123, 13456 messages" "Search field")))))))
 
+(ert-deftest emacsvox-notmuch-hello-saved-search-uses-the-displayed-button ()
+  "Follow the marks, voices and displayed words on the saved search itself."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (kind '(text overlay whole muted folded replacement count))
+      (ert-info ((format "Saved search with %s" kind))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (notmuch-hello-mode)
+          (setq-local voice-lock-mode t)
+          (let ((inhibit-read-only t)
+                (notmuch-hello-thousands-separator ","))
+            (notmuch-hello-insert-search)
+            (notmuch-hello-insert-buttons
+             '((:name "Red Oranges Jam" :query "tag:PrivateQuery" :count 12345)
+               (:name "Other" :query "tag:other" :count 1)))
+            (widget-setup)
+            (goto-char (point-min))
+            (search-forward "Oranges")
+            (let* ((beg (match-beginning 0))
+                   (end (match-end 0))
+                   (button (widget-at beg)))
+              (pcase kind
+                ('text (put-text-property beg end 'secret t))
+                ('overlay (overlay-put (make-overlay beg end) 'secret t))
+                ('whole (overlay-put (make-overlay (widget-get button :from)
+                                                   (widget-get button :to))
+                                     'secret t))
+                ('muted (put-text-property beg end 'personality 'inaudible))
+                ('folded (overlay-put (make-overlay beg end) 'invisible t))
+                ('replacement (overlay-put (make-overlay beg end) 'display "Apples"))
+                ('count (search-backward "12,345")
+                        (overlay-put (make-overlay (match-beginning 0) (match-end 0))
+                                     'secret t)))
+              (goto-char (point-min))
+              (emacsvox-test--command-output (key-binding (kbd "TAB")))
+              (dolist (key '("TAB" "<backtab>"))
+                (let* ((out (emacsvox-test--command-output (key-binding (kbd key))))
+                       (wire (car out)))
+                  (should (eq button (widget-at)))
+                  (should (equal "tag:PrivateQuery" (widget-get button :notmuch-search-terms)))
+                  (should-not (string-search "PrivateQuery" (prin1-to-string out)))
+                  (should (= (length (cadr out)) 1))
+                  (should (string-search "/item." wire))
+                  (should-not (string-search "/button." wire))
+                  (dolist (word '("Red" "Jam" "12345 messages"))
+                    (should (string-search word wire)))
+                  (pcase kind
+                    ((or 'text 'overlay 'whole)
+                     (emacsvox-test--check-live-only out "Oranges"))
+                    ('count (emacsvox-test--check-live-only out "12345"))
+                    (_ (should-not (string-search "Oranges" wire))))
+                  (when (eq kind 'replacement)
+                    (should (string-search "Apples" wire))))
+                (emacsvox-test--command-output (key-binding (kbd "TAB")))))))))))
+
 (ert-deftest emacsvox-notmuch-hello-widget-label-is-bounded ()
   "Automatic Hello navigation does not submit an arbitrary widget label."
   (with-temp-buffer

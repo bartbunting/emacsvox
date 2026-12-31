@@ -1128,11 +1128,24 @@ before its separate error process closes the diagnostics buffer."
                   (string-replace separator "" text)
                 text))))))))
 
+(defun emacsvox-notmuch--hello-label (widget)
+  "Read the displayed label of WIDGET under the automatic field limits."
+  (let* ((chars emacsvox-notmuch-automatic-field-character-limit)
+         (bytes emacsvox-notmuch-automatic-field-byte-limit)
+         (limit (when emacsvox-notmuch--automatic-presentation-p
+                  (min (or (emacsvox-notmuch--positive-limit chars) most-positive-fixnum)
+                       (or (emacsvox-notmuch--positive-limit bytes) most-positive-fixnum)))))
+    (if-let* (((widget-get widget :button-overlay))
+              ((not (emacsvox-widget--masked-p widget)))
+              (button (emacsvox-widget--button-text widget limit)))
+        (emacsvox-notmuch--bounded-text (car button) chars bytes "widget label" (cdr button))
+      (emacsvox-widget--field-value widget))))
+
 (defun emacsvox-notmuch--hello-widget-summary ()
   "Speak the Notmuch Hello widget at point."
   (when-let* ((widget (widget-at (point))))
     (let* ((label (emacsvox-notmuch--prepare-field-text
-                   (emacsvox-widget--field-value widget) "widget label"))
+                   (emacsvox-notmuch--hello-label widget) "widget label"))
            (search-field (and (eq (widget-type widget) 'editable-field)
                               (eq (widget-get widget :action) 'notmuch-hello-search)))
            (count

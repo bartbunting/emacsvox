@@ -331,9 +331,76 @@ marks for live speech.  Only a masked copy goes to the message log."
 
 ;;;   push button 
 
+(defun emacsvox-widget--button-replacement (display count beg end)
+  "Read COUNT characters of DISPLAY with the marks on BEG through END."
+  (let ((copy (substring display 0 count)))
+    (while (< beg end)
+      (when (or (get-char-property beg 'secret) (emacsvox-aural--password-at-p beg))
+        (put-text-property 0 count 'secret t copy))
+      (when (emacsvox-aural-voice-inaudible-p (get-char-property beg 'personality))
+        (put-text-property 0 count 'personality 'inaudible copy))
+      (setq beg (next-char-property-change beg end)))
+    copy))
+
+(defun emacsvox-widget--button-text (widget &optional limit)
+  "Return the visible label of WIDGET and its full length, or nil off a button.
+Copy at most LIMIT characters so long labels can use the caller's speech budget."
+  (when-let* ((button (widget-get widget :button-overlay))
+              ((overlayp button))
+              (buffer (overlay-buffer button)))
+    (with-current-buffer buffer
+      (let ((beg (max (point-min) (overlay-start button)))
+            (end (min (point-max) (overlay-end button)))
+            (label (or (widget-get widget :tag) (widget-get widget :value)))
+            (remaining (or limit most-positive-fixnum))
+            (total 0) chunks)
+        ;; Exclude the standard brackets, retaining any in the label itself.
+        (when (and (stringp label) (= (- end beg) (+ 2 (length label)))
+                   (eq (char-after beg) ?\[) (eq (char-before end) ?\]))
+          (cl-incf beg)
+          (cl-decf end))
+        (while (< beg end)
+          (let* ((display (get-char-property beg 'display))
+                 (next (next-single-char-property-change
+                        beg 'display nil (next-single-char-property-change beg 'invisible nil end))))
+            (unless (invisible-p beg)
+              (let* ((size (if (stringp display) (length display) (- next beg)))
+                     (count (min remaining size)))
+                (cl-incf total size)
+                (when (> count 0)
+                  (push (if (stringp display)
+                            (emacsvox-widget--button-replacement display count beg next)
+                          (emacsvox-aural-source-substring beg (+ beg count)))
+                        chunks)
+                  (cl-decf remaining count))))
+            (setq beg next)))
+        (let ((text (apply #'concat (nreverse chunks))))
+          ;; A button can hold the original label and an unrelated private query.
+          ;; The caller already supplies the cue for moving to this widget.
+          (remove-list-of-text-properties
+           0 (length text)
+           '(button category action help-echo display auditory-icon emacsvox-aural--button-start)
+           text)
+          (cons text total))))))
+
+(defun emacsvox-widget--link-text (widget &optional include-tag)
+  "Use the label on WIDGET and preserve a distinct link target.
+When INCLUDE-TAG is set, read a separate tag before the target."
+  (let* ((tag (widget-get widget :tag))
+         (value (widget-get widget :value))
+         (label (car (emacsvox-widget--button-text widget))))
+    (cond
+     ((or (not tag) (equal tag value)) (or label value tag ""))
+     (include-tag (format "%s %s" (or label tag) (or value "")))
+     (t (or value "")))))
+
 (defun emacsvox-widget-help-push-button (widget)
   "Summarize a push button."
-  (let* ((label (emacsvox-widget-label widget))
+  (let* ((visible (car (emacsvox-widget--button-text widget)))
+         (label (if visible
+                    (emacsvox-widget--styled
+                     (concat " " visible " ") (voice-setup-get-voice-for-face 'widget-button))
+                  (emacsvox-widget-label widget)))
          (help-echo (emacsvox-widget-help-echo widget))
          (context-widget (widget-get widget :widget))
          (context
@@ -350,9 +417,7 @@ marks for live speech.  Only a masked copy goes to the message log."
 
 (defun emacsvox-widget-help-link (widget)
   "Summarize a link"
-  (let ((value   (widget-get widget :value)))
-    (format "link to %s"
-            (or value ""))))
+  (format "link to %s" (emacsvox-widget--link-text widget)))
 
 (widget-put (get 'link 'widget-type)
             :emacsvox-help 'emacsvox-widget-help-link)
@@ -361,9 +426,7 @@ marks for live speech.  Only a masked copy goes to the message log."
 
 (defun emacsvox-widget-help-info-link (widget)
   "Summarize an info  link"
-  (let ((value (widget-get widget :value)))
-    (format "Online help  %s"
-            (or value ""))))
+  (format "Online help %s" (emacsvox-widget--link-text widget)))
 
 (widget-put (get 'info-link 'widget-type)
             :emacsvox-help 'emacsvox-widget-help-info-link)
@@ -372,11 +435,7 @@ marks for live speech.  Only a masked copy goes to the message log."
 
 (defun emacsvox-widget-help-url-link (widget)
   "Summarize a WWW    link"
-  (let ((value (widget-get widget :value))
-        (tag (widget-get widget :tag)))
-    (format "URL %s %s"
-            (or tag "")
-            (or value ""))))
+  (format "URL %s" (emacsvox-widget--link-text widget t)))
 
 (widget-put (get 'url-link 'widget-type)
             :emacsvox-help 'emacsvox-widget-help-url-link)
@@ -385,9 +444,7 @@ marks for live speech.  Only a masked copy goes to the message log."
 
 (defun emacsvox-widget-help-variable-link (widget)
   "Summarize a     link to a variable."
-  (let ((value (widget-get widget :value)))
-    (format "WWW link   %s"
-            (or value ""))))
+  (format "Variable %s" (emacsvox-widget--link-text widget)))
 
 (widget-put (get 'variable-link 'widget-type)
             :emacsvox-help 'emacsvox-widget-help-variable-link)
@@ -396,8 +453,7 @@ marks for live speech.  Only a masked copy goes to the message log."
 
 (defun emacsvox-widget-help-function-link (widget)
   "Summarize a     link to a function."
-  (let ((value (widget-get widget :value)))
-    (format "Display documentation for %s" value)))
+  (format "Display documentation for %s" (emacsvox-widget--link-text widget)))
 
 (widget-put (get 'function-link 'widget-type)
             :emacsvox-help 'emacsvox-widget-help-function-link)
@@ -406,11 +462,7 @@ marks for live speech.  Only a masked copy goes to the message log."
 
 (defun emacsvox-widget-help-file-link (widget)
   "Summarize a     link to a file."
-  (let ((value (widget-get widget :value))
-        (tag (widget-get widget :tag)))
-    (format "File link %s    %s"
-            (or tag "")
-            value)))
+  (format "File link %s" (emacsvox-widget--link-text widget t)))
 
 (widget-put (get 'file-link 'widget-type)
             :emacsvox-help 'emacsvox-widget-help-file-link)
@@ -419,11 +471,7 @@ marks for live speech.  Only a masked copy goes to the message log."
 
 (defun emacsvox-widget-help-emacs-library-link (widget)
   "Summarize a     link to an Emacs Library.."
-  (let ((value (widget-get widget :value))
-        (tag (widget-get widget :tag)))
-    (format "Emacs library  link   %s %s"
-            (or tag "")
-            value)))
+  (format "Emacs library link %s" (emacsvox-widget--link-text widget t)))
 
 (widget-put (get 'emacs-library-link 'widget-type)
             :emacsvox-help 'emacsvox-widget-help-emacs-library-link)
@@ -432,11 +480,7 @@ marks for live speech.  Only a masked copy goes to the message log."
 
 (defun emacsvox-widget-help-emacs-commentary-link (widget)
   "Summarize a     link to a emacs commentary section.."
-  (let ((value (widget-get widget :value))
-        (tag (widget-get widget :tag)))
-    (format "Commentary  link   %s %s"
-            (or tag "")
-            value)))
+  (format "Commentary link %s" (emacsvox-widget--link-text widget t)))
 
 (widget-put (get 'emacs-commentary-link 'widget-type)
             :emacsvox-help 'emacsvox-widget-help-emacs-commentary-link)
