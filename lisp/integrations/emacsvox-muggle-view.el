@@ -101,7 +101,7 @@
           ("q" nil "quit")
           ("r" copy-to-register)
           ("s" emacsvox-hydra-toggle-talkative)
-          ("t" (recenter 0))
+          ("t" emacsvox-view-line-to-top)
           ("u" View-scroll-half-page-backward)
           ("w"emacsvox-speak-word)
           ("x" exchange-point-and-mark)
