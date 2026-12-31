@@ -9,7 +9,7 @@ by the next check for each package. Use the priorities below for
 the order of work and the remaining listening checks.
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Finish the formatting and folding follow-ups in group 4. Then
+Finish the fold and selection follow-ups in group 4. Then
 resume [[*Typing, reading and selection][Evil search and paging]] in group 2.
 
 - [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Check editing, search,
@@ -359,8 +359,12 @@ and a rejected send. Listen for one confirmation per submission.
 
 Listen to [[file:speech-audit-2.org::*YAML, formatting and Tab][YAML and Tab]] and [[file:speech-audit-2.org::*Lispy][Lispy]]. Compare typing, wrapping and
 repeating a command with no change. Review protected names in Help.
+Test Space on a selection, Return with line echo and flattening
+a string that has a marked word on its second line.
 
 Listen to [[file:speech-audit-2.org::*ESS source and Help][ESS]] with R, [[file:speech-audit-2.org::*Haskell and Cabal][Haskell and Cabal]] with GHCi and [[file:speech-audit-2.org::*RPM builds and tag values][RPM]] with =rpmbuild=.
+Compare queued and immediate input, formatting and folding.
+Decide whether GHCi should also read the result at the active prompt.
 Compare Change Tag, Quiet and Ignore Dependencies with message
 speech on and off. Try editing Group with Vertico enabled.
 

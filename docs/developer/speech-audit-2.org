@@ -49,8 +49,8 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Check the remaining formatting and folding commands in
-   [[*Haskell and Cabal][Haskell]], [[*Lispy][Lispy]], [[*Magit][Magit]], [[*Comparing changes][VDiff]] and [[*Package Menu][Package Menu]].
+1. Check the remaining fold and selection commands in
+   [[*Magit][Magit]], [[*Comparing changes][VDiff]] and [[*Package Menu][Package Menu]].
    Resume [[file:speech-audit-priorities.org::*Typing, reading and selection][group 2]] with [[*Evil motion][Evil search and paging]].
    See the [[file:speech-audit-packages.org][package index]] for the full list. Listen to
    [[*Checking the only Vertico match][Vertico]], [[*Reading Consult choices and destinations][Consult previews]], [[*Partly protected fields][widget Help]] and [[*Search fields in Notmuch Hello][Notmuch Hello]].
@@ -67,7 +67,7 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    Listen to [[*Magit][Magit]], [[*Forge lists and drafts][Forge]], [[*Comparing changes][comparisons]], [[*Package Menu][Package Menu]] and [[*Tabulated List cells][Tabulated List cells]].
    Listen to [[*Racket source and Help][Racket source and Help]], [[*Sage input and results][Sage input and results]] and [[*SQL statements and submissions][SQL statements and submissions]].
    Listen to [[*YAML, formatting and Tab][YAML and Tab]] and [[*Lispy][Lispy]] with typing echo on and off.
-   Check [[*ESS source and Help][ESS]], [[*Haskell and Cabal][Haskell and Cabal]] and [[*RPM builds and tag values][RPM]] with their installed tools.
+   Listen to [[*Haskell and Cabal][GHCi input and formatting]]. Check [[*ESS source and Help][ESS]] and [[*RPM builds and tag values][RPM]] with their installed tools.
    Listen to [[*Python source, Help and shell input][Python source, Help and shell input]] and [[*Notebook cells and tracebacks][notebook cells and tracebacks]].
    Review [[*Source edits and movement][source edits]], [[*Compiler and formatter results][compiler results]] and [[*Interpreter input and results][interpreter input]]. Listen to the
    [[*Flycheck diagnostics and ElDoc][Flycheck]], [[*Flymake diagnostic before the source line][Flymake]] and [[*Following Xref results and source visits][Xref]] lists, [[*Source visits and debugger stops][source visits]],
@@ -2949,6 +2949,23 @@ Checks with Lispy 20230314.1738 on both Emacs versions compared
 In separate checks, expanding a form at its closing parenthesis
 with =lispy-down-slurp= and using Tab or Backtab on some outline
 headings raised errors in plain Lispy too. Recheck after upgrading.
+
+Check =lispy-up-slurp= and =lispy-down-slurp= on adjacent lists.
+When point moves without an edit, listen for the destination alone.
+With a selected word before a list, =lispy-down-slurp= can move
+the word and then report a range error, even in plain Lispy.
+Inspect the result before repeating it.
+
+Try =O= twice on a multiline list. Only the first press changes it.
+Flattening a string lost speech marks after the first newline.
+Check both a selected string and =lispy-string-oneline= at point.
+Compare the spoken line with Recent Feedback. (=fe34aafd1=)
+
+Space after a selection uses typing echo. Immediately inside an
+opening delimiter it can remove whitespace. Compare the count,
+column and cue-only settings. Try opening lines above and below
+a form. Return reads one line, following the line echo setting.
+(=78a10ad4c=)
 
 ** Optional Python Mode and Smartparens
 
@@ -6268,7 +6285,27 @@ on an earlier line. Both copies keep the marked and muted parts.
 Check Space and Return on an error. A preview keeps focus at the
 error. A visit moves to the source. Tests used Haskell Mode
 20261206.1716 with controlled replies and a local source file.
-Repeat with GHCi. (=c1ca55192=, =542fc1887=)
+(=c1ca55192=, =542fc1887=)
+
+Tests with GHCi 9.10.3 covered loading a local module, input
+history, an expression, a second line requested by the program
+and a compile error. Queued input gets the send cue at dispatch.
+A blank submission gets none. An expression result such as 43
+is visible but still needs manual review at the prompt. Check
+whether to read new results automatically. (=62a3c1109=)
+
+Listen for one result when sorting and aligning imports together,
+moving a nested block or deleting it. With stylish-haskell 0.15.1.0
+try merging imports, moving =qualified= and reordering two groups
+that use the same names. Check undo and redo. Speech marks follow
+matching fields and lines. Check unfamiliar rewrites separately.
+(=835235e46=, =9999c7936=)
+
+Try the optional indentation commands, inserting a guard and
+aligning a block. Compare folding one definition and folding
+all definitions. Only changes get a cue. With a prefix, converting
+a Bird-style literate region can fail to find the comment end
+in plain Haskell Mode too. (=b235bf8d5=)
 
 ** RPM builds and tag values
 
