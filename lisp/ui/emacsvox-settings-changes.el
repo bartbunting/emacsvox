@@ -27,12 +27,52 @@
 ;; A read-only snapshot of loaded Custom options and their separate draft stores.
 ;;; Code:
 (require 'cus-edit)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-menu)
 (require 'emacsvox-aural-home)
 (declare-function emacsvox-aural-voice-drafts--status "emacsvox-aural-voice-drafts" (draft))
 
 (defvar-local emacsvox-settings-changes--source nil
   "Source buffer whose local values this snapshot describes.")
+
+(defun emacsvox-settings-changes--render (value)
+  "Render VALUE with speech marks, or return nil for ordinary printing.
+Do not print a string's properties as Lisp.  Preserve marks on individual
+list and vector items within the same print limits as the snapshot."
+  (cond
+   ((stringp value)
+    (when (object-intervals value)
+      (let ((text (emacsvox--plain-yank-choice (emacsvox-aural--describe-passwords value t))))
+        (concat "\""
+                (replace-regexp-in-string
+                 "[\"\\\\]" (lambda (s)
+                             (let ((escape (copy-sequence s)))
+                               (aset escape 0 ?\\)
+                               (concat escape s)))
+                 text t t)
+                "\""))))
+   ((or (consp value) (vectorp value))
+    ;; Quoted forms can print past the ordinary nesting limit.
+    (if (zerop print-level) "..."
+      (let* ((print-level (1- print-level))
+             (dotted (and (consp value) (not (proper-list-p value))))
+             (short (and (not dotted) (length> value print-length)))
+             (items (cond (dotted (list (car value) (cdr value)))
+                          (short (seq-take value print-length))
+                          (t value)))
+             (parts (mapcar #'emacsvox-settings-changes--render items)))
+        (when (or short (seq-some #'identity parts))
+          (concat (if (vectorp value) "[" "(")
+                  (mapconcat #'identity
+                             (cl-mapcar (lambda (part item) (or part (prin1-to-string item)))
+                                        parts items)
+                             (if dotted " . " " "))
+                  (when short " ...")
+                  (if (vectorp value) "]" ")"))))))
+   ((emacsvox-aural--private-printed-value-p value nil t) "hidden text")
+   ((emacsvox-aural--private-printed-value-p value)
+    (propertize (prin1-to-string value t) 'emacsvox-aural--password-source 'hidden))))
+
 (defun emacsvox-settings-changes--print (symbol value)
   "Describe SYMBOL's VALUE for display and speech.
 Options marked with the `emacsvox-sensitive' property report only
@@ -40,7 +80,8 @@ whether a value is configured.  Keep the value out of the row itself."
   (if (get symbol 'emacsvox-sensitive)
       (if (or (null value) (equal value "")) "Unset" "Configured")
     (let ((print-length 12) (print-level 4))
-      (replace-regexp-in-string "[\n\r\t]+" " " (prin1-to-string value)))))
+      (replace-regexp-in-string
+       "[\n\r\t]+" " " (or (emacsvox-settings-changes--render value) (prin1-to-string value))))))
 (defun emacsvox-settings-changes--saved (symbol)
   "Describe SYMBOL's saved startup expression without evaluating it."
   (if-let* ((saved (get symbol 'saved-value)))
@@ -52,6 +93,14 @@ whether a value is configured.  Keep the value out of the row itself."
               ((get symbol 'emacsvox-sensitive) "Expression hidden")
               (t (concat "Expression: " (emacsvox-settings-changes--print symbol form)))))
     "No Customize save"))
+(defun emacsvox-settings-changes--route-note ()
+  "Describe a pending channel change or the need to restart speech."
+  (condition-case err
+      (progn
+        (omnivox-audio-channels--assert-resolved)
+        (if (omnivox-audio-channels--live-p) "" "; restart speech to apply routing"))
+    (user-error (concat ". " (error-message-string err)))))
+
 (defun emacsvox-settings-changes--option (symbol source)
   "Return a changed-option row for SYMBOL in SOURCE, or nil.
 Custom determines the default's state; local values remain a separate column."
@@ -68,14 +117,13 @@ Custom determines the default's state; local values remain a separate column."
                       (emacsvox-settings-changes--print symbol default)
                       (emacsvox-settings-changes--saved symbol)
                       (format "%s; default %s%s" (if local "Buffer override" "Follows default") state
-                              (if (eq symbol 'tts-notification-device) "; restart speech to apply routing" ""))))))))
+                              (if (eq symbol 'tts-notification-device)
+                                  (emacsvox-settings-changes--route-note) ""))))))))
 (defun emacsvox-settings-changes--drafts ()
   "Describe retained drafts without reopening, applying, or saving them."
   (let (rows)
     (dolist (draft (emacsvox-aural-home--pending-drafts))
-      (let ((name (if (bufferp draft) (buffer-name draft)
-                    (format "Voice %s in %s" (or (plist-get draft :voice) "experiment")
-                            (or (plist-get draft :palette) "no destination"))))
+      (let ((name (emacsvox-aural-home--draft-name draft))
             (status (if (bufferp draft) "Unfinished editor draft"
                       (plist-get (emacsvox-aural-voice-drafts--status (plist-get draft :draft)) :label))))
         (push (list (list 'draft name) (vector name "Draft" "—" "Owning editor" status)) rows)))
