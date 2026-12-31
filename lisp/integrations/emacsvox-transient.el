@@ -428,6 +428,18 @@ PARENTS tracks containers while descending through compound arguments."
         " ")))
    (kbd key) " "))
 
+(defun emacsvox-transient--marked-button-p (text)
+  "Check for a mark, mask, fold or mute on the displayed button TEXT."
+  (and text
+       (or (emacsvox-aural--marked-string-p text)
+           (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
+           (text-property-not-all 0 (length text) emacsvox-aural-source-invisible-property nil text)
+           (and (emacsvox-aural-voice-lock-enabled-p)
+                (cl-loop for pos = 0 then (next-property-change pos text)
+                         while (and pos (< pos (length text)))
+                         thereis (emacsvox-aural-voice-inaudible-p
+                                  (emacsvox-aural--string-style text pos)))))))
+
 (defun emacsvox-transient--choice-text (object &optional _group rendered)
   "Describe suffix OBJECT with RENDERED fallback text.
 Section context is announced when navigation enters a section."
@@ -436,18 +448,26 @@ Section context is announced when navigation enters a section."
                           (transient-with-shadowed-buffer
                             (transient-format-description object))))
            (infix (object-of-class-p object 'transient-infix))
-           ;; Custom suffixes can implement only `transient-format', including
-           ;; multiple values.  Keep that rendered evidence without adding it twice.
-           (label (or description
-                      (when rendered
-                        (string-trim
-                         (replace-regexp-in-string
-                          (concat "\\`[ \t]*" (regexp-quote (oref object key)) "[ \t]+")
-                          "" rendered t t))))))
+           ;; Custom suffixes can render several values.  The menu buffer
+           ;; can also add marks that the description alone would lose.
+           (body (when (and rendered
+                            (or (not description)
+                                (emacsvox-transient--marked-button-p rendered)))
+                   (string-trim
+                    (replace-regexp-in-string
+                     (concat "\\`[ \t]*" (regexp-quote (oref object key)) "[ \t]+")
+                     "" rendered t t))))
+           (switch (object-of-class-p object 'transient-switch))
+           ;; A switch can show its state only through its face.  Use the
+           ;; marked label with its spoken state, even when the key repeats.
+           (label (cond ((and switch body description (string-prefix-p description body))
+                         (substring body 0 (length description)))
+                        (body body)
+                        (t description))))
       (when label
         (concat
          label
-         (when (and description infix)
+         (when (and infix (or switch (not body)))
            (concat ", " (emacsvox-transient--infix-state object)))
          (if (string-suffix-p "." label) " " ". ")
          (when (oref object inapt) "Unavailable. ")
@@ -1311,12 +1331,14 @@ characters instead, sharing the word review position."
              (object (button-get button 'button-data))
              (rendered (emacsvox-aural-source-substring
                         (button-start button) (button-end button)))
-             (text (or (emacsvox-transient--choice-text object nil rendered) rendered))
+             (text (emacsvox-aural--feedback-copy
+                    (or (emacsvox-transient--choice-text object nil rendered) rendered) t))
              (target (list transient--prefix (button-start button) object)))
         (unless (and (eq transient--prefix
                          (car (plist-get emacsvox-transient--review-state :target)))
                      (equal target (plist-get emacsvox-transient--review-state :target))
-                     (equal text (plist-get emacsvox-transient--review-state :text)))
+                     (equal-including-properties
+                      text (plist-get emacsvox-transient--review-state :text)))
           (let ((start 0) starts)
             (save-match-data
               (while (string-match "[^[:space:]]+" text start)
@@ -1363,7 +1385,12 @@ characters instead, sharing the word review position."
                     (plist-put emacsvox-transient--review-state :character (nth next starts)))
                   (nth next words)))))
           (if (characterp content)
-              (emacsvox-transient--speak-review-character content origin-window)
+              (let ((emacsvox-speak--redact-character
+                     (emacsvox-aural--marked-string-p (substring text next (1+ next)))))
+                (unless (and (emacsvox-aural-voice-lock-enabled-p)
+                             (emacsvox-aural-voice-inaudible-p
+                              (emacsvox-aural--string-style text next)))
+                  (emacsvox-transient--speak-review-character content origin-window)))
             (emacsvox-transient--submit-text
              content (emacsvox-transient--item-facts 'command 'review-item)
              'navigation)))))))

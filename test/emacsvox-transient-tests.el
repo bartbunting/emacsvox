@@ -939,6 +939,12 @@
                                        :description "origin/master")))
     (should (equal (emacsvox-transient--choice-text switch)
                    "Dry run, off. minus n."))
+    (let ((rendered (concat " -n " (propertize "Dry" 'secret t) " run (--dry-run)")))
+      (dolist (value '(nil "--dry-run"))
+        (oset switch value value)
+        (let ((spoken (emacsvox-transient--choice-text switch nil rendered)))
+          (should (equal spoken (if value "Dry run, on. minus n." "Dry run, off. minus n.")))
+          (should-not (string-search "Dry" (emacsvox-aural--feedback-copy spoken))))))
     (oset switch value "--dry-run")
     (should (equal (emacsvox-transient--choice-text switch)
                    "Dry run, on. minus n."))
@@ -1872,6 +1878,103 @@
         (should (string-search "Pears" (nth 2 out)))
         (should-not (string-search "Quince" (prin1-to-string out)))
         (should-not (string-search "Mango" (car out)))))))
+
+(ert-deftest emacsvox-transient-review-tracks-marks-on-unchanged-words ()
+  "Apply current marks, masks and mutes when reviewing the same item."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((description (copy-sequence "Yacht Pears"))
+             (item (transient-suffix :key "x" :description description :command #'ignore))
+             (transient--window (selected-window))
+             (transient--prefix (transient-prefix :command #'ignore))
+             (emacsvox-transient-verbose-descriptions nil)
+             (voice-lock-mode t)
+             (review (lambda () (emacsvox-test--command-output
+                                 #'emacsvox-transient--review-word))))
+        (insert-text-button "x Yacht Pears" 'button-data item)
+        (goto-char (point-min))
+        (should (string-search "Yacht" (nth 2 (funcall review))))
+        (put-text-property 0 5 'secret t description)
+        (emacsvox-test--check-live-only (funcall review) "Yacht")
+        (put-text-property 0 5 'emacsvox-aural--password-source 'concealed-text description)
+        (should-not (string-search "Yacht" (prin1-to-string (funcall review))))
+        (set-text-properties 0 5 '(personality inaudible) description)
+        (should-not (string-search "Yacht" (car (funcall review))))
+        (let ((voice-lock-mode nil))
+          (should (string-search "Yacht" (car (funcall review)))))
+        (set-text-properties 0 5 '(invisible t) description)
+        (should (string-search "Pears" (car (funcall review))))))))
+
+(ert-deftest emacsvox-transient-review-protects-rendered-menu-words ()
+  "Read the displayed label with its own marks during navigation and review."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((item (transient-suffix :key "x" :description "Yacht Pears" :command #'ignore))
+             (transient--window (selected-window))
+             (transient--prefix (transient-prefix :command #'ignore))
+             (emacsvox-transient-verbose-descriptions nil)
+             (voice-lock-mode t))
+        (insert-text-button "x Yacht Pears" 'button-data item)
+        (goto-char (point-min))
+        (let ((mark (make-overlay 3 8)))
+          (overlay-put mark 'secret t)
+          (dolist (command (list (lambda () (interactive) (emacsvox-transient--speak-button))
+                                 #'emacsvox-transient--repeat-item
+                                 #'emacsvox-transient--review-word))
+            (emacsvox-test--check-live-only (emacsvox-test--command-output command) "Yacht"))
+          (overlay-put mark 'personality 'inaudible)
+          (let ((wire (car (emacsvox-test--command-output #'emacsvox-transient--repeat-item))))
+            (should (string-search "Pears" wire))
+            (should-not (string-search "Yacht" wire)))
+          (delete-overlay mark))
+        (put-text-property 3 8 'emacsvox-aural--password-source 'concealed-text)
+        (let ((out (emacsvox-test--command-output #'emacsvox-transient--repeat-item)))
+          (should (string-search "Pears" (car out)))
+          (should-not (string-search "Yacht" (prin1-to-string out))))))))
+
+(ert-deftest emacsvox-transient-review-letters-protect-delayed-phonetics ()
+  "Carry a reviewed letter's recording policy into its phonetic name."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((description (propertize "Y%" 'secret t))
+             (item (transient-suffix :key "x" :description description :command #'ignore))
+             (transient--window (selected-window))
+             (transient--prefix (transient-prefix :command #'ignore))
+             (emacsvox-transient-verbose-descriptions nil)
+             (emacsvox-delayed-phonetic-mode t)
+             (emacsvox--delayed-phonetic-request nil)
+             (emacsvox--delayed-phonetic-timer nil)
+             (voice-lock-mode t)
+             (read-letter
+              (lambda () (interactive)
+                (emacsvox-transient--review-character)
+                (when emacsvox--delayed-phonetic-request
+                  (cl-letf (((symbol-function 'input-pending-p) #'ignore))
+                    (emacsvox--delayed-phonetic-announce emacsvox--delayed-phonetic-request))))))
+        (insert-text-button "x Y%" 'button-data item)
+        (goto-char (point-min))
+        (unwind-protect
+            (progn
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output read-letter) "Yankee")
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output #'emacsvox-transient--review-next-character)
+               "percent")
+              (put-text-property 0 2 'personality 'inaudible description)
+              (emacsvox-transient--repeat-item)
+              (should-not (string-search "Yankee" (car (emacsvox-test--command-output read-letter))))
+              (should-not
+               (string-search "percent"
+                              (car (emacsvox-test--command-output
+                                    #'emacsvox-transient--review-next-character)))))
+          (emacsvox--delayed-phonetic-cancel))))))
 
 (provide 'emacsvox-transient-tests)
 ;;; emacsvox-transient-tests.el ends here
