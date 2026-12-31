@@ -862,6 +862,15 @@ Use t to retain protection from the text passed directly to `kill-new'."
               (when write (funcall write text))))))
     (cons (apply original arguments) copied)))
 
+(defun emacsvox--copy-with-confirmation (text confirmation)
+  "Copy TEXT and return CONFIRMATION only if the full text was accepted.
+For a replacement, report its size without reading out a report or code."
+  (let ((saved (cdr (emacsvox--observe-copy #'kill-new (list text) t 'declined))))
+    (cond
+     ((not (stringp saved)) "Nothing copied")
+     ((equal saved text) confirmation)
+     (t (format "Copied %d character%s" (length saved) (if (= (length saved) 1) "" "s"))))))
+
 (defun emacsvox--advice-protect-kill-around (original &rest arguments)
   "Protect the ranges that ORIGINAL actually copies or deletes."
   (let* ((filter-buffer-substring-function

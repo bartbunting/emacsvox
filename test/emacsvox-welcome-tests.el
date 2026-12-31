@@ -86,9 +86,11 @@
          (setup "C:/Emacs tools/lisp/emacsvox-setup.el")
          (emacsvox-welcome--windows-installation nil)
          (emacsvox-windows--clean nil)
-         copied spoken)
-    (cl-letf (((symbol-function 'tts-speak) (lambda (text) (setq spoken text)))
-              ((symbol-function 'kill-new) (lambda (text &rest _) (setq copied text))))
+         (kill-ring (list "Older")) (kill-ring-yank-pointer nil)
+         (interprogram-paste-function nil) (kill-transform-function nil)
+         copied spoken
+         (interprogram-cut-function (lambda (text) (setq copied text))))
+    (cl-letf (((symbol-function 'tts-speak) (lambda (text) (setq spoken text))))
       (save-window-excursion
         (unwind-protect
             (with-temp-buffer
@@ -106,7 +108,13 @@
               (should-not copied)
               (emacsvox-welcome-next)
               (should (equal spoken "Copy startup lines"))
+              (let ((kill-transform-function #'ignore))
+                (push-button)
+                (should (equal spoken "Nothing copied"))
+                (should (equal kill-ring '("Older")))
+                (should-not copied))
               (push-button)
+              (should (string-prefix-p "Startup lines copied" spoken))
               (should (string-search copied (buffer-string)))
               (should (equal (read (concat "(" copied ")"))
                              (list (list 'setenv "TTS_PROGRAM" server)

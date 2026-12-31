@@ -50,6 +50,7 @@
 
 (declare-function voice-setup-face-mapping-conflicts
                   "voice-setup" ())
+(declare-function emacsvox--copy-with-confirmation "emacsvox-advice-editing" (text confirmation))
 
 (cl-defstruct
     (emacsvox-aural-doctor-finding
@@ -382,16 +383,18 @@
   "Copy displayed diagnostic findings, excluding log contents and speech text."
   (interactive)
   (unless emacsvox-aural-doctor-findings (user-error "Run Aural Doctor first"))
-  (kill-new
-   (concat "Emacsvox Aural Doctor\nEmacs " emacs-version "\n\n"
-           (mapconcat (lambda (finding)
-                        (format "%s: %s (%s)\n%s\n"
-                                (emacsvox-aural-doctor-finding-check finding)
-                                (emacsvox-aural-doctor-finding-status finding)
-                                (emacsvox-aural-doctor-finding-severity finding)
-                                (emacsvox-aural-doctor-finding-detail finding)))
-                      emacsvox-aural-doctor-findings "\n")))
-  (emacsvox-aural-ui-speak "Diagnostic report copied. Review paths and configuration details before sharing."))
+  (require 'emacsvox-advice-editing)
+  (emacsvox-aural-ui-speak
+   (emacsvox--copy-with-confirmation
+    (concat "Emacsvox Aural Doctor\nEmacs " emacs-version "\n\n"
+            (mapconcat (lambda (finding)
+                         (format "%s: %s (%s)\n%s\n"
+                                 (emacsvox-aural-doctor-finding-check finding)
+                                 (emacsvox-aural-doctor-finding-status finding)
+                                 (emacsvox-aural-doctor-finding-severity finding)
+                                 (emacsvox-aural-doctor-finding-detail finding)))
+                       emacsvox-aural-doctor-findings "\n"))
+    "Diagnostic report copied. Review paths and configuration details before sharing.")))
 
 (defun emacsvox-aural-doctor--unknown-voice-finding ()
   "Report recent unresolved runtime voices without repeating warning speech."

@@ -38,6 +38,7 @@
 (declare-function tts-set-rate "tts-speak" (rate &optional prefix))
 (declare-function emacsvox-open-info "emacsvox-speak" ())
 (declare-function emacsvox-aural-home-browse-voices "emacsvox-aural-home" ())
+(declare-function emacsvox--copy-with-confirmation "emacsvox-advice-editing" (text confirmation))
 (defvar tts-speaker-process)
 (defvar tts-program)
 
@@ -154,8 +155,10 @@ automated speech checks, and sessions already in use keep their current buffer."
         (insert-text-button
          "Copy startup lines" 'follow-link t
          'action (lambda (_)
-                   (kill-new snippet)
-                   (tts-speak "Startup lines copied. Your init file is unchanged.")))
+                   (require 'emacsvox-advice-editing)
+                   (tts-speak
+                    (emacsvox--copy-with-confirmation
+                     snippet "Startup lines copied. Your init file is unchanged."))))
         (insert "\n\n" snippet
                 "\nRestart your usual Emacs and press C-e l to hear a line.\n"
                 "To undo, remove both lines and restart. After an upgrade, check the paths again.\n"
