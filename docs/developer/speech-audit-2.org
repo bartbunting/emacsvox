@@ -49,8 +49,9 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][group 4, windows and Help]] with Man, WoMan, View
-   and shortcuts. See the [[file:speech-audit-packages.org][package index]] for the full list.
+1. Continue [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][group 4, windows and Help]] with Which-Key, shortcut
+   menus and Proced. See the [[file:speech-audit-packages.org][package index]] for the full list.
+   Listen to [[*Man and WoMan pages][Man and WoMan]], [[*View pages and shortcuts][View]], [[*Messages and News][Messages and News]] and [[*Line and page scrolling][scrolling]].
    Listen to [[*Helpful settings and source links][Helpful]], [[*Apropos matches and values][Apropos]], [[*Help pages and source locations][Help links]] and [[*Info nodes, links and pages][Info]].
    Listen to [[*Selecting, rearranging and closing windows][window commands]], [[*Tabs and Tab Switcher][tabs]], [[*Avy jumps and copies][Avy]] and [[*EXWM windows and workspaces][EXWM]].
    Listen to [[*Magit][Magit]], [[*Forge lists and drafts][Forge]], [[*Comparing changes][comparisons]], [[*Package Menu][Package Menu]] and [[*Tabulated List cells][Tabulated List cells]].
@@ -6361,6 +6362,42 @@ read the match line. With messages enabled, the index count follows
 it. A lookup from Help can leave focus in Help. Listen for the
 definition in the other window. (=646d6a43c=)
 
+** Man and WoMan pages
+
+With the usual friendly display, Man could read the starting buffer
+while a page was still formatting. Listen for the page in its own
+window without a change of focus. Check a cached page and a cross
+reference. If the formatter fails, a message about formatting must
+not sound like success. If you close or reuse the window before the
+page is ready, there is no page to announce.
+
+Use a manual with several sections and another with the same name.
+Check the page and section commands, reading a section, closing Man
+and visiting a page again in WoMan. Tests used local manual pages,
+both ways of running the formatter and a failed formatter.
+(=badf68a64=)
+
+** View pages and shortcuts
+
+Reading a page could delete other windows and move the text. View
+now reads the displayed part of its own window. Check a single line,
+a full page, the last page and the return to the previous buffer
+when View exits automatically. A jump past the end should report the
+line reached. A failed search should not announce the previous match.
+
+Several shortcuts used a quoted expression where a command was
+needed. Check Space, the movement keys, =t= to move a line to the
+top and =C-j= to read a quoted block. Entering View no longer
+removes a major mode's =C-e= binding. Check that an existing Outline
+minor mode stays on when you leave. (=194981cd9=)
+
+** Messages and News
+
+Opening Messages could say it was in another window even when
+Emacs used the selected one. Listen for the actual location and the
+opening cue. Check the same cue before the status of the News buffer.
+The stop now comes before the cue. (=81cf27b01=)
+
 ** Returning from Help
 
 After =C-h k=, reading Help and pressing =q= could silently return to
@@ -6614,6 +6651,11 @@ Single-line scrolling could be silent and page reports omitted the
 percent sign. A test supplied a formatted string where Emacs returns a
 number. The fix uses the actual number, and both compiled suites
 exercise all six commands.  (=620efa49e=)
+
+When the main and notification voices shared a speaker, the
+percentage stopped the page before it could play. Check that you
+hear the page and then its percentage. With separate speakers the
+notification still interrupts the previous percentage. (=3e4f97e26=)
 
 ** Percentage jumps
 

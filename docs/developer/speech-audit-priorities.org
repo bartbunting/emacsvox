@@ -396,8 +396,11 @@ Listen to [[file:speech-audit-2.org::*Helpful settings and source links][Helpful
 [[file:speech-audit-2.org::*Tabulated List cells][Tabulated List cells]]. Check focus in both windows and a return to
 the middle of a node.
 
-Continue with =man=, =woman=, =view=, =muggle-view=, =which-key=,
-=proced=, =transient=, =muggle-navigate=, =keymap=, =hydra=, =muggles-core=,
+Check [[file:speech-audit-2.org::*Man and WoMan pages][Man and WoMan]], [[file:speech-audit-2.org::*View pages and shortcuts][View and its shortcut menu]], [[file:speech-audit-2.org::*Messages and News][Messages and News]] and
+[[file:speech-audit-2.org::*Line and page scrolling][scrolling on one or two speakers]]. Keep a second window open.
+
+Continue with =which-key=, =proced=, =transient=,
+=muggle-navigate=, =keymap=, =hydra=, =muggles-core=,
 =muggles=, =muggles-ui=, =extra-muggles=.
 
 ** Settings, previews and diagnostics
