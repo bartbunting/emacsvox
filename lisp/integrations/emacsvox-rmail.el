@@ -510,16 +510,26 @@ Omit the movement sound for a zero-count REVIEW."
 
 (advice-add 'rmail-set-message-deleted-p :around #'emacsvox-rmail--observe-flag)
 
-(defun emacsvox-rmail--flag-result (start count title restore)
+(defun emacsvox-rmail--flag-result (start count title restore &optional first)
   "Report COUNT changes from START, naming TITLE for a single change.
-RESTORE means that Rmail cleared deletion flags."
-  (let* ((moved (/= start rmail-current-message))
+RESTORE means that Rmail cleared deletion flags.  In a summary
+FIRST identifies the first change, which can differ from START."
+  (let* ((end (if first (emacsvox-rmail--row-number) rmail-current-message))
+         (moved (/= start end))
          (change (cond ((> count 1)
                         (format "%d messages %s" count
                                 (if restore "restored" "flagged for deletion")))
+                       ((and first (/= first end))
+                        (format "Message %d %s" first
+                                (if restore "restored" "flagged for deletion")))
+                       (first (concat (if restore "Restored " "Flagged for deletion ")
+                                      (emacsvox-rmail--row)))
                        ((and moved restore) "Restored")
                        (t (concat (if restore "Restored " "Flagged for deletion ") title))))
-         (destination (and moved (emacsvox-rmail--summary rmail-current-message))))
+         (destination (and moved
+                           (if first
+                               (when (or (> count 1) (/= first end)) (emacsvox-rmail--row))
+                             (emacsvox-rmail--summary end)))))
     (emacsvox-aural-submit
      (if destination (concat change ". " destination) change)
      :module 'rmail :occasion 'state-change :facts '(:role message)
@@ -563,6 +573,37 @@ RESTORE means that Rmail cleared deletion flags."
 
 (dolist (target emacsvox-rmail--flag-commands)
   (advice-add target :around #'emacsvox-rmail--flag))
+
+(defconst emacsvox-rmail--summary-flags
+  '(rmail-summary-delete-forward rmail-summary-delete-backward
+    rmail-summary-undelete rmail-summary-undelete-many))
+
+(defun emacsvox-rmail--flag-row (original &rest args)
+  "Run ORIGINAL with ARGS on a summary row and count actual flag changes."
+  (if-let* ((command (cl-find-if #'ems-interactive-p emacsvox-rmail--summary-flags)))
+      (let* ((start (emacsvox-rmail--row-number))
+             (folder rmail-buffer)
+             (restore (memq command '(rmail-summary-undelete rmail-summary-undelete-many)))
+             (count 0) first
+             (emacsvox-rmail--flag-observer
+              (lambda (number)
+                (when (eq folder (current-buffer))
+                  (cl-incf count)
+                  (unless first (setq first number))))))
+        ;; In an empty filtered list Rmail can still delete the message
+        ;; left in the other window, even though there is no selected row.
+        (if (zerop start)
+            (progn (emacsvox-rmail--present-row) nil)
+          (prog1 (apply original args)
+            (cond (first (emacsvox-rmail--flag-result start count nil restore first))
+                  ((/= start (emacsvox-rmail--row-number)) (emacsvox-rmail--present-row))
+                  ((and (not restore) (not (zerop (car args))))
+                   (emacsvox-rmail--present-row
+                    (emacsvox-rmail--edge command (car args))))))))
+    (apply original args)))
+
+(dolist (target emacsvox-rmail--summary-flags)
+  (advice-add target :around #'emacsvox-rmail--flag-row))
 
 ;;;   Additional interactive commands
 

@@ -525,5 +525,61 @@
            (should-not (string-search "Mute" (car out)))
            (emacsvox-test--check-live-only out "Pear")))))))
 
+(ert-deftest emacsvox-rmail-empty-summary-preserves-the-folder ()
+  "An empty filter has no message to delete, even with a message displayed."
+  (require 'rmailsum)
+  (emacsvox-rmail-test--folder
+   '("Apple" "Plum")
+   (lambda ()
+     (rmail-show-message 2)
+     (let ((file buffer-file-name)
+           (rmail-confirm-expunge (lambda (&rest _) t)))
+       (rmail-summary-by-regexp "Nothing matches this")
+       (should (zerop (buffer-size)))
+       (dolist (command '(rmail-summary-delete-forward rmail-summary-delete-backward))
+         (let ((wire (car (emacsvox-test--command-output command))))
+           (should (string-search "No messages" wire))
+           (should-not (string-search "mark-object" wire))
+           (with-current-buffer rmail-buffer
+             (should (= 2 rmail-current-message))
+             (should-not (rmail-message-deleted-p 2)))))
+       (rmail-summary-expunge-and-save)
+       (with-temp-buffer
+         (insert-file-contents file)
+         (should (search-forward "Apple" nil t))
+         (should (search-forward "Plum" nil t)))))))
+
+(ert-deftest emacsvox-rmail-summary-counts-actual-flags ()
+  "Count changes in the folder and read the row reached in the summary."
+  (require 'rmailsum)
+  (emacsvox-rmail-test--folder
+   '("Apple" "Plum" "Peach" "Lime" "Grape")
+   (lambda ()
+     (rmail-show-message 1)
+     (rmail-summary)
+     (pcase-dolist
+         (`(,command ,prefix ,flags ,row ,feedback ,word ,cue)
+          '((rmail-summary-delete-forward 1 " D    " 2
+             "Message 1 flagged for deletion" "Plum" "mark-object")
+            (rmail-summary-delete-forward 2 " DDD  " 4
+             "2 messages flagged for deletion" "Lime" "mark-object")
+            (rmail-summary-undelete 1 " DD   " 3 "Restored" "Peach" "deselect-object")
+            (rmail-summary-undelete 4 " DD   " 5 "Grape" "Grape" "select-object")
+            (rmail-summary-undelete-many nil "      " 5
+             "2 messages restored" nil "deselect-object")
+            (rmail-summary-delete-forward 9 "     D" 5
+             "Flagged for deletion" "Grape" "mark-object")
+            (rmail-summary-delete-forward 1 "     D" 5 "Last message" nil nil)))
+       (let* ((out (emacsvox-test--command-output command prefix))
+              (wire (car out)))
+         (should (= 1 (length (nth 1 out))))
+         (should (= row (rmail-summary-msg-number)))
+         (should (equal flags (buffer-local-value 'rmail-deleted-vector rmail-buffer)))
+         (should (string-search feedback wire))
+         (when word (should (string-search word wire)))
+         (dolist (sound '("mark-object" "deselect-object" "select-object"))
+           (should (eq (and (equal cue sound) t)
+                       (and (string-search (concat "/" sound ".ogg") wire) t)))))))))
+
 (provide 'emacsvox-rmail-tests)
 ;;; emacsvox-rmail-tests.el ends here
