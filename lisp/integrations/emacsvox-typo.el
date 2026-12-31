@@ -44,7 +44,8 @@
   '(typo-insert-quotation-mark typo-cycle-dashes typo-cycle-ellipsis
     typo-cycle-left-angle-brackets typo-cycle-left-single-quotation-mark
     typo-cycle-multiplication-signs typo-cycle-right-angle-brackets
-    typo-cycle-right-single-quotation-mark typo-cycle-spaces)
+    typo-cycle-right-single-quotation-mark typo-cycle-spaces
+    typo-cycle-question-mark typo-cycle-exclamation-mark typo-change-language)
   "Current Typo commands that receive native advice.")
 
 (defvar emacsvox--message-presenter)
@@ -61,40 +62,84 @@
             (cond
              ((and (stringp result)
                    (equal (car arguments) "(Inserted %s; type %s for other options)")
-                   (or (emacsvox-aural--marked-at-p (1- (point)))
+                   (or (emacsvox-speak--muted-character-p (1- (point)))
+                       (emacsvox-aural--marked-at-p (1- (point)))
                        (emacsvox-aural--concealed-at-p (1- (point)) (point))))
               ;; Both the character name and the repeat key identify the input.
               (let* ((hidden (emacsvox-aural--concealed-at-p (1- (point)) (point)))
-                     (hint (if hidden
-                               (propertize result 'emacsvox-aural--password-source 'concealed-text)
+                     (muted (emacsvox-speak--muted-character-p (1- (point))))
+                     (hint (cond
+                            (hidden
+                             (propertize result 'emacsvox-aural--password-source 'concealed-text))
+                            ((emacsvox-aural--marked-at-p (1- (point)))
                              (format-message (car arguments)
                                              (propertize (nth 1 arguments) 'secret t)
-                                             (propertize (nth 2 arguments) 'secret t)))))
+                                             (propertize (nth 2 arguments) 'secret t)))
+                            (t result))))
+                (when muted (setq hint (propertize hint 'personality 'inaudible)))
                 (when message-log-max (emacsvox--protect-logged-message hint))
-                (when (and (not hidden) emacsvox-speak-messages (not inhibit-message)
-                           (not (emacsvox-speak--muted-character-p (1- (point)))))
+                (when (and (not hidden) (not muted) emacsvox-speak-messages (not inhibit-message))
                   (emacsvox--announce-new-message hint)))
               t)
              (outer (funcall outer arguments result))))))
     (apply original args)))
 
+(declare-function emacsvox--correction-voice "emacsvox-advice-editing")
+(declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")
+
+(defun emacsvox-typo--replace (target original args)
+  "Keep speech marks if TARGET replaces punctuation with ARGS.
+An ellipsis replaces two dots.  A repeated quote can replace the last
+quote several times.  Apply the mark before ORIGINAL displays each hint."
+  (let* ((source (current-buffer)) (limit (point))
+         (start (pcase target
+                  ('typo-cycle-ellipsis (- limit 2))
+                  ('typo-insert-quotation-mark (and (eq last-command target) (1- limit))))))
+    (if (or (car args) (not start) (< start (point-min)))
+        (apply original args)
+      (let* ((mask (emacsvox-aural--word-protection start limit))
+             (voice (or (emacsvox--correction-voice start limit)
+                        (cl-loop for pos from start below limit
+                                 when (emacsvox-aural-voice-inaudible-p
+                                       (get-text-property pos 'personality))
+                                 return 'inaudible)))
+             (restore
+              (lambda (beg end _)
+                (when (and (eq source (current-buffer)) (= beg start) (< beg end))
+                  (when mask (emacsvox--protect-yanked-range beg end mask t))
+                  (emacsvox--apply-correction-voice beg end voice)))))
+        (if (not (or mask voice)) (apply original args)
+          (unwind-protect
+              (progn
+                (add-hook 'after-change-functions restore nil t)
+                (apply original args))
+            (when (buffer-live-p source)
+              (with-current-buffer source (remove-hook 'after-change-functions restore t)))))))))
+
+(defvar typo-language)
+
 (defun emacsvox-typo--around (target original args)
-  "Echo the character from TARGET once when ORIGINAL edits text with ARGS."
-  (if (not (ems-interactive-p target))
-      (apply original args)
+  "Report the change from TARGET once when ORIGINAL succeeds with ARGS."
+  (cond
+   ((not (ems-interactive-p target)) (apply original args))
+   ((eq target 'typo-change-language)
+    (let ((before typo-language))
+      (prog1 (apply original args)
+        (unless (equal before typo-language) (emacsvox-icon 'modified-object)))))
+   (t
     (let* ((tick (buffer-chars-modified-tick))
            (previous (bound-and-true-p emacsvox-last-message))
            delegated
            (post-self-insert-hook
             (cons (lambda () (setq delegated t)) post-self-insert-hook)))
-      (prog1 (apply original args)
+      (prog1 (emacsvox-typo--replace target original args)
         (unless (or delegated (= tick (buffer-chars-modified-tick))
                     ;; The spoken hint already named the final choice.
                     (and (not (eq previous (bound-and-true-p emacsvox-last-message)))
                          (stringp emacsvox-last-message)
                          (string-prefix-p "(Inserted " emacsvox-last-message)))
           (let ((last-command-event (preceding-char)))
-            (emacsvox-post-self-insert-hook)))))))
+            (emacsvox-post-self-insert-hook))))))))
 
 (dolist (target emacsvox-typo--advice-targets)
   (let ((advice-function

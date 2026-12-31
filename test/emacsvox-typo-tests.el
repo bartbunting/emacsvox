@@ -84,5 +84,79 @@ MESSAGES enables speech for Typo's own hints."
         (should (string-search "EN DASH" (car kill-ring)))
         (should-not (string-search "EN DASH" (emacsvox-aural--replay-copy (car kill-ring))))))))
 
+(ert-deftest emacsvox-typo-graphical-replaced-punctuation ()
+  "A dot or quote supplies its marks to the replacement only."
+  (skip-unless (display-graphic-p))
+  (let ((interprogram-cut-function nil) (interprogram-paste-function nil)
+        (select-enable-primary nil) (select-enable-clipboard nil)
+        kill-ring kill-ring-yank-pointer)
+    (dolist (key '(?. ?\"))
+      (dolist (mute '(nil t))
+        (with-temp-buffer
+          (text-mode)
+          (typo-mode 1)
+          (setq-local voice-lock-mode t)
+          (let* ((quote-key (= key ?\")) (typo-language "English")
+                 (emacsvox-character-echo t) (emacsvox-word-echo nil)
+                 (emacsvox-speak-messages quote-key) (emacsvox-last-message nil)
+                 (last-input-event key) (last-command-event key)
+                 (command (key-binding (vector key)))
+                 (last-command (and quote-key command))
+                 (unread-command-events '(?\" ?a ?\C-g)))
+            (insert (if quote-key "O“" "O.."))
+            (if mute (put-text-property 2 3 'personality 'inaudible)
+              (overlay-put (make-overlay 2 3) 'secret t))
+            (let ((out (emacsvox-test--command-output command)))
+              (should (equal (buffer-string) (if quote-key "O“" "O…")))
+              (if mute
+                  (should-not (string-match-p "^[ql] " (car out)))
+                (emacsvox-test--check-live-only
+                 out (if quote-key "LEFT DOUBLE QUOTATION MARK" "horizontal ellipsis")))
+              (when quote-key
+                (let ((review (emacsvox-test--command-output 'emacsvox-speak-message-again)))
+                  (if mute
+                      (should-not (string-search "QUOTATION MARK" (car review)))
+                    (emacsvox-test--check-live-only review "LEFT DOUBLE QUOTATION MARK")
+                    (should-not (string-search
+                                 "QUOTATION MARK" (emacsvox-aural--replay-copy (car kill-ring)))))))
+              (insert-and-inherit "x")
+              (should-not (emacsvox-aural--marked-at-p 3))
+              (should-not (emacsvox-speak--muted-character-p 3)))))))))
+
+(ert-deftest emacsvox-typo-graphical-global-punctuation ()
+  "Global question and exclamation keys echo the last choice once."
+  (skip-unless (display-graphic-p))
+  (pcase-dolist (`(,key ,text ,name)
+                 '((?! "O¡" "inverted exclamation mark") (?? "O¿" "inverted question mark")))
+    (dolist (quiet '(nil t))
+      (with-temp-buffer
+        (text-mode)
+        (insert "O")
+        (overlay-put (make-overlay 1 2 nil nil t) 'secret t)
+        (let* ((emacsvox-character-echo (not quiet)) (emacsvox-word-echo nil)
+               (emacsvox-speak-messages nil) (emacsvox-last-message nil)
+               (last-input-event key) (last-command-event key)
+               (unread-command-events (list key ?a ?\C-g))
+               (command (lookup-key typo-global-mode-map (vconcat (kbd "C-c 8") (vector key))))
+               (out (emacsvox-test--command-output command)))
+          (should (equal text (buffer-string)))
+          (if quiet (should-not (string-match-p "^[ql] " (car out)))
+            (emacsvox-test--check-live-only out name)
+            (should (= 2 (length (split-string (car out) name))))))))))
+
+(ert-deftest emacsvox-typo-graphical-language-change ()
+  "Confirm a different quotation language once."
+  (skip-unless (display-graphic-p))
+  (with-temp-buffer
+    (let ((typo-language "English") (emacsvox-speak-messages nil))
+      (dolist (change '(t nil))
+        (let* ((unread-command-events (append "German" '(13)))
+               (out (emacsvox-test--command-output 'typo-change-language)))
+          (should (equal typo-language "German"))
+          (should (eq change (and (string-search "/modified-object." (car out)) t)))))
+      (let ((unread-command-events (append "Unknown" '(13))))
+        (should-error (emacsvox-test--command-output 'typo-change-language))
+        (should (equal typo-language "German"))))))
+
 (provide 'emacsvox-typo-tests)
 ;;; emacsvox-typo-tests.el ends here
