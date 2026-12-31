@@ -270,5 +270,42 @@ Return the resulting row and captured feedback."
         (emacsvox-test--check-live-only here "Cider")
         (should-not (string-search "/select-object." (car here)))))))
 
+(ert-deftest emacsvox-etable-space-keeps-the-edit-position ()
+  "Word echo must not move the next edit to the left of the cell border."
+  (emacsvox-etable-test--with-table
+    (let ((emacsvox-word-echo t) (emacsvox-character-echo nil))
+      (forward-char 2)
+      (execute-kbd-macro (kbd "SPC"))
+      (should (= 29 (point)))
+      (execute-kbd-macro (kbd "C-b x"))
+      (table--finish-delayed-tasks)
+      (should (equal (buffer-substring-no-properties 25 29) "|Apx")))))
+
+(ert-deftest emacsvox-etable-space-echo-stays-in-the-cell ()
+  "Read the completed word using its marks.  Never read the border above it."
+  (skip-unless (display-graphic-p))
+  (dolist (offset '(0 11))
+    (emacsvox-etable-test--with-table
+      (forward-char offset)
+      (setq-local emacsvox-word-echo t emacsvox-character-echo nil)
+      (let* ((last-command-event ?\s) (last-input-event ?\s)
+             (out (emacsvox-test--command-output (key-binding " "))))
+        (should (= (point) (+ 27 offset)))
+        (if (zerop offset)
+            (should-not (string-search "q {" (car out)))
+          (emacsvox-test--check-live-only out "Cider"))))))
+
+(ert-deftest emacsvox-etable-quoted-character-needs-an-insertion ()
+  "Do not read a previous letter on zero or negative quoted insertion."
+  (dolist (count '(-1 0 1 3))
+    (emacsvox-etable-test--with-table
+      (forward-char 3)
+      (let* ((unread-command-events '(?z))
+             (wire (car (emacsvox-test--command-output (key-binding (kbd "C-q")) count))))
+        (should-not (string-search "question mark" wire))
+        (if (> count 0)
+            (should (= 1 (1- (length (split-string wire "l {z}")))))
+          (should-not (string-search "l {" wire)))))))
+
 (provide 'emacsvox-etable-tests)
 ;;; emacsvox-etable-tests.el ends here

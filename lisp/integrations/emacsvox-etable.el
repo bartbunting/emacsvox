@@ -147,29 +147,40 @@ can remove several characters one at a time, moving backwards."
  #'emacsvox--advice-*table--cell-delete-backward-char-around
  '((name . emacsvox)))
 
+(declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
+(declare-function emacsvox-speak--inserted-character "emacsvox-speak-characters")
+
+(defun emacsvox-etable--echo-insertion (&optional quoted)
+  "Echo the latest cell edit, using the character reader for QUOTED input.
+Read the cell cache directly.  A forced redraw replaces the source
+rectangle and can return point to the beginning of the cell."
+  (when (and (eq (current-buffer) table-cell-buffer)
+             (get-buffer table-cache-buffer-name))
+    (let ((words emacsvox-word-echo) (letters emacsvox-character-echo)
+          (voices (emacsvox-aural-voice-lock-enabled-p)))
+      (with-current-buffer table-cache-buffer-name
+        (let ((emacsvox-word-echo words) (emacsvox-character-echo letters)
+              (voice-lock-mode voices))
+          (save-excursion
+            (when (and (table--goto-coordinate table-cell-cache-point-coordinate t t)
+                       (> (point) (point-min)))
+              (if quoted (emacsvox-speak--inserted-character (preceding-char))
+                (emacsvox-post-self-insert-hook)))))))))
+
 (defun emacsvox--advice-*table--cell-self-insert-command-after (&rest _)
-  "Provide spoken output."
+  "Apply the document's typing echo preferences inside the current cell."
   (when (ems-interactive-p '*table--cell-self-insert-command)
-    (cond
-     ((and (= 32 last-input-event) emacsvox-word-echo)
-      (save-excursion
-        (let ((orig (point)))
-          (table--finish-delayed-tasks) (backward-word 1)
-          (emacsvox-speak-region orig (point)))))
-     (emacsvox-character-echo (tts-stop)
-                              (emacsvox-speak-this-char
-                               last-input-event)))))
+    (emacsvox-etable--echo-insertion)))
 
 (advice-add
  '*table--cell-self-insert-command :after
  #'emacsvox--advice-*table--cell-self-insert-command-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-*table--cell-quoted-insert-after (&rest _)
-  "Speak the character that was inserted."
-  (when (ems-interactive-p '*table--cell-quoted-insert)
-    (table--finish-delayed-tasks)
-    (emacsvox-speak-this-char (preceding-char))))
+(defun emacsvox--advice-*table--cell-quoted-insert-after (count &rest _)
+  "Read the quoted character once after a positive COUNT."
+  (when (and (ems-interactive-p '*table--cell-quoted-insert) (> count 0))
+    (emacsvox-etable--echo-insertion t)))
 
 (advice-add
  '*table--cell-quoted-insert :after
