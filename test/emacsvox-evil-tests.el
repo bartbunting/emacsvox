@@ -682,7 +682,7 @@ EXCLUDE-ALL asks the ordinary paste handler to strip text properties."
         (evil-ex-search-persistent-highlight nil)
         (evil-search-forward-history nil) (evil-search-backward-history nil)
         (isearch-forward t) (search-ring nil) (regexp-search-ring nil)
-        (last-command nil) (inhibit-message nil) (emacsvox-speak-messages nil)
+        (last-command nil) (inhibit-message nil)
         (interprogram-cut-function nil) (select-enable-clipboard nil)
         (select-enable-primary nil) kill-ring kill-ring-yank-pointer)
     (unwind-protect
@@ -693,7 +693,7 @@ EXCLUDE-ALL asks the ordinary paste handler to strip text properties."
             (emacs-lisp-mode)
             (evil-local-mode 1)
             (evil-normal-state)
-            (setq-local voice-lock-mode t)
+            (setq-local voice-lock-mode t emacsvox-speak-messages nil)
             (funcall check)))
       (evil-select-search-module 'evil-search-module old))))
 
@@ -823,6 +823,24 @@ EXCLUDE-ALL asks the ordinary paste handler to strip text properties."
            (should (string-search "winter" wire))
            (should-not (string-search "summer" wire))
            (should (= 2 (length (split-string wire "search-hit")))))))))))
+
+(ert-deftest emacsvox-evil-isearch-skips-the-occurrence-at-point ()
+  "A quick slash search leaves the first word for the next occurrence."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (emacsvox-evil-test--search
+   'isearch
+   (lambda ()
+     (let ((isearch-lazy-count nil) (evil-search-wrap nil))
+       (insert "First Apple\nSecond Apple\n")
+       (goto-char 7)
+       (let* ((out (emacsvox-test--command-output
+                    (lambda () (interactive) (execute-kbd-macro (kbd "/ A p p l e RET")))))
+              (wire (car out)))
+         (should (= 20 (point)))
+         (should (string-search "Second" wire))
+         (should-not (string-search "First" wire))
+         (should (= 2 (length (split-string wire "search-hit")))))))))
 
 (provide 'emacsvox-evil-tests)
 ;;; emacsvox-evil-tests.el ends here

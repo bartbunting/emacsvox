@@ -2359,5 +2359,75 @@ KIND marks one word of the replacement.  RECALLED uses a saved pair."
                   (should (string-search "pearl" wire))
                   (should (= (point) (if (eq command 're-search-backward) 22 13))))))))))))
 
+(ert-deftest emacsvox-isearch-accepted-result-precedes-close ()
+  "A quick Return still reads the final line, even if the cue was already sent."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "Red Pears\nGold Pears\n")
+      (let ((isearch-lazy-count nil) (isearch-lazy-highlight nil)
+            (search-ring nil) (emacsvox-isearch--message-states nil)
+            (query (propertize "Pears" 'secret t)))
+        (dolist (forward '(t nil))
+          (dolist (speed '(rapid sent slow))
+            (goto-char (if forward (point-min) (point-max)))
+            (let* ((out
+                    (emacsvox-test--command-output
+                     (lambda ()
+                       (interactive)
+                       (unwind-protect
+                           (progn
+                             (isearch-mode forward)
+                             (cl-letf (((symbol-function 'sit-for)
+                                        (lambda (&rest _) (eq speed 'slow))))
+                               (isearch-process-search-string query query))
+                             (when (eq speed 'sent)
+                               (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                             (isearch-exit))
+                         (when isearch-mode (isearch-done t))))))
+                   (wire (car out))
+                   (label (if forward "Red" "Gold")))
+              (should (= (if forward 10 16) (point)))
+              (should (= 2 (length (split-string wire "search-hit"))))
+              (should (= 2 (length (split-string wire label))))
+              (should (< (string-search label wire) (string-search "close-object" wire)))
+              (emacsvox-test--check-live-only out "Pears"))))))))
+
+(ert-deftest emacsvox-isearch-quit-discards-only-its-own-result ()
+  "A queued hit must not follow cancellation or a switch to the query editor."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "Red Pears\n")
+      (let ((isearch-lazy-count nil) (isearch-lazy-highlight nil)
+            (search-ring nil) (emacsvox-isearch--message-states nil))
+        (dolist (how '(abort quick-abort suspend))
+          (goto-char 1)
+          (let* ((out
+                  (emacsvox-test--command-output
+                   (lambda ()
+                     (interactive)
+                     (unwind-protect
+                         (progn
+                           (isearch-mode t)
+                           (cl-letf (((symbol-function 'sit-for)
+                                      (lambda (&rest _) (eq how 'abort))))
+                             (isearch-process-search-string "Pears" "Pears"))
+                           (emacsvox-aural-submit
+                            "Other feedback" :delivery-policy 'replaceable
+                            :replacement-key 'speaker :interruption-policy 'none)
+                           (if (eq how 'suspend)
+                               (let ((isearch-suspended t)) (isearch-done t t))
+                             (condition-case nil (isearch-abort) (quit nil))))
+                       (when isearch-mode (isearch-done t))))))
+                 (wire (car out)))
+            (unless (eq how 'suspend) (should (= 1 (point))))
+            (should (string-search "close-object" wire))
+            (should (string-search "Other feedback" wire))
+            (should-not (string-match-p "Pears\\|search-hit" wire))
+            (should-not (string-search "Pears" (nth 2 out)))))))))
+
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here

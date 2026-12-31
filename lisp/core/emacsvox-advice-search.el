@@ -505,26 +505,27 @@ With ELLIPSIS in ARGS, ORIGINAL displays a prompt before trying the query."
     (apply original args)))
 
 (defvar emacsvox-isearch--message-states nil
-  "Stack of message-speech states owned by active Isearch sessions.
-Each entry records the originating buffer, prior locality, and prior value.
-Keep the owner because multi-buffer searches can end in a different buffer.")
+  "Stack of message preferences and pending feedback for active searches.
+Each search owns a replacement key.  Keep the original buffer because a
+multi-buffer search can end elsewhere.")
 
 (defun emacsvox-isearch--restore-message-state ()
   "Restore and retire the innermost owned message-speech state."
   (when emacsvox-isearch--message-states
-    (pcase-let ((`(,buffer ,local ,value)
-                 (pop emacsvox-isearch--message-states)))
+    (let* ((state (pop emacsvox-isearch--message-states))
+           (buffer (plist-get state :buffer)))
       (when (buffer-live-p buffer)
         (with-current-buffer buffer
-          (if local
-              (setq-local emacsvox-speak-messages value)
+          (if (plist-get state :local)
+              (setq-local emacsvox-speak-messages (plist-get state :value))
             (kill-local-variable 'emacsvox-speak-messages)))))))
 
 (defun emacsvox-isearch-setup ()
   "Setup emacsvox isearch."
-  (push (list (current-buffer)
-              (local-variable-p 'emacsvox-speak-messages)
-              emacsvox-speak-messages)
+  (push (list :buffer (current-buffer)
+              :local (local-variable-p 'emacsvox-speak-messages)
+              :value emacsvox-speak-messages
+              :key (make-symbol "isearch") :owner nil :rapid nil)
         emacsvox-isearch--message-states)
   (condition-case error-data
       (progn
@@ -534,12 +535,6 @@ Keep the owner because multi-buffer searches can end in a different buffer.")
     ((error quit)
      (emacsvox-isearch--restore-message-state)
      (signal (car error-data) (cdr error-data)))))
-
-(defun emacsvox-isearch-teardown ()
-  "Teardown emacsvox isearch."
-  (when emacsvox-isearch--message-states
-    (emacsvox-isearch--restore-message-state)
-    (emacsvox-icon 'close-object)))
 
 (defun emacsvox-search--hit-text (other)
   "Highlight a match between point and OTHER in a speech copy of its lines.
@@ -563,17 +558,24 @@ it ends, even when point has advanced to the following line."
 
 (defun emacsvox-isearch--present (text cue &optional event condition)
   "Present TEXT and CUE together for a search EVENT and line CONDITION."
-  (let ((options
-         (list :module (or emacsvox-aural-module 'core) :occasion 'navigation
-               :facts (append (when event (list :events (list event)))
-                              (when condition (list :line-condition condition)))
-               :compatibility-actions
-               (append (when cue (list (emacsvox-aural-compatibility-icon cue)))
-                       (when emacsvox-isearch--query-cue
-                         (list (emacsvox-aural-compatibility-icon
-                                emacsvox-isearch--query-cue 'after))))
-               :delivery-policy 'replaceable :replacement-key 'speaker
-               :interruption-policy 'lane)))
+  (let* ((state (car emacsvox-isearch--message-states))
+         (options
+          (list :module (or emacsvox-aural-module 'core) :occasion 'navigation
+                :facts (append (when event (list :events (list event)))
+                               (when condition (list :line-condition condition)))
+                :compatibility-actions
+                (append (when cue (list (emacsvox-aural-compatibility-icon cue)))
+                        (when emacsvox-isearch--query-cue
+                          (list (emacsvox-aural-compatibility-icon
+                                 emacsvox-isearch--query-cue 'after))))
+                :delivery-policy 'replaceable
+                :replacement-key (or (plist-get state :key) 'speaker)
+                :interruption-policy 'lane)))
+    (when state
+      (setf (plist-get state :owner) tts-speaker-process
+            (plist-get state :rapid)
+            (and (eq cue 'search-hit) (not text) (not condition)
+                 (list (current-buffer) (point) isearch-other-end emacsvox-isearch--query-cue))))
     (if text (apply #'emacsvox-aural-submit text options)
       (apply #'emacsvox-aural-submit-actions options))))
 
@@ -587,9 +589,10 @@ retains its original folds.  Leave the search string and history intact."
     (emacsvox-speak--highlight-text text 0 (length text) 'voice-bolden)
     text))
 
-(defun emacsvox--isearch-speak-hit ()
-  "Present a single hit with its cue, or just the cue during rapid input."
-  (if (not (sit-for 0.1))
+(defun emacsvox--isearch-speak-hit (&optional finish)
+  "Present a single hit with its cue, or just the cue during rapid input.
+On FINISH read immediately.  A delivered cue needs only the missing line."
+  (if (not (or finish (sit-for 0.1)))
       (emacsvox-isearch--present nil 'search-hit 'focus-entered)
     (let* ((text (emacsvox-search--mark-result
                   (emacsvox-search--hit-text (or isearch-other-end (point)))
@@ -604,7 +607,39 @@ retains its original folds.  Leave the search string and history intact."
           (setq text (concat (isearch-lazy-count-format) text
                              (isearch-lazy-count-format t)))))
       (emacsvox-isearch--present
-       (unless blank text) 'search-hit 'focus-entered blank))))
+       (unless blank text) (unless (eq finish 'line) 'search-hit)
+       (unless (eq finish 'line) 'focus-entered) blank))))
+
+(defvar emacsvox-isearch--continuing-p nil
+  "Predicate for a caller that will skip this match and continue searching.")
+
+(defun emacsvox-isearch--finish (state)
+  "Discard cancelled feedback or finish the accepted hit in STATE before closing."
+  (when-let* ((owner (plist-get state :owner)) (key (plist-get state :key)))
+    (if (or (bound-and-true-p isearch-mode-end-hook-quit)
+            (bound-and-true-p isearch-suspended) (not (eq owner tts-speaker-process))
+            (and emacsvox-isearch--continuing-p (funcall emacsvox-isearch--continuing-p)))
+        (emacsvox-aural-cancel-pending-deliveries owner key)
+      (when-let* ((rapid (plist-get state :rapid))
+                  ((and (eq (car rapid) (current-buffer)) isearch-success
+                        (not isearch-error) (not (string-empty-p isearch-string))
+                        (equal isearch-other-end (nth 2 rapid)))))
+        ;; A quick Return can interrupt the wait for quieter input.
+        ;; Use the match bounds from before cursor adjustments on exit.
+        (save-excursion
+          (goto-char (nth 1 rapid))
+          (let* ((pending (emacsvox-aural--pending-delivery-keys owner key))
+                 (emacsvox-isearch--query-cue (and pending (nth 3 rapid))))
+            (emacsvox--isearch-speak-hit (if pending 'hit 'line)))))
+      (emacsvox-aural-flush-pending-deliveries owner key))))
+
+(defun emacsvox-isearch-teardown ()
+  "Teardown emacsvox isearch."
+  (when emacsvox-isearch--message-states
+    (unwind-protect
+        (emacsvox-isearch--finish (car emacsvox-isearch--message-states))
+      (emacsvox-isearch--restore-message-state)
+      (emacsvox-icon 'close-object))))
 
 (defun emacsvox-isearch--report-nonmatch (&optional review)
   "Report an error, miss or empty search and return non-nil when handled.

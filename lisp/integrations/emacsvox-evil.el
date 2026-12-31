@@ -483,6 +483,20 @@ the first of ARGS before updating the ring, even on a repeat."
 (push '(evil-ex-search-start-session :after emacsvox-evil--prepare-query)
       emacsvox-evil--advice)
 
+(defun emacsvox-evil--incremental-search (original forward &rest args)
+  "Skip pending feedback if ORIGINAL will repeat a FORWARD search at the start.
+Evil moves to the beginning of the match and repeats if that would
+leave point where the search began."
+  (let* ((start (point)) (buffer (current-buffer))
+         (emacsvox-isearch--continuing-p
+          (lambda ()
+            (and forward (eq buffer (current-buffer)) (/= start (point))
+                 (equal start isearch-other-end) (not (string-empty-p isearch-string))))))
+    (apply original forward args)))
+
+(push '(evil-search-incrementally :around emacsvox-evil--incremental-search)
+      emacsvox-evil--advice)
+
 (defun emacsvox-evil--search-mask (pattern)
   "Return the marked offsets in PATTERN, accounting for Evil's word boundaries."
   (when (emacsvox-search--masked-p pattern)
