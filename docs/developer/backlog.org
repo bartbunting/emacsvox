@@ -246,6 +246,40 @@ Preserve queue-only silence, intervening raw commands, separate flushes, poisoni
 Stop/reset/letter behavior and disconnect without replay. The deferred option B
 is described in the [[file:../voice-editor-legacy-queue-review.org][queue review]]; it is not part of the current implementation.
 
+* Terminal readers
+
+These ideas came from comparing the [[file:../terminal-modularisation-plan.org::*Adding a reader][shared terminal readers]] with
+[[https://git.stormux.org/storm/fenrir/src/branch/master/docs/user.md#application-overrides][Fenrir's application overrides]]. Start with information regions.
+
+** TODO Read named information from the active application
+
+Let a reader offer numbered shortcuts for values it already understands.
+For example, ask the [[file:../../lisp/terminal/readers/emacsvox-terminal-process-viewer.el][htop reader]] for the selected process, CPU usage or
+memory usage. Build on the reader's =:describe= callback. Keep existing
+[[file:../../lisp/terminal/screen/emacsvox-terminal-regions.el][user-defined rectangles]] available.
+
+Check that CPU usage follows the selected process after a sort or resize.
+If the selection disappears, report that the value is unavailable.
+
+** TODO Announce application events independently of navigation
+
+Let a reader report a meaningful change even when no key was pressed.
+For example, a new chat message can arrive while the user changes a
+volume control. Check the [[file:../../lisp/terminal/interaction/emacsvox-terminal-priority.el][speech priority rules]] with both changes in one
+redraw. The user should hear the new volume and the message once each.
+Keep meter refreshes and repeated redraws quiet. Respect mute and
+background speech preferences.
+
+** TODO Save speech preferences for individual terminal applications
+
+Allow application-specific choices for verbosity, spoken feedback and
+audio cues in the [[file:../../lisp/terminal/emacsvox-terminal-settings.el][terminal settings]]. Inherit ordinary terminal preferences
+for choices the user leaves unset.
+
+Try concise feedback in =htop= and fuller feedback in =alsamixer= in
+adjacent panes. Check that switching panes, returning to the shell and
+reopening either application all restore the expected preferences.
+
 * Aural contract decisions
 
 Resolve the remaining ownership questions recorded in
