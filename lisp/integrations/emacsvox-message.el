@@ -265,33 +265,33 @@ Leave FIRST and any transformed field values to Message."
 
 (advice-add 'message-fetch-field :around #'emacsvox-message--fetch-field)
 
-(defun emacsvox-message--subject-prefix ()
-  "Return the part of the first Subject before its last physical line."
+(defun emacsvox-message--field-prefix (header)
+  "Return the part of the first HEADER before its last physical line."
   (save-match-data
     (save-excursion
       (save-restriction
         (message-narrow-to-headers)
         (let ((case-fold-search t))
-          (when (re-search-forward "^Subject:" nil t)
+          (when (re-search-forward (concat "^" (regexp-quote header) ":") nil t)
             (let ((start (pos-bol)) (end (pos-bol)))
               (while (and (zerop (forward-line)) (looking-at-p "[ \t]"))
                 (setq end (point)))
               (when (> end start)
-                (cons start (buffer-substring-no-properties start end))))))))))
+                (buffer-substring-no-properties start end)))))))))
 
-(defun emacsvox-message--finish-subject (prefix)
-  "Remove PREFIX only if Message replaced just the final continuation line."
+(defun emacsvox-message--finish-field (header prefix)
+  "Remove PREFIX only when Message replaced just the last line of HEADER."
   (when prefix
     (save-match-data
       (save-excursion
         (save-restriction
           (message-narrow-to-headers)
-          (let* ((start (car prefix))
-                 (end (+ start (length (cdr prefix)))))
-            (when (and (<= (point-min) start end (point-max))
-                       (equal (cdr prefix) (buffer-substring-no-properties start end))
-                       (progn (goto-char end) (looking-at-p "Subject: ")))
-              (delete-region start end))))))))
+          ;; Removing Cc or Bcc can move the start of To.
+          (let ((case-fold-search t))
+            (when (re-search-forward (concat "^" (regexp-quote header) ":") nil t)
+              (beginning-of-line)
+              (when (looking-at-p (regexp-quote (concat prefix header ": ")))
+                (delete-region (point) (+ (point) (length prefix)))))))))))
 
 (defun emacsvox-message--read-subject (spec)
   "Retain marks when Message prompts for the subject in interactive SPEC."
@@ -304,14 +304,14 @@ Leave FIRST and any transformed field values to Message."
   (interactive #'emacsvox-message--read-subject)
   (if (not (ems-interactive-p 'message-change-subject))
       (apply original args)
-    (let* ((prefix (emacsvox-message--subject-prefix))
+    (let* ((prefix (emacsvox-message--field-prefix "Subject"))
            (before (buffer-chars-modified-tick))
            (emacsvox-replace--value-depth (1+ (minibuffer-depth)))
            (emacsvox-message--field-source (current-buffer))
            (result (atomic-change-group
                      (prog1 (apply original args)
                        (unless (= before (buffer-chars-modified-tick))
-                         (emacsvox-message--finish-subject prefix))))))
+                         (emacsvox-message--finish-field "Subject" prefix))))))
       (unless (= before (buffer-chars-modified-tick))
         (when-let* ((subject (car (emacsvox-message--compose-fields '("Subject")))))
           (emacsvox-message--present
@@ -322,6 +322,27 @@ Leave FIRST and any transformed field values to Message."
       result)))
 
 (advice-add 'message-change-subject :around #'emacsvox-message--change-subject)
+
+(defun emacsvox-message--reduce-recipients (original &rest args)
+  "Keep a folded To field intact when ORIGINAL moves copy addresses with ARGS."
+  (if (not (ems-interactive-p 'message-reduce-to-to-cc))
+      (apply original args)
+    (let* ((emacsvox-message--field-source (current-buffer))
+           (prefix (emacsvox-message--field-prefix "To"))
+           (cc (message-field-value "Cc"))
+           (before (buffer-chars-modified-tick)))
+      (prog1
+          (atomic-change-group
+            (prog1 (apply original args)
+              (unless (= before (buffer-chars-modified-tick))
+                (emacsvox-message--finish-field "To" prefix))))
+        (unless (= before (buffer-chars-modified-tick))
+          (emacsvox-message--present
+           (if cc "To now contains the C C addresses" "To now contains the B C C addresses")
+           '(:role field :field-kind to :mail-action-kind modify :events (operation-completed))
+           'modified-object))))))
+
+(advice-add 'message-reduce-to-to-cc :around #'emacsvox-message--reduce-recipients)
 
 (defun emacsvox-message--attachment-count ()
   "Count attachments in the draft without expanding MML or reading files."

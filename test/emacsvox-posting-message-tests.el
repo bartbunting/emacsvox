@@ -1249,5 +1249,41 @@
                         (quit 'cancel))))
           (should (equal original (buffer-string))))))))
 
+(ert-deftest emacsvox-posting-message-folded-to-replacement ()
+  "Moving copies to To must not leave earlier recipients or expose a blind copy."
+  (dolist (header '("Cc" "Bcc" nil))
+    (dolist (first '(t nil))
+      (with-temp-buffer
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil voice-lock-mode t)
+        (let ((copy (when header
+                      (concat header ": " (propertize "Peach" 'secret t) " "
+                              (propertize "Mute" 'personality 'inaudible)
+                              " <copy@example.invalid>,\n  extra@example.invalid\n"))))
+          (when (and copy first) (insert copy))
+          (insert "To: earlier@example.invalid,\n  middle@example.invalid,\n  last@example.invalid\n")
+          (when (and copy (not first)) (insert copy)))
+        (insert "Subject: Example\n" mail-header-separator "\nBody\n")
+        (set-buffer-modified-p nil)
+        (buffer-enable-undo)
+        (let* ((original (buffer-string))
+               (wire (car (emacsvox-test--command-output #'message-reduce-to-to-cc))))
+          (if (not header)
+              (progn (should (equal original (buffer-string)))
+                     (should-not (string-search "modified-object" wire)))
+            (should (string-search "modified-object" wire))
+            (should (string-search (if (equal header "Cc") "C C addresses" "B C C addresses")
+                                   wire))
+            (should-not (string-search "copy@example.invalid" wire))
+            (should (equal (buffer-string)
+                           (concat "To: Peach Mute <copy@example.invalid>, extra@example.invalid\n"
+                                   "Subject: Example\n" mail-header-separator "\nBody\n")))
+            (let ((out (emacsvox-test--command-output #'emacsvox-message-speak-compose-status)))
+              (emacsvox-test--check-live-only out "Peach")
+              (should-not (string-search "Mute" (car out))))
+            (undo-boundary)
+            (undo 1)
+            (should (equal original (buffer-string)))))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
