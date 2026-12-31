@@ -392,7 +392,7 @@ annotation is inserted into the working buffer when complete."
 (cl-eval-when (load)
   (condition-case nil
       (unless (file-exists-p emacsvox-user-directory)
-        (make-directory emacsvox-user-directory))
+        (with-file-modes #o700 (make-directory emacsvox-user-directory)))
     (error (message "Make sure you have an Emacsvox resource directory %s"
                     emacsvox-user-directory))))
 
