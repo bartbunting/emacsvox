@@ -3162,5 +3162,89 @@
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory root t))))
 
+(ert-deftest emacsvox-dired-virtual-uses-the-saved-row ()
+  "A saved directory and a replacement on disk can have the same name."
+  (require 'dired-x)
+  (ert-with-temp-directory directory
+    (let ((file (expand-file-name "Orchard" directory))
+          (tts-cleanup-repeats nil))
+      (with-temp-file file (insert "New"))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "  drwxr-xr-x 2 staff group 4096 Apr 15  2026 Orchard\n"
+                  "  -rw-r----- 1 staff group  128 Apr 15  2026 Fruit\n")
+          (dired-virtual directory "-al")
+          (goto-char (point-min))
+          (search-forward "Orchard")
+          (dired-move-to-filename)
+          (should (eq 'directory (plist-get (emacsvox-dired-entry-facts) :entry-kind)))
+          (dolist (check '((emacsvox-dired-speak-file-permissions "drwxr-xr-x")
+                           (emacsvox-dired-speak-file-size "4 kilobytes")
+                           (emacsvox-dired-speak-file-modification-time "Apr 15")
+                           (emacsvox-dired-show-file-type "directory")))
+            (let* ((out (emacsvox-test--command-output (car check)))
+                   (plans (cadr out)))
+              (should (= 1 (length plans)))
+              (should (eq 'directory (plist-get (emacsvox-aural-concrete-plan-facts
+                                                 (car plans)) :entry-kind)))
+              (should (string-search (downcase (cadr check)) (downcase (car out))))))
+          (let* ((out (emacsvox-test--command-output #'dired-next-line))
+                 (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+            (should (string-search "Fruit" (car out)))
+            (should (eq 'file (plist-get facts :entry-kind))))
+          (should (string-search "128 bytes"
+                                 (car (emacsvox-test--command-output
+                                       #'emacsvox-dired-speak-file-size)))))))))
+
+(ert-deftest emacsvox-dired-virtual-keeps-the-listed-link-target ()
+  "Inspect an unavailable link without recording a marked word from its target."
+  (require 'dired-x)
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "  lrwxrwxrwx 1 staff group 9 Apr 15  2026 Link -> Old Pears\n")
+        (dired-virtual directory "-al")
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+        (dired-move-to-filename)
+        (dolist (command '(emacsvox-dired-speak-symlink-target emacsvox-dired-show-file-type))
+          (let* ((out (emacsvox-test--command-output command))
+                 (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+            (should (eq 'symbolic-link (plist-get facts :entry-kind)))
+            (should (string-search "Old" (car out)))
+            (emacsvox-test--check-live-only out "Pears")))))))
+
+(ert-deftest emacsvox-dired-virtual-timestamps-and-writable-mode ()
+  "Read only the listed time and keep the saved entry type while editing."
+  (require 'dired-x)
+  (require 'wdired)
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "  drwxr-xr-x 2 staff group 4096 Apr 15  2026 Orchard\n")
+        (dired-virtual directory "-lu")
+        (goto-char (point-min))
+        (search-forward "Orchard")
+        (dired-move-to-filename)
+        (dolist (switches '("-lu" "-l --time=access" "-l --time atime"))
+          (let ((dired-actual-switches switches))
+            (should (string-search "Apr 15" (car (emacsvox-test--command-output
+                                                   #'emacsvox-dired-speak-file-access-time))))))
+        (dolist (switches '("-lu" "-lc" "-l --time=ctime" "-l --time=birth"))
+          (let* ((dired-actual-switches switches)
+                 (out (emacsvox-test--command-output #'emacsvox-dired-speak-file-modification-time))
+                 (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+            (should-not (string-search "Apr 15" (car out)))
+            (should (memq 'operation-failed (plist-get facts :events)))))
+        (set-buffer-modified-p nil)
+        (wdired-change-to-wdired-mode)
+        (let ((handler revert-buffer-function))
+          (should (eq 'directory (plist-get (emacsvox-dired-entry-facts) :entry-kind)))
+          (should (eq handler revert-buffer-function)))))))
+
 (provide 'emacsvox-dired-tests)
 ;;; emacsvox-dired-tests.el ends here

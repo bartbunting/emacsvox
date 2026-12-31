@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'ert-x)
 (require 'emacsvox-test-speech)
 (require 'dired-aux)
 (require 'wdired)
@@ -428,6 +429,51 @@
     'filename-capitalize
     (emacsvox-aural-semantic-allowed-values
      (emacsvox-aural-semantic 'filesystem-edit-kind)))))
+
+(ert-deftest emacsvox-wdired-graphical-permission-in-another-window ()
+  "A mouse edit should announce the clicked file once, before committing."
+  (skip-unless (display-graphic-p))
+  (ert-with-temp-directory directory
+    (let* ((file (expand-file-name "Fruit" directory))
+           (wdired-allow-to-change-permissions t)
+           buffer)
+      (with-temp-file file (insert "Fruit"))
+      (set-file-modes file #o640)
+      (skip-unless (eql #o640 (file-modes file)))
+      (unwind-protect
+          (save-window-excursion
+            (delete-other-windows)
+            (let ((from (selected-window))
+                  (to (split-window-below)))
+              (select-window to)
+              (switch-to-buffer (setq buffer (dired-noselect directory "-al")))
+              (should (dired-goto-file file))
+              (wdired-change-to-wdired-mode)
+              (skip-unless wdired--perm-beg)
+              ;; The first edit installs Wdired's permission keymap.
+              (goto-char (+ (pos-bol) wdired--perm-beg))
+              (wdired-set-bit ?r)
+              (redisplay t)
+              (let* ((bit (+ (pos-bol) wdired--perm-beg 3))
+                     (event (list 'mouse-1 (posn-at-point bit to)))
+                     (command (lookup-key (get-text-property bit 'keymap) [mouse-1])))
+                (should (eq command 'wdired-mouse-toggle-bit))
+                (select-window from)
+                (let* ((out (emacsvox-test--command-output
+                             (lambda () (interactive)
+                               (call-interactively command nil (vector event)))))
+                       (plans (cadr out))
+                       (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                  (should (eq (selected-window) to))
+                  (should (= (char-after bit) ?-))
+                  (should (= 1 (length plans)))
+                  (should (eq 'permission-toggled (plist-get facts :filesystem-edit-kind)))
+                  (should (eq 'file (plist-get facts :entry-kind)))
+                  (should (= #o640 (file-modes file))))
+                (wdired-finish-edit)
+                (should (= #o600 (file-modes file))))))
+        (when (buffer-live-p buffer)
+          (with-current-buffer buffer (set-buffer-modified-p nil) (kill-buffer)))))))
 
 (provide 'emacsvox-wdired-tests)
 ;;; emacsvox-wdired-tests.el ends here
