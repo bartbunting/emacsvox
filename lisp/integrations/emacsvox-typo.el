@@ -86,6 +86,7 @@
 
 (declare-function emacsvox--correction-voice "emacsvox-advice-editing")
 (declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")
+(declare-function emacsvox--protect-yanked-range "emacsvox-input-protection")
 
 (defun emacsvox-typo--replace (target original args)
   "Keep speech marks if TARGET replaces punctuation with ARGS.
