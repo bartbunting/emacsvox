@@ -493,7 +493,8 @@ may also modify a buffer again immediately after the write."
 
 (defun emacsvox--advice-ibuffer-kill-filter-group-after (name)
   "Report interactively killing the filter group NAME."
-  (when (ems-interactive-p 'ibuffer-kill-filter-group)
+  (when (or (ems-interactive-p 'ibuffer-kill-filter-group)
+            (ems-interactive-p 'ibuffer-kill-line))
     (emacsvox-icon 'delete-object)
     (tts-speak (format "Killed %s group." name))))
 
@@ -506,7 +507,8 @@ may also modify a buffer again immediately after the write."
     (original &rest arguments)
   "Call ORIGINAL once and report the yanked filter group."
   (let ((name (caar ibuffer-filter-group-kill-ring))
-        (interactive-p (ems-interactive-p 'ibuffer-yank-filter-group)))
+        (interactive-p (or (ems-interactive-p 'ibuffer-yank-filter-group)
+                           (ems-interactive-p 'ibuffer-yank))))
     (let ((result (apply original arguments)))
       (when interactive-p
         (emacsvox-icon 'yank-object)

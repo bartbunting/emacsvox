@@ -348,6 +348,40 @@
         (icon yank-object)
         (speak "Yanked Archived group."))))))
 
+(ert-deftest emacsvox-ibuffer-cut-and-paste-group-at-point ()
+  "Announce the actual group once after each shortcut succeeds."
+  (save-window-excursion
+    (let ((menu (generate-new-buffer-name "*Group Cut Test*"))
+          (group (propertize "Oranges" 'secret t))
+          (ibuffer-filter-group-kill-ring nil)
+          (kill-ring (list "Apples")))
+      (unwind-protect
+          (progn
+            (ibuffer nil menu '((name . "^Group Cut Test ")))
+            (setq-local ibuffer-show-empty-filter-groups t
+                        ibuffer-filter-groups
+                        (list (list group '(name . "^Fruit"))
+                              '("Reports" (name . "^Report"))))
+            (ibuffer-update t t)
+            (cl-labels
+                ((run (at key icon words)
+                   (goto-char (point-min))
+                   (search-forward at)
+                   (beginning-of-line)
+                   (let* ((out (emacsvox-test--command-output (key-binding (kbd key))))
+                          (wire (car out)))
+                     (should (= 2 (length (split-string wire (concat "/" icon "\\.")))))
+                     (should (string-search words wire))
+                     (emacsvox-test--check-live-only out "Oranges"))))
+              (run group "C-k" "delete-object" "Killed Oranges group.")
+              (should (equal '("Reports") (mapcar #'car ibuffer-filter-groups)))
+              (should (equal group (caar ibuffer-filter-group-kill-ring)))
+              (run "Reports" "C-y" "yank-object" "Yanked Oranges group.")
+              (should (equal '("Oranges" "Reports") (mapcar #'car ibuffer-filter-groups)))
+              (should-not ibuffer-filter-group-kill-ring)
+              (should (equal '("Apples") kill-ring))))
+        (when (get-buffer menu) (kill-buffer menu))))))
+
 (ert-deftest emacsvox-ibuffer-empty-filter-group-ring-has-no-yank-cue ()
   "An empty filter group ring cannot supply a group to paste."
   (with-temp-buffer
