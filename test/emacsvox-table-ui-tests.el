@@ -687,5 +687,78 @@
                   (should (string-prefix-p "Edit" (buffer-string))))))
           (mapc #'kill-buffer tables))))))
 
+(ert-deftest emacsvox-table-ui-gridtext-startup ()
+  "Check the three prefix commands before loading the implementation."
+  (require 'emacsvox-optional-module-test-utils)
+  (emacsvox-optional-module-test-load
+   "emacsvox-loaddefs.el" '(require 'emacsvox-preamble)
+   '(progn
+      (dolist (pair '(("C-e # a" . emacsvox-gridtext-apply)
+                      ("C-e # s" . emacsvox-gridtext-save)
+                      ("C-e # l" . emacsvox-gridtext-load)))
+        (let ((binding (key-binding (kbd (car pair)))))
+          (unless (and (eq binding (cdr pair)) (commandp binding))
+            (error "Missing Gridtext binding %s" (car pair)))))
+      (when (featurep 'emacsvox-gridtext) (error "Gridtext loaded before its first command")))))
+
+(ert-deftest emacsvox-table-ui-gridtext-short-rows ()
+  "Keep the tail of a short row and honour separators in either direction."
+  (require 'emacsvox-gridtext)
+  (with-temp-buffer
+    (insert "Omit\nTan|Pears |Red\nTan|Fig\nZ\nA  |\n\nΩβγ|End")
+    (let ((start 6) (end (point))
+          (rows [["Tan" "Pears " "Red"] ["Tan" "Fig" ""] ["Z" "" ""]
+                 ["A  " "" ""] ["" "" ""] ["Ωβγ" "End" ""]]))
+      (goto-char 2)
+      (set-buffer-modified-p nil)
+      (should (equal rows (emacsvox-gridtext-vector-region start end '(4 11))))
+      (should (equal rows (emacsvox-gridtext-vector-region end start '(4 11))))
+      (should (equal [["Tan|Fig"]] (emacsvox-gridtext-vector-region 21 28 nil)))
+      (should (equal [["" "" "n"]] (emacsvox-gridtext-vector-region 6 9 '(1 2))))
+      (dolist (grid '(3 (4 . 11) (4 4) (0) (11 4) ((1 3) (5 7))))
+        (should-error (emacsvox-gridtext-vector-region start end grid) :type 'user-error))
+      (should-error (emacsvox-gridtext-apply start start '(4)) :type 'user-error)
+      (should (= (point) 2))
+      (should-not (buffer-narrowed-p))
+      (should-not (buffer-modified-p)))))
+
+(ert-deftest emacsvox-table-ui-gridtext-browses-and-remembers-short-rows ()
+  "Remember the accepted grid and use the marked heading when changing rows."
+  (require 'emacsvox-gridtext)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (let ((source (generate-new-buffer " *grid-source*"))
+          (file (make-temp-file "gridtext-" nil ".el"))
+          (transient-mark-mode t) view key)
+      (unwind-protect
+          (cl-progv '(emacsvox-gridtext-table) (list (make-hash-table :test 'equal))
+            (switch-to-buffer source)
+            (setq key (emacsvox-gridtext-generate-key))
+            (insert "Tan|Pears |Red\nTan|Fig\nZ")
+            (push-mark 1 t t)
+            (overlay-put (make-overlay 5 10) 'secret t)
+            (cl-letf (((symbol-function 'read-minibuffer)
+                       (lambda (&rest _) '(4 11))))
+              (emacsvox-test--command-output 'emacsvox-gridtext-apply))
+            (should (derived-mode-p 'emacsvox-table-mode))
+            (setq view (current-buffer))
+            (should (equal (emacsvox-table-elements emacsvox-table)
+                           [["Tan" "Pears " "Red"] ["Tan" "Fig" ""] ["Z" "" ""]]))
+            (emacsvox-test--check-live-only
+             (emacsvox-test--command-output (key-binding (kbd "TAB"))) "Pears")
+            (let ((out (emacsvox-test--command-output (key-binding (kbd "<down>")))))
+              (should (looking-at "Fig"))
+              (should (string-search "Fig" (car out)))
+              (emacsvox-test--check-live-only out "Pears"))
+            (emacsvox-gridtext-save file)
+            (clrhash (symbol-value 'emacsvox-gridtext-table))
+            (emacsvox-gridtext-load file)
+            (should (equal (emacsvox-gridtext-get key) '(4 11)))
+            (with-current-buffer source
+              (should (equal (buffer-string) "Tan|Pears |Red\nTan|Fig\nZ"))))
+        (when (buffer-live-p view) (kill-buffer view))
+        (when (buffer-live-p source) (kill-buffer source))
+        (delete-file file)))))
+
 (provide 'emacsvox-table-ui-tests)
 ;;; emacsvox-table-ui-tests.el ends here
