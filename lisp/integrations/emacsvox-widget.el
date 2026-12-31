@@ -613,52 +613,62 @@ marks for live speech.  Only a masked copy goes to the message log."
  'widget-echo-help :around #'emacsvox--advice-widget-echo-help-around
  '((name . emacsvox)))
 
+(defvar emacsvox-aural-submission-module)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-widget--line-boundary (start preferred)
+  "Read the line at START or end, preferring field PREFERRED at a shared edge."
+  (let* ((emacsvox-aural-submission-module 'widget)
+         ;; Adjacent fields can share a position.  `widget-field-find' signals
+         ;; an error there, and `widget-at' can already refer to the next field.
+         (contains-point (lambda (w)
+                           (and (eq (current-buffer) (widget-field-buffer w))
+                                (<= (widget-field-start w) (point) (widget-field-end w)))))
+         (field (if (and (widgetp preferred) (funcall contains-point preferred))
+                    preferred
+                  (cl-find-if contains-point widget-field-list))))
+    (save-excursion
+      (save-restriction
+        (when field
+          (let ((beg (widget-field-start field))
+                (end (widget-field-text-end field)))
+            (when (and (<= (line-beginning-position) beg)
+                       (= (point) (if start beg end)) (<= end (line-end-position)))
+              (let ((emacsvox-speak-messages nil))
+                (message "Moved to %s of text field %s" (if start "start" "end")
+                         (emacsvox-aural--replay-copy (emacsvox-widget--field-value field)))))
+            (narrow-to-region (max (point-min) beg)
+                              (max (point-min) (min (point-max) end)))))
+        (emacsvox-speak--present-physical-line
+         nil (cond
+              (start (list (emacsvox-aural-compatibility-icon 'select-object)))
+              ;; The line reader already cues Right on an after-string.
+              ((not (and (get-char-property (point) 'after-string)
+                         (not (get-char-property (point) 'before-string))))
+               (list (emacsvox-aural-compatibility-icon 'right 'after))))
+         (list 'widget 'line (line-beginning-position)))))))
+
 (defun emacsvox--advice-widget-beginning-of-line-after (&rest _)
-  "speak"
+  "Read the line reached by a direct widget start command."
   (when (ems-interactive-p 'widget-beginning-of-line)
-    (let ((widget (widget-at (point))))
-      (emacsvox-icon 'select-object)
-      (emacsvox-widget--echo
-       (format "Moved to start of text field %s"
-               (or (emacsvox-widget--field-value widget) ""))))))
+    (emacsvox-widget--line-boundary t (widget-field-at (point)))))
 
 (advice-add
  'widget-beginning-of-line :after
  #'emacsvox--advice-widget-beginning-of-line-after
  '((name . emacsvox)))
 
-(defvar emacsvox-aural-submission-module)
-(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
-
-(defun emacsvox--advice-widget-end-of-line-after (&rest _)
-  "Read the line reached, bounded by the field and without padding."
-  (when (ems-interactive-p 'widget-end-of-line)
-    (let ((emacsvox-aural-submission-module 'widget)
-          (field (widget-field-find (point))))
-      (save-excursion
-        (save-restriction
-          (when field
-            (let ((start (widget-field-start field))
-                  (end (widget-field-text-end field)))
-              ;; Preserve the echo area notice only for a complete field.
-              (when (and (<= (line-beginning-position) start)
-                         (= (point) end) (<= end (line-end-position)))
-                (let ((emacsvox-speak-messages nil))
-                  (message "Moved to end of text field %s"
-                           (emacsvox-aural--replay-copy (emacsvox-widget--field-value field)))))
-              (narrow-to-region (max (point-min) start)
-                                (max (point-min) (min (point-max) end)))))
-          (emacsvox-speak--present-physical-line
-           ;; An after-string on a field boundary already cues Right
-           ;; in the line reader, including Emacs 31's invisible padding.
-           nil (unless (and (get-char-property (point) 'after-string)
-                            (not (get-char-property (point) 'before-string)))
-                 (list (emacsvox-aural-compatibility-icon 'right 'after)))
-           (list 'widget 'line (line-beginning-position))))))))
+(defun emacsvox--advice-widget-end-of-line-around (original &rest arguments)
+  "Read the field line reached by ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p 'widget-end-of-line))
+      (apply original arguments)
+    (let ((field (widget-field-at (point))))
+      (prog1 (apply original arguments)
+        (emacsvox-widget--line-boundary nil field)))))
 
 (advice-add
- 'widget-end-of-line :after
- #'emacsvox--advice-widget-end-of-line-after
+ 'widget-end-of-line :around
+ #'emacsvox--advice-widget-end-of-line-around
  '((name . emacsvox)))
 
 (defvar emacsvox--message-presenter)
