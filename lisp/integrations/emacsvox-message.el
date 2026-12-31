@@ -344,6 +344,74 @@ Leave FIRST and any transformed field values to Message."
 
 (advice-add 'message-reduce-to-to-cc :around #'emacsvox-message--reduce-recipients)
 
+(defconst emacsvox-message--header-commands
+  '((message-to-list-only "To" "Cc")
+    (message-insert-to "To")
+    (message-insert-newsgroups "Newsgroups")
+    (message-insert-wide-reply "To" "Cc")
+    (message-widen-reply "To" "Cc")
+    (message-generate-unsubscribed-mail-followup-to "Mail-Followup-To")
+    (message-insert-disposition-notification-to "Disposition-Notification-To")
+    (message-insert-or-toggle-importance "Importance")))
+
+(defun emacsvox-message--header-changes (fields before)
+  "Read the values of FIELDS that changed from BEFORE."
+  (let ((changed
+         (cl-loop for field in fields for old in before
+                  for value in (emacsvox-message--compose-fields fields)
+                  unless (equal value old)
+                  collect (concat (if (equal field "Cc") "C C" field)
+                                  (if value (concat " " value) " cleared")))))
+    (when changed
+      (emacsvox-message--present
+       (string-join changed ". ")
+       '(:role message-part :message-part-kind header :mail-action-kind modify
+         :events (operation-completed))
+       'modified-object))))
+
+(defun emacsvox-message--headers-only (original args)
+  "Run ORIGINAL with ARGS on the headers, keeping the separator for field insertion."
+  (let ((before (buffer-chars-modified-tick)) destination)
+    (prog1
+        (save-excursion
+          (save-restriction
+            (widen)
+            (goto-char (point-min))
+            (re-search-forward (concat "^" (regexp-quote mail-header-separator) "$"))
+            (narrow-to-region (point-min) (point))
+            (prog1 (apply original args)
+              (unless (= before (buffer-chars-modified-tick))
+                (setq destination (point))))))
+      ;; A skipped insertion must not move point to the separator.
+      (when destination (goto-char destination)))))
+
+(defun emacsvox-message--edit-headers (original &rest args)
+  "Protect header copies and report changes made by ORIGINAL with ARGS."
+  (let* ((command ems--interactive-fn-name)
+         (fields (cdr (assq command emacsvox-message--header-commands))))
+    (if (not (and fields (ems-interactive-p command)))
+        (apply original args)
+      (let* ((before (emacsvox-message--compose-fields fields))
+             (emacsvox-message--field-source
+              (if (memq command '(message-insert-to message-insert-newsgroups
+                                  message-insert-wide-reply message-widen-reply))
+                  message-reply-buffer
+                (current-buffer))))
+        (prog1
+            (atomic-change-group
+              (pcase command
+                ;; A forwarded note can also have To and Cc lines.  Exclude
+                ;; them from both list selection and address removal.
+                ('message-to-list-only
+                 (save-excursion (emacsvox-message--headers-only original args)))
+                ((or 'message-insert-to 'message-insert-newsgroups 'message-insert-wide-reply)
+                 (emacsvox-message--headers-only original args))
+                (_ (apply original args))))
+          (emacsvox-message--header-changes fields before))))))
+
+(dolist (entry emacsvox-message--header-commands)
+  (advice-add (car entry) :around #'emacsvox-message--edit-headers))
+
 (defun emacsvox-message--attachment-count ()
   "Count attachments in the draft without expanding MML or reading files."
   (save-excursion
@@ -590,8 +658,6 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
        (message-goto-reply-to . reply-to)
        (message-goto-distribution . distribution)
        (message-insert-citation-line)
-       (message-insert-to)
-       (message-insert-newsgroups)
        (message-insert-courtesy-copy)
        (message-goto-from . from)
        (message-goto-mail-followup-to . mail-followup-to)))
