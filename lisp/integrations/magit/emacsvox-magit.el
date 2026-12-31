@@ -725,7 +725,8 @@ Leave a failed section jump's diagnostic audible."
 Magit can change a heading's hidden flag even when it has no body."
   (let (folded)
     (cl-labels ((record (node)
-                  (when (and (slot-value node 'hidden) (magit-section-content-p node))
+                  (when (and (emacsvox-magit--section-value node 'hidden)
+                             (magit-section-content-p node))
                     (push node folded))))
       (if (memq target '(magit-section-hide magit-section-toggle))
           (record section)
