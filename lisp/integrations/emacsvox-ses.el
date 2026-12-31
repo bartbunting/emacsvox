@@ -157,7 +157,8 @@ Move by STEP until reaching a selectable column or the edge."
       (if icon
           (emacsvox-aural-submit
            text :module 'ses
-           :occasion (if (eq icon 'task-done) 'state-change 'navigation)
+           :occasion (pcase icon ('task-done 'state-change)
+                       ('modified-object 'edit) (_ 'navigation))
            :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))
         (tts-speak text)))))
 
@@ -498,7 +499,7 @@ Pass ARGS to the original Lisp reader ORIGINAL.  Never evaluate the input."
 (defun emacsvox-ses--report-error (name signal)
   "Read the failure SIGNAL at NAME once."
   ;; SES appends the cell name to the signal, sometimes twice.
-  (while (eq name (car (last signal)))
+  (while (and (cdr signal) (eq name (car (last signal))))
     (setq signal (butlast signal)))
   (let ((detail
          (if (and (eq (car signal) 'error) (equal (cadr signal) "Too wide")
@@ -507,55 +508,99 @@ Pass ARGS to the original Lisp reader ORIGINAL.  Never evaluate the input."
            (emacsvox--format-command-error signal))))
     (tts-speak (format "%s: %s" name detail))))
 
-(defun emacsvox--advice-ses-recalculate-cell-around (original &rest args)
-  "Report a completed cell or range only if every calculation succeeds.
-SES can return a successful final cell after an earlier formula or
-printer failed.  Observe ORIGINAL without repeating any calculation."
+(defun emacsvox-ses--calculate (original args &optional edited)
+  "Run ORIGINAL with ARGS and observe each cell result once.
+After a cell edit, wait for SES to update EDITED.  During an explicit
+recalculation SES can report success even when an earlier cell failed."
+  (let* ((sheet (current-buffer))
+         (calculate (symbol-function 'ses-calculate-cell))
+         (outer emacsvox--message-presenter)
+         updated failures report
+         (result
+          (let ((emacsvox--message-presenter
+                 (if edited outer
+                   (lambda (arguments output)
+                     ;; SES restores the previous echo and can print an
+                     ;; error with the same format.  Only read the result.
+                     (or (and (eq (current-buffer) sheet)
+                              (equal (car arguments) "%s") (stringp output)
+                              (setq report output))
+                         (and outer (funcall outer arguments output)))))))
+            (cl-letf (((symbol-function 'ses-calculate-cell)
+                       (lambda (row col force)
+                         (let* ((emacsvox--message-presenter outer)
+                                (problem (funcall calculate row col force)))
+                           (when (and (eq sheet (current-buffer)) (or problem edited))
+                             (let ((name (ses-cell-symbol row col)))
+                               (when (eq name edited) (setq updated t))
+                               (when problem (push (cons name problem) failures))))
+                           problem))))
+              (apply original args))))
+         (target (or edited ses--curcell))
+         (first (car (last failures)))
+         (error-text (and report (eq result report)
+                          (not (and (symbolp target) (eq (symbol-value target) result)))
+                          report)))
+    (cond
+     (error-text
+      (when-let* ((entry (cl-find error-text failures :test #'equal
+                                  :key (lambda (item) (error-message-string (cdr item))))))
+        (emacsvox-ses--protect-echo error-text (cddr entry))))
+     ((and (not edited) (ses-is-cell-sym-p target))
+      (let ((value (emacsvox-ses--value-text target)))
+        (emacsvox-ses--protect-echo value (list value)))))
+    (cond
+     (edited
+      ;; A speech failure must not remove the spreadsheet's own
+      ;; post-command hook.  It writes the data area on every edit.
+      (when updated
+        (condition-case-unless-debug nil
+            (if first (emacsvox-ses--report-error (car first) (cdr first))
+              (emacsvox-ses--present edited 'modified-object))
+          (error nil))))
+     (first (emacsvox-ses--report-error (car first) (cdr first)))
+     (error-text (tts-speak error-text))
+     ((consp target) (emacsvox-ses--present-range target 'task-done))
+     (t (emacsvox-ses--present target 'task-done)))
+    result))
+
+(defvar-local emacsvox-ses--edited-cell nil
+  "Interactive command and cell awaiting the next SES update.")
+
+(defun emacsvox-ses--edit (original row column value)
+  "Track a change accepted by ORIGINAL at ROW and COLUMN for VALUE."
   (let ((command ems--interactive-fn-name))
-    (if (not (and (memq command '(ses-recalculate-cell ses-recalculate-all))
+    (if (not (and (memq command '(ses-edit-cell ses-read-cell ses-read-symbol))
                   (ems-interactive-p command)))
-        (apply original args)
-      (let* ((sheet (current-buffer))
-             (calculate (symbol-function 'ses-calculate-cell))
-             (outer emacsvox--message-presenter)
-             failures report
-             (result
-              (let ((emacsvox--message-presenter
-                     (lambda (arguments output)
-                       ;; SES restores the previous echo and can print an
-                       ;; error with the same format.  Only read the result.
-                       (or (and (eq (current-buffer) sheet)
-                                (equal (car arguments) "%s") (stringp output)
-                                (setq report output))
-                           (and outer (funcall outer arguments output))))))
-                (cl-letf (((symbol-function 'ses-calculate-cell)
-                           (lambda (row col force)
-                             (let* ((emacsvox--message-presenter outer)
-                                    (problem (funcall calculate row col force)))
-                               (when (and problem (eq sheet (current-buffer)))
-                                 (push (cons (ses-cell-symbol row col) problem) failures))
-                               problem))))
-                  (apply original args))))
-             (target ses--curcell)
-             (error-text (and report (eq result report)
-                              (not (and (symbolp target) (eq (symbol-value target) result)))
-                              report)))
-        (cond
-         (error-text
-          (when-let* ((entry (cl-find error-text failures :test #'equal
-                                      :key (lambda (item) (error-message-string (cdr item))))))
-            (emacsvox-ses--protect-echo error-text (cddr entry))))
-         ((ses-is-cell-sym-p target)
-          (let ((value (emacsvox-ses--value-text target)))
-            (emacsvox-ses--protect-echo value (list value)))))
-        (cond
-         (failures
-          (let ((first (car (last failures))))
-            (emacsvox-ses--report-error (car first) (cdr first))))
-         (error-text (tts-speak error-text))
-         ((consp target) (emacsvox-ses--present-range target 'task-done))
-         (t (emacsvox-ses--present target 'task-done)))
-        result))))
+        (funcall original row column value)
+      (let* ((before (ses-cell-formula row column))
+             (accepted (funcall original row column value)))
+        (when (and accepted
+                   (not (equal-including-properties before (ses-cell-formula row column))))
+          (setq emacsvox-ses--edited-cell (cons command (ses-cell-symbol row column))))
+        accepted))))
+
+(defun emacsvox-ses--update (original)
+  "Report an interactive edit only when ORIGINAL calculates the changed cell."
+  ;; String and number entry run this hook before moving.  Return
+  ;; leaves the work to the regular post-command hook.
+  (let ((edit emacsvox-ses--edited-cell))
+    (when edit (setq emacsvox-ses--edited-cell nil))
+    (if (and edit (eq (car edit) this-command)
+             (eq (current-buffer) (window-buffer (selected-window))))
+        (emacsvox-ses--calculate original nil (cdr edit))
+      (funcall original))))
+
+(advice-add 'ses-edit-cell :around #'emacsvox-ses--edit)
+(advice-add 'ses-command-hook :around #'emacsvox-ses--update)
+
+(defun emacsvox--advice-ses-recalculate-cell-around (original &rest args)
+  "Report a completed cell or range only if every calculation succeeds."
+  (let ((command ems--interactive-fn-name))
+    (if (and (memq command '(ses-recalculate-cell ses-recalculate-all))
+             (ems-interactive-p command))
+        (emacsvox-ses--calculate original args)
+      (apply original args))))
 
 ;; `ses-recalculate-all' calls this command with the whole sheet as its range.
 (advice-add 'ses-recalculate-cell :around

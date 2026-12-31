@@ -486,4 +486,54 @@
         (emacsvox-test--check-live-only out "Pears")
         (should-not (string-search "Mute" (car out)))))))
 
+(ert-deftest emacsvox-ses-entry-waits-for-calculation ()
+  "A changed formula gets one cue, a failure its cause and an unchanged cell neither."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (pcase-dolist (`(,keys ,expected ,cue)
+                   '(("RET RET" 11 nil)
+                     ("RET C-a C-k 4 2 RET" 42 "modified-object")
+                     ("4 2 RET" 42 "modified-object")
+                     ("( + SPC 1 SPC 2 RET" 3 "modified-object")
+                     ("( / SPC 1 SPC 0 RET" *error* "Arithmetic error")
+                     ("RET C-a C-k ( / SPC 1 SPC 0 ) RET" *error* "Arithmetic error")))
+      (with-temp-buffer
+        (let* ((select-enable-clipboard nil) (select-enable-primary nil)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               (kill-ring nil) (kill-ring-yank-pointer nil)
+               (ses-read-cell-history nil) (emacsvox-speak-messages t)
+               (calculate (symbol-function 'ses-calculate-cell)) (calls 0))
+          (emacsvox-ses-test--sheet)
+          (cl-letf (((symbol-function 'ses-calculate-cell)
+                     (lambda (row column force)
+                       (when (and (= row 0) (= column 0)) (cl-incf calls))
+                       (funcall calculate row column force))))
+            (let ((wire (car (emacsvox-test--command-output
+                              (lambda () (interactive) (execute-kbd-macro (kbd keys)))))))
+              (should (equal expected (ses-cell-value 0 0)))
+              (should (= calls 1))
+              (when cue
+                (let ((pos (string-search cue wire)))
+                  (should pos)
+                  (should-not (string-search cue wire (1+ pos)))
+                  (should (string-search "A1" wire))))
+              (when (or (not cue) (eq expected '*error*))
+                (should-not (string-search "modified-object" wire)))
+              (when (numberp expected)
+                (should (string-search (number-to-string expected) wire))))))))))
+
+(ert-deftest emacsvox-ses-programmatic-edits-stay-quiet ()
+  "A change made by Lisp must not trigger an interactive edit announcement."
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-ses-test--sheet)
+      (let* ((emacsvox-speak-messages nil)
+             (out (emacsvox-test--command-output
+                   (lambda ()
+                     (interactive)
+                     (ses-edit-cell 0 0 14)
+                     (ses-command-hook)))))
+        (should (= (ses-cell-value 0 0) 14))
+        (should-not (cadr out))))))
+
 (provide 'emacsvox-ses-tests)
