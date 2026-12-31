@@ -212,29 +212,103 @@
 (advice-add 'ses-forward-or-insert :after
             #'emacsvox--advice-ses-forward-or-insert-after)
 
-(defun emacsvox--advice-ses-recalculate-cell-around (original &rest args)
-  "Keep SES errors distinct from a successful calculation by ORIGINAL.
-SES returns the result of `message' on a formula or printer error."
-  (if (not (ems-interactive-p 'ses-recalculate-cell))
-      (apply original args)
-    (let* ((outer emacsvox--message-presenter)
-           report sequence
-           (result
-            (let ((emacsvox--message-presenter
-                   (lambda (arguments output)
-                     (when (and (equal (car arguments) "%s") (stringp output))
-                       (setq report output sequence emacsvox-aural--submission-sequence))
-                     (and outer (funcall outer arguments output)))))
-              (apply original args))))
-      ;; A formula can print a message of its own.  A successful single
-      ;; calculation returns the cell value, including string values.
-      (if (and report (eq result report)
-               (not (and (symbolp ses--curcell) (eq (symbol-value ses--curcell) result))))
-          (when (= sequence emacsvox-aural--submission-sequence)
-            (tts-speak report))
-        (emacsvox-ses--present (emacsvox-ses-current-cell-symbol) 'task-done))
-      result)))
+(declare-function emacsvox--protect-logged-message "emacsvox-advice-messages" (text))
+(declare-function emacsvox--format-command-error "emacsvox-advice-messages" (data))
 
+(defun emacsvox-ses--protect-echo (printed values)
+  "Restore speech marks from VALUES in the SES result PRINTED by Emacs."
+  (when (cl-some #'emacsvox-ses--marked-value-p values)
+    (let ((text
+           (with-temp-buffer
+             (insert (substring-no-properties printed))
+             (dolist (value values)
+               (when (emacsvox-ses--marked-value-p value)
+                 (emacsvox--mark-printed-value (point-min) (point-max) value)))
+             (buffer-string))))
+      (when message-log-max
+        ;; `princ' leaves a result without a final newline.  Avoid
+        ;; carrying its protection into the next message.
+        (with-current-buffer (messages-buffer)
+          (save-restriction
+            (widen)
+            (let ((start (- (point-max) (length text))))
+              (if (and (>= start (point-min))
+                       (equal text (buffer-substring-no-properties start (point-max))))
+                  (with-silent-modifications
+                    (emacsvox--mark-printed-value start (point-max) text))
+                (emacsvox--protect-logged-message text))))))
+      ;; SES restores the previous echo after temporary progress.
+      (when (equal printed (current-message))
+        (let ((message-log-max nil) (emacsvox-speak-messages nil))
+          (message "%s" text))))))
+
+(defun emacsvox-ses--report-error (name signal)
+  "Read the failure SIGNAL at NAME once."
+  ;; SES appends the cell name to the signal, sometimes twice.
+  (while (eq name (car (last signal)))
+    (setq signal (butlast signal)))
+  (let ((detail
+         (if (and (eq (car signal) 'error) (equal (cadr signal) "Too wide")
+                  (stringp (nth 2 signal)))
+             (concat "Too wide: " (emacsvox-aural--replay-copy (nth 2 signal) t))
+           (emacsvox--format-command-error signal))))
+    (tts-speak (format "%s: %s" name detail))))
+
+(defun emacsvox--advice-ses-recalculate-cell-around (original &rest args)
+  "Report a completed cell or range only if every calculation succeeds.
+SES can return a successful final cell after an earlier formula or
+printer failed.  Observe ORIGINAL without repeating any calculation."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(ses-recalculate-cell ses-recalculate-all))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let* ((sheet (current-buffer))
+             (calculate (symbol-function 'ses-calculate-cell))
+             (outer emacsvox--message-presenter)
+             failures report
+             (result
+              (let ((emacsvox--message-presenter
+                     (lambda (arguments output)
+                       ;; SES restores the previous echo and can print an
+                       ;; error with the same format.  Only read the result.
+                       (or (and (eq (current-buffer) sheet)
+                                (equal (car arguments) "%s") (stringp output)
+                                (setq report output))
+                           (and outer (funcall outer arguments output))))))
+                (cl-letf (((symbol-function 'ses-calculate-cell)
+                           (lambda (row col force)
+                             (let* ((emacsvox--message-presenter outer)
+                                    (problem (funcall calculate row col force)))
+                               (when (and problem (eq sheet (current-buffer)))
+                                 (push (cons (ses-cell-symbol row col) problem) failures))
+                               problem))))
+                  (apply original args))))
+             (target ses--curcell)
+             (error-text (and report (eq result report)
+                              (not (and (symbolp target) (eq (symbol-value target) result)))
+                              report)))
+        (cond
+         (error-text
+          (when-let* ((entry (cl-find error-text failures :test #'equal
+                                      :key (lambda (item) (error-message-string (cdr item))))))
+            (emacsvox-ses--protect-echo error-text (cddr entry))))
+         ((ses-is-cell-sym-p target)
+          (let ((value (emacsvox-ses--value-text target)))
+            (emacsvox-ses--protect-echo value (list value)))))
+        (cond
+         (failures
+          (let ((first (car (last failures))))
+            (emacsvox-ses--report-error (car first) (cdr first))))
+         (error-text (tts-speak error-text))
+         ((consp target)
+          (emacsvox-aural-submit
+           (format "%s to %s" (car target) (cdr target))
+           :module 'ses :occasion 'state-change
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'task-done))))
+         (t (emacsvox-ses--present target 'task-done)))
+        result))))
+
+;; `ses-recalculate-all' calls this command with the whole sheet as its range.
 (advice-add 'ses-recalculate-cell :around
             #'emacsvox--advice-ses-recalculate-cell-around)
 
