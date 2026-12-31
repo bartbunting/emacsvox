@@ -371,6 +371,52 @@ equal rows and repeated words separate."
                                'haskell 'haskell-history #'emacsvox-haskell--input-start target))
         emacsvox-haskell--advice))
 
+(declare-function haskell-process-cmd "ext:haskell-process" (process))
+(declare-function haskell-process-process "ext:haskell-process" (process))
+
+(defvar emacsvox-haskell--sending nil
+  "Buffer where Return is handling input at the GHCi prompt.")
+
+(defvar emacsvox-haskell--queued-inputs (make-hash-table :test #'eq :weakness 'key)
+  "GHCi commands awaiting dispatch.  Discarded requests can be collected.")
+
+(defun emacsvox-haskell--handle-input (original &rest args)
+  "Track input handled by ORIGINAL with ARGS separately from old lines and errors."
+  (let ((emacsvox-haskell--sending
+         (and (ems-interactive-p 'haskell-interactive-mode-return) (current-buffer))))
+    (apply original args)))
+
+(defun emacsvox-haskell--queue-input (_process command)
+  "Follow the interactive COMMAND if Haskell Mode queues it."
+  (when (eq emacsvox-haskell--sending (current-buffer))
+    (setq emacsvox-haskell--sending nil)
+    (puthash command t emacsvox-haskell--queued-inputs)))
+
+(defun emacsvox-haskell--send (original process text)
+  "Cue prompt input after ORIGINAL sends TEXT to a running PROCESS."
+  (let* ((command (haskell-process-cmd process))
+         (input (or (eq emacsvox-haskell--sending (current-buffer))
+                    (gethash command emacsvox-haskell--queued-inputs)))
+         (child (and input (haskell-process-process process)))
+         (running (and (processp child) (eq (process-status child) 'run))))
+    (when input
+      ;; Replies to a program reading stdin go straight to the running child.
+      (setq emacsvox-haskell--sending nil)
+      (remhash command emacsvox-haskell--queued-inputs))
+    (prog1 (funcall original process text)
+      (when running
+        (emacsvox-aural-submit-actions
+         :module 'haskell :occasion 'state-change
+         :facts '(:role command-input :command-interaction-kind repl
+                  :events (command-submitted) :command-operation submit
+                  :command-input-origin current)
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'more)))))))
+
+(dolist (entry '((haskell-interactive-handle-expr :around emacsvox-haskell--handle-input)
+                 (haskell-process-queue-command :before emacsvox-haskell--queue-input)
+                 (haskell-process-send-string :around emacsvox-haskell--send)))
+  (push entry emacsvox-haskell--advice))
+
 (defun emacsvox-haskell--follow-error (target original &rest args)
   "Read the source visited by TARGET through ORIGINAL with ARGS.
 Space restores the REPL window as soon as the preview finishes."
@@ -464,7 +510,7 @@ Space restores the REPL window as soon as the preview finishes."
 (dolist (feature '(haskell-mode haskell haskell-commands haskell-navigate-imports
                    haskell-cabal haskell-indentation haskell-interactive-mode
                    haskell-session haskell-align-imports haskell-sort-imports
-                   haskell-move-nested))
+                   haskell-move-nested haskell-process haskell-repl))
   (eval `(with-eval-after-load ',feature
            (emacsvox-haskell--install-advice))))
 

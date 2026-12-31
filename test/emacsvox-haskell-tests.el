@@ -297,6 +297,51 @@
             (should (string-search "Pears" (car kill-ring)))
           (should (equal '("Older") kill-ring)))))))
 
+(ert-deftest emacsvox-haskell-return-cues-only-dispatched-input ()
+  "Empty, queued and rejected input get no premature send cue."
+  (dolist (kind '(queued direct blank dead))
+    (with-temp-buffer
+      (haskell-interactive-mode)
+      (remove-hook 'kill-buffer-hook #'haskell-interactive-kill t)
+      (let* ((hp (haskell-process-make "test-ghci"))
+             (child (make-pipe-process :name "test-ghci" :noquery t))
+             (haskell-process-ended-functions nil)
+             (haskell-process-log nil) (emacsvox-speak-messages nil)
+             (status (symbol-function 'process-status)))
+        (unwind-protect
+            (progn
+              (setq-local haskell-session (list (cons 'interactive-buffer (current-buffer))
+                                                (cons 'process hp)))
+              (haskell-process-set-process hp child)
+              (haskell-process-set-session hp haskell-session)
+              (when (eq kind 'dead) (delete-process child))
+              (when (eq kind 'queued) (haskell-process-set-cmd hp (make-haskell-command)))
+              (goto-char (point-max))
+              (insert (if (eq kind 'blank) "   " "value + 1"))
+              ;; GHCi uses a subprocess.  A test pipe reports open instead of run.
+              (cl-letf (((symbol-function 'process-status)
+                         (lambda (p)
+                           (let ((state (funcall status p)))
+                             (if (and (eq p child) (eq state 'open)) 'run state)))))
+                (let ((out (emacsvox-test--command-output 'haskell-interactive-mode-return)))
+                  (unless (eq kind 'direct)
+                    (should-not (string-search "/more." (car out))))
+                  (when (eq kind 'queued)
+                    (should (haskell-process-cmd-queue hp))
+                    (haskell-process-set-cmd hp nil)
+                    (setq out (emacsvox-test--command-output
+                               (lambda () (interactive) (haskell-process-trigger-queue hp)))))
+                  (when (memq kind '(direct queued))
+                    (should (haskell-process-evaluating-p hp))
+                    (should-not (string-search "value + 1" (car out)))
+                    (should (= 2 (length (split-string (car out) "/more\\."))))
+                    (should-not
+                     (string-search
+                      "/more." (car (emacsvox-test--command-output
+                                     (lambda () (interactive)
+                                       (haskell-process-send-string hp ":show modules"))))))))))
+          (when (process-live-p child) (delete-process child)))))))
+
 (ert-deftest emacsvox-haskell-recall-keeps-input-marks ()
   "Keep marks on history and old lines without changing the submitted expression."
   (with-temp-buffer
