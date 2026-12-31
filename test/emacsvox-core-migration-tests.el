@@ -238,6 +238,8 @@
     (next-multiframe-window :around emacsvox--advice-other-window-around)
     (previous-multiframe-window :around emacsvox--advice-other-window-around)
     (other-frame :around emacsvox--advice-other-window-around)
+    (scroll-left :around emacsvox--advice-scroll-horizontal-around)
+    (scroll-right :around emacsvox--advice-scroll-horizontal-around)
     (scroll-other-window :around emacsvox--advice-scroll-other-window-around)
     (scroll-other-window-up :around emacsvox--advice-scroll-other-window-around)
     (scroll-other-window-down :around emacsvox--advice-scroll-other-window-around)
@@ -745,6 +747,35 @@
                            (list (list (buffer-substring-no-properties
                                         (window-start target) (window-end target t))
                                        target 'navigation))))))))))
+
+(ert-deftest emacsvox-speak-windows-scroll-horizontal-reports-the-view ()
+  "Check direction, a reversed prefix, the left edge and programmatic calls."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((auto-hscroll-mode nil) (truncate-lines t))
+        (insert (make-string (* 3 (window-width)) ?x))
+        (goto-char 1)
+        (redisplay t)
+        (pcase-dolist (`(,cmd ,count ,left ,message)
+                       '((scroll-right 3 0 nil)
+                         (scroll-left 3 3 "View moved right")
+                         (scroll-left -1 2 "View moved left")
+                         (scroll-right 3 0 "View moved left")))
+          (let* ((out (emacsvox-test--command-output cmd count)) (wire (car out)))
+            (should (= (window-hscroll) left))
+            (should (= (point) 1))
+            (if message
+                (progn
+                  (should (= 1 (length (cadr out))))
+                  (should (string-search "/scroll." wire))
+                  (should (string-search message wire)))
+              (should (string-empty-p wire)))))
+        (should-not (cadr (emacsvox-test--command-output
+                           (lambda () (interactive) (scroll-left 4)))))
+        (should (= (window-hscroll) 4))))))
 
 (ert-deftest emacsvox-speak-windows-scroll-reports-visible-text-and-percentage ()
   "Test real bounds and integer percentages in source and compiled callers."

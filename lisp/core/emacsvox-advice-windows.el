@@ -55,6 +55,34 @@
       (emacsvox-aural-submit
        text :module module :occasion 'navigation :compatibility-actions actions))))
 
+(declare-function emacsvox--speak-navigation-character "emacsvox-advice" (adjustable))
+
+(defun emacsvox--horizontal-scroll (module original arguments)
+  "Read the character reached in MODULE or report a change of view.
+ORIGINAL with ARGUMENTS can shift the window while leaving point in
+place.  Scrolling the text left moves the view to the right."
+  (let ((window (selected-window)) (left (window-hscroll)) (pos (point)))
+    (prog1 (apply original arguments)
+      (when (eq window (selected-window))
+        (cond
+         ((/= pos (point))
+          (let ((emacsvox-aural-submission-module module))
+            (emacsvox--speak-navigation-character t)))
+         ((/= left (window-hscroll))
+          (emacsvox-aural-submit
+           (if (< left (window-hscroll)) "View moved right" "View moved left")
+           :module module :occasion 'navigation :facts '(:events (focus-entered))
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'scroll))
+           :delivery-policy 'replaceable :replacement-key 'speaker
+           :interruption-policy 'lane)))))))
+
+(defun emacsvox--advice-scroll-horizontal-around (original &rest arguments)
+  "Report the movement of an interactive horizontal scroll."
+  (let ((command ems--interactive-fn-name))
+    (if (and (memq command '(scroll-left scroll-right)) (ems-interactive-p command))
+        (emacsvox--horizontal-scroll (or emacsvox-aural-module 'core) original arguments)
+      (apply original arguments))))
+
 (defun emacsvox--advice-scroll-other-window-around (original &rest arguments)
   "Read the window scrolled by ORIGINAL with ARGUMENTS.
 The window selector can display a buffer or return a different window

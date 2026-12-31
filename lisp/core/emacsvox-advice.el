@@ -701,6 +701,10 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 
 (require 'emacsvox-advice-windows)
 
+(dolist (command '(scroll-left scroll-right))
+  (advice-add command :around #'emacsvox--advice-scroll-horizontal-around
+              '((name . emacsvox))))
+
 (dolist (command '(scroll-other-window scroll-other-window-up scroll-other-window-down))
   (advice-add command :around #'emacsvox--advice-scroll-other-window-around
               '((name . emacsvox))))

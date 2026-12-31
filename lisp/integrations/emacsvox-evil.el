@@ -39,6 +39,7 @@
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-advice-completion)
 (require 'emacsvox-advice-search)
+(require 'emacsvox-advice-windows)
 (autoload 'emacsvox--speak-navigation-character "emacsvox-advice")
 
 ;;;  Map Faces:
@@ -223,6 +224,18 @@ Let the ordinary reader keep its line conditions and point cues."
 (emacsvox-evil--register-after-group
  '(evil-backward-char evil-forward-char)
  #'emacsvox-evil--character-feedback)
+
+(defun emacsvox-evil--horizontal-scroll (target original &rest args)
+  "Follow the character or view reached by TARGET."
+  (if (ems-interactive-p target)
+      (emacsvox--horizontal-scroll 'evil original args)
+    (apply original args)))
+
+(dolist (target '(evil-scroll-left evil-scroll-right
+                  evil-scroll-column-left evil-scroll-column-right
+                  evil-scroll-start-column evil-scroll-end-column))
+  (push (list target :around (apply-partially #'emacsvox-evil--horizontal-scroll target))
+        emacsvox-evil--advice))
 
 ;;;  Deletion:
 

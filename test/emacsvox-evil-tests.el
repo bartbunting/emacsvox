@@ -842,5 +842,35 @@ EXCLUDE-ALL asks the ordinary paste handler to strip text properties."
          (should-not (string-search "First" wire))
          (should (= 2 (length (split-string wire "search-hit")))))))))
 
+(ert-deftest emacsvox-evil-horizontal-scroll-follows-point-or-the-view ()
+  "Use the character reader only when Evil moved point to the visible edge."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (let ((auto-hscroll-mode nil) (hscroll-margin 0) (truncate-lines t)
+            (emacsvox-delayed-phonetic-mode nil))
+        (insert "a." (make-string (* 4 (window-width)) ?x))
+        (goto-char 1)
+        (redisplay t)
+        (pcase-dolist (`(,keys ,reading)
+                       '(("z h" nil) ("z l" "dot") ("z L" "l {x}") ("z L" "l {x}")
+                         ("z h" "View moved left") ("z H" "View moved left")
+                         ("z s" "View moved right") ("z e" "l {x}")))
+          (let* ((pos (point)) (left (window-hscroll))
+                 (out (emacsvox-test--command-output
+                       (lambda () (interactive) (execute-kbd-macro (kbd keys)))))
+                 (wire (car out)))
+            (if (not reading)
+                (should (string-empty-p wire))
+              (should (/= left (window-hscroll)))
+              (should (string-search reading wire))
+              (if (= pos (point))
+                  (should (= 2 (length (split-string wire "/scroll\\."))))
+                (should-not (string-search "/scroll." wire))))))))))
+
 (provide 'emacsvox-evil-tests)
 ;;; emacsvox-evil-tests.el ends here
