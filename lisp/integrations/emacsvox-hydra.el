@@ -137,7 +137,31 @@ keys to spoken labels for actions such as anonymous functions."
      :facts '(:role field :field-kind key-binding)
      :interruption-policy (if tts-stop-immediately 'lane 'none))))
 
+;;; Automatic navigation hints
+
+(defvar emacsvox-hydra--hint nil
+  "How to speak the navigation hint being displayed.")
+
+(defun emacsvox-hydra--show-hint (original hint caller)
+  "Display HINT with ORIGINAL after the action taken in CALLER.
+Keep the action audible on a shared speaker.  An explicit Help
+request already reads the entire menu."
+  (if (not (memq caller '(emacsvox-muggles-view emacsvox-muggles-navigate)))
+      (funcall original hint caller)
+    (let* ((map (symbol-value (intern (format "%s/keymap" caller))))
+           (review (eq real-this-command (lookup-key map "?")))
+           (emacsvox-hydra--hint (if review 'silent 'ordered))
+           (emacsvox-speak-messages (and (not review) emacsvox-speak-messages))
+           (tts-stop-immediately
+            (and tts-stop-immediately (not (eq tts-speaker-process (tts-notify-process))))))
+      (funcall original hint caller))))
+
+(with-eval-after-load 'hydra
+  (advice-add 'hydra-show-hint :around #'emacsvox-hydra--show-hint '((name . emacsvox))))
+
 ;;; lv-message:
+
+(defvar emacsvox-speak--passage-icon)
 
 (voice-setup-add-map '((lv-separator inaudible)))
 
@@ -155,15 +179,25 @@ without replacing it and collapsing overlays."
               (emacsvox--protect-source-copy
                (if lv-use-padding (lv--pad-to-center text (window-width lv-wnd)) text)
                (point-min) (point-max))))
-          (emacsvox-speak--buffer nil 'help))))))
+          (set-window-parameter lv-wnd 'emacsvox-hydra-hint emacsvox-hydra--hint)
+          (pcase emacsvox-hydra--hint
+            ('silent nil)
+            ('ordered
+             (let ((tts-stop-immediately nil) (emacsvox-speak--passage-icon 'help)
+                   (emacsvox-aural-submission-delivery-policy 'ordered))
+               (emacsvox-speak-region (point-min) (point-max))))
+            (_ (emacsvox-speak--buffer nil 'help))))))))
 
 (defun emacsvox--advice-lv-delete-window-around (original)
   "Stop the hint and cue a window that ORIGINAL actually closed."
-  (let ((window (and (window-live-p lv-wnd) lv-wnd)))
+  (let* ((window (and (window-live-p lv-wnd) lv-wnd))
+         (hint (and window (window-parameter window 'emacsvox-hydra-hint))))
     (prog1 (funcall original)
       (when (and window (not (window-live-p window)))
+        ;; Hydra recreates this window on each key.  The menu itself
+        ;; owns the close cue when the visit ends.
         (tts-stop 'all)
-        (emacsvox-icon 'delete-object)))))
+        (unless hint (emacsvox-icon 'delete-object))))))
 
 (defconst emacsvox-hydra--advice
   '((lv-message :around emacsvox--advice-lv-message-around)

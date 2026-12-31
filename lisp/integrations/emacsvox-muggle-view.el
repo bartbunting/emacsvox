@@ -39,10 +39,10 @@
 
 (defun emacsvox-muggle-view--begin ()
   "Temporarily toggle hints and announce View navigation."
+  (emacsvox-hydra-body-pre "View")
   (setq emacsvox-muggle-view--hint-state
         (list hydra-is-helpful (not hydra-is-helpful)))
-  (emacsvox-hydra-toggle-talkative)
-  (emacsvox-hydra-body-pre "View"))
+  (emacsvox-hydra-toggle-talkative))
 
 (defun emacsvox-muggle-view--restore ()
   "Restore temporary hints unless changed during the visit."
@@ -123,6 +123,7 @@
 
 (defun emacsvox-muggle-view--enter (original &rest arguments)
   "Run ORIGINAL, restoring temporary hint state if entry fails."
+  (when hydra-curr-map (hydra-keyboard-quit))
   (condition-case err
       (apply original arguments)
     ((error quit)

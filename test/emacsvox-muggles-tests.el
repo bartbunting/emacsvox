@@ -548,6 +548,49 @@
         (when (get-file-buffer custom-file) (kill-buffer (get-file-buffer custom-file)))
         (delete-directory directory t)))))
 
+(ert-deftest emacsvox-muggles-graphical-navigation-keeps-title-and-first-line ()
+  "Keep the line before the automatic hint, including on menu changes."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (hydra-hint-display-type '(message lv))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "Start\nSecond " (propertize "Plums" 'secret t) "\nThird\nFourth\n")
+        (goto-char 1)
+        (let ((hydra-is-helpful nil) (emacsvox-speak-messages t)
+              (inhibit-message nil) (emacsvox-last-message nil)
+              (navigate #'emacsvox-muggles-navigate/body))
+          (unwind-protect
+              (progn
+                (let* ((out (emacsvox-test--command-output navigate))
+                       (wire (car out)) (title (string-search "Navigator" wire)))
+                  (should title)
+                  (should (string-search "Second" wire title))
+                  (should-not (string-search "s\n" wire title))
+                  (emacsvox-test--check-live-only out "Plums"))
+                (let* ((wire (car (emacsvox-test--command-output (lookup-key hydra-curr-map "n"))))
+                       (line (string-search "Third" wire)))
+                  (should line)
+                  (should-not (string-search "s\n" wire line))
+                  (should-not (string-search "/delete-object." wire)))
+                (dolist (entry '((emacsvox-muggles-view/body "View")
+                                 (emacsvox-muggles-navigate/body "Navigator")))
+                  (let* ((wire (car (emacsvox-test--command-output (car entry))))
+                         (title (string-search (cadr entry) wire)))
+                    (should title)
+                    (should-not (string-search "s\n" wire title))
+                    (should hydra-is-helpful)))
+                (let ((wire (car (emacsvox-test--command-output (lookup-key hydra-curr-map "?")))))
+                  (should (string-search "next line" wire))
+                  (should-not (string-search "Navigator:" wire)))
+                (let ((wire (car (emacsvox-test--command-output (lookup-key hydra-curr-map "q")))))
+                  (should (string-search "/close-object." wire))
+                  (should-not (string-search "/delete-object." wire))))
+            (when hydra-curr-map
+              (emacsvox-test--command-output #'hydra-keyboard-quit)))
+          (should-not hydra-is-helpful))))))
+
 (ert-deftest emacsvox-muggles-graphical-new-navigation-and-owned-exit ()
   (skip-unless (display-graphic-p))
   (emacsvox-muggles-test--isolated
