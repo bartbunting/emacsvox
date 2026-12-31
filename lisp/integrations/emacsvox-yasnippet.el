@@ -35,6 +35,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-completion)
 
 ;;;  Map personalities:
 
@@ -43,7 +44,89 @@
 ;;;  Advice interactive commands:
 
 (defvar yas-before-expand-snippet-hook)
+(defvar yas-selected-text)
+(defvar yas-text)
+(defvar yas-wrap-around-region)
 (declare-function yas-current-field "yasnippet" ())
+
+(defvar emacsvox-yasnippet--selection nil
+  "Speech copy of the selection while a snippet expands.")
+
+(defun emacsvox-yasnippet--capture (original &rest args)
+  "Keep speech marks before ORIGINAL deletes a selection.
+Let snippets and their Lisp expressions see the usual plain string."
+  (let ((emacsvox-yasnippet--selection
+         (if yas-selected-text emacsvox-yasnippet--selection
+           (when (region-active-p)
+             (let* ((beg (or (nth 1 args) (region-beginning)))
+                    (end (or (nth 2 args) (region-end)))
+                    (input (emacsvox--protect-typed-text
+                            (buffer-substring-no-properties beg end) beg end)))
+               (and (object-intervals input) (emacsvox--plain-yank-choice input)))))))
+    (apply original args)))
+
+(defun emacsvox-yasnippet--wrap (&rest _)
+  "Protect a wrapped selection before Yasnippet restores its expressions.
+Point now follows the inserted selection, even when the exit marker
+is in the middle of the snippet."
+  (let ((text emacsvox-yasnippet--selection))
+    (when (and yas-wrap-around-region text (equal text yas-selected-text)
+               (<= (point-min) (- (point) (length text))))
+      (emacsvox--protect-source-copy text (- (point) (length text)) (point)))))
+
+(defun emacsvox-yasnippet--printed (text)
+  "Quote the characters of TEXT as a Lisp string without the surrounding quotes."
+  (substring (prin1-to-string text) 1 -1))
+
+(defun emacsvox-yasnippet--escaped (text)
+  "Escape dollar signs and backslashes in TEXT as in a snippet definition."
+  (replace-regexp-in-string (rx (any "$\\")) (lambda (s) (concat "\\" s)) text t t))
+
+(defun emacsvox-yasnippet--marked-result (text value)
+  "Keep marks on copies of TEXT in an expression's VALUE.
+Case conversion and quoting can change how many letters precede a
+mark.  Compute the offsets from each matching form of the selection."
+  (let ((plain (substring-no-properties text)) result seen)
+    (dolist (convert (if (equal plain value) '(identity)
+                       '(identity upcase downcase capitalize
+                         emacsvox-yasnippet--printed emacsvox-yasnippet--escaped)))
+      (let* ((form (funcall convert plain))
+             (pos (and (not (member form seen)) (not (string-empty-p form))
+                       (string-search form value))))
+        (push form seen)
+        (when pos
+          (unless result (setq result (copy-sequence value)))
+          (let (runs)
+            (pcase-dolist (`(,from ,to ,props) (object-intervals text))
+              (when props
+                (push (if (= (length plain) (length form)) (list from to props)
+                        (list (length (funcall convert (substring plain 0 from)))
+                              (length (funcall convert (substring plain 0 to)))
+                              props))
+                      runs)))
+            (while pos
+              (pcase-dolist (`(,from ,to ,props) runs)
+                (add-text-properties (+ pos from) (+ pos to) props result))
+              (setq pos (string-search form value (+ pos (length form)))))))))
+    (or result value)))
+
+(defun emacsvox-yasnippet--expression (original form)
+  "Protect selected text and linked fields in the result of FORM.
+Call ORIGINAL once.  Keep plain values available for Lisp printing."
+  (let ((text emacsvox-yasnippet--selection)
+        (field (and (boundp 'yas-text) yas-text))
+        (value (funcall original form)))
+    (when (stringp value)
+      (save-match-data
+        (when (and text (equal text yas-selected-text)
+                   (memq 'yas-selected-text (flatten-tree form)))
+          (setq value (emacsvox-yasnippet--marked-result text value)))
+        (when (and (stringp field) (object-intervals field)
+                   (memq 'yas-text (flatten-tree form)))
+          (let ((copy (emacsvox--plain-yank-choice field)))
+            (when (object-intervals copy)
+              (setq value (emacsvox-yasnippet--marked-result copy value)))))))
+    value))
 
 (defvar emacsvox-yasnippet--active nil
   "Non-nil while the outer snippet command owns feedback.")
@@ -101,6 +184,13 @@ EXPANDED indicates an edit.  FIELD means point reached a new field."
 
 (defun emacsvox-yasnippet--install-advice ()
   "Install advice after the optional Yasnippet package loads."
+  (dolist (target '(yas-expand-snippet yas-new-snippet))
+    (when (fboundp target)
+      (advice-add target :around #'emacsvox-yasnippet--capture '((name . emacsvox)))))
+  (when (fboundp 'yas--restore-backquotes)
+    (advice-add 'yas--restore-backquotes :before #'emacsvox-yasnippet--wrap '((name . emacsvox))))
+  (when (fboundp 'yas--eval-for-string)
+    (advice-add 'yas--eval-for-string :around #'emacsvox-yasnippet--expression '((name . emacsvox))))
   (dolist (target emacsvox-yasnippet--advice-targets)
     (let ((function (intern (format "emacsvox--advice-%s-around" target))))
       (when (and (fboundp target) (not (advice-member-p function target)))

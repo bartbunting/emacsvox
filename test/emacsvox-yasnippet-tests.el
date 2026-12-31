@@ -130,5 +130,90 @@
         (should (eq 'edit (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)))
         (should-not (eq 'field (plist-get (emacsvox-aural-concrete-plan-facts plan) :role)))))))
 
+(ert-deftest emacsvox-yasnippet-selection-keeps-speech-marks ()
+  "Wrapped and transformed selections keep their marks on each copy."
+  (let ((yas--tables (make-hash-table)) (yas--menu-table (make-hash-table))
+        (yas--direct-keymaps nil) (yas-snippet-dirs nil) (yas-use-menu nil)
+        (yas-indent-line 'fixed) (transient-mark-mode t))
+    (pcase-dolist
+        (`(,wrap ,snippet ,expected)
+         '((t "Wrap [ $0 ]" "Wrap [ R$\"PearsMute ]")
+           (nil "Two `(yas-selected-text)` and `(upcase yas-selected-text)`"
+                "Two R$\"PearsMute and R$\"PEARSMUTE")
+           (nil "Print `(format \"%S\" yas-selected-text)` `(yas-escape-text yas-selected-text)`"
+                "Print \"R$\\\"PearsMute\" R\\$\"PearsMute")
+           (nil "Same `(concat yas-selected-text yas-selected-text)`"
+                "Same R$\"PearsMuteR$\"PearsMute")
+           (nil "Literal R\\$\"PearsMute" "Literal R$\"PearsMute")))
+      (let ((yas-wrap-around-region wrap))
+        (yas-define-snippets 'text-mode (list (list "veg" snippet "Vegetables")))
+        (with-temp-buffer
+          (text-mode)
+          (setq-local voice-lock-mode t)
+          (yas-minor-mode 1)
+          (insert "R$\"PearsMute")
+          (overlay-put (make-overlay 4 9) 'secret t)
+          (put-text-property 9 13 'personality 'inaudible)
+          (goto-char 1)
+          (push-mark 13 t t)
+          (let ((out (emacsvox-test--command-output 'yas-insert-snippet)))
+            (should (equal expected (buffer-string)))
+            (if (string-prefix-p "Literal" expected)
+                (progn
+                  (should (string-search "Pears" (nth 2 out)))
+                  (should (string-search "Mute" (car out))))
+              (emacsvox-test--check-live-only out "Pears")
+              (when (string-search "PEARS" expected)
+                (emacsvox-test--check-live-only out "PEARS"))
+              (should-not (string-search "MUTE" (upcase (car out)))))))))))
+
+(ert-deftest emacsvox-yasnippet-linked-fields-keep-pasted-marks ()
+  "The next line can contain both plain and uppercase mirrors of a paste."
+  (let ((yas--tables (make-hash-table)) (yas--menu-table (make-hash-table))
+        (yas--direct-keymaps nil) (yas-snippet-dirs nil) (yas-use-menu nil)
+        (interprogram-cut-function nil) (interprogram-paste-function nil)
+        (select-enable-clipboard nil) (select-enable-primary nil)
+        kill-ring kill-ring-yank-pointer)
+    (kill-new (concat "Red" (propertize "Pears" 'secret t)
+                      (propertize "Mute" 'personality 'inaudible)))
+    (yas-define-snippets
+     'text-mode
+     '(("veg" "Name: ${1:Carrot}\nNext: ${2:Colour} $1 ${1:$(upcase yas-text)} $0" "Vegetables")))
+    (with-temp-buffer
+      (text-mode)
+      (setq-local voice-lock-mode t)
+      (yas-minor-mode 1)
+      (insert "veg")
+      (emacsvox-test--command-output 'yas-expand)
+      (emacsvox-test--command-output 'yank)
+      (let ((out (emacsvox-test--command-output 'yas-next-field)))
+        (should (equal (buffer-string) "Name: RedPearsMute\nNext: Colour RedPearsMute REDPEARSMUTE "))
+        (emacsvox-test--check-live-only out "Pears")
+        (emacsvox-test--check-live-only out "PEARS")
+        (should-not (string-search "MUTE" (upcase (car out))))))))
+
+(ert-deftest emacsvox-yasnippet-new-snippet-keeps-selection-marks ()
+  "Carry the selection to the new template without changing the source."
+  (let ((yas-new-snippet-buffer-name (generate-new-buffer-name " *test-snippet*"))
+        (yas-new-snippet-default "New `(yas-escape-text yas-selected-text)`")
+        (yas-snippet-dirs nil) (yas-use-menu nil)
+        (transient-mark-mode t))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (text-mode)
+            (insert "R\\dPears")
+            (overlay-put (make-overlay 4 9) 'secret t)
+            (push-mark 1 t t)
+            (save-current-buffer
+              (emacsvox-test--command-output 'yas-new-snippet)
+              (should (equal (buffer-name) yas-new-snippet-buffer-name))
+              (should (equal (buffer-string) "New R\\\\dPears"))
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output 'emacsvox-speak-line) "Pears"))
+            (should (equal (buffer-string) "R\\dPears")))
+        (when-let* ((buffer (get-buffer yas-new-snippet-buffer-name)))
+          (kill-buffer buffer))))))
+
 (provide 'emacsvox-yasnippet-tests)
 ;;; emacsvox-yasnippet-tests.el ends here
