@@ -863,31 +863,39 @@ The source buffer is preserved."
      table (format "*%s-table*" (emacsvox-aural--spoken-buffer-name source))
      (cons 'csv (or (buffer-file-name source) source)))))
 
-(defun emacsvox-table-render-csv-url  (_status result-buffer)
-  "Render the result of asynchronously retrieving CSV data from url."
-  (let ((inhibit-read-only t)
-        (data-buffer (current-buffer))
-        (coding-system-for-read 'utf-8)
-        (coding-system-for-write 'utf-8))
-    (with-current-buffer data-buffer
-      (goto-char (point-min))
-      (search-forward "\n\n")
-      (delete-region (point-min) (point))
-      (decode-coding-region (point-min) (point-max) 'utf-8)
-      (emacsvox-table-view-csv-buffer)
-      (rename-buffer result-buffer 'unique)
-      (emacsvox-speak-mode-line)
-      (emacsvox-icon 'open-object))))
+(defvar url-http-response-status)
+(defvar url-http-end-of-headers)
+
+(defun emacsvox-table-render-csv-url (status result-buffer)
+  "Check retrieval STATUS and display the CSV body in RESULT-BUFFER."
+  (if (or (plist-get status :error)
+          (and (numberp (bound-and-true-p url-http-response-status))
+               (>= url-http-response-status 400)))
+      (message "Could not retrieve CSV data")
+    (let* ((body
+            (save-excursion
+              (goto-char (point-min))
+              (unless (or (eq (bound-and-true-p url-http-end-of-headers) 0)
+                          (re-search-forward "^\r?\n" nil t))
+                (user-error "No CSV response body"))
+              (emacsvox-table-ui--view-text (point) (point-max))))
+           (table
+            (with-temp-buffer
+              (let ((decoded (decode-coding-string body 'utf-8)))
+                (insert (if (object-intervals body)
+                            (emacsvox-table-ui--protected-value decoded body)
+                          decoded)))
+              (emacsvox-table-make-table (emacsvox-table-ui--csv-records)))))
+      (emacsvox-table-ui--display table result-buffer (cons 'csv (current-buffer))))))
 
 ;;;###autoload
-(defun emacsvox-table-view-csv-url  (url &optional buffer-name)
-  "Process a csv (comma separated values) data at  `URL'.
-The processed  data is  presented using emacsvox table navigation. "
-  (interactive "sURL:\nP")
-  (unless (or buffer-name (stringp buffer-name))
-    (setq buffer-name "CSV Data Table"))
-  
-  (url-retrieve url #'emacsvox-table-render-csv-url  (list buffer-name)))
+(defun emacsvox-table-view-csv-url (url &optional buffer-name)
+  "Browse CSV data from URL in BUFFER-NAME or a new CSV Data Table."
+  (interactive "sURL: ")
+  (url-retrieve url #'emacsvox-table-render-csv-url
+                (list (if (and (stringp buffer-name) (not (string-empty-p buffer-name)))
+                          buffer-name
+                        "CSV Data Table"))))
 
 ;;;  Processing a region of tabular data
 

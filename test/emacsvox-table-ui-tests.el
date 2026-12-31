@@ -934,5 +934,42 @@
         (should-not (string-search "Peach" (prin1-to-string (cdr next))))
         (when csv (emacsvox-test--check-live-only next "Pears"))))))
 
+(ert-deftest emacsvox-table-ui-url-checks-status-and-decodes-the-body ()
+  "Keep a failed reply out of the browser and show successful UTF-8 data once."
+  (require 'emacsvox-test-speech)
+  (require 'url)
+  (save-window-excursion
+    (let ((response (generate-new-buffer " *table-response*"))
+          (draft (generate-new-buffer "CSV Data Table"))
+          (status '(:error (error http 404)))
+          (start (window-buffer)) view)
+      (unwind-protect
+          (cl-letf (((symbol-function 'url-retrieve)
+                     (lambda (_url callback args &rest _)
+                       (with-current-buffer response (apply callback status args)))))
+            (with-current-buffer draft (insert "Unsaved"))
+            (with-current-buffer response
+              (set-buffer-multibyte nil)
+              (insert "Content-Type: text/csv\r\n\r\n"
+                      (encode-coding-string "Name,Count\r\nPêche,32\r\n" 'utf-8-unix))
+              (goto-char 2) (set-buffer-modified-p nil))
+            (emacsvox-table-view-csv-url "data:text/csv,")
+            (should (eq start (window-buffer)))
+            (setq status nil)
+            (emacsvox-table-view-csv-url "data:text/csv," '(4))
+            (should (eq (buffer-local-value 'major-mode (window-buffer)) 'emacsvox-table-mode))
+            (setq view (window-buffer))
+            (should-not (eq draft view))
+            (should (string-prefix-p "CSV Data Table" (buffer-name view)))
+            (with-current-buffer view
+              (should (equal (emacsvox-table-elements emacsvox-table)
+                             [["Name" "Count"] ["Pêche" "32"]])))
+            (should (equal "Unsaved" (with-current-buffer draft (buffer-string))))
+            (with-current-buffer response
+              (should (= 2 (point)))
+              (should-not (buffer-modified-p))))
+        (dolist (buffer (list response draft view))
+          (when (buffer-live-p buffer) (kill-buffer buffer)))))))
+
 (provide 'emacsvox-table-ui-tests)
 ;;; emacsvox-table-ui-tests.el ends here
