@@ -60,7 +60,10 @@
   (:body-pre (emacsvox-muggle-navigate--begin)
    :hint nil :pre emacsvox-hydra-pre :post emacsvox-muggle-navigate--finish)
   "Navigator"
-  ("?" (emacsvox-hydra-self-help "emacsvox-muggles-navigate"))
+  ("?" (emacsvox-hydra--binding-help
+        "emacsvox-muggles-navigate"
+        '(("n" . "next line") ("p" . "previous line")
+          ("v" . "page forward") ("V" . "page backward"))))
   ("s" emacsvox-hydra-toggle-talkative "quiet")
   ("n" next-line "next")
   ("p" previous-line "previous")

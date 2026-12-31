@@ -94,10 +94,31 @@
 (autoload 'ems-canonicalize-key-description "emacsvox-advice-help")
 (declare-function hydra-fontify-head "hydra")
 
-(defun emacsvox-hydra--binding-help (name)
+(defun emacsvox-hydra--action (head descriptions)
+  "Name the action of HEAD using DESCRIPTIONS or the menu's own label.
+For a named command with no label, read its name as words."
+  (let ((key (car head)) (command (nth 1 head)) (label (nth 2 head)))
+    (or (cdr (assoc key descriptions))
+        (and (equal key "?") "help")
+        (and (eq command 'emacsvox-hydra-toggle-talkative) "toggle hints")
+        (and (stringp label) (not (string-blank-p label)) label)
+        (when (and command (symbolp command))
+          (let* ((case-fold-search nil)
+                 (words (replace-regexp-in-string
+                         (rx string-start (or "emacsvox-view-" "emacsvox-" "View-" "sp-" "hs-"))
+                         "" (symbol-name command))))
+            (mapconcat (lambda (word)
+                         (pcase word
+                           ("char" "character") ("sexp" "expression")
+                           ("defun" "definition") ("regexp" "regular expression")
+                           (_ word)))
+                       (split-string words "-") " "))))))
+
+(defun emacsvox-hydra--binding-help (name &optional descriptions)
   "Read the keys and actions of menu NAME on each explicit request.
 Use the menu's own bindings and key faces even when the visual
-hint is abbreviated or message speech is off."
+hint is abbreviated or message speech is off.  DESCRIPTIONS maps
+keys to spoken labels for actions such as anonymous functions."
   (let* ((heads (symbol-value (intern (concat name "/heads"))))
          (params (symbol-value (intern (concat name "/params"))))
          (text (mapconcat
@@ -106,7 +127,7 @@ hint is abbreviated or message speech is off."
                         (label (hydra-fontify-head head params)))
                     (when (> (length label) 0)
                       (set-text-properties 0 (length key) (text-properties-at 0 label) key))
-                    (concat key " " (nth 2 head))))
+                    (concat key " " (emacsvox-hydra--action head descriptions))))
                 heads ". ")))
     (let ((emacsvox-speak-messages nil))
       (emacsvox-hydra-self-help name))

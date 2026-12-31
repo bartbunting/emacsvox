@@ -62,7 +62,11 @@
            :hint nil
            :pre emacsvox-hydra-pre :post emacsvox-muggle-view--finish)
           "View Mode"
-          ("?" (emacsvox-hydra-self-help "emacsvox-muggles-view"))
+          ("?" (emacsvox-hydra--binding-help
+                "emacsvox-muggles-view"
+                '(("J" . "hide or expose all blocks")
+                  ("SPC" . "page forward") ("DEL" . "page backward")
+                  ("c" . "speak character") ("y" . "copy region"))))
           ("$" set-selective-display)
           ("%"  View-goto-percent)
           ("'" register-to-point)

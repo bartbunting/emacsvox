@@ -68,7 +68,10 @@
            ("<left>" sp-forward-barf-sexp)
            ("<right>" sp-forward-slurp-sexp)
            ("<up>" sp-splice-sexp-killing-backward)
-           ("?" (emacsvox-hydra-self-help "emacsvox-muggles-smartparens"))
+           ("?" (emacsvox-hydra--binding-help
+                 "emacsvox-muggles-smartparens"
+                 '(("'" . "wrap in single quotes") ("(" . "wrap in parentheses")
+                   ("\"" . "wrap in double quotes") ("{" . "wrap in braces"))))
            ("C-<left>" sp-backward-barf-sexp)
            ("C-<right>" sp-backward-slurp-sexp)
            ("R" sp-splice-sexp)
