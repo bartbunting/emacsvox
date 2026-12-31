@@ -454,6 +454,20 @@ area.  Keep literal bars in answers, tool output and editable input."
             (setq kept position)))))
     (if parts (apply #'concat (nreverse (cons (substring text kept) parts))) text)))
 
+(defun emacsvox-agent-shell--without-source-copy-buttons (text)
+  "Remove marked copy buttons and their separating space from TEXT.
+Keep literal occurrences of the same character in prose and code."
+  (let ((property 'agent-shell-markdown-source-block-copy)
+        (start 0)
+        button parts)
+    (while (setq button (text-property-not-all start (length text) property nil text))
+      (let ((end (if (and (> button start) (eq (aref text (1- button)) ?\s))
+                     (1- button)
+                   button)))
+        (push (substring text start end) parts))
+      (setq start (next-single-property-change button property text (length text))))
+    (if parts (apply #'concat (nreverse (cons (substring text start) parts))) text)))
+
 (defun emacsvox-agent-shell--remove-visual-chrome-for-speech (text)
   "Return TEXT without Agent Shell's decorative fragment prefixes.
 Remove property-scoped fold indicators from every fragment.  For semantic
@@ -466,36 +480,25 @@ the original characters in the buffer."
               (emacsvox-text-tree--speech-text
                (emacsvox-agent-shell--diff-headings-for-speech
                 (emacsvox-agent-shell--without-table-borders-for-speech text)))))
+  (setq text (emacsvox-agent-shell--without-source-copy-buttons text))
   (let ((position 0)
         (length (length text))
         removals)
     (while (< position length)
       (let* ((section
               (get-text-property position 'agent-shell-ui-section text))
-             (source-copy
-              (get-text-property
-               position 'agent-shell-markdown-source-block-copy text))
              (next
-              (min
-               (or
-                (next-single-property-change
-                 position 'agent-shell-ui-section text length)
-                length)
-               (or
-                (next-single-property-change
-                 position 'agent-shell-markdown-source-block-copy text length)
-                length))))
-        (if source-copy
-            (push (cons position next) removals)
-          (pcase section
-            ('indicator
-             (push (cons position next) removals))
-            ('label-left
-             (when-let* ((heading
-                          (emacsvox-agent-shell--thought-heading-start
-                           text position next))
-                         ((> heading position)))
-               (push (cons position heading) removals)))))
+              (next-single-property-change
+               position 'agent-shell-ui-section text length)))
+        (pcase section
+          ('indicator
+           (push (cons position next) removals))
+          ('label-left
+           (when-let* ((heading
+                        (emacsvox-agent-shell--thought-heading-start
+                         text position next))
+                       ((> heading position)))
+             (push (cons position heading) removals))))
         (setq position next)))
     (if (null removals)
         text
