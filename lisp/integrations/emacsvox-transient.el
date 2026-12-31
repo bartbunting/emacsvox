@@ -870,21 +870,29 @@ ICON-PHASE defaults to `before'.  Replace and interrupt previous main speech."
        " Control J: activate. Control G: back or close. ")
      (emacsvox-transient--line-content))))
 
+(defun emacsvox-transient--cache-menu ()
+  "Keep the visible menu for browsing, without its active buttons."
+  (let ((text (emacsvox-aural-source-substring (point-min) (point-max))))
+    (remove-list-of-text-properties
+     0 (length text)
+     '(button button-data category keymap local-map action mouse-face help-echo follow-link)
+     text)
+    (setq emacsvox-transient-cache text)))
+
 (defun emacsvox--advice-transient--show-after (&rest _)
   "Cache the menu and announce a new or explicitly requested display."
   (when (window-live-p transient--window)
     (emacsvox-transient--restore-return-target)
     (with-current-buffer (window-buffer transient--window)
       (setq-local emacsvox-aural-module 'transient)
-      (setq
-       emacsvox-transient-cache
-       (emacsvox-aural-source-substring (point-min) (point-max)))
+      (emacsvox-transient--cache-menu)
       (when
           (or
            (emacsvox-transient--interactive-p 'transient-show)
            (emacsvox-transient--new-menu-p))
         (emacsvox-transient--record-announced-menu)
-        (unless (eq ems--interactive-fn-name 'transient-resume)
+        (unless (or (eq ems--interactive-fn-name 'transient-resume)
+                    (eq this-command 'transient-suspend))
           (emacsvox-transient--submit-text
            (emacsvox-transient--opening-text)
            (emacsvox-transient--menu-facts
@@ -988,10 +996,6 @@ Check effective bindings so a menu's own commands are never described as review.
               (when navigation-help (insert navigation-help))
               (when review-help (insert review-help))
               (insert contents)
-              ;; This is a readable snapshot; actions run in the resumed menu.
-              (remove-text-properties
-               (point-min) (point-max)
-               '(button nil category nil keymap nil action nil))
               (goto-char (point-min)))
             (emacsvox-transient-mode)
             ;; `transient--display-help' enables the minor mode that remaps
@@ -1008,13 +1012,39 @@ Check effective bindings so a menu's own commands are never described as review.
 (advice-add 'transient-show-help :around
             #'emacsvox--advice-transient-show-help-around)
 
+(defun emacsvox--advice-transient--do-suspend-around (original)
+  "Capture the current menu and keep its selected command across ORIGINAL."
+  (when (and (eq this-command 'transient-suspend) transient--prefix)
+    (if (window-live-p transient--window)
+        (with-current-buffer (window-buffer transient--window)
+          (emacsvox-transient--cache-menu))
+      ;; Control Z can precede the first delayed display.
+      (transient--show)))
+  (let ((target
+         (when (and transient--prefix (window-live-p transient--window)
+                    (memq this-command '(transient-suspend transient-help)))
+           (with-selected-window transient--window
+             (when-let* ((button (button-at (point)))
+                         (item (button-get button 'button-data))
+                         (_ (cl-typep item 'transient-suffix))
+                         (_ (slot-boundp item 'command)))
+               (list (oref transient--prefix command) (oref item key) (oref item command)))))))
+    (prog1 (funcall original)
+      (when (and target transient--stack)
+        (puthash (car transient--stack) target emacsvox-transient--return-targets)))))
+
+(advice-add 'transient--do-suspend :around
+            #'emacsvox--advice-transient--do-suspend-around)
+
 (defun emacsvox--advice-transient-suspend-around (orig-fun)
   "Suspend once and display the cached menu in a browsable buffer."
   ;; Transient also suspends while displaying Help, which owns its return path.
   (if (and (not (bound-and-true-p transient-resume-mode))
-           (ems-interactive-p 'transient-suspend))
+           (eq transient--exitp 'suspend) transient--stack
+           (emacsvox-transient--interactive-p 'transient-suspend))
       (let
           ((buff (get-buffer-create "*Transient-Emacsvox*"))
+           (windows (current-window-configuration))
            (inhibit-read-only t))
         (prog1 (funcall orig-fun)
           (with-current-buffer buff
@@ -1022,7 +1052,10 @@ Check effective bindings so a menu's own commands are never described as review.
             (insert "r to resume, q to close this browser.\n\n")
             (insert emacsvox-transient-cache)
             (goto-char (point-min))
-            (emacsvox-transient-mode))
+            (emacsvox-transient-mode)
+            ;; Let Transient restore the invoking buffer before it resumes.
+            (setq-local transient--restore-winconf windows)
+            (transient-resume-mode 1))
           (switch-to-buffer buff)
           (emacsvox-transient--submit-text
            (emacsvox-transient--buffer-summary)

@@ -63,6 +63,7 @@
     (transient--stack-pop :around emacsvox--advice-transient--stack-pop-around)
     (transient--show-hint :around emacsvox--advice-transient--show-hint-around)
     (transient--invalid :around emacsvox--advice-transient--invalid-around)
+    (transient--do-suspend :around emacsvox--advice-transient--do-suspend-around)
     (transient-suspend :around
                        emacsvox--advice-transient-suspend-around)
     (transient-backward-button
@@ -539,6 +540,8 @@
   "Interactive suspension builds the browse buffer after one original call."
   (let ((buffer-name "*Transient-Emacsvox*")
         (emacsvox-transient-cache "Transient choices")
+        (transient--exitp 'suspend)
+        (transient--stack '((ignore)))
         (ems--interactive-fn-name 'transient-suspend)
         (calls 0)
         submissions)
@@ -1776,6 +1779,78 @@
                 (should (string-search "Dry run" (car kill-ring)))
                 (should (string-search "Transient menu copied" wire))
                 (should (string-search "/yank-object." wire))))
+          (when transient--prefix (execute-kbd-macro (kbd "C-q"))))))))
+
+(ert-deftest emacsvox-transient-suspend-browses-current-menu-and-returns ()
+  "Control Z snapshots this menu even before the display delay expires."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (use-local-map (make-sparse-keymap))
+      (local-set-key (kbd "<f8>") #'emacsvox-test--feedback-menu)
+      (insert "Draft")
+      (let ((origin (current-buffer)) (window (selected-window))
+            (transient-history nil) (transient-values nil) (transient-save-history nil)
+            (transient--stack nil) (transient-show-menu t)
+            (emacsvox-transient--announced-prefix nil)
+            (emacsvox-transient-cache "Earlier menu"))
+        (unwind-protect
+            (dolist (delay '(t 120))
+              (setq transient-show-menu delay emacsvox-transient-cache "Earlier menu")
+              (execute-kbd-macro (kbd "<f8>"))
+              (should (eq (window-live-p transient--window) (eq delay t)))
+              (should (eq (key-binding (kbd "C-z")) 'transient-suspend))
+              (let ((wire (car (emacsvox-test--command-output
+                                (lambda () (interactive) (execute-kbd-macro (kbd "C-z")))))))
+                (should (eq major-mode 'emacsvox-transient-mode))
+                (should (string-search "/close-object." wire))
+                (should-not (string-search "/open-object." wire)))
+              (should-not transient--prefix)
+              (should transient--stack)
+              (should (string-search "Dry run" (buffer-string)))
+              (should-not (string-search "Earlier menu" (buffer-string)))
+              (should-not (text-property-not-all (point-min) (point-max) 'button-data nil))
+              (should-not (next-button (point-min) t))
+              (should (eq (key-binding "r") 'transient-resume))
+              (execute-kbd-macro "r")
+              (should (eq (current-buffer) origin))
+              (should (eq (selected-window) window))
+              (should (eq (oref transient--prefix command) 'emacsvox-test--feedback-menu))
+              (execute-kbd-macro (kbd "C-q"))
+              (should (equal (buffer-string) "Draft"))
+              (should (= (point) (point-max))))
+          (when transient--prefix (execute-kbd-macro (kbd "C-q"))))))))
+
+(ert-deftest emacsvox-transient-resume-keeps-selected-command ()
+  "Return to the same command from suspension and the Help overview."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (use-local-map (make-sparse-keymap))
+      (local-set-key (kbd "<f8>") #'emacsvox-test--navigation-menu)
+      (let ((origin (current-buffer)) (transient-show-menu t)
+            (transient-history nil) (transient-values nil) (transient-save-history nil)
+            (emacsvox-transient-verbose-descriptions nil)
+            (emacsvox-transient-navigation-style 'section-wrap))
+        (unwind-protect
+            (dolist (keys '(("C-z" "r") ("? ?" "q")))
+              (execute-kbd-macro (kbd "<f8> <down> <down>"))
+              (should (eq (key-binding (kbd "C-z")) 'transient-suspend))
+              (execute-kbd-macro (kbd (car keys)))
+              (should (eq major-mode 'emacsvox-transient-mode))
+              (let ((wire (car (emacsvox-test--command-output
+                                (lambda () (interactive) (execute-kbd-macro (cadr keys)))))))
+                (should (eq (current-buffer) origin))
+                (should (window-live-p transient--window))
+                (with-selected-window transient--window
+                  (should (button-at (point)))
+                  (should (string-search "Second action" (button-label (button-at (point))))))
+                (should (string-search "Second action" wire)))
+              (execute-kbd-macro (kbd "C-q")))
           (when transient--prefix (execute-kbd-macro (kbd "C-q"))))))))
 
 (provide 'emacsvox-transient-tests)
