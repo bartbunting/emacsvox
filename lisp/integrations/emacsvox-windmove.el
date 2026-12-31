@@ -40,18 +40,35 @@
 
 ;;;  advice window navigation
 
-(cl-loop
- for target in '(windmove-left windmove-right windmove-up windmove-down)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak the window selected by an interactive windmove command."
-       (when (ems-interactive-p ',target)
-         (emacsvox-speak--window-destination 'select-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defconst emacsvox-windmove--directions
+  '(windmove-left windmove-right windmove-up windmove-down))
+
+(defconst emacsvox-windmove--deletions
+  '(windmove-delete-left windmove-delete-right windmove-delete-up windmove-delete-down))
+
+(defconst emacsvox-windmove--swaps
+  '(windmove-swap-states-left windmove-swap-states-right
+    windmove-swap-states-up windmove-swap-states-down))
+
+(defun emacsvox-windmove--around (target original &rest args)
+  "Read the actual destination of TARGET after calling ORIGINAL with ARGS."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let ((origin (selected-window)) (buffer (window-buffer))
+          (before (when (memq target emacsvox-windmove--deletions)
+                    (window-list nil 'nomini))))
+      (prog1 (apply original args)
+        (cond
+         ((cl-some (lambda (window) (not (window-live-p window))) before)
+          (emacsvox-speak--window-destination 'close-object))
+         ((or (not (eq origin (selected-window))) (not (eq buffer (window-buffer))))
+          (if (memq target emacsvox-windmove--swaps)
+              (emacsvox-speak--window-destination 'task-done nil "Swapped windows")
+            (emacsvox-speak--window-destination 'select-object))))))))
+
+(dolist (target (append emacsvox-windmove--directions emacsvox-windmove--deletions
+                        emacsvox-windmove--swaps))
+  (advice-add target :around (apply-partially #'emacsvox-windmove--around target)
+              '((name . emacsvox))))
 
 (provide 'emacsvox-windmove)
 

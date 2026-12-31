@@ -50,47 +50,46 @@
 
 ;;;  Advice Interactive Commands:
 
-(defun emacsvox--advice-ace-window-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'ace-window)
-    (emacsvox-icon 'select-object)
-    (emacsvox-speak-mode-line)))
-
-(defun emacsvox--advice-ace-swap-window-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'ace-swap-window)
-    (tts-speak "Swapped windows")
-    (emacsvox-icon 'task-done)))
-
-(defun emacsvox--advice-ace-delete-window-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'ace-delete-window)
-    (tts-speak "Deleted window")
-    (emacsvox-icon 'close-object)
-    (emacsvox-speak-mode-line)))
-
-(defun emacsvox--advice-ace-delete-other-windows-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'ace-delete-other-windows)
-    (tts-speak "One window")
-    (emacsvox-icon 'close-object)
-    (emacsvox-speak-mode-line)))
-
 (defconst emacsvox-ace-window--advice-targets
-  '(ace-window
-    ace-swap-window
-    ace-delete-window
-    ace-delete-other-windows)
-  "Current Ace Window commands that receive native advice.")
+  '(ace-window ace-select-window aw-flip-window ace-swap-window
+    ace-delete-window ace-delete-other-windows)
+  "Ace Window commands whose destination or result needs feedback.")
+
+(defvar aw-action)
+(defvar emacsvox-ace-window--acting nil
+  "Non-nil while Ace Window can dispatch another interactive command.")
+
+(defun emacsvox-ace-window--around (target original &rest args)
+  "Read the actual result of TARGET after calling ORIGINAL with ARGS.
+A prefix or dispatch key can change the action, and a window can
+refuse deletion.  A selection can also cross frames."
+  (if (or emacsvox-ace-window--acting (not (ems-interactive-p target)))
+      (apply original args)
+    (let ((emacsvox-ace-window--acting t)
+          (before (window-list-1 nil 'nomini t))
+          (origin (selected-window)) (buffer (window-buffer)))
+      (prog1 (apply original args)
+        (let ((removed (cl-count-if-not #'window-live-p before)))
+          (cond
+           ((> removed 0)
+            (emacsvox-speak--window-destination
+             'close-object nil
+             (cond ((and (eq aw-action 'delete-other-windows) (one-window-p 'nomini))
+                    "One window")
+                   ((= removed 1) "Deleted window")
+                   (t (format "Deleted %d windows" removed)))))
+           ((and (eq aw-action 'aw-swap-window)
+                 (not (eq buffer (window-buffer origin))))
+            (emacsvox-speak--window-destination 'task-done nil "Swapped windows"))
+           ((or (not (eq origin (selected-window))) (not (eq buffer (window-buffer))))
+            (emacsvox-speak--window-destination 'select-object))))))))
 
 (defun emacsvox-ace-window--install-advice ()
   "Install advice after the optional Ace Window package loads."
   (dolist (target emacsvox-ace-window--advice-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (when (and (fboundp target)
-                 (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox)))))))
+    (when (fboundp target)
+      (advice-add target :around (apply-partially #'emacsvox-ace-window--around target)
+                  '((name . emacsvox))))))
 
 (with-eval-after-load 'ace-window
   (emacsvox-ace-window--install-advice))

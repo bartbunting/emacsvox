@@ -594,14 +594,15 @@ DESTINATION with the result to find the window to announce, if any."
            :interruption-policy 'none))))
     result))
 
-(defun emacsvox-speak--window-destination (icon &optional split)
+(defun emacsvox-speak--window-destination (icon &optional split action)
   "Announce the selected window and its usual status with ICON.
-After a SPLIT, identify the window where typing will continue."
-  (let ((emacsvox-speak--window-context
-         (when-let* ((position (emacsvox-speak--window-position)))
-           (propertize (if split (concat "Split, " position)
-                         (concat (upcase (substring position 0 1)) (substring position 1)))
-                       'personality 'voice-annotate))))
+After a SPLIT or another ACTION, name the result before the position."
+  (let* ((position (emacsvox-speak--window-position))
+         (prefix (if split (and position "Split") action))
+         (label (cond (prefix (string-join (delq nil (list prefix position)) ", "))
+                      (position (concat (upcase (substring position 0 1)) (substring position 1)))))
+         (emacsvox-speak--window-context
+          (when label (propertize label 'personality 'voice-annotate))))
     (emacsvox-speak--destination icon)))
 
 (defun emacsvox-speak-mode-line (&optional buffer-info)
