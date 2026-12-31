@@ -68,7 +68,7 @@
     (emacsvox--help-printed-text (funcall original safe) safe sensitive)))
 
 (defun emacsvox-helpful--button (original text type &rest props)
-  "Retain buffer title marks on the button ORIGINAL builds from TEXT, TYPE and PROPS."
+  "Keep title marks on the button ORIGINAL builds from TEXT, TYPE and PROPS."
   (let ((button (apply original text type props)))
     (if-let* (((eq type 'helpful-buffer-button))
               (buffer (plist-get props 'buffer))

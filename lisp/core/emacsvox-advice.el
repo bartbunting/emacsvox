@@ -1460,17 +1460,17 @@ Pass ARGUMENTS through to the composer."
 (require 'emacsvox-advice-help)
 
 (advice-add
- 'help-do-xref :after #'emacsvox--advice-help-do-xref-after
+ 'help-do-xref :around #'emacsvox--help-xref
  '((name . emacsvox)))
 
 (advice-add
  'help-xref-go-back :after
- #'emacsvox--advice-help-xref-go-back-after
+ #'emacsvox--help-history-after
  '((name . emacsvox)))
 
 (advice-add
  'help-xref-go-forward :after
- #'emacsvox--advice-help-xref-go-forward-after
+ #'emacsvox--help-history-after
  '((name . emacsvox)))
 
 (emacsvox-advice--define-interactive-after-advice
@@ -1813,7 +1813,7 @@ can prevent COMMAND from exposing the whole buffer."
   (emacsvox-speak-mode-line))
 
 (advice-add
- 'help-form-show :after #'emacsvox--advice-help-form-show-after
+ 'help-form-show :around #'emacsvox--help-form
  '((name . emacsvox)))
 
 (defcustom emacsvox-speak-tooltips nil
@@ -3037,11 +3037,8 @@ TARGET identifies the browse command, and ARGUMENTS are passed unchanged."
 
 ;;; Help Navigation:
 
-(emacsvox-advice--define-interactive-after-advice
-    (help-goto-next-page help-goto-previous-page)
-    "Speak the destination after navigating between Help pages."
-  (emacsvox-icon 'scroll)
-  (emacsvox-speak-line))
+(dolist (target '(help-goto-next-page help-goto-previous-page))
+  (advice-add target :around #'emacsvox--help-page-move '((name . emacsvox))))
 
 ;;; C-x x commands
 

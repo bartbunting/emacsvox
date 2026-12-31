@@ -40,19 +40,6 @@
 (require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 
-(defun emacsvox--advice-help-do-xref-after (&rest _)
-  "Speak the Help reference just selected."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'item))
-
-(defun emacsvox--advice-help-xref-go-back-after (&rest _)
-  "Speak the Help reference reached by moving backward."
-  (emacsvox-speak-line))
-
-(defun emacsvox--advice-help-xref-go-forward-after (&rest _)
-  "Speak the Help reference reached by moving forward."
-  (emacsvox-speak-line))
-
 (defun emacsvox--advice-help-window-display-message-around
     (original &rest arguments)
   "Call ORIGINAL with Help window messages silenced."
@@ -285,7 +272,7 @@ SENSITIVE applies to the entire setting, including its saved form."
       (emacsvox-aural--feedback-argument value)
     value))
 
-;;; Apropos results
+;;; Help links, pages and Apropos results
 
 (declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
                   (module text facts occasion &optional icon))
@@ -305,6 +292,49 @@ SENSITIVE applies to the entire setting, including its saved form."
               ((not (equal state previous)))
               ((> (buffer-size (car state)) 0)))
     (get-buffer-window (car state) 'visible)))
+
+(defun emacsvox--help-xref-line (window &optional link)
+  "Read the destination in WINDOW without moving focus.
+For a LINK, use the item cue in place of the generic button confirmation."
+  (when (window-live-p window)
+    (with-selected-window window
+      (if (or (ems-interactive-p 'push-button) link)
+          (emacsvox--present-code-line 'help 'item)
+        (emacsvox-speak-line)))))
+
+(defun emacsvox--help-history-after (buffer)
+  "Read the position restored in BUFFER by a history key or button."
+  (emacsvox--help-xref-line (get-buffer-window buffer 'visible)))
+
+(defun emacsvox--help-xref (original pos function args)
+  "Read the page or source line reached by the Help link at POS.
+ORIGINAL calls FUNCTION with ARGS.  The history functions report
+their own restored position, including when called through a link."
+  (let* ((name (if (derived-mode-p 'help-mode) (buffer-name) "*Help*"))
+         (before (emacsvox--help-page-state name))
+         (window (selected-window)) (buffer (window-buffer)) (start (window-point)))
+    (prog1 (funcall original pos function args)
+      (unless (memq function '(help-xref-go-back help-xref-go-forward))
+        (emacsvox--help-xref-line
+         (or (emacsvox--help-page-window name before)
+             (when (or (not (eq window (selected-window)))
+                       (not (eq buffer (window-buffer)))
+                       (/= start (window-point)))
+               (selected-window)))
+         t)))))
+
+(defun emacsvox--help-page-move (original &rest args)
+  "Read a page reached by ORIGINAL with ARGS, or the end of Help."
+  (let ((start (point)))
+    (prog1 (apply original args)
+      (when (and (or (ems-interactive-p 'help-goto-next-page)
+                     (ems-interactive-p 'help-goto-previous-page))
+                 (/= start (point)))
+        (if (eobp)
+            (emacsvox-aural-submit
+             "No next page" :module 'help :occasion 'navigation
+             :facts '(:events (operation-failed)))
+          (emacsvox--present-code-line 'help 'scroll))))))
 
 (defun emacsvox--apropos-search (target original &rest arguments)
   "Announce the page actually displayed by TARGET.
@@ -479,12 +509,15 @@ TARGET identifies the key-description command."
 (defvar emacsvox--help-char-helpbuf " *Char Help*"
   "This is hard-coded in subr.el")
 
-(defun emacsvox--advice-help-form-show-after (&rest _)
-  "Speak displayed help form."
-  (when (buffer-live-p (get-buffer emacsvox--help-char-helpbuf))
-    (with-current-buffer emacsvox--help-char-helpbuf
-      (goto-char (point-min))
-      (emacsvox-speak-buffer))))
+(defun emacsvox--help-form (original &rest args)
+  "Read only a new character Help page displayed by ORIGINAL with ARGS."
+  (let ((before (emacsvox--help-page-state emacsvox--help-char-helpbuf)))
+    (prog1 (apply original args)
+      (when-let* ((window (emacsvox--help-page-window emacsvox--help-char-helpbuf before)))
+        (with-selected-window window
+          (save-excursion
+            (goto-char (point-min))
+            (emacsvox-speak-buffer)))))))
 
 (defun emacsvox--spoken-key-part (source name)
   "Keep SOURCE's explicit voice and recording marks on its spoken NAME."

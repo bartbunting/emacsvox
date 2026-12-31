@@ -20,11 +20,11 @@
      emacsvox--advice-describe-prefix-bindings-after)
     (isearch-describe-bindings :after
      emacsvox--advice-isearch-describe-bindings-after)
-    (help-do-xref :after emacsvox--advice-help-do-xref-after)
+    (help-do-xref :around emacsvox--help-xref)
     (help-xref-go-back :after
-     emacsvox--advice-help-xref-go-back-after)
+     emacsvox--help-history-after)
     (help-xref-go-forward :after
-     emacsvox--advice-help-xref-go-forward-after)
+     emacsvox--help-history-after)
     (help-view-source :after
      emacsvox--advice-help-view-source-after)
     (help-customize :after
@@ -46,8 +46,7 @@
      emacsvox--advice-view-emacs-news-after)
     (view-echo-area-messages :after
      emacsvox--advice-view-echo-area-messages-after)
-    (help-form-show :after
-     emacsvox--advice-help-form-show-after))
+    (help-form-show :around emacsvox--help-form))
   "Help commands using individually named native advice.")
 
 (defconst emacsvox-test--help-description-targets
@@ -127,21 +126,54 @@
       '((message "Displayed key bindings in help window")
         (icon help))))))
 
-(ert-deftest emacsvox-help-xref-feedback-remains-unconditional ()
-  "Help xref callbacks speak even without an interactive command marker."
-  (let ((ems--interactive-fn-name nil)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-help-do-xref-after)
-      (emacsvox--advice-help-xref-go-back-after)
-      (emacsvox--advice-help-xref-go-forward-after))
-    (should
-     (equal
-      (nreverse events)
-      '(speak-line (icon item) speak-line speak-line)))))
+(defun emacsvox-test--help-topic ()
+  "Sample Help page.
+Follow the link to `forward-char' on this line."
+  nil)
+
+(ert-deftest emacsvox-help-links-read-the-right-window-once ()
+  "Follow a link and restore each page by button or history callback."
+  (emacsvox-test--help-pages
+   (lambda ()
+     (let ((source (current-buffer)))
+       (insert "Unrelated")
+       (let ((out (emacsvox-test--command-output
+                   (lambda () (interactive)
+                     (help-do-xref nil #'describe-function '(emacsvox-test--help-topic))))))
+         (should (string-search "emacsvox-test--help-topic" (car out)))
+         (should-not (string-search "Unrelated" (car out)))
+         (should (eq (window-buffer) source)))
+       (pop-to-buffer "*Help*")
+       (goto-char (point-min))
+       (search-forward "Follow the link to")
+       (search-forward "forward-char")
+       (backward-char)
+       (let ((saved (point)))
+         (dolist (page '("forward-char" "Follow the link"))
+           (let* ((wire (car (emacsvox-test--command-output #'push-button)))
+                  (stop (string-search "s\n" wire))
+                  (cue (string-search "/item." wire)))
+             (should (and stop cue (< stop cue)))
+             (should-not (string-search "s\n" wire (1+ stop)))
+             (should-not (string-search "/item." wire (1+ cue)))
+             (should (string-search page wire)))
+           (when (equal page "forward-char")
+             (search-forward help-back-label)
+             (backward-char)))
+         (should (= saved (point)))
+         (select-window (get-buffer-window source))
+         ;; Following Back saved point on the button itself.
+         (dolist (step '((help-xref-go-forward "back")
+                         (help-xref-go-back "Follow the link")))
+           (let ((wire (car (emacsvox-test--command-output
+                             (lambda () (interactive) (funcall (car step) "*Help*"))))))
+             (should (string-search (cadr step) wire))
+             (should-not (string-search "Unrelated" wire))
+             (should (eq (window-buffer) source))))
+         (should (= saved (window-point (get-buffer-window "*Help*")))))
+       (should-not
+        (cadr (emacsvox-test--command-output
+               (lambda () (interactive) (help-do-xref nil #'ignore nil)))))))))
 
 (ert-deftest emacsvox-help-source-feedback-is-target-aware ()
   "Only interactive source viewing speaks its line before the open icon."
@@ -275,11 +307,11 @@
       (nreverse events)
       '(speak-help)))))
 
-(defun emacsvox-test--apropos-pages (test)
+(defun emacsvox-test--help-pages (test)
   "Run TEST with fresh Apropos and Help buffers and a single window."
   (require 'apropos)
   (require 'emacsvox-test-speech)
-  (let* ((names '("*Apropos*" "*Help*"))
+  (let* ((names (list "*Apropos*" "*Help*" emacsvox--help-char-helpbuf))
          (old (mapcar #'get-buffer names))
          (apropos-do-all nil) (apropos-sort-by-scores nil)
          (help-window-select nil) (emacsvox-speak-messages nil))
@@ -298,7 +330,7 @@
 
 (ert-deftest emacsvox-apropos-announces-only-new-results ()
   "An unsuccessful search can leave a previous page on display."
-  (emacsvox-test--apropos-pages
+  (emacsvox-test--help-pages
    (lambda ()
      (let ((source (current-buffer)))
        (dolist (match '(nil t nil t))
@@ -339,7 +371,7 @@
 
 (ert-deftest emacsvox-apropos-keeps-local-marks-and-omits-concealed-fields ()
   "Check the actual search match separately from the global value preview."
-  (emacsvox-test--apropos-pages
+  (emacsvox-test--help-pages
    (lambda ()
      (let ((source (current-buffer)))
        (dolist (concealed '(nil t))
@@ -388,7 +420,7 @@
 
 (ert-deftest emacsvox-apropos-protects-variable-preview-and-expansion ()
   "A name search prints a separate preview with a button for long values."
-  (emacsvox-test--apropos-pages
+  (emacsvox-test--help-pages
    (lambda ()
      (let ((source (current-buffer))
            (variable 'emacsvox-test--apropos-fruit)
@@ -472,25 +504,17 @@
       '((icon open-object)
         (message "Displayed messages in other window."))))))
 
-(ert-deftest emacsvox-help-form-speaks-private-buffer-from-start ()
-  "The internal help callback speaks its live private buffer from point-min."
-  (let ((help-buffer (get-buffer-create emacsvox--help-char-helpbuf))
-        observations)
-    (unwind-protect
-        (progn
-          (with-current-buffer help-buffer
-            (erase-buffer)
-            (insert "Character help")
-            (goto-char (point-max)))
-          (cl-letf (((symbol-function 'emacsvox-speak-buffer)
-                     (lambda ()
-                       (push
-                        (list (current-buffer) (point))
-                        observations))))
-            (emacsvox--advice-help-form-show-after))
-          (should
-           (equal observations (list (list help-buffer 1)))))
-      (kill-buffer help-buffer))))
+(ert-deftest emacsvox-help-form-speaks-only-the-new-page ()
+  "A form with no display must leave an older character Help page alone."
+  (emacsvox-test--help-pages
+   (lambda ()
+     (let ((help-form "Character help")
+           (command (lambda () (interactive) (help-form-show))))
+       (should (string-search "Character help" (car (emacsvox-test--command-output command))))
+       (with-current-buffer emacsvox--help-char-helpbuf (goto-char (point-max)))
+       (setq help-form nil)
+       (should-not (cadr (emacsvox-test--command-output command)))
+       (with-current-buffer emacsvox--help-char-helpbuf (should (eobp)))))))
 
 (defun emacsvox-test--check-brief-help (command check)
   "Verify that COMMAND reports its own message satisfying CHECK."

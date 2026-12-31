@@ -27,10 +27,8 @@
      emacsvox--advice-text-property-search-backward-filter-return)
     (text-property-search-forward :filter-return
      emacsvox--advice-text-property-search-forward-filter-return)
-    (help-goto-next-page :after
-     emacsvox--advice-help-goto-next-page-after)
-    (help-goto-previous-page :after
-     emacsvox--advice-help-goto-previous-page-after)
+    (help-goto-next-page :around emacsvox--help-page-move)
+    (help-goto-previous-page :around emacsvox--help-page-move)
     (ielm :after emacsvox--advice-ielm-after)
     (where-is :around emacsvox--advice-where-is-around)
     (find-tag :after emacsvox--advice-find-tag-after)
@@ -182,20 +180,30 @@
       (nreverse events)
       '((icon warn-user) speak-line)))))
 
-(ert-deftest emacsvox-help-page-feedback-is-target-aware ()
-  "Only the matching interactive Help page command speaks its destination."
-  (let ((ems--interactive-fn-name 'help-goto-previous-page)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events))))
-      (emacsvox--advice-help-goto-next-page-after)
-      (emacsvox--advice-help-goto-previous-page-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon scroll) speak-line)))))
+(ert-deftest emacsvox-help-pages-report-moves-and-the-last-page ()
+  "Scroll to the correct line once, keeping a boundary distinct from a page."
+  (require 'emacsvox-test-speech)
+  (require 'help-mode)
+  (with-temp-buffer
+    (insert "First page\nParagraph\n\f\nNext page\nLast paragraph\n")
+    (help-mode)
+    (goto-char (point-min))
+    (let ((emacsvox-speak-messages nil))
+      (dolist (step '((help-goto-next-page "Next page")
+                      (help-goto-next-page "No next page" end)
+                      (help-goto-next-page nil)
+                      (help-goto-previous-page "Next page")
+                      (help-goto-previous-page "First page")
+                      (help-goto-previous-page nil)))
+        (let* ((out (emacsvox-test--command-output (car step)))
+               (wire (car out)) (stop (string-search "s\n" wire))
+               (cue (string-search "/scroll." wire)))
+          (if (cadr step)
+              (progn
+                (should (string-search (cadr step) wire))
+                (if (nth 2 step) (should-not cue)
+                  (should (and stop cue (< stop cue)))))
+            (should-not (cadr out))))))))
 
 (ert-deftest emacsvox-ielm-feedback-configures-and-speaks-header ()
   "Interactive IELM startup sets its header and speaks it in order."
