@@ -462,4 +462,28 @@
           (emacsvox-test--check-live-only out "Peach")
           (should-not (string-search "Mute" (car out))))))))
 
+(ert-deftest emacsvox-ses-confirmation-preserves-marks-and-the-answer ()
+  "Keep marked words out of saved speech when declining an unknown formula."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-ses-test--sheet)
+      (let* ((use-dialog-box nil) (last-nonmenu-event ?n)
+             (y-or-n-p-use-read-key nil) (safe-functions nil)
+             (unread-command-events '(?n))
+             (accepted 'pending)
+             (out (emacsvox-test--command-output
+                   (lambda ()
+                     (interactive)
+                     (setq accepted
+                           (ses-warn-unsafe
+                            (list 'emacsvox-ses-test-unknown
+                                  (propertize "Pears" 'secret t)
+                                  (propertize "Mute" 'personality 'inaudible))
+                            'unsafep))))))
+        (should-not accepted)
+        (should (string-search "might be unsafe" (car out)))
+        (emacsvox-test--check-live-only out "Pears")
+        (should-not (string-search "Mute" (car out)))))))
+
 (provide 'emacsvox-ses-tests)

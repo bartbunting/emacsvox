@@ -403,6 +403,19 @@ Move by STEP until reaching a selectable column or the edge."
             (setq pending (append item pending)))))))
     (nreverse strings)))
 
+(defun emacsvox-ses--confirm (original formula checker)
+  "Keep the marks on FORMULA in the question from ORIGINAL and CHECKER."
+  (let ((values (emacsvox-ses--literals formula))
+        (ask (symbol-function 'y-or-n-p)))
+    (if (not (cl-some #'emacsvox-ses--marked-value-p values))
+        (funcall original formula checker)
+      (cl-letf (((symbol-function 'y-or-n-p)
+                 (lambda (prompt)
+                   (funcall ask (emacsvox-ses--printed prompt values)))))
+        (funcall original formula checker)))))
+
+(advice-add 'ses-warn-unsafe :around #'emacsvox-ses--confirm)
+
 (defun emacsvox-ses--restore-literal (literal source)
   "Keep marks from SOURCE on LITERAL without rewriting existing properties."
   (when (equal source literal)
