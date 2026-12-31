@@ -187,6 +187,93 @@ including on continuation lines."
 (push '(haskell-sort-imports-collect-imports :around emacsvox-haskell--sort-source)
       emacsvox-haskell--advice)
 
+(defun emacsvox-haskell--marked-p (start end)
+  "Check START through END for marks that could survive formatting."
+  (or (cl-some (lambda (prop) (text-property-not-all start end prop nil))
+               '(secret emacsvox--overlay-secret emacsvox-aural--password-source personality))
+      (cl-some (lambda (ov) (overlay-get ov 'secret)) (overlays-in start end))))
+
+(defun emacsvox-haskell--format-fields (visit &optional fields)
+  "Call VISIT with the key and bounds of each field in marked rows.
+With FIELDS, revisit just the rows recorded before formatting.
+Stylish Haskell can move the qualified keyword, reorder imports,
+merge their members and change padding.  Match members within
+the same import group and header.  For ordinary lines, keep
+equal rows and repeated words separate."
+  (save-excursion
+    (save-match-data
+      (goto-char (point-min))
+      (let ((case-fold-search nil) (group 0) in-group
+            (rows (make-hash-table :test #'equal)))
+        (while (< (point) (point-max))
+          (let* ((import (looking-at "import[ \t]"))
+                 (end (save-excursion
+                        (when import
+                          (while (looking-at ".*\n[ \t]+[^ \t\n]") (forward-line 1)))
+                        (pos-eol)))
+                 (body (and import (save-excursion (search-forward "(" end t))))
+                 (header (buffer-substring-no-properties (point) (if body (1- body) end)))
+                 (row (if import
+                          (let ((words (split-string header)))
+                            (unless in-group (cl-incf group))
+                            (list group (not (null body)) (and (member "qualified" words) t)
+                                  (remove "qualified" words)))
+                        (setq header (replace-regexp-in-string "[ \t]+" "" header))
+                        (cons header (cl-incf (gethash header rows 0)))))
+                 (index 0))
+            (setq in-group import)
+            (when (if fields (gethash row fields) (emacsvox-haskell--marked-p (point) end))
+              (while (re-search-forward "[[:alnum:]_']+\\|[^ \t\n]" end t)
+                (let* ((word (match-string-no-properties 0))
+                       (slot (unless (or (and body (>= (match-beginning 0) body))
+                                         (and import (equal word "qualified")))
+                               (cl-incf index))))
+                  (save-match-data
+                    (funcall visit (list row slot word) (match-beginning 0) (point))))))
+            (goto-char end)
+            (forward-line 1)))))))
+
+(defun emacsvox-haskell--format-marks ()
+  "Collect explicit masks and voices before replacing formatted text."
+  (when (emacsvox-haskell--marked-p (point-min) (point-max))
+    (let ((fields (make-hash-table :test #'equal)))
+      (emacsvox-haskell--format-fields
+       (lambda (key start end)
+         (let* ((word (gethash key fields (nth 2 key)))
+                (copy (emacsvox--protect-choice-text word start end)))
+           (unless (eq word copy)
+             (puthash (car key) t fields)
+             (puthash key copy fields)))))
+      (unless (zerop (hash-table-count fields)) fields))))
+
+(defun emacsvox-haskell--present-edit (icon phase)
+  "Read the resulting line with ICON at PHASE."
+  (emacsvox-aural-call-with-submission
+   #'emacsvox-speak--present-physical-line
+   :arguments (list nil (list (emacsvox-aural-compatibility-icon icon phase)))
+   :module 'haskell :occasion 'edit :facts '(:events (object-changed))))
+
+(defun emacsvox-haskell--stylish (original &rest args)
+  "Restore marks after ORIGINAL replaces the buffer, including on save."
+  (let* ((interactive-p (ems-interactive-p 'haskell-mode-stylish-buffer))
+         (tick (buffer-chars-modified-tick))
+         (before (and interactive-p (buffer-hash)))
+         (fields (emacsvox-haskell--format-marks)))
+    (prog1 (apply original args)
+      (when (/= tick (buffer-chars-modified-tick))
+        (when fields
+          (emacsvox-haskell--format-fields
+           (lambda (key start end)
+             (when-let* ((word (gethash key fields)))
+               (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords word))
+               (emacsvox--restore-inserted-voices start end word)))
+           fields))
+        (when (and before (not (equal before (buffer-hash))))
+          (emacsvox-haskell--present-edit 'task-done 'after))))))
+
+(push '(haskell-mode-stylish-buffer :around emacsvox-haskell--stylish)
+      emacsvox-haskell--advice)
+
 (defvar emacsvox-haskell--navigating nil
   "Non-nil while a Haskell lookup owns any interactive tag fallback.")
 
@@ -350,10 +437,7 @@ Space restores the REPL window as soon as the preview finishes."
                (or (not before) (not (equal before (buffer-hash)))))
           (save-excursion
             (when first (goto-char first))
-            (emacsvox-aural-call-with-submission
-             #'emacsvox-speak--present-physical-line
-             :arguments (list nil (list (emacsvox-aural-compatibility-icon icon phase)))
-             :module 'haskell :occasion 'edit :facts '(:events (object-changed)))))
+            (emacsvox-haskell--present-edit icon phase)))
          ((and (/= start (point)) (eq icon 'select-object))
           (emacsvox--present-code-line 'haskell icon phase)))))))
 

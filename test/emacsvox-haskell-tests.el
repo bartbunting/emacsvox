@@ -199,6 +199,44 @@
         (should (string-search "task-done" (car out)))
         (should (= 1 (length (cadr out))))))))
 
+(ert-deftest emacsvox-haskell-stylish-imports-keep-their-own-marks ()
+  "Keep masks through import merging without marking a separate declaration."
+  (dolist (interactive-p '(nil t))
+    (with-temp-buffer
+      (haskell-mode)
+      (setq-local voice-lock-mode t)
+      (insert "module Fruit where\n\nimport Feed(Pears, Apple)\nimport Feed (Berry, Pears)\n"
+              "import Box (peel,\n            Pears)\nimport "
+              (propertize "Mute" 'personality 'inaudible)
+              " qualified as M\n\nimport Feed (Pears)\n\nfoo = \"Pears\"\n")
+      (goto-char 1)
+      (search-forward "Pears")
+      (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+      (goto-char 1) (forward-line 2)
+      (let ((formatted (concat "module Fruit where\n\nimport Box  (Pears, peel)\n"
+                               "import Feed (Apple, Berry, Pears)\nimport qualified Mute as M\n"
+                               "\nimport Feed (Pears)\n\nfoo = \"Pears\"\n"))
+            (haskell-stylish-on-save t) (emacsvox-show-point nil))
+        (cl-letf (((symbol-function 'haskell-mode-buffer-apply-command)
+                   (lambda (&rest _)
+                     (erase-buffer) (insert formatted)
+                     (goto-char 1) (forward-line 2))))
+          (if interactive-p
+              (let ((out (emacsvox-test--command-output 'haskell-mode-stylish-buffer)))
+                (should (= 1 (length (cadr out))))
+                (should (string-search "/task-done." (car out)))
+                (should-not (cadr (emacsvox-test--command-output 'haskell-mode-stylish-buffer))))
+            (haskell-mode-before-save-handler)))
+        (should (equal (buffer-string) formatted))
+        (should (= 3 (line-number-at-pos)))
+        (dolist (kind '(public private mute public public))
+          (re-search-forward "Pears\\|Mute")
+          (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
+            (pcase kind
+              ('private (emacsvox-test--check-live-only out "Pears"))
+              ('mute (should-not (string-search "Mute" (car out))))
+              ('public (should (string-search "Pears" (caddr out)))))))))))
+
 (ert-deftest emacsvox-haskell-import-edits-confirm-one-change ()
   "Sorting and the combined command report the final declaration once."
   (dolist (cmd '(haskell-sort-imports haskell-mode-format-imports))
