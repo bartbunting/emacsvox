@@ -140,13 +140,15 @@ keys to spoken labels for actions such as anonymous functions."
 ;;; Automatic navigation hints
 
 (defvar emacsvox-hydra--hint nil
-  "How to speak the navigation hint being displayed.")
+  "How to speak the shortcut hint being displayed.")
 
 (defun emacsvox-hydra--show-hint (original hint caller)
   "Display HINT with ORIGINAL after the action taken in CALLER.
 Keep the action audible on a shared speaker.  An explicit Help
 request already reads the entire menu."
-  (if (not (memq caller '(emacsvox-muggles-view emacsvox-muggles-navigate)))
+  (if (not (memq caller '(emacsvox-muggles-view emacsvox-muggles-navigate
+                          emacsvox-muggles-brightness emacsvox-muggles-hideshow
+                          emacsvox-muggles-toggle-option emacsvox-muggles-undo-only/undo-redo)))
       (funcall original hint caller)
     (let* ((map (symbol-value (intern (format "%s/keymap" caller))))
            (review (eq real-this-command (lookup-key map "?")))

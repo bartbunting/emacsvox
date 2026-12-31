@@ -381,6 +381,33 @@
     (should emacsvox-muggles--session)
     (should-not emacsvox-muggles-preferences)))
 
+(ert-deftest emacsvox-muggles-legacy-help-names-actions-with-messages-off ()
+  "Read each legacy shortcut menu's actions when visual hints are abbreviated."
+  (emacsvox-optional-module-test-load
+   (concat "emacsvox-muggles" emacsvox-muggles-test--suffix)
+   '(progn
+      (require 'package) (package-initialize)
+      (require 'ert) (require 'cl-lib)
+      (require 'emacsvox-preamble) (require 'emacsvox-loaddefs)
+      (require 'emacsvox-advice))
+   '(let ((emacsvox-speak-messages nil) (hydra-hint-display-type 'message)
+          (hydra-is-helpful nil) (abbrev-mode t) spoken)
+      (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                ((symbol-function 'tts-stop) #'ignore)
+                ((symbol-function 'tts-speak) #'ignore)
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (setq spoken text))))
+        (dolist (menu '((emacsvox-muggles-brightness/keymap "space" "brighter")
+                        (emacsvox-muggles-hideshow/keymap "hide block" "show block")
+                        (emacsvox-muggles-toggle-option/keymap "abbrev mode t" "Lispy")
+                        (emacsvox-muggles-undo-only/undo-redo/keymap "backslash" "undo redo")))
+          (setq spoken nil)
+          (call-interactively (lookup-key (symbol-value (car menu)) "?"))
+          (should (string-search "question" spoken))
+          (should (string-search (cadr menu) spoken))
+          (should (string-search (nth 2 menu) spoken))
+          (when hydra-curr-map (hydra-keyboard-quit)))))))
+
 (ert-deftest emacsvox-muggles-options-report-both-editing-modes ()
   "Check all four mode combinations and a missing second command."
   (emacsvox-optional-module-test-load

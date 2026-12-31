@@ -112,7 +112,7 @@
    :pre emacsvox-hydra-pre
    :post emacsvox-hydra-post)
   "Brightness "
-  ("?" (emacsvox-hydra-self-help "emacsvox-muggles-brightness") "Help")
+  ("?" (emacsvox-hydra--binding-help "emacsvox-muggles-brightness") "Help")
   ("s" light-set "set")
   ("g" light-get "Get")
   ("t" emacsvox-hydra-toggle-talkative)
@@ -144,7 +144,7 @@
                (hs-minor-mode 1))
              :pre emacsvox-hydra-pre :post emacsvox-hydra-post :color blue)
             "Hideshow"
-            ("?" (emacsvox-hydra-self-help "emacsvox-muggles-hideshow"))
+            ("?" (emacsvox-hydra--binding-help "emacsvox-muggles-hideshow"))
             ("h" hs-hide-block)
             ("s" hs-show-block)
             ("H" hs-hide-all)
@@ -184,6 +184,16 @@ are off, toggle both together."
     (t "Lispy and Smartparens are off"))
    nil 'state-change 'button))
 
+(defun emacsvox-muggles--option-help ()
+  "Read each option with its key and the values in the current hint."
+  (emacsvox-hydra--binding-help
+   "emacsvox-muggles-toggle-option"
+   (list (cons "a" (format "abbrev mode %s" abbrev-mode))
+         (cons "d" (format "debug on error %s" debug-on-error))
+         (cons "g" (format "debug on quit %s" debug-on-quit))
+         (cons "h" (format "Hydra hints %s" hydra-is-helpful))
+         '("p" . "toggle Lispy and Smartparens"))))
+
 (global-set-key
  (kbd "C-c o")
  (defhydra
@@ -203,7 +213,7 @@ _g_ debug-on-quit:    %`debug-on-quit
 _h_ hydra-is-helpful    %`hydra-is-helpful
 _p_ emacsvox-muggles-lispy-or-sp:
 "
-  ("?" (emacsvox-hydra-self-help "emacsvox-muggles-toggle-option"))
+  ("?" (emacsvox-muggles--option-help))
   ("a" (call-interactively #'abbrev-mode))
   ("d" (call-interactively #'toggle-debug-on-error))
   ("g"  (call-interactively #'toggle-debug-on-quit))
@@ -235,7 +245,7 @@ _p_ emacsvox-muggles-lispy-or-sp:
                (emacsvox-hydra-pre))
              :post emacsvox-hydra-post)
   "Undo"
-  ("?" (emacsvox-hydra-self-help "emacsvox-muggles-undo-only/undo-redo"))
+  ("?" (emacsvox-hydra--binding-help "emacsvox-muggles-undo-only/undo-redo"))
   ("/" undo-only nil)
   ("\\" undo-redo nil)))
 
