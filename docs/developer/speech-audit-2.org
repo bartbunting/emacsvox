@@ -49,8 +49,9 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][group 4, windows and Help]] with window selection, tab
-   switches and jumps to a visible label. Review [[*Windows, position and status][window feedback]].
+1. Continue [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][group 4, windows and Help]] with Help links, manual
+   pages and shortcuts. See the [[file:speech-audit-packages.org][package index]] for the full list.
+   Listen to [[*Selecting, rearranging and closing windows][window commands]], [[*Tabs and Tab Switcher][tabs]], [[*Avy jumps and copies][Avy]] and [[*EXWM windows and workspaces][EXWM]].
    Listen to [[*Magit][Magit]], [[*Forge lists and drafts][Forge]], [[*Comparing changes][comparisons]], [[*Package Menu][Package Menu]] and [[*Tabulated List cells][Tabulated List cells]].
    Listen to [[*Racket source and Help][Racket source and Help]], [[*Sage input and results][Sage input and results]] and [[*SQL statements and submissions][SQL statements and submissions]].
    Listen to [[*YAML, formatting and Tab][YAML and Tab]] and [[*Lispy][Lispy]] with typing echo on and off.
@@ -73,8 +74,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    commands. Use the existing progress cue and launch text for
    confirmed builds, tests, runs and background shell jobs. Use
    the existing send cues for equivalent interactive submissions
-   after dispatch succeeds. Confirm new announcements, voices,
-   tones, icons and rule fields outside that scope.
+   after dispatch succeeds. Use existing window and tab cues for
+   successful changes. Confirm new announcements, voices, tones,
+   icons and rule fields outside that scope.
 2. Return to [[*Flashcard checks to finish][Org SRS]] and listen to [[*Orgalist in text and mail][Orgalist]] in drafts.
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
    listening checks. Then work through the specialist tools.
@@ -6240,6 +6242,76 @@ check the output file and whether a requested load took place.
 (=398d1b277=)
 
 * Windows, position and status
+
+** Selecting, rearranging and closing windows
+
+Windmove can swap buffers or delete a neighbour without moving point.
+Ace Window can do the same through a prefix or a dispatch key. Check
+the resulting windows and buffers before speaking. A refused deletion
+or a wrapped move back to the same window gets no success cue.
+(=6d82eaf55=)
+
+Frame and window selection now use the new view. Repeating a command
+on the only frame leaves speech alone. Check ~M-r~ at the top, middle
+and bottom, and with a numeric prefix. A scroll or a jump reads the
+destination once if it changed. (=e48b0ebc0=)
+
+Check ordinary and root splits, state swaps, closing a frame and
+closing all windows for a buffer. A protected view can stay open
+after the command returns. This also applies to Help, Dired, Ibuffer,
+Buffer Menu and completion windows. Repeating a buffer selection
+should leave the current reading alone. (=7422da9c3=, =81d2fa980=)
+
+** Tabs and Tab Switcher
+
+Listen after creating, selecting, moving, closing and restoring a tab.
+Check a cancelled close and a title containing a marked word. A
+successful action gives one cue. Switching tabs from a Magit section
+must leave the section fold alone. (=d7bbad98b=, =46263f506=)
+
+In Tab Switcher, check the current row before the command hint. A
+flagged row should say “Marked for deletion”. Repeating the same flag
+or attempting to remove a protected tab must not claim another edit.
+Check Return and the name of the selected buffer. (=79bf7c494=)
+
+Avoid a zero prefix on =tab-bar-move-tab-to-frame=. In disposable
+frames, Emacs 30.2 and 31 closed the source frame and replaced the
+destination list with two copies of the source title. This also
+happened without Emacsvox. The speech check covers the closed frame.
+Emacs still controls the transfer.
+
+** Avy jumps and copies
+
+Avy can change windows without changing the numeric position. It also
+replaces the repeat command after a search. Read a real destination
+once, including on repeat and return. Leave a cancelled search, a
+miss and an unchanged position to Avy. For several matches, Avy
+displays the labels. Speech still lacks the association between a
+label and its target.
+
+Check line and region copies above and below point and across windows.
+Explicit voices and privacy marks travel with the text. A fold stays
+with the source. A read-only copy must not sound like a deletion.
+A dispatch action can echo a rejected copy or read an unrelated kill.
+Use the accepted text for its confirmation. Avy itself can still yank
+an earlier entry if a copy filter refuses the new text before a yank
+or teleport. (=633d6d110=)
+
+** EXWM windows and workspaces
+
+Check input mode, floating windows, full screen and the mode line.
+A command outside an X client can return without doing anything.
+A window can have its own mode line and a keyboard toggle can call
+another interactive command. Confirm only the resulting change once.
+Keep the original window for the check when hiding it changes focus.
+
+The minibuffer reads each workspace question once. Listen for the
+configured workspace label and frame title after switches, moves,
+swaps, creation and deletion. Check a protected title in the record.
+The checks used EXWM 0.35 and a local X client on a private display.
+The single monitor refused deletion. Simulating a second active
+monitor allowed the real deletion to complete. Repeat on physical
+displays with speech. (=02cd3f2ff=)
 
 ** Returning from Help
 

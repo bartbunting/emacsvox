@@ -389,11 +389,11 @@ speaking. Test repeated moves, boundary sounds, hidden windows, exit,
 prefix Help and the last page. Include process identity, list sorting,
 window tones, and manual pages.
 
-Recheck changes in =advice-windows=, =speak-windows=, =speak-status=,
-=advice-help=, =which-key=, =info=, =woman=, =proced=, =transient=.
+Listen to [[file:speech-audit-2.org::*Selecting, rearranging and closing windows][Windmove and Ace Window]], [[file:speech-audit-2.org::*Tabs and Tab Switcher][Tab Switcher]], [[file:speech-audit-2.org::*Avy jumps and copies][Avy]] and [[file:speech-audit-2.org::*EXWM windows and workspaces][EXWM]].
+Include window location cues and protected titles.
 
-Also check =ace-window=, =windmove=, =tab-bar=, =exwm=, =avy=,
-=helpful=, =muggle-info=, =muggle-navigate=, =man=, =view=,
+Continue with =advice-help=, =helpful=, =which-key=, =info=,
+=woman=, =proced=, =transient=, =muggle-info=, =muggle-navigate=, =man=, =view=,
 =muggle-view=, [[file:speech-audit-2.org::*Tabulated List cells][Tabulated List cells]], =keymap=, =hydra=, =muggles-core=,
 =muggles=, =muggles-ui=, =extra-muggles=.
 
