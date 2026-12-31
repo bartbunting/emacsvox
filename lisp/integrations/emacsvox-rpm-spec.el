@@ -34,6 +34,7 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-advice-messages)
+(require 'emacsvox-advice-search)
 
 (defvar compilation-start-hook)
 
@@ -69,14 +70,25 @@
       (push (list target :after advice-function)
             emacsvox-rpm-spec--advice))))
 
-(defvar emacsvox-replace--value-depth)
-
 (defun emacsvox-rpm-spec--tag-value (original &rest args)
-  "Keep speech marks on the tag value read by ORIGINAL with ARGS."
+  "Keep speech marks on the tag or option read by ORIGINAL with ARGS."
   (let ((emacsvox-replace--value-depth (1+ (minibuffer-depth))))
     (apply original args)))
 
-(push '(rpm-change :around emacsvox-rpm-spec--tag-value) emacsvox-rpm-spec--advice)
+(dolist (target '(rpm-change rpm-change-buildroot-option
+                  rpm-change-target-option rpm-change-timecheck-option))
+  (push (list target :around #'emacsvox-rpm-spec--tag-value)
+        emacsvox-rpm-spec--advice))
+
+(defun emacsvox-rpm-spec--completed-value (original &rest args)
+  "Keep the speech marks on the value completed by ORIGINAL with ARGS."
+  ;; Change Group uses the original match again after completion.
+  (save-match-data
+    (emacsvox-replace--read-template
+     (lambda () (emacsvox-replace--mark-template (apply original args))))))
+
+(push '(rpm-completing-read :around emacsvox-rpm-spec--completed-value)
+      emacsvox-rpm-spec--advice)
 
 (defun emacsvox-rpm-spec--insert (target original &rest args)
   "Report an entry inserted or replaced by TARGET through ORIGINAL with ARGS."

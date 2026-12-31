@@ -111,5 +111,51 @@
                   (should-not (string-search "Mute" (car out)))
                   (when append-text (should (string-search "abc" (car out)))))))))))))
 
+(ert-deftest emacsvox-rpm-spec-group-completion-keeps-replacement-bounds ()
+  "Completion may use its own match before the group is replaced."
+  (with-temp-buffer
+    (insert "Name: Fruit\nGroup: Apples\nVersion: 1\n")
+    (goto-char 1)
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (&rest _)
+                 (string-match "blue" "red blue")
+                 "Oranges")))
+      (emacsvox-test--command-output 'rpm-change-group))
+    (should (equal (buffer-string) "Name: Fruit\nGroup: Oranges\nVersion: 1\n"))))
+
+(ert-deftest emacsvox-rpm-spec-graphical-groups-and-options-keep-marks ()
+  "Keep speech marks on a completed group and an edited build option."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (case '((rpm-change-group) (rpm-change-buildroot-option rpm-spec-buildroot)
+                    (rpm-change-target-option rpm-spec-target)
+                    (rpm-change-timecheck-option rpm-spec-timecheck)))
+      (dolist (keys '("RET" "a b c RET"))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "Group: Pears Mute")
+          (overlay-put (make-overlay 8 13) 'secret t)
+          (put-text-property 14 18 'personality 'inaudible)
+          (goto-char 1)
+          (let* ((initial (concat (propertize "Pears" 'secret t) " "
+                                  (propertize "Mute" 'personality 'inaudible)))
+                 (rpm-spec-buildroot initial) (rpm-spec-timecheck initial)
+                 (rpm-spec-target initial)
+                 (minibuffer-history nil) (emacsvox-show-point nil)
+                 (voice-lock-mode t)
+                 (unread-command-events (append (kbd keys) '(7 7))))
+            (emacsvox-test--command-output (car case))
+            (dolist (value (list (car minibuffer-history)
+                                 (if (cadr case) (symbol-value (cadr case))
+                                   (buffer-substring 8 (point-max)))))
+              (should (equal value (if (equal keys "RET") "Pears Mute" "Pears Muteabc")))
+              (with-temp-buffer
+                (setq-local voice-lock-mode t)
+                (insert value)
+                (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
+                  (emacsvox-test--check-live-only out "Pears")
+                  (should-not (string-search "Mute" (car out)))
+                  (unless (equal keys "RET") (should (string-search "abc" (car out)))))))))))))
+
 (provide 'emacsvox-rpm-spec-tests)
 ;;; emacsvox-rpm-spec-tests.el ends here
