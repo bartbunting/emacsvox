@@ -53,6 +53,8 @@ Return the context and events of the close cue."
       (with-temp-buffer
         (set-window-buffer target (current-buffer))
         (set-window-dedicated-p target t)
+        ;; Emacs 30 can reuse a window with an earlier return destination.
+        (set-window-parameter target 'quit-restore nil)
         (select-window target)
         (let ((major-mode mode) (quit-window-kill-buffer nil))
           (cl-letf (((symbol-function 'emacsvox-icon)
