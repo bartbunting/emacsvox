@@ -285,7 +285,7 @@ An active selection or a prefix for a pair command asks for a wrap."
 
 (defun emacsvox-lispy--structure-feedback (target changed)
   "Read the result of TARGET, giving edit cues only for CHANGED text."
-  (let* ((formatting (memq target '(lispy-tab lispy-fill lispy-oneline
+  (let* ((formatting (memq target '(lispy-tab lispy-fill lispy-space lispy-oneline
                                    lispy-string-oneline lispy-multiline
                                    lispy-alt-multiline)))
          (emacsvox-show-point (if formatting emacsvox-show-point t))
@@ -429,14 +429,60 @@ the replacement as a whole when the original offsets are ambiguous."
   (push (list target :around (apply-partially #'emacsvox-lispy--rewrite-around target))
         emacsvox-lispy--advice))
 
-(defun emacsvox-lispy--newline-feedback ()
-  "Speak the new Lispy line."
-  (let ((emacsvox-show-point t))
-    (emacsvox-speak-line)))
+(declare-function lispy--in-string-or-comment-p "lispy" ())
 
-(emacsvox-lispy--register-after-group
- '(lispy-newline-and-indent lispy-newline-and-indent-plain)
- #'emacsvox-lispy--newline-feedback)
+(defun emacsvox-lispy--space (original arg)
+  "Follow the effect of Space with ARG, leaving ordinary typing to ORIGINAL."
+  (cond
+   ((or (not (eq ems--interactive-fn-name 'lispy-space))
+        (bound-and-true-p edebug-active))
+    (funcall original arg))
+   ((region-active-p) (emacsvox-lispy--type 'lispy-space original arg))
+   ((and (memq arg '(2 3 4)) (not (save-match-data (lispy--in-string-or-comment-p))))
+    (if (= arg 4) (emacsvox-lispy--newline 'lispy-space original arg)
+      (emacsvox-lispy--structure-around 'lispy-space original arg)))
+   ((and (not (memq arg '(2 3 4)))
+         (eq (char-syntax (preceding-char)) ?\()
+         (looking-at-p "[[:space:]]"))
+    (let ((emacsvox-aural-submission-module 'lispy))
+      (emacsvox--deletion-around 'lispy-space original (list arg) nil
+                                 #'emacsvox--present-whitespace-deletion)))
+   (t (funcall original arg))))
+
+(push '(lispy-space :around emacsvox-lispy--space) emacsvox-lispy--advice)
+
+(defun emacsvox-lispy--open-line (original arg)
+  "Report the number of lines ORIGINAL opens above or below a form with ARG."
+  (if (not (ems-interactive-p 'lispy-open-line))
+      (funcall original arg)
+    (let ((emacsvox-aural-module 'lispy) (count (abs arg)))
+      (prog1 (emacsvox-lispy--edit original (list arg))
+        (when (> count 0)
+          (emacsvox--speak-region-result
+           (if (= count 1) "Inserted a line break" (format "Inserted %d line breaks" count))
+           'edit 'line-created 'open-object))))))
+
+(push '(lispy-open-line :around emacsvox-lispy--open-line) emacsvox-lispy--advice)
+
+(defun emacsvox-lispy--newline (target original &rest args)
+  "Read a line once when TARGET calls ORIGINAL with ARGS.
+Return normally describes the new line.  Other keys use typing echo.
+With line echo, read the completed line instead."
+  (let ((return (memq target '(lispy-newline-and-indent lispy-newline-and-indent-plain))))
+    (if (or (not (or return emacsvox-line-echo)) (not (ems-interactive-p target)))
+        (apply original args)
+      (let ((source (current-buffer)) (tick (buffer-chars-modified-tick)))
+        (prog1 (emacsvox-lispy--edit original args)
+          (when (eq source (current-buffer))
+            (cond
+             ((and emacsvox-line-echo (/= tick (buffer-chars-modified-tick))
+                   (> (pos-bol) (point-min)))
+              (emacsvox-read-previous-line))
+             (return (let ((emacsvox-show-point t)) (emacsvox-speak-line))))))))))
+
+(dolist (target '(lispy-newline-and-indent lispy-newline-and-indent-plain lispy-alt-line))
+  (push (list target :around (apply-partially #'emacsvox-lispy--newline target))
+        emacsvox-lispy--advice))
 
 ;;; Advice Kill/Yank:
 
