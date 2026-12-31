@@ -314,6 +314,20 @@ folds, transient highlights and properties that can change the paste."
         (setq pos next)))
     copy))
 
+(defun emacsvox--quoted-choice (value)
+  "Quote a string VALUE for a selector without printing its properties.
+Keep the marks and voice of each escaped character on its backslash too."
+  (if (not (and (stringp value) (object-intervals value))) (prin1-to-string value)
+    (let ((text (emacsvox--plain-yank-choice (emacsvox-aural--describe-passwords value t))))
+      (concat "\""
+              (replace-regexp-in-string
+               "[\"\\\\]" (lambda (s)
+                           (let ((escape (copy-sequence s)))
+                             (aset escape 0 ?\\)
+                             (concat escape s)))
+               text t t)
+              "\""))))
+
 ;;; Completion defaults and choices
 
 (defun emacsvox--completion-may-have-mask-p (text size)

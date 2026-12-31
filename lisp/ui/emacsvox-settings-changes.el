@@ -41,16 +41,7 @@ Do not print a string's properties as Lisp.  Preserve marks on individual
 list and vector items within the same print limits as the snapshot."
   (cond
    ((stringp value)
-    (when (object-intervals value)
-      (let ((text (emacsvox--plain-yank-choice (emacsvox-aural--describe-passwords value t))))
-        (concat "\""
-                (replace-regexp-in-string
-                 "[\"\\\\]" (lambda (s)
-                             (let ((escape (copy-sequence s)))
-                               (aset escape 0 ?\\)
-                               (concat escape s)))
-                 text t t)
-                "\""))))
+    (when (object-intervals value) (emacsvox--quoted-choice value)))
    ((or (consp value) (vectorp value))
     ;; Quoted forms can print past the ordinary nesting limit.
     (if (zerop print-level) "..."

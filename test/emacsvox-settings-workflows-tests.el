@@ -131,6 +131,40 @@
            (kill-buffer buffer)))
        (delete-directory directory t))))
 
+(ert-deftest emacsvox-settings-reading-protects-pattern-labels-and-spelling ()
+  "Mask concealed patterns and keep public names around a marked character."
+  (let* ((marked (concat "*" (propertize "%" 'secret t) "!"))
+         (first (propertize "Peach" 'eww-form '(:type "password" :value "Peach")))
+         (second (propertize "Berry" 'emacsvox-aural--password-source 'concealed-text))
+         (tts-cleanup-repeats (list marked first second))
+         choices)
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (_prompt items &rest _)
+                 (should-not (string-match-p "Peach\\|Berry" (prin1-to-string items)))
+                 (setq choices (all-completions "" items))
+                 (nth 2 choices))))
+      (should (eq second (emacsvox-settings-workflows--repeat-choice))))
+    (should (equal (length (delete-dups (copy-sequence choices))) 3))
+    (dolist (label (cdr choices))
+      (should (string-search "hidden" label))
+      (should-not (string-match-p "Peach\\|Berry\\|latin" (prin1-to-string label))))
+    (let* ((label (car choices)) (saved (emacsvox-aural--history-string label)))
+      (should (string-prefix-p "\"*%!\"" label))
+      (should (string-search "percent sign" label))
+      (should-not (string-match-p "%\\|percent sign" saved))
+      (should (string-search "asterisk" saved))
+      (should (string-search "exclamation mark" saved)))
+    (should (equal tts-cleanup-repeats '("*%!" "Peach" "Berry")))))
+
+(ert-deftest emacsvox-settings-reading-separator-label-keeps-marks ()
+  "Read the source's actual syntax classes without printing their properties."
+  (with-temp-buffer
+    (setq-local tts-chunk-separator-syntax (concat "." (propertize "w" 'secret t) "_"))
+    (cl-letf (((symbol-function 'emacsvox-settings-workflows--reading-source) #'current-buffer))
+      (let ((label (emacsvox-settings-workflows--chunk-label)))
+        (should (equal label "Separator syntax: \".w_\""))
+        (should-not (string-search ".w_" (emacsvox-aural--history-string label)))))))
+
 (ert-deftest emacsvox-settings-reading-repeats-global-preview-and-recovery ()
   "Pattern changes are global, literal, reversible, and use actual cleanup rules."
   (emacsvox-test--with-reading-store
