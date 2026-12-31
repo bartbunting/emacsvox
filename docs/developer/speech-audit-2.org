@@ -49,7 +49,9 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Resume [[file:speech-audit-priorities.org::*Typing, reading and selection][group 2]] with [[*Templates, typing and keyboard macros][Yasnippet and typing]].
+1. Continue [[file:speech-audit-priorities.org::*Other structured documents and tables][group 3]] with [[*Texinfo insertions][Texinfo insertions]] and
+   [[*Editable text tables and spreadsheets][tables and spreadsheets]].
+   Listen to [[*Templates, typing and keyboard macros][Yasnippet fields and Typo choices]].
    Listen to [[*Evil motion][Evil paging]], [[*Evil search][word searches]], [[*Leaving incremental search][Isearch]], [[*Ispell completion and message checks][Ispell]] and
    [[*Templates, typing and keyboard macros][Tempo templates]].
    See the [[file:speech-audit-packages.org][package index]] for the full list. Listen to
@@ -1740,16 +1742,45 @@ the revert sound. (=80c55b1a9=)
 
 Yasnippet could play two selection sounds for one field or one
 when expansion fell back to ordinary editing. Check expansion,
-field position, exit and fallback on the installed keys. Revisit
-direct invocation of =yas-expand-from-trigger-key=. The separate
+field position, exit and fallback on the installed keys. The separate
 Info menu test now activates only the package needed for the menu.
 (=87ae8dded=, =09a47ca35=)
+
+Yasnippet lost speech marks when it wrapped the selection or
+repeated it in a template. Check a quoted, escaped or uppercase
+copy, including a linked field after a paste. Arbitrary Lisp
+transformations can change the text beyond recognition. Check
+such templates separately. (=9144fe250=)
+
+The direct expansion command, snippet bindings and exits could
+leave you without a destination. Listen for one field or final
+line. Delete reads the removed field once, even with linked
+copies. Control-D reads the next field. An empty insertion and
+a repeated exit should be quiet. (=7b84307fc=)
+
+The editor also dropped marks from a loaded or trial snippet.
+Compare the body, title, trigger, both tables and the load
+message. Try several names under one trigger. These checks cover
+in-memory editing. Plain files do not store speech properties.
+Listen for the new field, the displayed table or the buffer you
+return to after closing the editor. (=53efde19d=, =efc9c234e=)
 
 Zero repetitions could echo a character that was never inserted.
 Check delegation to self insertion, Typo's literal keys and direct
 substitutions. Echo a choice once. On a protected character the
 cycling hint must keep both the name and the repeat key out of
 speech, log review and the kill ring. (=2fc0d8239=, =0290ff1ab=)
+
+Typo could lose a redaction mark or a mute when replacing dots
+or cycling quotation marks. The replacement keeps it. Check the
+next typed letter too. With message speech off, ~C-c 8 ?~ and
+~C-c 8 !~ should echo the final choice once when character echo
+is on. Changing the quotation language plays the change sound.
+Choosing the same language again is quiet. (=f289bfc6e=, =8a9b68aa3=)
+
+All 14 Yasnippet and seven Typo tests passed in graphical Emacs
+30.2 and 31.0.90. The 36 graphical tests including Tempo and
+keyboard macros passed with compiled Emacsvox on 31.
 
 The keyboard macro repeat command could announce playback while
 ending a recording. An unavailable macro could sound as if it ran.

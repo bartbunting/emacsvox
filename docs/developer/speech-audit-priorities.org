@@ -9,7 +9,7 @@ by the next check for each package. Use the priorities below for
 the order of work and the remaining listening checks.
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Resume [[*Typing, reading and selection][Yasnippet and typing]] in group 2.
+Continue [[*Other structured documents and tables][Texinfo and tables]] in group 3.
 
 - [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Check editing, search,
   [[*Interruption, replay and engine support][interruption and replay]], presentation rules, voices and sounds.
@@ -251,7 +251,7 @@ Recheck changes in =advice=, =advice-editing=, =speak=,
 =speak-navigation=, =hide=, =evil=.
 
 Recheck [[file:speech-audit-2.org::*Character ranges and indentation][column filters and indentation]], [[file:speech-audit-2.org::*Screen row identity][screen row position]] and [[file:speech-audit-2.org::*Evil paste][Evil paste]].
-Check [[file:speech-audit-2.org::*Templates, typing and keyboard macros][Yasnippet triggers and Typo substitutions]].
+Listen to [[file:speech-audit-2.org::*Templates, typing and keyboard macros][Yasnippet triggers and Typo substitutions]].
 Listen to [[file:speech-audit-2.org::*Evil search][Evil search]], [[file:speech-audit-2.org::*Evil motion][paging and horizontal movement]] and Tempo insertions.
 Include [[file:speech-audit-2.org::*Editing repeated matches][Multiple Cursors, Iedit and FilterText]], [[file:speech-audit-2.org::*Browse Kill Ring][both kill ring choosers]]
 and [[file:speech-audit-2.org::*Templates, typing and keyboard macros][keyboard macro recording]] in listening checks.
