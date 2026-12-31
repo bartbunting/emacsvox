@@ -3,6 +3,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'ert-x)
 (require 'emacsvox-test-speech)
 (require 'emacsvox-feeds)
 (require 'emacsvox-eww)
@@ -239,6 +240,23 @@
           (should (equal feed (eww-current-url)))
           (should (string-search "Article" (buffer-string)))
           (should-not (file-exists-p file)))))))
+
+(ert-deftest emacsvox-feeds-first-save-needs-no-directory-prompt ()
+  "A fresh Emacsvox profile can save its feed list on exit."
+  (require 'emacsvox-speak)
+  (ert-with-temp-directory root
+    (let* ((emacsvox-user-directory (expand-file-name ".emacsvox/" root))
+           (file (expand-file-name "saved-feeds" emacsvox-user-directory))
+           (emacsvox-feeds '(("Apples" "https://example.invalid/feed" rss)))
+           (noninteractive nil))
+      (cl-letf (((symbol-function 'y-or-n-p)
+                 (lambda (prompt) (ert-fail prompt))))
+        (should (eq t (emacsvox--persist-variable 'emacsvox-feeds file))))
+      (should-not (find-buffer-visiting file))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (should (equal (read (current-buffer))
+                       (list 'setq 'emacsvox-feeds (list 'quote emacsvox-feeds))))))))
 
 (provide 'emacsvox-feeds-tests)
 ;;; emacsvox-feeds-tests.el ends here

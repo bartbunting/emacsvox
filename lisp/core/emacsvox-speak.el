@@ -1694,6 +1694,12 @@ configure which media players get silenced or paused/resumed."
   "Use GENERATE to fill a temporary buffer and save its contents to FILE.
 Keep visiting buffers open.  Return `unsaved-edits' if FILE has unsaved
 changes so the caller can decline a pending update too."
+  ;; The first save can run from an exit hook, before the profile exists.
+  ;; Leave the usual prompt in place for paths chosen outside the profile.
+  (let ((directory (file-name-directory (expand-file-name file))))
+    (when (and (equal directory (file-name-as-directory emacsvox-user-directory))
+               (not (file-directory-p directory)))
+      (with-file-modes #o700 (make-directory directory t))))
   (let* ((editor (find-buffer-visiting file))
          (buffer (or editor (find-file-noselect file))))
     (if (buffer-modified-p buffer)
