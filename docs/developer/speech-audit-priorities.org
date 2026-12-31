@@ -5,7 +5,7 @@
 * How to use this list
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Resume at [[*Version control and package management][version control and package management]] in group 4. Keep the
+Resume at [[*Windows, Help, shortcuts and lists][windows, Help, shortcuts and lists]] in group 4. Keep the
 remaining checks in groups 2 and 3 on the list.
 
 - [[*4. Development, navigation and settings][Group 4, development, navigation and settings]]. Check diagnostics,
@@ -368,18 +368,15 @@ Geiser session and a project with Go tools installed.
 
 ** Version control and package management
 
-Compare selected files, hunks, marks, pending operations and
-confirmation questions with the change applied. Check partial success,
-cancellation, updates arriving after leaving and commands with the
-same name in several modes. Check [[file:speech-audit-2.org::*Reading a highlighted word][temporary highlights]] after loading both
-Magit and RefTeX.
-
 Listen to [[file:speech-audit-2.org::*Repository lists and status][repository lists and status]], [[file:speech-audit-2.org::*Commit drafts and revisions][commit drafts and revisions]]
-and [[file:speech-audit-2.org::*Rebase edits and revision windows][rebase edits and revision windows]]. Check section descriptions,
-repeated folds and visits from the repository list.
+and [[file:speech-audit-2.org::*Rebase edits and revision windows][rebase edits and revision windows]]. Include [[file:speech-audit-2.org::*Section descriptions and folds][section descriptions and folds]],
+[[file:speech-audit-2.org::*Reading a highlighted word][temporary highlights]] with RefTeX and [[file:speech-audit-2.org::*Fetching repositories][a fetch that asks for credentials]].
 
-Recheck =package= and also check =forge=, =add-log=, =diff-mode=,
-=ediff= and =vdiff=.
+Listen to [[file:speech-audit-2.org::*Forge lists and drafts][Forge lists and drafts]] and [[file:speech-audit-2.org::*Comparing changes][comparisons]]. Include the
+separate Ediff control frame and the three-way VDiff prompts.
+For [[file:speech-audit-2.org::*Package Menu][Package Menu]], compare the printed row, Help, mark and
+question. Check partial success, cancellation and a refresh that
+finishes after you leave the list.
 
 ** Windows, Help, shortcuts and lists
 

@@ -33,7 +33,8 @@ replay. Use only synthetic data for speech captures.
 Use =git worktree list= to locate =fix/speech-audit-2=. The
 [[*How to interpret hidden content][visibility review]] started from =16d388ac6=. The audit branch
 fast-forwarded from =ebfd539d0= to local master at =b0faffbde=.
-Merge =7968db9fb= included master through =13cdef354=. Check
+Merge =7968db9fb= included master through =13cdef354= and
+=7f38fb328= included master through =e37d36e74=. Check
 =git status --short= and compare the branch tip with master.
 Read =AGENTS.md= and run =make check-emacs=. Run
 =make bytecode-check= before starting a fresh profile and
@@ -48,9 +49,9 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Version control and package management][group 4, version control and package management]] with Magit.
-   Check section descriptions, repeated folds and visits from the
-   repository list. Listen to [[*Magit][Magit]] and [[*Tabulated List cells][Tabulated List cells]].
+1. Continue [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][group 4, windows and Help]] with window selection, tab
+   switches and jumps to a visible label. Review [[*Windows, position and status][window feedback]].
+   Listen to [[*Magit][Magit]], [[*Forge lists and drafts][Forge]], [[*Comparing changes][comparisons]], [[*Package Menu][Package Menu]] and [[*Tabulated List cells][Tabulated List cells]].
    Listen to [[*Racket source and Help][Racket source and Help]], [[*Sage input and results][Sage input and results]] and [[*SQL statements and submissions][SQL statements and submissions]].
    Listen to [[*YAML, formatting and Tab][YAML and Tab]] and [[*Lispy][Lispy]] with typing echo on and off.
    Check [[*ESS source and Help][ESS]], [[*Haskell and Cabal][Haskell and Cabal]] and [[*RPM builds and tag values][RPM]] with their installed tools.
@@ -5593,6 +5594,20 @@ row it unmarks, so “Unmarked” precedes the row without repeating the
 name. Both parts stay in order on speech servers with and without
 native replacement.  (=1b4b742a5=)
 
+** Printed rows and package questions
+
+Compare Space, next and previous with line review. Summaries and
+mark confirmations could ignore protection applied to the printed
+row. Help now carries the same marks and mutes into matching fields
+and reads what is visible there. (=55e5339fb=)
+
+Mark only part of a package name for redaction on one version.
+Listen to the upgrade list and decline the operation. Either version
+can appear in the question. Check the saved feedback, then try a
+failed deletion and review the error in Messages. Tests used local
+descriptors and simulated failures without changing installed
+packages. (=18a5f3ab1=)
+
 * Magit
 
 ** Repository lists and status
@@ -5614,6 +5629,21 @@ file to the untracked list, refresh again while it is collapsed
 and then open it. A marked name should stay out of recorded
 feedback, including after a failed stage. Git's error is still
 available with message speech on. (=fdd4029f4=, =df8a37e56=)
+
+Open two files with the same name from different repositories.
+Compare their paths and buffer names. Check marked directory and
+file names in saved speech, including when Emacs adds a directory
+to distinguish the second buffer. An empty list no longer signals
+a successful visit. (=5c74c46d1=)
+
+** Section descriptions and folds
+
+The brief description could repeat and Help could describe a child
+of the section that supplied the text. Try both descriptions with
+a prefix and a partially marked heading. Repeat the commands that
+show headings and children. Only a fold that changes gets a cue.
+When Control Tab switches tabs, listen for the new tab once.
+(=59e5719b9=, =30c74f353=, =65ccf55a7=)
 
 ** Commit drafts and revisions
 
@@ -5654,6 +5684,11 @@ With both Magit and RefTeX loaded, check a temporarily highlighted
 line and an explicitly muted word. All 319 graphical menu checks
 passed after the change. (=ed0cbcc33=)
 
+Graphical checks with Magit and RefTeX loaded on Emacs 30.2 and 31
+covered applying, moving and removing a highlight. The explicit
+voice and mute survived. The visible marked word reached live
+speech and stayed out of the records.
+
 ** Copying a change
 
 The confirmation could import another application’s clipboard.
@@ -5670,6 +5705,11 @@ update. Fetch now gives one start and one overall result. Git errors
 remain audible. You can still read the progress messages on screen.
 (=5b67fa03d=)
 
+The list refresh could replay the start and result. Check an empty
+selection, a cancelled request and a failure after one repository
+finishes. The local tests used disposable repositories. Listen to
+a fetch that prompts for credentials separately. (=e2d32e633=)
+
 ** Background Git commands
 
 Checking out a new branch announced the command twice and then its
@@ -5683,6 +5723,49 @@ The batch tests expected only the failure summary. In graphical Emacs
 a Git diagnostic also explained why staging failed. The tests now
 check that the index lock error is still available along with the
 failed outcome, and that the index has not changed.  (=47d1dd971=)
+
+* Forge lists and drafts
+
+Open an issue from a local or global list. Check its title and
+state, then refresh it. The generic Magit description could mask
+the selected topic. Compare with Magit speech disabled. In a reply,
+quote part of a marked sentence and then a whole post. Check the
+draft and saved speech. The checks used a local database and sent
+no posts. (=84bdfd6e4=)
+
+* Comparing changes
+
+** ChangeLog and Diff
+
+Follow a ChangeLog entry with both a preview and a jump, try a
+missing file and recall an earlier comment. Compare point and the
+line you hear. In Diff, check both sides of a unified, context or
+normal diff. Headings and source visits could lose marks on a
+changed name or line. (=05017e0a2=, =7b8b3f67a=)
+
+** Ediff
+
+Move between differences. Interrupt the first side with Control G.
+Try an arrow or function key to hear the second side. At a boundary
+there should be no second prompt. Check the registry and scroll
+the comparison both ways with the controls on another frame.
+Listen for the actual session and one result for each movement.
+(=08d947d47=, =378065d19=)
+
+** VDiff
+
+Sending a change removed the overlay that speech tried to read,
+so a successful copy could sound like an error. Check an addition,
+a partial replacement and a read-only destination. Send and Step
+should confirm the edit and read the next destination once. Check
+the copied text for marks and mutes. In a three-way comparison
+VDiff itself asked for two selections when receiving a change.
+(=07982988c=)
+
+Compare a clipped fold with its first line after opening. The
+closed preview used to read past the displayed text. Review the
+display directly and repeat Open and Close. The preview keeps
+the source marks and only a changed fold gets a cue. (=9b51a7d81=)
 
 * Compilation
 
