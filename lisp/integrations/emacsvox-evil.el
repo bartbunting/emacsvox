@@ -38,6 +38,7 @@
 (require 'emacsvox-input-protection)
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-advice-completion)
+(require 'emacsvox-advice-search)
 (autoload 'emacsvox--speak-navigation-character "emacsvox-advice")
 
 ;;;  Map Faces:
@@ -351,8 +352,17 @@ not delimit this text."
 
 ;;;  Searching:
 (defvar evil-ex-search-history)
+(defvar evil-ex-search-pattern)
+(defvar evil-ex-search-match-beg)
+(defvar evil-ex-search-match-end)
 (defvar evil-search-forward-history)
 (defvar evil-search-backward-history)
+(declare-function evil-ex-pattern-regex "evil-search" (pattern))
+
+(defun emacsvox-evil--ex-query ()
+  "Return the latest Ex search, including a pattern set outside the prompt."
+  (or (car evil-ex-search-history)
+      (and evil-ex-search-pattern (evil-ex-pattern-regex evil-ex-search-pattern))))
 
 (defvar emacsvox-evil--search-word nil
   "Word with its speech marks, or `find' while Evil is locating it.")
@@ -412,14 +422,24 @@ Evil may save the word selected by ARGS even if the search fails."
                                                (eq target 'evil-ex-start-word-search)))
         emacsvox-evil--advice))
 
+(defvar emacsvox-evil--search-pattern nil
+  "Last pattern tried during a search motion, or `pending' before the first try.")
+
 (defun emacsvox-evil--run-pattern (ex original &rest args)
   "Preserve the pattern in search history and failures when ORIGINAL runs.
 An EX search uses the current pattern.  Isearch strips properties from
 the first of ARGS before updating the ring, even on a repeat."
-  (let* ((raw (if ex (car evil-ex-search-history) (car args)))
+  (let* ((raw (if ex (emacsvox-evil--ex-query) (car args)))
          (pattern (if (stringp emacsvox-evil--search-word)
                       (emacsvox-evil--pattern-copy raw emacsvox-evil--search-word)
                     raw)))
+    (when (and emacsvox-evil--search-pattern (stringp pattern) (not (string-empty-p pattern)))
+      ;; With a count, Isearch can rebuild the pattern at each intermediate
+      ;; match.  Preserve marks from earlier steps of this same motion.
+      (when (equal emacsvox-evil--search-pattern pattern)
+        (setq pattern (emacsvox-evil--pattern-copy
+                       pattern emacsvox-evil--search-pattern t)))
+      (setq emacsvox-evil--search-pattern pattern))
     (if (not (and (stringp pattern)
                   (or (emacsvox-aural--marked-string-p pattern)
                       (text-property-not-all 0 (length pattern) 'personality nil pattern))))
@@ -463,15 +483,55 @@ the first of ARGS before updating the ring, even on a repeat."
 (push '(evil-ex-search-start-session :after emacsvox-evil--prepare-query)
       emacsvox-evil--advice)
 
-(defun emacsvox-evil--search-feedback ()
-  "Speak an Evil search match with point highlighted."
-  (let ((emacsvox-show-point t))
-    (emacsvox-speak-line)
-    (emacsvox-icon 'search-hit)))
+(defun emacsvox-evil--search-mask (pattern)
+  "Return the marked offsets in PATTERN, accounting for Evil's word boundaries."
+  (when (emacsvox-search--masked-p pattern)
+    (let* ((inner (cond
+                   ((and (string-prefix-p "\\<" pattern) (string-suffix-p "\\>" pattern))
+                    (substring pattern 2 -2))
+                   ((and (string-prefix-p "\\_<" pattern) (string-suffix-p "\\_>" pattern))
+                    (substring pattern 3 -3))
+                   (t pattern)))
+           (word (replace-regexp-in-string "\\\\\\(.\\)" "\\1" inner)))
+      (or (and (equal inner (regexp-quote word))
+               (not (string-search "\n" word))
+               (emacsvox-search--query-mask word))
+          t))))
 
-(emacsvox-evil--register-after-group
- '(evil-search-next evil-search-previous)
- #'emacsvox-evil--search-feedback)
+(defvar emacsvox-speak--line-highlight)
+(defvar emacsvox-speak--reading-transform-function)
+
+(defun emacsvox-evil--search (target original &rest args)
+  "Read the final match of TARGET once after ORIGINAL returns with ARGS.
+An operator uses the motion to determine its range.  A repeat without a
+search history can return normally without attempting a search."
+  (if (or (not (ems-interactive-p target)) (eq (bound-and-true-p evil-state) 'operator))
+      (apply original args)
+    (let ((emacsvox-evil--search-pattern 'pending))
+      (prog1 (apply original args)
+        (save-match-data
+          (let* ((ex (string-prefix-p "evil-ex-" (symbol-name target)))
+                 (query (if (memq target '(evil-ex-search-forward evil-ex-search-backward))
+                            (emacsvox-evil--ex-query)
+                          emacsvox-evil--search-pattern))
+                 (start (if ex evil-ex-search-match-beg (match-beginning 0)))
+                 (end (if ex evil-ex-search-match-end (match-end 0))))
+            (when (and (stringp query) start end)
+              (let ((emacsvox-show-point t)
+                    (emacsvox-speak--line-highlight (list start end 'voice-bolden))
+                    (emacsvox-speak--reading-transform-function
+                     (emacsvox-search--reading-filter (emacsvox-evil--search-mask query))))
+                (emacsvox-evil--read-line 'search-hit)))))))))
+
+(dolist (target '(evil-search-next evil-search-previous
+                  evil-search-word-forward evil-search-word-backward
+                  evil-search-unbounded-word-forward evil-search-unbounded-word-backward
+                  evil-ex-search-forward evil-ex-search-backward
+                  evil-ex-search-next evil-ex-search-previous
+                  evil-ex-search-word-forward evil-ex-search-word-backward
+                  evil-ex-search-unbounded-word-forward evil-ex-search-unbounded-word-backward))
+  (push (list target :around (apply-partially #'emacsvox-evil--search target))
+        emacsvox-evil--advice))
 
 ;;;  Completion:
 

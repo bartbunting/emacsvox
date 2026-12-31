@@ -677,6 +677,8 @@ EXCLUDE-ALL asks the ordinary paste handler to strip text properties."
   "Run CHECK using MODULE with fresh search histories and synthetic text."
   (let ((old (default-value 'evil-search-module))
         (evil-ex-search-history nil) (evil-ex-search-pattern nil)
+        (evil-ex-search-direction 'forward) (evil-ex-search-offset nil)
+        (evil-ex-search-match-beg nil) (evil-ex-search-match-end nil)
         (evil-ex-search-persistent-highlight nil)
         (evil-search-forward-history nil) (evil-search-backward-history nil)
         (isearch-forward t) (search-ring nil) (regexp-search-ring nil)
@@ -752,6 +754,75 @@ EXCLUDE-ALL asks the ordinary paste handler to strip text properties."
                (should (equal-including-properties entry "Apple"))
              (should (emacsvox-aural--marked-string-p entry))
              (should (eq 'inaudible (get-text-property 8 'personality entry))))))))))
+
+(ert-deftest emacsvox-evil-search-reads-only-the-final-match ()
+  "Protect a marked word across counted searches and wrapped repeats."
+  (require 'emacsvox-test-speech)
+  (dolist (module '(isearch evil-search))
+    (emacsvox-evil-test--search
+     module
+     (lambda ()
+       (let ((evil-symbol-word-search t) (evil-search-wrap t))
+         (insert "Red+Pears first\nRed+Pears second\nRed+Pears third\n")
+         (overlay-put (make-overlay 5 10) 'secret t)
+         (goto-char 1)
+         (pcase-dolist
+             (`(,keys ,label)
+              '(("*" "second") ("n" "third") ("N" "second") ("#" "first")
+                ("g *" "second") ("g #" "first") ("2 *" "third")
+                ("2 n" "second") ("3 n" "second")))
+           (let ((out (emacsvox-test--command-output
+                       (lambda () (interactive) (execute-kbd-macro (kbd keys))))))
+             (should (= 1 (length (cadr out))))
+             (should (string-search "search-hit" (car out)))
+             (should (string-search label (car out)))
+             (should (string-search label (prin1-to-string (cdr out))))
+             (should (string-search "Red" (prin1-to-string (cdr out))))
+             (emacsvox-test--check-live-only out "Pears")))
+         (let ((out (emacsvox-test--command-output
+                     (lambda () (interactive) (execute-kbd-macro (kbd "d *"))))))
+           (should (equal (buffer-string) "Red+Pears first\nRed+Pears third\n"))
+           (should-not (string-search "search-hit" (car out)))))))))
+
+(ert-deftest emacsvox-evil-search-repeat-requires-an-actual-pattern ()
+  (require 'emacsvox-test-speech)
+  (dolist (module '(isearch evil-search))
+    (emacsvox-evil-test--search
+     module
+     (lambda ()
+       (insert "Apple\nRed Pears\n")
+       (goto-char 1)
+       (if (eq module 'isearch)
+           (should-not (cadr (emacsvox-test--command-output (key-binding "n"))))
+         (setq evil-ex-search-pattern (evil-ex-make-search-pattern "Red"))
+         (let* ((evil-ex-search-direction 'forward)
+                (out (emacsvox-test--command-output (key-binding "n"))))
+           (should (= (point) 7))
+           (should (string-search "search-hit" (car out)))
+           (should (string-search "Pears" (car out)))))))))
+
+(ert-deftest emacsvox-evil-ex-search-announces-only-an-accepted-line ()
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (emacsvox-evil-test--search
+   'evil-search
+   (lambda ()
+     (insert "Red Pears winter\nGreen Pears summer\nLast\n")
+     (goto-char 1)
+     (dolist (keys '("/ P e C-g" "/ P e RET" "? R e RET"))
+       (let* ((out (emacsvox-test--command-output
+                    (lambda () (interactive)
+                      (condition-case nil (execute-kbd-macro (kbd keys)) (quit nil)))))
+              (wire (car out)))
+         (cond
+          ((string-suffix-p "C-g" keys)
+           (should (= 1 (point)))
+           (should-not (string-search "search-hit" wire)))
+          (t
+           (should (= (if (string-prefix-p "/" keys) 5 1) (point)))
+           (should (string-search "winter" wire))
+           (should-not (string-search "summer" wire))
+           (should (= 2 (length (split-string wire "search-hit")))))))))))
 
 (provide 'emacsvox-evil-tests)
 ;;; emacsvox-evil-tests.el ends here
