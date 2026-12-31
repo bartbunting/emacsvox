@@ -1853,5 +1853,25 @@
               (execute-kbd-macro (kbd "C-q")))
           (when transient--prefix (execute-kbd-macro (kbd "C-q"))))))))
 
+(ert-deftest emacsvox-transient-preset-protects-compound-values ()
+  "Read visible arguments live, withhold masked fields and retain public neighbours."
+  (require 'emacsvox-test-speech)
+  (let ((marked (propertize "Peach" 'secret t))
+        (masked (propertize "Quince" 'emacsvox-aural--password-source 'concealed-text))
+        (muted (propertize "Mango" 'personality 'inaudible))
+        (voice-lock-mode t))
+    (dolist (value (list (list "Pears" (cons "spice" marked) (vector masked) (list muted))
+                         (list "Pears" (vector marked) (cons "fruit" masked))
+                         (cons "Pears" marked)))
+      (let ((out (emacsvox-test--command-output
+                  (lambda () (interactive)
+                    (let ((ems--interactive-fn-name 'sample-preset))
+                      (emacsvox--advice-transient-prefix-set-after value))))))
+        (emacsvox-test--check-live-only out "Peach")
+        (should (string-search "Pears" (car out)))
+        (should (string-search "Pears" (nth 2 out)))
+        (should-not (string-search "Quince" (prin1-to-string out)))
+        (should-not (string-search "Mango" (car out)))))))
+
 (provide 'emacsvox-transient-tests)
 ;;; emacsvox-transient-tests.el ends here

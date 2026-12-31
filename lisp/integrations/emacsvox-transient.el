@@ -360,18 +360,30 @@ Closing menus does not save settings."))))
           (ignore-errors (oref transient--prefix value)))))
     (emacsvox-transient--format-value value "No arguments")))
 
+(defun emacsvox-transient--value-part (value &optional parents)
+  "Render an argument VALUE without flattening its speech properties.
+PARENTS tracks containers while descending through compound arguments."
+  (cond
+   ((stringp value) value)
+   ((memq value parents) "...")
+   ((or (consp value) (vectorp value))
+    (let ((part (lambda (item)
+                  (emacsvox-transient--value-part item (cons value parents)))))
+      (cond
+       ((vectorp value) (concat "[" (mapconcat part value " ") "]"))
+       ((proper-list-p value) (concat "(" (mapconcat part value " ") ")"))
+       (t (concat "(" (funcall part (car value)) " . " (funcall part (cdr value)) ")")))))
+   ((emacsvox-aural--private-printed-value-p value t)
+    (propertize (format "%s" value) 'emacsvox-aural--password-source
+                (emacsvox-aural--printed-mask value t)))
+   (t (format "%s" value))))
+
 (defun emacsvox-transient--format-value (value &optional empty)
   "Return a concise textual rendering of VALUE, using EMPTY for nil."
   (cond
    ((null value) (or empty "off"))
-   ((stringp value) value)
-   ((listp value)
-    (mapconcat
-     (lambda (element)
-       (if (stringp element) element (format "%s" element)))
-     value
-     ", "))
-   (t (format "%s" value))))
+   ((proper-list-p value) (mapconcat #'emacsvox-transient--value-part value ", "))
+   (t (emacsvox-transient--value-part value))))
 
 (defun emacsvox-transient--infix-text (object target)
   "Return a concise description of changed infix OBJECT named TARGET."
