@@ -32,6 +32,7 @@
 
 ;;;  requires
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-search)
 
 ;;;   customizations:
 (declare-function emacsvox-speak--destination "emacsvox-speak-status" (icon &optional all))
@@ -199,6 +200,66 @@ Omit the movement sound for a zero-count REVIEW."
   (eval
    `(emacsvox-rmail--define-advice ,target :after
       (emacsvox-rmail--present-current))))
+
+(defun emacsvox-rmail--read-search (original prompt &rest args)
+  "Keep marks on an Rmail pattern entered through ORIGINAL with PROMPT and ARGS."
+  (if (not (and (stringp prompt)
+                (or (string-prefix-p "Rmail search (regexp" prompt)
+                    (string-prefix-p "Reverse Rmail search (regexp" prompt))
+                (derived-mode-p 'rmail-mode 'rmail-summary-mode)))
+      (apply original prompt args)
+    (emacsvox-replace--read-template
+     (lambda () (emacsvox-replace--mark-template (apply original prompt args))))))
+
+(advice-add 'read-string :around #'emacsvox-rmail--read-search)
+
+(defun emacsvox-rmail--search-result (query)
+  "Read the destination and a matching body line visible after searching for QUERY."
+  (let ((summary (emacsvox-rmail--summary rmail-current-message))
+        (body (and (rmail-buffers-swapped-p)
+                   (save-match-data (save-excursion (search-backward "\n\n" nil t)))
+                   (emacsvox-aural-source-substring (pos-bol) (pos-eol)))))
+    (when summary
+      (emacsvox-aural-submit
+       (emacsvox-search--mark-result
+        (if (and body (not (string-blank-p body))) (concat summary ". " body) summary)
+        (emacsvox-search--result-mask query))
+       :module 'rmail :occasion 'navigation
+       :facts '(:role message :events (focus-entered))
+       :compatibility-actions (list (emacsvox-aural-compatibility-icon 'search-hit 'after))))))
+
+(defun emacsvox-rmail--search (original regexp &optional count)
+  "Report the result of ORIGINAL for REGEXP and COUNT in the displayed folder."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(rmail-search rmail-search-backwards
+                                  rmail-summary-search rmail-summary-search-backward))
+                  (ems-interactive-p command)))
+        (funcall original regexp count)
+      (let* ((folder rmail-buffer)
+             (start (with-current-buffer folder rmail-current-message))
+             (outer emacsvox--message-presenter)
+             failure
+             (emacsvox--message-presenter
+              (lambda (arguments text)
+                (or (and (eq (current-buffer) folder)
+                         (equal (car (last arguments)) regexp)
+                         (pcase (car arguments)
+                           ((or "%sRmail search for %s..." "%sRmail search for %s...done") t)
+                           ("Search failed: %s" (setq failure text))))
+                    (and outer (funcall outer arguments text))))))
+        (prog1 (funcall original regexp count)
+          (with-current-buffer folder
+            (cond
+             (failure
+              (emacsvox-aural-submit
+               failure :module 'rmail :occasion 'navigation
+               :facts '(:events (operation-failed))
+               :compatibility-actions (list (emacsvox-aural-compatibility-icon 'search-miss))))
+             ((/= start rmail-current-message)
+              (emacsvox-rmail--search-result regexp)))))))))
+
+;; Both directions in a folder or summary pass through this search.
+(advice-add 'rmail-search :around #'emacsvox-rmail--search)
 
 (defmacro emacsvox-rmail--define-labeled-advice (target)
   "Define direct around advice for labeled-message TARGET."
