@@ -218,4 +218,37 @@
                   (should (string-search "Too wide" (car out)))
                   (should-not (string-search "task-done" (car out)))))))))))))
 
+(ert-deftest emacsvox-ses-spanning-cells-and-empty-values ()
+  "Cross a spanning field and read its owner when entering from above."
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((emacsvox-table-reader-empty-cell-phrase "No value")
+            (emacsvox-speak-messages nil))
+        (emacsvox-ses-test--sheet)
+        (ses-cell-set-formula 2 0 (concat (propertize "Peach" 'secret t) " Cobbler"))
+        (ses-cell-set-formula 2 2 57)
+        (ses-command-hook)
+        (ses-goto-print 2 0)
+        (should (eq '*skip* (ses-cell-value 2 1)))
+        (let ((out (emacsvox-test--command-output
+                    #'emacsvox-ses-forward-column-and-summarize)))
+          (should (eq (emacsvox-ses-current-cell-symbol) 'C3))
+          (should (string-search "C3" (car out)))
+          (should (string-search "57" (car out)))
+          (should-not (string-search "Peach" (car out))))
+        (dolist (move '(emacsvox-ses-backward-column-and-summarize
+                        emacsvox-ses-forward-row-and-summarize))
+          (when (eq move 'emacsvox-ses-forward-row-and-summarize)
+            (ses-goto-print 1 1)
+            (should (string-search "No value" (car (emacsvox-test--command-output
+                                                   #'emacsvox-ses-summarize-current-cell)))))
+          (let ((out (emacsvox-test--command-output move)))
+            (should (eq (emacsvox-ses-current-cell-symbol) 'A3))
+            (should (string-search "A3" (car out)))
+            (emacsvox-test--check-live-only out "Peach")))
+        (let (spoken)
+          (cl-letf (((symbol-function 'tts-speak) (lambda (text) (setq spoken text))))
+            (emacsvox-ses-summarize-cell 'B3)
+            (should (equal spoken "B3: covered by A3"))))))))
+
 (provide 'emacsvox-ses-tests)

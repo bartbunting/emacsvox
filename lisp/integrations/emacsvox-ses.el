@@ -36,6 +36,7 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-table-speech)
 (require 'cursor-sensor)
 (require 'ses)
 
@@ -126,11 +127,32 @@
               (propertize value 'emacsvox-aural--password-source t)))))
         value)))
 
+(defun emacsvox-ses--selectable-column (row column step)
+  "Skip cells in ROW covered by another cell, starting at COLUMN.
+Move by STEP until reaching a selectable column or the edge."
+  (while (and (< -1 column ses--numcols)
+              (eq (ses-cell-value row column) '*skip*))
+    (setq column (+ column step)))
+  (and (< -1 column ses--numcols) column))
+
+(defun emacsvox-ses--description (name)
+  "Describe the value of NAME, including empty or covered cells."
+  (let ((value (emacsvox-ses-get-cell-value-by-name name)))
+    (cond
+     ((or (null value) (and (stringp value) (string-blank-p value)))
+      (emacsvox-table-reader--empty-cell-text "blank"))
+     ((eq value '*skip*)
+      (let* ((coord (ses-sym-rowcol name))
+             (owner (emacsvox-ses--selectable-column (car coord) (cdr coord) -1)))
+        (if owner (format "covered by %s" (ses-cell-symbol (car coord) owner))
+          "covered")))
+     (t (emacsvox-ses--value-text name)))))
+
 (defun emacsvox-ses--present (cell-name &optional icon)
   "Read CELL-NAME and its value with an optional ICON."
   (if (not (and (derived-mode-p 'ses-mode) (ses-is-cell-sym-p cell-name)))
       (message "No cell here")
-    (let ((text (format "%s: %s" cell-name (emacsvox-ses--value-text cell-name))))
+    (let ((text (format "%s: %s" cell-name (emacsvox-ses--description cell-name))))
       (if icon
           (emacsvox-aural-submit
            text :module 'ses
@@ -160,9 +182,12 @@
   (let* ((cell (emacsvox-ses-current-cell-symbol))
          (coordinates (or (ses-sym-rowcol cell) (user-error "No cell here")))
          (row (+ (car coordinates) rows))
-         (column (+ (cdr coordinates) columns)))
-    (unless (and (< -1 row ses--numrows) (< -1 column ses--numcols))
-      (user-error "Edge of spreadsheet"))
+         ;; A vertical step reaches the owner of a spanning field.
+         ;; Horizontal steps cross the entire field in either direction.
+         (column (and (< -1 row ses--numrows)
+                      (emacsvox-ses--selectable-column
+                       row (+ (cdr coordinates) columns) (if (> columns 0) 1 -1)))))
+    (unless column (user-error "Edge of spreadsheet"))
     (ses-goto-print row column)
     (emacsvox-ses-summarize-current-cell)))
 
