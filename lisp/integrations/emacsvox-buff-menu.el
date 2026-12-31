@@ -316,14 +316,14 @@
 (emacsvox-buff-menu--define-advice Buffer-menu-visit-tags-table :before
   (message "Visiting tags table on current line"))
 
+(declare-function emacsvox--quit-window "emacsvox-advice-windows")
+
 (defun emacsvox--advice-buffer-menu-quit-window-around
     (original &rest arguments)
   "Call ORIGINAL and report an interactive quit from Buffer Menu."
-  (let ((interactive-p (and (eq major-mode 'Buffer-menu-mode)
-                            (ems-interactive-p 'quit-window))))
-    (prog1 (apply original arguments)
-      (when interactive-p
-        (emacsvox-speak--destination 'close-object)))))
+  (if (and (eq major-mode 'Buffer-menu-mode) (ems-interactive-p 'quit-window))
+      (emacsvox--quit-window original arguments)
+    (apply original arguments)))
 
 (advice-add
  'quit-window :around

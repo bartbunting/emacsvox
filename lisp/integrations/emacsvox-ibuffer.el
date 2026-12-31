@@ -187,14 +187,14 @@ Run ORIGINAL with ARGUMENTS, leaving warnings and hook messages alone."
  #'emacsvox--advice-ibuffer-bury-buffer-around
  '((name . emacsvox)))
 
+(declare-function emacsvox--quit-window "emacsvox-advice-windows")
+
 (defun emacsvox--advice-ibuffer-quit-window-around
     (original &rest arguments)
   "Call ORIGINAL and report an interactive quit originating in Ibuffer."
-  (let ((interactive-p (and (derived-mode-p 'ibuffer-mode)
-                            (ems-interactive-p 'quit-window))))
-    (prog1 (apply original arguments)
-      (when interactive-p
-        (emacsvox-speak--destination 'close-object)))))
+  (if (and (derived-mode-p 'ibuffer-mode) (ems-interactive-p 'quit-window))
+      (emacsvox--quit-window original arguments)
+    (apply original arguments)))
 
 (advice-add
  'quit-window :around #'emacsvox--advice-ibuffer-quit-window-around

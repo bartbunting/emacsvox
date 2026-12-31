@@ -75,10 +75,7 @@
           emacsvox--advice-ibuffer-quit-window-around)))
     (pcase-let ((`(,target ,function) entry))
       (should (advice-member-p function target))))
-  (when (fboundp 'emacsvox--advice-quit-window-after)
-    (should
-     (advice-member-p
-      #'emacsvox--advice-quit-window-after 'quit-window))))
+  (should (advice-member-p #'emacsvox--advice-quit-window-around 'quit-window)))
 
 (ert-deftest emacsvox-ibuffer-entry-reads-the-list-window ()
   "Leave caller focus alone and avoid interrupting a list with setup messages."
@@ -184,38 +181,13 @@
     (should-not events)))
 
 (ert-deftest emacsvox-ibuffer-quit-feedback-is-mode-scoped ()
-  "Interactive `quit-window' feedback is limited to Ibuffer origins."
-  (let ((ems--interactive-fn-name 'quit-window)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
-      (with-temp-buffer
-        (ibuffer-mode)
-        (should
-         (eq
-          (emacsvox--advice-ibuffer-quit-window-around
-           (lambda (&rest _)
-             (cl-incf calls)
-             'quit))
-          'quit)))
-      (setq ems--interactive-fn-name 'quit-window)
-      (with-temp-buffer
-        (should
-         (eq
-          (emacsvox--advice-ibuffer-quit-window-around
-           (lambda (&rest _)
-             (cl-incf calls)
-             'quit))
-          'quit))))
-    (should (eq ems--interactive-fn-name 'quit-window))
-    (should (= calls 2))
-    (should
-     (equal
-      (nreverse events)
-      '((icon close-object) speak-mode-line)))))
+  "Check a real dismissal and leave other modes' quit feedback intact."
+  (emacsvox-test--check-window-quit 'ibuffer-mode)
+  (with-temp-buffer
+    (let ((ems--interactive-fn-name 'quit-window))
+      (should (eq 'result (emacsvox--advice-ibuffer-quit-window-around
+                           #'identity 'result)))
+      (should (eq ems--interactive-fn-name 'quit-window)))))
 
 (defconst emacsvox-test--ibuffer-mark-operation-after-targets
   '(ibuffer-do-shell-command-pipe-replace

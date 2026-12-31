@@ -1736,49 +1736,14 @@
         (delete-object (entry-deletion-flagged) "second.txt"))))))
 
 (ert-deftest emacsvox-dired-quit-feedback-is-mode-scoped ()
-  "Only an interactive quit originating in Dired gets Dired feedback."
-  (let ((ems--interactive-fn-name 'quit-window)
-        (calls 0)
-        events)
-    (cl-letf
-        (((symbol-function 'emacsvox-icon)
-          (lambda (icon)
-            (push
-             (list
-              'icon icon emacsvox-aural-submission-facts
-              (plist-get emacsvox-aural-submission-context :module))
-             events)))
-         ((symbol-function 'emacsvox-speak-mode-line)
-          (lambda () (push 'mode-line events))))
-      (with-temp-buffer
-        (setq major-mode 'dired-mode)
-        (should
-         (eq
-          'dismissed
-          (emacsvox--advice-dired-quit-window-around
-           (lambda ()
-             (setq calls (1+ calls))
-             (setq major-mode 'fundamental-mode)
-             'dismissed)))))
-      (setq ems--interactive-fn-name 'quit-window)
-      (with-temp-buffer
-        (should
-         (eq
-          'ordinary
-          (emacsvox--advice-dired-quit-window-around
-           (lambda ()
-             (setq calls (1+ calls))
-             'ordinary))))))
-    (should (eq ems--interactive-fn-name 'quit-window))
-    (should (= calls 2))
-    (should
-     (equal
-      (nreverse events)
-      '((icon close-object
-         (:role filesystem-listing
-          :events (filesystem-listing-closed))
-         dired)
-        mode-line)))))
+  "Check a real dismissal and leave other modes' quit feedback intact."
+  (should (equal (emacsvox-test--check-window-quit 'dired-mode)
+                 '(dired (:role filesystem-listing :events (filesystem-listing-closed)))))
+  (with-temp-buffer
+    (let ((ems--interactive-fn-name 'quit-window))
+      (should (eq 'result (emacsvox--advice-dired-quit-window-around
+                           #'identity 'result)))
+      (should (eq ems--interactive-fn-name 'quit-window)))))
 
 (ert-deftest emacsvox-dired-stale-entry-and-marked-fields ()
   "Read actual fields and report a failed inspection after a file disappears."

@@ -181,11 +181,7 @@
     forward-page backward-page
     scroll-up scroll-down scroll-up-command scroll-down-command
     scroll-up-line scroll-down-line
-    quit-window
     find-file-other-window
-    switch-to-prev-buffer switch-to-next-buffer
-    switch-to-buffer switch-to-buffer-other-window bury-buffer
-    next-buffer previous-buffer switch-to-buffer-other-frame
     shrink-window shrink-window-if-larger-than-buffer balance-windows)
   "Core commands migrated with generated native after advice.")
 
@@ -196,6 +192,15 @@
 (defconst emacsvox-test--core-direct-advice
   '((kill-buffer :around emacsvox--advice-kill-buffer-around)
     (kill-current-buffer :around emacsvox--advice-kill-buffer-around)
+    (quit-window :around emacsvox--advice-quit-window-around)
+    (switch-to-prev-buffer :around emacsvox--advice-select-buffer-around)
+    (switch-to-next-buffer :around emacsvox--advice-select-buffer-around)
+    (switch-to-buffer :around emacsvox--advice-select-buffer-around)
+    (switch-to-buffer-other-window :around emacsvox--advice-select-buffer-around)
+    (switch-to-buffer-other-frame :around emacsvox--advice-select-buffer-around)
+    (bury-buffer :around emacsvox--advice-select-buffer-around)
+    (next-buffer :around emacsvox--advice-select-buffer-around)
+    (previous-buffer :around emacsvox--advice-select-buffer-around)
     (delete-forward-char :around emacsvox--advice-delete-forward-char-around)
     (delete-char :around emacsvox--advice-delete-char-around)
     (backward-delete-char :around emacsvox--advice-backward-delete-char-around)
@@ -1205,20 +1210,38 @@
       '((stop all) (icon close-object) speak-mode-line)))))
 
 (ert-deftest emacsvox-core-buffer-selection-advice-is-interactive-only ()
-  "Buffer selection feedback is emitted only for its interactive command."
-  (let ((ems--interactive-fn-name 'switch-to-buffer)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
-      (emacsvox--advice-other-window-around #'ignore)
-      (emacsvox--advice-switch-to-buffer-after)
-      (emacsvox--advice-switch-to-buffer-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) speak-mode-line)))))
+  "Review an unchanged view without a cue and cue an actual switch once."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((switch-to-prev-buffer-skip (lambda (&rest _) t))
+          (source (window-buffer)) events)
+      (with-temp-buffer
+        (let ((target (current-buffer)))
+          (cl-letf (((symbol-function 'emacsvox-icon)
+                     (lambda (icon) (push icon events)))
+                    ((symbol-function 'emacsvox-speak-mode-line)
+                     (lambda () (push emacsvox-aural-submission-occasion events))))
+            (let ((ems--interactive-fn-name 'switch-to-buffer))
+              (emacsvox--advice-other-window-around #'ignore)
+              (should (eq ems--interactive-fn-name 'switch-to-buffer)))
+            (switch-to-buffer target)
+            (should-not events)
+            (should (eq (funcall-interactively #'switch-to-buffer target) target))
+            (should (equal events '(inspection)))
+            (dolist (command '(next-buffer previous-buffer switch-to-prev-buffer
+                               switch-to-next-buffer bury-buffer))
+              (setq events nil)
+              (call-interactively command)
+              (should (eq target (window-buffer)))
+              (should (equal events '(inspection))))
+            (setq events nil)
+            (should (eq source (funcall-interactively #'switch-to-buffer source)))
+            (should (equal events '(navigation select-object)))))))))
+
+(ert-deftest emacsvox-core-window-quit-requires-a-dismissal ()
+  "Keep a protected dedicated window quiet and report a successful quit."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--check-window-quit 'fundamental-mode))
 
 (ert-deftest emacsvox-core-display-buffer-advice-uses-explicit-argument ()
   "Identify the displayed buffer even when the original window keeps focus."

@@ -530,23 +530,20 @@ The action cue precedes destination speech in one replaceable transaction."
         result)
     (apply orig-fun arguments)))
 
+(declare-function emacsvox--quit-window "emacsvox-advice-windows")
+
 (defun emacsvox--advice-dired-quit-window-around (orig-fun &rest arguments)
   "Call ORIG-FUN and report an interactive dismissal originating in Dired."
-  (let* ((dired-p (derived-mode-p 'dired-mode))
-         (interactive-p
-          (and dired-p (ems-interactive-p 'quit-window)))
-         (context
-          (and
-           interactive-p
-           (emacsvox-aural-capture-context 'dired 'state-change)))
-         (result (apply orig-fun arguments)))
-    (when interactive-p
-      (let ((emacsvox-aural-submission-context context))
-        (emacsvox-dired--call-with-aural-presentation
-         '(:role filesystem-listing
-           :events (filesystem-listing-closed))
-         'state-change #'emacsvox-speak--destination 'close-object)))
-    result))
+  (if (not (and (derived-mode-p 'dired-mode) (ems-interactive-p 'quit-window)))
+      (apply orig-fun arguments)
+    (let ((context (emacsvox-aural-capture-context 'dired 'state-change)))
+      (emacsvox--quit-window
+       orig-fun arguments
+       (lambda ()
+         (let ((emacsvox-aural-submission-context context))
+           (emacsvox-dired--call-with-aural-presentation
+            '(:role filesystem-listing :events (filesystem-listing-closed))
+            'state-change #'emacsvox-speak--destination 'close-object)))))))
 
 (advice-add
  'quit-window :around

@@ -144,6 +144,43 @@ Consume the interactive marker before cleanup can kill related buffers."
 
 (defvar emacsvox-last-message)
 
+(defun emacsvox--quit-window (original arguments &optional present)
+  "Call ORIGINAL with ARGUMENTS and report a dismissed window or buffer.
+Use PRESENT for a mode-specific result.  A dedicated window can
+refuse deletion and keep displaying its buffer."
+  (let* ((window (or (cadr arguments) (selected-window)))
+         (buffer (window-buffer window)))
+    (prog1 (apply original arguments)
+      (unless (and (window-live-p window) (eq buffer (window-buffer window)))
+        (if present (funcall present)
+          (emacsvox-speak--destination 'close-object))))))
+
+(defun emacsvox--advice-quit-window-around (original &rest arguments)
+  "Report an interactive quit by ORIGINAL with ARGUMENTS."
+  (if (ems-interactive-p 'quit-window)
+      (emacsvox--quit-window
+       original arguments (lambda () (emacsvox-speak--destination 'close-object 'all)))
+    (apply original arguments)))
+
+(defconst emacsvox--buffer-selection-commands
+  '(switch-to-prev-buffer switch-to-next-buffer switch-to-buffer bury-buffer
+    next-buffer previous-buffer switch-to-buffer-other-frame switch-to-buffer-other-window))
+
+(defun emacsvox--advice-select-buffer-around (original &rest arguments)
+  "Review the result of ORIGINAL with ARGUMENTS and cue real selections."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command emacsvox--buffer-selection-commands)
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let ((window (selected-window)) (buffer (window-buffer)))
+        (prog1 (apply original arguments)
+          (let ((icon (when (or (not (eq window (selected-window)))
+                                (not (eq buffer (window-buffer))))
+                        'select-object)))
+            (if (eq command 'switch-to-buffer-other-window)
+                (emacsvox-speak--window-destination icon)
+              (emacsvox-speak--destination icon))))))))
+
 (defconst emacsvox--window-selection-commands
   '(other-window other-window-backward other-frame
     next-window-any-frame previous-window-any-frame

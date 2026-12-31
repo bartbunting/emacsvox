@@ -1365,10 +1365,9 @@ Pass ARGUMENTS through to the composer."
   (advice-add command :around #'emacsvox--advice-kill-buffer-around
               '((name . emacsvox))))
 
-(emacsvox-advice--define-interactive-after-advice
-    (quit-window)
-    "Announce the destination after quitting a window."
-  (emacsvox-speak--destination 'close-object 'all))
+;; Let list modes claim their own interactive quit first.
+(advice-add 'quit-window :around #'emacsvox--advice-quit-window-around
+            '((name . emacsvox) (depth . 10)))
 
 (dolist (command '(delete-frame delete-other-frames))
   (advice-add command :around #'emacsvox--advice-delete-frame-around
@@ -1390,22 +1389,14 @@ Pass ARGUMENTS through to the composer."
   (advice-add target :around #'emacsvox--advice-other-window-around
               '((name . emacsvox))))
 
-(emacsvox-advice--define-interactive-after-advice
-    (switch-to-buffer-other-window)
-    "Announce the selected window before its buffer status."
-  (emacsvox-speak--window-destination 'select-object))
+(dolist (target emacsvox--buffer-selection-commands)
+  (advice-add target :around #'emacsvox--advice-select-buffer-around
+              '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
     (find-file-other-window)
     "Identify the window selected for the file."
   (emacsvox-speak--window-destination 'open-object))
-
-(emacsvox-advice--define-interactive-after-advice
-    (switch-to-prev-buffer switch-to-next-buffer
-                 switch-to-buffer bury-buffer next-buffer previous-buffer
-                 switch-to-buffer-other-frame)
-    "Announce a change of selected buffer or frame."
-  (emacsvox-speak--destination 'select-object))
 
 (advice-add
  'pop-to-buffer :after #'emacsvox--advice-pop-to-buffer-after
