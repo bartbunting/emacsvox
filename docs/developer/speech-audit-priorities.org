@@ -9,9 +9,9 @@ by the next check for each package. Use the priorities below for
 the order of work and the remaining listening checks.
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Resume with [[*Files, buffers and bookmarks][Dired and Wdired]] in group 2.
+Resume with [[*Questions, credentials and private fields][widget Help and private fields]] in group 2.
 
-- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with [[*Files, buffers and bookmarks][files, buffers and bookmarks]],
+- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with
   [[*Questions, credentials and private fields][widget Help]] and [[*Interruption, replay and engine support][interruption and replay]].
   Revisit the open [[*Completion and choice][completion choices]]. Check prompts, rapid
   repeats, interruptions and replay. Then cover editing, search,
@@ -133,8 +133,7 @@ The [[file:speech-audit-2.org::*Archive members][archive checks]] cover inspecti
 Retest the extraction guard on disposable files after an Emacs upgrade.
 The [[file:speech-audit-2.org::*File choosers and Ebuku][file chooser checks]] cover FFAP, project files and Ebuku.
 Retest Ebuku’s first result and FFAP browser handoffs on upgrade.
-Listen to [[file:speech-audit-2.org::*The Emacsvox file clipboard][file clipboard]] counts. Check a virtual Dired listing and
-mouse changes to Wdired permissions.
+Listen to [[file:speech-audit-2.org::*The Emacsvox file clipboard][file clipboard]] counts, [[file:speech-audit-2.org::*Virtual Dired and mouse permission changes][virtual listings and Wdired permission changes]].
 Compare the selected name with the object actually renamed, removed,
 opened or restored. Try declined confirmations, read-only buffers,
 missing files, duplicate names and empty lists. Include remote
@@ -146,9 +145,9 @@ Recheck =desktop=, =arc=, =tar=, =ffap=, =ffip= and =ebuku=.
 
 ** EPUB shelves
 
-Verify the opening cue and the announcement after deleting a file.
-Check for duplicate sounds on refresh. Recheck file identity, named
-lists, unsaved edits, copies, marks and book links after changes.
+Listen to the opening cue and the [[file:speech-audit-2.org::*Keeping the selected book][selection after deletion]].
+Recheck file identity, named lists, unsaved edits, copies, marks
+and book links after changes.
 
 Recheck changes in =epub=.
 

@@ -49,8 +49,9 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][group 2, files and buffers]] with [[*Editing a Dired listing][Wdired]] and virtual Dired listings.
-   See the [[file:speech-audit-packages.org][package index]] for the full list. Listen to the
+1. Continue [[file:speech-audit-priorities.org::*Questions, credentials and private fields][group 2, forms and questions]] with [[*Partly protected fields][widget Help]].
+   See the [[file:speech-audit-packages.org][package index]] for the full list. Listen to
+   [[*Keeping the selected book][EPUB selections]], [[*Virtual Dired and mouse permission changes][Virtual Dired and Wdired]], the
    [[*The Emacsvox file clipboard][file clipboard]], [[*Voice samples and recorded choices][voice samples]], [[*Changed Settings and private values][changed settings]],
    [[*Copying reports and startup lines][copy confirmations]] and [[*The first Welcome screen and readiness][startup]].
    Listen to [[*Transient commands, review and suspension][Transient menus]] and
@@ -70,7 +71,7 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    Groups 2 and 3 still have open checks in the [[file:speech-audit-priorities.org][priority list]].
    Check Query Replace and Ispell decisions under [[*Pasting a replacement][replacement prompts]]
    and [[*Ispell completion and message checks][spelling checks]]. Review [[*Evil paste][Evil paste]],
-   [[*Editing repeated matches][editing repeated matches]], [[*Templates, typing and keyboard macros][templates and macros]] and [[*Partly protected fields][widget Help]].
+   [[*Editing repeated matches][editing repeated matches]] and [[*Templates, typing and keyboard macros][templates and macros]].
    Retest the [[*Archive members][Archive extraction guard]], [[*EasyPG choices][EasyPG lists]] and [[*File choosers and Ebuku][Ebuku]] after upgrades.
    Listen to [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]], [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
    In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], listen to [[*Helm sources and actions][Helm sources and actions]],
@@ -4018,8 +4019,23 @@ can flag a file for deletion. Count only new flags and use Mark for
 flags alone. Keep rename, permission and failure results alongside
 the count. All 94 graphical tests passed on both Emacs versions
 and compiled Emacs 31. Batch ran 84 with ten display skips.
-Check mouse permission changes and virtual listings next.
 (=075611f73=, =14383f645=)
+
+** Virtual Dired and mouse permission changes
+
+A saved directory could now be a regular file, or a saved file
+could be missing. Virtual Dired used the live path to describe
+the old entry. Navigation and inspection now take type, permissions,
+size and time from the listing, including in Wdired. A directory's
+listed size excludes its contents. Check the time switches before
+calling a date a modification or access time. (=0592cb151=)
+
+Clicking a permission bit in another window changed it once, with
+no change on disk before finishing the edit. All 101 graphical
+checks passed on Emacs 30.2 and 31 and with compiled Emacs 31. On
+30.2 an old window return destination could send the quit test to
+an unrelated buffer. The test now clears that window parameter.
+(=e2e953062=)
 
 ** File choosers and Ebuku
 
@@ -7516,6 +7532,30 @@ After =d= the old position could skip a book or leave you on a
 blank line. The shelf now selects the next file in the displayed
 order, or the previous one at the end. The completion sound precedes
 the new entry or “No books”. The book stays on disk. (=12d5cdfbf=)
+
+** Keeping the selected book
+
+=C-l= can change the order of the shelf. Refresh keeps the current
+order. Both now follow the selected file, even with duplicate titles.
+After =C-k= deletes the confirmed file, the delete sound accompanies
+the next surviving book, the previous book at the end, or “No books”.
+The prompt names the actual file. A refusal leaves the selection
+alone. Opening, redrawing and refreshing keep separate cues.
+(=16d22a6e7=)
+
+A bad record could replace the active list or clear the display.
+An edit made while visiting the shelf file could be discarded.
+Refresh checks the saved list before changing the shelf. Edits
+from file hooks stay in the visiting buffer. Shelf changes use
+a copy until saved. A failed save leaves the book on disk. If
+deletion fails, Emacsvox writes the original list back.
+(=c3852e426=)
+
+All 96 graphical reading checks passed on Emacs 31 with source
+and byte-code. Emacs 30.2 passed 95 and lacks the native DOM
+function used in one comparison. Calibre checks used SQLite 3.46.1.
+In both sort orders a visible marked title reached live speech
+and stayed out of the recorded result.
 
 ** Reading titles that span several lines
 
