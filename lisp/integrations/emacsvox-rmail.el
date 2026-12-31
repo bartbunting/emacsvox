@@ -137,9 +137,28 @@
 
 ;;;   message navigation
 
+(defun emacsvox-rmail--read-edge (&optional end)
+  "Read the line shown at the start or END of the message."
+  (when-let* ((window (get-buffer-window rmail-buffer)))
+    (with-selected-window window
+      (when (> rmail-total-messages 0)
+        (save-excursion
+          ;; At the end Rmail leaves point after the final newline.
+          (when end (skip-chars-backward "\n"))
+          (emacsvox-icon 'large-movement)
+          (emacsvox-speak-line))))))
+
 (emacsvox-rmail--define-advice rmail-beginning-of-message :after
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-line))
+  (emacsvox-rmail--read-edge))
+
+(emacsvox-rmail--define-advice rmail-end-of-message :after
+  (emacsvox-rmail--read-edge t))
+
+(emacsvox-rmail--define-advice rmail-summary-beginning-of-message :after
+  (emacsvox-rmail--read-edge))
+
+(emacsvox-rmail--define-advice rmail-summary-end-of-message :after
+  (emacsvox-rmail--read-edge t))
 
 ;;;   folder navigation
 
@@ -172,12 +191,13 @@ Omit the movement sound for a zero-count REVIEW."
 
 (defconst emacsvox-rmail--step-commands
   '(rmail-next-message rmail-previous-message
-    rmail-next-undeleted-message rmail-previous-undeleted-message))
+    rmail-next-undeleted-message rmail-previous-undeleted-message
+    rmail-next-same-subject rmail-previous-same-subject))
 
 (defun emacsvox-rmail--edge (command count)
   "Name the end reached by a failed COMMAND with signed COUNT."
   (let ((step (if (memq command '(rmail-next-message rmail-next-undeleted-message
-                                 rmail-delete-forward))
+                                 rmail-next-same-subject rmail-delete-forward))
                   count (- count))))
     (cond ((< step 0) "First message") ((> step 0) "Last message"))))
 

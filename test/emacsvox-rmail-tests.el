@@ -346,5 +346,42 @@
          (should-not (string-search "Body text" wire))
          (should (= (point) (point-min))))))))
 
+(ert-deftest emacsvox-rmail-follows-matching-subjects ()
+  "Read the message actually reached when a requested match is missing."
+  (emacsvox-rmail-test--folder
+   '("Apple" "Plum" "Apple")
+   (lambda ()
+     (rmail-show-message 1)
+     (let ((wire (car (emacsvox-test--command-output #'rmail-next-same-subject 2))))
+       (should (= rmail-current-message 3))
+       (should (string-search "3 of 3" wire))
+       (should (string-search "select-object" wire)))
+     (should-error (emacsvox-test--command-output #'rmail-next-same-subject))
+     (should (string-search "1 of 3" (car (emacsvox-test--command-output
+                                           #'rmail-previous-same-subject)))))))
+
+(ert-deftest emacsvox-rmail-message-ends-preserve-focus ()
+  "Read the message line at each end from the folder and its summary."
+  (skip-unless (display-graphic-p))
+  (require 'rmailsum)
+  (emacsvox-rmail-test--folder
+   '("Apple")
+   (lambda ()
+     (rmail-show-message 1)
+     (dolist (summary '(nil t))
+       (when summary (rmail-summary))
+       (let* ((start (selected-window))
+              (end (if summary 'rmail-summary-end-of-message 'rmail-end-of-message))
+              (beg (if summary 'rmail-summary-beginning-of-message
+                     'rmail-beginning-of-message))
+              (wire (car (emacsvox-test--command-output end))))
+         (should (eq start (selected-window)))
+         (should (string-search "large-movement" wire))
+         (should (string-search "Body text" wire))
+         (should (with-current-buffer rmail-buffer (eobp)))
+         (setq wire (car (emacsvox-test--command-output beg)))
+         (should (eq start (selected-window)))
+         (should (string-search (if summary "Body text" "Date") wire)))))))
+
 (provide 'emacsvox-rmail-tests)
 ;;; emacsvox-rmail-tests.el ends here
