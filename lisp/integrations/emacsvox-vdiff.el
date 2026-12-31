@@ -45,7 +45,15 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-completion)
 (require 'vdiff "vdiff" 'no-error)
+
+(declare-function emacsvox-speak--destination "emacsvox-speak-status" (icon &optional all))
+(declare-function vdiff--hunk-at-point-p "ext:vdiff" ())
+(declare-function vdiff--other-overlays "ext:vdiff" (ovr))
+(declare-function vdiff--unselected-buffers "ext:vdiff" ())
+(declare-function vdiff--maybe-beginning-of-line "ext:vdiff" (beg min))
+(declare-function vdiff--maybe-end-of-line "ext:vdiff" (end max))
 
 (defvar vdiff-mode-map)
 (defvar vdiff-mode-prefix-map)
@@ -76,12 +84,21 @@
          (not (eq (overlay-get ovr 'vdiff-type) 'fold))
          ovr)))
 
-(defun  emacsvox-vdiff-speak-this-hunk ()
+(defun emacsvox-vdiff--hunk-text (ovr)
+  "Return the change represented by OVR."
+  ;; A subtraction borrows the first character of the next unchanged
+  ;; line as its anchor.  That character is not part of the difference.
+  (if (eq (overlay-get ovr 'vdiff-type) 'subtraction)
+      "Deletion"
+    (emacsvox-overlay-get-text ovr)))
+
+(defun emacsvox-vdiff-speak-this-hunk ()
   "Speak VDiff hunk under point."
   (interactive)
-  (let ((o(emacsvox-vdiff-get-overlay-at-point)))
-    (when o
-      (tts-speak (buffer-substring (overlay-start o) (overlay-end o))))))
+  (when-let* ((ovr (emacsvox-vdiff-get-overlay-at-point)))
+    (emacsvox-aural-submit (emacsvox-vdiff--hunk-text ovr)
+                           :module 'vdiff :occasion 'inspection
+                           :interruption-policy (if tts-stop-immediately 'lane 'none))))
 
 (defun emacsvox-vdiff-speak-other-hunk ()
   "Speak corresponding hunk from other buffer."
@@ -117,20 +134,95 @@
             (,feedback))))
       (push (list target :after advice-function) emacsvox-vdiff--advice))))
 
-(defun emacsvox-vdiff--change-feedback ()
-  "Speak a VDiff hunk after transferring changes."
-  (emacsvox-icon 'task-done)
-  (emacsvox-vdiff-speak-this-hunk))
+(defvar emacsvox-vdiff--stepping nil
+  "Non-nil when a transfer also asks VDiff to select the next hunk.")
 
-(emacsvox-vdiff--register-after-group
- '(vdiff-receive-changes vdiff-receive-changes-and-step
-   vdiff-send-changes vdiff-send-changes-and-step)
- #'emacsvox-vdiff--change-feedback)
+(defun emacsvox-vdiff--feedback (icon &optional completed)
+  "Read the selected hunk or line with ICON and any COMPLETED transfer."
+  (let* ((moving (eq icon 'large-movement))
+         (actions (list (emacsvox-aural-compatibility-icon icon (when moving 'after)))))
+    (when completed (push (emacsvox-aural-compatibility-icon 'task-done) actions))
+    (if-let* (moving (ovr (vdiff--hunk-at-point-p)))
+        (emacsvox-aural-submit
+         (emacsvox-vdiff--hunk-text ovr) :module 'vdiff :occasion 'navigation
+         :facts '(:events (focus-entered)) :compatibility-actions actions)
+      (emacsvox-aural-call-with-submission
+       #'emacsvox-speak--present-physical-line :arguments (list nil actions)
+       :module 'vdiff :occasion (if moving 'navigation 'state-change)
+       :facts (when moving '(:events (focus-entered)))))))
+
+(defun emacsvox-vdiff--move (target original &rest args)
+  "Read the destination when TARGET moves.  Pass ARGS to ORIGINAL."
+  (let ((start (point)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p target) (/= (point) start))
+        (if emacsvox-vdiff--stepping
+            (setq emacsvox-vdiff--stepping 'moved)
+          (emacsvox-vdiff--feedback 'large-movement))))))
+
+(dolist (target '(vdiff-next-fold vdiff-next-hunk vdiff-previous-fold vdiff-previous-hunk))
+  (push (list target :around (apply-partially #'emacsvox-vdiff--move target))
+        emacsvox-vdiff--advice))
+
+(defun emacsvox-vdiff--transfer (target original &rest args)
+  "Confirm an actual edit by TARGET.  Pass ARGS to ORIGINAL.
+VDiff removes the selected overlays before returning.  Only a step
+to a new destination should read another hunk."
+  (if (or emacsvox-vdiff--stepping (not (ems-interactive-p target)))
+      (apply original args)
+    (let ((emacsvox-vdiff--stepping
+           (memq target '(vdiff-send-changes-and-step vdiff-receive-changes-and-step)))
+          (before (mapcar (lambda (buf) (cons buf (buffer-chars-modified-tick buf)))
+                          (cons (current-buffer) (vdiff--unselected-buffers)))))
+      (prog1 (apply original args)
+        (let ((changed (cl-loop for (buf . tick) in before
+                                thereis (and (buffer-live-p buf)
+                                             (/= tick (buffer-chars-modified-tick buf))))))
+          (cond ((eq emacsvox-vdiff--stepping 'moved)
+                 (emacsvox-vdiff--feedback 'large-movement changed))
+                (changed (emacsvox-icon 'task-done))))))))
+
+(dolist (target '(vdiff-receive-changes vdiff-receive-changes-and-step
+                  vdiff-send-changes vdiff-send-changes-and-step))
+  (push (list target :around (apply-partially #'emacsvox-vdiff--transfer target))
+        emacsvox-vdiff--advice))
+
+(defun emacsvox-vdiff--transmit (original ovr &rest args)
+  "Keep speech marks on text VDiff copies from OVR with ORIGINAL and ARGS."
+  (if (not (and (overlayp ovr) (overlay-buffer ovr)))
+      (apply original ovr args)
+    (let* ((beg (vdiff--maybe-beginning-of-line (nth 1 args) (overlay-start ovr)))
+           (end (vdiff--maybe-end-of-line (nth 2 args) (overlay-end ovr)))
+           (source (and (< beg end)
+                        (emacsvox--protect-choice-text
+                         (buffer-substring-no-properties beg end) beg end)))
+           (restore (lambda (start stop old)
+                      (when (zerop old) (emacsvox--protect-source-copy source start stop))))
+           buffers)
+      ;; A three-way transfer can prompt for targets.  Observe the actual
+      ;; insertion without asking again or changing the other comparison.
+      (unwind-protect
+          (progn
+            (when (and source (or (emacsvox-aural--marked-string-p source)
+                                  (text-property-not-all 0 (length source) 'personality nil source)))
+              (dolist (target (or (car args) (vdiff--other-overlays ovr)))
+                (when-let* ((buffer (overlay-buffer target)))
+                  (with-current-buffer buffer
+                    (push buffer buffers)
+                    (add-hook 'after-change-functions restore nil t)))))
+            (apply original ovr args))
+        (dolist (buffer buffers)
+          (when (buffer-live-p buffer)
+            (with-current-buffer buffer
+              (remove-hook 'after-change-functions restore t))))))))
+
+(dolist (target '(vdiff--transmit-addition vdiff--transmit-change))
+  (push (list target :around #'emacsvox-vdiff--transmit) emacsvox-vdiff--advice))
 
 (defun emacsvox--advice-vdiff-switch-buffer-after (&rest _)
   "speak."
   (when (ems-interactive-p 'vdiff-switch-buffer)
-    (emacsvox-icon 'select-object) (emacsvox-speak-mode-line)))
+    (emacsvox-speak--destination 'select-object)))
 
 (push '(vdiff-switch-buffer :after
         emacsvox--advice-vdiff-switch-buffer-after)
@@ -147,8 +239,7 @@
 
 (defun emacsvox-vdiff--open-feedback ()
   "Speak a newly opened VDiff session."
-  (emacsvox-icon 'task-done)
-  (emacsvox-speak-mode-line))
+  (emacsvox-speak--destination 'task-done))
 
 (emacsvox-vdiff--register-after-group
  '(vdiff-buffers vdiff-buffers3 vdiff-current-file
@@ -173,17 +264,6 @@
 (emacsvox-vdiff--register-after-group
  '(vdiff-close-all-folds vdiff-close-fold vdiff-close-other-folds)
  #'emacsvox-vdiff--close-fold-feedback)
-
-;;;  Navigation:
-
-(defun emacsvox-vdiff--movement-feedback ()
-  "Speak the selected VDiff hunk."
-  (emacsvox-vdiff-speak-this-hunk)
-  (emacsvox-icon 'large-movement))
-
-(emacsvox-vdiff--register-after-group
- '(vdiff-next-fold vdiff-next-hunk vdiff-previous-fold vdiff-previous-hunk)
- #'emacsvox-vdiff--movement-feedback)
 
 (defun emacsvox-vdiff--install-advice ()
   "Install native advice after VDiff loads."
