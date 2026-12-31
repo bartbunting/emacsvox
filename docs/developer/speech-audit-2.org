@@ -49,8 +49,11 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Settings, previews and diagnostics][group 4, settings and previews]], then [[file:speech-audit-priorities.org::*Startup and support files][startup]]. See the
-   [[file:speech-audit-packages.org][package index]] for the full list. Listen to [[*Transient commands, review and suspension][Transient menus]] and
+1. Continue [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][group 2, files and buffers]] with [[*Editing a Dired listing][Wdired]] and virtual Dired listings.
+   See the [[file:speech-audit-packages.org][package index]] for the full list. Listen to the
+   [[*The Emacsvox file clipboard][file clipboard]], [[*Voice samples and recorded choices][voice samples]], [[*Changed Settings and private values][changed settings]],
+   [[*Copying reports and startup lines][copy confirmations]] and [[*The first Welcome screen and readiness][startup]].
+   Listen to [[*Transient commands, review and suspension][Transient menus]] and
    [[*Proced process summaries and refreshes][Proced rows]].
    Listen to [[*Which-Key parent bindings and standard Help][Which-Key]] and [[*Hydra hints and shortcut menus][Hydra and the shortcut menus]].
    Listen to [[*Man and WoMan pages][Man and WoMan]], [[*View pages and shortcuts][View]], [[*Messages and News][Messages and News]] and [[*Line and page scrolling][scrolling]].
@@ -339,6 +342,65 @@ All 665 graphical checks in the affected settings suites passed on
 Emacs 30 and 31. The focused checks also passed with Emacs 31
 byte-code. These checks inspected speech submissions. Listening
 remains open.
+** Voice samples and recorded choices
+
+Try a Workbench comparison with a marked word, a concealed password,
+a muted word and an active fold. Previously the adapter received all
+four and the result retained them. Read only the public words and
+the visible marked word live. Keep the marked word out of the
+recorded request, including pronunciation changes and emoji names.
+Check that an entirely silent sample leaves the current comparison
+alone. The Workbench and palette checks examined the request sent
+to the adapter. Listen to both before accepting the change. (=6d056f196=)
+
+** Changed Settings and private values
+
+Inspect a changed list or vector with a concealed value, including
+a quoted saved expression. Printing a string with its properties
+could reveal the underlying password twice. The report now hides it
+and keeps visible marks through nested values and draft titles.
+Compare the restart guidance with the actual notification channel.
+A live channel needs no restart. Keep the explanation when a change
+is awaiting confirmation. (=036700cb5=)
+
+In the settings menus for repeated patterns and syntax separators,
+choose between two entries that look the same when masked. Use the
+choice position to distinguish them. A visible marked character and
+its spoken name stay out of feedback records. A concealed character
+must also stay out of speech and the completion data. (=7017b9e98=)
+
+** Copying reports and startup lines
+
+Check the Doctor report and the Windows startup lines with a copy
+filter that accepts, shortens or refuses the selection. Confirm the
+copy only when it succeeds. A changed result gives its length.
+A refusal leaves the previous entry intact and says “Nothing
+copied”. Keep both the report and the startup code out of the
+confirmation. (=2fb9ca0d2=)
+
+** The first Welcome screen and readiness
+
+A retired or exited worker could still say “Emacsvox is ready”.
+A replaced worker could also use up the one offer of Welcome.
+Wait for the current usable worker, then check again when the
+timer runs. A synchronous adapter in a directory named after
+Omnivox should offer Welcome without waiting for a routing event.
+(=5cf5fccd8=)
+
+A first exit could ask to create the Emacsvox directory while
+saving feeds. Create the directory for that first save. Keep the
+usual question for a custom path outside the profile. Both source
+and compiled startup now create the profile directory with
+owner-only permissions on Linux. Existing permissions stay intact.
+(=50ac2044f=, =7c578a7e3=)
+
+Fresh graphical profiles on Emacs 30.2 and 31.0.90 opened Welcome
+once after a worker replacement and saved feeds on exit without a
+prompt. The 17 startup checks, 34 settings persistence checks,
+42 choice checks and 160 diagnostic and Welcome checks also passed
+with compiled Emacs 31. Check a real Windows installation separately.
+The Windows junction test requires native Windows Emacs.
+
 ** How to interpret hidden content
 
 For ordinary reading, use what Emacs currently shows in the requested
@@ -3703,6 +3765,22 @@ literally, preserving the original explanation.  (=b245814da=)
 
 * Files and buffers
 
+** The Emacsvox file clipboard
+
+Copying with ~C-e C-M-c~ could overwrite an open draft. The
+clipboard now uses the same save check as generated settings.
+Keep the saved file and the unsaved edits when the copy fails.
+A successful copy leaves an existing editor open. The file holds
+plain text, so keep it private.
+
+Pasting with ~C-e C-M-y~ could insert the text and then signal
+“No mark set” or jump to an unrelated mark. Compare point and the
+line count with the text actually inserted. Check accented characters,
+an empty file and a table with the prefix argument. All 51 graphical
+checks passed on Emacs 30.2 and 31.0.90 and with Emacs 31 byte-code.
+The generated reference and documentation checks passed.
+(=8868d40c6=, =b62bb48dd=)
+
 ** Ibuffer names and copies
 
 Opening or jumping into Ibuffer used to interrupt the sound with
@@ -3747,6 +3825,15 @@ of ordinary and deletion marks with ~t~. It leaves deletion marks
 alone. Listen for one change sound and both counts. ~U~ clears
 all marks. All 27 tests passed graphically on Emacs 30.2 and
 31.0.90 and with Emacs 31 byte-code. (=19c994ab8=)
+
+On an empty group heading with no marks, both copy commands said
+“Nothing copied” and preserved the last kill. Save reported
+“No buffer on this line”. Pasting an Ibuffer filter group played
+Yank before checking for a saved group. Now a refused paste stays
+silent apart from the error. All 31 graphical checks passed on
+both versions and compiled Emacs 31. The separate ~C-k~ and ~C-y~
+commands can still change a group without announcing it.
+(=974da8866=)
 
 ** BS and Buffer Menu
 
@@ -3953,6 +4040,15 @@ With plain FFAP on both versions, =ffap-read-only-other-tab= can
 leave a writable tab and signal a window error. A browser returning
 a status can make the source buffer read-only with =ffap-read-only=.
 Recheck upstream.
+
+FFAP could report opening the source buffer after a browser handoff.
+Check whether the URL handler actually selected a new buffer.
+With five browser responses across 14 commands, 30 false openings
+disappeared. All 13 visits to a new buffer still spoke once. The
+remaining three errors in =ffap-read-only-other-tab= also occurred
+in plain Emacs. A status response can make the source read-only with
+the other frame and other tab variants too. The results matched on
+Emacs 30.2 and 31.0.90 and with compiled Emacs 31. (=6ce4f875b=)
 
 Ebuku announces the count actually listed and the selected title
 on Show All, search, recent bookmarks and refresh. Keep a saved

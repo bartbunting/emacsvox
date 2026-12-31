@@ -9,12 +9,8 @@ by the next check for each package. Use the priorities below for
 the order of work and the remaining listening checks.
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Resume at [[*Settings, previews and diagnostics][settings and previews]] in group 4. Keep the remaining checks
-in groups 2 and 3 on the list.
+Resume with [[*Files, buffers and bookmarks][Dired and Wdired]] in group 2.
 
-- [[*4. Development, navigation and settings][Group 4, development, navigation and settings]]. Check diagnostics,
-  source jumps, language tools, version control, packages, Help,
-  preferences and startup.
 - [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with [[*Files, buffers and bookmarks][files, buffers and bookmarks]],
   [[*Questions, credentials and private fields][widget Help]] and [[*Interruption, replay and engine support][interruption and replay]].
   Revisit the open [[*Completion and choice][completion choices]]. Check prompts, rapid
@@ -22,19 +18,23 @@ in groups 2 and 3 on the list.
   presentation rules, voices and sounds.
 - [[*3. Other documents and communication][Group 3, documents and communication]]. Check tables and structured
   text, mail, chat, web pages, feeds and reading tools.
+- [[*4. Development, navigation and settings][Group 4, development, navigation and settings]]. The first pass
+  through startup is complete. Check actual devices, installed tools
+  and speech on the supported systems.
 
 Then return to [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][group 1]], especially the [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS]] checks.
 Follow with [[*5. Specialist tools][specialist tools]] and [[*6. Final verification and listening][final verification]]. Move any risk
 to data or privacy to the top. Run focused tests with each fix.
 
-/Estimated progress on 22 December 2026/
+/Estimated progress on 31 December 2026/
 
-The audit is about 60% complete. Allow a range of 50–70% for planning.
-The five areas in group 1 are further along, roughly 75–85% complete.
-These estimates give more weight to common commands and shared
-speech behaviour. Many smaller integrations still need command tests.
-Listening and a final manual review also remain. Reassess after
-the first pass through group 4.
+Allow roughly a quarter of the work for the remaining command
+checks, listening and manual review. This estimate gives more
+weight to everyday commands and shared speech behaviour. The
+[[file:speech-audit-packages.org][package index]] separates 37 specialist integrations from the
+follow-ups in other areas. The terminal audit runs separately.
+
+/Earlier counts on 22 December 2026/
 
 At =fd00968f8= the 27 areas below account for 393 of the 446 tracked
 Lisp files. The [[*Terminal integrations][terminal audit]] covers the other 53. Each file has one
@@ -121,7 +121,8 @@ Check =flyspell=.
 ** Files, buffers and bookmarks
 
 The [[file:speech-audit-2.org::*Ibuffer names and copies][Ibuffer checks]] cover marked names, saves and both copy commands.
-Check the result on a group heading with no marks.
+Listen on an empty group heading with no marks. The group shortcuts
+for killing and yanking still need a decision on edit feedback.
 Listen to the [[file:speech-audit-2.org::*BS and Buffer Menu][buffer list checks]] for marks, pending saves, refusals and empty lists.
 The [[file:speech-audit-2.org::*Bookmark windows and prompts][bookmark checks]] cover names, annotations, opening and jumps.
 Listen to the confirmation before reopening a saved plain name.
@@ -131,7 +132,9 @@ The [[file:speech-audit-2.org::*Preserving a Desktop buffer][Desktop check]] cov
 The [[file:speech-audit-2.org::*Archive members][archive checks]] cover inspection, marks, visits and failed copies.
 Retest the extraction guard on disposable files after an Emacs upgrade.
 The [[file:speech-audit-2.org::*File choosers and Ebuku][file chooser checks]] cover FFAP, project files and Ebuku.
-Retest Ebuku’s first result on upgrade. Revisit FFAP browser handoffs.
+Retest Ebuku’s first result and FFAP browser handoffs on upgrade.
+Listen to [[file:speech-audit-2.org::*The Emacsvox file clipboard][file clipboard]] counts. Check a virtual Dired listing and
+mouse changes to Wdired permissions.
 Compare the selected name with the object actually renamed, removed,
 opened or restored. Try declined confirmations, read-only buffers,
 missing files, duplicate names and empty lists. Include remote
@@ -414,7 +417,8 @@ overrides, new sessions, missing devices and connection failures. Pay
 particular attention to voice, language, tone and routing controls.
 Listen to the [[file:speech-audit-2.org::*Settings titles and rule previews][settings titles, voice reports and rule previews]].
 Compare the live name with its redaction when you record interface
-feedback. Keep checking the other settings and preview paths.
+feedback. Listen to [[file:speech-audit-2.org::*Voice samples and recorded choices][voice samples]] and [[file:speech-audit-2.org::*Changed Settings and private values][Changed Settings]].
+Check [[file:speech-audit-2.org::*Copying reports and startup lines][copy confirmations]] with a filter that refuses a copy.
 
 Recheck changes in =aural-menu=, =aural-ui=, =settings-integrations=,
 =settings=.
@@ -446,6 +450,7 @@ Also check =aural-preview=, =aural-profile-service=,
 Check loading order, optional packages, absent services and startup
 feedback in a clean profile. Review templates and metadata only where
 they affect loading or generated guidance.
+Listen to [[file:speech-audit-2.org::*The first Welcome screen and readiness][Welcome and readiness]] with the actual adapter.
 
 Recheck changes in =emacsvox=, =setup=, =wizards=.
 
