@@ -691,6 +691,44 @@
           (should-not (string-search "Oranges" (current-message))))
         (should (equal "Blue Oranges Jam" (widget-value note)))))))
 
+(ert-deftest emacsvox-widget-tab-redacts-the-help-log-and-message-copy ()
+  "Tab reads marked Help live without exposing it in Messages or the kill ring."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (computed '(nil t))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (use-local-map widget-keymap)
+        (let* ((message-log-max t)
+               (kill-ring nil) (kill-ring-yank-pointer nil)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               (hint (concat "Combine " (propertize "Oranges" 'secret t) " 50%"))
+               (calls 0)
+               (first (widget-create 'editable-field :tag "Name" :value "Pear"))
+               (note (widget-create 'editable-field :tag "Note" :value "Jam"
+                                    :help-echo (if computed
+                                                   (lambda (_) (cl-incf calls) hint)
+                                                 hint))))
+          (widget-setup)
+          (dolist (enabled '(nil t))
+            (setq-local emacsvox-speak-messages enabled)
+            (dolist (command '(widget-forward widget-backward))
+              (goto-char (widget-field-start first))
+              (message "Previous notice")
+              (setq calls 0)
+              (let ((start (with-current-buffer "*Messages*" (point-max))))
+                (emacsvox-test--check-live-only (emacsvox-test--command-output command)
+                                                "Oranges")
+                (should (eq note (widget-at)))
+                (should (= calls (if computed 1 0)))
+                (let ((logged (with-current-buffer "*Messages*"
+                                (buffer-substring-no-properties start (point-max))))
+                      (wire (car (emacsvox-test--command-output 'emacsvox-speak-message-again))))
+                  (dolist (text (list logged wire (car kill-ring)))
+                    (should (string-search "Combine" text))
+                    (should (string-search "50%" text))
+                    (should-not (string-search "Oranges" text))))))))))))
+
 (ert-deftest emacsvox-widget-only-target-and-explicit-help ()
   "Give a single explanation when there is nowhere else to go."
   (skip-unless (display-graphic-p))

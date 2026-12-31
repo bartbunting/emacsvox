@@ -594,14 +594,16 @@ marks for live speech.  Only a masked copy goes to the message log."
     (original &rest arguments)
   "Call ORIGINAL once with help-echo messages silenced."
   (ems-with-messages-silenced
-    ;; A help function can read the unmasked widget value and format
-    ;; it as plain text.  `inhibit-message' alone still logs that text.
+    ;; Emacs logs the Help before returning it, even with `inhibit-message'.
+    ;; Keep the original answer for live speech and log only a safe copy.
     (let* ((widget (widget-at (car arguments)))
            (help (and widget (widget-get widget :help-echo)))
            (protected (and help (not (stringp help))
                            (emacsvox-widget--masked-p widget)))
-           (message-log-max (unless protected message-log-max))
-           (text (apply original arguments)))
+           (text (let ((message-log-max nil)) (apply original arguments))))
+      ;; Computed Help can include an unmarked copy of a masked value.
+      (when (and message-log-max help (not protected) (stringp text))
+        (message "%s" (emacsvox-aural--replay-copy text)))
       (when (and emacsvox-widget--move-help widget)
         (setq emacsvox-widget--move-help
               (cons widget (and (not protected) (stringp text) text))))
