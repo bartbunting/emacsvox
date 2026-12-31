@@ -249,6 +249,34 @@ EXPANDED indicates an edit.  FIELD means point reached a new field."
    :facts '(:events (object-changed) :edit-operation deletion)
    :compatibility-actions (list (emacsvox-aural-compatibility-icon 'delete-object))))
 
+(declare-function emacsvox--present-displayed-window "emacsvox-advice-windows")
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+
+(defconst emacsvox-yasnippet--window-commands
+  '(yas-new-snippet yas-visit-snippet-file yas-tryout-snippet
+    yas-load-snippet-buffer-and-close yas-describe-tables yas-describe-table-by-namehash)
+  "Commands that open or close a snippet view.")
+
+(defun emacsvox-yasnippet--window (target original args)
+  "Present the destination of TARGET after calling ORIGINAL with ARGS."
+  (let* ((window (selected-window)) (source (window-buffer window))
+         (result (apply original args))
+         (emacsvox-aural-submission-module 'yasnippet))
+    (cond
+     ((memq target '(yas-describe-tables yas-describe-table-by-namehash))
+      (when (window-live-p result)
+        (emacsvox--present-displayed-window result 'yasnippet)))
+     ((eq target 'yas-load-snippet-buffer-and-close)
+      (unless (and (window-live-p window) (eq source (window-buffer window)))
+        (emacsvox-speak--destination 'close-object)))
+     ((and (eq (window-buffer) (current-buffer)) (not (eq source (current-buffer))))
+      (if (and (memq target '(yas-new-snippet yas-tryout-snippet))
+               (or (yas-current-field) (and (eq target 'yas-tryout-snippet)
+                                            (> (buffer-size) 0))))
+          (emacsvox-yasnippet--present t (yas-current-field))
+        (emacsvox-speak--destination 'open-object))))
+    result))
+
 (defun emacsvox-yasnippet--around (target original args)
   "Call ORIGINAL with ARGS and present the result of TARGET once."
   (cond
@@ -256,6 +284,8 @@ EXPANDED indicates an edit.  FIELD means point reached a new field."
    ((eq target 'yas-clear-field)
     (emacsvox--deletion-around target original args nil #'emacsvox-yasnippet--cleared t))
    ((not (ems-interactive-p target)) (apply original args))
+   ((memq target emacsvox-yasnippet--window-commands)
+    (emacsvox-yasnippet--window target original args))
    (t
     (let* ((emacsvox-yasnippet--active t)
            (source (current-buffer))
@@ -284,9 +314,10 @@ EXPANDED indicates an edit.  FIELD means point reached a new field."
               (emacsvox-yasnippet--present changed field)))))))))
 
 (defconst emacsvox-yasnippet--advice-targets
-  '(yas-prev-field yas-next-field yas-next-field-or-maybe-expand
-    yas-skip-and-clear-field yas-clear-field yas-exit-snippet yas-exit-all-snippets
-    yas-expand yas-expand-from-trigger-key yas-expand-from-keymap yas-insert-snippet)
+  (append emacsvox-yasnippet--window-commands
+          '(yas-prev-field yas-next-field yas-next-field-or-maybe-expand
+            yas-skip-and-clear-field yas-clear-field yas-exit-snippet yas-exit-all-snippets
+            yas-expand yas-expand-from-trigger-key yas-expand-from-keymap yas-insert-snippet))
   "Snippet commands with destination feedback.")
 
 (dolist (target emacsvox-yasnippet--advice-targets)
@@ -300,7 +331,7 @@ EXPANDED indicates an edit.  FIELD means point reached a new field."
   "Install advice after the optional Yasnippet package loads."
   (dolist (target '(yas-expand-snippet yas-new-snippet))
     (when (fboundp target)
-      (advice-add target :around #'emacsvox-yasnippet--capture '((name . emacsvox)))))
+      (advice-add target :around #'emacsvox-yasnippet--capture '((name . emacsvox-capture)))))
   (when (fboundp 'yas--parse-template)
     (advice-add 'yas--parse-template :filter-return #'emacsvox-yasnippet--definition
                 '((name . emacsvox))))
@@ -318,7 +349,7 @@ EXPANDED indicates an edit.  FIELD means point reached a new field."
   (dolist (target emacsvox-yasnippet--advice-targets)
     (let ((function (intern (format "emacsvox--advice-%s-around" target))))
       (when (and (fboundp target) (not (advice-member-p function target)))
-        (advice-add target :around function '((name . emacsvox)))))))
+        (advice-add target :around function '((name . emacsvox) (depth . -10)))))))
 
 (with-eval-after-load 'yasnippet
   (emacsvox-yasnippet--install-advice))

@@ -351,5 +351,73 @@
         (dolist (name (cons trial tables))
           (when-let* ((buffer (get-buffer name))) (kill-buffer buffer)))))))
 
+(ert-deftest emacsvox-yasnippet-window-destinations ()
+  "Check visits, field entry, displayed tables and a suppressed display."
+  (let ((yas--tables (make-hash-table)) (yas--menu-table (make-hash-table))
+        (yas--direct-keymaps nil) (yas-snippet-dirs nil) (yas-use-menu nil)
+        (yas-prompt-functions '(yas-no-prompt)) (yas-verbosity 0)
+        (yas-new-snippet-buffer-name " *test-yas-new*")
+        (yas-new-snippet-default "New: ${1:Template}")
+        (emacsvox-speak-messages nil))
+    (yas-define-snippets 'text-mode '(("veg" "Name: ${1:Carrot}" "Test Vegetables")))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (text-mode)
+            (yas-minor-mode 1)
+            (dolist (command '(yas-describe-tables yas-describe-table-by-namehash))
+              (let ((source (current-buffer))
+                    (out (emacsvox-test--command-output command)))
+                (should (eq (window-buffer) source))
+                (should (string-search "/open-object." (car out))))
+              (let ((display-buffer-alist '(("YASnippet Tables" display-buffer-no-window
+                                            (allow-no-window . t)))))
+                (should-not (string-search
+                             "/open-object." (car (emacsvox-test--command-output command))))))
+            (let ((out (emacsvox-test--command-output 'yas-visit-snippet-file)))
+              (should (derived-mode-p 'snippet-mode))
+              (should (string-search "Vegetables" (car out))))
+            (setq-local yas--guessed-modes '(text-mode))
+            (let ((out (emacsvox-test--command-output 'yas-tryout-snippet)))
+              (should (looking-at-p "Carrot"))
+              (should (string-search "Carrot" (car out)))
+              (should (= 1 (length (cadr out)))))
+            (let ((out (emacsvox-test--command-output 'yas-new-snippet)))
+              (should (looking-at-p "Template"))
+              (should (string-search "Template" (car out)))
+              (should (= 1 (length (cadr out))))))
+        (dolist (name (list yas-new-snippet-buffer-name "*Test Vegetables*"
+                            "*testing snippet: Test Vegetables*" "*YASnippet Tables*"
+                            "*YASnippet Tables by NAMEHASH*"))
+          (when-let* ((buffer (get-buffer name))) (kill-buffer buffer)))))))
+
+(ert-deftest emacsvox-yasnippet-load-and-close ()
+  "Announce the return only after the snippet window really closes."
+  (let ((yas--tables (make-hash-table)) (yas--menu-table (make-hash-table))
+        (yas--direct-keymaps nil) (yas-snippet-dirs nil) (yas-use-menu nil)
+        (yas-verbosity 0) (emacsvox-speak-messages nil) (quit-window-kill-buffer nil))
+    (save-window-excursion
+      (delete-other-windows)
+      (let ((home (selected-window)) (target (split-window-right)))
+        (with-temp-buffer
+          (set-window-buffer target (current-buffer))
+          (select-window target)
+          (snippet-mode)
+          (insert "# name: Test Vegetables\n# key: veg\n# --\nCarrot")
+          (set-buffer-modified-p nil)
+          (set-window-dedicated-p target t)
+          (set-window-parameter target 'quit-restore nil)
+          (cl-letf (((symbol-function 'yas--read-table) (lambda () 'text-mode)))
+            (set-window-parameter target 'delete-window 'ignore)
+            (let ((out (emacsvox-test--command-output 'yas-load-snippet-buffer-and-close)))
+              (should (eq target (selected-window)))
+              (should-not (string-search "/close-object." (car out))))
+            (set-window-parameter target 'delete-window nil)
+            (let ((out (emacsvox-test--command-output 'yas-load-snippet-buffer-and-close)))
+              (should (eq home (selected-window)))
+              (should-not (window-live-p target))
+              (should (string-search "/close-object." (car out))))))))))
+
 (provide 'emacsvox-yasnippet-tests)
 ;;; emacsvox-yasnippet-tests.el ends here
