@@ -1278,7 +1278,8 @@ Current buffer must be in emacsvox-table mode."
 Use the major  mode of this buffer to  decide what kind of table
 markup to use."
   (interactive)
-  
+  (unless emacsvox-table-clipboard
+    (user-error "The Emacsvox table clipboard is empty"))
   (let ((mode  major-mode)
         (markup nil)
         (table (emacsvox-table-elements emacsvox-table-clipboard))

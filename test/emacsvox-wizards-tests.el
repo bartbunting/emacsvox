@@ -3,6 +3,8 @@
 ;;; Code:
 
 (require 'ert)
+(require 'ert-x)
+(defvar emacsvox-table-clipboard)
 (require 'cperl-mode)
 (load "emacsvox-wizards" nil nil)
 (load "emacsvox-extras" nil nil)
@@ -358,6 +360,71 @@
         (should-error (call-interactively 'emacsvox-wizards-lacheck-buffer-file)
                       :type 'user-error)
         (should (equal commands (list (list "lacheck" file))))))))
+
+(ert-deftest emacsvox-wizards-clipfile-protects-unsaved-edits ()
+  "Preserve an open draft, and keep the file open after a successful copy."
+  (ert-with-temp-directory root
+    (let* ((emacsvox-clipfile-file (expand-file-name "clipboard" root))
+           (require-final-newline nil)
+           (make-backup-files nil)
+           (editor (progn (with-temp-file emacsvox-clipfile-file (insert "Saved"))
+                          (find-file-noselect emacsvox-clipfile-file))))
+      (unwind-protect
+          (with-temp-buffer
+            (insert "Fresh\ntext")
+            (with-current-buffer editor (goto-char (point-max)) (insert " draft"))
+            (should-error (emacsvox-clipfile-copy (point-min) (point-max))
+                          :type 'user-error)
+            (with-current-buffer editor
+              (should (equal (buffer-string) "Saved draft"))
+              (should (buffer-modified-p))
+              (revert-buffer t t))
+            (should (equal (with-current-buffer editor (buffer-string)) "Saved"))
+            (should (string-prefix-p "Copied 2 lines"
+                                     (emacsvox-clipfile-copy (point-min) (point-max))))
+            (with-current-buffer editor
+              (should (equal (buffer-string) "Fresh\ntext"))
+              (should-not (buffer-modified-p)))
+            (with-temp-buffer
+              (insert-file-contents emacsvox-clipfile-file)
+              (should (equal (buffer-string) "Fresh\ntext"))))
+        (when (buffer-live-p editor)
+          (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))))))
+
+(ert-deftest emacsvox-wizards-clipfile-paste-uses-the-inserted-span ()
+  "Paste once and count the inserted lines regardless of the old mark."
+  (ert-with-temp-directory root
+    (let ((emacsvox-clipfile-file (expand-file-name "clipboard" root)))
+      (with-temp-file emacsvox-clipfile-file (insert "Café\nPears"))
+      (dolist (old '(nil 1 12))
+        (with-temp-buffer
+          (insert "Before After")
+          (goto-char 8)
+          (when old (push-mark old t t))
+          (should (string-prefix-p "Yanked 2 lines"
+                                   (call-interactively #'emacsvox-clipfile-paste)))
+          (should (equal (buffer-string) "Before Café\nPearsAfter"))
+          (should (equal (buffer-substring (mark t) (point)) "Café\nPears"))
+          (should (looking-at "After"))))
+      (with-temp-file emacsvox-clipfile-file)
+      (with-temp-buffer
+        (insert "Before")
+        (push-mark 1 t)
+        (should-error (emacsvox-clipfile-paste) :type 'user-error)
+        (should (equal (point) (point-max)))
+        (should (equal (mark t) 1))))))
+
+(ert-deftest emacsvox-wizards-clipfile-table-paste-checks-the-table ()
+  "A prefix uses the table clipboard even when there is no file clipboard."
+  (require 'emacsvox-table-ui)
+  (with-temp-buffer
+    (let ((emacsvox-table-clipboard nil)
+          (current-prefix-arg '(4)))
+      (should-error (call-interactively #'emacsvox-clipfile-paste) :type 'user-error)
+      (should (= 0 (buffer-size)))
+      (setq emacsvox-table-clipboard (emacsvox-table-make-table [["Pears" "Plums"]]))
+      (call-interactively #'emacsvox-clipfile-paste)
+      (should (string-match-p "Pears.*Plums" (buffer-string))))))
 
 (provide 'emacsvox-wizards-tests)
 ;;; emacsvox-wizards-tests.el ends here
