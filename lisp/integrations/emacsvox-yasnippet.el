@@ -36,6 +36,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-completion)
+(require 'emacsvox-advice-editing)
 
 ;;;  Map personalities:
 
@@ -147,32 +148,54 @@ EXPANDED indicates an edit.  FIELD means point reached a new field."
      nil (list (emacsvox-aural-compatibility-icon 'select-object))
      (list 'yasnippet 'position (point)))))
 
+(declare-function emacsvox-speak--copy-content "emacsvox-speak" (text &optional source))
+
+(defun emacsvox-yasnippet--cleared (text)
+  "Read the deleted field TEXT once, even when mirrors change too."
+  (emacsvox-aural-submit
+   (emacsvox-speak--copy-content text text)
+   :module 'yasnippet :occasion 'edit
+   :facts '(:events (object-changed) :edit-operation deletion)
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon 'delete-object))))
+
 (defun emacsvox-yasnippet--around (target original args)
   "Call ORIGINAL with ARGS and present the result of TARGET once."
-  (if (or emacsvox-yasnippet--active
-          (and (eq target 'yas-insert-snippet) (not (ems-interactive-p target))))
-      (apply original args)
+  (cond
+   (emacsvox-yasnippet--active (apply original args))
+   ((eq target 'yas-clear-field)
+    (emacsvox--deletion-around target original args nil #'emacsvox-yasnippet--cleared t))
+   ((not (ems-interactive-p target)) (apply original args))
+   (t
     (let* ((emacsvox-yasnippet--active t)
            (source (current-buffer))
+           (start (point))
+           (tick (buffer-chars-modified-tick))
            (before (yas-current-field))
            expanded
            ;; A fallback can edit text and return success without expanding.
            (yas-before-expand-snippet-hook
             (cons (lambda () (setq expanded t)) yas-before-expand-snippet-hook)))
       (prog1 (apply original args)
-        (when (and (eq source (current-buffer))
-                   (or expanded
-                       (and before (memq target '(yas-prev-field yas-next-field
-                                                  yas-next-field-or-maybe-expand)))))
-          ;; The old overlay can remain until the post-command hook on exit.
-          (let ((field (yas-current-field))
-                (emacsvox-show-point (or emacsvox-show-point
-                                         (not (eq target 'yas-insert-snippet)))))
-            (emacsvox-yasnippet--present expanded (and field (not (eq before field))))))))))
+        (when (eq source (current-buffer))
+          ;; On exit the old field overlay can survive until the next hook.
+          (let* ((current (yas-current-field))
+                 (field (and current (not (eq before current))))
+                 (changed (/= tick (buffer-chars-modified-tick)))
+                 (moved (or field (/= start (point))))
+                 (emacsvox-show-point (or emacsvox-show-point
+                                          (not (eq target 'yas-insert-snippet)))))
+            (when (if expanded (or changed moved)
+                    (and (memq target '(yas-next-field yas-prev-field
+                                        yas-next-field-or-maybe-expand
+                                        yas-skip-and-clear-field
+                                        yas-exit-snippet yas-exit-all-snippets))
+                         (or moved (and before changed))))
+              (emacsvox-yasnippet--present changed field)))))))))
 
 (defconst emacsvox-yasnippet--advice-targets
-  '(yas-prev-field yas-expand yas-next-field yas-next-field-or-maybe-expand
-    yas-insert-snippet)
+  '(yas-prev-field yas-next-field yas-next-field-or-maybe-expand
+    yas-skip-and-clear-field yas-clear-field yas-exit-snippet yas-exit-all-snippets
+    yas-expand yas-expand-from-trigger-key yas-expand-from-keymap yas-insert-snippet)
   "Snippet commands with destination feedback.")
 
 (dolist (target emacsvox-yasnippet--advice-targets)

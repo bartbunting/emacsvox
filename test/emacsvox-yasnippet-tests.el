@@ -215,5 +215,80 @@
         (when-let* ((buffer (get-buffer yas-new-snippet-buffer-name)))
           (kill-buffer buffer))))))
 
+(ert-deftest emacsvox-yasnippet-triggers-and-exits ()
+  "Direct triggers, snippet bindings and exit commands give one destination."
+  (let ((yas--tables (make-hash-table)) (yas--menu-table (make-hash-table))
+        (yas--direct-keymaps nil) (yas-snippet-dirs nil) (yas-use-menu nil)
+        (emacsvox-speak-messages nil))
+    (yas-define-snippets
+     'text-mode
+     (list (list "veg" "Name: ${1:Carrot}\nDone $0" "Vegetables"
+                 nil nil nil nil (kbd "C-c v"))))
+    (save-window-excursion
+      (dolist (key '(nil t))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (text-mode)
+          (yas-minor-mode 1)
+          (unless key (insert "veg"))
+          (let* ((command (if key (lambda () (interactive) (execute-kbd-macro (kbd "C-c v")))
+                            'yas-expand-from-trigger-key))
+                 (out (emacsvox-test--command-output command)))
+            (should (looking-at-p "Carrot"))
+            (should (= 1 (length (cadr out))))
+            (should (string-search "Carrot" (car out))))
+          (let ((out (emacsvox-test--command-output
+                      (if key 'yas-exit-all-snippets 'yas-exit-snippet))))
+            (should (eobp))
+            (should (= 1 (length (cadr out))))
+            (should (string-search "Done" (car out))))
+          (should-not (cadr (emacsvox-test--command-output 'yas-exit-all-snippets))))))))
+
+(ert-deftest emacsvox-yasnippet-clear-and-skip ()
+  "Read the cleared field once or the next field if point moves."
+  (let ((yas--tables (make-hash-table)) (yas--menu-table (make-hash-table))
+        (yas--direct-keymaps nil) (yas-snippet-dirs nil) (yas-use-menu nil)
+        (emacsvox-speak-messages nil))
+    (yas-define-snippets
+     'text-mode '(("veg" "Name: ${1:Carrot} $1\nType: ${2:Orange}\nDone $0" "Vegetables")))
+    (save-window-excursion
+      (dolist (key '("DEL" "C-d"))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (text-mode)
+          (yas-minor-mode 1)
+          (insert "veg")
+          (emacsvox-test--command-output 'yas-expand)
+          (overlay-put (make-overlay (point) (+ (point) 6)) 'secret t)
+          (let ((out (emacsvox-test--command-output
+                      (lambda () (interactive) (execute-kbd-macro (kbd key))))))
+            (should (equal (buffer-string) "Name:  \nType: Orange\nDone "))
+            (should (= 1 (length (cadr out))))
+            (if (equal key "C-d")
+                (progn
+                  (should (looking-at-p "Orange"))
+                  (should (string-search "Orange" (car out)))
+                  (should-not (string-search "Carrot" (car out))))
+              (emacsvox-test--check-live-only out "Carrot")
+              (should (string-search "/delete-object." (car out)))
+              (should (= 2 (length (split-string (car out) "Carrot"))))
+              (should-not (cadr (emacsvox-test--command-output 'yas-clear-field))))))))))
+
+(ert-deftest emacsvox-yasnippet-empty-and-lisp-expansions ()
+  "Starting an expansion does not guarantee an interactive change."
+  (let ((yas--tables (make-hash-table)) (yas--menu-table (make-hash-table))
+        (yas--direct-keymaps nil) (yas-snippet-dirs nil) (yas-use-menu nil)
+        (emacsvox-speak-messages nil))
+    (yas-define-snippets 'text-mode '(("veg" "" "Empty")))
+    (with-temp-buffer
+      (text-mode)
+      (yas-minor-mode 1)
+      (insert "veg")
+      (should-not (cadr (emacsvox-test--command-output 'yas-insert-snippet)))
+      (should (equal "veg" (buffer-string)))
+      (should-not (cadr (emacsvox-test--command-output
+                         (lambda () (interactive) (yas-expand)))))
+      (should (bobp)))))
+
 (provide 'emacsvox-yasnippet-tests)
 ;;; emacsvox-yasnippet-tests.el ends here
