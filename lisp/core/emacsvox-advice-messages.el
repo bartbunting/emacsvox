@@ -165,17 +165,17 @@ the existing Emacs message log."
       (apply original arguments))))
 
 (defvar emacsvox--quiet-progress-text nil
-  "Progress message whose cues are supplied by the current command.")
+  "Progress message or list of messages already covered by the current command.")
 
 (defun emacsvox--quiet-progress-p (reporter)
   "Whether REPORTER already has feedback from its calling command."
   (and emacsvox--quiet-progress-text
        (consp reporter)
-       (equal emacsvox--quiet-progress-text
-              (if (fboundp 'progress-reporter-text)
-                  (progress-reporter-text reporter)
-                ;; Emacs 30 has the same slot but no accessor.
-                (aref (cdr reporter) 3)))))
+       (member (if (fboundp 'progress-reporter-text)
+                   (progress-reporter-text reporter)
+                 ;; Emacs 30 has the same slot but no accessor.
+                 (aref (cdr reporter) 3))
+               (ensure-list emacsvox--quiet-progress-text))))
 
 (defun emacsvox--advice-progress-reporter-do-update-around
     (original &rest arguments)

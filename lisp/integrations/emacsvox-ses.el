@@ -41,6 +41,7 @@
 (require 'ses)
 
 (defvar emacsvox--message-presenter)
+(defvar emacsvox--quiet-progress-text)
 (defvar ses--curcell)
 
 (defvar ses--cells)
@@ -281,6 +282,52 @@ Move by STEP until reaching a selectable column or the edge."
 
 (advice-add 'ses-mark-row :after #'emacsvox-ses--mark-after)
 (advice-add 'ses-mark-column :after #'emacsvox-ses--mark-after)
+
+(defconst emacsvox-ses--edit-progress
+  '("Inserting row..." "Inserting column..." "Deleting column..."
+    "Collecting named cell in deleted rows..." "Relocating formulas..."
+    "Relocating variables..." "Finding cells..." "Reprinting...")
+  "SES progress messages covered by one row or column edit.")
+
+(defun emacsvox-ses--resize (target original args)
+  "Report the change in sheet size after TARGET runs ORIGINAL with ARGS."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original args)
+    (let* ((outer emacsvox--message-presenter)
+           (emacsvox--message-presenter
+            (lambda (arguments output)
+              (or (and (equal (car arguments) "%sdone")
+                       (member (cadr arguments) emacsvox-ses--edit-progress))
+                  (and outer (funcall outer arguments output)))))
+           (emacsvox--quiet-progress-text emacsvox-ses--edit-progress)
+           (rows ses--numrows) (cols ses--numcols))
+      ;; Tab already reads the cell that receives the cursor.
+      (if (eq target 'ses-forward-or-insert)
+          (apply original args)
+        (ems-interactive-p target)
+        (prog1 (apply original args)
+          (let* ((rowp (/= rows ses--numrows))
+                 (delta (if rowp (- ses--numrows rows) (- ses--numcols cols)))
+                 (count (abs delta))
+                 (name (emacsvox-ses--destination)))
+            (when (> count 0)
+              (emacsvox-aural-submit
+               (concat (format "%s %d %s%s" (if (> delta 0) "Inserted" "Deleted")
+                               count (if rowp "row" "column") (if (= count 1) "" "s"))
+                       (when (ses-is-cell-sym-p name)
+                         (format ", %s: %s" name (emacsvox-ses--description name))))
+               :module 'ses :occasion 'edit
+               :compatibility-actions
+               (list (emacsvox-aural-compatibility-icon
+                      (if (> delta 0) 'open-object 'delete-object)))))))))))
+
+(dolist (command '(ses-insert-row ses-delete-row ses-append-row-jump-first-column
+                   ses-insert-column ses-delete-column ses-forward-or-insert))
+  (let ((target command))
+    (advice-add target :around
+                (lambda (original &rest args)
+                  (emacsvox-ses--resize target original args))
+                '((name . emacsvox-ses-resize)))))
 
 (declare-function emacsvox--protect-logged-message "emacsvox-advice-messages" (text))
 (declare-function emacsvox--format-command-error "emacsvox-advice-messages" (data))

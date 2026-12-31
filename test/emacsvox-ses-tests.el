@@ -301,4 +301,41 @@
             (should (string-search "mark-object" (car out)))
             (should (string-search text (car out)))))))))
 
+(ert-deftest emacsvox-ses-row-and-column-changes-report-actual-size ()
+  "One edit covers internal progress and counts only changed rows or columns."
+  (save-window-excursion
+    (pcase-dolist (`(,command ,count ,description ,cue)
+                   '((ses-insert-row 2 "Inserted 2 rows" "open-object")
+                     (ses-insert-column 1 "Inserted 1 column" "open-object")
+                     (ses-append-row-jump-first-column nil "Inserted 1 row" "open-object")
+                     (ses-delete-row 5 "Deleted 2 rows" "delete-object")
+                     (ses-delete-column 5 "Deleted 2 columns" "delete-object")))
+      (with-temp-buffer
+        (let ((emacsvox-speak-messages t))
+          (emacsvox-ses-test--sheet)
+          (ses-goto-print 1 1)
+          (let* ((out (emacsvox-test--command-output command count))
+                 (wire (car out)))
+            (should (= 1 (length (cadr out))))
+            (should (string-search cue wire))
+            (should (string-search description wire))
+            (should-not (string-search "/progress." wire))
+            (should-not (string-search "/time." wire))))))))
+
+(ert-deftest emacsvox-ses-edits-keep-independent-progress ()
+  "The sheet's own progress reporters are the only ones covered by the edit."
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-ses-test--sheet)
+      (let ((setup (symbol-function 'ses-setup)) (emacsvox-speak-messages t))
+        (cl-letf (((symbol-function 'ses-setup)
+                   (lambda (&rest args)
+                     (progress-reporter-done
+                      (make-progress-reporter "Separate check" 0 50))
+                     (apply setup args))))
+          (let* ((wire (car (emacsvox-test--command-output #'ses-insert-row)))
+                 (time (string-search "/time." wire)))
+            (should (and time (not (string-search "/time." wire (1+ time)))))
+            (should (string-search "Inserted 1 row" wire))))))))
+
 (provide 'emacsvox-ses-tests)
