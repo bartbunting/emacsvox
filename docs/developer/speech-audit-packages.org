@@ -4,12 +4,11 @@
 
 * How much is left
 
-At =79bf7c494=, 50 integration files were next for command checks,
-one was in progress, 62 were grouped under targeted follow-ups and
-124 were grouped under listening, live tools or checks after upgrades.
-The last two groups include packages with extensive regression tests.
-These counts describe where to continue. They cannot measure the
-percentage of work left.
+At =bfe70d29b=, 37 integration files still need command checks.
+Another 62 have specific follow-ups and 138 need listening, live
+tools or checks after upgrades. These groups describe the next
+step for each file. Work on shared speech behaviour and settings
+can affect many packages at once.
 
 Each integration appears under its main remaining check. The 237
 files include helpers and packages split across several files.
@@ -25,15 +24,6 @@ the [[file:speech-audit-2.org][audit record]] for individual results and the [[f
 manual updates, listening and verification.
 
 * Next command checks
-
-** [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][Windows, Help, shortcuts and lists]]
-
-Check focus, Help links, shortcut menus, process identity and the
-last page.
-
-[[file:../../lisp/integrations/emacsvox-exwm.el][exwm]], [[file:../../lisp/integrations/emacsvox-helpful.el][helpful]], [[file:../../lisp/integrations/emacsvox-info.el][info]], [[file:../../lisp/integrations/emacsvox-man.el][man]], [[file:../../lisp/integrations/emacsvox-woman.el][woman]], [[file:../../lisp/integrations/emacsvox-view.el][view]], [[file:../../lisp/integrations/emacsvox-which-key.el][which-key]], [[file:../../lisp/integrations/emacsvox-hydra.el][hydra]],
-[[file:../../lisp/integrations/emacsvox-transient.el][transient]], [[file:../../lisp/integrations/emacsvox-proced.el][proced]], [[file:../../lisp/integrations/emacsvox-muggle-info.el][muggle-info]], [[file:../../lisp/integrations/emacsvox-muggle-navigate.el][muggle-navigate]],
-[[file:../../lisp/integrations/emacsvox-muggle-view.el][muggle-view]].
 
 ** [[file:speech-audit-priorities.org::*Dates, calculations and accessible graphics][Dates, calculations and accessible graphics]]
 
@@ -64,15 +54,6 @@ Tetris files support one game.
 
 [[file:../../lisp/integrations/emacsvox-2048.el][2048]], [[file:../../lisp/integrations/emacsvox-chess.el][chess]], [[file:../../lisp/integrations/emacsvox-gomoku.el][gomoku]], [[file:../../lisp/integrations/emacsvox-mines.el][mines]], [[file:../../lisp/integrations/emacsvox-solitaire.el][solitaire]], [[file:../../lisp/integrations/emacsvox-sudoku.el][sudoku]],
 [[file:../../lisp/integrations/emacsvox-tetris.el][emacsvox-tetris]], [[file:../../lisp/integrations/tetris.el][tetris]], [[file:../../lisp/integrations/emacsvox-entertain.el][entertain]], [[file:../../lisp/integrations/emacsvox-xkcd.el][xkcd]].
-
-* In progress
-
-** [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][Avy]]
-
-Check real jumps, repeated commands and copies. Avy still displays
-labels without speaking the matching text.
-
-[[file:../../lisp/integrations/emacsvox-avy.el][avy]].
 
 * Targeted follow-ups
 
@@ -165,9 +146,18 @@ decision.
 ** [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][Windows, Help, shortcuts and lists]]
 
 Listen to successful switches and refusals, swaps, flag changes and
-visible row text.
+visible row text. Try Avy jumps, repeated commands and copies. When
+several targets match, Avy still displays the labels without speaking
+the matching text.
 
-[[file:../../lisp/integrations/emacsvox-windmove.el][windmove]], [[file:../../lisp/integrations/emacsvox-ace-window.el][ace-window]], [[file:../../lisp/integrations/emacsvox-tab-bar.el][tab-bar]], [[file:../../lisp/integrations/emacsvox-tabulated-list.el][tabulated-list]].
+[[file:../../lisp/integrations/emacsvox-windmove.el][windmove]], [[file:../../lisp/integrations/emacsvox-ace-window.el][ace-window]], [[file:../../lisp/integrations/emacsvox-tab-bar.el][tab-bar]], [[file:../../lisp/integrations/emacsvox-tabulated-list.el][tabulated-list]], [[file:../../lisp/integrations/emacsvox-avy.el][avy]].
+
+Check Help links, the last page, shortcut menus, restoration of a
+suspended menu and process identity after a refresh.
+
+[[file:../../lisp/integrations/emacsvox-exwm.el][exwm]], [[file:../../lisp/integrations/emacsvox-helpful.el][helpful]], [[file:../../lisp/integrations/emacsvox-info.el][info]], [[file:../../lisp/integrations/emacsvox-man.el][man]], [[file:../../lisp/integrations/emacsvox-woman.el][woman]], [[file:../../lisp/integrations/emacsvox-view.el][view]], [[file:../../lisp/integrations/emacsvox-which-key.el][which-key]], [[file:../../lisp/integrations/emacsvox-hydra.el][hydra]],
+[[file:../../lisp/integrations/emacsvox-transient.el][transient]], [[file:../../lisp/integrations/emacsvox-proced.el][proced]], [[file:../../lisp/integrations/emacsvox-muggle-info.el][muggle-info]], [[file:../../lisp/integrations/emacsvox-muggle-navigate.el][muggle-navigate]],
+[[file:../../lisp/integrations/emacsvox-muggle-view.el][muggle-view]].
 
 ** [[file:speech-audit-priorities.org::*Markdown][Markdown]]
 

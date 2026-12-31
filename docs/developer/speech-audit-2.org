@@ -49,8 +49,9 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][group 4, windows and Help]] with Transient
-   and Proced. See the [[file:speech-audit-packages.org][package index]] for the full list.
+1. Continue [[file:speech-audit-priorities.org::*Settings, previews and diagnostics][group 4, settings and previews]], then [[file:speech-audit-priorities.org::*Startup and support files][startup]]. See the
+   [[file:speech-audit-packages.org][package index]] for the full list. Listen to [[*Transient commands, review and suspension][Transient menus]] and
+   [[*Proced process summaries and refreshes][Proced rows]].
    Listen to [[*Which-Key parent bindings and standard Help][Which-Key]] and [[*Hydra hints and shortcut menus][Hydra and the shortcut menus]].
    Listen to [[*Man and WoMan pages][Man and WoMan]], [[*View pages and shortcuts][View]], [[*Messages and News][Messages and News]] and [[*Line and page scrolling][scrolling]].
    Listen to [[*Helpful settings and source links][Helpful]], [[*Apropos matches and values][Apropos]], [[*Help pages and source locations][Help links]] and [[*Info nodes, links and pages][Info]].
@@ -583,6 +584,23 @@ one could say “nil”. Proced now matches process IDs in the current
 listing, checks the destination after a refresh and stops at the first
 and last real rows. Duplicate names and different column layouts are
 covered.  (=09e614990=)
+
+** Proced process summaries and refreshes
+
+In a synthetic process list, put a mark on part of an argument and
+mask a different part. Read the arguments with =a=. Move to that
+process with =n= or =p=, mark it with =m= and jump to it with =j=.
+The summaries used to read a plain copy of the command. They now
+use the displayed field, including marks added after a refresh.
+Check saved feedback separately. Folds in the listing stay there
+when you open the jump choices.
+
+With message speech off, try =n=, =p=, =a=, comma and Tab. The row or
+field is still spoken. Try processes with identical command lines.
+If a process starts again with the same ID and command during a jump,
+Proced checks the start time when available. Choose again if the
+process changed. The 23 graphical tests passed on Emacs 30.2 and 31.
+(=bfe70d29b=)
 
 ** Proced fields
 
@@ -6441,6 +6459,35 @@ together. If one is on, it switches to the other. If both are off,
 both turn on. Check all four combinations. The command now checks
 for both packages before toggling and reports both modes when
 both are active. (=fa6a4090c=)
+
+** Transient commands, review and suspension
+
+Try =C-t= to repeat the menu. Use =C-x t= for the common commands,
+=C-x a= for additional levels and =C-M-p= or =C-M-n= for history.
+Transient can run a command through a temporary function. Several
+commands lost their cues and a preset could send that function to
+the speech rules as the action name. Listen for one result from each
+command. With Copy Menu Text bound, compare a successful copy with
+one refused by a filter. (=8bfbc68a0=)
+
+Select an item with Down. Use =C-z= to browse a read-only snapshot
+and =r= to resume. The browser used to stay closed, leaving =r= to
+insert a letter in the source. Check the selected item again after
+=? ?= and =q=. Repeat with delayed display and suspend before the menu
+appears. The snapshot should show the current choices with no active
+buttons from the suspended menu. (=9898553f9=)
+
+Try a preset with a pair of arguments, a list and a vector. Formatting
+could strip protection from a nested value or fail on a dotted pair.
+Check item, word and character review after adding a mark to a word
+already reviewed. Listen for a marked letter and its delayed phonetic
+name. Neither belongs in the recorded feedback. Repeat with a mask,
+a fold and an explicit mute. Check that a marked switch still says
+whether it is on or off. (=04b0d9e82=, =40c6abcc0=)
+
+On both Emacs 30.2 and 31, all 127 graphical menu, interaction and
+speech checks passed with Transient 0.13.9. The 66 Transient checks
+also passed on both versions with Transient 0.13.3.
 
 ** Returning from Help
 

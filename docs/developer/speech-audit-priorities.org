@@ -9,8 +9,8 @@ by the next check for each package. Use the priorities below for
 the order of work and the remaining listening checks.
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Resume at [[*Windows, Help, shortcuts and lists][windows, Help, shortcuts and lists]] in group 4. Keep the
-remaining checks in groups 2 and 3 on the list.
+Resume at [[*Settings, previews and diagnostics][settings and previews]] in group 4. Keep the remaining checks
+in groups 2 and 3 on the list.
 
 - [[*4. Development, navigation and settings][Group 4, development, navigation and settings]]. Check diagnostics,
   source jumps, language tools, version control, packages, Help,
@@ -403,7 +403,8 @@ Listen to [[file:speech-audit-2.org::*Which-Key parent bindings and standard Hel
 the shortcut browser, prefix recovery and key conflicts with your
 own bindings. Try the media and folding menus with their packages.
 
-Continue with =transient= and =proced=.
+Listen to [[file:speech-audit-2.org::*Transient commands, review and suspension][Transient menu commands and review]] with immediate and delayed
+display. Check [[file:speech-audit-2.org::*Proced process summaries and refreshes][Proced rows]] with message speech on and off.
 
 ** Settings, previews and diagnostics
 
