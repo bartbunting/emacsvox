@@ -312,28 +312,56 @@ Space restores the REPL window as soon as the preview finishes."
 
 ;;; Haskell and Cabal edits
 
+(defun emacsvox-haskell--delete-block (target original &rest args)
+  "Read the block TARGET removes through ORIGINAL with ARGS."
+  (let ((emacsvox-aural-submission-module 'haskell))
+    (emacsvox--deletion-around
+     target original args nil (apply-partially #'emacsvox--present-deletion 'kill-sexp))))
+
+(dolist (target '(haskell-delete-nested haskell-kill-nested))
+  (push (list target :around (apply-partially #'emacsvox-haskell--delete-block target))
+        emacsvox-haskell--advice))
+
 (defun emacsvox-haskell--edit (target icon phase original &rest args)
   "Report the result of TARGET with ICON at PHASE after ORIGINAL takes ARGS."
   (if (not (ems-interactive-p target))
       (apply original args)
-    (let ((start (point))
-          (tick (buffer-chars-modified-tick))
-          ;; Alignment deletes and reinserts even unchanged declarations.
-          (before (and (eq target 'haskell-align-imports) (buffer-hash))))
-      (prog1 (apply original args)
+    (let* ((start (point))
+           (source (current-buffer))
+           (tick (buffer-chars-modified-tick))
+           ;; Shifting a nested block can leave point on the parent.
+           (block (memq target '(haskell-move-nested-right haskell-move-nested-left)))
+           first
+           (record (lambda (beg _end _old)
+                     (setq first (if first (min first beg) beg))))
+           ;; Alignment can reinsert unchanged declarations.
+           (before (and (or block (memq target '(haskell-align-imports
+                                                  haskell-mode-format-imports)))
+                        (buffer-hash))))
+      (prog1 (unwind-protect
+                 (progn
+                   (when block (add-hook 'after-change-functions record nil t))
+                   (apply original args))
+               (when (and block (buffer-live-p source))
+                 (with-current-buffer source
+                   (remove-hook 'after-change-functions record t))))
         (cond
          ((and (/= tick (buffer-chars-modified-tick))
                (or (not before) (not (equal before (buffer-hash)))))
-          (emacsvox-aural-call-with-submission
-           #'emacsvox-speak--present-physical-line
-           :arguments (list nil (list (emacsvox-aural-compatibility-icon icon phase)))
-           :module 'haskell :occasion 'edit :facts '(:events (object-changed))))
+          (save-excursion
+            (when first (goto-char first))
+            (emacsvox-aural-call-with-submission
+             #'emacsvox-speak--present-physical-line
+             :arguments (list nil (list (emacsvox-aural-compatibility-icon icon phase)))
+             :module 'haskell :occasion 'edit :facts '(:events (object-changed)))))
          ((and (/= start (point)) (eq icon 'select-object))
           (emacsvox--present-code-line 'haskell icon phase)))))))
 
-(dolist (group '((task-done after haskell-align-imports haskell-auto-insert-module-template)
+(dolist (group '((task-done after haskell-align-imports haskell-sort-imports
+                           haskell-mode-format-imports haskell-auto-insert-module-template)
                  (large-movement before haskell-cabal-indent-line haskell-delete-indentation)
-                 (select-object after haskell-indentation-indent-backwards
+                 (select-object after haskell-move-nested-right haskell-move-nested-left
+                                haskell-indentation-indent-backwards
                                 haskell-indentation-indent-line haskell-indentation-indent-rigidly
                                 haskell-indentation-newline-and-indent)))
   (pcase-let ((`(,icon ,phase . ,targets) group))
@@ -351,7 +379,8 @@ Space restores the REPL window as soon as the preview finishes."
 
 (dolist (feature '(haskell-mode haskell haskell-commands haskell-navigate-imports
                    haskell-cabal haskell-indentation haskell-interactive-mode
-                   haskell-session haskell-align-imports haskell-sort-imports))
+                   haskell-session haskell-align-imports haskell-sort-imports
+                   haskell-move-nested))
   (eval `(with-eval-after-load ',feature
            (emacsvox-haskell--install-advice))))
 

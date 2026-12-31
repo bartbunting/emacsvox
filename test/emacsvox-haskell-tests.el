@@ -5,7 +5,7 @@
 (require 'emacsvox-test-speech)
 (require 'package)
 (package-initialize)
-(mapc #'require '(haskell-mode haskell-cabal haskell-indentation
+(mapc #'require '(haskell-mode haskell-cabal haskell-indentation haskell-move-nested
                   haskell-commands haskell-navigate-imports haskell))
 (load (expand-file-name "../lisp/integrations/emacsvox-haskell.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
@@ -198,6 +198,66 @@
         (should (string-search "Garden" (car out)))
         (should (string-search "task-done" (car out)))
         (should (= 1 (length (cadr out))))))))
+
+(ert-deftest emacsvox-haskell-import-edits-confirm-one-change ()
+  "Sorting and the combined command report the final declaration once."
+  (dolist (cmd '(haskell-sort-imports haskell-mode-format-imports))
+    (with-temp-buffer
+      (haskell-mode)
+      (insert "import Pears\nimport qualified Data.List as List\nimport Apple\n\nx = 2\n")
+      (overlay-put (make-overlay 8 13) 'secret t)
+      (goto-char 1)
+      (let* ((emacsvox-show-point nil)
+             (out (emacsvox-test--command-output cmd)))
+        (should (looking-at "import +Pears"))
+        (should (= 1 (length (cadr out))))
+        (should (string-search "/task-done." (car out)))
+        (emacsvox-test--check-live-only out "Pears"))
+      (should-not (cadr (emacsvox-test--command-output cmd))))))
+
+(ert-deftest emacsvox-haskell-shift-reports-changed-line ()
+  "Read the first shifted line and keep point and the active region intact."
+  (dolist (region '(nil t))
+    (with-temp-buffer
+      (haskell-mode)
+      (insert "box = do\n  add Pears\n  eat Mute\nnext = 2\n")
+      (goto-char 1)
+      (let ((transient-mark-mode t) (select-active-regions nil) (emacsvox-show-point nil))
+        (when region
+          (forward-line 1) (push-mark (point) t t) (forward-line 2))
+        (dolist (cmd '(haskell-move-nested-right haskell-move-nested-left))
+          (let* ((out (emacsvox-test--command-output cmd 2)) (wire (car out)))
+            (should (= 1 (length (cadr out))))
+            (should (string-search "add Pears" wire))
+            (should-not (string-search "box" wire))
+            (should (string-search "/select-object." wire))
+            (should (if region (and (region-active-p) (looking-at "next")) (= (point) 1)))
+            (save-excursion
+              (goto-char 1) (forward-line 1)
+              (should (= (if (eq cmd 'haskell-move-nested-right) 4 2)
+                         (current-indentation))))))
+        (should-not (cadr (emacsvox-test--command-output 'haskell-move-nested-right 0)))))))
+
+(ert-deftest emacsvox-haskell-remove-nested-reads-only-the-deletion ()
+  "Use the deleted block even when no kill is saved."
+  (dolist (cmd '(haskell-delete-nested haskell-kill-nested))
+    (with-temp-buffer
+      (haskell-mode)
+      (setq-local voice-lock-mode t)
+      (insert "box = do\n  add " (propertize "Pears" 'secret t)
+              "\n  eat " (propertize "Mute" 'personality 'inaudible) "\nnext = 2\n")
+      (goto-char 1)
+      (let* ((kill-ring (list "Older")) (kill-ring-yank-pointer kill-ring)
+             (interprogram-cut-function nil) (last-command 'ignore)
+             (out (emacsvox-test--command-output cmd)))
+        (should-not (string-search "Pears" (buffer-string)))
+        (should (= 1 (length (cadr out))))
+        (emacsvox-test--check-live-only out "Pears")
+        (should-not (string-match-p "Mute\\|Older\\|next" (car out)))
+        (should (string-search "/delete-object." (car out)))
+        (if (eq cmd 'haskell-kill-nested)
+            (should (string-search "Pears" (car kill-ring)))
+          (should (equal '("Older") kill-ring)))))))
 
 (ert-deftest emacsvox-haskell-recall-keeps-input-marks ()
   "Keep marks on history and old lines without changing the submitted expression."
