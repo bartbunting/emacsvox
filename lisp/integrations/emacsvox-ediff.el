@@ -54,6 +54,7 @@
 ;;;  required:
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'voice-setup)
 (require 'ediff)
 
@@ -164,36 +165,40 @@
 ;; If you see keyboard activity, shut up
 ;; and offer to speak difference b.
 
+(defvar emacsvox-ediff--moving nil
+  "Non-nil while reading a newly selected difference.")
+
 (defun emacsvox-ediff-speak-difference (n)
   "Speak a difference chunk"
   (let ((a-overlay (emacsvox-ediff-difference-a-overlay n))
         (b-overlay (emacsvox-ediff-difference-b-overlay n))
-        (key ""))
-    (emacsvox-icon 'select-object)
-    (tts-speak
-     (concat
-      "Difference ai "
-      (emacsvox-overlay-get-text a-overlay)))
+        (occasion (if emacsvox-ediff--moving 'navigation 'inspection)))
+    (emacsvox-aural-submit
+     (concat "Difference ai " (emacsvox-overlay-get-text a-overlay))
+     :module 'ediff :occasion occasion
+     :delivery-policy 'ordered :interruption-policy 'lane
+     :facts (when emacsvox-ediff--moving '(:events (focus-entered)))
+     :compatibility-actions
+     (list (emacsvox-aural-compatibility-icon
+            (if emacsvox-ediff--moving 'large-movement 'select-object))))
     (let ((tts-stop-immediately nil))
       (sit-for 2)
-      (setq key
-            (read-key-sequence "Press any key to continue")))
-    (unless (= 7 (string-to-char key))
-      (tts-stop 'all)
-      (tts-speak
-       (concat
-        "Difference B "
-        (emacsvox-overlay-get-text b-overlay))))))
+      ;; Function keys and arrows produce a vector instead of a string.
+      (unless (eq (elt (read-key-sequence "Press any key to continue") 0) ?\C-g)
+        (tts-stop 'all)
+        (emacsvox-aural-submit
+         (concat "Difference B " (emacsvox-overlay-get-text b-overlay))
+         :module 'ediff :occasion occasion
+         :delivery-policy 'ordered :interruption-policy 'none)))))
 
 (defun emacsvox-ediff-speak-current-difference ()
   "Speak the current difference"
   (interactive)
+  (ediff-barf-if-not-control-buffer)
+  (unless (> ediff-number-of-differences 0)
+    (user-error "%s" ediff-NO-DIFFERENCES))
   (emacsvox-ediff-speak-difference
-   (cond
-    ((cl-minusp ediff-current-difference) 0)
-    ((>= ediff-current-difference ediff-number-of-differences)
-     (1- ediff-number-of-differences))
-    (t ediff-current-difference))))
+   (max 0 (min ediff-current-difference (1- ediff-number-of-differences)))))
 
 ;;;  Advice:
 
@@ -216,21 +221,49 @@
 (emacsvox-ediff--define-advice ediff-toggle-help :after
   (emacsvox-icon 'help))
 
-(dolist
-    (target
-     '(ediff-next-difference
-       ediff-previous-difference
-       ediff-jump-to-difference
-       ediff-jump-to-difference-at-point))
-  (eval
-   `(emacsvox-ediff--define-advice ,target :after
-      (emacsvox-icon 'large-movement)
-      (emacsvox-ediff-speak-current-difference))))
+(defun emacsvox-ediff--move (target original &rest args)
+  "Read a difference selected by TARGET through ORIGINAL with ARGS.
+Ediff uses a position outside the list for each boundary.  Leave
+those positions alone so the next keystroke still goes to Ediff."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let ((before ediff-current-difference))
+      (prog1 (apply original args)
+        (when (and (ediff-valid-difference-p)
+                   (not (equal before ediff-current-difference)))
+          (let ((emacsvox-ediff--moving t))
+            (emacsvox-ediff-speak-current-difference)))))))
+
+(dolist (target '(ediff-next-difference ediff-previous-difference
+                  ediff-jump-to-difference ediff-jump-to-difference-at-point))
+  (advice-add target :around (apply-partially #'emacsvox-ediff--move target)
+              '((name . emacsvox))))
+
+(declare-function emacsvox-speak--protect-path "emacsvox-speak-status" (path &optional basename))
+
+(defun emacsvox-ediff--variant-name (buffer)
+  "Return the file or buffer label that Ediff prints for BUFFER."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (if buffer-file-name (emacsvox-speak--protect-path buffer-file-name)
+        (emacsvox-aural--source-name nil t)))))
+
+(defun emacsvox-ediff--status (variants)
+  "Keep speech marks on the printed names of VARIANTS in the status buffer."
+  (save-excursion
+    (goto-char (point-min))
+    (with-silent-modifications
+      (while (re-search-forward (rx bol (or "File" "Buffer") " " (group (any "ABC"))
+                                    " = " (group (+ nonl)) eol) nil t)
+        (when-let* ((name (nth (- (char-after (match-beginning 1)) ?A) variants)))
+          (emacsvox--mark-printed-value (match-beginning 2) (match-end 2) name))))))
 
 (emacsvox-ediff--define-advice ediff-status-info :after
-  (save-current-buffer
-    (set-buffer " *ediff-info*")
-    (emacsvox-speak-buffer)))
+  (when-let* ((status (get-buffer ediff-msg-buffer)))
+    (let ((variants (mapcar #'emacsvox-ediff--variant-name
+                            (list ediff-buffer-A ediff-buffer-B ediff-buffer-C))))
+      (with-current-buffer status
+        (emacsvox-ediff--status variants)
+        (emacsvox-speak-buffer)))))
 
 (defun emacsvox--advice-ediff-scroll-vertically-after (&rest _)
   "Report the direction of an interactive vertical Ediff scroll."
