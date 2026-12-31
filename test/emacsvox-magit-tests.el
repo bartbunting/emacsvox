@@ -1514,7 +1514,8 @@
                #'emacsvox-aural-compatibility-action-value
                (plist-get arguments :compatibility-actions)))
              calls))))
-      (emacsvox--advice-magit-describe-section-after
+      (emacsvox-magit--describe-section
+       (lambda (section) (magit-describe-section-briefly section))
        '(:type file))
       (should
        (equal
@@ -3404,6 +3405,74 @@
                                     (buffer-local-value 'default-directory buffer)))
           (kill-buffer buffer)))
       (delete-directory directory t))))
+
+(ert-deftest emacsvox-magit-brief-description-keeps-the-prefix-and-heading-marks ()
+  "Speak one description, including a marked parent only for identity."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (magit-section-mode)
+      (let ((inhibit-read-only t) (emacsvox-speak-messages t)
+            (inhibit-message nil) (emacsvox-last-message nil))
+        (magit-insert-section (root)
+          (magit-insert-section (file "Pears.txt")
+            (magit-insert-heading "modified   Pears.txt")
+            (magit-insert-section (body)
+              (magit-insert-heading "Lines"))))
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (dolist (prefix '(nil (4)))
+          (let ((out (emacsvox-test--command-output 'magit-describe-section-briefly prefix)))
+            (emacsvox-test--check-live-only out "Pears")
+            (should (= 1 (length (cadr out))))
+            (should (string-search ".txt" (nth 2 out)))
+            (if prefix (should (string-search "(file ." (car out)))
+              (should-not (string-search "(file ." (car out))))))
+        (let ((voice-lock-mode t))
+          (save-excursion
+            (search-forward ".")
+            (put-text-property (point) (+ (point) 3) 'personality 'inaudible))
+          (let ((wire (car (emacsvox-test--command-output 'magit-describe-section-briefly))))
+            (should (string-search "Pears." wire))
+            (should-not (string-search "txt" wire))))
+        (forward-line)
+        (let ((out (emacsvox-test--command-output 'magit-describe-section-briefly '(4))))
+          (emacsvox-test--check-live-only out "Pears")
+          (should (= 1 (length (cadr out)))))
+        (should-not (string-search "Pears" (magit-describe-section-briefly)))
+        (let ((out (emacsvox-test--command-output 'magit-describe-section)))
+          (should (= 1 (length (cadr out))))
+          (should (string-search "body" (car out))))))))
+
+(ert-deftest emacsvox-magit-help-describes-the-section-that-inserted-the-row ()
+  "Help, speech and recorded feedback follow Magit's choice of parent."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (magit-section-mode)
+      (let ((inhibit-read-only t) (emacsvox-speak-messages t))
+        (magit-insert-section (root)
+          (magit-insert-section (file "Pears.txt")
+            (magit-insert-heading "modified   Pears.txt")
+            (magit-insert-section (body)
+              (magit-insert-heading "Lines"))))
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (oset (magit-current-section) inserter
+              '((magit-status-sections-hook magit-insert-unstaged-changes)))
+        (forward-line)
+        (let ((out (emacsvox-test--command-output 'magit-describe-section)))
+          (emacsvox-test--check-live-only out "Pears")
+          (should (= 1 (length (cadr out))))
+          (should (string-search ".txt" (nth 2 out))))
+        (with-current-buffer (help-buffer)
+          (goto-char (point-min))
+          (should (search-forward "Pears.txt" (pos-eol) t))
+          (should-not (string-search "Pears" (emacsvox-aural--feedback-copy
+                                             (emacsvox-aural-source-substring
+                                              (pos-bol) (pos-eol))))))))))
 
 (provide 'emacsvox-magit-tests)
 ;;; emacsvox-magit-tests.el ends here

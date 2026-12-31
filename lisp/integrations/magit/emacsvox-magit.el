@@ -1484,29 +1484,85 @@ A nil LINE means the file name, whose status prefix can change."
      (emacsvox-magit--call-copy-command
       original ',target arguments))))
 
-(defconst emacsvox-magit--describe-targets
-  '(magit-describe-section magit-describe-section-briefly)
-  "Magit commands that inspect the section at point.")
+(defun emacsvox-magit--description (text section ident)
+  "Keep heading marks on Magit's description TEXT for SECTION.
+With IDENT the printed identity can repeat a label or include a parent."
+  (while section
+    (when-let* ((value (emacsvox-magit--section-value section 'value))
+                ((stringp value))
+                (copy (emacsvox--plain-yank-choice (emacsvox-magit--heading-value section)))
+                ((or (emacsvox-aural--marked-string-p copy)
+                     (text-property-not-all 0 (length copy) 'personality nil copy))))
+      (let ((quoted (concat "\"" copy "\"")))
+        (dolist (printed (delete-dups (list (format "%S" (substring-no-properties value))
+                                            (format "%S" value))))
+          ;; Escaped characters or printed properties shift the offsets.
+          (let ((replacement (if (equal printed quoted) quoted (copy-sequence printed))))
+            (unless (eq replacement quoted)
+              (when (emacsvox-aural--marked-string-p copy)
+                (put-text-property 0 (length replacement) 'emacsvox-aural--password-source
+                                   (emacsvox-aural--printed-mask copy) replacement))
+              (when (seq-some (lambda (entry)
+                                (emacsvox-aural-voice-inaudible-p
+                                 (plist-get (nth 2 entry) 'personality)))
+                              (object-intervals copy))
+                (put-text-property 0 (length replacement) 'personality 'inaudible replacement)))
+            (setq text (string-replace printed replacement text))))))
+    (setq section (and ident (emacsvox-magit--section-value section 'parent))))
+  text)
 
-(cl-loop
- for target in emacsvox-magit--describe-targets
- for advice-function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (section &rest _)
-     "Present the identity of an inspected Magit section."
-     (when (ems-interactive-p ',target)
-       (emacsvox-magit--submit-text
-        (or
-         (ignore-errors
-           (magit-describe-section-briefly section))
-         "Magit section")
-        (append
-         (emacsvox-magit-section-facts
-          ',target section 'operation-completed)
-         '(:vcs-operation ,target))
-        'notification 'help)))))
+(defun emacsvox-magit--present-description (command section text)
+  "Present TEXT for the SECTION actually described by COMMAND."
+  (emacsvox-magit--submit-text
+   text (append (emacsvox-magit-section-facts command section 'operation-completed)
+                (list :vcs-operation command))
+   'notification 'help))
+
+(defun emacsvox-magit--describe-briefly (original &rest arguments)
+  "Present the identity or lineage printed by ORIGINAL with ARGUMENTS once."
+  (if (not (ems-interactive-p 'magit-describe-section-briefly))
+      (apply original arguments)
+    (let ((section (or (car arguments) (magit-current-section)))
+          (show (symbol-function 'message)) description)
+      (cl-letf (((symbol-function 'message)
+                 (lambda (control &rest values)
+                   (if (and (equal control "%s") (stringp (car values))
+                            (string-prefix-p "#<" (car values)))
+                       (let ((emacsvox-speak-messages nil))
+                         (setq description (emacsvox-magit--description
+                                            (car values) section (cadr arguments)))
+                         (funcall show control description))
+                     (apply show control values)))))
+        (prog1 (apply original arguments)
+          (when description
+            (emacsvox-magit--present-description
+             'magit-describe-section-briefly section description)))))))
+
+(defun emacsvox-magit--describe-section (original &rest arguments)
+  "Present the section ORIGINAL describes in Help with ARGUMENTS.
+Magit can describe the parent that inserted a whole group of rows."
+  (if (not (ems-interactive-p 'magit-describe-section))
+      (apply original arguments)
+    (let* ((source (current-buffer))
+           (brief (symbol-function 'magit-describe-section-briefly))
+           section description
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (and (equal (car args) "%s, inserter unknown")
+                       (eq (cadr args) description))
+                  (and outer (funcall outer args result))))))
+      (cl-letf (((symbol-function 'magit-describe-section-briefly)
+                 (lambda (&rest values)
+                   (let ((text (apply brief values)))
+                     (if (or description (not (car values))) text
+                       (with-current-buffer source
+                         (setq section (car values)
+                               description (emacsvox-magit--description text section nil))))))))
+        (prog1 (apply original arguments)
+          (when description
+            (emacsvox-magit--present-description
+             'magit-describe-section section description)))))))
 
 (defun emacsvox-magit--call-process-kill (original arguments)
   "Call `magit-process-kill' through ORIGINAL with ARGUMENTS."
@@ -1799,7 +1855,6 @@ Only present the invocation that applies the transient's selected values."
    '(magit-refresh-all
      magit-process-finish)
    '(magit-commit-add-log)
-   emacsvox-magit--describe-targets
    emacsvox-magit--view-setting-targets
    emacsvox-magit--blame-navigation-targets
    '(magit-blame-quit
@@ -2221,6 +2276,8 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
   (dolist
       (entry
        '((magit-refresh-buffer emacsvox-magit--refresh-status)
+         (magit-describe-section-briefly emacsvox-magit--describe-briefly)
+         (magit-describe-section emacsvox-magit--describe-section)
          (magit-setup-buffer-internal
           emacsvox--advice-magit-setup-buffer-internal-around)
          (magit-display-buffer
