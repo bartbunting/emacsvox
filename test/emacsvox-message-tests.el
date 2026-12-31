@@ -683,7 +683,11 @@
           (emacsvox-test--check-live-only reading "Pear")
           (should (string-search "File Red hidden password Jam.txt" emacsvox-last-message))
           (when (display-graphic-p)
-            (should (equal (current-message) (error-message-string data)))))))))
+            (should (equal (current-message)
+                           (error-message-string
+                            (if (eq (car data) 'search-failed)
+                                (list 'search-failed (substring-no-properties name))
+                              data))))))))))
 
 (ert-deftest emacsvox-command-error-printed-tooltip-redacts-both-values ()
   "A wrong-type error can include a marked name and the text of its tooltip."
@@ -1199,6 +1203,27 @@
           (should (eq (get-text-property 4 'help-echo label) field))
           (should (eq (get-text-property 4 'action label) button)))
       (kill-buffer emacsvox-notifications-buffer))))
+
+(ert-deftest emacsvox-command-error-search-quotes-the-pattern-without-its-properties ()
+  "Read a visible failed query as ordinary text, preserving marks after escapes."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (setq-local voice-lock-mode t)
+    (let* ((query (concat "\\<Apple\""
+                          (propertize "Pears" 'secret t 'help-echo "HiddenTooltip")
+                          (propertize "Mute" 'personality 'inaudible) "\\>"))
+           (data (list 'search-failed query))
+           (plain (error-message-string (list 'search-failed (substring-no-properties query))))
+           (live (emacsvox--command-error-text data))
+           (emacsvox-last-message nil)
+           (out (emacsvox-test--command-output
+                 (lambda () (interactive) (emacsvox-error-handler data nil nil)))))
+      (should (equal live plain))
+      (should (string-search "Apple" (car out)))
+      (should-not (string-match-p "HiddenTooltip\\|secret\\|inaudible\\|Mute" (car out)))
+      (emacsvox-test--check-live-only out "Pears")
+      (should (string-search "Apple" emacsvox-last-message))
+      (should-not (string-search "Pears" emacsvox-last-message)))))
 
 (provide 'emacsvox-message-tests)
 ;;; emacsvox-message-tests.el ends here

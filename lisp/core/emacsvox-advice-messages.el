@@ -588,6 +588,10 @@ from records if the printer changed the marked text."
   "Read the visible details of DATA using the string’s own marks."
   (let ((detail (cadr data)))
     (cond
+     ;; Printing a styled search pattern as Lisp exposes property names and values.
+     ((and (eq (car data) 'search-failed) (stringp detail) (null (cddr data)))
+      (concat (error-message-string '(search-failed)) ": "
+              (emacsvox--quoted-choice (emacsvox-aural--replay-copy detail t))))
      ;; A quit can include a progress report.  Avoid reading quotation
      ;; marks around the report as part of the error.
      ((and (stringp detail) (null (cddr data))
