@@ -1805,8 +1805,7 @@ can prevent COMMAND from exposing the whole buffer."
 (emacsvox-advice--define-interactive-after-advice
     (view-emacs-news)
     "Cue and speak the mode line after displaying Emacs news."
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-mode-line))
+  (emacsvox-speak--destination 'open-object))
 
 (advice-add
  'help-form-show :around #'emacsvox--help-form
@@ -1896,11 +1895,7 @@ can prevent COMMAND from exposing the whole buffer."
 
 ;;;  view echo area
 
-(emacsvox-advice--define-interactive-after-advice
-    (view-echo-area-messages)
-    "Cue the Messages buffer displayed in another window."
-  (emacsvox-icon 'open-object)
-  (message "Displayed messages in other window."))
+(advice-add 'view-echo-area-messages :filter-return #'emacsvox--view-messages)
 
 ;;;  selective display
 

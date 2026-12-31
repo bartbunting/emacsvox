@@ -281,6 +281,18 @@ SENSITIVE applies to the entire setting, including its saved form."
 (declare-function emacsvox--present-code-line "emacsvox-advice-editing"
                   (module icon &optional phase))
 
+(defun emacsvox--view-messages (window)
+  "Report where an interactive Messages request displayed WINDOW and return it."
+  (when (and (ems-interactive-p 'view-echo-area-messages)
+             (window-live-p window)
+             (eq (window-buffer window) (messages-buffer)))
+    (emacsvox-speak--echo-result
+     'help (if (eq window (selected-window))
+               "Displayed messages in this window."
+             "Displayed messages in other window.")
+     nil 'navigation 'open-object))
+  window)
+
 (defun emacsvox--help-page-state (name)
   "Identify the last contents of the buffer called NAME, if any."
   (when-let* ((buffer (get-buffer name)))

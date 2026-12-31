@@ -42,8 +42,7 @@
      emacsvox--advice-help-with-tutorial-after)
     (view-emacs-news :after
      emacsvox--advice-view-emacs-news-after)
-    (view-echo-area-messages :after
-     emacsvox--advice-view-echo-area-messages-after)
+    (view-echo-area-messages :filter-return emacsvox--view-messages)
     (help-form-show :around emacsvox--help-form))
   "Help commands using individually named native advice.")
 
@@ -491,37 +490,47 @@ Follow the link to `forward-char' on this line."
         (speak-window 1))))))
 
 (ert-deftest emacsvox-news-feedback-is-target-aware ()
-  "Interactive Emacs news display cues before speaking its mode line."
+  "Interactive News stops before its opening cue and mode line."
   (let ((ems--interactive-fn-name 'view-emacs-news)
         events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
+    (cl-letf (((symbol-function 'tts-stop)
+               (lambda (&rest _) (push 'stop events)))
+              ((symbol-function 'emacsvox-icon)
                (lambda (icon) (push (list 'icon icon) events)))
               ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
+               (lambda () (push (list 'mode-line tts-stop-immediately) events))))
       (emacsvox--advice-view-emacs-news-after))
     (should
      (equal
       (nreverse events)
-      '((icon open-object) speak-mode-line)))))
+      '(stop (icon open-object) (mode-line nil))))))
 
-(ert-deftest emacsvox-echo-area-feedback-is-target-aware ()
-  "Interactive echo-area viewing cues and reports its Messages window."
-  (let ((ems--interactive-fn-name 'view-echo-area-messages)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message
-                        (apply #'format format-string arguments))
-                  events))))
-      (emacsvox--advice-view-echo-area-messages-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object)
-        (message "Displayed messages in other window."))))))
+(ert-deftest emacsvox-echo-area-feedback-reports-the-displayed-window ()
+  "Report Messages in the selected or other window without reading its log."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (insert "Private log")
+      (let ((log (current-buffer))
+            (emacsvox-speak-messages t) (inhibit-message nil)
+            (emacsvox-last-message nil))
+        (cl-letf (((symbol-function 'messages-buffer) (lambda () log)))
+          (dolist (same '(nil t))
+            (delete-other-windows)
+            (let* ((display-buffer-overriding-action
+                    (if same '(display-buffer-same-window)
+                      '(display-buffer-pop-up-window)))
+                   (wire (car (emacsvox-test--command-output #'view-echo-area-messages)))
+                   (cue (string-search "/open-object." wire)))
+              (should (eq (eq (window-buffer) log) same))
+              (should cue)
+              (should-not (string-search "s\n" wire cue))
+              (should-not (string-search "Private log" wire))
+              ;; Batch Emacs writes messages to stderr without an echo area.
+              (when (display-graphic-p)
+                (should (string-search (if same "in this window" "in other window")
+                                       wire)))))
+          (should (eq (view-echo-area-messages) (selected-window))))))))
 
 (ert-deftest emacsvox-help-form-speaks-only-the-new-page ()
   "A form with no display must leave an older character Help page alone."
