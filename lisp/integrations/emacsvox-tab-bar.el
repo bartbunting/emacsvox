@@ -46,6 +46,7 @@
 (require 'tab-bar)
 
 (defvar emacsvox--message-presenter)
+(defvar emacsvox-last-message)
 (declare-function emacsvox--present-code-line "emacsvox-advice-editing")
 
 ;;;  Map Faces:
@@ -186,7 +187,7 @@ tab and a hook can block some or all of a requested deletion."
     (let ((before (current-window-configuration)) (start (point)))
       (prog1 (apply original args)
         (cond
-         ((not (compare-window-configurations before (current-window-configuration)))
+         ((not (window-configuration-equal-p before (current-window-configuration)))
           (emacsvox-speak--window-destination 'select-object))
          ((/= start (point))
           (emacsvox--present-code-line 'tab-bar 'large-movement)))))))
