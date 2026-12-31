@@ -312,13 +312,20 @@ to a new destination should read another hunk."
                     when (eq (overlay-get ovr 'vdiff-type) 'fold)
                     collect (cons ovr (overlay-get ovr 'vdiff-fold-open)))))
       (prog1 (apply original args)
-        (when (cl-loop for (ovr . open) in before
-                       thereis (not (eq open (overlay-get ovr 'vdiff-fold-open))))
-          (emacsvox-vdiff--feedback
-           (if (memq target '(vdiff-open-fold vdiff-open-all-folds)) 'open-object 'close-object)))))))
+        (let (opened closed)
+          (pcase-dolist (`(,ovr . ,open) before)
+            (when (and (eq (overlay-buffer ovr) (current-buffer))
+                       (not (eq open (overlay-get ovr 'vdiff-fold-open))))
+              (if open (setq closed t) (setq opened t))))
+          (when (or opened closed)
+            (emacsvox-vdiff--feedback
+             (cond ((and opened closed) 'modified-object)
+                   (opened 'open-object)
+                   (t 'close-object)))))))))
 
 (dolist (target '(vdiff-open-fold vdiff-open-all-folds vdiff-close-fold
-                  vdiff-close-all-folds vdiff-close-other-folds))
+                  vdiff-close-all-folds vdiff-close-other-folds
+                  vdiff-toggle-fold vdiff-toggle-all-folds))
   (push (list target :around (apply-partially #'emacsvox-vdiff--fold target))
         emacsvox-vdiff--advice))
 

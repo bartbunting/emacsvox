@@ -170,5 +170,33 @@ Enable FOLDS only for the fold checks."
          (should (string-search "Tail" (car (emacsvox-test--command-output 'emacsvox-speak-line))))))
      t)))
 
+(ert-deftest emacsvox-vdiff-toggle-reports-the-folds-that-changed ()
+  "An inversion can open and close folds in the same command."
+  (let ((intro (concat "Top\nSecond\nPears Mute\n" (make-string 14 ?\n)))
+        (middle (concat "Third\nFourth\nPlum\n" (make-string 16 ?\n))))
+    (emacsvox-test--vdiff
+     (concat intro "Old\n" middle "Old2\n")
+     (concat intro "New\n" middle "New2\n")
+     (lambda (_a b)
+       (should-not (cadr (emacsvox-test--command-output 'vdiff-toggle-fold)))
+       (emacsvox-test--command-output 'vdiff-next-fold)
+       (pcase-dolist (`(,cmd ,icon ,open)
+                      '((vdiff-toggle-fold "open" t)
+                        (vdiff-toggle-all-folds "modified" nil)
+                        (vdiff-toggle-fold "open" t)
+                        (vdiff-toggle-all-folds "close" nil)
+                        (vdiff-toggle-all-folds "open" t)
+                        (vdiff-toggle-fold "close" nil)))
+         (let ((out (emacsvox-test--command-output cmd)) (pos (point)))
+           (dolist (buffer (list (current-buffer) b))
+             (with-current-buffer buffer
+               (should (eq open (not (get-char-property pos 'display))))))
+           (should (= 1 (length (cadr out))))
+           (should (string-search (concat "/" icon "-object.") (car out)))
+           (should (eq open (not (string-search "lines" (car out)))))
+           (should-not (string-search "Mute" (car out)))
+           (emacsvox-test--check-live-only out "Pears"))))
+     t)))
+
 (provide 'emacsvox-vdiff-tests)
 ;;; emacsvox-vdiff-tests.el ends here
