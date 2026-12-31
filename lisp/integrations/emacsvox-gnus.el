@@ -924,8 +924,11 @@ Gnus can leave the cursor near the bottom after scrolling backwards."
       ',target :after #',function '((name . emacsvox))))))
 
 (defun emacsvox-gnus--article-revision ()
-  "Identify the current article buffer and its text, ignoring face changes."
-  (when-let* ((article (gnus-buffer-live-p gnus-article-buffer)))
+  "Identify the article displayed on this frame and its text revision."
+  ;; Exiting a digest can restore the parent article buffer but show only
+  ;; its summary.  Leave that article alone until Gnus displays it.
+  (when-let* ((article (gnus-buffer-live-p gnus-article-buffer))
+              ((get-buffer-window article)))
     (cons article (buffer-chars-modified-tick article))))
 
 (cl-loop
@@ -1051,8 +1054,9 @@ Gnus can leave the cursor near the bottom after scrolling backwards."
  (eval
   `(progn
      (defun ,function (&rest _)
-       "Cue and speak after interactive Gnus article page movement."
-       (when (ems-interactive-p ',target)
+       "Cue and speak if paging left the article window selected."
+       (when (and (ems-interactive-p ',target)
+                  (eq (window-buffer) (gnus-buffer-live-p gnus-article-buffer)))
          (emacsvox-gnus--call-with-aural-presentation
           (emacsvox-gnus-message-part-facts
            'page 'scroll 'focus-entered)

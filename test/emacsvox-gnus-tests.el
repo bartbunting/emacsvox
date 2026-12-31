@@ -1087,6 +1087,42 @@
                (should (= before (window-point window)))
                (should-not (string-match-p "body\\|select-object" wire))))))))))
 
+(ert-deftest emacsvox-gnus-digest-exit-skips-hidden-parent-article ()
+  "Leaving a digest can restore a live parent article without displaying it."
+  (with-temp-buffer
+    (insert "Subject: Digest\n\nOld digest body.\n")
+    (let ((parent (current-buffer)))
+      (emacsvox-test--gnus-with-page
+       (lambda (window)
+         (let ((ems--interactive-fn-name 'gnus-summary-next-unread-article))
+           (should
+            (equal '("" nil)
+                   (emacsvox-test--gnus-output
+                    (lambda ()
+                      (emacsvox--advice-gnus-summary-next-unread-article-around
+                       (lambda ()
+                         (delete-window window)
+                         (setq gnus-article-buffer parent)))))))))))))
+
+(ert-deftest emacsvox-gnus-article-paging-stops-at-parent-summary ()
+  "Page feedback belongs to the article, even when Space exits a digest."
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (let (events)
+       (cl-letf (((symbol-function 'emacsvox-speak-current-window)
+                  (lambda () (push major-mode events)))
+                 ((symbol-function 'emacsvox-icon)
+                  (lambda (icon) (push icon events)))
+                 ((symbol-function 'sit-for) #'ignore))
+         (with-selected-window window
+           (let ((ems--interactive-fn-name 'gnus-article-goto-next-page))
+             (emacsvox--advice-gnus-article-goto-next-page-after)))
+         (should (equal events '(gnus-article-mode scroll)))
+         (delete-window window)
+         (let ((ems--interactive-fn-name 'gnus-article-goto-next-page))
+           (emacsvox--advice-gnus-article-goto-next-page-after))
+         (should (equal events '(gnus-article-mode scroll))))))))
+
 (defconst emacsvox-test--gnus-article-after-targets
   '(gnus-article-show-summary
     gnus-article-next-page gnus-article-prev-page
