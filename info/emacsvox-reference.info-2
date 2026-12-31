@@ -412,9 +412,10 @@ buffer Voicification is used to indicate directories, marked files etc.
  -- Command: emacsvox-dired-show-file-type (&optional file
           deref-symlinks)
 
-     Displays type of current file by running command file.
-     Like Emacs’ built-in dired-show-file-type but allows user to customize
-     options passed to command ‘file’.
+     Report the type of FILE, following symlinks with a prefix DEREF-SYMLINKS.
+     In Dired, run the file program with ‘emacsvox-dired-file-cmd-options’.
+     In Virtual Dired, use the type recorded on the current row.  A saved
+     link identifies its target by name only.
 
      (fn &optional FILE DEREF-SYMLINKS)
 
@@ -423,21 +424,23 @@ buffer Voicification is used to indicate directories, marked files etc.
 
  -- Command: emacsvox-dired-speak-file-access-time
 
-     Speak access time  of the current file.
+     Speak the current file’s access time.
+     In Virtual Dired this requires a listing that shows access times.
 
 2.128.1.15 emacsvox-dired-speak-file-modification-time
 ......................................................
 
  -- Command: emacsvox-dired-speak-file-modification-time
 
-     Speak modification time  of the current file.
+     Speak the current file’s modification time.
+     In Virtual Dired this requires a listing that shows modification times.
 
 2.128.1.16 emacsvox-dired-speak-file-permissions
 ................................................
 
  -- Command: emacsvox-dired-speak-file-permissions
 
-     Speak the permissions of the current file.
+     Speak this file’s permissions, using the saved mode in Virtual Dired.
 
 2.128.1.17 emacsvox-dired-speak-file-size
 .........................................
@@ -445,8 +448,10 @@ buffer Voicification is used to indicate directories, marked files etc.
  -- Command: emacsvox-dired-speak-file-size
 
      Speak the size of the file at point in units such as kilobytes.
-     Press z again within half a second to hear the byte count.
+     Press z again within half a second for the byte count when available.
      For a directory, report disk usage measured by du in 1024-byte blocks.
+     In Virtual Dired, read the size printed on the row.  For a directory
+     this excludes its contents.
 
 2.128.1.18 emacsvox-dired-speak-header-line
 ...........................................
@@ -460,7 +465,7 @@ buffer Voicification is used to indicate directories, marked files etc.
 
  -- Command: emacsvox-dired-speak-symlink-target
 
-     Speaks the target of the symlink on the current line.
+     Speak the link target on this line, using the saved name in Virtual Dired.
 
 2.128.1.20 emacsvox-find-dired
 ..............................

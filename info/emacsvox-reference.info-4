@@ -12,6 +12,24 @@ START-INFO-DIR-ENTRY
 END-INFO-DIR-ENTRY
 
 
+File: emacsvox-reference.info,  Node: tts-lifecycle,  Next: tts-queue-state,  Prev: tetris,  Up: Emacsvox Commands And Options
+
+2.525 tts-lifecycle
+===================
+
+Keep speech preparation, dispatch tracking, output observation,
+interruption and retirement together.  These operations share process
+generations, cancellation epochs, queue guards and callback ownership.
+
+   The existing handoff with aural transport is retained: transport
+captures packets and binds semantic owners; this module reserves, sends,
+publishes and retires dispatches.  The public 'tts-speak' entry point
+still owns speech configuration, process creation, text preparation and
+notification commands.  Load through 'tts-speak'.  Loading definitions
+does not start speech or install process filters; the existing runtime
+entry points do that.
+
+
 File: emacsvox-reference.info,  Node: tts-queue-state,  Next: tts-speak,  Prev: tts-lifecycle,  Up: Emacsvox Commands And Options
 
 2.526 tts-queue-state
@@ -1459,7 +1477,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
                                                              (line   43)
 * C-e C-d:                               emacsvox-speak-presentation.
                                                              (line   74)
-* C-e C-f:                               emacsvox-dired.     (line  164)
+* C-e C-f:                               emacsvox-dired.     (line  169)
 * C-e C-j:                               emacsvox-hide.      (line   39)
 * C-e C-M-c:                             emacsvox-extras.    (line   30)
 * C-e C-M-q:                             emacsvox-speak-messages.
@@ -4079,20 +4097,20 @@ Function Index
 * emacsvox-dired-rpm-query-in-dired <1>: emacsvox-dired.     (line  100)
 * emacsvox-dired-show-file-type:         emacsvox-dired.     (line  106)
 * emacsvox-dired-show-file-type <1>:     emacsvox-dired.     (line  108)
-* emacsvox-dired-speak-file-access-time: emacsvox-dired.     (line  118)
-* emacsvox-dired-speak-file-access-time <1>: emacsvox-dired. (line  119)
+* emacsvox-dired-speak-file-access-time: emacsvox-dired.     (line  119)
+* emacsvox-dired-speak-file-access-time <1>: emacsvox-dired. (line  120)
 * emacsvox-dired-speak-file-modification-time: emacsvox-dired.
-                                                             (line  125)
+                                                             (line  127)
 * emacsvox-dired-speak-file-modification-time <1>: emacsvox-dired.
-                                                             (line  126)
-* emacsvox-dired-speak-file-permissions: emacsvox-dired.     (line  132)
-* emacsvox-dired-speak-file-permissions <1>: emacsvox-dired. (line  133)
-* emacsvox-dired-speak-file-size:        emacsvox-dired.     (line  139)
-* emacsvox-dired-speak-file-size <1>:    emacsvox-dired.     (line  140)
-* emacsvox-dired-speak-header-line:      emacsvox-dired.     (line  148)
-* emacsvox-dired-speak-header-line <1>:  emacsvox-dired.     (line  149)
-* emacsvox-dired-speak-symlink-target:   emacsvox-dired.     (line  155)
-* emacsvox-dired-speak-symlink-target <1>: emacsvox-dired.   (line  156)
+                                                             (line  128)
+* emacsvox-dired-speak-file-permissions: emacsvox-dired.     (line  135)
+* emacsvox-dired-speak-file-permissions <1>: emacsvox-dired. (line  136)
+* emacsvox-dired-speak-file-size:        emacsvox-dired.     (line  142)
+* emacsvox-dired-speak-file-size <1>:    emacsvox-dired.     (line  143)
+* emacsvox-dired-speak-header-line:      emacsvox-dired.     (line  153)
+* emacsvox-dired-speak-header-line <1>:  emacsvox-dired.     (line  154)
+* emacsvox-dired-speak-symlink-target:   emacsvox-dired.     (line  160)
+* emacsvox-dired-speak-symlink-target <1>: emacsvox-dired.   (line  161)
 * emacsvox-eat-cycle-verbosity:          emacsvox-terminal-commands.
                                                              (line   17)
 * emacsvox-eat-cycle-verbosity <1>:      emacsvox-terminal-commands.
@@ -4729,8 +4747,8 @@ Function Index
                                                              (line   49)
 * emacsvox-filtertext-revert <1>:        emacsvox-filtertext.
                                                              (line   50)
-* emacsvox-find-dired:                   emacsvox-dired.     (line  162)
-* emacsvox-find-dired <1>:               emacsvox-dired.     (line  165)
+* emacsvox-find-dired:                   emacsvox-dired.     (line  167)
+* emacsvox-find-dired <1>:               emacsvox-dired.     (line  170)
 * emacsvox-forms-find-file:              emacsvox-forms.     (line   14)
 * emacsvox-forms-find-file <1>:          emacsvox-forms.     (line   15)
 * emacsvox-forms-flush-unwanted-records: emacsvox-forms.     (line   23)
@@ -4900,9 +4918,9 @@ Function Index
                                                              (line   33)
 * emacsvox-list-buffers-speak-name:      emacsvox-buff-menu. (line   39)
 * emacsvox-list-buffers-speak-name <1>:  emacsvox-buff-menu. (line   40)
-* emacsvox-locate-play-results-as-playlist: emacsvox-dired.  (line  170)
+* emacsvox-locate-play-results-as-playlist: emacsvox-dired.  (line  175)
 * emacsvox-locate-play-results-as-playlist <1>: emacsvox-dired.
-                                                             (line  172)
+                                                             (line  177)
 * emacsvox-m-player:                     emacsvox-m-player.  (line   35)
 * emacsvox-m-player <1>:                 emacsvox-m-player.  (line   36)
 * emacsvox-m-player-add-autopan:         emacsvox-m-player.  (line   48)
