@@ -445,6 +445,37 @@ Space restores the REPL window as soon as the preview finishes."
 
 ;;; Haskell and Cabal edits
 
+(declare-function emacsvox-speak--folded-ranges "emacsvox-speak")
+
+(defun emacsvox-haskell--folds ()
+  "Return Hideshow's hidden ranges in reverse order."
+  (emacsvox-speak--folded-ranges (overlays-in (point-min) (point-max)) 'hs))
+
+(defun emacsvox-haskell--covers-p (folds ranges)
+  "Return non-nil when FOLDS still hide every part of RANGES."
+  (cl-every (lambda (range)
+              (while (and folds (> (caar folds) (car range))) (pop folds))
+              (and folds (>= (cdar folds) (cdr range))))
+            ranges))
+
+(defun emacsvox-haskell--fold (target original &rest args)
+  "Cue a visibility change after TARGET runs ORIGINAL with ARGS."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let ((before (emacsvox-haskell--folds)))
+      (prog1 (apply original args)
+        (let ((after (emacsvox-haskell--folds)))
+          (unless (equal before after)
+            ;; Toggle All can expose and hide blocks in the same action.
+            (emacsvox-icon
+             (cond ((emacsvox-haskell--covers-p after before) 'close-object)
+                   ((emacsvox-haskell--covers-p before after) 'open-object)
+                   (t 'modified-object)))))))))
+
+(dolist (target '(haskell-hide-toggle haskell-hide-toggle-all))
+  (push (list target :around (apply-partially #'emacsvox-haskell--fold target))
+        emacsvox-haskell--advice))
+
 (defun emacsvox-haskell--delete-block (target original &rest args)
   "Read the block TARGET removes through ORIGINAL with ARGS."
   (let ((emacsvox-aural-submission-module 'haskell))
@@ -462,13 +493,22 @@ Space restores the REPL window as soon as the preview finishes."
     (let* ((start (point))
            (source (current-buffer))
            (tick (buffer-chars-modified-tick))
-           ;; Shifting a nested block can leave point on the parent.
-           (block (memq target '(haskell-move-nested-right haskell-move-nested-left)))
+           ;; Insert Where cycles indentation internally before the final line.
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (if (not (eq target 'haskell-indent-insert-where)) outer
+              (lambda (message result)
+                (or (member (car message) '("Sole indentation" "Indent cycle (%d)..."))
+                    (and outer (funcall outer message result))))))
+           ;; A block edit can leave point on a parent or after the region.
+           (block (memq target '(haskell-move-nested-right haskell-move-nested-left
+                                 haskell-indent-align-guards-and-rhs
+                                 haskell-indent-put-region-in-literate)))
            first
            (record (lambda (beg _end _old)
                      (setq first (if first (min first beg) beg))))
            ;; Alignment can reinsert unchanged declarations.
-           (before (and (or block (memq target '(haskell-align-imports
+           (before (and (or block (memq target '(haskell-indent-cycle haskell-align-imports
                                                   haskell-mode-format-imports)))
                         (buffer-hash))))
       (prog1 (unwind-protect
@@ -488,9 +528,15 @@ Space restores the REPL window as soon as the preview finishes."
           (emacsvox--present-code-line 'haskell icon phase)))))))
 
 (dolist (group '((task-done after haskell-align-imports haskell-sort-imports
+                           haskell-indent-align-guards-and-rhs
+                           haskell-indent-put-region-in-literate
+                           haskell-indent-insert-equal haskell-indent-insert-guard
+                           haskell-indent-insert-otherwise haskell-indent-insert-where
+                           haskell-mode-toggle-scc-at-point
                            haskell-mode-format-imports haskell-auto-insert-module-template)
                  (large-movement before haskell-cabal-indent-line haskell-delete-indentation)
                  (select-object after haskell-move-nested-right haskell-move-nested-left
+                                haskell-indent-cycle
                                 haskell-indentation-indent-backwards
                                 haskell-indentation-indent-line haskell-indentation-indent-rigidly
                                 haskell-indentation-newline-and-indent)))
@@ -510,7 +556,8 @@ Space restores the REPL window as soon as the preview finishes."
 (dolist (feature '(haskell-mode haskell haskell-commands haskell-navigate-imports
                    haskell-cabal haskell-indentation haskell-interactive-mode
                    haskell-session haskell-align-imports haskell-sort-imports
-                   haskell-move-nested haskell-process haskell-repl))
+                   haskell-move-nested haskell-process haskell-repl
+                   haskell-collapse haskell-indent))
   (eval `(with-eval-after-load ',feature
            (emacsvox-haskell--install-advice))))
 

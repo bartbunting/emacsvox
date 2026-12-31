@@ -6,7 +6,8 @@
 (require 'package)
 (package-initialize)
 (mapc #'require '(haskell-mode haskell-cabal haskell-indentation haskell-move-nested
-                  haskell-commands haskell-navigate-imports haskell))
+                  haskell-commands haskell-navigate-imports haskell
+                  haskell-collapse haskell-indent))
 (load (expand-file-name "../lisp/integrations/emacsvox-haskell.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
@@ -296,6 +297,71 @@
         (if (eq cmd 'haskell-kill-nested)
             (should (string-search "Pears" (car kill-ring)))
           (should (equal '("Older") kill-ring)))))))
+
+(ert-deftest emacsvox-haskell-fold-cues-follow-actual-visibility ()
+  "A mixed toggle can close one block and open another."
+  (with-temp-buffer
+    (haskell-mode)
+    (insert "box = do\n  eat Apple\n  eat Pears\nnext = do\n  eat Nectar\nlast = 2\n")
+    (goto-char 1)
+    (let ((emacsvox-speak-messages nil))
+      (cl-labels ((check (cmd cue first second)
+                    (let ((out (emacsvox-test--command-output cmd)))
+                      (should (= 1 (length (cadr out))))
+                      (should (string-search (concat "/" cue ".") (car out)))
+                      (save-excursion
+                        (goto-char 1)
+                        (search-forward "Apple")
+                        (should (eq first (not (null (invisible-p (1- (point)))))))
+                        (search-forward "Nectar")
+                        (should (eq second (not (null (invisible-p (1- (point)))))))))))
+        (check 'haskell-hide-toggle "close-object" t nil)
+        (check 'haskell-hide-toggle-all "modified-object" nil t)
+        (forward-line 3)
+        (check 'haskell-hide-toggle "open-object" nil nil)
+        (check 'haskell-hide-toggle-all "close-object" t t)
+        (check 'haskell-hide-toggle-all "open-object" nil nil))
+      ;; A foreign overlay can leave Hideshow with no fold to change.
+      (goto-char 1)
+      (make-overlay 12 16)
+      (should-not (cadr (emacsvox-test--command-output 'haskell-hide-toggle))))))
+
+(ert-deftest emacsvox-haskell-optional-indentation-and-annotations ()
+  "Check insertion, nested guard commands and removal of an SCC annotation."
+  (dolist (case '((haskell-indent-insert-equal " = ")
+                  (haskell-indent-insert-guard " | ")
+                  (haskell-indent-insert-otherwise " | otherwise = ")
+                  (haskell-indent-insert-where "where ")
+                  (haskell-mode-toggle-scc-at-point "{-# SCC")))
+    (with-temp-buffer
+      (haskell-mode)
+      (turn-on-haskell-indent)
+      (insert "foo x")
+      (let ((emacsvox-speak-messages t) (inhibit-message nil) (cmd (car case)))
+        (when (eq cmd 'haskell-mode-toggle-scc-at-point) (goto-char 4))
+        (let ((out (emacsvox-test--command-output cmd)))
+          (should (string-search (cadr case) (buffer-string)))
+          (should (= 1 (length (cadr out))))
+          (should (string-search "foo" (car out))))
+        (when (eq cmd 'haskell-mode-toggle-scc-at-point)
+          (let ((out (emacsvox-test--command-output cmd)))
+            (should-not (string-search "SCC" (buffer-string)))
+            (should (= 1 (length (cadr out))))
+            (should-not (string-search "SCC" (car out)))))))))
+
+(ert-deftest emacsvox-haskell-align-guards-reads-the-change ()
+  "Read the first changed declaration even when point follows the region."
+  (with-temp-buffer
+    (haskell-mode)
+    (turn-on-haskell-indent)
+    (insert "foo x = x\npears x y = x\n")
+    (let ((transient-mark-mode t) (select-active-regions nil))
+      (push-mark 1 t t)
+      (let ((out (emacsvox-test--command-output 'haskell-indent-align-guards-and-rhs)))
+        (should (string-search "foo x     =" (buffer-string)))
+        (should (string-search "foo" (car out)))
+        (should (= 1 (length (cadr out)))))
+      (should-not (cadr (emacsvox-test--command-output 'haskell-indent-align-guards-and-rhs))))))
 
 (ert-deftest emacsvox-haskell-return-cues-only-dispatched-input ()
   "Empty, queued and rejected input get no premature send cue."
