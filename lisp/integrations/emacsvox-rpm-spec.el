@@ -37,6 +37,7 @@
 (require 'emacsvox-advice-search)
 
 (defvar compilation-start-hook)
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status")
 
 ;;;  Advice insertion commands:
 
@@ -49,6 +50,7 @@
     rpm-insert-docdir 
     rpm-insert 
     rpm-insert-n
+    rpm-insert-group
     rpm-insert-tag
     rpm-insert-packager)
   "List of rpm-spec insertion commands to speech-enable.")
@@ -75,9 +77,21 @@
   (let ((emacsvox-replace--value-depth (1+ (minibuffer-depth))))
     (apply original args)))
 
-(dolist (target '(rpm-change rpm-change-buildroot-option
-                  rpm-change-target-option rpm-change-timecheck-option))
-  (push (list target :around #'emacsvox-rpm-spec--tag-value)
+(push '(rpm-change :around emacsvox-rpm-spec--tag-value) emacsvox-rpm-spec--advice)
+
+(defun emacsvox-rpm-spec--option (target option original &rest args)
+  "Confirm a change to OPTION by TARGET through ORIGINAL with ARGS."
+  (let* ((report (and (ems-interactive-p target) (boundp option)))
+         (before (and report (symbol-value option))))
+    (prog1 (apply #'emacsvox-rpm-spec--tag-value original args)
+      (when (and report (not (equal before (symbol-value option))))
+        (emacsvox-icon 'modified-object)))))
+
+(pcase-dolist (`(,target . ,option)
+               '((rpm-change-buildroot-option . rpm-spec-buildroot)
+                 (rpm-change-target-option . rpm-spec-target)
+                 (rpm-change-timecheck-option . rpm-spec-timecheck)))
+  (push (list target :around (apply-partially #'emacsvox-rpm-spec--option target option))
         emacsvox-rpm-spec--advice))
 
 (defun emacsvox-rpm-spec--completed-value (original &rest args)
@@ -90,24 +104,33 @@
 (push '(rpm-completing-read :around emacsvox-rpm-spec--completed-value)
       emacsvox-rpm-spec--advice)
 
+(defvar emacsvox-rpm-spec--editing-entry nil
+  "Non-nil while an outer command will report the resulting entry.")
+
 (defun emacsvox-rpm-spec--insert (target original &rest args)
   "Report an entry inserted or replaced by TARGET through ORIGINAL with ARGS."
-  (if (not (ems-interactive-p target))
+  (if (or emacsvox-rpm-spec--editing-entry (not (ems-interactive-p target)))
       (apply original args)
-    (let* ((tag (eq target 'rpm-insert-tag))
+    (let* ((emacsvox-rpm-spec--editing-entry t)
+           (tag (eq target 'rpm-insert-tag))
            (tick (buffer-chars-modified-tick))
            ;; Accepting the old value also deletes and reinserts the tag.
-           (before (and tag current-prefix-arg (buffer-hash))))
+           (before (and (or (and tag current-prefix-arg)
+                            (memq target '(rpm-change-tag rpm-change-packager
+                                           rpm-change-group)))
+                        (buffer-hash))))
       (prog1 (if tag (apply #'emacsvox-rpm-spec--tag-value original args)
                (apply original args))
-        (when (/= tick (buffer-chars-modified-tick))
-          (cond ((not before)
-                 (message "Inserted %s entry"
-                          (car (last (split-string (symbol-name target) "-")))))
-                ((not (equal before (buffer-hash)))
-                 (message "Changed tag entry"))))))))
+        (when (and (/= tick (buffer-chars-modified-tick))
+                   (or (not before) (not (equal before (buffer-hash)))))
+          (emacsvox-speak--echo-result
+           'rpm-spec
+           (if before "Changed tag entry"
+             (format "Inserted %s entry" (car (last (split-string (symbol-name target) "-")))))
+           '(:role code-construct :events (object-changed)) 'edit 'modified-object))))))
 
-(dolist (target emacsvox-rpm-spec-insertion-commands)
+(dolist (target (append emacsvox-rpm-spec-insertion-commands
+                        '(rpm-change-tag rpm-change-packager rpm-change-group)))
   (push (list target :around (apply-partially #'emacsvox-rpm-spec--insert target))
         emacsvox-rpm-spec--advice))
 
@@ -159,6 +182,8 @@ Several commands return normally after refusing a short circuit build."
     rpm-toggle-rmsource 
     rpm-toggle-clean 
     rpm-toggle-nobuild
+    rpm-toggle-quiet
+    rpm-toggle-nodeps
     rpm-toggle-sign-gpg 
     rpm-toggle-add-attr)
   "Toggle commands from rpm-spec that are speech-enabled.")

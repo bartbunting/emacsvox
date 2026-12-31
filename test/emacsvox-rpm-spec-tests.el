@@ -61,6 +61,46 @@
                 (should-not (string-search "/task-done." wire))))))
       (delete-process job))))
 
+(ert-deftest emacsvox-rpm-spec-toggle-and-option-cues ()
+  "Play the new switch state and confirm only changed build options."
+  (with-temp-buffer
+    (let ((rpm-spec-quiet nil) (rpm-spec-nodeps nil)
+          (rpm-spec-buildroot "old") (rpm-spec-timecheck "1") (rpm-spec-target "old")
+          (emacsvox-speak-messages nil))
+      (dolist (cmd '(rpm-toggle-quiet rpm-toggle-nodeps))
+        (dolist (cue '("on" "off"))
+          (let ((wire (car (emacsvox-test--command-output cmd))))
+            (should (= 2 (length (split-string wire (concat "/" cue "\\."))))))))
+      (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) "2")))
+        (dolist (cmd '(rpm-change-timecheck-option rpm-change-buildroot-option
+                       rpm-change-target-option))
+          (let ((wire (car (emacsvox-test--command-output cmd))))
+            (should (= 2 (length (split-string wire "/modified-object\\.")))))
+          (should-not (cadr (emacsvox-test--command-output cmd))))))))
+
+(ert-deftest emacsvox-rpm-spec-interactive-tag-edits ()
+  "Use one cue for replacements and nested group insertion."
+  (dolist (case '((rpm-change-tag "Version") (rpm-change-packager "Packager")
+                  (rpm-change-group "Group") (rpm-insert-tag "Group")
+                  (rpm-insert-group "Group")))
+    (with-temp-buffer
+      (let* ((cmd (car case)) (tag (cadr case))
+             (change (string-prefix-p "rpm-change" (symbol-name cmd)))
+             (emacsvox-speak-messages nil))
+        (when change (insert tag ": old\n"))
+        (goto-char 1)
+        (cl-letf (((symbol-function 'completing-read)
+                   (lambda (prompt &rest _) (if (equal prompt "Tag: ") tag "new")))
+                  ((symbol-function 'read-from-minibuffer) (lambda (&rest _) "new")))
+          (let ((wire (car (emacsvox-test--command-output cmd))))
+            (should (equal (buffer-string) (concat tag ": new\n")))
+            (should (= 2 (length (split-string wire "/modified-object\\.")))))
+          (when change
+            (should-not (cadr (emacsvox-test--command-output cmd)))
+            (erase-buffer)
+            (should-not (string-search "/modified-object."
+                                       (car (emacsvox-test--command-output cmd))))))))))
+
 (ert-deftest emacsvox-rpm-spec-tag-result ()
   "Keep the missing-tag message and distinguish replacements from insertions."
   (with-temp-buffer
