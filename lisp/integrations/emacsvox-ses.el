@@ -218,24 +218,69 @@ Move by STEP until reaching a selectable column or the edge."
   
   )
 
+(defun emacsvox-ses--destination ()
+  "Return the cell that will receive the cursor on redisplay."
+  (let* ((window (selected-window))
+         ;; SES steps one character.  The cursor leaves the rest of
+         ;; the cell just before redisplay, after post-command hooks.
+         (destination
+          (and cursor-intangible-mode (not cursor-sensor-inhibit)
+               (eq (window-buffer window) (current-buffer))
+               (integerp (window-parameter window 'cursor-intangible--last-point))
+               (cursor-sensor-tangible-pos (point) window))))
+    (save-excursion
+      (when destination (goto-char destination))
+      (emacsvox-ses-current-cell-symbol))))
+
 (defun emacsvox--advice-ses-forward-or-insert-after (&optional count)
   "Read the cell that will receive the cursor after Tab."
   (when (and (ems-interactive-p 'ses-forward-or-insert)
              (> (or count 1) 0))
-    (let* ((window (selected-window))
-           ;; SES steps one character.  The cursor leaves the rest of
-           ;; the cell just before redisplay, after post-command hooks.
-           (destination
-            (and cursor-intangible-mode (not cursor-sensor-inhibit)
-                 (eq (window-buffer window) (current-buffer))
-                 (integerp (window-parameter window 'cursor-intangible--last-point))
-                 (cursor-sensor-tangible-pos (point) window))))
-      (save-excursion
-        (when destination (goto-char destination))
-        (emacsvox-ses--present (emacsvox-ses-current-cell-symbol) 'large-movement)))))
+    (emacsvox-ses--present (emacsvox-ses--destination) 'large-movement)))
 
 (advice-add 'ses-forward-or-insert :after
             #'emacsvox--advice-ses-forward-or-insert-after)
+
+(dolist (command '(left-char right-char backward-char forward-char
+                   next-line previous-line beginning-of-line move-beginning-of-line
+                   end-of-line move-end-of-line ses-end-of-line))
+  (let ((target command))
+    (advice-add
+     target :after
+     (lambda (&rest args)
+       ;; Keep ordinary reading outside the print area and when the
+       ;; cursor can move among individual characters within a cell.
+       (when (and (eq ems--interactive-fn-name target)
+                  (derived-mode-p 'ses-mode)
+                  cursor-intangible-mode (not cursor-sensor-inhibit))
+         (when-let* ((name (emacsvox-ses--destination))
+                     ((ses-is-cell-sym-p name))
+                     ((ems-interactive-p target))
+                     ((not (equal (car args) 0))))
+           (emacsvox-ses--present
+            name (cond
+                  ((memq target '(beginning-of-line move-beginning-of-line)) 'left)
+                  ((memq target '(end-of-line move-end-of-line ses-end-of-line)) 'right)
+                  (t 'select-object))))))
+     ;; Claim only SES moves before the shared line or character reader.
+     '((name . emacsvox-ses-movement) (depth . 10)))))
+
+(defun emacsvox-ses--present-range (range icon)
+  "Announce the endpoints of RANGE with ICON."
+  (emacsvox-aural-submit
+   (format "%s to %s" (car range) (cdr range))
+   :module 'ses :occasion 'state-change
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))
+
+(defun emacsvox-ses--mark-after ()
+  "Read the range selected by the interactive row or column command."
+  (when (or (ems-interactive-p 'ses-mark-row) (ems-interactive-p 'ses-mark-column))
+    (let ((range (ses--curcell)))
+      (when (consp range)
+        (emacsvox-ses--present-range range 'mark-object)))))
+
+(advice-add 'ses-mark-row :after #'emacsvox-ses--mark-after)
+(advice-add 'ses-mark-column :after #'emacsvox-ses--mark-after)
 
 (declare-function emacsvox--protect-logged-message "emacsvox-advice-messages" (text))
 (declare-function emacsvox--format-command-error "emacsvox-advice-messages" (data))
@@ -325,11 +370,7 @@ printer failed.  Observe ORIGINAL without repeating any calculation."
           (let ((first (car (last failures))))
             (emacsvox-ses--report-error (car first) (cdr first))))
          (error-text (tts-speak error-text))
-         ((consp target)
-          (emacsvox-aural-submit
-           (format "%s to %s" (car target) (cdr target))
-           :module 'ses :occasion 'state-change
-           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'task-done))))
+         ((consp target) (emacsvox-ses--present-range target 'task-done))
          (t (emacsvox-ses--present target 'task-done)))
         result))))
 

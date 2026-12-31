@@ -251,4 +251,54 @@
             (emacsvox-ses-summarize-cell 'B3)
             (should (equal spoken "B3: covered by A3"))))))))
 
+(ert-deftest emacsvox-ses-navigation-reads-the-destination-once ()
+  "Read the cell reached by a physical key, keeping marked values protected."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-ses-test--sheet)
+      (let ((emacsvox-speak-messages t)
+            (emacsvox-table-reader-empty-cell-phrase "No value"))
+        (pcase-dolist (`(,key ,row ,column ,target ,expected)
+                       '(("<right>" 0 0 B1 "Pears") ("C-f" 0 0 B1 "Pears")
+                         ("<left>" 0 2 B1 "Pears") ("C-b" 0 2 B1 "Pears")
+                         ("<backtab>" 0 2 B1 "Pears")
+                         ("<up>" 1 1 B1 "Pears") ("<down>" 0 1 B2 "No value")
+                         ("<home>" 0 1 A1 "11") ("<end>" 0 1 (C1 A2) "right")))
+          (ses-goto-print row column)
+          (redisplay t)
+          (let* ((out (emacsvox-test--command-output
+                       (lambda () (interactive) (execute-kbd-macro (kbd key)))))
+                 (wire (car out))
+                 ;; End can cross the newline on Emacs 30.
+                 (actual (emacsvox-ses-current-cell-symbol)))
+            (should (memq actual (ensure-list target)))
+            (should (= 1 (length (cadr out))))
+            (should (string-search (symbol-name actual) wire))
+            (should-not (string-search "Lime" wire))
+            (if (eq target 'B1)
+                (emacsvox-test--check-live-only out "Pears")
+              (should (string-search expected wire)))))
+        (let ((out (emacsvox-test--command-output
+                    (lambda () (interactive) (execute-kbd-macro (kbd "C-u 0 <left>"))))))
+          (should-not (cadr out)))))))
+
+(ert-deftest emacsvox-ses-mark-announces-the-selected-range ()
+  "Name the first and last cell in the selected row or column."
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-ses-test--sheet)
+      (let ((transient-mark-mode t) (emacsvox-speak-messages t))
+        (pcase-dolist (`(,command ,region ,text)
+                       '((ses-mark-row (A2 . C2) "A2 to C2")
+                         (ses-mark-column (B1 . B3) "B1 to B3")))
+          (deactivate-mark)
+          (ses-goto-print 1 1)
+          (setq deactivate-mark nil)
+          (let ((out (emacsvox-test--command-output command)))
+            (should (equal (ses--curcell) region))
+            (should (= 1 (length (cadr out))))
+            (should (string-search "mark-object" (car out)))
+            (should (string-search text (car out)))))))))
+
 (provide 'emacsvox-ses-tests)
