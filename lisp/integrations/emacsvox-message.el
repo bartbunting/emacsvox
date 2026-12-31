@@ -39,8 +39,10 @@
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'message)
+(eval-when-compile (require 'nnheader))
 (require 'mml)
 (require 'subr-x)
+(declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 ;;;  customize
@@ -735,6 +737,73 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
 
 (advice-add 'message-kill-address :around #'emacsvox-message--kill)
 (advice-add 'message-kill-to-signature :around #'emacsvox-message--kill)
+
+(defun emacsvox-message--cite (original &rest args)
+  "Keep the sender's marks when ORIGINAL reads headers to quote with ARGS."
+  (let ((emacsvox-message--field-source (current-buffer)))
+    (apply original args)))
+
+(advice-add 'message-cite-original-1 :around #'emacsvox-message--cite)
+
+(defun emacsvox-message--formatted-citation (original &rest args)
+  "Keep the source markings when ORIGINAL formats a citation with ARGS."
+  (let ((from (or (car args) (and message-reply-headers
+                                  (mail-header-from message-reply-headers))))
+        (date (or (cadr args) (and message-reply-headers
+                                   (mail-header-date message-reply-headers))))
+        (start (point)))
+    (prog1 (apply original args)
+      (when (< start (point))
+        ;; The formatter can decode names, rearrange them, and change
+        ;; the date.  Protect the resulting attribution as a unit.
+        (let ((fields (list from date)))
+          (when (emacsvox-aural--private-printed-value-p fields t)
+            (emacsvox--protect-yanked-range
+             start (point) (emacsvox-aural--printed-mask fields t) t)))
+        (when (and (stringp from)
+                   (text-property-not-all 0 (length from) 'personality nil from))
+          (dolist (part (split-string from "[ \t\n<>,\"]+" t))
+            (emacsvox--protect-symbol-copies part start (point))))))))
+
+(advice-add 'message-insert-formatted-citation-line
+            :around #'emacsvox-message--formatted-citation)
+
+(defun emacsvox-message--yank (original &rest args)
+  "Report a reply quoted by ORIGINAL with ARGS and roll back a failed citation."
+  (let ((command ems--interactive-fn-name))
+    ;; Both commands go through this function.  With replies above the
+    ;; citation, Message temporarily removes the whole draft body.
+    (if (not (and (memq command '(message-yank-original message-yank-buffer))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let ((group (and (eq message-cite-reply-position 'above)
+                        (not (eq buffer-undo-list t))
+                        (prepare-change-group)))
+            (draft (current-buffer))
+            (size (buffer-size))
+            (start (point))
+            (end (mark t))
+            (active mark-active)
+            done)
+        (unwind-protect
+            (prog1 (atomic-change-group (apply original args))
+              (setq done t)
+              ;; The signature stripper leaves an undo boundary while
+              ;; the reply is missing.  Skip that intermediate state.
+              (when group (undo-amalgamate-change-group group))
+              (when (> (buffer-size) size)
+                (emacsvox-message--present
+                 (if (car args) "Inserted original message" "Inserted quotation")
+                 '(:role message-part :message-part-kind body :mail-action-kind modify
+                   :events (operation-completed))
+                 'yank-object)))
+          (when (and (not done) (buffer-live-p draft))
+            (with-current-buffer draft
+              (goto-char start)
+              (set-marker (mark-marker) end)
+              (setq mark-active active))))))))
+
+(advice-add 'message--yank-original-internal :around #'emacsvox-message--yank)
 
 (defun emacsvox--advice-message-insert-signature-around (original &rest arguments)
   "Report whether ORIGINAL inserted a signature with ARGUMENTS."

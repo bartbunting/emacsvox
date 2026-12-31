@@ -1474,5 +1474,88 @@
       (when (string-search "Earlier" (message-field-value "Expires"))
         (emacsvox-test--check-live-only out "Earlier")))))
 
+(ert-deftest emacsvox-posting-message-quotation-keeps-source-marks ()
+  "Read attribution and quotation with the sender and body's speech marks."
+  (dolist (format '(message-insert-citation-line message-insert-formatted-citation-line))
+    (ert-info ((symbol-name format))
+      (with-temp-buffer
+        (insert "From: " (propertize "Peach" 'secret t) " "
+                (propertize "Mute" 'personality 'inaudible) " <author@example.invalid>\n"
+                "Date: Thu, 1 Jan 2026 12:00:00 +0000\nSubject: Parent\n\n"
+                (propertize "Plums" 'secret t) " and "
+                (propertize "Quiet" 'personality 'inaudible) " here.\n")
+        (let ((parent (current-buffer)))
+          (with-temp-buffer
+            (message-mode)
+            (setq-local buffer-file-name nil message-kill-buffer-query nil voice-lock-mode t
+                        message-reply-buffer parent message-citation-line-function format
+                        message-citation-line-format "On %Y, %N wrote:"
+                        message-cite-function #'message-cite-original-without-signature)
+            (insert "Subject: Reply\n" mail-header-separator "\nMy draft\n")
+            (message-goto-body)
+            (let ((out (emacsvox-test--command-output #'message-yank-original)))
+              (should (string-search "yank-object" (car out)))
+              (should (= (length (nth 1 out)) 1)))
+            (message-goto-body)
+            (pcase-dolist (`(,word ,silent) '(("Peach" "Mute") ("Plums" "Quiet")))
+              (search-forward word)
+              (beginning-of-line)
+              (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+                (emacsvox-test--check-live-only out word)
+                (should-not (string-search silent (car out)))))))))))
+
+(ert-deftest emacsvox-posting-message-citation-failure-and-undo ()
+  "Keep the reply above the quotation after a failed hook or a single undo."
+  (with-temp-buffer
+    (insert "From: Writer <sender@example.invalid>\nSubject: Hello\n\nAn old message.\n")
+    (let ((parent (current-buffer)))
+      (with-temp-buffer
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil
+                    message-reply-buffer parent message-cite-reply-position 'above)
+        (insert "Subject: Reply\n" mail-header-separator "\nMy draft\nMore text.\n")
+        (message-goto-body)
+        (set-mark (point-max))
+        (buffer-enable-undo)
+        (set-buffer-modified-p nil)
+        (let ((before (buffer-string)) (start (point)) (end (mark)))
+          (let ((message-cite-function nil))
+            (should-not (string-search "yank-object"
+                                       (car (emacsvox-test--command-output
+                                             #'message-yank-original)))))
+          (let ((message-cite-function (lambda () (error "Failed to quote"))))
+            (should-error (emacsvox-test--command-output #'message-yank-original))
+            (should (equal before (buffer-string)))
+            (should-not (buffer-modified-p))
+            (should (= start (point)))
+            (should (= end (mark))))
+          (let ((message-cite-function #'message-cite-original-without-signature))
+            (emacsvox-test--command-output #'message-yank-original)
+            (should (string-search "An old message" (buffer-string)))
+            (should (string-search "My draft" (buffer-string)))
+            (undo-boundary)
+            (let ((last-command nil)) (undo 1))
+            (should (equal before (buffer-string)))))))))
+
+(ert-deftest emacsvox-posting-message-yank-buffer-once ()
+  "Quoting a selected buffer also gives a single insertion cue."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer "example-parent-for-insertion" t)
+      (insert "From: Writer <writer@example.invalid>\nSubject: Test\n\nA quoted note.\n")
+      (let ((name (buffer-name)))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (message-mode)
+          (setq-local buffer-file-name nil message-kill-buffer-query nil)
+          (insert "Subject: Reply\n" mail-header-separator "\nMy reply\n")
+          (message-goto-body)
+          (let* ((unread-command-events (append name '(13)))
+                 (out (emacsvox-test--command-output #'message-yank-buffer)))
+            (should (string-search "A quoted note" (buffer-string)))
+            (should (= 1 (cl-count 'yank-object
+                                   (emacsvox-test--posting-sequence (car out)))))))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
