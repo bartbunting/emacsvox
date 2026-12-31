@@ -1381,6 +1381,9 @@
       (let ((wire (car (emacsvox-test--command-output #'message-insert-or-toggle-importance))))
         (should (string-search (concat "Importance " word) wire))
         (should (string-search "modified-object" wire))))
+    (dolist (cmd '(message-insert-importance-low message-insert-importance-high))
+      (should (string-search "modified-object" (car (emacsvox-test--command-output cmd))))
+      (should-not (string-search "modified-object" (car (emacsvox-test--command-output cmd)))))
     (pcase-dolist (`(,command ,word)
                    '((message-insert-disposition-notification-to "Oranges")
                      (message-generate-unsubscribed-mail-followup-to "Plums")))
@@ -1556,6 +1559,66 @@
             (should (string-search "A quoted note" (buffer-string)))
             (should (= 1 (cl-count 'yank-object
                                    (emacsvox-test--posting-sequence (car out)))))))))))
+
+(ert-deftest emacsvox-posting-message-archive-prompt-protects-the-next-draft ()
+  "Keep a protected reason in this draft and keep ordinary defaults reusable."
+  (skip-unless (display-graphic-p))
+  (dolist (protected '(t nil))
+    (let ((message-archive-note "Regular")
+          (minibuffer-history nil)
+          (select-enable-clipboard nil) (select-enable-primary nil)
+          (interprogram-cut-function nil) (interprogram-paste-function nil)
+          (kill-ring (list (if protected
+                               (concat (propertize "Peach" 'secret t) " "
+                                       (propertize "Mute" 'personality 'inaudible) " ")
+                             "General "))))
+      (dolist (first '(t nil))
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (message-mode)
+            (setq-local buffer-file-name nil message-kill-buffer-query nil voice-lock-mode t)
+            (insert "Subject: Test\n" mail-header-separator "\nMy draft\n")
+            (let* ((kill-ring-yank-pointer kill-ring)
+                   (unread-command-events (when first '(1 25 13)))
+                   (out (emacsvox-test--command-output
+                         #'message-add-archive-header (when first '(4)))))
+              (should (string-search "modified-object" (car out)))
+              (should (string-search "X-No-Archive Yes" (car out)))
+              (should (equal (message-field-value "X-No-Archive") "Yes"))
+              (should-not (string-search "Peach" (prin1-to-string (cdr out)))))
+            (goto-char (point-min))
+            (cond
+             ((not protected) (should (search-forward "General Regular" nil t)))
+             (first
+              (should-not (string-search "Peach"
+                                         (emacsvox-aural--feedback-copy (car minibuffer-history))))
+              (search-forward "Peach")
+              (beginning-of-line)
+              (let ((line (emacsvox-test--command-output #'emacsvox-speak-line)))
+                (emacsvox-test--check-live-only line "Peach")
+                (should-not (string-search "Mute" (car line)))))
+             (t
+              (should (search-forward "Regular" nil t))
+              (should-not (string-search "Peach" (buffer-string)))))))))))
+
+(ert-deftest emacsvox-posting-message-archive-uses-the-existing-header ()
+  "An inserted note does not override a conflicting header."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil message-kill-buffer-query nil)
+    (insert "Subject: Reply\nX-No-Archive: No\n" mail-header-separator "\nDraft\n")
+    (let* ((message-archive-note "An explanation")
+           (out (emacsvox-test--command-output #'message-add-archive-header)))
+      (should (string-search "X-No-Archive No" (car out)))
+      (should-not (string-search "X-No-Archive Yes" (car out)))
+      (let ((message-archive-note nil))
+        (should-not (string-search "modified-object"
+                                   (car (emacsvox-test--command-output
+                                         #'message-add-archive-header)))))
+      (let ((message-archive-header "Invalid") (before (buffer-string)))
+        (should-error (emacsvox-test--command-output #'message-add-archive-header))
+        (should (equal before (buffer-string)))))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

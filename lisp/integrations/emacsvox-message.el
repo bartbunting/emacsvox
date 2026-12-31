@@ -356,6 +356,8 @@ Leave FIRST and any transformed field values to Message."
     (message-widen-reply "To" "Cc")
     (message-generate-unsubscribed-mail-followup-to "Mail-Followup-To")
     (message-insert-disposition-notification-to "Disposition-Notification-To")
+    (message-insert-importance-high "Importance")
+    (message-insert-importance-low "Importance")
     (message-insert-or-toggle-importance "Importance")))
 
 (defun emacsvox-message--header-changes (fields before)
@@ -415,6 +417,37 @@ Leave FIRST and any transformed field values to Message."
 
 (dolist (entry emacsvox-message--header-commands)
   (advice-add (car entry) :around #'emacsvox-message--edit-headers))
+
+(defun emacsvox-message--archive (original &rest args)
+  "Report the archive header set by ORIGINAL with ARGS and protect the note."
+  (if (not (ems-interactive-p 'message-add-archive-header))
+      (apply original args)
+    (let* ((field (car (split-string message-archive-header ":")))
+           (before (car (emacsvox-message--compose-fields (list field))))
+           (size (- (point-max) (save-excursion (message-goto-body))))
+           (prompt current-prefix-arg)
+           (emacsvox-replace--value-depth (and prompt (1+ (minibuffer-depth))))
+           note)
+      (prog1
+          ;; Message saves the prompt answer as the default for future
+          ;; drafts.  Only keep a successful, unmarked answer there.
+          (let ((message-archive-note message-archive-note))
+            (prog1 (atomic-change-group (apply original args))
+              (setq note message-archive-note)))
+        (when (and prompt (not (emacsvox-aural--private-printed-value-p note t)))
+          (setq message-archive-note note))
+        (let ((after (car (emacsvox-message--compose-fields (list field))))
+              (inserted (> (- (point-max) (save-excursion (message-goto-body))) size)))
+          (when (or inserted (not (equal before after)))
+            (emacsvox-message--present
+             (string-join (delq nil (list (and inserted "Inserted archive note")
+                                          (and after (concat field " " after))))
+                          ". ")
+             '(:role message-part :message-part-kind header :mail-action-kind modify
+               :events (operation-completed))
+             'modified-object)))))))
+
+(advice-add 'message-add-archive-header :around #'emacsvox-message--archive)
 
 (defun emacsvox-message--attachment-count ()
   "Count attachments in the draft without expanding MML or reading files."
