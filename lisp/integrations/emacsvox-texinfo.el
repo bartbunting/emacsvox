@@ -36,6 +36,7 @@
 
 (require 'emacsvox-preamble)
 (require 'texinfo)
+(require 'emacsvox-advice-editing)
 
 ;;;  voice locking
 
@@ -51,6 +52,37 @@
 (add-hook 'texinfo-mode-hook 'emacsvox-texinfo-mode-hook)
 
 ;;;  advice
+
+(defconst emacsvox-texinfo--movements
+  '(texinfo-next-environment-start texinfo-previous-environment-start
+    texinfo-next-environment-end texinfo-previous-environment-end
+    texinfo-to-environment-bounds)
+  "Commands for moving among Texinfo environments.")
+
+(dolist (target emacsvox-texinfo--movements)
+  (when (fboundp target)
+    (advice-add target :around
+                (apply-partially #'emacsvox--code-movement-around
+                                 'texinfo target 'large-movement 'before)
+                '((name . emacsvox)))))
+
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+
+(defun emacsvox--advice-texinfo-show-structure-after (&rest _)
+  "Read the selected heading with its source line number.
+Before the first heading, the Occur header contains a long regexp.
+Report the selected buffer there.  An empty search has no Occur row."
+  (when (and (ems-interactive-p 'texinfo-show-structure)
+             (derived-mode-p 'occur-mode)
+             (eq (current-buffer) (window-buffer)))
+    (cond
+     ((get-text-property (point) 'occur-target)
+      (emacsvox--present-code-line 'texinfo 'open-object 'before))
+     ((text-property-not-all (point-min) (point-max) 'occur-target nil)
+      (let ((emacsvox-aural-submission-module 'texinfo))
+        (emacsvox-speak--destination 'open-object))))))
+
+(advice-add 'texinfo-show-structure :after #'emacsvox--advice-texinfo-show-structure-after)
 
 (defun emacsvox--advice-texinfo-insert-@end-after (&rest _)
   "speak"
