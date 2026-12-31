@@ -41,6 +41,12 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
+(require 'emacsvox-input-protection)
+(require 'tab-bar)
+
+(defvar emacsvox--message-presenter)
+(declare-function emacsvox--present-code-line "emacsvox-advice-editing")
 
 ;;;  Map Faces:
 
@@ -51,91 +57,142 @@
    (tab-bar-tab-inactive voice-smoothen)
    (tab-line voice-lighten)))
 
-;;; Helpers:
+;;; Tab changes:
+
+(defun emacsvox-tab-bar--name (tab)
+  "Keep the marks on TAB's own title or its automatic buffer name."
+  (let ((name (or (alist-get 'name tab) "")))
+    (if (alist-get 'explicit-name tab) name (emacsvox--protect-buffer-name name))))
+
+(defun emacsvox-tab-bar--notify (text icon)
+  "Read TEXT with one ICON on the usual notification stream."
+  (emacsvox-aural-submit-notification
+   text :module 'tab-bar
+   :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+   :occasion (if (memq icon '(select-object tick-tick)) 'navigation 'state-change)
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))
+  text)
 
 (defsubst emacsvox-tab-bar-speak-tab-name ()
   "Speak name of current tab."
-  (emacsvox-icon 'tick-tick)
-  (tts-notify
-   (format "%s"
-           (alist-get 'name (alist-get 'current-tab (tab-bar-tabs))))))
+  (emacsvox-tab-bar--notify
+   (emacsvox-tab-bar--name (assq 'current-tab (funcall tab-bar-tabs-function)))
+   'tick-tick))
 
-;;;  Interactive Commands:
+(defconst emacsvox-tab-bar--switch-commands
+  '(tab-next tab-previous tab-select tab-last tab-recent tab-switch
+    tab-bar-switch-to-tab tab-bar-select-tab tab-bar-select-tab-by-name
+    tab-bar-switch-to-next-tab tab-bar-switch-to-prev-tab
+    tab-bar-switch-to-last-tab tab-bar-switch-to-recent-tab))
 
-(defun emacsvox--advice-tab-bar-switch-to-tab-after (&rest _)
-  "Speak the tab selected by an interactive name-based switch."
-  (when (ems-interactive-p 'tab-bar-switch-to-tab)
-    (emacsvox-tab-bar-speak-tab-name)))
+(defconst emacsvox-tab-bar--open-commands
+  '(tab-new tab-new-to tab-duplicate tab-undo tab-window-detach
+    tab-bar-new-tab tab-bar-new-tab-to tab-bar-duplicate-tab
+    tab-bar-undo-close-tab tab-bar-move-window-to-tab split-tab tab-bar-split-tab))
 
-(advice-add
- 'tab-bar-switch-to-tab :after
- #'emacsvox--advice-tab-bar-switch-to-tab-after
- '((name . emacsvox)))
+(defconst emacsvox-tab-bar--close-commands
+  '(tab-close tab-close-other tab-close-group tab-bar-close-other-tabs
+    tab-bar-close-tab tab-bar-close-tab-by-name tab-bar-close-group-tabs
+    merge-tabs tab-bar-merge-tabs))
 
-(cl-loop
- for target in
- '(
-   tab-next tab-previous tab-select
-   tab-bar-select-tab tab-bar-select-tab-by-name
-   tab-bar-switch-to-next-tab tab-bar-switch-to-prev-tab
-   tab-bar-switch-to-recent-tab)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactively selecting a tab."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'select-object)
-         (emacsvox-tab-bar-speak-tab-name)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defconst emacsvox-tab-bar--move-commands
+  '(tab-move tab-move-to tab-bar-move-tab tab-bar-move-tab-to tab-bar-move-tab-backward))
 
-(cl-loop
- for target in
- '(
-   tab-bar-close-other-tabs tab-bar-close-tab
-   tab-close tab-close-other)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactively closing tabs."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'close-object)
-         (emacsvox-tab-bar-speak-tab-name)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-tab-bar--closed-name (name)
+  "Echo and speak the actual closed tab NAME once."
+  (let ((text (concat "Closed tab " name)))
+    (let ((emacsvox-speak-messages nil)) (message "%s" text))
+    (emacsvox-aural-submit
+     text :module 'tab-bar :occasion 'state-change
+     :interruption-policy (if tts-stop-immediately 'lane 'none)
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object)))))
 
-(cl-loop
- for target in
- '(tab-new tab-bar-new-tab)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactively creating a tab."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'open-object)
-         (emacsvox-tab-bar-speak-tab-name)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-tab-bar--change (target original &rest args)
+  "Report TARGET's result after ORIGINAL runs with ARGS.
+Tab aliases can call each other.  A switch by name can create a
+tab and a hook can block some or all of a requested deletion."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let* ((frame (selected-frame))
+           (tabs (funcall tab-bar-tabs-function))
+           (count (length tabs))
+           (index (cl-position 'current-tab tabs :key #'car))
+           ;; Completion can hand back an unmarked copy of the name.
+           (closing (and (eq target 'tab-bar-close-tab-by-name)
+                         (cl-find (car args) tabs :key (lambda (tab) (alist-get 'name tab))
+                                  :test #'equal)))
+           (name (and closing (emacsvox-tab-bar--name closing)))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (arguments text)
+              (or (member (car arguments)
+                          '("Selected tab '%s'" "Renamed tab to '%s'" "Added new tab at %s"
+                            "Deleted tab and switched to %s" "Deleted all other tabs"))
+                  (and outer (funcall outer arguments text))))))
+      (prog1 (apply original args)
+        (let* ((after (funcall tab-bar-tabs-function))
+               (new-count (length after))
+               (current (assq 'current-tab after))
+               (position (cl-position current after))
+               (title (emacsvox-tab-bar--name current)))
+          (cond
+           ((memq target emacsvox-tab-bar--close-commands)
+            (when (or (not (frame-live-p frame)) (< new-count count))
+              (if name (emacsvox-tab-bar--closed-name name)
+                (emacsvox-tab-bar--notify title 'close-object))))
+           ((or (> new-count count) (not (eq frame (selected-frame))))
+            (emacsvox-tab-bar--notify title 'open-object))
+           ((and position (not (eq index position)))
+            (if (memq target emacsvox-tab-bar--move-commands)
+                (emacsvox-tab-bar--notify
+                 (format "Tab %d of %d, %s" (1+ position) new-count title) 'task-done)
+              (emacsvox-tab-bar--notify title 'select-object)))))))))
 
-(defun emacsvox--advice-tab-bar-close-tab-by-name-after (name)
-  "Report interactively closing the tab called NAME."
-  (when (ems-interactive-p 'tab-bar-close-tab-by-name)
-    (tts-speak (message "Closed tab %s" name))
-    (emacsvox-icon 'close-object)))
+(dolist (target (append emacsvox-tab-bar--switch-commands emacsvox-tab-bar--open-commands
+                        emacsvox-tab-bar--close-commands emacsvox-tab-bar--move-commands))
+  (when (commandp target)
+    (advice-add target :around (apply-partially #'emacsvox-tab-bar--change target)
+                '((name . emacsvox)))))
 
-(advice-add
- 'tab-bar-close-tab-by-name :after
- #'emacsvox--advice-tab-bar-close-tab-by-name-after
- '((name . emacsvox)))
+(defun emacsvox-tab-bar--transfer (target original &rest args)
+  "Announce the tab moved by TARGET only once it leaves the starting frame."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let* ((frame (selected-frame))
+           (tabs (funcall tab-bar-tabs-function))
+           (count (length tabs))
+           (detach (not (eq target 'tab-bar-move-tab-to-frame)))
+           (number (if detach (car args) (nth 2 args)))
+           (item (if (integerp number) (nth (1- number) tabs) (assq 'current-tab tabs)))
+           (name (emacsvox-tab-bar--name item)))
+      (prog1 (apply original args)
+        (cond
+         ;; A nonpositive count doesn't advance to a destination frame.
+         ;; Emacs can still remove the starting frame in this case.
+         ((and (not detach) (not (nth 3 args)) (<= (prefix-numeric-value (car args)) 0))
+          (unless (frame-live-p frame)
+            (emacsvox-speak--window-destination 'close-object)))
+         ((or (not (frame-live-p frame))
+              (< (length (funcall tab-bar-tabs-function frame)) count))
+          (emacsvox-tab-bar--notify name (if detach 'open-object 'task-done))))))))
+
+(dolist (target '(tab-detach tab-bar-detach-tab tab-bar-move-tab-to-frame))
+  (advice-add target :around (apply-partially #'emacsvox-tab-bar--transfer target)
+              '((name . emacsvox))))
+
+(defun emacsvox-tab-bar--history (original &rest args)
+  "Read the window or line restored by ORIGINAL with ARGS."
+  (if (not (or (ems-interactive-p 'tab-bar-history-back)
+               (ems-interactive-p 'tab-bar-history-forward)))
+      (apply original args)
+    (let ((before (current-window-configuration)) (start (point)))
+      (prog1 (apply original args)
+        (cond
+         ((not (compare-window-configurations before (current-window-configuration)))
+          (emacsvox-speak--window-destination 'select-object))
+         ((/= start (point))
+          (emacsvox--present-code-line 'tab-bar 'large-movement)))))))
+
+(dolist (target '(tab-bar-history-back tab-bar-history-forward))
+  (advice-add target :around #'emacsvox-tab-bar--history '((name . emacsvox))))
 
 ;;; Tab Switcher commands:
 
