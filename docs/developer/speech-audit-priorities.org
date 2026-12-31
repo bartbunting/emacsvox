@@ -9,8 +9,7 @@ by the next check for each package. Use the priorities below for
 the order of work and the remaining listening checks.
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Finish the fold and selection follow-ups in group 4. Then
-resume [[*Typing, reading and selection][Evil search and paging]] in group 2.
+Resume [[*Typing, reading and selection][Evil search and paging]] in group 2.
 
 - [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Check editing, search,
   [[*Interruption, replay and engine support][interruption and replay]], presentation rules, voices and sounds.
@@ -383,9 +382,11 @@ and [[file:speech-audit-2.org::*Rebase edits and revision windows][rebase edits 
 
 Listen to [[file:speech-audit-2.org::*Forge lists and drafts][Forge lists and drafts]] and [[file:speech-audit-2.org::*Comparing changes][comparisons]]. Include the
 separate Ediff control frame and the three-way VDiff prompts.
+Try toggling a mix of open and closed folds in Magit and VDiff.
 For [[file:speech-audit-2.org::*Package Menu][Package Menu]], compare the printed row, Help, mark and
-question. Check partial success, cancellation and a refresh that
-finishes after you leave the list.
+question. Try marking several obsolete versions with tilde.
+Check partial success, cancellation and a refresh that finishes
+after you leave the list.
 
 ** Windows, Help, shortcuts and lists
 

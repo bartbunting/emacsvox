@@ -49,9 +49,7 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Check the remaining fold and selection commands in
-   [[*Magit][Magit]], [[*Comparing changes][VDiff]] and [[*Package Menu][Package Menu]].
-   Resume [[file:speech-audit-priorities.org::*Typing, reading and selection][group 2]] with [[*Evil motion][Evil search and paging]].
+1. Resume [[file:speech-audit-priorities.org::*Typing, reading and selection][group 2]] with [[*Evil motion][Evil search and paging]].
    See the [[file:speech-audit-packages.org][package index]] for the full list. Listen to
    [[*Checking the only Vertico match][Vertico]], [[*Reading Consult choices and destinations][Consult previews]], [[*Partly protected fields][widget Help]] and [[*Search fields in Notmuch Hello][Notmuch Hello]].
    Listen to
@@ -5764,6 +5762,12 @@ deletions, installations and upgrades separately, even with message
 speech off. The native marks and confirmation are unchanged.
 (=c54c37208=)
 
+The tilde key marked obsolete versions for deletion silently. It now
+names only the versions newly marked. Try several versions of one
+package, with one deletion already marked. Repeat tilde before
+clearing a mark. Check point and compare the spoken names with
+Recent Feedback. (=e1d2a4d91=)
+
 ** Opening the list
 
 =package-show-package-list= played the marking sound even when no
@@ -5840,6 +5844,13 @@ a prefix and a partially marked heading. Repeat the commands that
 show headings and children. Only a fold that changes gets a cue.
 When Control Tab switches tabs, listen for the new tab once.
 (=59e5719b9=, =30c74f353=, =65ccf55a7=)
+
+Show a section whose children are folded. Listen for the open cue
+and “Headings shown”. Hiding children of a folded section leaves
+the display unchanged. In Magit Section 20261107.2107, Toggle
+Children can leave all children as they were. Test it with just
+one of two children open. The cue follows the visible change.
+(=2e6a16d3e=)
 
 ** Commit drafts and revisions
 
@@ -5962,6 +5973,11 @@ Compare a clipped fold with its first line after opening. The
 closed preview used to read past the displayed text. Review the
 display directly and repeat Open and Close. The preview keeps
 the source marks and only a changed fold gets a cue. (=9b51a7d81=)
+
+Toggle one fold and then all folds in VDiff 20230621.201.
+Opening and closing folds in the same command gives the change
+cue. Check the preview against both comparison buffers. A toggle
+outside a fold can leave the display unchanged. (=0cddff8dd=)
 
 * Compilation
 
