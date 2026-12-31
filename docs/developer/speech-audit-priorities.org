@@ -349,9 +349,8 @@ where available. Check error locations, prompt voices, folded syntax,
 evaluation results and changes in mapped faces.
 
 Listen to [[file:speech-audit-2.org::*Racket source and Help][Racket source and Help]], [[file:speech-audit-2.org::*Sage input and results][Sage input and results]] and [[file:speech-audit-2.org::*SQL statements and submissions][SQL commands]] with the
-interpreters installed. Check a delayed reply and a rejected send.
-Decide whether Send Paragraph and Send String should have the
-same cues as Send Buffer and Send Region.
+interpreters installed. Compare a delayed reply, a database error
+and a rejected send. Listen for one confirmation per submission.
 
 Listen to [[file:speech-audit-2.org::*YAML, formatting and Tab][YAML and Tab]] and [[file:speech-audit-2.org::*Lispy][Lispy]]. Compare typing, wrapping and
 repeating a command with no change. Review protected names in Help.
@@ -375,10 +374,12 @@ cancellation, updates arriving after leaving and commands with the
 same name in several modes. Check [[file:speech-audit-2.org::*Reading a highlighted word][temporary highlights]] after loading both
 Magit and RefTeX.
 
-Recheck changes in =magit-repositories=, =magit=, =package=.
+Listen to [[file:speech-audit-2.org::*Repository lists and status][repository lists and status]], [[file:speech-audit-2.org::*Commit drafts and revisions][commit drafts and revisions]]
+and [[file:speech-audit-2.org::*Rebase edits and revision windows][rebase edits and revision windows]]. Check section descriptions,
+repeated folds and visits from the repository list.
 
-Also check =magit-commit=, =magit-rebase=, =forge=, =add-log=,
-=diff-mode=, =ediff=, =vdiff=.
+Recheck =package= and also check =forge=, =add-log=, =diff-mode=,
+=ediff= and =vdiff=.
 
 ** Windows, Help, shortcuts and lists
 
@@ -392,7 +393,7 @@ Recheck changes in =advice-windows=, =speak-windows=, =speak-status=,
 
 Also check =ace-window=, =windmove=, =tab-bar=, =exwm=, =avy=,
 =helpful=, =muggle-info=, =muggle-navigate=, =man=, =view=,
-=muggle-view=, =tabulated-list=, =keymap=, =hydra=, =muggles-core=,
+=muggle-view=, [[file:speech-audit-2.org::*Tabulated List cells][Tabulated List cells]], =keymap=, =hydra=, =muggles-core=,
 =muggles=, =muggles-ui=, =extra-muggles=.
 
 ** Settings, previews and diagnostics

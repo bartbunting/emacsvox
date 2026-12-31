@@ -49,6 +49,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Continue [[file:speech-audit-priorities.org::*Version control and package management][group 4, version control and package management]] with Magit.
+   Check section descriptions, repeated folds and visits from the
+   repository list. Listen to [[*Magit][Magit]] and [[*Tabulated List cells][Tabulated List cells]].
    Listen to [[*Racket source and Help][Racket source and Help]], [[*Sage input and results][Sage input and results]] and [[*SQL statements and submissions][SQL statements and submissions]].
    Listen to [[*YAML, formatting and Tab][YAML and Tab]] and [[*Lispy][Lispy]] with typing echo on and off.
    Check [[*ESS source and Help][ESS]], [[*Haskell and Cabal][Haskell and Cabal]] and [[*RPM builds and tag values][RPM]] with their installed tools.
@@ -68,9 +70,10 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    and replay. Check [[*Keeping speech on the starting frame][continuous reading and replay]] on separate outputs.
    Use standard row, source line and navigation feedback for silent
    commands. Use the existing progress cue and launch text for
-   confirmed builds, tests, runs and background shell jobs. Confirm
-   new announcements, voices, tones, icons and rule fields outside
-   that scope.
+   confirmed builds, tests, runs and background shell jobs. Use
+   the existing send cues for equivalent interactive submissions
+   after dispatch succeeds. Confirm new announcements, voices,
+   tones, icons and rule fields outside that scope.
 2. Return to [[*Flashcard checks to finish][Org SRS]] and listen to [[*Orgalist in text and mail][Orgalist]] in drafts.
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
    listening checks. Then work through the specialist tools.
@@ -4914,6 +4917,14 @@ the module loaded. The prompt asks for tuples, but the reader
 accepts separator positions such as =(4 11)=. It can also drop the
 last value from a short row. Retest with =Tan|Fig= and =Z=.
 
+** Tabulated List cells
+
+Compare arrow movement with reading and copying a cell, row or
+column. Check a right-aligned value and one shortened on screen.
+Marks and muted words should follow the full value. A column
+heading should never borrow a mark from the first row. The 90
+graphical checks passed in Emacs 30.2 and 31.0.90. (=2f7ad014d=)
+
 ** Editable text tables and spreadsheets
 
 In an Emacs text table, Backspace could name one character before
@@ -5584,6 +5595,56 @@ native replacement.  (=1b4b742a5=)
 
 * Magit
 
+** Repository lists and status
+
+Mark, unmark and sort a list with two repositories that have the
+same name in different directories. The first mark can move every
+column. Check that the confirmation refers to the selected repository
+and reads the next row once. Keep a marked name out of recorded
+paths and status buffer titles. (=93c7be493=)
+
+In Status, jump to a missing section with message speech enabled.
+The old row could interrupt the explanation. A repeated jump to
+the same row stays quiet. With a prefix, listen for the change
+when the section expands in place. (=d391c18f1=)
+
+Refresh, stage and unstage a file with marks in its name and a
+changed line. Check the same line in another file. Return a new
+file to the untracked list, refresh again while it is collapsed
+and then open it. A marked name should stay out of recorded
+feedback, including after a failed stage. Git's error is still
+available with message speech on. (=fdd4029f4=, =df8a37e56=)
+
+** Commit drafts and revisions
+
+Save a draft that begins with a comment, then try one containing
+only comments. Check both the result and the history. Magit could
+confirm the save while Emacsvox reported a failure. Cycle and
+search in both directions. Check a draft saved automatically as
+you move to an older message. (=693d1f127=)
+
+Copy a file name and a commit. Insert the revision in a draft.
+Both the short and full IDs can appear. Check marks on the new
+text separately from earlier occurrences. Magit can retain a
+revision on its stack even when a copy filter refuses the kill.
+(=b21c1495f=)
+
+** Rebase edits and revision windows
+
+In a temporary plan, repeat Pick with automatic advance on and
+off. Magit can replace the line with identical text. Check marks
+on adjacent rows when changing several actions together. Review
+labels, shell commands, undo and movement at each end. Keep an
+instructions section after a blank line when testing movement of
+the last action. (=28ff29ad0=)
+
+On a commit row, display a revision long enough to scroll. The
+first command opens the revision. Subsequent scrolls read the
+newly visible line even when point stays on the previous page.
+Try a label and a blank row with the revision window open. The
+checks used disposable Git repositories and synthetic plans with
+Magit 20261208.925. They did not start a rebase. (=58bee3b76=)
+
 ** Reading a highlighted word
 
 Loading Magit could break the voice of a temporary highlight in
@@ -6042,6 +6103,13 @@ Recent Feedback with a marked word and an escaped identifier.
 The eight local PostgreSQL replies matched with debugging on and
 off in graphical Emacs 30.2 and 31.0.90. The optional SQLplus
 package was unavailable. (=c7dbc6acf=)
+
+Send Paragraph and Send String now use the same cues after a
+successful send. Enter a marked word at the SQL Text prompt and
+check the debug copy. Graphical checks with PostgreSQL 18.7
+confirmed a single submission before a delayed result and before
+a database error. After disconnection neither command gave the
+send cues. (=029c4804e=)
 
 ** Project commands
 
