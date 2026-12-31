@@ -350,6 +350,119 @@ not delimit this text."
       emacsvox-evil--advice)
 
 ;;;  Searching:
+(defvar evil-ex-search-history)
+(defvar evil-search-forward-history)
+(defvar evil-search-backward-history)
+
+(defvar emacsvox-evil--search-word nil
+  "Word with its speech marks, or `find' while Evil is locating it.")
+
+(defun emacsvox-evil--find-word (original forward thing)
+  "Keep speech marks from the THING that ORIGINAL finds looking FORWARD."
+  (let ((result (funcall original forward thing)))
+    (when (and result (eq emacsvox-evil--search-word 'find))
+      (save-match-data
+        (save-excursion
+          (goto-char (cdr result))
+          (when-let* ((bounds (bounds-of-thing-at-point thing))
+                      (copy (emacsvox--protect-choice-text
+                             (car result) (car bounds) (cdr bounds)))
+                      ((not (eq copy (car result)))))
+            (setq emacsvox-evil--search-word copy)))))
+    result))
+
+(push '(evil--find-thing :around emacsvox-evil--find-word) emacsvox-evil--advice)
+
+(defun emacsvox-evil--pattern-copy (pattern word &optional repeat)
+  "Carry speech marks from WORD to the pattern Evil made from it.
+A REPEAT already contains the escapes.  Keep the search ring's own
+case settings and the boundaries around a whole word."
+  (let* ((quoted (if repeat word (regexp-quote word)))
+         (pos (cond ((equal pattern quoted) 0)
+                    (repeat nil)
+                    ((equal pattern (concat "\\<" quoted "\\>")) 2)
+                    ((equal pattern (concat "\\_<" quoted "\\_>")) 3))))
+    (if (not pos) pattern
+      (let ((copy (copy-sequence pattern)))
+        (pcase-dolist (`(,from ,to ,props) (object-intervals word))
+          (let ((next (if repeat to
+                        (+ pos (length (regexp-quote (substring word from to)))))))
+            (dolist (prop '(emacsvox-aural--password-source personality))
+              (when-let* ((value (plist-get props prop)))
+                (put-text-property pos next prop value copy)))
+            (setq pos next)))
+        copy))))
+
+(defun emacsvox-evil--word-search (ex original &rest args)
+  "Keep marks in the history ORIGINAL updates for an EX or Isearch word search.
+Evil may save the word selected by ARGS even if the search fails."
+  (let ((emacsvox-evil--search-word 'find)
+        (forward (if ex (eq (nth 1 args) 'forward) (car args))))
+    (unwind-protect
+        (apply original args)
+      (when (stringp emacsvox-evil--search-word)
+        (dolist (history (list (if forward evil-search-forward-history evil-search-backward-history)
+                               (and ex evil-ex-search-history)))
+          (when history
+            (setcar history (emacsvox-evil--pattern-copy
+                             (car history) emacsvox-evil--search-word))))))))
+
+(dolist (target '(evil-search-word evil-ex-start-word-search))
+  (push (list target :around (apply-partially #'emacsvox-evil--word-search
+                                               (eq target 'evil-ex-start-word-search)))
+        emacsvox-evil--advice))
+
+(defun emacsvox-evil--run-pattern (ex original &rest args)
+  "Preserve the pattern in search history and failures when ORIGINAL runs.
+An EX search uses the current pattern.  Isearch strips properties from
+the first of ARGS before updating the ring, even on a repeat."
+  (let* ((raw (if ex (car evil-ex-search-history) (car args)))
+         (pattern (if (stringp emacsvox-evil--search-word)
+                      (emacsvox-evil--pattern-copy raw emacsvox-evil--search-word)
+                    raw)))
+    (if (not (and (stringp pattern)
+                  (or (emacsvox-aural--marked-string-p pattern)
+                      (text-property-not-all 0 (length pattern) 'personality nil pattern))))
+        (apply original args)
+      (condition-case data
+          (if ex (apply original args)
+            (unwind-protect
+                (apply original (substring-no-properties pattern) (cdr args))
+              (let ((ring (if (nth 2 args) regexp-search-ring search-ring))
+                    (source (emacsvox--plain-yank-choice pattern)))
+                (when (equal isearch-string pattern)
+                  (setq isearch-string (emacsvox-evil--pattern-copy isearch-string source t)))
+                (when (equal (car ring) pattern)
+                  (setcar ring (emacsvox-evil--pattern-copy (car ring) source t))))))
+        ((user-error search-failed)
+         (when-let* ((text (cadr data)) ((stringp text))
+                     (start (string-search pattern text)))
+           (setq data (cons (car data)
+                            (cons (concat (substring text 0 start) pattern
+                                          (substring text (+ start (length pattern))))
+                                  (cddr data)))))
+         (signal (car data) (cdr data)))))))
+
+(dolist (target '(evil-search evil-ex-search))
+  (push (list target :around (apply-partially #'emacsvox-evil--run-pattern
+                                               (eq target 'evil-ex-search)))
+        emacsvox-evil--advice))
+
+(defun emacsvox-evil--keep-query-marks ()
+  "Keep marks when an Ex search is accepted from history or pasted."
+  (let ((text (minibuffer-contents)))
+    (setq-local minibuffer-allow-text-properties
+                (or (emacsvox-aural--marked-string-p text)
+                    (text-property-not-all 0 (length text) 'personality nil text)))))
+
+(defun emacsvox-evil--prepare-query ()
+  "Keep plain search entries plain and protect marked ones."
+  (unless minibuffer-allow-text-properties
+    (add-hook 'post-command-hook #'emacsvox-evil--keep-query-marks nil t)))
+
+(push '(evil-ex-search-start-session :after emacsvox-evil--prepare-query)
+      emacsvox-evil--advice)
+
 (defun emacsvox-evil--search-feedback ()
   "Speak an Evil search match with point highlighted."
   (let ((emacsvox-show-point t))

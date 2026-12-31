@@ -673,5 +673,85 @@ EXCLUDE-ALL asks the ordinary paste handler to strip text properties."
         (should-not (string-match-p "Apple\\|Plum" (car out))))
       (should-not (cadr (emacsvox-test--command-output 'evil-scroll-page-up 0))))))
 
+(defun emacsvox-evil-test--search (module check)
+  "Run CHECK using MODULE with fresh search histories and synthetic text."
+  (let ((old (default-value 'evil-search-module))
+        (evil-ex-search-history nil) (evil-ex-search-pattern nil)
+        (evil-ex-search-persistent-highlight nil)
+        (evil-search-forward-history nil) (evil-search-backward-history nil)
+        (isearch-forward t) (search-ring nil) (regexp-search-ring nil)
+        (last-command nil) (inhibit-message nil) (emacsvox-speak-messages nil)
+        (interprogram-cut-function nil) (select-enable-clipboard nil)
+        (select-enable-primary nil) kill-ring kill-ring-yank-pointer)
+    (unwind-protect
+        (save-window-excursion
+          (evil-select-search-module 'evil-search-module module)
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacs-lisp-mode)
+            (evil-local-mode 1)
+            (evil-normal-state)
+            (setq-local voice-lock-mode t)
+            (funcall check)))
+      (evil-select-search-module 'evil-search-module old))))
+
+(ert-deftest emacsvox-evil-search-preserves-the-word-in-history-and-errors ()
+  "Search from whitespace.  The quoted punctuation shifts a later speech mark."
+  (require 'emacsvox-test-speech)
+  (dolist (module '(isearch evil-search))
+    (emacsvox-evil-test--search
+     module
+     (lambda ()
+       (let ((evil-symbol-word-search t) (evil-search-wrap nil))
+         (insert "  Apple+PearsMute\n")
+         (overlay-put (make-overlay 9 14) 'secret t)
+         (put-text-property 14 18 'personality 'inaudible)
+         (goto-char 1)
+         (emacsvox-test--command-output (key-binding "*"))
+         (goto-char (point-max))
+         (let* ((cmd (key-binding "n"))
+                (out (emacsvox-test--command-output
+                      (lambda ()
+                        (interactive)
+                        (condition-case err (call-interactively cmd)
+                          ((search-failed user-error) (emacsvox-error-handler err nil cmd)))))))
+           (emacsvox-test--check-live-only out "Pears")
+           (should (string-search "Apple" (car out)))
+           (should-not (string-match-p "Mute\\|secret\\|inaudible\\|search-hit" (car out))))
+         (dolist (query (list (car evil-search-forward-history)
+                              (car (if (eq module 'evil-search)
+                                       evil-ex-search-history regexp-search-ring))))
+           (should (equal query "\\_<Apple\\+PearsMute\\_>"))
+           (should (equal (emacsvox-aural--feedback-copy query)
+                          "\\_<Apple\\+hidden password Mute\\_>"))
+           (should (eq 'inaudible (get-text-property (string-search "Mute" query)
+                                                      'personality query)))))))))
+
+(ert-deftest emacsvox-evil-search-recalled-word-keeps-its-marks-in-the-prompt ()
+  "The previous query is visible when Ex displays it as the next default."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (emacsvox-evil-test--search
+   'evil-search
+   (lambda ()
+     (dotimes (_ 2)
+       (insert "RedPearsMute\n")
+       (overlay-put (make-overlay (- (point) 10) (- (point) 5)) 'secret t)
+       (put-text-property (- (point) 5) (1- (point)) 'personality 'inaudible))
+     (insert "Apple\n")
+     (goto-char 1)
+     (emacsvox-test--command-output (key-binding (kbd "g *")))
+     (dolist (keys '("/ A p p l e RET" "/ C-p C-p RET" "/ RET"))
+       (let ((out (emacsvox-test--command-output
+                   (lambda () (interactive) (execute-kbd-macro (kbd keys))))))
+         (emacsvox-test--check-live-only out "Pears")
+         (should (string-search "Red" (car out)))
+         (should-not (string-search "Mute" (car out)))
+         (let ((entry (car evil-ex-search-history)))
+           (if (equal keys "/ A p p l e RET")
+               (should (equal-including-properties entry "Apple"))
+             (should (emacsvox-aural--marked-string-p entry))
+             (should (eq 'inaudible (get-text-property 8 'personality entry))))))))))
+
 (provide 'emacsvox-evil-tests)
 ;;; emacsvox-evil-tests.el ends here
