@@ -59,14 +59,18 @@
   (emacsvox-muggle-navigate--restore)
   (emacsvox-hydra-post))
 
+(defun emacsvox-muggle-navigate--help ()
+  "Read all Navigator shortcuts on request."
+  (emacsvox-hydra--binding-help
+   "emacsvox-muggles-navigate"
+   '(("n" . "next line") ("p" . "previous line")
+     ("v" . "page forward") ("V" . "page backward"))))
+
 (defhydra emacsvox-muggles-navigate
   (:body-pre (emacsvox-muggle-navigate--begin)
    :hint nil :pre emacsvox-hydra-pre :post emacsvox-muggle-navigate--finish)
   "Navigator"
-  ("?" (emacsvox-hydra--binding-help
-        "emacsvox-muggles-navigate"
-        '(("n" . "next line") ("p" . "previous line")
-          ("v" . "page forward") ("V" . "page backward"))))
+  ("?" (emacsvox-muggle-navigate--help))
   ("s" emacsvox-hydra-toggle-talkative "quiet")
   ("n" next-line "next")
   ("p" previous-line "previous")

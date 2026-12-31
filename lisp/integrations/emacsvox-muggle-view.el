@@ -56,17 +56,21 @@
   (emacsvox-muggle-view--restore)
   (emacsvox-hydra-post))
 
+(defun emacsvox-muggle-view--help ()
+  "Read all View shortcuts on request."
+  (emacsvox-hydra--binding-help
+   "emacsvox-muggles-view"
+   '(("J" . "hide or expose all blocks")
+     ("SPC" . "page forward") ("DEL" . "page backward")
+     ("c" . "speak character") ("y" . "copy region"))))
+
 (defhydra emacsvox-muggles-view
           (:body-pre
            (emacsvox-muggle-view--begin)
            :hint nil
            :pre emacsvox-hydra-pre :post emacsvox-muggle-view--finish)
           "View Mode"
-          ("?" (emacsvox-hydra--binding-help
-                "emacsvox-muggles-view"
-                '(("J" . "hide or expose all blocks")
-                  ("SPC" . "page forward") ("DEL" . "page backward")
-                  ("c" . "speak character") ("y" . "copy region"))))
+          ("?" (emacsvox-muggle-view--help))
           ("$" set-selective-display)
           ("%"  View-goto-percent)
           ("'" register-to-point)
@@ -82,7 +86,7 @@
           ("A"beginning-of-defun)
           ("DEL" View-scroll-page-backward)
           ("E"end-of-defun)
-          ("J" (emacsvox-hide-or-expose-block 'all))
+          ("J" (emacsvox-hide-or-expose-all-blocks))
           ("SPC" View-scroll-page-forward)
           ("[" backward-page)
           ("\\" View-search-regexp-backward)

@@ -54,6 +54,13 @@
   (emacsvox-muggle-smartparens--restore)
   (emacsvox-hydra-post))
 
+(defun emacsvox-muggle-smartparens--help ()
+  "Read all Smartparens shortcuts on request."
+  (emacsvox-hydra--binding-help
+   "emacsvox-muggles-smartparens"
+   '(("'" . "wrap in single quotes") ("(" . "wrap in parentheses")
+     ("\"" . "wrap in double quotes") ("{" . "wrap in braces"))))
+
 (defhydra emacsvox-muggles-smartparens
            (:body-pre
             (progn
@@ -68,10 +75,7 @@
            ("<left>" sp-forward-barf-sexp)
            ("<right>" sp-forward-slurp-sexp)
            ("<up>" sp-splice-sexp-killing-backward)
-           ("?" (emacsvox-hydra--binding-help
-                 "emacsvox-muggles-smartparens"
-                 '(("'" . "wrap in single quotes") ("(" . "wrap in parentheses")
-                   ("\"" . "wrap in double quotes") ("{" . "wrap in braces"))))
+           ("?" (emacsvox-muggle-smartparens--help))
            ("C-<left>" sp-backward-barf-sexp)
            ("C-<right>" sp-backward-slurp-sexp)
            ("R" sp-splice-sexp)
