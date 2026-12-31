@@ -1473,11 +1473,9 @@ Pass ARGUMENTS through to the composer."
  #'emacsvox--help-history-after
  '((name . emacsvox)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (help-view-source)
-    "Announce viewing source from Help."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'open-object))
+(dolist (target '(help-view-source help-find-source))
+  (advice-add target :filter-return (apply-partially #'emacsvox--help-source target)
+              '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
     (help-customize)
@@ -1522,22 +1520,16 @@ Pass ARGUMENTS through to the composer."
             '((name . emacsvox)))
 (add-hook 'help-fns-describe-variable-functions #'emacsvox--protect-variable-help-title)
 
-(emacsvox-advice--define-interactive-after-advice
-    (describe-function describe-variable describe-symbol
-     describe-face describe-font
-     describe-syntax
-     describe-package
-     describe-char-after describe-character-set
-     describe-chars-in-region
-     describe-coding-system describe-current-coding-system
-     describe-current-display-table describe-fontset
-     describe-help-keys describe-input-method
-     describe-language-environment
-     describe-minor-mode describe-minor-mode-from-indicator
-     describe-minor-mode-from-symbol
-     describe-personal-keybindings describe-theme)
-    "Speak help produced by an interactive description command."
-  (emacsvox-speak-help))
+(dolist (target '(describe-function describe-command describe-variable describe-symbol
+                  describe-face describe-font describe-syntax describe-package
+                  describe-char-after describe-character-set describe-chars-in-region
+                  describe-coding-system describe-current-coding-system
+                  describe-current-display-table describe-fontset
+                  describe-help-keys describe-input-method describe-language-environment
+                  describe-minor-mode describe-minor-mode-from-indicator
+                  describe-minor-mode-from-symbol describe-personal-keybindings describe-theme))
+  (advice-add target :around (apply-partially #'emacsvox--help-description target)
+              '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
     (help-with-tutorial)

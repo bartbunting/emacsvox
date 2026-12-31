@@ -25,8 +25,6 @@
      emacsvox--help-history-after)
     (help-xref-go-forward :after
      emacsvox--help-history-after)
-    (help-view-source :after
-     emacsvox--advice-help-view-source-after)
     (help-customize :after
      emacsvox--advice-help-customize-after)
     (help-window-display-message :around
@@ -50,7 +48,8 @@
   "Help commands using individually named native advice.")
 
 (defconst emacsvox-test--help-description-targets
-  '(describe-function describe-variable describe-symbol
+  '(help-view-source help-find-source describe-command
+    describe-function describe-variable describe-symbol
     describe-face describe-font
     describe-syntax
     describe-package
@@ -63,7 +62,7 @@
     describe-minor-mode describe-minor-mode-from-indicator
     describe-minor-mode-from-symbol
     describe-personal-keybindings describe-theme)
-  "Description commands using generated native after advice.")
+  "Description and source commands with target-specific advice.")
 
 (defconst emacsvox-test--apropos-targets
   '(apropos apropos-char apropos-library
@@ -80,10 +79,7 @@
       (should (fboundp function))
       (should (advice-member-p function target))))
   (dolist (target emacsvox-test--help-description-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (should (fboundp function))
-      (should (advice-member-p function target))))
+    (should (advice-member-p 'emacsvox target)))
   (dolist (target emacsvox-test--apropos-targets)
     (should (advice-member-p 'emacsvox target))))
 
@@ -175,22 +171,39 @@ Follow the link to `forward-char' on this line."
         (cadr (emacsvox-test--command-output
                (lambda () (interactive) (help-do-xref nil #'ignore nil)))))))))
 
-(ert-deftest emacsvox-help-source-feedback-is-target-aware ()
-  "Only interactive source viewing speaks its line before the open icon."
-  (let ((ems--interactive-fn-name 'help-view-source)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-help-customize-after)
-      (emacsvox--advice-help-view-source-after))
-    (should
-     (equal
-      (nreverse events)
-      '(speak-line (icon open-object))))))
+(ert-deftest emacsvox-help-source-requires-the-definition ()
+  "Read a definition reached from either buffer.  A file alone is insufficient."
+  (require 'find-func)
+  (require 'help-fns)
+  (emacsvox-test--help-pages
+   (lambda ()
+     (let ((home (current-buffer)) (find-function-after-hook nil)
+           (help-window-keep-selected t) position location)
+       (insert "Unrelated")
+       (with-temp-buffer
+         (insert "Header only\n")
+         (setq position (point))
+         (insert "(defun sample-source () nil)\n")
+         (goto-char (point-min))
+         (let ((target (current-buffer)))
+           (cl-letf (((symbol-function 'find-function-search-for-symbol)
+                      (lambda (&rest _) (cons target location))))
+             (dolist (command '(help-view-source help-find-source))
+               (dolist (found '(t nil))
+                 (switch-to-buffer home)
+                 (describe-function 'help-goto-next-page)
+                 (when (eq command 'help-view-source) (pop-to-buffer "*Help*"))
+                 (with-current-buffer target (goto-char (point-min)))
+                 (setq location (and found position))
+                 (let ((wire (car (emacsvox-test--command-output command))))
+                   (should (eq (window-buffer) target))
+                   (should-not (string-search "Unrelated" wire))
+                   (should-not (string-search "Header only" wire))
+                   (if found
+                       (progn
+                         (should (string-search "sample-source" wire))
+                         (should (string-search "/open-object." wire)))
+                     (should-not (string-search "/open-object." wire)))))))))))))
 
 (ert-deftest emacsvox-help-window-message-advice-calls-original-once ()
   "Help window messaging calls once, quietly, and preserves its result."
@@ -292,20 +305,26 @@ Follow the link to `forward-char' on this line."
         'keymap-result)))
     (should (equal events '((icon help))))))
 
-(ert-deftest emacsvox-description-feedback-is-target-aware ()
-  "Only the matching description command cues and speaks its Help buffer."
-  (let ((ems--interactive-fn-name 'describe-language-environment)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-help)
-               (lambda () (push 'speak-help events))))
-      (emacsvox--advice-describe-function-after)
-      (emacsvox--advice-describe-language-environment-after))
-    (should
-     (equal
-      (nreverse events)
-      '(speak-help)))))
+(ert-deftest emacsvox-help-descriptions-use-only-a-new-page ()
+  "Read Describe Command but leave a missing display table at its message."
+  (require 'disp-table)
+  (require 'help-fns)
+  (emacsvox-test--help-pages
+   (lambda ()
+     (let ((source (current-buffer)))
+       (cl-letf (((symbol-function 'help-fns--describe-function-or-command-prompt)
+                  (lambda (&rest _) '(forward-char))))
+         (let ((wire (car (emacsvox-test--command-output #'describe-command))))
+           (should (string-search "forward-char" wire))
+           (should (string-search "/help." wire))
+           (should (derived-mode-p 'help-mode))))
+       (switch-to-buffer source)
+       (let ((standard-display-table nil) (buffer-display-table nil))
+         (set-window-display-table (selected-window) nil)
+         (let ((wire (car (emacsvox-test--command-output #'describe-current-display-table))))
+           (should-not (string-search "forward-char" wire))
+           (should-not (string-search "/help." wire))
+           (should (eq (window-buffer) source))))))))
 
 (defun emacsvox-test--help-pages (test)
   "Run TEST with fresh Apropos and Help buffers and a single window."
@@ -826,9 +845,10 @@ Follow the link to `forward-char' on this line."
   (dolist (kind '(password widget plain))
     (dolist (cmd '(describe-char describe-text-properties what-cursor-position))
       (ert-info ((format "%s in %s" cmd kind))
-        (save-window-excursion
-          (with-temp-buffer
-            (switch-to-buffer (current-buffer))
+        ;; Replacing an existing Help window can detach markers in the
+        ;; saved layout.  Keep its original page out of the test.
+        (emacsvox-test--help-pages
+         (lambda ()
             (pcase kind
               ('password
                (eww-form-text '(input ((type . "password") (value . "Trial")))))

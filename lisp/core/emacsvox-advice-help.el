@@ -306,22 +306,53 @@ For a LINK, use the item cue in place of the generic button confirmation."
   "Read the position restored in BUFFER by a history key or button."
   (emacsvox--help-xref-line (get-buffer-window buffer 'visible)))
 
+(defun emacsvox--help-source-position (result)
+  "Read the definition at RESULT when Help found its location.
+A failed lookup can still open a file and return a message.
+The command from outside Help restores its original current buffer."
+  (when (and (integer-or-marker-p result) (= result (window-point)))
+    (with-current-buffer (window-buffer)
+      (save-excursion
+        (goto-char result)
+        (emacsvox--present-code-line 'help 'open-object)))))
+
+(defun emacsvox--help-source (target result)
+  "Report the source location returned by TARGET and preserve RESULT."
+  (when (ems-interactive-p target)
+    (emacsvox--help-source-position result))
+  result)
+
+(defun emacsvox--help-description (target original &rest args)
+  "Read the Help page displayed by TARGET with ARGS.
+If ORIGINAL reports a missing font or display table instead, leave
+the message and focus alone even when another page is available."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let ((before (emacsvox--help-page-state "*Help*")))
+      (prog1 (apply original args)
+        (when (emacsvox--help-page-window "*Help*" before)
+          (emacsvox-speak-help))))))
+
 (defun emacsvox--help-xref (original pos function args)
   "Read the page or source line reached by the Help link at POS.
 ORIGINAL calls FUNCTION with ARGS.  The history functions report
 their own restored position, including when called through a link."
   (let* ((name (if (derived-mode-p 'help-mode) (buffer-name) "*Help*"))
          (before (emacsvox--help-page-state name))
-         (window (selected-window)) (buffer (window-buffer)) (start (window-point)))
-    (prog1 (funcall original pos function args)
-      (unless (memq function '(help-xref-go-back help-xref-go-forward))
-        (emacsvox--help-xref-line
-         (or (emacsvox--help-page-window name before)
-             (when (or (not (eq window (selected-window)))
-                       (not (eq buffer (window-buffer)))
-                       (/= start (window-point)))
-               (selected-window)))
-         t)))))
+         (window (selected-window)) (buffer (window-buffer)) (start (window-point))
+         (result (funcall original pos function args)))
+    (cond
+     ((eq function 'help-function-def--button-function)
+      (ems-interactive-p 'push-button)
+      (emacsvox--help-source-position result))
+     ((not (memq function '(help-xref-go-back help-xref-go-forward)))
+      (emacsvox--help-xref-line
+       (or (emacsvox--help-page-window name before)
+           (when (or (not (eq window (selected-window)))
+                     (not (eq buffer (window-buffer)))
+                     (/= start (window-point)))
+             (selected-window)))
+       t)))
+    result))
 
 (defun emacsvox--help-page-move (original &rest args)
   "Read a page reached by ORIGINAL with ARGS, or the end of Help."
