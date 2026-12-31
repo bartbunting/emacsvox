@@ -458,9 +458,16 @@ waits for a correction key, but its visual prompt remains available."
 
 (defun emacsvox--advice-ispell-comments-and-strings-around
     (original &rest arguments)
-  "Suppress chatter from interactive comment and string spell checking."
-  (emacsvox--ispell-call-with-completion-feedback
-   'ispell-comments-and-strings original arguments))
+  "Keep the interactive check within its original comment and string range.
+Ispell parses up to the same END after each correction.  A fixed
+position can cut off a closing quote or fall beyond the new buffer end."
+  (if (not (eq ems--interactive-fn-name 'ispell-comments-and-strings))
+      (apply original arguments)
+    (let ((limit (copy-marker (or (cadr arguments) (point-max)) t)))
+      (unwind-protect
+          (emacsvox--ispell-call-with-completion-feedback
+           'ispell-comments-and-strings original (list (car arguments) limit))
+        (set-marker limit nil)))))
 
 (advice-add
  'ispell-comments-and-strings :around
