@@ -14939,6 +14939,32 @@ Return speech events plus the target character.  DIRECTION is `forward' or
             (should (= (length speech) 1))
             (should (string-match-p "region.*copied" (car speech)))))))))
 
+(ert-deftest emacsvox-agent-shell-copy-region-omits-source-buttons ()
+  "Copy the language and literal code without the rendered copy buttons."
+  (save-window-excursion
+    (dolist (mode '(agent-shell-mode agent-shell-viewport-view-mode))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (setq major-mode mode)
+        (use-local-map (symbol-value (intern (format "%s-map" mode))))
+        (setq-local filter-buffer-substring-function #'agent-shell--filter-buffer-substring)
+        (insert "```elisp\n(message \"⧉\")\n```\n```text\nexample\n```\n")
+        (agent-shell-markdown-replace-markup :force t)
+        (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+              (interprogram-cut-function nil) (interprogram-paste-function nil)
+              (transient-mark-mode t))
+          (goto-char (point-max))
+          (push-mark (point) nil t)
+          (goto-char (point-min))
+          (emacsvox-agent-shell-test--capture-events
+            (execute-kbd-macro (kbd "M-w")))
+          (should (equal (split-string (car kill-ring) "\n" t)
+                         '("elisp" "(message \"⧉\")" "text" "example")))
+          (goto-char (point-min))
+          (search-forward "elisp ⧉")
+          (should (get-text-property (1- (point)) 'agent-shell-markdown-source-block-copy))
+          (should (equal "" (filter-buffer-substring (1- (point)) (point)))))))))
+
 (ert-deftest emacsvox-agent-shell-switch-buffer-speaks-destination ()
   "The picker announces an actual selection once and stays quiet on quit."
   (save-window-excursion

@@ -1365,6 +1365,9 @@ Return non-nil when point represents one of those semantic items."
     (agent-shell--diff-box :filter-return emacsvox-agent-shell--mark-diff-heading)
     (agent-shell--typing-at-prompt-p :filter-return emacsvox-agent-shell--input-typing-p)
     (agent-shell--editing-list-at-prompt-p :filter-return emacsvox-agent-shell--input-typing-p)
+    ;; Remove copy buttons before Agent Shell strips the identifying properties.
+    (agent-shell-chat--displayed-substring :filter-return
+     emacsvox-agent-shell--without-source-copy-buttons)
     (agent-shell-copy-link-url-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
     (,(emacsvox-agent-shell--source-block-copy-command)
      :filter-return emacsvox-agent-shell--element-copy-feedback)
