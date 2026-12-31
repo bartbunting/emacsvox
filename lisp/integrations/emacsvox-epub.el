@@ -707,6 +707,21 @@ A nil member in a page mark identifies the file list."
    :module 'epub :occasion occasion :facts (list :events (list event))
    :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))
 
+(defun emacsvox-epub--shelf-selection ()
+  "Keep the current file, then prefer a surviving book below it or above it."
+  (when-let* ((key (get-text-property (point) 'epub)))
+    (if (gethash key emacsvox-epub-db)
+        key
+      ;; A refresh can remove several consecutive entries.
+      (cl-loop for backward in '(nil t)
+               thereis
+               (save-excursion
+                 (cl-loop for row = (emacsvox-epub--adjacent-book backward)
+                          while row
+                          do (goto-char (prop-match-beginning row))
+                          when (gethash (prop-match-value row) emacsvox-epub-db)
+                          return (prop-match-value row)))))))
+
 (defun emacsvox-epub-bookshelf-redraw (&optional author-first)
   "Redraw Bookshelf.
 Optional interactive prefix arg author-first prints author at the
@@ -714,6 +729,7 @@ Optional interactive prefix arg author-first prints author at the
   (interactive "P")
   
   (let ((inhibit-read-only t)
+        (selection (emacsvox-epub--shelf-selection))
         (formatter (if author-first
                        #'emacsvox-epub-insert-author-title
                      #'emacsvox-epub-insert-title-author)))
@@ -725,7 +741,11 @@ Optional interactive prefix arg author-first prints author at the
     (goto-char (point-min))
     (sort-subr nil #'ignore
                (lambda ()
-                 (goto-char (next-single-property-change (point) 'epub nil (point-max))))))
+                 (goto-char (next-single-property-change (point) 'epub nil (point-max)))))
+    (goto-char (point-min))
+    (when-let* ((selection)
+                (row (text-property-search-forward 'epub selection t)))
+      (goto-char (prop-match-beginning row))))
   (when (ems-interactive-p 'emacsvox-epub-bookshelf-redraw)
     (emacsvox-epub--shelf-cue 'task-done 'notification 'refresh-completed)))
 
@@ -738,7 +758,7 @@ Only the default shelf adds new books from the library directory."
   (emacsvox-epub--shelf-editor)
   (emacsvox-epub-bookshelf-load)
   (emacsvox-epub-bookshelf-update)
-  (emacsvox-epub-bookshelf-redraw)
+  (emacsvox-epub-bookshelf-redraw emacsvox-epub--author-first)
   (emacsvox-epub-bookshelf-save)
   (when (ems-interactive-p 'emacsvox-epub-bookshelf-refresh)
     (emacsvox-epub--shelf-cue 'task-done 'notification 'refresh-completed)))
@@ -887,7 +907,7 @@ A prefix argument OVERWRITE replaces an existing copy."
                 (t "No new books"))))
     (when changed
       (emacsvox-epub-bookshelf-save)
-      (emacsvox-epub-bookshelf-redraw))
+      (emacsvox-epub-bookshelf-redraw emacsvox-epub--author-first))
     (when (or changed interactivep calibre)
       (let ((emacsvox-speak-messages (and emacsvox-speak-messages
                                           (not interactivep) (not calibre))))
@@ -924,11 +944,14 @@ Interactive prefix arg searches recursively in directory."
                   :title title :author (emacsvox-epub-author book))
              emacsvox-epub-db)
     (emacsvox-epub-bookshelf-save)
-    (emacsvox-epub-bookshelf-redraw)
+    (emacsvox-epub-bookshelf-redraw emacsvox-epub--author-first)
     ;; A title can occur on another row or in an author's name.
     (goto-char (point-min))
     (let ((row (text-property-search-forward 'epub key t)))
-      (goto-char (+ (prop-match-beginning row) (length title))))
+      (goto-char (prop-match-beginning row))
+      (if emacsvox-epub--author-first
+          (end-of-line)
+        (forward-char (length title))))
     book))
 
 (defun emacsvox-epub--read-book (occasion &optional icon)
@@ -970,6 +993,17 @@ Interactive prefix arg searches recursively in directory."
     (emacsvox-epub--shelf-result
      updated 'remove (ems-interactive-p 'emacsvox-epub-bookshelf-remove-directory))))
 
+(defun emacsvox-epub--after-removal (icon)
+  "Present ICON and the new selection or the empty bookshelf."
+  (if (get-text-property (point) 'epub)
+      (emacsvox-epub--read-book 'state-change icon)
+    (emacsvox-aural-submit
+     "No books" :module 'epub :occasion 'inspection
+     :facts '(:role field :field-kind summary :states (empty)
+              :events (operation-completed))
+     :interruption-policy (if tts-stop-immediately 'lane 'none)
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))))
+
 (defun emacsvox-epub-bookshelf-remove-this-book ()
   "Remove the book on current line from this bookshelf.
 No book files are deleted."
@@ -977,22 +1011,10 @@ No book files are deleted."
   (when-let* ((book (get-text-property (point) 'epub))
               ((gethash book emacsvox-epub-db)))
     (emacsvox-epub--shelf-editor)
-    (let ((neighbour (or (emacsvox-epub--adjacent-book nil)
-                         (emacsvox-epub--adjacent-book t))))
-      (remhash book emacsvox-epub-db)
-      (emacsvox-epub-bookshelf-save)
-      (emacsvox-epub-bookshelf-redraw emacsvox-epub--author-first)
-      (goto-char (point-min))
-      (if neighbour
-          (let ((row (text-property-search-forward 'epub (prop-match-value neighbour) t)))
-            (goto-char (prop-match-beginning row))
-            (emacsvox-epub--read-book 'state-change 'task-done))
-        (emacsvox-aural-submit
-         "No books" :module 'epub :occasion 'inspection
-         :facts '(:role field :field-kind summary :states (empty)
-                  :events (operation-completed))
-         :interruption-policy (if tts-stop-immediately 'lane 'none)
-         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'task-done)))))))
+    (remhash book emacsvox-epub-db)
+    (emacsvox-epub-bookshelf-save)
+    (emacsvox-epub-bookshelf-redraw emacsvox-epub--author-first)
+    (emacsvox-epub--after-removal 'task-done)))
 
 (defun emacsvox-epub-bookshelf-clear ()
   "Clear all books from bookshelf."
@@ -1004,7 +1026,7 @@ No book files are deleted."
     (emacsvox-epub--shelf-editor)
     (clrhash emacsvox-epub-db)
     (emacsvox-epub-bookshelf-save)
-    (emacsvox-epub-bookshelf-redraw)
+    (emacsvox-epub-bookshelf-redraw emacsvox-epub--author-first)
     (message "Cleared bookshelf.")))
 
 (defun emacsvox-epub--shelf-editor (&optional file)
@@ -1320,16 +1342,17 @@ A prefix gives the number of books to move.  Zero reviews the current book."
 (defun emacsvox-epub-delete ()
   "Delete EPub under point."
   (interactive)
-  (let ((file (get-text-property (point) 'epub)))
-    (cond
-     ((null file) (error "No EPub under point."))
-     (t (when (y-or-n-p
-               (format "Delete %s" file))
-          (emacsvox-epub--shelf-editor)
-          (delete-file (emacsvox-epub-shell-unquote file))
-          (emacsvox-epub-bookshelf-refresh)
-          (emacsvox-epub--shelf-cue
-           'delete-object 'state-change 'operation-completed))))))
+  (let* ((key (or (get-text-property (point) 'epub)
+                  (user-error "No EPub under point.")))
+         (file (emacsvox-epub-shell-unquote key)))
+    (when (y-or-n-p (format "Delete %s" file))
+      (emacsvox-epub--shelf-editor)
+      ;; A missing file can make `delete-file' silently do nothing.
+      (unless (or (file-exists-p file) (file-symlink-p file))
+        (user-error "Book file missing. Refresh the shelf"))
+      (delete-file file)
+      (emacsvox-epub-bookshelf-refresh)
+      (emacsvox-epub--after-removal 'delete-object))))
 
 ;;;  Gutenberg Hookup:
 
