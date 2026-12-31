@@ -40,7 +40,11 @@
 (defvar hydra-head-format)
 (defvar hydra-hint-display-type)
 (defvar hydra-is-helpful)
-(declare-function lv-window "ext:lv" ())
+(defvar lv-wnd)
+(defvar lv-use-padding)
+(declare-function lv--pad-to-center "ext:lv" (str width))
+(declare-function emacsvox--protect-source-copy "emacsvox-advice-completion" (text beg end))
+(declare-function emacsvox-speak--buffer "emacsvox-speak" (arg &optional icon))
 
 ;;;  Map Hydra Colors To Voices:
 
@@ -114,24 +118,35 @@ hint is abbreviated or message speech is off."
 
 ;;; lv-message:
 
-(defvar emacsvox-hydra--lv-cache nil
-  "Emacsvox's private cache of the last lv message.")
-
 (voice-setup-add-map '((lv-separator inaudible)))
 
-(defun emacsvox--advice-lv-message-after (&rest _)
-  "speak."  (emacsvox-icon 'help)
-  (with-current-buffer (window-buffer (lv-window))
-    (setq emacsvox-hydra--lv-cache
-          (buffer-substring (point-min) (point-max)))
-    (emacsvox-speak-buffer)))
+(defun emacsvox--advice-lv-message-around (original format-string &rest args)
+  "Read the hint displayed by ORIGINAL for FORMAT-STRING and ARGS.
+LV compares characters alone.  Restore protection on unchanged text
+without replacing it and collapsing overlays."
+  (let* ((buffer (and (window-live-p lv-wnd) (window-buffer lv-wnd)))
+         (tick (and buffer (buffer-chars-modified-tick buffer))))
+    (prog1 (apply original format-string args)
+      (when (window-live-p lv-wnd)
+        (with-current-buffer (window-buffer lv-wnd)
+          (when (and (eq buffer (current-buffer)) (eq tick (buffer-chars-modified-tick)))
+            (let ((text (apply #'format format-string args)))
+              (emacsvox--protect-source-copy
+               (if lv-use-padding (lv--pad-to-center text (window-width lv-wnd)) text)
+               (point-min) (point-max))))
+          (emacsvox-speak--buffer nil 'help))))))
 
-(defun emacsvox--advice-lv-delete-window-after (&rest _)
-  "speak." (tts-stop 'all) (emacsvox-icon 'delete-object))
+(defun emacsvox--advice-lv-delete-window-around (original)
+  "Stop the hint and cue a window that ORIGINAL actually closed."
+  (let ((window (and (window-live-p lv-wnd) lv-wnd)))
+    (prog1 (funcall original)
+      (when (and window (not (window-live-p window)))
+        (tts-stop 'all)
+        (emacsvox-icon 'delete-object)))))
 
 (defconst emacsvox-hydra--advice
-  '((lv-message :after emacsvox--advice-lv-message-after)
-    (lv-delete-window :after emacsvox--advice-lv-delete-window-after))
+  '((lv-message :around emacsvox--advice-lv-message-around)
+    (lv-delete-window :around emacsvox--advice-lv-delete-window-around))
   "LV targets and their native advice functions.")
 
 (defun emacsvox-hydra--install-advice ()
