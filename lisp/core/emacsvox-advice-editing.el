@@ -932,6 +932,32 @@ A temporary spelling highlight can cover the original voice."
       (put-text-property start end 'personality voice)
       (emacsvox--overlay-nonsticky start end '(personality)))))
 
+(defun emacsvox--replace-punctuation (start original args)
+  "Keep speech marks if ORIGINAL replaces text from START to point.
+A mode can replace a pair or cycle through several choices.  Restore
+the marks before each hint or typing echo.  Pass ARGS through unchanged."
+  (if (not (and start (<= (point-min) start) (< start (point))))
+      (apply original args)
+    (let* ((source (current-buffer))
+           (mask (emacsvox-aural--word-protection start (point)))
+           (voice (or (emacsvox--correction-voice start (point))
+                      (cl-loop for pos from start below (point)
+                               when (emacsvox-aural-voice-inaudible-p
+                                     (emacsvox--correction-voice pos (1+ pos)))
+                               return 'inaudible)))
+           (restore
+            (lambda (beg end _)
+              (when (and (eq source (current-buffer)) (= beg start) (< beg end))
+                (when mask (emacsvox--protect-yanked-range beg end mask t))
+                (emacsvox--apply-correction-voice beg end voice)))))
+      (if (not (or mask voice)) (apply original args)
+        (unwind-protect
+            (progn
+              (add-hook 'after-change-functions restore nil t)
+              (apply original args))
+          (when (buffer-live-p source)
+            (with-current-buffer source (remove-hook 'after-change-functions restore t))))))))
+
 (declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice")
 
 (defun emacsvox--observe-choice-copy (original arguments source)

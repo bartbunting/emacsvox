@@ -158,6 +158,34 @@ on a different line.  Give the directive and destination one CUE."
                   (apply-partially #'emacsvox-texinfo--insert target (car group))
                   '((name . emacsvox))))))
 
+(defun emacsvox--advice-texinfo-insert-quote-around (original &rest args)
+  "Echo the quote pair inserted by ORIGINAL or let Emacs echo a literal.
+With a prefix in ARGS, Texinfo always delegates to self insertion."
+  (if (not (ems-interactive-p 'texinfo-insert-quote)) (apply original args)
+    (let* ((origin (point))
+           (start (unless (car args) (- origin (length texinfo-open-quote))))
+           delegated
+           (post-self-insert-hook
+            (cons (lambda () (setq delegated t)) post-self-insert-hook)))
+      (prog1 (emacsvox--replace-punctuation start original args)
+        (when (and (not delegated) (> (point) origin)
+                   (not (or executing-kbd-macro noninteractive)))
+          (tts-stop 'all)
+          (when emacsvox-character-echo
+            (let* ((text (buffer-substring-no-properties origin (point)))
+                   (name (cond ((equal text texinfo-open-quote) "Opening quote")
+                               ((equal text texinfo-close-quote) "Closing quote")))
+                   (mask (emacsvox-aural--word-protection origin (point))))
+              (unless (cl-loop for pos from origin below (point)
+                               thereis (emacsvox-speak--muted-character-p pos))
+                (emacsvox-speak--inserted-character
+                 (preceding-char)
+                 (if (and name mask)
+                     (propertize name 'emacsvox-aural--password-source mask)
+                   name))))))))))
+
+(advice-add 'texinfo-insert-quote :around #'emacsvox--advice-texinfo-insert-quote-around)
+
 (provide 'emacsvox-texinfo)
 
 ;;; emacsvox-texinfo.el ends here

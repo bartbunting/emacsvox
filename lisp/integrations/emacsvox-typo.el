@@ -37,6 +37,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 ;;;  Interactive Commands:
 
@@ -84,38 +85,14 @@
              (outer (funcall outer arguments result))))))
     (apply original args)))
 
-(declare-function emacsvox--correction-voice "emacsvox-advice-editing")
-(declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")
-(declare-function emacsvox--protect-yanked-range "emacsvox-input-protection")
-
 (defun emacsvox-typo--replace (target original args)
-  "Keep speech marks if TARGET replaces punctuation with ARGS.
-An ellipsis replaces two dots.  A repeated quote can replace the last
-quote several times.  Apply the mark before ORIGINAL displays each hint."
-  (let* ((source (current-buffer)) (limit (point))
-         (start (pcase target
-                  ('typo-cycle-ellipsis (- limit 2))
-                  ('typo-insert-quotation-mark (and (eq last-command target) (1- limit))))))
-    (if (or (car args) (not start) (< start (point-min)))
-        (apply original args)
-      (let* ((mask (emacsvox-aural--word-protection start limit))
-             (voice (or (emacsvox--correction-voice start limit)
-                        (cl-loop for pos from start below limit
-                                 when (emacsvox-aural-voice-inaudible-p
-                                       (get-text-property pos 'personality))
-                                 return 'inaudible)))
-             (restore
-              (lambda (beg end _)
-                (when (and (eq source (current-buffer)) (= beg start) (< beg end))
-                  (when mask (emacsvox--protect-yanked-range beg end mask t))
-                  (emacsvox--apply-correction-voice beg end voice)))))
-        (if (not (or mask voice)) (apply original args)
-          (unwind-protect
-              (progn
-                (add-hook 'after-change-functions restore nil t)
-                (apply original args))
-            (when (buffer-live-p source)
-              (with-current-buffer source (remove-hook 'after-change-functions restore t)))))))))
+  "Keep speech marks when TARGET replaces punctuation with ARGS."
+  (let ((start (unless (car args)
+                 (pcase target
+                   ('typo-cycle-ellipsis (- (point) 2))
+                   ('typo-insert-quotation-mark
+                    (and (eq last-command target) (1- (point))))))))
+    (emacsvox--replace-punctuation start original args)))
 
 (defvar typo-language)
 
