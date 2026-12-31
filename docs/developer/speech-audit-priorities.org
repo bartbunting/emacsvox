@@ -303,8 +303,8 @@ synthetic mail and chat.
 Listen to [[file:speech-audit-2.org::*Gnus article buttons][Gnus article buttons]], [[file:speech-audit-2.org::*Completing and choosing BBDB addresses][BBDB addresses]], [[file:speech-audit-2.org::*Directory forms and results][EUDC forms]] and
 [[file:speech-audit-2.org::*Ignored chat input][ERC input]]. Listen for [[file:speech-audit-2.org::*Names and monitoring options][ERC senders and mentions]] in actions and
 messages with status prefixes. Compare [[file:speech-audit-2.org::*Rmail messages and deletion flags][Rmail summaries and flags]]
-with the displayed message. Try several deletions and a partial
-restore. Listen to [[file:speech-audit-2.org::*Supercite edits][Supercite]] with short and long selections,
+with the displayed message. Try [[file:speech-audit-2.org::*Rmail search and summary rows][search and scrolling]] and [[file:speech-audit-2.org::*Empty Rmail summaries][a partial restore]]
+in a disposable folder. Listen to [[file:speech-audit-2.org::*Supercite edits][Supercite]] with short and long selections,
 including a reference style that inserts nothing.
 
 Listen to [[file:speech-audit-2.org::*Reviewing a draft][Message draft summaries]] and [[file:speech-audit-2.org::*Quotation depth][marked quotations]].

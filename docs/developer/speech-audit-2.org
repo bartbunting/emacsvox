@@ -49,7 +49,8 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Mail, contacts and chat][group 3]] with [[*Rmail messages and deletion flags][Rmail]], [[*Reviewing a draft][Message]] and [[*Quotation depth][mail quotations]].
+1. Continue [[file:speech-audit-priorities.org::*Mail, contacts and chat][group 3]] with [[*Reviewing a draft][Message]] and [[*Quotation depth][mail quotations]].
+   Listen to [[*Rmail search and summary rows][Rmail search and summary rows]] and check [[*Empty Rmail summaries][empty summaries]].
    Listen to [[*Texinfo insertions][Texinfo insertions]], [[*Gridtext and the table browser][Gridtext and table filters]] and
    [[*Editable text tables and spreadsheets][editable tables and spreadsheets]].
    Listen to [[*Templates, typing and keyboard macros][Yasnippet fields and Typo choices]].
@@ -8279,6 +8280,50 @@ count. Listen for one mark or unmark sound, the affected message
 and any destination. Several changes give a total. A request that
 passes the last message counts each changed flag once. If restoring
 stops partway, the error includes how many were restored. (=374b1307a=)
+
+** Empty Rmail summaries
+
+In stock Emacs 30.2 and 31, =d= and =C-d= in an empty filtered
+summary marked the message still displayed in the other window.
+Expunge and Save then removed that message from the mailbox on disk.
+Emacsvox checks for a selected row before applying a deletion flag
+or a label, including the =deleted= attribute. You hear “No messages”.
+If you used these keys in an empty summary without this guard, check
+the full list and restore any unintended flags before expunging.
+(=c0dee2492=, =2119cee49=)
+
+Use a disposable folder. Compare the count of changed flags with
+the actual rows after a counted delete and =u=. A counted restore
+can move forward without restoring earlier messages. In that case
+you hear the selected row. The save cue requires a completed write.
+Declining to expunge can still save flags. An expunge gives the
+number removed and the destination, even after the last message.
+(=c0dee2492=, =088532272=)
+
+** Rmail search and summary rows
+
+Check forward and reverse search in the folder and its summary.
+A hit identifies the message and any matching line visible in the
+body. A stored header can match without being displayed. Try the
+same subject commands and =.= and =/= in both views. In a summary,
+check =n=, =p=, =M-n=, =M-p=, =SPC= and =DEL=. The selection can
+move before the message pane updates. Listen for the selected row
+or the new page when the message scrolls. Check =Q= to return to
+the message and =q= to leave Rmail. (=b76568395=, =586347485=,
+=4e50ad6fe=, =088532272=)
+
+Check pasted patterns and labels, prompt history, Tab completion,
+filter defaults and refreshed rows. Marked words should be audible
+live and redacted in records. With Voice Lock enabled, muted words
+should stay silent. Try the same word in a separate unmarked
+subject. Header copies and filters were checked with literal words.
+Speech properties on labels last for the session. They are absent
+from the mailbox file. Repeating a label or header setting should
+give no new change sound. (=000dde3c5=, =2119cee49=)
+
+All 27 Rmail checks passed in graphical Emacs 30.2 and 31 with
+source and with compiled Emacsvox on 31. A silent speech server
+captured the output. Listening remains open.
 
 ** Supercite edits
 
