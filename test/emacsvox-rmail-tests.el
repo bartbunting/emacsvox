@@ -581,5 +581,92 @@
            (should (eq (and (equal cue sound) t)
                        (and (string-search (concat "/" sound ".ogg") wire) t)))))))))
 
+(ert-deftest emacsvox-rmail-labels-protect-completion-and-display ()
+  "Check labels in completion, history, both views and the saved mailbox."
+  (skip-unless (display-graphic-p))
+  (require 'rmailsum)
+  (dolist (summary '(nil t))
+    (emacsvox-rmail-test--folder
+     '("Apple" "Plum")
+     (lambda ()
+       (rmail-show-message 1)
+       (setq-local voice-lock-mode t)
+       (when summary (rmail-summary))
+       (let* ((rmail-label-obarray (obarray-make 47)) (rmail-last-label nil)
+              (minibuffer-history nil) (voice-lock-mode t)
+              (select-enable-clipboard nil) (select-enable-primary nil)
+              (interprogram-cut-function nil) (interprogram-paste-function nil)
+              (kill-ring (list (concat (propertize "Peach" 'secret t) "-"
+                                       (propertize "Mute" 'personality 'inaudible))))
+              (kill-ring-yank-pointer kill-ring)
+              (add (if summary 'rmail-summary-add-label 'rmail-add-label))
+              (remove (if summary 'rmail-summary-kill-label 'rmail-kill-label))
+              (review (if summary 'rmail-summary-goto-msg
+                        'emacsvox-rmail-speak-current-message-labels))
+              (toggle (if summary 'rmail-summary-toggle-header 'rmail-toggle-header)))
+         ;; The label may already have been interned before the paste.
+         (when summary (rmail-make-label "peach-mute"))
+         (pcase-dolist
+             (`(,command ,keys ,cue)
+              (list (list add "C-y RET" "mark-object") (list add "p TAB RET" nil)
+                    (list add "M-p RET" nil) (list add "RET" nil) (list review nil nil)))
+           (let* ((unread-command-events (and keys (listify-key-sequence (kbd keys))))
+                  (out (emacsvox-test--command-output command))
+                  (wire (car out)))
+             (emacsvox-test--check-live-only out "peach")
+             (should-not (string-match-p "mute" wire))
+             (should-not (string-match-p "each-" (prin1-to-string (cdr out))))
+             (should (eq (and cue t) (and (string-search "mark-object" wire) t)))
+             (should-not (string-match-p "peach" (emacsvox-aural--feedback-copy
+                                                  (car minibuffer-history))))))
+         (with-current-buffer rmail-buffer
+           (save-buffer)
+           (let ((file buffer-file-name))
+             (with-temp-buffer
+               (insert-file-contents file)
+               (should (re-search-forward "^X-RMAIL-KEYWORDS: peach-mute$" nil t)))))
+         (should (string-search "Full headers" (car (emacsvox-test--command-output toggle))))
+         (with-current-buffer rmail-buffer
+           (save-excursion
+             (goto-char (point-min))
+             (search-forward "X-RMAIL-KEYWORDS:")
+             (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+               (emacsvox-test--check-live-only out "peach")
+               (should-not (string-match-p "mute" (car out))))))
+         (should (string-search "Normal headers" (car (emacsvox-test--command-output toggle))))
+         (dolist (changed '(t nil))
+           (let* ((unread-command-events '(13))
+                  (out (emacsvox-test--command-output remove)))
+             (emacsvox-test--check-live-only out "peach")
+             (should-not (string-match-p "mute" (car out)))
+             (should (eq changed (and (string-search "deselect-object" (car out)) t))))))))))
+
+(ert-deftest emacsvox-rmail-empty-summary-has-no-label-target ()
+  "Adding the deleted attribute must not affect a filtered-out message."
+  (skip-unless (display-graphic-p))
+  (require 'rmailsum)
+  (emacsvox-rmail-test--folder
+   '("Apple")
+   (lambda ()
+     (rmail-summary-by-regexp "No match")
+     (let* ((rmail-last-label nil) (minibuffer-history nil)
+            (unread-command-events (append "deleted" '(13)))
+            (out (emacsvox-test--command-output #'rmail-summary-add-label)))
+       (should (string-search "No messages" (car out)))
+       (should-not (string-search "mark-object" (car out)))
+       (with-current-buffer rmail-buffer
+         (should-not (rmail-message-deleted-p 1)))))))
+
+(ert-deftest emacsvox-rmail-header-feedback-requires-a-change ()
+  (emacsvox-rmail-test--folder
+   '("Plum")
+   (lambda ()
+     (rmail-toggle-header 1)
+     (dolist (arg '(0 1))
+       (let ((wire (car (emacsvox-test--command-output #'rmail-toggle-header arg))))
+         (should (string-search (if (zerop arg) "/on.ogg" "/off.ogg") wire))
+         (should (string-empty-p
+                  (car (emacsvox-test--command-output #'rmail-toggle-header arg)))))))))
+
 (provide 'emacsvox-rmail-tests)
 ;;; emacsvox-rmail-tests.el ends here

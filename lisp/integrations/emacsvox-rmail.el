@@ -319,6 +319,107 @@ Omit the movement sound for a zero-count REVIEW."
 (emacsvox-rmail--define-labeled-advice rmail-next-labeled-message)
 (emacsvox-rmail--define-labeled-advice rmail-previous-labeled-message)
 
+;;;   label copies
+
+(defvar rmail-label-obarray)
+(defvar rmail-last-label)
+(defvar emacsvox-rmail--label-marks (make-hash-table :test #'eq :weakness 'key)
+  "Speech properties of labels in Rmail's own completion table.")
+
+(defun emacsvox-rmail--mark-label (label offset &optional text)
+  "Apply LABEL's speech marks at OFFSET in TEXT or the current buffer."
+  (pcase-dolist (`(,from ,to ,props) (gethash label emacsvox-rmail--label-marks))
+    (add-text-properties (+ offset from) (+ offset to) props text)))
+
+(defun emacsvox-rmail--label-choices (table)
+  "Give completion marked copies of the names in Rmail's TABLE."
+  (if (not (and (eq table rmail-label-obarray)
+                (> (hash-table-count emacsvox-rmail--label-marks) 0)))
+      table
+    (let ((completion-regexp-list nil))
+      (mapcar
+       (lambda (name)
+         (let ((copy (copy-sequence name)))
+           (emacsvox-rmail--mark-label (intern-soft name table) 0 copy)
+           copy))
+       (all-completions "" table)))))
+
+(defun emacsvox-rmail--read-label (original prompt)
+  "Keep marks from ORIGINAL's completion PROMPT on Rmail's chosen label."
+  (let* ((reader completing-read-function)
+         input
+         (completing-read-function
+          (lambda (question table &rest args)
+            (when-let* (((gethash rmail-last-label emacsvox-rmail--label-marks))
+                        (start (cl-search (symbol-name rmail-last-label) question :from-end t)))
+              (setq question (copy-sequence question))
+              (emacsvox-rmail--mark-label rmail-last-label start question))
+            (let ((completing-read-function reader))
+              (emacsvox-replace--read-template
+               (lambda ()
+                 (setq input
+                       (emacsvox-replace--mark-template
+                        (apply reader question (emacsvox-rmail--label-choices table) args)))
+                 ;; Rmail interns this value.  Leave its symbol name alone.
+                 (substring-no-properties input))))))
+         (label (funcall original prompt)))
+    (when (and label input (not (string-empty-p input))
+               (equal (downcase input) (symbol-name label)))
+      ;; Downcasing can strip properties.  Keep the original offsets
+      ;; unless case conversion also changed the number of characters.
+      (let ((plain (emacsvox--plain-yank-choice input)))
+        (unless (= (length input) (length (symbol-name label)))
+          (let ((copy (copy-sequence (symbol-name label))))
+            (when (emacsvox-aural--marked-string-p plain)
+              (put-text-property 0 (length copy) 'emacsvox-aural--password-source t copy))
+            (when (text-property-any 0 (length plain) 'personality 'inaudible plain)
+              (put-text-property 0 (length copy) 'personality 'inaudible copy))
+            (setq plain copy)))
+        (when (= (length input) (length (symbol-name label)))
+          (emacsvox-rmail--mark-label label 0 input))
+        (when (object-intervals plain)
+          (emacsvox-rmail--mark-label label 0 plain)
+          (puthash label (object-intervals plain) emacsvox-rmail--label-marks))))
+    label))
+
+(advice-add 'rmail-read-label :around #'emacsvox-rmail--read-label)
+
+(defun emacsvox-rmail--mark-labels (text &optional start)
+  "Mark labels in TEXT or the corresponding field beginning at START."
+  (when (and (boundp 'rmail-label-obarray) (> (hash-table-count emacsvox-rmail--label-marks) 0))
+    (save-match-data
+      (let ((offset 0))
+        (dolist (name (split-string text "[,;] " t " +"))
+          (when-let* ((position (string-search name text offset)))
+            (setq offset (+ position (length name)))
+            (when-let* ((label (intern-soft name rmail-label-obarray)))
+              (if start
+                  (emacsvox-rmail--mark-label label (+ start position))
+                (emacsvox-rmail--mark-label label position text))))))))
+  text)
+
+(advice-add 'rmail-get-labels :filter-return #'emacsvox-rmail--mark-labels)
+
+(defun emacsvox-rmail--mark-label-fields (&rest _)
+  "Restore marks where Rmail prints plain labels in headers and summary rows."
+  (when (> (hash-table-count emacsvox-rmail--label-marks) 0)
+    (save-match-data
+      (save-excursion
+        (let* ((summary (derived-mode-p 'rmail-summary-mode))
+               (pattern (if summary
+                            "^ *[0-9]+.*?\\[ *[0-9]+k?\\] { \\(.*?\\) } "
+                          "^X-RMAIL-KEYWORDS: *\\(.*\\)$"))
+               (case-fold-search t))
+          (goto-char (point-min))
+          (let ((end (if summary (point-max) (or (search-forward "\n\n" nil t) (point-min)))))
+            (goto-char (point-min))
+            (with-silent-modifications
+              (while (re-search-forward pattern end t)
+                (emacsvox-rmail--mark-labels (match-string-no-properties 1)
+                                              (match-beginning 1))))))))))
+
+(advice-add 'rmail-show-message-1 :after #'emacsvox-rmail--mark-label-fields)
+
 ;;;   summary selection
 
 (defvar rmail-summary-redo)
@@ -366,6 +467,7 @@ Omit the movement sound for a zero-count REVIEW."
   "Keep marks from the active filter and displayed message in summary BUFFER."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
+      (emacsvox-rmail--mark-label-fields)
       (emacsvox-rmail--copy-marks (cadr rmail-summary-redo))
       (when-let* ((runs (emacsvox-rmail--marked-headers))
                   (n (buffer-local-value 'rmail-current-message rmail-buffer)))
@@ -379,6 +481,18 @@ Omit the movement sound for a zero-count REVIEW."
   buffer)
 
 (advice-add 'rmail-new-summary-1 :filter-return #'emacsvox-rmail--protect-summary)
+
+(defun emacsvox-rmail--protect-updated-row (number)
+  "Restore marks on the row Rmail just rewrote for NUMBER."
+  (save-excursion
+    ;; Without highlighting Rmail leaves point just after this row.
+    (unless (= (rmail-summary-msg-number) number) (forward-line -1))
+    (when (= (rmail-summary-msg-number) number)
+      (save-restriction
+        (narrow-to-region (pos-bol) (pos-eol))
+        (emacsvox-rmail--protect-summary (current-buffer))))))
+
+(advice-add 'rmail-summary-update-line :after #'emacsvox-rmail--protect-updated-row)
 
 (defun emacsvox-rmail--row ()
   "Return the summary row at point, following Rmail at the end of the list."
@@ -604,6 +718,64 @@ FIRST identifies the first change, which can differ from START."
 
 (dolist (target emacsvox-rmail--summary-flags)
   (advice-add target :around #'emacsvox-rmail--flag-row))
+
+;;;   message labels and headers
+
+(defconst emacsvox-rmail--label-commands
+  '(rmail-add-label rmail-kill-label rmail-summary-add-label rmail-summary-kill-label))
+
+(defun emacsvox-rmail--label-change (original label)
+  "Report a change only if ORIGINAL actually changed LABEL."
+  (if-let* ((command (cl-find-if #'ems-interactive-p emacsvox-rmail--label-commands)))
+      (cond
+       ;; The label "deleted" also sets the deletion flag.
+       ((and (derived-mode-p 'rmail-summary-mode) (zerop (emacsvox-rmail--row-number)))
+        (emacsvox-rmail--present-row)
+        nil)
+       (t
+        (let* ((folder rmail-buffer)
+               (number (buffer-local-value 'rmail-current-message folder))
+               (before (with-current-buffer folder
+                         (when (> number 0) (rmail-get-labels number)))))
+          (prog1 (funcall original label)
+            (when (and before
+                       (not (equal before (with-current-buffer folder
+                                            (rmail-get-labels number)))))
+              (let* ((added (memq command '(rmail-add-label rmail-summary-add-label)))
+                     (name (if (symbolp label) (copy-sequence (symbol-name label)) label)))
+                (when (symbolp label) (emacsvox-rmail--mark-label label 0 name))
+                (emacsvox-aural-submit
+                 (concat (if added "Added " "Removed ") name)
+                 :module 'rmail :occasion 'state-change :facts '(:role message)
+                 :compatibility-actions
+                 (list (emacsvox-aural-compatibility-icon
+                        (if added 'mark-object 'deselect-object))))))))))
+    (funcall original label)))
+
+(dolist (target emacsvox-rmail--label-commands)
+  (advice-add target :around #'emacsvox-rmail--label-change))
+
+(declare-function rmail-msg-is-pruned "rmail" ())
+
+(defun emacsvox-rmail--toggle-header (original &rest args)
+  "Announce the actual header style after ORIGINAL runs with ARGS."
+  (if (not (or (ems-interactive-p 'rmail-toggle-header)
+               (ems-interactive-p 'rmail-summary-toggle-header)))
+      (apply original args)
+    (let* ((folder rmail-buffer)
+           (before (with-current-buffer folder (rmail-msg-is-pruned))))
+      (prog1 (apply original args)
+        (with-current-buffer folder
+          (let ((normal (rmail-msg-is-pruned)))
+            (when (and (> rmail-total-messages 0) (not (eq before normal)))
+              (emacsvox-aural-submit
+               (if normal "Normal headers" "Full headers")
+               :module 'rmail :occasion 'state-change :facts '(:role message)
+               :compatibility-actions
+               (list (emacsvox-aural-compatibility-icon (if normal 'off 'on)))))))))))
+
+(dolist (target '(rmail-toggle-header rmail-summary-toggle-header))
+  (advice-add target :around #'emacsvox-rmail--toggle-header))
 
 ;;;   Additional interactive commands
 
