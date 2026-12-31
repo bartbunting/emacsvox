@@ -97,8 +97,8 @@ Full List Of Keybindings:
   (set-buffer-modified-p nil)
   (setq buffer-undo-list  t)
   (setq buffer-read-only t)
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-mode-line))
+  (when (ems-interactive-p 'emacsvox-table-mode)
+    (emacsvox-speak--destination 'select-object)))
 
 (cl-loop
  for binding in
@@ -606,6 +606,32 @@ The echo area and filter output have their own visibility."
 (defvar-local emacsvox-table-ui--result nil
   "Source and character modification tick of this generated table.")
 
+(defvar-local emacsvox-table-ui--title nil
+  "Generated title with marks retained from the source.")
+
+(defun emacsvox-table-ui--prepare-title (name)
+  "Keep the source title's marks on NAME during table review."
+  (when emacsvox-table-ui--title
+    (if (not (equal emacsvox-table-ui--title name))
+        (setq emacsvox-table-ui--title nil)
+      (let* ((previous (car emacsvox-aural--protected-source-name))
+             (title (if (equal previous name)
+                        (emacsvox-table-ui--transfer-value emacsvox-table-ui--title previous)
+                      emacsvox-table-ui--title)))
+        (setq emacsvox-aural--protected-source-name
+              (cons title (substring-no-properties (emacsvox-aural--feedback-copy title))))))))
+
+(defun emacsvox-table-ui--remember-title (name)
+  "Retain marks on NAME, including when Emacs appended a unique suffix."
+  (when (and (object-intervals name) (string-prefix-p name (buffer-name)))
+    (setq emacsvox-table-ui--title
+          (concat (emacsvox--plain-yank-choice name) (substring (buffer-name) (length name))))
+    (add-function :after (local 'emacsvox-aural--prepare-source-name-function)
+                  #'emacsvox-table-ui--prepare-title)))
+
+(declare-function emacsvox-speak--destination "emacsvox-speak-status" (icon &optional all))
+(defvar emacsvox-speak-messages)
+
 (defun emacsvox-table-ui--display (table name source)
   "Display TABLE under NAME, reusing only an untouched result for SOURCE."
   (let* ((old (get-buffer name))
@@ -625,7 +651,11 @@ The echo area and filter output have their own visibility."
         (with-current-buffer buffer
           (setq emacsvox-table-ui--result
                 (cons source (buffer-chars-modified-tick)))
-          (set-buffer-modified-p nil))))))
+          (set-buffer-modified-p nil)
+          (emacsvox-table-ui--remember-title name)
+          (when (and (eq buffer (window-buffer)) (not (eq (car-safe source) 'sorted)))
+            (emacsvox-speak--destination
+             (if (memq (car-safe source) '(csv grid)) 'open-object 'select-object))))))))
 
 (defun emacsvox-table-prepare-table-buffer (table buffer)
   "Prepare tabular data."
@@ -675,7 +705,8 @@ The echo area and filter output have their own visibility."
   (emacsvox-table-goto-cell emacsvox-table 0 0)
   (emacsvox-table-synchronize-display)
   (setq truncate-lines t)
-  (message "Use Emacsvox Table UI to browse this table."))
+  (let ((emacsvox-speak-messages nil))
+    (message "Use Emacsvox Table UI to browse this table.")))
 
 ;;;###autoload
 (defun emacsvox-table-find-file (filename)
@@ -829,9 +860,8 @@ The source buffer is preserved."
                   (emacsvox-table-make-table
                    (emacsvox-table-ui--csv-records)))))
     (emacsvox-table-ui--display
-     table (format "*%s-table*" (buffer-name source))
-     (cons 'csv (or (buffer-file-name source) source)))
-    (emacsvox-icon 'open-object)))
+     table (format "*%s-table*" (emacsvox-aural--spoken-buffer-name source))
+     (cons 'csv (or (buffer-file-name source) source)))))
 
 (defun emacsvox-table-render-csv-url  (_status result-buffer)
   "Render the result of asynchronously retrieving CSV data from url."
@@ -1375,8 +1405,11 @@ markup to use."
           emacsvox-table-speak-column-filter column-filter)
     (setq-local emacsvox-table-reader-titles titles
                 emacsvox-table-reader-data-position data-position)
-    (emacsvox-table-goto 0 column)
-    (when (and header sorted) (call-interactively #'emacsvox-table-next-row))))
+    (emacsvox-table-goto-cell emacsvox-table (if (and header sorted) 1 0) column)
+    (emacsvox-table-synchronize-display)
+    (emacsvox-table-ui--submit
+     (emacsvox-table-reader--cell-speech (emacsvox-table-ui--snapshot))
+     'navigation 'cell 'large-movement)))
 
 ;;;   persistent store
 

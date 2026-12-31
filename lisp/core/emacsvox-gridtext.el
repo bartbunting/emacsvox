@@ -149,10 +149,8 @@ from one on each line.  For example, (4 11) skips characters 4 and
     (when (zerop (length rows)) (user-error "Select text to browse as a table"))
     (prog1 (emacsvox-table-ui--display
             (emacsvox-table-make-table rows)
-            (format "*%s-grid*" (buffer-name)) (cons 'grid source))
-      (with-current-buffer source (emacsvox-gridtext-set key grid))
-      (when (ems-interactive-p 'emacsvox-gridtext-apply)
-        (emacsvox-icon 'open-object)))))
+            (format "*%s-grid*" (emacsvox-aural--spoken-buffer-name)) (cons 'grid source))
+      (with-current-buffer source (emacsvox-gridtext-set key grid)))))
 
 ;;;   keymaps 
 (defvar emacsvox-gridtext-keymap nil

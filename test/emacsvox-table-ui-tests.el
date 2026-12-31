@@ -876,5 +876,63 @@
               (should (eq 'inaudible (get-text-property 0 'personality c)))))
         (delete-file file)))))
 
+(ert-deftest emacsvox-table-ui-sort-reports-the-first-result-once ()
+  "Keep equal keys in order and read the final cell, including its heading."
+  (emacsvox-table-ui-test--with-view
+      [["Name" "Count"] ["Pears" "56"] ["Kiwi" "6"] ["Nuts" "6"]]
+    (emacsvox-table-goto 1 1)
+    (let ((source (current-buffer)) sorted)
+      (unwind-protect
+          (progn
+            (setq spoken nil)
+            (execute-kbd-macro "#")
+            (should-not (eq source (current-buffer)))
+            (setq sorted (current-buffer))
+            (should (looking-at "6"))
+            (should (equal (mapcar #'car emacsvox-table-ui--rows)
+                           '("Name" "Kiwi" "Nuts" "Pears")))
+            (should (equal (mapcar #'car spoken) '("6, Count."))))
+        (when (buffer-live-p sorted) (kill-buffer sorted))))))
+
+(ert-deftest emacsvox-table-ui-entry-reports-the-table-and-protects-its-title ()
+  "Read the destination once and retain marks when a view needs a suffix."
+  (require 'emacsvox-gridtext)
+  (require 'emacsvox-test-speech)
+  (dolist (command '(emacsvox-table-view-csv-buffer emacsvox-gridtext-apply))
+    (save-window-excursion
+      (let* ((source (generate-new-buffer "Red Peach Blue"))
+             (csv (eq command 'emacsvox-table-view-csv-buffer))
+             (name (format (if csv "*%s-table*" "*%s-grid*") (buffer-name source)))
+             (draft (generate-new-buffer name))
+             (emacsvox-speak-messages t) (transient-mark-mode t)
+             view out next)
+        (unwind-protect
+            (cl-progv '(emacsvox-gridtext-table) (list (make-hash-table :test 'equal))
+              (switch-to-buffer source)
+              (setq header-line-format
+                    (concat "Red " (propertize "Peach" 'secret t) " Blue Old details"))
+              (should-not (string-search "Peach" (emacsvox-aural--feedback-buffer-name)))
+              (insert "Name,Count\nPears,56\nKiwi,6\n")
+              (push-mark 1 t t)
+              (overlay-put (make-overlay 12 17) 'secret t)
+              (cl-letf (((symbol-function 'read-minibuffer) (lambda (&rest _) '(5))))
+                (setq out (emacsvox-test--command-output command)))
+              (should (derived-mode-p 'emacsvox-table-mode))
+              (setq view (current-buffer))
+              (should-not (eq view draft))
+              (should (string-prefix-p name (buffer-name)))
+              (should-not (string-search "Peach" (emacsvox-aural--feedback-buffer-name)))
+              (should-not (string-search "Old details" (car out)))
+              (should (string-search (if csv "-table" "-grid") (car out)))
+              (should (string-search "/open-object." (car out)))
+              (should-not (string-search "/select-object." (car out)))
+              (setq next (emacsvox-test--command-output 'emacsvox-table-ui-next-row)))
+          ;; Live buffer references print their current names until they close.
+          (dolist (buffer (list draft view source))
+            (when (buffer-live-p buffer) (kill-buffer buffer))))
+        (emacsvox-test--check-live-only out "Peach")
+        (should-not (string-search "Peach" (prin1-to-string (cdr next))))
+        (when csv (emacsvox-test--check-live-only next "Pears"))))))
+
 (provide 'emacsvox-table-ui-tests)
 ;;; emacsvox-table-ui-tests.el ends here
