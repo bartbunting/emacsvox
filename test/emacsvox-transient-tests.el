@@ -48,8 +48,8 @@
                             emacsvox--advice-transient-toggle-debug-after)
     (transient-set-level :after
                          emacsvox--advice-transient-set-level-after)
-    (transient-copy-menu-text :after
-                              emacsvox--advice-transient-copy-menu-text-after)
+    (transient-copy-menu-text :around
+                              emacsvox--advice-transient-copy-menu-text-around)
     (transient-scroll-up :after
                          emacsvox--advice-transient-scroll-up-after)
     (transient-scroll-down :after
@@ -362,11 +362,14 @@
 (ert-deftest emacsvox-transient-copy-menu-text-is-presented ()
   "Copying menu text reports completion through one native transaction."
   (let ((ems--interactive-fn-name 'transient-copy-menu-text)
-        submissions)
+        (kill-ring nil) (kill-ring-yank-pointer nil)
+        (interprogram-cut-function nil) (interprogram-paste-function nil)
+        (kill-transform-function nil) submissions)
     (cl-letf (((symbol-function 'emacsvox-aural-submit)
                (lambda (content &rest arguments)
                  (push (cons content arguments) submissions))))
-      (emacsvox--advice-transient-copy-menu-text-after))
+      (emacsvox--advice-transient-copy-menu-text-around
+       (lambda () (kill-new "Options"))))
     (should (equal (caar submissions) "Transient menu copied"))
     (should
      (equal
@@ -1667,6 +1670,113 @@
      (eq
       (voice-setup-get-voice-for-face (car entry))
       (cadr entry)))))
+
+(ert-deftest emacsvox-transient-common-commands-report-once-from-menu ()
+  "Use each active command's cue, including when Transient wraps it."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (use-local-map (make-sparse-keymap))
+      (local-set-key (kbd "<f8>") #'emacsvox-test--feedback-menu)
+      (let ((transient-show-menu t)
+            (transient-show-common-commands nil)
+            (transient-history nil) (transient-values nil)
+            (transient-save-history nil)
+            (emacsvox-transient-verbose-descriptions nil)
+            cues spoken)
+        (cl-letf (((symbol-function 'emacsvox-aural-submit-actions)
+                   (lambda (&rest args)
+                     (dolist (action (plist-get args :compatibility-actions))
+                       (push (emacsvox-aural-compatibility-action-value action) cues))))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (push text spoken))))
+          (unwind-protect
+              (progn
+                (execute-kbd-macro (kbd "<f8>"))
+                (dolist (entry '(("C-x t" on) ("C-x t" off) ("C-x a" on) ("C-x a" off)))
+                  (setq cues nil)
+                  (execute-kbd-macro (kbd (car entry)))
+                  (should (equal cues (cdr entry))))
+                (oset transient--prefix history '(nil ("--dry-run")))
+                (oset transient--prefix history-pos 0)
+                (setq spoken nil)
+                (execute-kbd-macro (kbd "C-M-p"))
+                (should (equal (oref transient--prefix value) '("--dry-run")))
+                (should (equal spoken '("--dry-run")))
+                (execute-kbd-macro (kbd "C-M-n"))
+                (should (equal spoken '("No arguments" "--dry-run")))
+                (setq spoken nil cues nil)
+                (transient-toggle-common)
+                (should-not cues)
+                (should-not spoken))
+            (when transient--prefix (execute-kbd-macro (kbd "C-q")))))))))
+
+(defun emacsvox-test--transient-apply-preset ()
+  "Set the menu to a dry run."
+  (interactive)
+  (transient-prefix-set '("--dry-run")))
+
+(transient-define-prefix emacsvox-test--preset-menu ()
+  "Choose a preset."
+  ["Options" ("-n" "Dry run" "--dry-run")]
+  ["Presets" ("p" "Preview" emacsvox-test--transient-apply-preset :transient t)])
+
+(ert-deftest emacsvox-transient-show-and-preset-use-real-commands ()
+  "Show repeats the menu and a preset reports its value under its own name."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (use-local-map (make-sparse-keymap))
+      (local-set-key (kbd "<f8>") #'emacsvox-test--preset-menu)
+      (let ((transient-show-menu t)
+            (transient-history nil) (transient-values nil) (transient-save-history nil))
+        (unwind-protect
+            (progn
+              (execute-kbd-macro (kbd "<f8>"))
+              (let ((show (emacsvox-test--command-output
+                           (lambda () (interactive) (execute-kbd-macro (kbd "C-t")))))
+                    (preset (emacsvox-test--command-output
+                             (lambda () (interactive) (execute-kbd-macro (kbd "p"))))))
+                (should (string-search "Choose a preset" (car show)))
+                (should (equal (transient-get-value) '("--dry-run")))
+                (should (string-search "dry-run" (car preset)))
+                (should (string-search "emacsvox-test--transient-apply-preset"
+                                       (prin1-to-string (cadr preset))))))
+          (when transient--prefix (execute-kbd-macro (kbd "C-q"))))))))
+
+(ert-deftest emacsvox-transient-menu-copy-checks-filter-result ()
+  "Report a real copy or a refusal without importing a clipboard entry."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (use-local-map (make-sparse-keymap))
+      (local-set-key (kbd "<f8>") #'emacsvox-test--feedback-menu)
+      (let* ((transient-show-menu t)
+             (transient-history nil) (transient-values nil) (transient-save-history nil)
+             (transient-map (copy-keymap transient-map))
+             (kill-ring '("Existing")) (kill-ring-yank-pointer kill-ring)
+             (kill-transform-function (lambda (_) nil))
+             (interprogram-cut-function nil) (interprogram-paste-function nil)
+             (copy (lambda () (interactive) (execute-kbd-macro (kbd "<f11>")))))
+        (keymap-set transient-map "<f11>" #'transient-copy-menu-text)
+        (unwind-protect
+            (progn
+              (execute-kbd-macro (kbd "<f8>"))
+              (let ((wire (car (emacsvox-test--isolated-copy-output copy))))
+                (should (equal kill-ring '("Existing")))
+                (should (string-search "Nothing copied" wire))
+                (should-not (string-search "/yank-object." wire)))
+              (setq kill-transform-function nil)
+              (let ((wire (car (emacsvox-test--isolated-copy-output copy))))
+                (should (string-search "Dry run" (car kill-ring)))
+                (should (string-search "Transient menu copied" wire))
+                (should (string-search "/yank-object." wire))))
+          (when transient--prefix (execute-kbd-macro (kbd "C-q"))))))))
 
 (provide 'emacsvox-transient-tests)
 ;;; emacsvox-transient-tests.el ends here
