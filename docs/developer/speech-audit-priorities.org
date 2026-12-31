@@ -4,6 +4,10 @@
 
 * How to use this list
 
+The [[file:speech-audit-packages.org][package index for 31 December]] groups the current source files
+by the next check for each package. Use the priorities below for
+the order of work and the remaining listening checks.
+
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
 Resume at [[*Windows, Help, shortcuts and lists][windows, Help, shortcuts and lists]] in group 4. Keep the
 remaining checks in groups 2 and 3 on the list.
