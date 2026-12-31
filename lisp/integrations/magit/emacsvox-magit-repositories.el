@@ -270,6 +270,36 @@ TARGET, OPERATION, EVENT, and ICON describe the interaction."
      (length repositories)
      (if (= (length repositories) 1) "repository" "repositories"))))
 
+(defun emacsvox-magit--marked-directories ()
+  "Collect repository names and paths marked in the displayed list.
+Keep marks on the corresponding path component when Magit expands it."
+  (let ((paths (make-hash-table :test #'equal)) (case-fold-search nil))
+    (when (derived-mode-p 'magit-repolist-mode)
+      (save-excursion
+        (save-match-data
+          (emacsvox-magit--repolist-fields
+           (lambda (id column start end)
+             (when (emacsvox-aural--masked-completion-p start end)
+               (goto-char start)
+               (when-let* ((fn (nth 2 (assoc column magit-repolist-columns)))
+                           (dir (directory-file-name (expand-file-name id)))
+                           (part (pcase fn
+                                   ('magit-repolist-column-ident (file-name-nondirectory dir))
+                                   ('magit-repolist-column-path
+                                    (string-remove-prefix "~" (abbreviate-file-name dir)))))
+                           ((not (string-empty-p part))) ((string-suffix-p part dir))
+                           ((search-forward part end t))
+                           (key (file-name-as-directory dir))
+                           (path (gethash key paths key))
+                           (offset (- (length dir) (length part)))
+                           (copy (emacsvox--protect-choice-text
+                                  (substring path offset (length dir))
+                                  (- (point) (length part)) (point))))
+                 (puthash key (concat (substring path 0 offset) copy "/") paths))))))))
+    paths))
+
+(declare-function emacsvox--protect-logged-message "emacsvox-advice-messages" (text))
+
 (defun emacsvox--advice-magit-repolist-fetch-around
     (original repositories &rest arguments)
   "Present aggregate fetch lifecycle for REPOSITORIES."
@@ -277,15 +307,15 @@ TARGET, OPERATION, EVENT, and ICON describe the interaction."
       (apply original repositories arguments)
     (let ((emacsvox-magit--git-results (vector 0 nil))
           (emacsvox-magit--git-processes nil)
+          (source (current-buffer))
+          (paths (emacsvox-magit--marked-directories))
+          started
           (description
            (emacsvox-magit--repository-set-description repositories))
           (facts
            (append
             (emacsvox-magit-view-facts 'repositories nil)
             '(:vcs-operation fetch))))
-      (emacsvox-magit--submit-text
-       (format "Fetching %s" description)
-       facts 'notification 'progress)
       (condition-case error-data
           (let* ((outer (bound-and-true-p emacsvox--message-presenter))
                  (result
@@ -293,13 +323,29 @@ TARGET, OPERATION, EVENT, and ICON describe the interaction."
                   ;; the messages on screen and let Git errors through.
                   (let ((emacsvox--message-presenter
                          (lambda (args message)
-                           (or (and (null (cdr args)) (stringp (car args))
-                                    (string-match-p
-                                     (rx bos "(" (+ digit) "/" (+ digit)
-                                         ") Fetching in " (literal default-directory)
-                                         "..." (? "done") eos)
-                                     (car args)))
-                               (and outer (funcall outer args message))))))
+                           (cond
+                            ((and (null (cdr args)) (stringp (car args))
+                                  (string-match-p
+                                   (rx bos "(" (+ digit) "/" (+ digit)
+                                       ") Fetching in " (literal default-directory)
+                                       "..." (? "done") eos)
+                                   (car args)))
+                             (when-let* ((path (gethash default-directory paths))
+                                         (message-log-max))
+                               (emacsvox--protect-logged-message
+                                (string-replace default-directory path (car args))))
+                             ;; The first banner follows credential prompts.
+                             ;; There is no banner for an empty list.
+                             (unless started
+                               (setq started t)
+                               (emacsvox-magit--submit-text
+                                (format "Fetching %s" description)
+                                facts 'notification 'progress))
+                             t)
+                            ((and (eq source (current-buffer)) started
+                                  (member (car args) '("Listing repositories..."
+                                                       "Listing repositories...done"))) t)
+                            (outer (funcall outer args message))))))
                     (apply original repositories arguments)))
                  (_ (emacsvox-magit--collect-finished-processes))
                  (total (aref emacsvox-magit--git-results 0))

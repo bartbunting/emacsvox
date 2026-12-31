@@ -243,7 +243,9 @@
         (emacsvox--advice-magit-repolist-fetch-around
          (lambda (repositories)
            (should (equal repositories '("one" "two")))
-           (dotimes (_ 2)
+           (dotimes (i 2)
+             (emacsvox--message-around
+              #'identity (list (format "(%d/2) Fetching in %s..." (1+ i) default-directory)))
              (emacsvox--advice-magit-process-finish-around #'identity 0))
            'fetched)
         '("one" "two"))
@@ -276,11 +278,10 @@
     (should
      (equal
       (mapcar #'car calls)
-      '("Fetching all displayed repositories"
-        "Failed to fetch all displayed repositories")))
+      '("Failed to fetch all displayed repositories")))
     (should
      (equal
-      (nth 1 (nth 1 calls))
+      (nth 1 (car calls))
       '(:role vcs-view :vcs-view-kind repositories
         :vcs-operation fetch :events (operation-failed))))))
 
@@ -3502,6 +3503,44 @@
         (funcall-interactively #'magit-section-cycle section)
         (should called)
         (should-not (oref section hidden))))))
+
+(ert-deftest emacsvox-magit-empty-fetch-has-no-start ()
+  "An empty list has one result and no progress cue."
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (let ((magit-no-confirm t) (magit-credential-hook nil))
+       (narrow-to-region (point-min) (point-min))
+       (let ((out (emacsvox-test--command-output 'magit-repolist-fetch)))
+         (should (= 1 (length (cadr out))))
+         (should (string-search "No repositories fetched" (car out)))
+         (should-not (string-search "progress" (car out))))))))
+
+(ert-deftest emacsvox-magit-fetch-keeps-marked-paths-through-progress-and-refresh ()
+  "Report one aggregate operation while preserving marks on both banners."
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (search-forward "Pears")
+     (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+     (magit-repolist-mark)
+     (let ((emacsvox-speak-messages t) (magit-credential-hook nil)
+           (message-log-max 1000) (inhibit-message nil))
+       (cl-letf (((symbol-function 'magit-run-git)
+                  (lambda (&rest _)
+                    (should (equal default-directory "/src/Pears/"))
+                    (emacsvox--advice-magit-process-finish-around #'identity 0)
+                    (magit-repolist-refresh))))
+         (let ((out (emacsvox-test--command-output 'magit-repolist-fetch)))
+           (should (= 2 (length (cadr out))))
+           (should (string-search "Fetching 1 repository" (car out)))
+           (should (string-search "Fetched 1 repository" (car out)))
+           (when (display-graphic-p)
+             (with-current-buffer (messages-buffer)
+               (save-excursion
+                 (goto-char (point-max))
+                 (dotimes (_ 2)
+                   (should (search-backward "Fetching in /src/Pears/" nil t))
+                   (let ((line (emacsvox-aural-source-substring (pos-bol) (pos-eol))))
+                     (should-not (string-search "Pears" (emacsvox-aural--feedback-copy line))))))))))))))
 
 (provide 'emacsvox-magit-tests)
 ;;; emacsvox-magit-tests.el ends here
