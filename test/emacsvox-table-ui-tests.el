@@ -760,5 +760,35 @@
         (when (buffer-live-p source) (kill-buffer source))
         (delete-file file)))))
 
+(ert-deftest emacsvox-table-ui-filters-check-coordinates-before-reading ()
+  "A bad filter must never include the row in an error."
+  (emacsvox-table-ui-test--with-view [["Name" "Fruit"] ["Red" "Pears"]]
+    (emacsvox-table-goto 1 1)
+    (dolist (handler '(emacsvox-table-handle-row-filter-token
+                       emacsvox-table-handle-column-filter-token))
+      (dolist (token '(2 -1 0.5 bad (0 . 1) (2 0) (0 2) (upcase 3) (upcase 0 2)))
+        (let ((err (should-error (funcall handler token) :type 'user-error)))
+          (should-not (string-search "Pears" (prin1-to-string err)))))
+      (should (equal (string-trim (funcall handler '(0 1))) "Fruit"))
+      (should (equal (string-trim (funcall handler '(upcase 1 0))) "RED")))
+    (should (= 1 (emacsvox-table-current-row emacsvox-table)))
+    (should (= 1 (emacsvox-table-current-column emacsvox-table)))))
+
+(ert-deftest emacsvox-table-ui-formatters-keep-marked-and-muted-words ()
+  "Keep the same protection when a formatter returns plain text."
+  (skip-unless (display-graphic-p))
+  (emacsvox-table-ui-test--with-marked-cell
+    (dolist (cmd '(emacsvox-table-speak-row-filtered emacsvox-table-speak-column-filtered))
+      (dolist (formatter '(substring-no-properties upcase))
+        (let* ((emacsvox-speak-messages t)
+               (emacsvox-last-message nil)
+               (emacsvox-table-speak-row-filter (list (list formatter 1)))
+               (emacsvox-table-speak-column-filter (list (list formatter 1 1)))
+               (out (emacsvox-test--command-output cmd)))
+          (emacsvox-test--check-live-only out (funcall formatter "Berries"))
+          (should (string-search (funcall formatter "Oranges") (car out)))
+          (should (string-search (funcall formatter "Oranges") (prin1-to-string (cdr out))))
+          (should-not (string-search (funcall formatter "Plum") (car out))))))))
+
 (provide 'emacsvox-table-ui-tests)
 ;;; emacsvox-table-ui-tests.el ends here

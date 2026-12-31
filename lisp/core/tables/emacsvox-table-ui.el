@@ -434,45 +434,55 @@ The echo area and filter output have their own visibility."
 
 (make-variable-buffer-local 'emacsvox-table-speak-row-filter)
 
-(defun emacsvox-table-handle-row-filter-token  (token)
-  "Handle a single token in an Emacsvox table row/column formatter."
-  (let ((value nil))
-    (cond
-     ((stringp token) (format "%s" token))
-     ((numberp token)
-      (setq value
-            (emacsvox-table-get-entry-with-headers
-             (emacsvox-table-current-row emacsvox-table) token))
-      (put-text-property
-       0 (length value)
-       'face 'bold  value)
-      value)
-     ((and (listp token) (numberp (cl-first token)) (numberp (cl-second token)))
-      (setq value
-            (emacsvox-table-get-entry-with-headers
-             (cl-first token) (cl-second token)))
-      (put-text-property 0 (length value) 'face 'bold value)
-      value)
-     ((and (symbolp (cl-first token)) (fboundp  (cl-first token)))
-      ;; applying a function:
-      (setq value
-            (funcall
-             (cl-first token) ;;; get args
-             (cond
-              ((and
-                (= 2 (length token)) (numberp (cl-second token)))
-               (emacsvox-table-get-entry-with-headers
-                (emacsvox-table-current-row emacsvox-table)
-                (cl-second token)))
-              ((and
-                (= 3 (length token))
-                (numberp (cl-second token))
-                (numberp (cl-third token)))
-               (emacsvox-table-get-entry-with-headers
-                (cl-second token) (cl-third token))))))
-      (put-text-property 0 (length value) 'face 'bold  value)
-      value)
-     (t  (format "%s" token)))))
+(defun emacsvox-table-ui--format-cell (formatter cell)
+  "Keep speech marks when FORMATTER changes CELL for a table filter."
+  (let ((text (condition-case nil
+                  (funcall formatter (copy-sequence cell))
+                (error (user-error "The table filter could not format this cell")))))
+    (unless (stringp text)
+      (user-error "A table filter must return text"))
+    ;; A change of case can keep the original offsets.  An arbitrary
+    ;; rewrite can move or repeat a marked or muted part of the cell.
+    (if (and (= (length text) (length cell)) (string-equal-ignore-case text cell))
+        (emacsvox-table-ui--transfer-value text (emacsvox--plain-yank-choice cell))
+      (let ((safe (emacsvox--filter-kill 0 (length cell) (lambda () text) cell)))
+        (if (cl-some (lambda (span)
+                       (emacsvox-aural-voice-inaudible-p
+                        (plist-get (nth 2 span) 'personality)))
+                     (object-intervals cell))
+            (propertize safe 'personality 'inaudible)
+          safe)))))
+
+(defun emacsvox-table-ui--filter-token (token column-p)
+  "Return a label or one cell for TOKEN, using row indexes for COLUMN-P."
+  (if (stringp token) token
+    (let* ((formatter (and (consp token) (symbolp (car token))
+                           (functionp (car token)) (car token)))
+           (args (if formatter (cdr token) token))
+           (index (if (and formatter (consp args) (null (cdr args)))
+                      (car args) args))
+           (row (emacsvox-table-current-row emacsvox-table))
+           (column (emacsvox-table-current-column emacsvox-table)))
+      (cond
+       ((integerp index)
+        (if column-p (setq row index) (setq column index)))
+       ((and (proper-list-p index) (= (length index) 2)
+             (integerp (car index)) (integerp (cadr index)))
+        (setq row (car index) column (cadr index)))
+       (t (user-error "Use a label, an index or a pair of table coordinates")))
+      (let ((rows (emacsvox-table-num-rows emacsvox-table))
+            (columns (emacsvox-table-num-columns emacsvox-table)))
+        (unless (and (< -1 row rows) (< -1 column columns))
+          (user-error "Table coordinates must be within rows 0–%d and columns 0–%d"
+                      (1- rows) (1- columns))))
+      (let* ((cell (emacsvox-table-get-entry-with-headers row column))
+             (text (if formatter (emacsvox-table-ui--format-cell formatter cell) cell)))
+        (if (and column-p (not formatter)) text
+          (propertize text 'face 'bold))))))
+
+(defun emacsvox-table-handle-row-filter-token (token)
+  "Handle one TOKEN in a row filter."
+  (emacsvox-table-ui--filter-token token nil))
 
 (defun emacsvox-table-speak-row-filtered  (&optional prefix)
   "Speaks a table row after applying a specified row filter.
@@ -507,39 +517,9 @@ Optional prefix arg prompts for a new filter."
 (make-variable-buffer-local 'emacsvox-table-speak-column-filter)
 
 (defun emacsvox-table-handle-column-filter-token (token)
-  "Handle token from column filter."
-  (let ((value nil))
-    (cond
-     ((stringp token) token)
-     ((numberp token)
-      (emacsvox-table-get-entry-with-headers
-       token
-       (emacsvox-table-current-column emacsvox-table)))
-     ((and (listp token)
-           (numberp (cl-first token))
-           (numberp (cl-second token)))
-      (emacsvox-table-get-entry-with-headers
-       (cl-first token) (cl-second token)))
-     ((and (symbolp (cl-first token)) (fboundp  (cl-first token)))
-      ;; applying a function:
-      (setq value
-            (funcall
-             (cl-first token) ;;; get args
-             (cond
-              ((and
-                (= 2 (length token)) (numberp (cl-second token)))
-               (emacsvox-table-get-entry-with-headers
-                (cl-second token)
-                (emacsvox-table-current-column emacsvox-table)))
-              ((and
-                (= 3 (length token))
-                (numberp (cl-second token))
-                (numberp (cl-third token)))
-               (emacsvox-table-get-entry-with-headers
-                (cl-second token) (cl-third token))))))
-      (put-text-property 0 (length value) 'face 'bold  value)
-      value)
-     (t  (format "%s" token)))))
+  "Handle one TOKEN in a column filter."
+  (emacsvox-table-ui--filter-token token t))
+
 (defun emacsvox-table-speak-column-filtered  (&optional prefix)
   "Speaks a table column after applying a specified column filter.
 Optional prefix arg prompts for a new filter."
