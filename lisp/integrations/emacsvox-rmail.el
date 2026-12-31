@@ -222,14 +222,25 @@ Omit the movement sound for a zero-count REVIEW."
       (emacsvox-rmail--present-current))))
 
 (defun emacsvox-rmail--read-search (original prompt &rest args)
-  "Keep marks on an Rmail pattern entered through ORIGINAL with PROMPT and ARGS."
-  (if (not (and (stringp prompt)
-                (or (string-prefix-p "Rmail search (regexp" prompt)
-                    (string-prefix-p "Reverse Rmail search (regexp" prompt))
-                (derived-mode-p 'rmail-mode 'rmail-summary-mode)))
-      (apply original prompt args)
+  "Keep marks on Rmail patterns entered through ORIGINAL with PROMPT and ARGS."
+  (cond
+   ((not (and (stringp prompt) (derived-mode-p 'rmail-mode 'rmail-summary-mode)))
+    (apply original prompt args))
+   ((or (string-prefix-p "Rmail search (regexp" prompt)
+        (string-prefix-p "Reverse Rmail search (regexp" prompt))
     (emacsvox-replace--read-template
-     (lambda () (emacsvox-replace--mark-template (apply original prompt args))))))
+     (lambda () (emacsvox-replace--mark-template (apply original prompt args)))))
+   ((and (or (string-prefix-p "Topics to summarize by (regexp" prompt)
+             (string-prefix-p "Senders to summarize by (regexp" prompt))
+         (stringp (nth 2 args)))
+    (when-let* ((runs (emacsvox-rmail--marked-headers)))
+      (setf (nth 2 args)
+            (with-temp-buffer
+              (insert (nth 2 args))
+              (dolist (run runs) (emacsvox-rmail--copy-marks run))
+              (buffer-string))))
+    (apply original prompt args))
+   (t (apply original prompt args))))
 
 (advice-add 'read-string :around #'emacsvox-rmail--read-search)
 
@@ -305,6 +316,107 @@ Omit the movement sound for a zero-count REVIEW."
 
 (emacsvox-rmail--define-labeled-advice rmail-next-labeled-message)
 (emacsvox-rmail--define-labeled-advice rmail-previous-labeled-message)
+
+;;;   summary selection
+
+(defvar rmail-summary-redo)
+
+(defun emacsvox-rmail--read-filter (spec)
+  "Keep speech marks on the pattern read by Rmail's interactive SPEC."
+  (emacsvox-replace--read-template
+   (lambda ()
+     (let ((args (advice-eval-interactive-spec spec)))
+       (dolist (arg args)
+         (when (stringp arg) (emacsvox-replace--mark-template arg)))
+       args))))
+
+(defun emacsvox-rmail--marked-headers ()
+  "Return marked parts of the displayed sender, recipient and subject."
+  (when (buffer-live-p rmail-buffer)
+    (with-current-buffer rmail-buffer
+      (when (and (> rmail-total-messages 0) (rmail-buffers-swapped-p))
+        (let (runs)
+          (dolist (value (butlast (emacsvox-rmail--fields)))
+            (when value
+              (let ((plain (emacsvox--plain-yank-choice value)))
+                (pcase-dolist (`(,start ,end ,props) (object-intervals plain))
+                  (when (or (plist-get props 'personality)
+                            (plist-get props 'emacsvox-aural--password-source))
+                    (push (substring plain start end) runs))))))
+          runs)))))
+
+(defun emacsvox-rmail--copy-marks (source)
+  "Keep speech marks on literal copies of SOURCE in the accessible buffer."
+  (when (and (stringp source) (not (string-empty-p source))
+             (or (emacsvox-aural--marked-string-p source)
+                 (text-property-not-all 0 (length source) 'personality nil source)))
+    (let ((mask (emacsvox-aural--mask-passwords source))
+          (case-fold-search t))
+      (save-match-data
+        (save-excursion
+          (goto-char (point-min))
+          (while (search-forward source nil t)
+            (let ((start (- (point) (length source))))
+              (emacsvox--restore-inserted-masks start mask)
+              (emacsvox--restore-inserted-voices start (point) source))))))))
+
+(defun emacsvox-rmail--protect-summary (buffer)
+  "Keep marks from the active filter and displayed message in summary BUFFER."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (emacsvox-rmail--copy-marks (cadr rmail-summary-redo))
+      (when-let* ((runs (emacsvox-rmail--marked-headers))
+                  (n (buffer-local-value 'rmail-current-message rmail-buffer)))
+        (save-excursion
+          (save-match-data
+            (goto-char (point-min))
+            (when (re-search-forward (format "^%5d[^0-9]" n) nil t)
+              (save-restriction
+                (narrow-to-region (pos-bol) (pos-eol))
+                (dolist (run runs) (emacsvox-rmail--copy-marks run)))))))))
+  buffer)
+
+(advice-add 'rmail-new-summary-1 :filter-return #'emacsvox-rmail--protect-summary)
+
+(defun emacsvox-rmail--row ()
+  "Return the summary row at point, following Rmail at the end of the list."
+  (save-excursion
+    (when (eobp) (forward-line -1))
+    (unless (eobp)
+      (string-trim (emacsvox-aural-source-substring (pos-bol) (pos-eol))))))
+
+(defun emacsvox-rmail--present-row (&optional boundary review)
+  "Read the current row or BOUNDARY.  A REVIEW omits the movement sound."
+  (let ((row (unless boundary (emacsvox-rmail--row))))
+    (emacsvox-aural-submit
+     (or row (and (> (buffer-size) 0) boundary) "No messages")
+     :module 'rmail :occasion 'navigation
+     :facts (if row '(:role message :events (focus-entered)) '(:events (operation-failed)))
+     :compatibility-actions
+     (and row (not review) (list (emacsvox-aural-compatibility-icon 'select-object))))))
+
+(defconst emacsvox-rmail--summary-commands
+  '(rmail-summary rmail-summary-by-regexp rmail-summary-by-labels
+    rmail-summary-by-recipients rmail-summary-by-topic rmail-summary-by-senders
+    rmail-summary-by-thread rmail-summary-invert))
+
+(defun emacsvox-rmail--open-summary (original &rest args)
+  "Report the selected row after ORIGINAL builds a summary with ARGS."
+  (interactive #'emacsvox-rmail--read-filter)
+  (if (not (cl-some #'ems-interactive-p emacsvox-rmail--summary-commands))
+      (apply original args)
+    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (arguments text)
+              (or (member text '("Computing summary lines..." "Computing summary lines...done"
+                                 "No preceding message"))
+                  (and outer (funcall outer arguments text))))))
+      (prog1 (apply original args)
+        (when (derived-mode-p 'rmail-summary-mode)
+          (emacsvox-rmail--present-row))))))
+
+(dolist (target emacsvox-rmail--summary-commands)
+  (advice-add target :around #'emacsvox-rmail--open-summary))
 
 ;;;  delete and undelete messages
 

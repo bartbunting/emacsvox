@@ -383,5 +383,63 @@
          (should (eq start (selected-window)))
          (should (string-search (if summary "Body text" "Date") wire)))))))
 
+(ert-deftest emacsvox-rmail-summary-keeps-display-marks ()
+  "Keep a marked subject and an explicit mute on its row and filter defaults."
+  (skip-unless (display-graphic-p))
+  (require 'rmailsum)
+  (dolist (command '(rmail-summary rmail-summary-by-topic rmail-summary-by-senders))
+    (emacsvox-rmail-test--folder
+     '("Apple" "Plum")
+     (lambda ()
+       (rmail-show-message 1)
+       (let ((inhibit-read-only t) (voice-lock-mode t) (minibuffer-history nil)
+             (unread-command-events (unless (eq command 'rmail-summary) '(13))))
+         (goto-char (point-min))
+         (dotimes (_ 2)
+           (search-forward "Apple")
+           (put-text-property (- (point) 5) (point) 'secret t))
+         (search-forward "Apricot")
+         (put-text-property (- (point) 7) (point) 'personality 'inaudible)
+         (let ((out (emacsvox-test--command-output command)))
+           (should (derived-mode-p 'rmail-summary-mode))
+           (should (string-search "select-object" (car out)))
+           (should-not (string-search "Apricot" (car out)))
+           (emacsvox-test--check-live-only out "Apple"))
+         (when (eq command 'rmail-summary)
+           (forward-line 1)
+           (should (string-search "Apricot" (car (emacsvox-test--command-output
+                                                  #'emacsvox-speak-line))))))))))
+
+(ert-deftest emacsvox-rmail-summary-retains-filter-marks ()
+  "Keep marks in prompt history and the summary, including after refresh."
+  (skip-unless (display-graphic-p))
+  (require 'rmailsum)
+  (dolist (command '(rmail-summary-by-regexp rmail-summary-by-topic
+                     rmail-summary-by-senders rmail-summary-by-recipients
+                     rmail-summary-by-labels))
+    (emacsvox-rmail-test--folder
+     '("Apple" "Peach")
+     (lambda ()
+       (rmail-show-message 1)
+       (let* ((select-enable-clipboard nil) (select-enable-primary nil)
+              (interprogram-cut-function nil) (interprogram-paste-function nil)
+              (kill-ring (list (propertize "Peach" 'secret t)))
+              (kill-ring-yank-pointer kill-ring)
+              (minibuffer-history nil) (unread-command-events '(25 13))
+              (emacsvox-speak-messages t) (inhibit-message nil)
+              (out (emacsvox-test--command-output command)))
+         (should-not (string-search "Computing summary" (car out)))
+         (dolist (value (list (cadr rmail-summary-redo) (car minibuffer-history)))
+           (should (equal value "Peach"))
+           (should-not (string-search "Peach" (emacsvox-aural--feedback-copy value))))
+         (if (eq command 'rmail-summary-by-labels)
+             (progn
+               (should (string-search "No messages" (car out)))
+               (should-not (string-search "select-object" (car out))))
+           (emacsvox-test--check-live-only out "Peach")
+           (rmail-update-summary)
+           (emacsvox-test--check-live-only
+            (emacsvox-test--command-output #'emacsvox-speak-line) "Peach")))))))
+
 (provide 'emacsvox-rmail-tests)
 ;;; emacsvox-rmail-tests.el ends here
