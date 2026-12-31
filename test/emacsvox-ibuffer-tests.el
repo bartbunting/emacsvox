@@ -321,7 +321,7 @@
         (speak "Popped group Work"))))))
 
 (ert-deftest emacsvox-ibuffer-yank-filter-group-preserves-order ()
-  "Interactive filter-group yanking cues around one original call."
+  "Confirm the inserted group after one successful call."
   (let ((ems--interactive-fn-name 'ibuffer-yank-filter-group)
         (ibuffer-filter-group-kill-ring
          '(("Archived" . ((name . "old")))))
@@ -344,9 +344,25 @@
     (should
      (equal
       (nreverse events)
-      '((icon yank-object)
-        (original ("Before"))
+      '((original ("Before"))
+        (icon yank-object)
         (speak "Yanked Archived group."))))))
+
+(ert-deftest emacsvox-ibuffer-empty-filter-group-ring-has-no-yank-cue ()
+  "An empty filter group ring cannot supply a group to paste."
+  (with-temp-buffer
+    (ibuffer-mode)
+    (let ((ibuffer-filter-group-kill-ring nil)
+          (ibuffer-filter-groups '(("Reports" (name . "Report"))))
+          icons)
+      (cl-letf (((symbol-function 'ibuffer-read-filter-group-name)
+                 (lambda (&rest _) "Reports"))
+                ((symbol-function 'emacsvox-icon)
+                 (lambda (icon &rest _) (push icon icons))))
+        (let ((err (should-error (emacsvox-test--command-output
+                                  #'ibuffer-yank-filter-group))))
+          (should (string-match-p "kill-ring is empty" (error-message-string err))))
+        (should-not (memq 'yank-object icons))))))
 
 (ert-deftest emacsvox-ibuffer-filter-group-programmatic-calls-still-run ()
   "Programmatic pop and yank operations run once without feedback."

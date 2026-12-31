@@ -507,10 +507,9 @@ may also modify a buffer again immediately after the write."
   "Call ORIGINAL once and report the yanked filter group."
   (let ((name (caar ibuffer-filter-group-kill-ring))
         (interactive-p (ems-interactive-p 'ibuffer-yank-filter-group)))
-    (when interactive-p
-      (emacsvox-icon 'yank-object))
     (let ((result (apply original arguments)))
       (when interactive-p
+        (emacsvox-icon 'yank-object)
         (tts-speak (format "Yanked %s group." name)))
       result)))
 
