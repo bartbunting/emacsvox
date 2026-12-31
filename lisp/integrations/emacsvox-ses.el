@@ -357,19 +357,114 @@ Move by STEP until reaching a selectable column or the edge."
 (advice-add 'ses-clear-cell-forward :around #'emacsvox-ses--clear)
 (advice-add 'ses-clear-cell-backward :around #'emacsvox-ses--clear)
 
+(defvar emacsvox-replace--template)
+(defvar ses-read-string-history)
+(declare-function emacsvox-replace--read-template "emacsvox-advice-search")
+(declare-function emacsvox-replace--mark-template "emacsvox-advice-search")
+
+(defun emacsvox-ses--printed (text values)
+  "Keep the speech marks of VALUES on their printed forms in TEXT."
+  (if (not (and (stringp text)
+                (cl-some (lambda (value)
+                           (or (emacsvox-ses--marked-value-p value)
+                               (emacsvox-aural--private-printed-value-p value)))
+                         values)))
+      text
+    (with-temp-buffer
+      (insert (substring-no-properties text))
+      (dolist (value values)
+        (emacsvox--mark-printed-value (point-min) (point-max) value))
+      (buffer-string))))
+
+(defun emacsvox-ses--read-string (original &rest args)
+  "Keep speech marks on the string entered through ORIGINAL with ARGS."
+  (if (not (eq (nth 2 args) 'ses-read-string-history))
+      (apply original args)
+    (emacsvox-replace--read-template
+     (lambda ()
+       (let ((value (apply original args)))
+         (when (bound-and-true-p ses-read-string-history)
+           (emacsvox-replace--mark-template (car ses-read-string-history)))
+         (emacsvox-replace--mark-template value))))))
+
+(advice-add 'read-string :around #'emacsvox-ses--read-string)
+
+(defun emacsvox-ses--literals (formula)
+  "Return string literals in FORMULA in input order without evaluating it."
+  (let ((pending (list formula)) (seen (make-hash-table :test #'eq)) strings)
+    (while pending
+      (let ((item (pop pending)))
+        (cond
+         ((stringp item) (push item strings))
+         ((and (or (consp item) (vectorp item)) (not (gethash item seen)))
+          (puthash item t seen)
+          (if (consp item)
+              (setq pending (cons (car item) (cons (cdr item) pending)))
+            (setq pending (append item pending)))))))
+    (nreverse strings)))
+
+(defun emacsvox-ses--restore-literal (literal source)
+  "Keep marks from SOURCE on LITERAL without rewriting existing properties."
+  (when (equal source literal)
+    (let ((marked (emacsvox-aural--mark-visible-secrets literal)))
+      (pcase-dolist (`(,start ,end ,props) (object-intervals source))
+        (dolist (key '(emacsvox-aural--password-source personality))
+          (when-let* ((value (plist-get props key)))
+            (let ((pos start))
+              (while (setq pos (text-property-any pos end key nil marked))
+                (let ((next (next-single-property-change pos key marked end)))
+                  (put-text-property pos next key value literal)
+                  (setq pos next))))))))))
+
+(defun emacsvox-ses--restore-literals (formula)
+  "Restore marks from the input of the Lisp reader on strings in FORMULA."
+  (when (emacsvox-ses--marked-value-p emacsvox-replace--template)
+    (let ((start 0))
+      (dolist (literal (emacsvox-ses--literals formula))
+        (let* ((printed (prin1-to-string (substring-no-properties literal)))
+               (pos (string-search printed emacsvox-replace--template start)))
+          (when pos
+            (setq start (+ pos (length printed)))
+            (let ((quoted (substring emacsvox-replace--template (1+ pos) (1- start))))
+              (emacsvox-ses--restore-literal
+               literal (if (equal quoted literal) quoted
+                         (replace-regexp-in-string
+                          (rx "\\" (group (any "\\\""))) "\\1" quoted t))))))))))
+
+(defun emacsvox-ses--read-formula (original &rest args)
+  "Keep the marks of a printed cell formula in the prompt, answer and history.
+Pass ARGS to the original Lisp reader ORIGINAL.  Never evaluate the input."
+  (if (not (and (eq (nth 4 args) 'ses-read-cell-history)
+                (derived-mode-p 'ses-mode) (ses-is-cell-sym-p ses--curcell)))
+      (apply original args)
+    (let* ((coord (ses-sym-rowcol ses--curcell))
+           (literals (emacsvox-ses--literals (ses-cell-formula (car coord) (cdr coord))))
+           (initial (nth 1 args)))
+      ;; A typed formula starts with a character and has a default.
+      ;; Return opens the old formula, sometimes with a cursor position.
+      (if (nth 5 args)
+          (setf (nth 5 args) (emacsvox-ses--printed (nth 5 args) literals))
+        (setf (nth 1 args)
+              (if (consp initial)
+                  (cons (emacsvox-ses--printed (car initial) literals) (cdr initial))
+                (emacsvox-ses--printed initial literals))))
+      (emacsvox-replace--read-template
+       (lambda ()
+         (let ((value (apply original args)))
+           (when (car ses-read-cell-history)
+             (emacsvox-replace--mark-template (car ses-read-cell-history)))
+           (emacsvox-ses--restore-literals value)
+           value))))))
+
+(advice-add 'read-from-minibuffer :around #'emacsvox-ses--read-formula)
+
 (declare-function emacsvox--protect-logged-message "emacsvox-advice-messages" (text))
 (declare-function emacsvox--format-command-error "emacsvox-advice-messages" (data))
 
 (defun emacsvox-ses--protect-echo (printed values)
   "Restore speech marks from VALUES in the SES result PRINTED by Emacs."
   (when (cl-some #'emacsvox-ses--marked-value-p values)
-    (let ((text
-           (with-temp-buffer
-             (insert (substring-no-properties printed))
-             (dolist (value values)
-               (when (emacsvox-ses--marked-value-p value)
-                 (emacsvox--mark-printed-value (point-min) (point-max) value)))
-             (buffer-string))))
+    (let ((text (emacsvox-ses--printed printed values)))
       (when message-log-max
         ;; `princ' leaves a result without a final newline.  Avoid
         ;; carrying its protection into the next message.
