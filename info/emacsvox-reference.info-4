@@ -12,24 +12,6 @@ START-INFO-DIR-ENTRY
 END-INFO-DIR-ENTRY
 
 
-File: emacsvox-reference.info,  Node: tts-lifecycle,  Next: tts-queue-state,  Prev: tetris,  Up: Emacsvox Commands And Options
-
-2.525 tts-lifecycle
-===================
-
-Keep speech preparation, dispatch tracking, output observation,
-interruption and retirement together.  These operations share process
-generations, cancellation epochs, queue guards and callback ownership.
-
-   The existing handoff with aural transport is retained: transport
-captures packets and binds semantic owners; this module reserves, sends,
-publishes and retires dispatches.  The public 'tts-speak' entry point
-still owns speech configuration, process creation, text preparation and
-notification commands.  Load through 'tts-speak'.  Loading definitions
-does not start speech or install process filters; the existing runtime
-entry points do that.
-
-
 File: emacsvox-reference.info,  Node: tts-queue-state,  Next: tts-speak,  Prev: tts-lifecycle,  Up: Emacsvox Commands And Options
 
 2.526 tts-queue-state
@@ -1424,9 +1406,9 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e \:                                 emacsvox-speak-filters.
                                                              (line   51)
 * C-e &:                                 emacsvox-wizards.   (line  816)
-* C-e # a:                               emacsvox-gridtext.  (line   27)
-* C-e # l:                               emacsvox-gridtext.  (line   37)
-* C-e # s:                               emacsvox-gridtext.  (line   47)
+* C-e # a:                               emacsvox-gridtext.  (line   20)
+* C-e # l:                               emacsvox-gridtext.  (line   33)
+* C-e # s:                               emacsvox-gridtext.  (line   44)
 * C-e %:                                 emacsvox-speak-navigation.
                                                              (line   77)
 * C-e `:                                 emacsvox-speak-status.
@@ -1489,7 +1471,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e C-s:                               tts-speak.          (line  143)
 * C-e C-SPC:                             emacsvox-speak.     (line  108)
 * C-e C-t ,:                             emacsvox-table-ui.  (line   43)
-* C-e C-t .:                             emacsvox-table-ui.  (line  341)
+* C-e C-t .:                             emacsvox-table-ui.  (line  340)
 * C-e C-t [:                             emacsvox-table-reader.
                                                              (line  150)
 * C-e C-t ]:                             emacsvox-table-reader.
@@ -1500,14 +1482,14 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e C-t <left>:                        emacsvox-table-ui.  (line  235)
 * C-e C-t <right>:                       emacsvox-table-ui.  (line  203)
 * C-e C-t <up>:                          emacsvox-table-ui.  (line  248)
-* C-e C-t =:                             emacsvox-table-ui.  (line  357)
+* C-e C-t =:                             emacsvox-table-ui.  (line  356)
 * C-e C-t >:                             emacsvox-table-ui.  (line  100)
 * C-e C-t A:                             emacsvox-table-ui.  (line   90)
 * C-e C-t a:                             emacsvox-table-ui.  (line  297)
 * C-e C-t B:                             emacsvox-table-ui.  (line   81)
 * C-e C-t b:                             emacsvox-table-ui.  (line  314)
 * C-e C-t C:                             emacsvox-table-ui.  (line  271)
-* C-e C-t c:                             emacsvox-table-ui.  (line  333)
+* C-e C-t c:                             emacsvox-table-ui.  (line  332)
 * C-e C-t C-b:                           emacsvox-table-ui.  (line  234)
 * C-e C-t C-f:                           emacsvox-table-ui.  (line  202)
 * C-e C-t C-n:                           emacsvox-table-ui.  (line  214)
@@ -1515,26 +1497,26 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e C-t C-r:                           emacsvox-table-reader.
                                                              (line   54)
 * C-e C-t E:                             emacsvox-table-ui.  (line   99)
-* C-e C-t f:                             emacsvox-table-ui.  (line  365)
+* C-e C-t f:                             emacsvox-table-ui.  (line  364)
 * C-e C-t g:                             emacsvox-table-ui.  (line  322)
 * C-e C-t h:                             emacsvox-table-ui.  (line  279)
 * C-e C-t j:                             emacsvox-table-ui.  (line   71)
 * C-e C-t k:                             emacsvox-table-ui.  (line   34)
 * C-e C-t M-<:                           emacsvox-table-ui.  (line  109)
 * C-e C-t M->:                           emacsvox-table-ui.  (line   82)
-* C-e C-t M-l:                           emacsvox-table-ui.  (line  384)
-* C-e C-t M-s:                           emacsvox-table-ui.  (line  394)
+* C-e C-t M-l:                           emacsvox-table-ui.  (line  382)
+* C-e C-t M-s:                           emacsvox-table-ui.  (line  393)
 * C-e C-t n:                             emacsvox-table-ui.  (line  213)
 * C-e C-t p:                             emacsvox-table-ui.  (line  246)
 * C-e C-t Q:                             emacsvox-wizards.   (line   62)
 * C-e C-t R:                             emacsvox-table-ui.  (line  289)
-* C-e C-t r:                             emacsvox-table-ui.  (line  376)
+* C-e C-t r:                             emacsvox-table-ui.  (line  374)
 * C-e C-t s:                             emacsvox-table-ui.  (line  258)
 * C-e C-t S-<tab>:                       emacsvox-table-ui.  (line  236)
-* C-e C-t SPC:                           emacsvox-table-ui.  (line  349)
+* C-e C-t SPC:                           emacsvox-table-ui.  (line  348)
 * C-e C-t T:                             emacsvox-table-ui.  (line  108)
 * C-e C-t TAB:                           emacsvox-table-ui.  (line  201)
-* C-e C-t v:                             emacsvox-table-ui.  (line  440)
+* C-e C-t v:                             emacsvox-table-ui.  (line  439)
 * C-e C-t w:                             emacsvox-table-ui.  (line   16)
 * C-e C-t x:                             emacsvox-table-ui.  (line   24)
 * C-e C-u:                               emacsvox-feeds.     (line   45)
@@ -4845,12 +4827,12 @@ Function Index
                                                              (line   25)
 * emacsvox-gptel-speak-response:         emacsvox-gptel.     (line   18)
 * emacsvox-gptel-speak-response <1>:     emacsvox-gptel.     (line   19)
-* emacsvox-gridtext-apply:               emacsvox-gridtext.  (line   25)
-* emacsvox-gridtext-apply <1>:           emacsvox-gridtext.  (line   28)
-* emacsvox-gridtext-load:                emacsvox-gridtext.  (line   35)
-* emacsvox-gridtext-load <1>:            emacsvox-gridtext.  (line   38)
-* emacsvox-gridtext-save:                emacsvox-gridtext.  (line   45)
-* emacsvox-gridtext-save <1>:            emacsvox-gridtext.  (line   48)
+* emacsvox-gridtext-apply:               emacsvox-gridtext.  (line   18)
+* emacsvox-gridtext-apply <1>:           emacsvox-gridtext.  (line   21)
+* emacsvox-gridtext-load:                emacsvox-gridtext.  (line   31)
+* emacsvox-gridtext-load <1>:            emacsvox-gridtext.  (line   34)
+* emacsvox-gridtext-save:                emacsvox-gridtext.  (line   42)
+* emacsvox-gridtext-save <1>:            emacsvox-gridtext.  (line   45)
 * emacsvox-hangman-speak-guess:          emacsvox-entertain. (line   14)
 * emacsvox-hangman-speak-guess <1>:      emacsvox-entertain. (line   15)
 * emacsvox-hangman-speak-statistics:     emacsvox-entertain. (line   21)
@@ -6309,38 +6291,38 @@ Function Index
 * emacsvox-table-speak-column-filtered <1>: emacsvox-table-ui.
                                                              (line  323)
 * emacsvox-table-speak-column-header-and-element: emacsvox-table-ui.
-                                                             (line  331)
+                                                             (line  330)
 * emacsvox-table-speak-column-header-and-element <1>: emacsvox-table-ui.
-                                                             (line  334)
-* emacsvox-table-speak-coordinates:      emacsvox-table-ui.  (line  339)
-* emacsvox-table-speak-coordinates <1>:  emacsvox-table-ui.  (line  342)
-* emacsvox-table-speak-current-element:  emacsvox-table-ui.  (line  347)
+                                                             (line  333)
+* emacsvox-table-speak-coordinates:      emacsvox-table-ui.  (line  338)
+* emacsvox-table-speak-coordinates <1>:  emacsvox-table-ui.  (line  341)
+* emacsvox-table-speak-current-element:  emacsvox-table-ui.  (line  346)
 * emacsvox-table-speak-current-element <1>: emacsvox-table-ui.
-                                                             (line  350)
-* emacsvox-table-speak-dimensions:       emacsvox-table-ui.  (line  355)
-* emacsvox-table-speak-dimensions <1>:   emacsvox-table-ui.  (line  358)
-* emacsvox-table-speak-row-filtered:     emacsvox-table-ui.  (line  363)
-* emacsvox-table-speak-row-filtered <1>: emacsvox-table-ui.  (line  366)
+                                                             (line  349)
+* emacsvox-table-speak-dimensions:       emacsvox-table-ui.  (line  354)
+* emacsvox-table-speak-dimensions <1>:   emacsvox-table-ui.  (line  357)
+* emacsvox-table-speak-row-filtered:     emacsvox-table-ui.  (line  362)
+* emacsvox-table-speak-row-filtered <1>: emacsvox-table-ui.  (line  365)
 * emacsvox-table-speak-row-header-and-element: emacsvox-table-ui.
-                                                             (line  374)
+                                                             (line  372)
 * emacsvox-table-speak-row-header-and-element <1>: emacsvox-table-ui.
-                                                             (line  377)
-* emacsvox-table-ui-filter-load:         emacsvox-table-ui.  (line  382)
-* emacsvox-table-ui-filter-load <1>:     emacsvox-table-ui.  (line  385)
-* emacsvox-table-ui-filter-save:         emacsvox-table-ui.  (line  392)
-* emacsvox-table-ui-filter-save <1>:     emacsvox-table-ui.  (line  395)
-* emacsvox-table-ui-next-column:         emacsvox-table-ui.  (line  402)
-* emacsvox-table-ui-next-column <1>:     emacsvox-table-ui.  (line  403)
-* emacsvox-table-ui-next-row:            emacsvox-table-ui.  (line  411)
-* emacsvox-table-ui-next-row <1>:        emacsvox-table-ui.  (line  412)
-* emacsvox-table-ui-previous-column:     emacsvox-table-ui.  (line  420)
-* emacsvox-table-ui-previous-column <1>: emacsvox-table-ui.  (line  421)
-* emacsvox-table-ui-previous-row:        emacsvox-table-ui.  (line  429)
-* emacsvox-table-ui-previous-row <1>:    emacsvox-table-ui.  (line  430)
-* emacsvox-table-view-csv-buffer:        emacsvox-table-ui.  (line  438)
-* emacsvox-table-view-csv-buffer <1>:    emacsvox-table-ui.  (line  441)
-* emacsvox-table-view-csv-url:           emacsvox-table-ui.  (line  450)
-* emacsvox-table-view-csv-url <1>:       emacsvox-table-ui.  (line  451)
+                                                             (line  375)
+* emacsvox-table-ui-filter-load:         emacsvox-table-ui.  (line  380)
+* emacsvox-table-ui-filter-load <1>:     emacsvox-table-ui.  (line  383)
+* emacsvox-table-ui-filter-save:         emacsvox-table-ui.  (line  391)
+* emacsvox-table-ui-filter-save <1>:     emacsvox-table-ui.  (line  394)
+* emacsvox-table-ui-next-column:         emacsvox-table-ui.  (line  401)
+* emacsvox-table-ui-next-column <1>:     emacsvox-table-ui.  (line  402)
+* emacsvox-table-ui-next-row:            emacsvox-table-ui.  (line  410)
+* emacsvox-table-ui-next-row <1>:        emacsvox-table-ui.  (line  411)
+* emacsvox-table-ui-previous-column:     emacsvox-table-ui.  (line  419)
+* emacsvox-table-ui-previous-column <1>: emacsvox-table-ui.  (line  420)
+* emacsvox-table-ui-previous-row:        emacsvox-table-ui.  (line  428)
+* emacsvox-table-ui-previous-row <1>:    emacsvox-table-ui.  (line  429)
+* emacsvox-table-view-csv-buffer:        emacsvox-table-ui.  (line  437)
+* emacsvox-table-view-csv-buffer <1>:    emacsvox-table-ui.  (line  440)
+* emacsvox-table-view-csv-url:           emacsvox-table-ui.  (line  449)
+* emacsvox-table-view-csv-url <1>:       emacsvox-table-ui.  (line  450)
 * emacsvox-tabulated-list-next-row:      emacsvox-tabulated-list.
                                                              (line   15)
 * emacsvox-tabulated-list-next-row <1>:  emacsvox-tabulated-list.

@@ -4283,18 +4283,11 @@ File: emacsvox-reference.info,  Node: emacsvox-gridtext,  Next: emacsvox-gud,  P
 2.193 emacsvox-gridtext
 =======================
 
-Emacsvox's table browsing mode allows one to efficiently access content
-that is tabular in nature.  That module also provides functions for
-inferring table structure where possible.  Often, such structure is hard
-to infer automatically -but might be known to the user e.g.  treat
-columns 1 through 30 as one column of a table and so on.  This module
-allows the user to specify a conceptual grid that is "overlaid" on the
-region of text to turn it into a table for tabular browsing.  For now,
-elements of the grid are "one line" high -but that may change in the
-future if necessary.  This module is useful for browsing structured text
-files and the output from programs that tabulate their output.  It's
-also useful for handling multicolumn text.  The "grid" is specified as a
-list of (start end) tuples..
+Use Gridtext to browse fixed-width text as a table.  Select the rows,
+then give the character positions of the separators.  Count from one on
+each line.  For example, (4 11) skips characters 4 and 11 and creates
+three columns.  On a short line, the final value stays in its column and
+later cells are empty.
 
 2.193.1 Emacsvox-Gridtext Commands
 ----------------------------------
@@ -4305,7 +4298,10 @@ list of (start end) tuples..
  -- Command: emacsvox-gridtext-apply (start end grid)
      ‘C-e # a’
 
-     Apply grid to region.
+     Browse the region from START to END as a table using GRID.
+     Enter separator positions in increasing order, counting characters
+     from one on each line.  For example, (4 11) skips characters 4 and
+     11 and creates three columns.  Use () for a single column.
 
      (fn START END GRID)
 
@@ -4315,7 +4311,8 @@ list of (start end) tuples..
  -- Command: emacsvox-gridtext-load (file)
      ‘C-e # l’
 
-     Load saved grid settings.
+     Load grid settings from FILE.
+     Choose a file you trust.  This command loads it as Emacs Lisp.
 
      (fn FILE)
 

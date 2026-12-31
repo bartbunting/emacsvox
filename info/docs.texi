@@ -14637,23 +14637,11 @@ Re-read the last gptel response.
 @node emacsvox-gridtext
 @section emacsvox-gridtext
 
-Emacsvox's table browsing mode allows one to
-efficiently access  content that is tabular in nature.
-That module also provides functions for inferring table
-structure where possible.
-Often, such structure is hard to infer automatically
---but might be known to the user
-e.g. treat columns 1 through 30 as one column of a table
-and so on.
-This module allows the user to specify a conceptual grid
-that is "overlaid" on the region of text to turn it into
-a table for tabular browsing. For now, elements of the
-grid are "one line" high --but that may change in the
-future if necessary. This module is useful for browsing
-structured text files and the output from programs that
-tabulate their output.
-It's also useful for handling multicolumn text.
-The "grid" is specified as a list of (start end) tuples..
+Use Gridtext to browse fixed-width text as a table.  Select the
+rows, then give the character positions of the separators.  Count
+from one on each line.  For example, (4 11) skips characters 4
+and 11 and creates three columns.  On a short line, the final
+value stays in its column and later cells are empty.
 
 @subsection Emacsvox-Gridtext Commands
 
@@ -14667,7 +14655,10 @@ The "grid" is specified as a list of (start end) tuples..
 @findex emacsvox-gridtext-apply
 
 @format
-Apply grid to region.
+Browse the region from START to END as a table using GRID.
+Enter separator positions in increasing order, counting characters
+from one on each line.  For example, (4 11) skips characters 4 and
+11 and creates three columns.  Use () for a single column.
 
 (fn START END GRID)
 @end format
@@ -14683,7 +14674,8 @@ Apply grid to region.
 @findex emacsvox-gridtext-load
 
 @format
-Load saved grid settings.
+Load grid settings from FILE.
+Choose a file you trust.  This command loads it as Emacs Lisp.
 
 (fn FILE)
 @end format
@@ -24173,8 +24165,7 @@ Speak  both row and column header and table element
 @findex emacsvox-table-speak-column-filtered
 
 @format
-Speaks a table column after applying a specified column filter.
-Optional prefix arg prompts for a new filter.
+Read the filtered column.  With PREFIX, edit its filter first.
 
 (fn &optional PREFIX)
 @end format
@@ -24246,8 +24237,7 @@ Speak current table dimensions.
 @findex emacsvox-table-speak-row-filtered
 
 @format
-Speaks a table row after applying a specified row filter.
-Optional prefix arg prompts for a new filter.
+Read the filtered row.  With PREFIX, edit its filter first.
 
 (fn &optional PREFIX)
 @end format
@@ -24277,7 +24267,8 @@ Speak  row header and table element
 @findex emacsvox-table-ui-filter-load
 
 @format
-Load saved filter settings.
+Load filter settings from FILE.
+Choose a file you trust.  This command loads it as Emacs Lisp.
 
 (fn FILE)
 @end format
@@ -24366,8 +24357,7 @@ The source buffer is preserved.
 @findex emacsvox-table-view-csv-url
 
 @format
-Process a csv (comma separated values) data at  ‘URL’.
-The processed  data is  presented using emacsvox table navigation.
+Browse CSV data from URL in BUFFER-NAME or a new CSV Data Table.
 
 (fn URL &optional BUFFER-NAME)
 @end format
