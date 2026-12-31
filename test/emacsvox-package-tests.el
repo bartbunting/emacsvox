@@ -836,5 +836,50 @@
                 (should (string-search "(PearsLocal)" (answer ?n)))))))
       (delete-directory dir))))
 
+(ert-deftest emacsvox-package-obsolete-reports-only-new-deletion-marks ()
+  "Marking obsolete versions keeps point.  Repeating it makes no new marks."
+  (let* ((package--initialized t) (package-archives nil)
+         (package-alist nil) (package-archive-contents nil)
+         (package-selected-packages '(PearsLocal MutePeach))
+         (package-user-dir temporary-file-directory))
+    (dolist (name package-selected-packages)
+      (push (cons name (mapcar (lambda (v)
+                                 (package-desc-create :name name :version (list v)
+                                                      :kind 'single :dir package-user-dir
+                                                      :summary "Example"))
+                               '(123 122 121)))
+            package-alist))
+    (with-temp-buffer
+      (package-menu-mode)
+      (setq tabulated-list-sort-key nil
+            tabulated-list-entries
+            (mapcar #'package-menu--print-info-simple
+                    (cl-loop for packages in package-alist append (cdr packages))))
+      (tabulated-list-print)
+      (emacsvox-test--package-mark-words)
+      (forward-line)
+      (package-menu-mark-delete)
+      (let* ((pos (point)) (cmd (key-binding "~"))
+             (out (emacsvox-test--command-output cmd))
+             (wire (car out)))
+        (should (= pos (point)))
+        (should (= 1 (length (cadr out))))
+        (should (string-search "/mark-object." wire))
+        (should (string-search "Marked for deletion" wire))
+        (should (string-search "3 versions" wire))
+        (should-not (string-match-p "Mute\\|123" wire))
+        (should (string-search "121" wire))
+        (should (string-search "122" wire))
+        (emacsvox-test--check-live-only out "Pears")
+        (emacsvox-test--check-live-only out "Peach")
+        (should-not (cadr (emacsvox-test--command-output cmd)))
+        (should (= pos (point)))
+        (package-menu-mark-unmark)
+        (let ((again (emacsvox-test--command-output cmd)))
+          (should (= 1 (length (cadr again))))
+          (should (string-search "121" (car again)))
+          (should-not (string-match-p "versions\\|122\\|Pears" (car again)))
+          (emacsvox-test--check-live-only again "Peach"))))))
+
 (provide 'emacsvox-package-tests)
 ;;; emacsvox-package-tests.el ends here

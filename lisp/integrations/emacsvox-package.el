@@ -390,17 +390,22 @@ that Package Menu reports while progress messages are silent."
 (defvar emacsvox-package--upgrade-marks nil
   "Cons of packages flagged for installation and deletion during U.")
 
-(defun emacsvox-package--mark-report (position flag)
-  "Read the change to FLAG at POSITION before the next row."
+(defun emacsvox-package--mark-report (position flag &optional versions)
+  "Read the change to FLAG at POSITION, naming VERSIONS for a bulk mark."
   (let* ((cleared (eq flag ?\s))
          (action (pcase flag
                    (?I "Marked for installation.")
                    (?D "Marked for deletion.")
                    (_ "Unmarked")))
-         ;; Delete moves back to the row it clears.  The line already names it.
-         (text (if (= position (line-beginning-position)) action
+         (text (cond
+                (versions
                  (concat action " "
-                         (save-excursion (goto-char position) (emacsvox-package--field 0))))))
+                         (when (cdr versions) (format "%d versions. " (length versions)))
+                         (string-join versions ", ")))
+                ;; Delete moves back to the row it clears.  The line already names it.
+                ((= position (line-beginning-position)) action)
+                (t (concat action " "
+                           (save-excursion (goto-char position) (emacsvox-package--field 0)))))))
     (emacsvox-aural-submit
      (propertize (emacsvox-aural--replay-copy text t)
                  emacsvox-aural-object-property (list 'package position))
@@ -410,6 +415,29 @@ that Package Menu reports while progress messages are silent."
      :interruption-policy 'lane
      :compatibility-actions
      (list (emacsvox-aural-compatibility-icon (if cleared 'deselect-object 'mark-object))))))
+
+(defun emacsvox-package--obsolete (original &rest args)
+  "Read only versions newly flagged for deletion by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'package-menu-mark-obsolete-for-deletion))
+      (apply original args)
+    ;; The command replaces fixed-width tags in place and keeps point.
+    (let ((before (make-hash-table :test #'eql)) first versions)
+      (save-match-data
+        (save-excursion
+          (goto-char (point-min))
+          (while (re-search-forward "^D" nil t) (puthash (pos-bol) t before))))
+      (prog1 (apply original args)
+        (save-match-data
+          (save-excursion
+            (goto-char (point-min))
+            (while (re-search-forward "^D" nil t)
+              (when (and (not (gethash (pos-bol) before)) (tabulated-list-get-entry))
+                (unless first (setq first (pos-bol)))
+                (push (concat (emacsvox-package--field 0) " " (emacsvox-package--field 1))
+                      versions)))))
+        (when first (emacsvox-package--mark-report first ?D (nreverse versions)))))))
+
+(advice-add 'package-menu-mark-obsolete-for-deletion :around #'emacsvox-package--obsolete)
 
 (defun emacsvox-package--change-mark (command original args)
   "Report the effect of COMMAND when calling ORIGINAL with ARGS."
