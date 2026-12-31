@@ -670,8 +670,8 @@ Leave a failed section jump's diagnostic audible."
 
 ;;;  Section Toggle:
 
-(defun emacsvox-magit--present-visibility (target &optional section)
-  "Present the resulting visibility of SECTION after TARGET."
+(defun emacsvox-magit--present-visibility (target &optional section closing)
+  "Present visibility after TARGET, including CLOSING children of an open SECTION."
   (let* ((section (or section (magit-current-section)))
          (hidden (emacsvox-magit--section-value section 'hidden))
          (children (emacsvox-magit--section-value section 'children))
@@ -680,7 +680,7 @@ Leave a failed section jump's diagnostic audible."
                         (if-let* ((children
                                    (emacsvox-magit--section-value node 'children)))
                             (mapcan #'leaves children)
-                          (when (emacsvox-magit--section-value node 'content)
+                          (when (magit-section-content-p node)
                             (list node)))))
             (mapcan #'leaves children)))
          (hidden-bodies
@@ -697,10 +697,13 @@ Leave a failed section jump's diagnostic audible."
       (emacsvox-magit-section-facts
        target section 'visibility-changed (if hidden 'folded 'expanded))
       (list :vcs-operation target))
-     'state-change (if hidden 'close-object 'open-object))))
+     'state-change (if (or hidden closing) 'close-object 'open-object))))
 
 (defconst emacsvox-magit--visibility-targets
   '(magit-section-hide
+    magit-section-show
+    magit-section-hide-children
+    magit-section-toggle-children
     magit-section-toggle
     magit-section-cycle
     magit-section-cycle-global
@@ -725,16 +728,16 @@ Leave a failed section jump's diagnostic audible."
 Magit can change a heading's hidden flag even when it has no body."
   (let (folded)
     (cl-labels ((record (node)
-                  (when (and (emacsvox-magit--section-value node 'hidden)
-                             (magit-section-content-p node))
+                  (when (and (magit-section-content-p node)
+                             (magit-section-hidden node))
                     (push node folded))))
-      (if (memq target '(magit-section-hide magit-section-toggle))
+      (if (memq target '(magit-section-hide magit-section-show magit-section-toggle))
           (record section)
         (magit-map-sections #'record section)))
     folded))
 
-(defun emacsvox-magit--present-fold (target section)
-  "Present the visibility change made by TARGET to SECTION."
+(defun emacsvox-magit--present-fold (target section &optional closing)
+  "Present TARGET's effect on SECTION, including CLOSING child sections."
   (cond
    ((eq target 'magit-section-hide)
     (emacsvox-magit--submit-actions
@@ -757,7 +760,7 @@ Magit can change a heading's hidden flag even when it has no body."
       (emacsvox-magit-present-line
        (if hidden 'close-object 'open-object)
        'state-change target section 'visibility-changed (if hidden 'folded 'expanded))))
-   (t (emacsvox-magit--present-visibility target section))))
+   (t (emacsvox-magit--present-visibility target section closing))))
 
 (defun emacsvox-magit--call-visibility (original target arguments)
   "Call ORIGINAL with ARGUMENTS and describe what TARGET changed."
@@ -780,11 +783,16 @@ Magit can change a heading's hidden flag even when it has no body."
            (before (and tree (emacsvox-magit--hidden-bodies tree target))))
       (prog1 (apply original arguments)
         (when (and tree (eq buffer (current-buffer)))
-          (cond
-           ((not (equal before (emacsvox-magit--hidden-bodies tree target)))
-            (emacsvox-magit--present-fold target section))
-           ((/= start (point))
-            (emacsvox-magit-present-line 'select-object 'navigation target)))))))))
+          (let ((after (emacsvox-magit--hidden-bodies tree target)))
+            (cond
+             ((not (equal before after))
+              (emacsvox-magit--present-fold
+               target section
+               (and (memq target '(magit-section-hide-children magit-section-toggle-children
+                                   magit-section-show-children magit-section-show-headings))
+                    (> (length after) (length before)))))
+             ((/= start (point))
+              (emacsvox-magit-present-line 'select-object 'navigation target))))))))))
 
 (cl-loop
  for target in emacsvox-magit--visibility-targets
