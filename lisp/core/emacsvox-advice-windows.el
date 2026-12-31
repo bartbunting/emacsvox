@@ -42,6 +42,7 @@
                   (module text facts occasion &optional icon))
 (declare-function emacsvox-aural--buffer-entry-facts "emacsvox-aural-provider-workflows"
                   (buffer))
+(declare-function emacsvox--present-code-line "emacsvox-advice-editing" (module icon &optional phase))
 
 (defun emacsvox--speak-scrolled-window ()
   "Read the selected window at its actual size and scroll position."
@@ -64,15 +65,19 @@ on a second call.  Remember Emacs's choice during the command."
                   (ems-interactive-p command)))
         (apply original arguments)
       (let* ((selector (symbol-function 'other-window-for-scrolling))
-             target
+             target start offset
              (result
               (cl-letf (((symbol-function 'other-window-for-scrolling)
                          (lambda ()
                            (let ((window (funcall selector)))
-                             (unless target (setq target window))
+                             (when (and (not target) (window-live-p window))
+                               (setq target window start (window-start window)
+                                     offset (window-vscroll window t)))
                              window))))
                 (apply original arguments))))
-        (when (window-live-p target)
+        (when (and (window-live-p target)
+                   (or (/= start (window-start target))
+                       (/= offset (window-vscroll target t))))
           (with-selected-window target (emacsvox--speak-scrolled-window)))
         result))))
 
@@ -139,12 +144,17 @@ Consume the interactive marker before cleanup can kill related buffers."
 
 (defvar emacsvox-last-message)
 
+(defconst emacsvox--window-selection-commands
+  '(other-window other-window-backward other-frame
+    next-window-any-frame previous-window-any-frame
+    next-multiframe-window previous-multiframe-window))
+
 (defun emacsvox--advice-other-window-around (original &rest arguments)
   "Announce the window selected by ORIGINAL with ARGUMENTS.
 Keep a boundary message audible.  With message speech off, review
 the unchanged window without playing a selection cue."
   (let ((target ems--interactive-fn-name))
-    (if (not (and (memq target '(other-window other-window-backward))
+    (if (not (and (memq target emacsvox--window-selection-commands)
                   (ems-interactive-p target)))
         (apply original arguments)
       (let ((start (selected-window)) reported)
@@ -184,15 +194,29 @@ the unchanged window without playing a selection cue."
     (when interactivep (emacsvox--present-displayed-window window 'core))
     window))
 
-(defun emacsvox--advice-make-frame-command-after (&rest _)
-  "Announce interactively creating a frame."
-  (when (ems-interactive-p 'make-frame-command)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
+(defun emacsvox--advice-make-frame-command-around (original &rest arguments)
+  "Read the frame returned by ORIGINAL with ARGUMENTS, preserving focus."
+  (let* ((interactivep (ems-interactive-p 'make-frame-command))
+         (frame (apply original arguments)))
+    (when (and interactivep (frame-live-p frame))
+      (with-selected-frame frame (emacsvox-speak--window-destination 'open-object)))
+    frame))
 
-(defun emacsvox--advice-move-to-window-line-after (&rest _)
-  "Speak after interactively moving within a window."
-  (when (ems-interactive-p 'move-to-window-line)
-    (emacsvox-icon 'large-movement) (emacsvox-speak-line)))
+(defvar emacsvox--moving-to-window-line nil
+  "Non-nil while a window line command handles its own destination.")
+
+(defun emacsvox--advice-move-to-window-line-around (original &rest arguments)
+  "Read the line reached by ORIGINAL with ARGUMENTS once.
+The middle step of M-r calls the line command interactively.  The
+other steps call it from Lisp."
+  (if (or emacsvox--moving-to-window-line
+          (not (or (ems-interactive-p 'move-to-window-line-top-bottom)
+                   (ems-interactive-p 'move-to-window-line))))
+      (apply original arguments)
+    (let ((emacsvox--moving-to-window-line t) (start (point)))
+      (prog1 (apply original arguments)
+        (unless (= start (point))
+          (emacsvox--present-code-line 'core 'large-movement 'before))))))
 
 (defun emacsvox--advice-rename-buffer-after (&rest _)
   "Speak the mode line after interactively renaming a buffer."

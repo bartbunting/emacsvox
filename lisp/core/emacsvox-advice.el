@@ -1381,12 +1381,12 @@ Pass ARGUMENTS through to the composer."
   (emacsvox-speak--window-destination 'window-resize t))
 
 ;; Advice on `other-window-backward' waits for its definition on Emacs 30.
-(dolist (target '(other-window other-window-backward))
+(dolist (target emacsvox--window-selection-commands)
   (advice-add target :around #'emacsvox--advice-other-window-around
               '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
-    (next-window-any-frame previous-window-any-frame switch-to-buffer-other-window)
+    (switch-to-buffer-other-window)
     "Announce the selected window before its buffer status."
   (emacsvox-speak--window-destination 'select-object))
 
@@ -1396,7 +1396,7 @@ Pass ARGUMENTS through to the composer."
   (emacsvox-speak--window-destination 'open-object))
 
 (emacsvox-advice--define-interactive-after-advice
-    (other-frame switch-to-prev-buffer switch-to-next-buffer
+    (switch-to-prev-buffer switch-to-next-buffer
                  switch-to-buffer bury-buffer next-buffer previous-buffer
                  switch-to-buffer-other-frame)
     "Announce a change of selected buffer or frame."
@@ -1415,12 +1415,12 @@ Pass ARGUMENTS through to the composer."
  '((name . emacsvox)))
 
 (advice-add
- 'make-frame-command :after #'emacsvox--advice-make-frame-command-after
+ 'make-frame-command :around #'emacsvox--advice-make-frame-command-around
  '((name . emacsvox)))
 
-(advice-add
- 'move-to-window-line :after #'emacsvox--advice-move-to-window-line-after
- '((name . emacsvox)))
+(dolist (target '(move-to-window-line move-to-window-line-top-bottom))
+  (advice-add target :around #'emacsvox--advice-move-to-window-line-around
+              '((name . emacsvox))))
 
 (advice-add
  'rename-buffer :after #'emacsvox--advice-rename-buffer-after

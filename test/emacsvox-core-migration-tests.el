@@ -182,8 +182,7 @@
     scroll-up scroll-down scroll-up-command scroll-down-command
     scroll-up-line scroll-down-line
     quit-window
-    other-frame find-file-other-window
-    next-window-any-frame previous-window-any-frame
+    find-file-other-window
     switch-to-prev-buffer switch-to-next-buffer
     switch-to-buffer switch-to-buffer-other-window bury-buffer
     next-buffer previous-buffer switch-to-buffer-other-frame
@@ -231,6 +230,11 @@
     (untabify :after emacsvox--advice-untabify-after)
     (other-window :around emacsvox--advice-other-window-around)
     (other-window-backward :around emacsvox--advice-other-window-around)
+    (next-window-any-frame :around emacsvox--advice-other-window-around)
+    (previous-window-any-frame :around emacsvox--advice-other-window-around)
+    (next-multiframe-window :around emacsvox--advice-other-window-around)
+    (previous-multiframe-window :around emacsvox--advice-other-window-around)
+    (other-frame :around emacsvox--advice-other-window-around)
     (scroll-other-window :around emacsvox--advice-scroll-other-window-around)
     (scroll-other-window-up :around emacsvox--advice-scroll-other-window-around)
     (scroll-other-window-down :around emacsvox--advice-scroll-other-window-around)
@@ -239,9 +243,9 @@
     (display-buffer :around emacsvox--advice-display-buffer-around)
     (rename-buffer :after emacsvox--advice-rename-buffer-after)
     (rename-uniquely :after emacsvox--advice-rename-uniquely-after)
-    (make-frame-command :after emacsvox--advice-make-frame-command-after)
-    (move-to-window-line :after
-     emacsvox--advice-move-to-window-line-after)
+    (make-frame-command :around emacsvox--advice-make-frame-command-around)
+    (move-to-window-line :around emacsvox--advice-move-to-window-line-around)
+    (move-to-window-line-top-bottom :around emacsvox--advice-move-to-window-line-around)
     (delete-other-windows :around
      emacsvox--advice-delete-other-windows-around)
     (split-window-vertically :after
@@ -695,6 +699,7 @@
 
 (ert-deftest emacsvox-speak-windows-scroll-other-window-uses-visible-range ()
   "Read the scrolled window without resizing it or asking for another target."
+  (require 'emacsvox-test-speech)
   (save-window-excursion
     (delete-other-windows)
     (with-temp-buffer
@@ -712,6 +717,9 @@
                  (other-window-scroll-default
                   (lambda () (if (= (cl-incf calls) 1) target origin))))
             (setq events nil)
+            (should-not (cadr (emacsvox-test--command-output (car step) 0)))
+            (should (= 1 calls))
+            (setq calls 0)
             (cl-letf (((symbol-function 'tts--speak)
                        (lambda (text)
                          (push (list text (selected-window) emacsvox-aural-submission-occasion)
@@ -1243,6 +1251,65 @@
      (equal
       (nreverse events)
       '((icon window-resize) speak-mode-line)))))
+
+(ert-deftest emacsvox-core-window-line-speaks-each-real-step-once ()
+  "Check the direct command, the M-r cycle, prefixes and unchanged point."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (dotimes (i 150) (insert (format "Row%03d\n" i)))
+      (goto-char 1)
+      (set-window-start nil 1)
+      (redisplay t)
+      (let ((recenter-positions '(middle top bottom)) (recenter-last-op nil)
+            (last-command 'move-to-window-line-top-bottom) (scroll-margin 0))
+        (should-not (cadr (emacsvox-test--command-output 'move-to-window-line 0)))
+        (dolist (step '((move-to-window-line 3) (move-to-window-line-top-bottom 5)
+                        (move-to-window-line-top-bottom) (move-to-window-line-top-bottom)
+                        (move-to-window-line-top-bottom)))
+          (let* ((start (point)) (out (apply #'emacsvox-test--command-output step))
+                 (wire (car out)) (row (buffer-substring (line-beginning-position)
+                                                         (line-end-position))))
+            (should-not (= start (point)))
+            (should (= 1 (length (cadr out))))
+            (should (< (string-search "s\n" wire) (string-search "/large-movement." wire)
+                       (string-search row wire)))))))))
+
+(ert-deftest emacsvox-core-graphical-frame-destination-and-selection ()
+  "Read the new frame, keep focus and cue actual cross-frame moves once."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (let* ((destination (current-buffer)) (home (selected-frame)) created
+             (after-make-frame-functions
+              (list (lambda (frame)
+                      (setq created frame)
+                      (set-window-buffer (frame-selected-window frame) destination)))))
+        (setq-local mode-line-format "Orchard" header-line-format nil)
+        (switch-to-buffer (other-buffer))
+        (unwind-protect
+            (progn
+              (let ((wire (car (emacsvox-test--command-output 'make-frame-command))))
+                (should (frame-live-p created))
+                (should (eq home (selected-frame)))
+                (should (< (string-search "s\n" wire) (string-search "/open-object." wire)
+                           (string-search "orchard" wire))))
+              (should-not (string-search "/select-object."
+                                         (car (emacsvox-test--command-output 'other-frame 0))))
+              (dolist (cmd '(other-frame next-window-any-frame previous-window-any-frame
+                             next-multiframe-window previous-multiframe-window))
+                (select-frame home)
+                (let* ((wire (car (emacsvox-test--command-output cmd)))
+                       (cue (string-search "/select-object." wire)))
+                  (should (eq created (selected-frame)))
+                  (should (< cue (string-search "orchard" wire)))
+                  (should-not (string-search "/select-object." wire (1+ cue))))))
+          (select-frame home)
+          (when (frame-live-p created) (delete-frame created)))))))
 
 (ert-deftest emacsvox-core-graphical-window-boundary-keeps-the-message ()
   "Give the native boundary message once per request, including a full cycle."
