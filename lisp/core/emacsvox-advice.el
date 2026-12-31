@@ -712,10 +712,14 @@ When on a close delimiter, speak matching delimiter after a small delay. "
   (let ((emacsvox-aural-submission-module
          (or emacsvox-aural-submission-module emacsvox-aural-module 'core)))
     (emacsvox--speak-scrolled-window)
-    (tts-notify
-     (propertize
-      (concat (emacsvox-speak--position-percentage) " ")
-      'personality 'voice-smoothen))))
+    ;; On a shared speaker the second stop would discard the page.
+    (let ((tts-stop-immediately
+           (and tts-stop-immediately
+                (not (eq tts-speaker-process (tts-notify-process))))))
+      (tts-notify
+       (propertize
+        (concat (emacsvox-speak--position-percentage) " ")
+        'personality 'voice-smoothen)))))
 
 ;;;  Advise modify case commands to speak
 

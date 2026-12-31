@@ -779,6 +779,28 @@
             (should (eq (get-text-property 0 'personality (caar events))
                         'voice-smoothen))))))))
 
+(ert-deftest emacsvox-speak-windows-scroll-keeps-the-page-on-a-shared-speaker ()
+  "The percentage must not cancel the cue and visible text it follows."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (dotimes (row 200) (insert (format "row%03d\n" row)))
+      (cl-letf (((symbol-function 'tts-notify-process) (lambda () tts-speaker-process)))
+        (dolist (command '(scroll-up-command scroll-up scroll-up-line
+                           scroll-down-command scroll-down scroll-down-line))
+          (ert-info ((symbol-name command))
+            (goto-char 491)
+            (set-window-start (selected-window) 421)
+            (redisplay t)
+            (let* ((wire (car (emacsvox-test--command-output command 1)))
+                   (cue (string-search "/scroll." wire))
+                   (row (string-search "row070" wire))
+                   (percent (string-search "35%" wire)))
+              (should (and cue row percent (< cue row percent)))
+              (should-not (string-search "s\n" wire cue)))))))))
+
 (ert-deftest emacsvox-core-untabify-advice-uses-explicit-region-arguments ()
   "Untabify cleanup replaces nonbreaking spaces inside its advised region."
   (with-temp-buffer
