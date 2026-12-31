@@ -1322,6 +1322,115 @@ Magit still supplies the actual text and runs the normal copy command."
                   (search-forward value (pos-eol) t))
             (cons (match-beginning 0) (match-end 0))))))))
 
+(defun emacsvox-magit--heading-value (section)
+  "Read SECTION's value with any marks on the displayed label."
+  (let ((value (emacsvox-magit--section-value section 'value))
+        (bounds (emacsvox-magit--section-value-bounds section)))
+    (if bounds (emacsvox--protect-choice-text value (car bounds) (cdr bounds)) value)))
+
+(declare-function magit-section-ident "ext:magit-section" (section))
+(declare-function magit-get-section "ext:magit-section" (ident &optional root))
+
+(defun emacsvox-magit--marked-rows ()
+  "Return the starts of marked rows in a Magit status buffer.
+Skip unmarked text in one step even when the diff has many faces."
+  (save-excursion
+    (let ((end (point-max)) (rows (make-hash-table :test #'eql)))
+      (cl-labels ((remember (start limit)
+                    (goto-char start)
+                    (while (< (point) limit)
+                      (puthash (pos-bol) t rows)
+                      (forward-line 1))))
+        (dolist (property '(secret emacsvox--overlay-secret emacsvox-aural--password-source))
+          (let ((pos (point-min)) from)
+            (while (setq from (text-property-not-all pos end property nil))
+              (setq pos (next-single-property-change from property nil end))
+              (remember from pos))))
+        (dolist (overlay (overlays-in (point-min) end))
+          (when (overlay-get overlay 'secret)
+            (remember (max (point-min) (overlay-start overlay))
+                      (min end (overlay-end overlay))))))
+      (hash-table-keys rows))))
+
+(defun emacsvox-magit--row-mask (start)
+  "Identify the section and range of marked text on the row at START."
+  (save-excursion
+    (goto-char start)
+    (when-let* ((section (get-text-property start 'magit-section))
+                (heading (emacsvox-magit--section-value section 'start))
+                ((<= (point-min) heading start)))
+      (let* ((id (magit-section-ident section))
+             (file (and (= start heading) (eq (caar id) 'file)
+                        (emacsvox-magit--section-value-bounds section)))
+             (from (or (car file) start)) (to (or (cdr file) (pos-eol))))
+        (list id (unless file (count-lines heading start))
+              (emacsvox--plain-copy-source from to))))))
+
+(defun emacsvox-magit--restore-row (id line text)
+  "Restore marks on TEXT at LINE in section ID after a status refresh.
+A nil LINE means the file name, whose status prefix can change."
+  (let ((section (magit-get-section id)))
+    ;; A file or hunk can have moved from the worktree to the index or back.
+    (when (and (not section) (assq 'file id))
+      (let ((group (cl-find-if (lambda (part) (memq (car part) '(unstaged staged untracked)))
+                               id)))
+        (when group
+          (setq section
+                (cl-loop for next in (if (eq (car group) 'staged)
+                                         '(unstaged untracked) '(staged))
+                         thereis (magit-get-section (cl-subst (list next) group id)))))))
+    (when-let* ((start (emacsvox-magit--section-value section 'start))
+                ((<= (point-min) start (point-max))))
+      (save-excursion
+        (goto-char start)
+        (when-let* ((range (if line
+                              (and (zerop (forward-line line))
+                                   (eq (get-text-property (point) 'magit-section) section)
+                                   (cons (point) (pos-eol)))
+                            (emacsvox-magit--section-value-bounds section)))
+                    ((equal text (buffer-substring-no-properties (car range) (cdr range)))))
+          (emacsvox--restore-inserted-masks (car range) (emacsvox-aural--mask-passwords text)))))))
+
+(defvar-local emacsvox-magit--untracked-names nil
+  "Marked file names waiting for Magit to draw a collapsed untracked list.")
+
+(defun emacsvox-magit--untracked-pending-p ()
+  "Check whether the untracked list still needs to draw its rows."
+  (emacsvox-magit--section-value (magit-get-section '((untracked) (status))) 'washer))
+
+(defun emacsvox-magit--refresh-status (original &rest arguments)
+  "Keep marked rows when ORIGINAL rebuilds a status buffer with ARGUMENTS."
+  (if (not (and (derived-mode-p 'magit-status-mode) (bound-and-true-p magit-root-section)))
+      (apply original arguments)
+    (let* ((rows (delq nil (mapcar #'emacsvox-magit--row-mask (emacsvox-magit--marked-rows))))
+           (names (and emacsvox-magit--untracked-names (emacsvox-magit--untracked-pending-p)
+                       emacsvox-magit--untracked-names))
+           (source (current-buffer))
+           (untracked (symbol-function 'magit-list-untracked-files))
+           deferred)
+      (dolist (row rows)
+        (when (and (null (cadr row)) (emacsvox-aural--marked-string-p (nth 2 row)))
+          (push (nth 2 row) names)))
+      ;; Magit reads the file list on refresh but can defer inserting its
+      ;; rows until expansion.  Keep only names still present in that list.
+      (prog1
+          (if (not names)
+              (apply original arguments)
+            (cl-letf (((symbol-function 'magit-list-untracked-files)
+                       (lambda (&rest args)
+                         (let ((files (apply untracked args)))
+                           (if (not (eq source (current-buffer))) files
+                             (mapcar (lambda (file)
+                                       (if-let* ((name (car (member file names))))
+                                           (progn (push name deferred) name)
+                                         file))
+                                     files))))))
+              (apply original arguments)))
+        (setq emacsvox-magit--untracked-names
+              (and deferred (emacsvox-magit--untracked-pending-p) deferred))
+        (dolist (row rows)
+          (apply #'emacsvox-magit--restore-row row))))))
+
 (defun emacsvox-magit--section-copy-source (prefix)
   "Return the protected source of a section copy with PREFIX."
   (if (use-region-p)
@@ -1331,9 +1440,9 @@ Magit still supplies the actual text and runs the normal copy command."
                 ;; The revision at a branch tip has different text from the name.
                 ((or prefix (not (memq (emacsvox-magit--section-value section 'type)
                                        '(branch tag)))))
-                (bounds (emacsvox-magit--section-value-bounds section))
-                ((emacsvox-aural--masked-completion-p (car bounds) (cdr bounds))))
-      (emacsvox--plain-copy-source (car bounds) (cdr bounds)))))
+                (value (emacsvox-magit--heading-value section))
+                ((emacsvox-aural--marked-string-p value)))
+      value)))
 
 (defvar magit-revision-stack)
 
@@ -1755,7 +1864,7 @@ Only present the invocation that applies the transient's selected values."
             (car arguments))
            ((eq scope 'files) (magit-region-values nil t))
            ((eq scope 'file)
-            (list (emacsvox-magit--section-value section 'value)))
+            (list (emacsvox-magit--heading-value section)))
            ((memq target '(magit-file-stage magit-file-unstage))
             (list (or (and (boundp 'magit-buffer-file-name)
                            magit-buffer-file-name)
@@ -2111,7 +2220,8 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
         (advice-add target :around function '((name . emacsvox))))))
   (dolist
       (entry
-       '((magit-setup-buffer-internal
+       '((magit-refresh-buffer emacsvox-magit--refresh-status)
+         (magit-setup-buffer-internal
           emacsvox--advice-magit-setup-buffer-internal-around)
          (magit-display-buffer
           emacsvox--advice-magit-display-buffer-around)

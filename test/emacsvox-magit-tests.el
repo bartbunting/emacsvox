@@ -2554,6 +2554,65 @@
                 (oref (magit-current-section) type)))
     (should-not (plist-get facts :states))))
 
+(ert-deftest emacsvox-magit-status-refresh-keeps-the-mark-on-the-same-file-and-hunk ()
+  (save-window-excursion
+    (emacsvox-magit-test--with-repository
+      (write-region "initial\n" nil "other.txt" nil 'silent)
+      (emacsvox-magit-test--git "add" "other.txt")
+      (emacsvox-magit-test--git "commit" "-qm" "Second file")
+      (dolist (file '("sample.txt" "other.txt"))
+        (write-region "Pears\n" nil file nil 'silent))
+      (let ((magit-inhibit-refresh nil))
+        (switch-to-buffer (magit-status-setup-buffer directory))
+        (cl-labels
+            ((file (name state)
+               (let ((section (magit-get-section (list (cons 'file name) (list state) '(status)))))
+                 (should section)
+                 (magit-section-show section)
+                 (goto-char (oref section start))))
+             (review ()
+               (emacsvox-aural--feedback-copy
+                (emacsvox-aural-source-substring (pos-bol) (pos-eol)))))
+          (file "sample.txt" 'unstaged)
+          (save-excursion
+            (search-forward "sample")
+            (overlay-put (make-overlay (- (point) 6) (point)) 'secret t)
+            (search-forward "+Pears")
+            (overlay-put (make-overlay (- (point) 5) (point)) 'secret t))
+          (dolist (step '((magit-refresh unstaged) (magit-stage staged) (magit-unstage unstaged)))
+            (call-interactively (car step))
+            (file "sample.txt" (cadr step))
+            (should (string-search "sample.txt" (emacsvox-magit--line-content)))
+            (should (string-search ".txt" (review)))
+            (should-not (string-search "sample" (review)))
+            (save-excursion
+              (search-forward "+Pears")
+              (should-not (string-search "Pears" (review)))
+              (file "other.txt" 'unstaged)
+              (search-forward "+Pears")
+              (should (string-search "Pears" (review))))))))))
+
+(ert-deftest emacsvox-magit-status-restores-a-lazily-drawn-untracked-file ()
+  (save-window-excursion
+    (emacsvox-magit-test--with-repository
+      (write-region "new\n" nil "Pears.txt" nil 'silent)
+      (emacsvox-magit-test--git "add" "Pears.txt")
+      (let ((magit-inhibit-refresh nil))
+        (switch-to-buffer (magit-status-setup-buffer directory))
+        (goto-char (oref (magit-get-section '((file . "Pears.txt") (staged) (status))) start))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+        (call-interactively 'magit-unstage)
+        (magit-refresh)
+        (let ((section (magit-get-section '((untracked) (status)))))
+          (should (oref section hidden))
+          (should-not (oref section children))
+          (magit-section-show section))
+        (goto-char (oref (magit-get-section '((file . "Pears.txt") (untracked) (status))) start))
+        (let ((content (emacsvox-magit--line-content)))
+          (should (string-search "Pears.txt" content))
+          (should-not (string-search "Pears" (emacsvox-aural--feedback-copy content))))))))
+
 (ert-deftest emacsvox-magit-real-staging-speaks-next-file-and-final-destination ()
   "Staging a middle file and removing the last file speak the refreshed point."
   (save-window-excursion
@@ -2671,6 +2730,23 @@
       (funcall-interactively #'magit-file-unstage)
       (should (equal (mapcar #'car emacsvox-magit-test--calls)
                      (list (concat "Unstaged " buffer-file-name)))))))
+
+(ert-deftest emacsvox-magit-failed-staging-preserves-the-original-file-mark ()
+  (save-window-excursion
+    (emacsvox-magit-test--with-repository
+      (write-region "modified\n" nil "sample.txt" nil 'silent)
+      (write-region "" nil ".git/index.lock" nil 'silent)
+      (let ((magit-inhibit-refresh nil))
+        (switch-to-buffer (magit-status-setup-buffer directory))
+        (goto-char (point-min))
+        (search-forward "sample")
+        (overlay-put (make-overlay (- (point) 6) (point)) 'secret t)
+        (setq emacsvox-magit-test--calls nil)
+        (call-interactively 'magit-stage)
+        (should (string-empty-p (emacsvox-magit-test--git "diff" "--cached" "--name-only")))
+        (let ((text (caar emacsvox-magit-test--calls)))
+          (should (equal text "Failed to stage sample.txt"))
+          (should-not (string-search "sample" (emacsvox-aural--feedback-copy text))))))))
 
 (ert-deftest emacsvox-magit-real-stage-failure-never-emits-staged ()
   (emacsvox-magit-test--with-repository
