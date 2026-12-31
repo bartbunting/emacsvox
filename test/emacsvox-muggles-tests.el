@@ -381,6 +381,37 @@
     (should emacsvox-muggles--session)
     (should-not emacsvox-muggles-preferences)))
 
+(ert-deftest emacsvox-muggles-options-report-both-editing-modes ()
+  "Check all four mode combinations and a missing second command."
+  (emacsvox-optional-module-test-load
+   (concat "emacsvox-muggles" emacsvox-muggles-test--suffix)
+   '(progn
+      (require 'package) (package-initialize)
+      (require 'ert) (require 'cl-lib)
+      (require 'emacsvox-preamble) (require 'emacsvox-loaddefs))
+   '(progn
+      ;; This child Emacs does not need either optional editing package.
+      (provide 'lispy)
+      (provide 'smartparens)
+      (defvar lispy-mode nil)
+      (defvar smartparens-mode nil)
+      (cl-letf (((symbol-function 'lispy-mode) (lambda (_) (setq lispy-mode (not lispy-mode))))
+                ((symbol-function 'smartparens-mode)
+                 (lambda (_) (setq smartparens-mode (not smartparens-mode))))
+                ((symbol-function 'emacsvox-speak--echo-result)
+                 (lambda (_module text &rest _) text)))
+        (dolist (step '((nil nil "Now using Lispy and Smartparens")
+                        (t t "Lispy and Smartparens are off")
+                        (t nil "Now using Smartparens")
+                        (nil t "Now using Lispy")))
+          (setq lispy-mode (car step) smartparens-mode (cadr step))
+          (should (equal (emacsvox-muggles-lispy-or-sp) (nth 2 step))))
+        (cl-letf (((symbol-function 'smartparens-mode) nil))
+          (setq lispy-mode t smartparens-mode nil)
+          (should-error (emacsvox-muggles-lispy-or-sp) :type 'user-error)
+          (should lispy-mode)
+          (should-not smartparens-mode))))))
+
 (ert-deftest emacsvox-muggles-legacy-collection-preserves-personal-and-disabled-choices ()
   (dolist (case '(disabled personal enabled))
     (emacsvox-optional-module-test-load

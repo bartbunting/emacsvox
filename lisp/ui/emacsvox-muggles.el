@@ -155,21 +155,34 @@
 
 ;;;  Option Toggle
 
-;; Cloned from hydra-examples.el and modified to tase.
-;;; Helper:
+;; Based on the option menu in hydra-examples.el.
+
+(declare-function lispy-mode "ext:lispy" (&optional arg))
+(declare-function smartparens-mode "ext:smartparens" (&optional arg))
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
 
 (defun emacsvox-muggles-lispy-or-sp ()
-  "Toggle between lispy and smartparens."
+  "Toggle Lispy and Smartparens in this buffer and report both modes.
+If just one is on, switch to the other.  If both are on or both
+are off, toggle both together."
   (interactive)
-  
+  (unless (and (require 'lispy nil t) (fboundp 'lispy-mode))
+    (user-error "The Lispy package is unavailable"))
+  (unless (and (require 'smartparens nil t) (fboundp 'smartparens-mode))
+    (user-error "The Smartparens package is unavailable"))
   (lispy-mode 'toggle)
   (smartparens-mode 'toggle)
-  (emacsvox-icon 'button)
-  (message "Now using %s"
-           (cond
-            (lispy-mode "Lispy")
-            (smartparens-mode "Smart Parens")
-            (t "neither lispy or sp"))))
+  (emacsvox-speak--echo-result
+   'muggles
+   (cond
+    ((bound-and-true-p lispy-mode)
+     (if (bound-and-true-p smartparens-mode)
+         "Now using Lispy and Smartparens"
+       "Now using Lispy"))
+    ((bound-and-true-p smartparens-mode) "Now using Smartparens")
+    (t "Lispy and Smartparens are off"))
+   nil 'state-change 'button))
 
 (global-set-key
  (kbd "C-c o")
