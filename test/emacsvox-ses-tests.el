@@ -338,4 +338,28 @@
             (should (and time (not (string-search "/time." wire (1+ time)))))
             (should (string-search "Inserted 1 row" wire))))))))
 
+(ert-deftest emacsvox-ses-clear-reports-only-changed-cells ()
+  "Count distinct cleared cells even when repeated steps stay in one field."
+  (save-window-excursion
+    (pcase-dolist (`(,command ,count ,name)
+                   '((ses-clear-cell-forward 2 B1) (ses-clear-cell-backward -1 B1)
+                     (ses-clear-cell-backward 2 A1) (ses-clear-cell-forward -1 A1)))
+      (with-temp-buffer
+        (emacsvox-ses-test--sheet)
+        (let ((emacsvox-speak-messages nil))
+          (dotimes (repeat 2)
+            (ses-goto-print 0 1)
+            (let ((out (emacsvox-test--command-output command count)))
+              (if (> repeat 0)
+                  (should-not (cadr out))
+                (should (= 1 (length (cadr out))))
+                (should (string-search "delete-object" (car out)))
+                (should (string-search (format "Cleared %s" name) (car out))))
+              (ses-command-hook)
+              (should-not (emacsvox-ses-get-cell-value-by-name name))
+              (should (equal (ses-cell-value 0 2) "Lime"))))
+          (ses-goto-print 0 2)
+          (should-not (cadr (emacsvox-test--command-output #'ses-clear-cell-forward 0)))
+          (should (equal (ses-cell-formula 0 2) "Lime")))))))
+
 (provide 'emacsvox-ses-tests)

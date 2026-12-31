@@ -329,6 +329,34 @@ Move by STEP until reaching a selectable column or the edge."
                   (emacsvox-ses--resize target original args))
                 '((name . emacsvox-ses-resize)))))
 
+(defun emacsvox-ses--clear (original &rest args)
+  "Report only cells whose formula or printer ORIGINAL cleared with ARGS."
+  (if (not (or (ems-interactive-p 'ses-clear-cell-forward)
+               (ems-interactive-p 'ses-clear-cell-backward)))
+      (apply original args)
+    ;; A counted step can revisit the same cell before redisplay.
+    (let ((clear (symbol-function 'ses-clear-cell))
+          cleared)
+      (prog1
+          (cl-letf (((symbol-function 'ses-clear-cell)
+                     (lambda (row col)
+                       (let ((changed (or (ses-cell-formula row col)
+                                          (ses-cell-printer row col))))
+                         (prog1 (funcall clear row col)
+                           (when (and changed (not (ses-cell-formula row col))
+                                      (not (ses-cell-printer row col)))
+                             (push (ses-cell-symbol row col) cleared)))))))
+            (apply original args))
+        (when cleared
+          (emacsvox-aural-submit
+           (if (cdr cleared) (format "Cleared %d cells" (length cleared))
+             (format "Cleared %s" (car cleared)))
+           :module 'ses :occasion 'edit
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'delete-object))))))))
+
+(advice-add 'ses-clear-cell-forward :around #'emacsvox-ses--clear)
+(advice-add 'ses-clear-cell-backward :around #'emacsvox-ses--clear)
+
 (declare-function emacsvox--protect-logged-message "emacsvox-advice-messages" (text))
 (declare-function emacsvox--format-command-error "emacsvox-advice-messages" (data))
 
