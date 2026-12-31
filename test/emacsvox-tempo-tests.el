@@ -10,10 +10,8 @@
 
 (ert-deftest emacsvox-tempo-advice-is-directly-registered ()
   (dolist (target '(tempo-forward-mark tempo-backward-mark))
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (should (commandp target))
-      (should (advice-member-p function target)))))
+    (should (commandp target))
+    (should (advice-member-p 'emacsvox target))))
 
 (ert-deftest emacsvox-tempo-defers-html-helper-advice ()
   (should
@@ -22,15 +20,27 @@
     (should-not (fboundp 'html-helper-smart-insert-item))))
 
 (ert-deftest emacsvox-tempo-feedback-is-target-aware ()
-  (let ((ems--interactive-fn-name 'tempo-backward-mark) events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-tempo-forward-mark-after)
-      (emacsvox--advice-tempo-backward-mark-after)
-      (emacsvox--advice-html-helper-smart-insert-item-after))
-    (should (equal events '(line)))))
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (insert "First line\nLast line\n")
+    (setq tempo-marks (list (copy-marker 1) (copy-marker 12)))
+    (goto-char 1)
+    (let ((out (emacsvox-test--command-output
+                (lambda () (interactive)
+                  (tempo-forward-mark)
+                  (emacsvox--advice-html-helper-smart-insert-item-after)))))
+      (should (= 12 (point)))
+      (should-not (cadr out)))
+    (let ((out (emacsvox-test--command-output 'tempo-backward-mark)))
+      (should (= 1 (point)))
+      (should (= 1 (length (cadr out))))
+      (should (string-search "line" (car out))))
+    (should-not (cadr (emacsvox-test--command-output 'tempo-backward-mark)))
+    (setq tempo-marks nil)
+    (should-not (cadr (emacsvox-test--command-output 'tempo-forward-mark)))))
 
 (defvar emacsvox-tempo-test-template)
+(defvar tempo-template-emacsvox-test)
 
 (ert-deftest emacsvox-tempo-protects-prompt-history-and-repeated-answers ()
   "Keep only speech marks on a pasted answer, including its named reuse."
@@ -100,5 +110,49 @@
         (emacsvox-test--command-output cmd)
         (should (equal (buffer-string) "Pears"))
         (should-not (emacsvox-aural--marked-string-p (buffer-string)))))))
+
+(ert-deftest emacsvox-tempo-reads-the-first-mark-once ()
+  "Check direct, exact and completed insertions of a real template."
+  (require 'emacsvox-test-speech)
+  (let ((tempo-tags nil) (tempo-show-completion-buffer nil)
+        (tempo-template-emacsvox-test nil))
+    (cl-letf (((symbol-function 'tempo-template-emacsvox-test) nil))
+      (let ((template (tempo-define-template
+                       "emacsvox-test" (list "fruit " (propertize "Pears" 'secret t)
+                                             " " 'p "field" 'n "second " 'p "field")
+                       "fruit")))
+        (dolist (command (list template 'tempo-expand-if-complete 'tempo-complete-tag))
+          (with-temp-buffer
+            (unless (eq command template) (insert (if (eq command 'tempo-complete-tag) "fr" "fruit")))
+            (let* ((out (emacsvox-test--command-output command))
+                   (plan (car (cadr out)))
+                   (context (emacsvox-aural-concrete-plan-context plan)))
+              (should (= (point) 13))
+              (should (= 1 (length (cadr out))))
+              (should (eq 'tempo (plist-get context :module)))
+              (should (eq 'edit (plist-get context :occasion)))
+              (should (= 2 (length (split-string (car out) "/select-object\\."))))
+              (should-not (string-search "second" (car out)))
+              (emacsvox-test--check-live-only out "Pears"))
+            (let* ((out (emacsvox-test--command-output 'tempo-forward-mark))
+                   (context (emacsvox-aural-concrete-plan-context (car (cadr out)))))
+              (should (eq 'navigation (plist-get context :occasion)))
+              (should (string-search "second" (car out)))
+              (should-not (string-search "Pears" (car out))))))))))
+
+(ert-deftest emacsvox-tempo-tag-reports-only-a-real-completion ()
+  (require 'emacsvox-test-speech)
+  (let ((tempo-tags '(("fruitapple" . apple) ("fruitpear" . pear)))
+        (tempo-show-completion-buffer nil))
+    (with-temp-buffer
+      (insert "fr")
+      (let ((out (emacsvox-test--command-output 'tempo-complete-tag)))
+        (should (equal "fruit" (buffer-string)))
+        (should (string-search "/complete." (car out)))
+        (should (string-search "fruit" (car out))))
+      (should-not (cadr (emacsvox-test--command-output 'tempo-complete-tag)))
+      (insert "x")
+      (dolist (command '(tempo-complete-tag tempo-expand-if-complete))
+        (should-not (cadr (emacsvox-test--command-output command)))))))
 
 (provide 'emacsvox-tempo-tests)

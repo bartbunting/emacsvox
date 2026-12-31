@@ -36,6 +36,7 @@
 ;;;  requires
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-completion)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-advice-search)
 (require 'tempo)
 
@@ -86,15 +87,58 @@ Use the configured match finder only once, even when it is a function."
                  (string-equal-ignore-case input (buffer-substring-no-properties start end)))
         (emacsvox-advice-completion--restore-input input start end)))))
 
+(defvar emacsvox-tempo--report nil
+  "Feedback due for an interactive tag command, either `tag' or `template'.")
+
+(defun emacsvox-tempo--destination ()
+  "Read the line reached after inserting a template."
+  (let ((emacsvox-show-point t)
+        (emacsvox-aural-submission-module 'tempo)
+        (emacsvox-aural-submission-occasion 'edit)
+        (emacsvox-aural-submission-facts '(:events (object-changed))))
+    (emacsvox-speak--present-physical-line
+     nil (list (emacsvox-aural-compatibility-icon 'select-object))
+     (list 'tempo 'position (point)))))
+
+(defun emacsvox-tempo--insert (original template region)
+  "Read the result of inserting TEMPLATE on REGION through ORIGINAL.
+For a tag, wait for the command to restore marks on any reused input."
+  (let ((direct (and template (ems-interactive-p template)))
+        (source (current-buffer)) (tick (buffer-chars-modified-tick)))
+    (prog1 (funcall original template region)
+      (let ((changed (and (eq source (current-buffer)) (/= tick (buffer-chars-modified-tick)))))
+        (cond
+         (direct (when changed (emacsvox-tempo--destination)))
+         ((eq emacsvox-tempo--report 'tag)
+          (setq emacsvox-tempo--report (and changed 'template))))))))
+
+(advice-add 'tempo-insert-template :around #'emacsvox-tempo--insert)
+
+(defun emacsvox-tempo--finish-tag (limit)
+  "Protect and present the result up to LIMIT before showing any choices."
+  (emacsvox-tempo--restore-tag limit)
+  (pcase emacsvox-tempo--report
+    ('template (emacsvox-tempo--destination))
+    ('tag
+     (when (and (consp emacsvox-tempo--tag)
+                (< (+ (car emacsvox-tempo--tag) (length (cdr emacsvox-tempo--tag))) limit))
+       (emacsvox-advice-completion--report-expansion
+        (emacsvox-aural-source-substring (car emacsvox-tempo--tag) limit)
+        'tempo 'completion-input-updated 'complete))))
+  (setq emacsvox-tempo--report nil emacsvox-tempo--tag nil))
+
 (defun emacsvox-tempo--complete (original &rest args)
   "Preserve the prefix replaced by ORIGINAL in this buffer."
-  (let ((emacsvox-tempo--tag 'waiting) (limit (copy-marker (point) t))
+  (let ((emacsvox-tempo--report
+         (and (memq ems--interactive-fn-name '(tempo-complete-tag tempo-expand-if-complete))
+              (ems-interactive-p ems--interactive-fn-name) 'tag))
+        (emacsvox-tempo--tag 'waiting) (limit (copy-marker (point) t))
         (tick (buffer-chars-modified-tick)))
     (unwind-protect
         (prog1 (apply original args)
           (when (and (eq (marker-buffer limit) (current-buffer))
                      (/= tick (buffer-chars-modified-tick)))
-            (emacsvox-tempo--restore-tag limit)))
+            (emacsvox-tempo--finish-tag limit)))
       (set-marker limit nil))))
 
 (dolist (command '(tempo-complete-tag tempo-expand-if-complete))
@@ -103,10 +147,11 @@ Use the configured match finder only once, even when it is a function."
 (defun emacsvox-tempo--choices (original string tags)
   "Restore the marks on STRING in the TAGS displayed by ORIGINAL."
   (let ((prefix (cdr-safe emacsvox-tempo--tag)))
+    ;; Tempo may wait in the list with the partial result already visible.
+    (when (and prefix (equal prefix string))
+      (emacsvox-tempo--finish-tag (point)))
     (if (not (and prefix (equal prefix string) (object-intervals prefix)))
         (funcall original string tags)
-      ;; Tempo may wait in the list with the partial result already visible.
-      (emacsvox-tempo--restore-tag (point))
       (funcall original string
                (mapcar
                 (lambda (tag)
@@ -120,21 +165,14 @@ Use the configured match finder only once, even when it is a function."
 
 (advice-add 'tempo-display-completions :around #'emacsvox-tempo--choices)
 
-(defun emacsvox--advice-tempo-forward-mark-after (&rest _)
-  "Speak the line."
-  (when (ems-interactive-p 'tempo-forward-mark)
-    (emacsvox-speak-line)))
+(defun emacsvox-tempo--move (command original &rest args)
+  "Read the line only when COMMAND reaches another mark."
+  (let ((emacsvox-show-point t))
+    (apply #'emacsvox--code-movement-around 'tempo command 'select-object nil original args)))
 
-(advice-add 'tempo-forward-mark :after
-            #'emacsvox--advice-tempo-forward-mark-after)
-
-(defun emacsvox--advice-tempo-backward-mark-after (&rest _)
-  "Speak the line."
-  (when (ems-interactive-p 'tempo-backward-mark)
-    (emacsvox-speak-line)))
-
-(advice-add 'tempo-backward-mark :after
-            #'emacsvox--advice-tempo-backward-mark-after)
+(dolist (command '(tempo-forward-mark tempo-backward-mark))
+  (advice-add command :around (apply-partially #'emacsvox-tempo--move command)
+              '((name . emacsvox))))
 
 (defun emacsvox--advice-html-helper-smart-insert-item-after (&rest _)
   "Speak the line."
