@@ -49,7 +49,9 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Resume [[file:speech-audit-priorities.org::*Typing, reading and selection][group 2]] with [[*Evil motion][Evil search and paging]].
+1. Resume [[file:speech-audit-priorities.org::*Typing, reading and selection][group 2]] with [[*Templates, typing and keyboard macros][Yasnippet and typing]].
+   Listen to [[*Evil motion][Evil paging]], [[*Evil search][word searches]], [[*Leaving incremental search][Isearch]], [[*Ispell completion and message checks][Ispell]] and
+   [[*Templates, typing and keyboard macros][Tempo templates]].
    See the [[file:speech-audit-packages.org][package index]] for the full list. Listen to
    [[*Checking the only Vertico match][Vertico]], [[*Reading Consult choices and destinations][Consult previews]], [[*Partly protected fields][widget Help]] and [[*Search fields in Notmuch Hello][Notmuch Hello]].
    Listen to
@@ -1759,10 +1761,18 @@ are no keys. Check both function keys and the =C-x= commands.
 All seven tests passed in batch and graphical Emacs 30 and 31,
 and with compiled Emacsvox on 31. (=b01e32ebd=, =98cdbe486=)
 
-Tempo's old string hook no longer runs in Emacs 30 or 31. Inserting
-a template moved to the first mark silently. At a boundary or with
-no marks, moving could read an unrelated line. Decide what to read
-on insertion and when no mark is reached.
+Tempo lost protection when it pasted a prompt answer and reused it
+in a named field. Partial tag completion could also drop masks and
+voices from the typed letters in the buffer and the list. Test the
+answer, history, each repeated field and the tag choices. An empty
+expansion must leave the following word alone. (=b969178c5=)
+
+Emacs 30 and 31 no longer run Tempo's old string hook. A direct
+template command and the two tag commands now read the line at
+the destination once. Listen for the selection cue and compare
+the line with the first mark. A longer common prefix gives the
+completion cue. Moving beyond the last mark or trying a missing
+tag should give no success cue. (=d3a249ad8=)
 
 ** Choosing an earlier kill
 
@@ -2697,6 +2707,36 @@ notification connection. A line jump or half-page scroll also keeps
 its cue with the destination. Check the blank last line, word moves
 and a Markdown task in reading mode. (=ea61ba71f=, =37bccf770=)
 
+Full pages, line scrolling and half pages can change the window
+without moving point. Listen to the new screen in that case. Near
+the end, a command can move only point. Expect the destination
+line. Check =H=, =M=, =L= and the =z= commands that place a line
+at the top, centre or bottom. (=c2cd76e20=)
+
+On a long line try =z l=, =z L=, =z h=, =z H=, =z s= and =z e=.
+If point moves, listen for the character it reached. If only the
+view moves, listen for the direction. In Emacs, =scroll-left=
+moves the text left and reveals more on the right. At the left
+edge a request that changes nothing stays quiet. (=13022f709=)
+
+** Evil search
+
+With Evil 20261116.845, search from a word with a marked suffix
+after punctuation, for example “Red+Pears” with “Pears” marked.
+Try =*=, =#=, =g *= and =g #= with both Isearch and =evil-search=.
+An escaped character could shift the mark. Recalling the search
+or opening the next prompt could then put the suffix in recorded
+feedback. The mark now follows the pattern, including the default
+in the next prompt and a failed repeat. Search errors keep the
+spoken pattern without printing its Lisp properties.
+(=f556c3d7c=, =8ab04d1b8=)
+
+Try =n=, =N=, a count and a repeat that wraps to the same place.
+Expect one reading of the final match. A repeat with no previous
+pattern has no hit. A search that supplies the range of a deletion
+should leave the feedback to the edit. Check =/= and =?=, including
+cancellation and a [[*Leaving incremental search][quick Return]]. (=e67e8be48=, =b12042dc1=)
+
 ** Evil paste
 
 Character paste could strip masks and voices. Line and block paste
@@ -2707,9 +2747,7 @@ text. The usual size limit applies to the combined pieces, excluding
 block padding and intervening text. (=07283c1e8=, =4779f7c8c=)
 
 For =m a=, listen for the mark sound, the line or its blank cue,
-then “Marker a” in one reading. All 22 Evil tests passed graphically
-in Emacs 30 and 31 and with compiled Emacsvox on 31. Check page
-movement and search separately. (=ad9d9e32a=)
+then “Marker a” in one reading. (=ad9d9e32a=)
 
 ** Evil deletion
 
@@ -5506,6 +5544,25 @@ A counted search could speak each intermediate result, while some
 backward extensions were silent. Feedback now follows the final result,
 including wrapping, changes of direction and repeats without a previous
 search.  (=56b448a6c=)
+
+** Leaving incremental search
+
+A quick Return could leave just a hit cue after the closing sound.
+Control G could return to the starting point and still read the
+abandoned match. Each search now owns its pending feedback. A
+successful exit finishes the line before closing. Cancellation
+and suspension discard the pending result without dropping another
+command's feedback. If Evil continues from the word under point,
+it skips the pending reading of that first occurrence.
+(=b12042dc1=)
+
+Timed keys in graphical Emacs 30.2 and 31.0.90 covered both
+directions, rapid and deliberate typing, failure and cancellation.
+Listen for a single cue and line on acceptance. Compare a match
+already heard during a pause with one still waiting to be read.
+All 197 movement, Evil, message and search checks passed in a fresh
+graphical Emacs 31 using byte-code. The Emacs 31 test for the
+visible Query Replace question does not apply to Emacs 30.
 
 ** Multiline matches
 
@@ -9065,6 +9122,19 @@ command directly without sending. Automatic checks during
 sending keep their own behaviour. All 31 graphical checks passed
 on Emacs 31 from source and byte-code. Emacs 30 passed 30 and
 skipped the unsupported saved abbreviation case. (=f0ba4430c=)
+
+In stock Emacs 30.2 and 31.0.90, =ispell-comments-and-strings=
+could lose the closing quote of a later string when a correction
+lengthened a comment. A shorter replacement could take the check
+past the end of the buffer. The interactive command now tracks
+the end of the original range through edits. Check both lengths,
+including a misspelling just outside the selected range. Calls
+from Lisp keep their original arguments. (=a86c151e6=)
+
+With Hunspell and Australian English, Emacs 31 passed 32 graphical
+Ispell checks and Emacs 30 passed 31 with the same abbreviation
+exception. Both passed 24 graphical checks for templates, typing
+and macros. Compiled Emacs 31 passed all 56 checks.
 
 ** Folds during spelling correction
 

@@ -9,7 +9,7 @@ by the next check for each package. Use the priorities below for
 the order of work and the remaining listening checks.
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Resume [[*Typing, reading and selection][Evil search and paging]] in group 2.
+Resume [[*Typing, reading and selection][Yasnippet and typing]] in group 2.
 
 - [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Check editing, search,
   [[*Interruption, replay and engine support][interruption and replay]], presentation rules, voices and sounds.
@@ -251,7 +251,8 @@ Recheck changes in =advice=, =advice-editing=, =speak=,
 =speak-navigation=, =hide=, =evil=.
 
 Recheck [[file:speech-audit-2.org::*Character ranges and indentation][column filters and indentation]], [[file:speech-audit-2.org::*Screen row identity][screen row position]] and [[file:speech-audit-2.org::*Evil paste][Evil paste]].
-Check Evil search and paging, then [[file:speech-audit-2.org::*Templates, typing and keyboard macros][Tempo, Typo and Yasnippet]].
+Check [[file:speech-audit-2.org::*Templates, typing and keyboard macros][Yasnippet triggers and Typo substitutions]].
+Listen to [[file:speech-audit-2.org::*Evil search][Evil search]], [[file:speech-audit-2.org::*Evil motion][paging and horizontal movement]] and Tempo insertions.
 Include [[file:speech-audit-2.org::*Editing repeated matches][Multiple Cursors, Iedit and FilterText]], [[file:speech-audit-2.org::*Browse Kill Ring][both kill ring choosers]]
 and [[file:speech-audit-2.org::*Templates, typing and keyboard macros][keyboard macro recording]] in listening checks.
 
@@ -261,10 +262,12 @@ Compare visible matches, the selected correction and inserted text.
 Try no match, failed replacement, a changed query, a repeat and a
 cancelled suggestion. Recheck Query Replace after a speech restart.
 
+Check [[file:speech-audit-2.org::*Leaving incremental search][quick Return and cancellation]] in both directions.
 The match voice remained Bolden after two speech restarts on both
 Emacs versions. Listen with a speech engine. Try [[file:speech-audit-2.org::*Occur listings][literal Occur matches]]
 with a partly marked query. Listen to [[file:speech-audit-2.org::*Ispell completion and message checks][spelling in drafts]] after a
-full check and after skipping one or more sections.
+full check and after skipping one or more sections. Compare longer
+and shorter corrections in comments and strings.
 
 Listen to [[file:speech-audit-2.org::*RE Builder][RE Builder]], [[file:speech-audit-2.org::*Ripgrep results][rg]], [[file:speech-audit-2.org::*Folding a file in Deadgrep][Deadgrep]], [[file:speech-audit-2.org::*Dictionary lookups][Dictionary]] and [[file:speech-audit-2.org::*SDCV lookups][SDCV]].
 Check repeated navigation and the first result after a new search.

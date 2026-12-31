@@ -4,7 +4,7 @@
 
 * How much is left
 
-At =37ce8cc5e=, 37 integration files still need command checks.
+At =d3a249ad8=, 37 integration files still need command checks.
 Another 55 have specific follow-ups and 145 need listening, live
 tools or checks after upgrades. These groups describe the next
 step for each file. Work on shared speech behaviour and settings
@@ -82,16 +82,9 @@ answers and focus. Include Shell with Comint.
 
 ** [[file:speech-audit-priorities.org::*Typing, reading and selection][Typing, reading and selection]]
 
-Check search and paging, then listen to paste and repeat.
+Check snippet triggers, copied selections and substitutions.
 
-[[file:../../lisp/integrations/emacsvox-evil.el][evil]].
-
-** [[file:speech-audit-priorities.org::*Search, spelling and dictionaries][Search, spelling and dictionaries]]
-
-Recheck draft decisions and repeated spelling commands. Include Occur
-and Query Replace in the shared search code.
-
-[[file:../../lisp/integrations/emacsvox-ispell.el][ispell]].
+[[file:../../lisp/integrations/emacsvox-yasnippet.el][yasnippet]], [[file:../../lisp/integrations/emacsvox-typo.el][typo]].
 
 ** [[file:speech-audit-priorities.org::*Other structured documents and tables][Other structured documents and tables]]
 
@@ -185,17 +178,18 @@ with Icomplete and a single match in Doom with Orderless.
 
 ** [[file:speech-audit-priorities.org::*Typing, reading and selection][Typing, reading and selection]]
 
-Listen to repeated edits, choices, template fields and keyboard macro
-recording.
+Listen to repeated edits, choices, template fields, keyboard macro
+recording, Evil search and paging.
 
 [[file:../../lisp/integrations/emacsvox-browse-kill-ring.el][browse-kill-ring]], [[file:../../lisp/integrations/emacsvox-muggle-yank.el][muggle-yank]], [[file:../../lisp/integrations/emacsvox-iedit.el][iedit]], [[file:../../lisp/integrations/emacsvox-multiple-cursors.el][multiple-cursors]],
-[[file:../../lisp/integrations/emacsvox-tempo.el][tempo]], [[file:../../lisp/integrations/emacsvox-typo.el][typo]], [[file:../../lisp/integrations/emacsvox-yasnippet.el][yasnippet]], [[file:../../lisp/integrations/emacsvox-kmacro.el][kmacro]].
+[[file:../../lisp/integrations/emacsvox-tempo.el][tempo]], [[file:../../lisp/integrations/emacsvox-evil.el][evil]], [[file:../../lisp/integrations/emacsvox-kmacro.el][kmacro]].
 
 ** [[file:speech-audit-priorities.org::*Search, spelling and dictionaries][Search, spelling and dictionaries]]
 
-Listen to the first result and repeated moves.
+Listen to the first result, repeated moves, spelling in drafts,
+skipped sections and changes in the length of a correction.
 
-[[file:../../lisp/integrations/emacsvox-re-builder.el][re-builder]], [[file:../../lisp/integrations/emacsvox-rg.el][rg]], [[file:../../lisp/integrations/emacsvox-deadgrep.el][deadgrep]], [[file:../../lisp/integrations/emacsvox-dictionary.el][dictionary]], [[file:../../lisp/integrations/emacsvox-sdcv.el][sdcv]].
+[[file:../../lisp/integrations/emacsvox-ispell.el][ispell]], [[file:../../lisp/integrations/emacsvox-re-builder.el][re-builder]], [[file:../../lisp/integrations/emacsvox-rg.el][rg]], [[file:../../lisp/integrations/emacsvox-deadgrep.el][deadgrep]], [[file:../../lisp/integrations/emacsvox-dictionary.el][dictionary]], [[file:../../lisp/integrations/emacsvox-sdcv.el][sdcv]].
 
 ** [[file:speech-audit-priorities.org::*Other structured documents and tables][Other structured documents and tables]]
 
