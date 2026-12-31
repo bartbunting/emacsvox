@@ -36,123 +36,146 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
 (require 'exwm "exwm" 'no-error)
 
+(defvar emacsvox--message-presenter)
+(defvar exwm-workspace-index-map)
 (defvar exwm--floating-frame)
 (defvar exwm--input-mode)
 (defvar exwm-mode-map)
 (defvar exwm-workspace--current)
 (defvar exwm-workspace--list)
+(declare-function exwm-layout--iconic-state-p "ext:exwm-layout" (&optional id))
 (declare-function exwm-layout--fullscreen-p "ext:exwm-layout" ())
 (declare-function exwm-workspace--position "ext:exwm-workspace" (frame))
 (declare-function exwm-workspace-switch "ext:exwm-workspace" (frame-or-index &optional force))
 
-;;; Advise internal helpers:
+;;; Window state
 
-(defun emacsvox--advice-exwm-workspace--prompt-for-workspace-before
-    (&optional prompt)
-  "Speak PROMPT before reading an EXWM workspace."
-  (when prompt (tts-speak prompt)))
+(defvar emacsvox-exwm--active nil
+  "Non-nil while the outer EXWM command handles its own feedback.")
 
-;;;   Advice Interactive Commands
+(defconst emacsvox-exwm--window-commands
+  '(exwm-floating-hide exwm-floating-toggle-floating
+    exwm-input-grab-keyboard exwm-input-release-keyboard exwm-input-toggle-keyboard
+    exwm-layout-set-fullscreen exwm-layout-unset-fullscreen exwm-layout-toggle-fullscreen
+    exwm-layout-show-mode-line exwm-layout-hide-mode-line exwm-layout-toggle-mode-line))
 
-(defun emacsvox--advice-exwm-floating-hide-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'exwm-floating-hide)
-    (emacsvox-icon 'close-object) (tts-speak "Hid floating window")))
+(defun emacsvox-exwm--state (command)
+  "Return the effective state that COMMAND can change in this buffer."
+  (pcase command
+    ((or 'exwm-layout-show-mode-line 'exwm-layout-hide-mode-line 'exwm-layout-toggle-mode-line)
+     ;; EXWM can hide the mode line on one window without changing its buffer.
+     (let ((window (if (frame-live-p exwm--floating-frame)
+                       (frame-first-window exwm--floating-frame)
+                     (selected-window))))
+       (pcase (window-parameter window 'mode-line-format)
+         ('none nil)
+         ('nil (and mode-line-format t))
+         (_ t))))
+    ('exwm-floating-hide
+     (and (derived-mode-p 'exwm-mode) exwm--floating-frame (exwm-layout--iconic-state-p)))
+    ('exwm-floating-toggle-floating (and exwm--floating-frame t))
+    ((or 'exwm-input-grab-keyboard 'exwm-input-release-keyboard 'exwm-input-toggle-keyboard)
+     exwm--input-mode)
+    (_ (and (exwm-layout--fullscreen-p) t))))
 
-(defun emacsvox--advice-exwm-floating-toggle-floating-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'exwm-floating-toggle-floating)
-    (tts-speak
-     (format "Turned %s floating" (if exwm--floating-frame "on" "off")))
-    (emacsvox-icon (if exwm--floating-frame 'on 'off))))
+(defun emacsvox-exwm--report (text icon)
+  "Announce TEXT and ICON together after an EXWM state change."
+  (emacsvox-aural-submit
+   text :module 'exwm
+   :occasion (if (eq icon 'select-object) 'navigation 'state-change)
+   :interruption-policy (if tts-stop-immediately 'lane 'none)
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))
 
-(defun emacsvox--advice-exwm-input-grab-keyboard-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'exwm-input-grab-keyboard)
-    (tts-speak "line mode") (emacsvox-icon 'off)))
+(defun emacsvox-exwm--window-result (command state)
+  "Announce the changed STATE left by COMMAND."
+  (pcase command
+    ('exwm-floating-hide
+     (when state (emacsvox-exwm--report "Hid floating window" 'close-object)))
+    ((or 'exwm-input-grab-keyboard 'exwm-input-release-keyboard 'exwm-input-toggle-keyboard)
+     (pcase state
+       ('line-mode (emacsvox-exwm--report "Line mode" 'off))
+       ('char-mode (emacsvox-exwm--report "Char mode" 'on))))
+    ('exwm-layout-set-fullscreen (emacsvox-exwm--report "Full screen" 'window-resize))
+    ('exwm-layout-show-mode-line (emacsvox-exwm--report "Showing mode line" 'open-object))
+    ('exwm-layout-hide-mode-line (emacsvox-exwm--report "Hid mode line" 'close-object))
+    (_ (emacsvox-exwm--report
+        (format "Turned %s %s" (if state "on" "off")
+                (pcase command
+                  ('exwm-floating-toggle-floating "floating")
+                  ('exwm-layout-toggle-mode-line "mode line")
+                  (_ "full screen")))
+        (if state 'on 'off)))))
 
-(defun emacsvox--advice-exwm-input-release-keyboard-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'exwm-input-release-keyboard)
-    (tts-speak "Char mode") (emacsvox-icon 'on)))
+(defun emacsvox-exwm--window (target original &rest args)
+  "Report changes to the original X window after TARGET calls ORIGINAL with ARGS."
+  (if (or (not (ems-interactive-p target)) emacsvox-exwm--active)
+      (apply original args)
+    (let ((emacsvox-exwm--active t) (buffer (current-buffer))
+          (before (emacsvox-exwm--state target)))
+      (prog1 (apply original args)
+        ;; Hiding a floating window selects a different buffer.
+        (when (buffer-live-p buffer)
+          (with-current-buffer buffer
+            (let ((after (emacsvox-exwm--state target)))
+              (unless (eq before after)
+                (emacsvox-exwm--window-result target after)))))))))
 
-(defun emacsvox--advice-exwm-input-toggle-keyboard-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'exwm-input-toggle-keyboard)
-    (cl-case exwm--input-mode
-      (line-mode (tts-speak "Line mode") (emacsvox-icon 'off))
-      (char-mode (tts-speak "Char mode") (emacsvox-icon 'on)))))
+;;; Workspaces
 
-(defun emacsvox--advice-exwm-layout-show-mode-line-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'exwm-layout-show-mode-line)
-    (tts-speak "Showing mode line") (emacsvox-icon 'open-object)))
+(defconst emacsvox-exwm--workspace-commands
+  '(exwm-workspace-switch exwm-workspace-switch-create exwm-workspace-switch-to-buffer
+    exwm-workspace-move exwm-workspace-swap exwm-workspace-add exwm-workspace-delete))
 
-(defun emacsvox--advice-exwm-layout-set-fullscreen-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'exwm-layout-set-fullscreen)
-    (tts-speak "Full screen") (emacsvox-icon 'window-resize)))
+(defun emacsvox-exwm--workspace-title (icon)
+  "Read the current workspace label, frame title and ICON."
+  (when-let* ((frame exwm-workspace--current)
+              ((frame-live-p frame))
+              (index (exwm-workspace--position frame)))
+    (emacsvox-exwm--report
+     (concat "Workspace " (funcall exwm-workspace-index-map index) ", "
+             (emacsvox-speak--frame-title frame))
+     icon)))
 
-(defun emacsvox--advice-exwm-layout-hide-mode-line-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'exwm-layout-hide-mode-line)
-    (tts-speak "hid mode line") (emacsvox-icon 'close-object)))
-
-(defun emacsvox--advice-exwm-layout-toggle-fullscreen-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'exwm-layout-toggle-fullscreen)
-    (tts-speak
-     (format "Turned %s full screen"
-             (if (exwm-layout--fullscreen-p) "on" "off")))
-    (emacsvox-icon (if (exwm-layout--fullscreen-p) 'on 'off))))
-
-(defun emacsvox--advice-exwm-layout-toggle-mode-line-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'exwm-layout-toggle-mode-line)
-    (tts-speak
-     (format "Turned %s mode line" (if mode-line-format 'on 'off)))
-    (emacsvox-icon (if mode-line-format 'on 'off))))
-
-(defun emacsvox--advice-exwm-workspace-switch-after (&rest _)
-  "speak frame title."
-  (when (ems-interactive-p 'exwm-workspace-switch)
-    (emacsvox-speak-frame-title)))
-
-(defconst emacsvox-exwm--advice
-  '((exwm-workspace--prompt-for-workspace :before
-     emacsvox--advice-exwm-workspace--prompt-for-workspace-before)
-    (exwm-floating-hide :after emacsvox--advice-exwm-floating-hide-after)
-    (exwm-floating-toggle-floating :after
-     emacsvox--advice-exwm-floating-toggle-floating-after)
-    (exwm-input-grab-keyboard :after
-     emacsvox--advice-exwm-input-grab-keyboard-after)
-    (exwm-input-release-keyboard :after
-     emacsvox--advice-exwm-input-release-keyboard-after)
-    (exwm-input-toggle-keyboard :after
-     emacsvox--advice-exwm-input-toggle-keyboard-after)
-    (exwm-layout-show-mode-line :after
-     emacsvox--advice-exwm-layout-show-mode-line-after)
-    (exwm-layout-set-fullscreen :after
-     emacsvox--advice-exwm-layout-set-fullscreen-after)
-    (exwm-layout-hide-mode-line :after
-     emacsvox--advice-exwm-layout-hide-mode-line-after)
-    (exwm-layout-toggle-fullscreen :after
-     emacsvox--advice-exwm-layout-toggle-fullscreen-after)
-    (exwm-layout-toggle-mode-line :after
-     emacsvox--advice-exwm-layout-toggle-mode-line-after)
-    (exwm-workspace-switch :after
-     emacsvox--advice-exwm-workspace-switch-after))
-  "Current EXWM targets and their native advice functions.")
+(defun emacsvox-exwm--workspace (target original &rest args)
+  "Read the workspace actually selected or changed by TARGET.
+Run ORIGINAL with ARGS.  The minibuffer already reads the workspace prompt."
+  (if (or (not (ems-interactive-p target)) emacsvox-exwm--active)
+      (apply original args)
+    (let* ((emacsvox-exwm--active t)
+           (start exwm-workspace--current)
+           (before (copy-sequence exwm-workspace--list))
+           (window (selected-window)) (buffer (window-buffer))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (values text)
+              (or (equal (car values) "Created %s as workspace %d; switched from %d")
+                  (and outer (funcall outer values text))))))
+      (prog1 (apply original args)
+        (cond
+         ((cl-set-difference before exwm-workspace--list)
+          (emacsvox-exwm--workspace-title 'close-object))
+         ((cl-set-difference exwm-workspace--list before)
+          (emacsvox-exwm--workspace-title 'open-object))
+         ((not (equal before exwm-workspace--list))
+          (emacsvox-exwm--workspace-title 'task-done))
+         ((not (eq start exwm-workspace--current))
+          (emacsvox-exwm--workspace-title 'select-object))
+         ((or (not (eq window (selected-window))) (not (eq buffer (window-buffer))))
+          (emacsvox-speak--window-destination 'select-object)))))))
 
 (defun emacsvox-exwm--install-advice ()
-  "Install native advice for loaded EXWM commands."
-  (dolist (entry emacsvox-exwm--advice)
-    (pcase-let ((`(,target ,where ,function) entry))
-      (when (and (fboundp target)
-                 (not (advice-member-p function target)))
-        (advice-add target where function '((name . emacsvox)))))))
+  "Install feedback on loaded EXWM commands."
+  (dolist (target (append emacsvox-exwm--window-commands emacsvox-exwm--workspace-commands))
+    (when (and (fboundp target) (not (advice-member-p 'emacsvox target)))
+      (advice-add target :around
+                  (apply-partially (if (memq target emacsvox-exwm--window-commands)
+                                       #'emacsvox-exwm--window
+                                     #'emacsvox-exwm--workspace)
+                                   target)
+                  '((name . emacsvox))))))
 
 (dolist (feature '(exwm exwm-floating exwm-input exwm-layout exwm-workspace))
   (eval `(with-eval-after-load ',feature
@@ -164,11 +187,13 @@
 (defun emacsvox-exwm-workspace-cycle ()
   "Cycle to next workspace, with wrap-around"
   (interactive)
-  (let ((count (length  exwm-workspace--list))
+  (let ((start exwm-workspace--current)
+        (count (length exwm-workspace--list))
         (index (exwm-workspace--position exwm-workspace--current)))
     (cl-assert (not (zerop count)) """Workspaces not set up correctly." t)
     (exwm-workspace-switch (% (1+ index) count))
-    (emacsvox-speak-frame-title)))
+    (unless (eq start exwm-workspace--current)
+      (emacsvox-exwm--workspace-title 'select-object))))
 
 ;;; Orca Toggle:
 
