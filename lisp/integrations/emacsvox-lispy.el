@@ -285,7 +285,9 @@ An active selection or a prefix for a pair command asks for a wrap."
 
 (defun emacsvox-lispy--structure-feedback (target changed)
   "Read the result of TARGET, giving edit cues only for CHANGED text."
-  (let* ((formatting (memq target '(lispy-tab lispy-fill)))
+  (let* ((formatting (memq target '(lispy-tab lispy-fill lispy-oneline
+                                   lispy-string-oneline lispy-multiline
+                                   lispy-alt-multiline)))
          (emacsvox-show-point (if formatting emacsvox-show-point t))
          (emacsvox-aural-submission-module 'lispy)
          (emacsvox-aural-submission-occasion (if changed 'edit 'navigation))
@@ -317,7 +319,8 @@ An active selection or a prefix for a pair command asks for a wrap."
         (emacsvox-lispy--structure-feedback target (cdr edit)))
       (car edit))))
 
-(dolist (target '(lispy-barf lispy-slurp lispy-join lispy-split lispy-comment
+(dolist (target '(lispy-barf lispy-slurp lispy-up-slurp lispy-down-slurp
+                  lispy-join lispy-split lispy-comment lispy-stringify-oneline
                   lispy-out-forward-newline lispy-parens-down lispy-meta-return
                   lispy-tab lispy-fill))
   (push (list target :around (apply-partially #'emacsvox-lispy--structure-around target))
@@ -358,7 +361,10 @@ the replacement as a whole when the original offsets are ambiguous."
           (while (or (< i n) (< j m))
             (let ((a i) (b j) (x (and (< i n) (aref old i))) (y (and (< j m) (aref new j))))
               (cond
-               ((and quote-p x (eq y ?\\) (< (1+ j) m)
+               ((and (or quote-p
+                         (and (memq target '(lispy-string-oneline lispy-oneline))
+                              (eq x ?\n)))
+                     x (eq y ?\\) (< (1+ j) m)
                      (= (aref new (1+ j)) (if (= x ?\n) ?n x)))
                 (cl-incf i) (cl-incf j 2))
                ((and unquote-p y (eq x ?\\) (< (1+ i) n)
@@ -412,11 +418,13 @@ the replacement as a whole when the original offsets are ambiguous."
   (pcase target
     ('lispy-stringify
      (emacsvox-lispy--navigation-around target #'emacsvox-lispy--rewrite target original args))
-    ('lispy-alt-multiline
+    ((or 'lispy-oneline 'lispy-multiline 'lispy-alt-multiline
+         'lispy-string-oneline 'lispy-unstringify)
      (emacsvox-lispy--structure-around target #'emacsvox-lispy--rewrite target original args))
     (_ (emacsvox-lispy--rewrite target original args))))
 
-(dolist (target '(lispy--normalize-1 lispy-oneline lispy-multiline lispy-alt-multiline
+(dolist (target '(lispy--normalize-1 lispy-oneline lispy-string-oneline
+                  lispy-multiline lispy-alt-multiline
                   lispy-stringify lispy-unstringify))
   (push (list target :around (apply-partially #'emacsvox-lispy--rewrite-around target))
         emacsvox-lispy--advice))
