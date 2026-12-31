@@ -699,8 +699,13 @@ Leave a failed section jump's diagnostic audible."
       (list :vcs-operation target))
      'state-change (if hidden 'close-object 'open-object))))
 
-(defconst emacsvox-magit--show-targets
-  '(magit-section-show-children
+(defconst emacsvox-magit--visibility-targets
+  '(magit-section-hide
+    magit-section-toggle
+    magit-section-cycle
+    magit-section-cycle-global
+    magit-section-cycle-diffs
+    magit-section-show-children
     magit-section-show-headings
     magit-section-show-level-1
     magit-section-show-level-2
@@ -710,25 +715,82 @@ Leave a failed section jump's diagnostic audible."
     magit-section-show-level-2-all
     magit-section-show-level-3-all
     magit-section-show-level-4-all)
-  "Magit commands that reveal sections.")
+  "Magit commands that change section visibility.")
+
+(declare-function magit-map-sections "ext:magit-section" (function &optional section))
+(declare-function magit-section-content-p "ext:magit-section" (section))
+
+(defun emacsvox-magit--hidden-bodies (section target)
+  "Return the folded bodies affected by TARGET under SECTION.
+Magit can change a heading's hidden flag even when it has no body."
+  (let (folded)
+    (cl-labels ((record (node)
+                  (when (and (slot-value node 'hidden) (magit-section-content-p node))
+                    (push node folded))))
+      (if (memq target '(magit-section-hide magit-section-toggle))
+          (record section)
+        (magit-map-sections #'record section)))
+    folded))
+
+(defun emacsvox-magit--present-fold (target section)
+  "Present the visibility change made by TARGET to SECTION."
+  (cond
+   ((eq target 'magit-section-hide)
+    (emacsvox-magit--submit-actions
+     (emacsvox-magit-section-facts target section 'visibility-changed 'folded)
+     'state-change 'close-object))
+   ((eq target 'magit-section-cycle-diffs)
+    (emacsvox-magit--submit-text
+     (emacsvox-magit--line-content)
+     (emacsvox-magit-view-facts 'diff 'visibility-changed)
+     'state-change 'large-movement))
+   ((or (eq target 'magit-section-cycle-global)
+        (and (eq target 'magit-section-cycle)
+             (eq section (bound-and-true-p magit-root-section))))
+    (emacsvox-magit--submit-text
+     "Cycled global section visibility"
+     (emacsvox-magit-section-facts target nil 'visibility-changed)
+     'state-change))
+   ((memq target '(magit-section-toggle magit-section-cycle))
+    (let ((hidden (emacsvox-magit--section-value section 'hidden)))
+      (emacsvox-magit-present-line
+       (if hidden 'close-object 'open-object)
+       'state-change target section 'visibility-changed (if hidden 'folded 'expanded))))
+   (t (emacsvox-magit--present-visibility target section))))
+
+(defun emacsvox-magit--call-visibility (original target arguments)
+  "Call ORIGINAL with ARGUMENTS and describe what TARGET changed."
+  (cond
+   ((not (ems-interactive-p target)) (apply original arguments))
+   ;; Magit delegates Control-Tab when the global binding is tab-next.
+   ;; Let the ordinary tab command describe the destination in that case.
+   ((and (eq target 'magit-section-cycle)
+         (equal (this-command-keys) [C-tab])
+         (eq (global-key-binding [C-tab]) 'tab-next))
+    (let ((ems--interactive-fn-name 'tab-bar-switch-to-next-tab))
+      (apply original arguments)))
+   (t
+    ;; Level commands can change siblings and move to a parent.  They
+    ;; take no section argument.  Local commands act on a single tree.
+    (let* ((section (car arguments))
+           (tree (or section (bound-and-true-p magit-root-section)))
+           (buffer (current-buffer))
+           (start (point))
+           (before (and tree (emacsvox-magit--hidden-bodies tree target))))
+      (prog1 (apply original arguments)
+        (when (and tree (eq buffer (current-buffer)))
+          (cond
+           ((not (equal before (emacsvox-magit--hidden-bodies tree target)))
+            (emacsvox-magit--present-fold target section))
+           ((/= start (point))
+            (emacsvox-magit-present-line 'select-object 'navigation target)))))))))
 
 (cl-loop
- for target in emacsvox-magit--show-targets
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "speak."
-     (when (ems-interactive-p ',target)
-       (emacsvox-magit--present-visibility ',target)))))
-
-(defun emacsvox--advice-magit-section-hide-after (&rest _)
-  "Present a hidden Magit section."
-  (when (ems-interactive-p 'magit-section-hide)
-    (emacsvox-magit--submit-actions
-     (emacsvox-magit-section-facts
-      'magit-section-hide nil 'visibility-changed 'folded)
-     'state-change 'close-object)))
+ for target in emacsvox-magit--visibility-targets
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do (eval `(defun ,function (original &rest arguments)
+             "Present an interactive change to Magit section visibility."
+             (emacsvox-magit--call-visibility original ',target arguments))))
 
 (defun emacsvox--advice-magit-show-commit-after (&rest _)
   "Present a commit view opened by an interactive Magit command."
@@ -737,23 +799,6 @@ Leave a failed section jump's diagnostic audible."
      (emacsvox-magit--line-content)
      (emacsvox-magit-view-facts 'commit 'vcs-view-opened)
      'navigation 'open-object)))
-
-(defun emacsvox--advice-magit-section-cycle-diffs-after (&rest _)
-  "Present an interactive aggregate diff-visibility change."
-  (when (ems-interactive-p 'magit-section-cycle-diffs)
-    (emacsvox-magit--submit-text
-     (emacsvox-magit--line-content)
-     (emacsvox-magit-view-facts 'diff 'visibility-changed)
-     'state-change 'large-movement)))
-
-(defun emacsvox--advice-magit-section-cycle-global-after (&rest _)
-  "Present an aggregate section-visibility change."
-  (when (ems-interactive-p 'magit-section-cycle-global)
-    (emacsvox-magit--submit-text
-     "Cycled global section visibility"
-     (emacsvox-magit-section-facts
-      'magit-section-cycle-global nil 'visibility-changed)
-     'state-change)))
 
 (defun emacsvox--advice-magit-mouse-toggle-section-around
     (original event &rest arguments)
@@ -787,21 +832,6 @@ Leave a failed section jump's diagnostic audible."
          'visibility-changed
          (if hidden-after 'folded 'expanded)))
       result)))
-
-(cl-loop
- for target in '(magit-section-toggle magit-section-cycle)
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (section &rest _)
-     "speak."
-     (when (ems-interactive-p ',target)
-       (let* ((hidden (emacsvox-magit--section-value section 'hidden))
-              (visibility (if hidden 'folded 'expanded)))
-         (emacsvox-magit-present-line
-          (if hidden 'close-object 'open-object)
-          'state-change ',target section
-          'visibility-changed visibility))))))
 
 ;;; blob mode:
 
@@ -1840,13 +1870,7 @@ Only present the invocation that applies the transient's selected values."
 
 (defconst emacsvox-magit--simple-advice-targets
   (append
-   emacsvox-magit--show-targets
-   '(magit-section-hide
-     magit-section-cycle-global
-     magit-section-toggle
-     magit-section-cycle
-     magit-show-commit
-     magit-section-cycle-diffs
+   '(magit-show-commit
      magit-kill-this-buffer
      magit-blob-visit-file)
    emacsvox-magit--blob-targets
@@ -2240,6 +2264,7 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
           (advice-add
            target :around function '((name . emacsvox)))))))
   (dolist (target (append emacsvox-magit--navigation-targets
+                          emacsvox-magit--visibility-targets
                           emacsvox-magit--section-movement-targets
                           emacsvox-magit--reference-navigation-targets))
     (let ((function

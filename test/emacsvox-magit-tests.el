@@ -2178,25 +2178,38 @@
     '(:role vcs-process :events (operation-failed)))))
 
 (ert-deftest emacsvox-magit-programmatic-section-visibility-is-silent ()
-  "Internal Magit section rendering must not produce user feedback."
-  (let (events)
-    (cl-letf
-        (((symbol-function 'emacsvox-aural-submit)
-          (lambda (&rest _) (push 'text events)))
-         ((symbol-function 'emacsvox-aural-submit-actions)
-          (lambda (&rest arguments)
-            (push
-             (mapcar
-              #'emacsvox-aural-compatibility-action-value
-              (plist-get arguments :compatibility-actions))
-             events))))
-      (let ((ems--interactive-fn-name nil))
-        (emacsvox--advice-magit-section-show-children-after)
-        (emacsvox--advice-magit-section-hide-after))
-      (should-not events)
-      (let ((ems--interactive-fn-name 'magit-section-show-children))
-        (emacsvox--advice-magit-section-show-children-after))
-      (should (equal events '(text))))))
+  "Only a command that changes the displayed folds should speak."
+  (with-temp-buffer
+    (magit-section-mode)
+    (let ((inhibit-read-only t) events)
+      (magit-insert-section (root)
+        (magit-insert-section (file "sample.txt")
+          (magit-insert-heading "sample.txt")
+          (magit-insert-section (body)
+            (magit-insert-heading "Hunk")
+            (insert "+content\n"))))
+      (goto-char (point-min))
+      (let ((section (magit-current-section)))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (&rest _) (push 'text events)))
+                  ((symbol-function 'emacsvox-aural-submit-actions)
+                   (lambda (&rest _) (push 'action events))))
+          (magit-section-hide section)
+          (magit-section-show-children section)
+          (should-not events)
+          (funcall-interactively #'magit-section-hide section)
+          (should (invisible-p (line-beginning-position 2)))
+          (funcall-interactively #'magit-section-hide section)
+          (should (equal events '(action)))
+          (funcall-interactively #'magit-section-show-children section)
+          (should-not (invisible-p (line-beginning-position 2)))
+          (funcall-interactively #'magit-section-show-children section)
+          (funcall-interactively #'magit-section-show-headings section)
+          (should (equal events '(text action)))
+          (magit-section-hide (car (oref section children)))
+          (funcall-interactively #'magit-section-show-headings section)
+          (should-not (invisible-p (line-beginning-position 3)))
+          (should (equal events '(text text action))))))))
 
 (ert-deftest emacsvox-magit-process-feedback-is-asynchronous-and-accurate ()
   "Only asynchronous Magit completion gets feedback, using its true result."
@@ -2417,8 +2430,7 @@
              events))))
       (let ((ems--interactive-fn-name 'magit-show-commit))
         (emacsvox--advice-magit-show-commit-after))
-      (let ((ems--interactive-fn-name 'magit-section-cycle-diffs))
-        (emacsvox--advice-magit-section-cycle-diffs-after)))
+      (emacsvox-magit--present-fold 'magit-section-cycle-diffs nil))
     (should
      (equal
       (nreverse events)
@@ -2977,7 +2989,9 @@
       (should (string-prefix-p "Collapsed." (car call)))
       (should (eq (plist-get (plist-get (cdr call) :facts) :visibility) 'folded))
       (should (eq (emacsvox-aural-compatibility-action-value
-                   (car (plist-get (cdr call) :compatibility-actions))) 'close-object)))))
+                   (car (plist-get (cdr call) :compatibility-actions))) 'close-object))
+      (should-not (cadr (emacsvox-test--command-output 'magit-section-show-level-1)))
+      (should-not (cadr (emacsvox-test--command-output 'magit-section-cycle-diffs))))))
 
 (ert-deftest emacsvox-magit-show-children-distinguishes-hidden-bodies ()
   (with-temp-buffer
@@ -3473,6 +3487,21 @@
           (should-not (string-search "Pears" (emacsvox-aural--feedback-copy
                                              (emacsvox-aural-source-substring
                                               (pos-bol) (pos-eol))))))))))
+
+(ert-deftest emacsvox-magit-section-cycle-delegates-control-tab ()
+  "Let the tab bar report a delegated switch and leave the section alone."
+  (emacsvox-magit-test--with-sections
+    (let ((section (magit-current-section)) called)
+      (cl-letf (((symbol-function 'this-command-keys) (lambda () [C-tab]))
+                ((symbol-function 'global-key-binding) (lambda (&rest _) 'tab-next))
+                ((symbol-function 'tab-bar-switch-to-next-tab)
+                 (lambda (&optional _)
+                   (setq called (ems-interactive-p 'tab-bar-switch-to-next-tab))))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (&rest _) (ert-fail "Reported a visibility change"))))
+        (funcall-interactively #'magit-section-cycle section)
+        (should called)
+        (should-not (oref section hidden))))))
 
 (provide 'emacsvox-magit-tests)
 ;;; emacsvox-magit-tests.el ends here
