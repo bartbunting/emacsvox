@@ -84,37 +84,79 @@ Report the selected buffer there.  An empty search has no Occur row."
 
 (advice-add 'texinfo-show-structure :after #'emacsvox--advice-texinfo-show-structure-after)
 
-(defun emacsvox--advice-texinfo-insert-@end-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'texinfo-insert-@end)
-    (emacsvox-icon 'close-object) (emacsvox-speak-line)))
+(defconst emacsvox-texinfo--insertions
+  '((close-object texinfo-insert-@end)
+    (item texinfo-insert-@item)
+    (open-object texinfo-insert-@node texinfo-insert-block texinfo-insert-@example
+                 texinfo-insert-@quotation texinfo-insert-@table)
+    (select-object texinfo-insert-braces texinfo-insert-@code texinfo-insert-@dfn
+                   texinfo-insert-@email texinfo-insert-@emph texinfo-insert-@file
+                   texinfo-insert-@kbd texinfo-insert-@noindent texinfo-insert-dwim-@ref
+                   texinfo-insert-@samp texinfo-insert-@strong texinfo-insert-@var
+                   texinfo-insert-@uref texinfo-insert-@url))
+  "Texinfo insertion commands grouped by their existing edit cues.")
 
-(advice-add 'texinfo-insert-@end :after
-            #'emacsvox--advice-texinfo-insert-@end-after)
+(defun emacsvox-texinfo--present (target cue start)
+  "Read TARGET's edit at START and the destination with CUE."
+  ;; Without a matching environment Texinfo still inserts a bare @end.
+  (when (and (eq target 'texinfo-insert-@end)
+             (save-excursion (goto-char start) (looking-at-p "@end[ \t]*$")))
+    (setq cue 'select-object))
+  (let ((emacsvox-aural-submission-module 'texinfo)
+        (emacsvox-aural-submission-occasion 'edit)
+        (emacsvox-aural-submission-facts
+         (list :role 'code-construct :events '(object-changed) :code-edit-kind target))
+        (lead (unless (<= (pos-bol) start (pos-eol))
+                (save-excursion
+                  (goto-char start)
+                  (emacsvox-aural-source-substring (point) (pos-eol))))))
+    (emacsvox-speak--present-physical-line
+     nil (list (emacsvox-aural-compatibility-icon cue))
+     (list target start (point)) nil lead)))
 
-(defun emacsvox--advice-texinfo-insert-block-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'texinfo-insert-block)
-    (emacsvox-icon 'open-object) (emacsvox-speak-line)))
+(declare-function emacsvox-replace--read-template "emacsvox-advice-search")
+(declare-function emacsvox-replace--mark-template "emacsvox-advice-search")
 
-(advice-add 'texinfo-insert-block :after
-            #'emacsvox--advice-texinfo-insert-block-after)
+(defun emacsvox-texinfo--read-block (reader &rest args)
+  "Keep speech marks on the block name returned by READER with ARGS.
+The same string supplies both directives and the next prompt default."
+  (let ((completing-read-function reader))
+    (emacsvox-replace--read-template
+     (lambda () (emacsvox-replace--mark-template (apply reader args))))))
 
-(defun emacsvox--advice-texinfo-insert-@item-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'texinfo-insert-@item)
-    (emacsvox-icon 'item) (emacsvox-speak-line)))
+(defun emacsvox-texinfo--insert (target cue original &rest args)
+  "Track the directive that TARGET actually inserts with ORIGINAL and ARGS.
+The skeleton may wrap an active region, indent lines and leave point
+on a different line.  Give the directive and destination one CUE."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let* ((source (current-buffer))
+           (initial (if (eq target 'texinfo-insert-braces) ?{ ?@))
+           (completing-read-function
+            (if (eq target 'texinfo-insert-block)
+                (apply-partially #'emacsvox-texinfo--read-block completing-read-function)
+              completing-read-function))
+           start
+           (track (lambda (beg end _)
+                    (when (and (not start) (eq source (current-buffer))
+                               (< beg end) (eq (char-after beg) initial))
+                      (setq start (copy-marker beg t))))))
+      (unwind-protect
+          (progn
+            (add-hook 'after-change-functions track nil t)
+            (prog1 (apply original args)
+              (when (and start (eq source (current-buffer))
+                         (eq (char-after start) initial))
+                (emacsvox-texinfo--present target cue (marker-position start)))))
+        (when start (set-marker start nil))
+        (when (buffer-live-p source)
+          (with-current-buffer source (remove-hook 'after-change-functions track t)))))))
 
-(advice-add 'texinfo-insert-@item :after
-            #'emacsvox--advice-texinfo-insert-@item-after)
-
-(defun emacsvox--advice-texinfo-insert-@node-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'texinfo-insert-@node)
-    (emacsvox-icon 'open-object) (emacsvox-speak-line)))
-
-(advice-add 'texinfo-insert-@node :after
-            #'emacsvox--advice-texinfo-insert-@node-after)
+(dolist (group emacsvox-texinfo--insertions)
+  (dolist (target (cdr group))
+    (when (fboundp target)
+      (advice-add target :around
+                  (apply-partially #'emacsvox-texinfo--insert target (car group))
+                  '((name . emacsvox))))))
 
 (provide 'emacsvox-texinfo)
 
