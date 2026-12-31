@@ -127,7 +127,8 @@ Let the ordinary reader keep its line conditions and point cues."
   (emacsvox-evil--read-line 'select-object))
 
 (emacsvox-evil--register-after-group
- '(evil-beginning-of-line evil-end-of-line evil-ret evil-window-top)
+ '(evil-beginning-of-line evil-end-of-line evil-ret
+   evil-window-top evil-window-middle evil-window-bottom)
  #'emacsvox-evil--selected-line-feedback)
 
 ;; we want the next set to be a little less noisy and not play
@@ -137,7 +138,10 @@ Let the ordinary reader keep its line conditions and point cues."
   (emacsvox-evil--read-line))
 
 (emacsvox-evil--register-after-group
- '(evil-next-line evil-previous-line)
+ '(evil-next-line evil-previous-line
+   evil-scroll-line-to-top evil-scroll-line-to-top-first-non-blank
+   evil-scroll-line-to-center evil-scroll-line-to-center-first-non-blank
+   evil-scroll-line-to-bottom evil-scroll-line-to-bottom-first-non-blank)
  #'emacsvox-evil--line-feedback)
 
 ;; read visual lines when moving in visual lines 
@@ -169,15 +173,29 @@ Let the ordinary reader keep its line conditions and point cues."
    evil-backward-sentence-begin)
  #'emacsvox-evil--large-movement-feedback)
 
-(defun emacsvox-evil--scroll-feedback ()
-  "Speak the current window after an Evil scroll."
-  (let ((emacsvox-aural-module (or emacsvox-aural-module 'evil))
-        (emacsvox-speak--passage-icon 'large-movement))
-    (emacsvox-speak-current-window)))
+(defun emacsvox-evil--scroll (target original &rest args)
+  "Follow the window or point moved by TARGET when ORIGINAL runs with ARGS."
+  (if (or (not (ems-interactive-p target))
+          (eq (bound-and-true-p evil-state) 'operator))
+      (apply original args)
+    (let ((window (selected-window)) (start (window-start))
+          (offset (window-vscroll nil t)) (pos (point)))
+      (prog1 (apply original args)
+        (when (eq window (selected-window))
+          (cond
+           ((or (/= start (window-start)) (/= offset (window-vscroll nil t)))
+            (let ((emacsvox-aural-module (or emacsvox-aural-module 'evil))
+                  (emacsvox-speak--passage-icon 'large-movement))
+              (emacsvox-speak-current-window)))
+           ;; On the last screen Evil can move point without scrolling.
+           ((/= pos (point)) (emacsvox-evil--large-movement-feedback))))))))
 
-(emacsvox-evil--register-after-group
- '(evil-scroll-down evil-scroll-up)
- #'emacsvox-evil--scroll-feedback)
+(dolist (target '(evil-scroll-down evil-scroll-up
+                  evil-scroll-page-down evil-scroll-page-up
+                  evil-scroll-line-down evil-scroll-line-up
+                  evil-scroll-bottom-line-to-top evil-scroll-top-line-to-bottom))
+  (push (list target :around (apply-partially #'emacsvox-evil--scroll target))
+        emacsvox-evil--advice))
 
 ;;;  Word Motion
 

@@ -612,5 +612,66 @@ EXCLUDE-ALL asks the ordinary paste handler to strip text properties."
         (should (string-search top wire))
         (should-not (string-search "Row 000" wire))))))
 
+(ert-deftest emacsvox-evil-full-pages-and-window-lines-follow-the-display ()
+  "A page can scroll without moving point, and window motions can do the reverse."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (text-mode)
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (dotimes (n (* 5 (window-height)))
+        (insert (format "Row %03d Pears Mute\n" n))
+        (overlay-put (make-overlay (- (point) 11) (- (point) 6)) 'secret t)
+        (put-text-property (- (point) 5) (1- (point)) 'personality 'inaudible))
+      (setq-local voice-lock-mode t)
+      (goto-char 1)
+      (redisplay t)
+      (let ((scroll-margin 0) (emacsvox-show-point nil))
+        (dolist (cmd '(evil-scroll-page-down evil-scroll-page-up
+                       evil-scroll-line-down evil-scroll-line-up
+                       evil-scroll-bottom-line-to-top evil-scroll-top-line-to-bottom))
+          (let* ((start (window-start))
+                 (out (emacsvox-test--command-output cmd)))
+            (redisplay t)
+            (should-not (= start (window-start)))
+            (let ((top (buffer-substring-no-properties (window-start) (+ (window-start) 7))))
+              (should (= 1 (length (cadr out))))
+              (should (string-search "/large-movement." (car out)))
+              (should (string-search top (car out)))
+              (should-not (string-search "Mute" (car out)))
+              (emacsvox-test--check-live-only out "Pears"))))
+        (dolist (key '("M" "L" "H" "z z" "z t" "z b"))
+          (let* ((out (emacsvox-test--command-output
+                       (lambda () (interactive) (execute-kbd-macro (kbd key)))))
+                 (line (buffer-substring-no-properties (pos-bol) (+ 7 (pos-bol)))))
+            (should (= 1 (length (cadr out))))
+            (should (string-search line (car out)))
+            (should-not (string-search "Mute" (car out)))
+            (emacsvox-test--check-live-only out "Pears")))))))
+
+(ert-deftest emacsvox-evil-last-screen-reports-point-when-the-window-stays-put ()
+  "When all lines fit, read the line reached by a half-page move."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (text-mode)
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (insert "First Apple\nSecond Pears\nThird Plum\n")
+      (goto-char 1)
+      (redisplay t)
+      (let ((out (emacsvox-test--command-output 'evil-scroll-down 1)))
+        (should (= (window-start) 1))
+        (should (= 2 (line-number-at-pos)))
+        (should (= 1 (length (cadr out))))
+        (should (string-search "Pears" (car out)))
+        (should-not (string-match-p "Apple\\|Plum" (car out))))
+      (should-not (cadr (emacsvox-test--command-output 'evil-scroll-page-up 0))))))
+
 (provide 'emacsvox-evil-tests)
 ;;; emacsvox-evil-tests.el ends here
