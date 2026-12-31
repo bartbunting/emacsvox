@@ -36,6 +36,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
@@ -118,20 +119,24 @@
   (and key (text-property-any (line-beginning-position) (line-end-position)
                               'proced-key key)))
 
+(defun emacsvox-proced--displayed-value (key)
+  "Read this row's displayed KEY with its current masks, folds and voices."
+  (when-let* ((start (emacsvox-proced--cell-start key)))
+    (string-trim
+     (emacsvox-aural-source-substring
+      start (next-single-property-change start 'proced-key nil (line-end-position))))))
+
 (defun emacsvox-proced--read-field (key occasion &optional cue)
   "Present the current process's KEY for OCCASION with optional CUE."
   (let* ((proced-current-process (emacsvox-proced--current-process))
          (grammar (assq key proced-grammar-alist))
          (formatter (nth 2 grammar))
-         (start (emacsvox-proced--cell-start key))
+         (displayed (emacsvox-proced--displayed-value key))
          (value (alist-get key (cdr proced-current-process))))
     (emacsvox-proced--present
      (or (cadr grammar) (symbol-name key)) key
      (cond
-      (start (string-trim
-              (emacsvox-aural-source-substring
-               start (next-single-property-change
-                      start 'proced-key nil (line-end-position)))))
+      (displayed displayed)
       ((null value) nil)
       ;; A mnemonic can request an attribute outside the visible columns.
       ((stringp formatter) (format formatter value))
@@ -237,8 +242,8 @@
   (text-property-not-all (line-beginning-position) (line-end-position)
                          'proced-pid nil))
 
-(defun emacsvox-proced--process-label (process)
-  "Return a completion label with the identity and summary field of PROCESS."
+(defun emacsvox-proced--process-label (process &optional positions)
+  "Return a label for PROCESS, using its current row in POSITIONS when available."
   (let* ((pid (car process))
          (args (alist-get 'args (cdr process)))
          (command (alist-get 'comm (cdr process)))
@@ -248,17 +253,35 @@
                                         'proced-key 'args proced-header-line))
                 'args)
                ((and (stringp command) (not (string-blank-p command))) 'comm)
-               (t 'pid))))
-    (propertize (pcase key
-                  ('args (substring-no-properties args))
-                  ('comm (substring-no-properties command))
-                  ('pid (number-to-string pid)))
+               (t 'pid)))
+         (value (or (when-let* ((pos (and positions (gethash pid positions))))
+                      (save-excursion
+                        (goto-char pos)
+                        (emacsvox-proced--displayed-value key)))
+                    (pcase key ('args args) ('comm command) ('pid (number-to-string pid))))))
+    (propertize (emacsvox--plain-yank-choice (emacsvox-aural--describe-passwords value t))
                 'proced-key key 'proced-pid pid)))
 
 (defun emacsvox-proced-update-process-cache ()
   "Cache the displayed processes and distinguish repeated names by PID."
+  (emacsvox-proced--cache-names nil))
+
+(defun emacsvox-proced--cache-names (for-completion)
+  "Refresh the process names, also checking current row marks FOR-COMPLETION."
   (let ((counts (make-hash-table :test #'equal))
-        (names (mapcar #'emacsvox-proced--process-label proced-process-alist)))
+        (positions (when for-completion (make-hash-table :test #'eql)))
+        names)
+    ;; Capture the listing just before opening completion.  An automatic
+    ;; update need not read the text of every row.
+    (when positions
+      (save-excursion
+        (goto-char (point-min))
+        (while (not (eobp))
+          (when-let* ((pos (emacsvox-proced--row-position)))
+            (puthash (get-text-property pos 'proced-pid) pos positions))
+          (forward-line 1))))
+    (setq names (mapcar (lambda (process) (emacsvox-proced--process-label process positions))
+                        proced-process-alist))
     (dolist (name names)
       (cl-incf (gethash name counts 0)))
     (setq emacsvox-proced-process-cache
@@ -301,40 +324,58 @@ If ECHOED is non-nil, Proced already displayed TEXT."
     (prog1 (if echoed text
              (let ((emacsvox-speak-messages nil)) (message "%s" text)))
       (cond
-       ((and emacsvox-speak-messages (not inhibit-message)
-             (not (and ems--message-filter (string-match-p ems--message-filter text))))
+       ((or (memq occasion '(navigation inspection))
+            (and emacsvox-speak-messages (not inhibit-message)
+                 (not (and ems--message-filter (string-match-p ems--message-filter text)))))
         (tts-with-punctuations 'all
           (apply #'emacsvox-aural-submit text options))
         (setq emacsvox-last-message (emacsvox-aural--replay-copy text)))
        (cue (apply #'emacsvox-aural-submit-actions options))))))
 
-(defun emacsvox-proced--cached-label (pid)
-  "Return the process label for PID."
-  (seq-find (lambda (entry) (eq pid (get-text-property 0 'proced-pid entry)))
-            emacsvox-proced-process-cache))
+(defun emacsvox-proced--cached-label (pid &optional position)
+  "Read PID's current field at POSITION, retaining any disambiguating suffix."
+  (when-let* ((label (seq-find (lambda (entry) (eq pid (get-text-property 0 'proced-pid entry)))
+                               emacsvox-proced-process-cache))
+              (pos (or position (text-property-any (point-min) (point-max) 'proced-pid pid))))
+    (save-excursion
+      (goto-char pos)
+      (let* ((key (get-text-property 0 'proced-key label))
+             (value (emacsvox-proced--displayed-value key))
+             (suffix (next-single-property-change 0 'proced-pid label)))
+        (if (or (null value) (string-empty-p value)) label
+          (concat (propertize value 'proced-key key 'proced-pid pid)
+                  (and suffix (substring label suffix))))))))
 
 (defun emacsvox-proced--visit (position)
   "Move to a verified process POSITION and announce its summary."
   (let* ((pid (get-text-property position 'proced-pid))
-         (label (emacsvox-proced--cached-label pid))
+         (label (emacsvox-proced--cached-label pid position))
          (key (and label (get-text-property 0 'proced-key label))))
     (unless label (user-error "Process no longer listed"))
     (goto-char position)
     (skip-chars-forward " \t" (line-end-position))
     (emacsvox-proced--present
      (cadr (assq key proced-grammar-alist)) key
-     (substring-no-properties label) 'navigation)))
+     label 'navigation)))
 
 (defun emacsvox-proced-jump-to-process (name)
   "Jump to process by name."
   (interactive
-   (let ((choices emacsvox-proced-process-cache))
+   (let ((choices (emacsvox-proced--cache-names t)))
      (unless choices (user-error "No processes listed"))
-     (let ((name (completing-read "Jump to process: " choices nil t)))
+     (let* ((starts (mapcar (lambda (process)
+                              (cons (car process) (alist-get 'start (cdr process))))
+                            proced-process-alist))
+            (name (completing-read "Jump to process: " choices nil t))
+            (entry (car (member name choices)))
+            (pid (and entry (get-text-property 0 'proced-pid entry))))
        ;; A timer can refresh the listing while completion is active.
-       (unless (equal-including-properties
-                (car (member name choices))
-                (car (member name emacsvox-proced-process-cache)))
+       ;; Even the same command can have restarted with a reused PID.
+       (unless (and pid
+                    (equal-including-properties
+                     entry (car (member name emacsvox-proced-process-cache)))
+                    (equal (alist-get pid starts)
+                           (alist-get 'start (alist-get pid proced-process-alist))))
          (user-error "Process list changed.  Choose the process again"))
        (list name))))
   (let* ((entry (car (member name emacsvox-proced-process-cache)))
