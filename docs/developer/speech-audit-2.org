@@ -49,8 +49,12 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Questions, credentials and private fields][group 2, forms and questions]] with [[*Partly protected fields][widget Help]].
+1. Check the remaining formatting and folding commands in
+   [[*Haskell and Cabal][Haskell]], [[*Lispy][Lispy]], [[*Magit][Magit]], [[*Comparing changes][VDiff]] and [[*Package Menu][Package Menu]].
+   Resume [[file:speech-audit-priorities.org::*Typing, reading and selection][group 2]] with [[*Evil motion][Evil search and paging]].
    See the [[file:speech-audit-packages.org][package index]] for the full list. Listen to
+   [[*Checking the only Vertico match][Vertico]], [[*Reading Consult choices and destinations][Consult previews]], [[*Partly protected fields][widget Help]] and [[*Search fields in Notmuch Hello][Notmuch Hello]].
+   Listen to
    [[*Keeping the selected book][EPUB selections]], [[*Virtual Dired and mouse permission changes][Virtual Dired and Wdired]], the
    [[*The Emacsvox file clipboard][file clipboard]], [[*Voice samples and recorded choices][voice samples]], [[*Changed Settings and private values][changed settings]],
    [[*Copying reports and startup lines][copy confirmations]] and [[*The first Welcome screen and readiness][startup]].
@@ -82,9 +86,10 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    commands. Use the existing progress cue and launch text for
    confirmed builds, tests, runs and background shell jobs. Use
    the existing send cues for equivalent interactive submissions
-   after dispatch succeeds. Use existing window and tab cues for
-   successful changes. Confirm new announcements, voices, tones,
-   icons and rule fields outside that scope.
+   after dispatch succeeds. Reuse existing cues for successful
+   window and tab changes, edits and toggles, including formatting
+   and folding. Confirm new announcements, voices, tones, icons
+   and rule fields outside that scope.
 2. Return to [[*Flashcard checks to finish][Org SRS]] and listen to [[*Orgalist in text and mail][Orgalist]] in drafts.
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
    listening checks. Then work through the specialist tools.
@@ -543,9 +548,8 @@ text. Use a real window when the mode changes the display.
   sound with “Continuing”. Check confirmations with both key readers.
 - Check Package Menu marking announcements and the start of the
   destination row with and without icons.
-- Try typing past the first unique Vertico match in Doom with
-  Orderless. Compare both settings and confirm the selection with
-  Down or Up. Automated checks used standard Emacs completion.
+- Listen to [[*Checking the only Vertico match][Vertico with Orderless in Doom]]. Compare both settings
+  when typing quickly and moving with Down and Up.
 - Check the directory on entry and after changes in Ido. Listen to the
   filter, case and literal settings before the new choices.
 - Listen to the translated and original names in ~C-h c~ and the
@@ -836,15 +840,23 @@ of the surrounding words. A masked password stays masked in live
 speech as well. (=bcd79eb06=, =f53142bc4=)
 
 The Forms, EasyPG and widget suites passed in fresh graphical Emacs
-30.2 and 31, and with compiled Emacsvox on 31. Test Notmuch Hello
-with both a partly marked field and a wholly protected field.
-(=6754fc15e=)
+30.2 and 31, and with compiled Emacsvox on 31. See also
+[[*Search fields in Notmuch Hello][fields and saved searches in Notmuch Hello]]. (=6754fc15e=)
 
 When a password field computed its Help from its value, moving to
 it could also put that value in Messages. Reading the log with
 =C-e a= copied it. Protect the Help on that path. Keep ordinary
 computed Help and percent signs readable on each =M-h=.
 (=02335b8cc=, =a22c1c8d9=)
+
+Moving with Tab and Shift-Tab could leave marked Help in Messages.
+Read literal and computed Help live, then use =C-e a= to check the
+recorded copy. Test both directions and repeated moves with message
+speech on and off. Check the ends of adjoining fields, including
+a password. =M-x widget-end-of-line= could fail after the move.
+The two explicit boundary commands now read the destination row
+once and keep Emacs’s original stopping points. (=30d7bd270=,
+=a29acee7f=)
 
 Converting a label to a button could change the buffer's modified
 flag and apply one voice to all its words. Keep separate voices
@@ -1315,8 +1327,14 @@ became the sole match at =v=. Typing =ersi= one key at a time repeated
 the match four times. Sending those keys together gave one repeat
 when Vertico refreshed. With repeats off, both runs announced the
 match only when it became unique. Down, =C-n=, =C-p= and Up each
-read it again with either setting. Repeat the listening check in
-Doom with Orderless.
+read it again with either setting.
+
+The same checks passed in a separate Doom 2.2.4 profile on Emacs
+31 with Vertico at =9ab32eb91b55= and Orderless at =4ca773f20884=.
+The compiled integration also gave one repeat for the burst with
+repeats on and none with them off. With the installed Vertico and
+Orderless 1.6 all 45 checks passed on Emacs 30.2 and 31. Listen for
+the difference between rapid typing and separate display updates.
 
 ** Buffer names in Ido
 
@@ -2259,6 +2277,15 @@ preview. An explicit preview still reads its line. With
 ~M-x consult-goto-line~, typing a number reads the line as the
 number changes. All 13 Consult checks passed on graphical Emacs
 30.2 and 31.0.90, including Emacs 31 byte-code. (=f9f143612=)
+
+On each version, cancelling 16 previews or pending timers with
+=C-g= restored point and kept marked words out of records. Check
+Mark, Line and Go to Line with stock completion and Vertico. All
+15 Consult tests passed with stock completion. In a separate
+Vertico run, use =M-RET= for empty input at the bookmark prompt.
+Return selects the highlighted bookmark. Check visibility in the
+choice and destination separately. Tab can retain the fold in a
+register or mark while showing the same text in a Line choice.
 
 In ~M-x consult-grep~, search for two hits in an open file. Mark
 a word on one line for redaction and mute a word on the other.
@@ -3832,9 +3859,12 @@ On an empty group heading with no marks, both copy commands said
 “No buffer on this line”. Pasting an Ibuffer filter group played
 Yank before checking for a saved group. Now a refused paste stays
 silent apart from the error. All 31 graphical checks passed on
-both versions and compiled Emacs 31. The separate ~C-k~ and ~C-y~
-commands can still change a group without announcing it.
-(=974da8866=)
+both versions and compiled Emacs 31. (=974da8866=)
+
+On a group heading, ~C-k~ and ~C-y~ now report the group cut or
+pasted once. A protected name stays out of recorded feedback.
+The ordinary text kill ring stays intact. All 32 tests passed on
+graphical Emacs 30.2 and 31 and with compiled Emacs 31. (=a81049b76=)
 
 ** BS and Buffer Menu
 
@@ -6253,6 +6283,21 @@ replacement or a missing tag. It now confirms only a change. Try
 accepting and extending a marked tag value. Read it in the buffer
 and recall it from the prompt history. (=3b7efec6a=)
 
+Vertico can change the match used to replace the Group tag. RPM
+Spec Mode 20260423.902 duplicated the value and changed the wrong
+text even in plain Emacs. The integration keeps the original
+match across completion. Check both the surrounding lines and
+the group itself. Accept or edit a marked value in Group, Target,
+Buildroot and Timecheck. Verify its marks in the result and on
+recall. (=525ffc818=)
+
+Quiet and Ignore Dependencies now play the same on or off sound as
+the other switches. Listen for a single edit cue after changing a
+tag or build option, including inserting a group via Insert Tag.
+Try unchanged, missing and cancelled values. All nine tests passed
+with stock completion and Vertico on Emacs 30.2 and 31 and with
+compiled Emacs 31. (=37ce8cc5e=)
+
 ** YAML, formatting and Tab
 
 In YAML Mode 20260830.2340, try typing a bar, greater-than sign,
@@ -8354,6 +8399,13 @@ that mapping is off. Local silencing still applies.  (=5d743b507=)
 The field reader follows the display. A visually masked query
 stays masked. A visible marked word is read live and redacted in
 records. Check both the search field and a saved search. (=c842bd87c=)
+
+A saved search with no separate button tag could lose its visible
+label. Use the displayed name and count while leaving the query
+alone. Check replaced labels, hidden text, masked fields and a long
+button. All 269 widget, Forms, EasyPG, Customize and Notmuch tests
+passed on graphical Emacs 30.2 and 31 and compiled Emacs 31. Both
+load orders passed the widget and Hello checks. (=d8ce1ab15=)
 
 Tab and Shift-Tab now give the search field or the saved search name
 and message count in either load order. Loading the general widget

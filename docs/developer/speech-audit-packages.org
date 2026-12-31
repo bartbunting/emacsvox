@@ -4,8 +4,8 @@
 
 * How much is left
 
-At =c3852e426=, 37 integration files still need command checks.
-Another 58 have specific follow-ups and 142 need listening, live
+At =37ce8cc5e=, 37 integration files still need command checks.
+Another 55 have specific follow-ups and 145 need listening, live
 tools or checks after upgrades. These groups describe the next
 step for each file. Work on shared speech behaviour and settings
 can affect many packages at once.
@@ -80,18 +80,6 @@ answers and focus. Include Shell with Comint.
 [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-presentation.el][agent-shell-presentation]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-render.el][agent-shell-render]],
 [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-tables.el][agent-shell-tables]], [[file:../../lisp/integrations/emacsvox-gptel.el][gptel]], [[file:../../lisp/integrations/emacsvox-ellama.el][ellama]].
 
-** [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][Files, buffers and bookmarks]]
-
-Group cut and paste shortcuts still have an open feedback decision.
-
-[[file:../../lisp/integrations/emacsvox-ibuffer.el][ibuffer]].
-
-** [[file:speech-audit-priorities.org::*Completion and choice][Completion and choice]]
-
-Recheck one match with Orderless in Doom.
-
-[[file:../../lisp/integrations/emacsvox-vertico.el][vertico]].
-
 ** [[file:speech-audit-priorities.org::*Typing, reading and selection][Typing, reading and selection]]
 
 Check search and paging, then listen to paste and repeat.
@@ -126,13 +114,6 @@ searches and local libraries.
 
 [[file:../../lisp/integrations/emacsvox-eww.el][eww]], [[file:../../lisp/integrations/emacsvox-shr.el][shr]], [[file:../../lisp/integrations/emacsvox-we.el][we]], [[file:../../lisp/integrations/emacsvox-url-template.el][url-template]], [[file:../../lisp/integrations/emacsvox-google.el][google]], [[file:../../lisp/integrations/emacsvox-websearch.el][websearch]], [[file:../../lisp/integrations/emacsvox-bookshare.el][bookshare]],
 [[file:../../lisp/integrations/emacsvox-calibredb.el][calibredb]], [[file:../../lisp/integrations/emacsvox-feeds.el][feeds]], [[file:../../lisp/integrations/emacsvox-nov.el][nov]], [[file:../../lisp/integrations/emacsvox-webspace.el][webspace]].
-
-** [[file:speech-audit-priorities.org::*Languages and interactive evaluation][RPM]]
-
-Change Tag, Quiet and Ignore Dependencies still have an open feedback
-decision.
-
-[[file:../../lisp/integrations/emacsvox-rpm-spec.el][rpm-spec]].
 
 * Listening, live tools and checks after upgrades
 
@@ -175,10 +156,10 @@ code and mail.
 
 ** [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][Files, buffers and bookmarks]]
 
-Listen to names, prompts, refusals, permission edits and virtual
+Listen to group edits, names, prompts, refusals, permissions and virtual
 listings. Retest archive extraction, FFAP and Ebuku after upgrades.
 
-[[file:../../lisp/integrations/emacsvox-ffap.el][ffap]], [[file:../../lisp/integrations/emacsvox-dired.el][dired]], [[file:../../lisp/integrations/emacsvox-wdired.el][wdired]],
+[[file:../../lisp/integrations/emacsvox-ibuffer.el][ibuffer]], [[file:../../lisp/integrations/emacsvox-ffap.el][ffap]], [[file:../../lisp/integrations/emacsvox-dired.el][dired]], [[file:../../lisp/integrations/emacsvox-wdired.el][wdired]],
 [[file:../../lisp/integrations/emacsvox-bookmark.el][bookmark]], [[file:../../lisp/integrations/emacsvox-bs.el][bs]], [[file:../../lisp/integrations/emacsvox-buff-menu.el][buff-menu]], [[file:../../lisp/integrations/emacsvox-desktop.el][desktop]], [[file:../../lisp/integrations/emacsvox-arc.el][arc]], [[file:../../lisp/integrations/emacsvox-tar.el][tar]], [[file:../../lisp/integrations/emacsvox-ffip.el][ffip]], [[file:../../lisp/integrations/emacsvox-ebuku.el][ebuku]].
 
 ** [[file:speech-audit-priorities.org::*EPUB shelves][EPUB shelves]]
@@ -197,10 +178,10 @@ upgrades.
 ** [[file:speech-audit-priorities.org::*Completion and choice][Completion and choice]]
 
 Check timing, previews, delayed matches and acceptance. Include Fido
-with Icomplete.
+with Icomplete and a single match in Doom with Orderless.
 
 [[file:../../lisp/integrations/emacsvox-ivy.el][ivy]], [[file:../../lisp/integrations/emacsvox-ido.el][ido]], [[file:../../lisp/integrations/emacsvox-icomplete.el][icomplete]], [[file:../../lisp/integrations/emacsvox-corfu.el][corfu]], [[file:../../lisp/integrations/emacsvox-corfu-input.el][corfu-input]], [[file:../../lisp/integrations/emacsvox-company.el][company]], [[file:../../lisp/integrations/emacsvox-consult.el][consult]],
-[[file:../../lisp/integrations/emacsvox-helm.el][helm]], [[file:../../lisp/integrations/emacsvox-marginalia.el][marginalia]], [[file:../../lisp/integrations/emacsvox-embark.el][embark]], [[file:../../lisp/integrations/emacsvox-popup.el][popup]].
+[[file:../../lisp/integrations/emacsvox-vertico.el][vertico]], [[file:../../lisp/integrations/emacsvox-helm.el][helm]], [[file:../../lisp/integrations/emacsvox-marginalia.el][marginalia]], [[file:../../lisp/integrations/emacsvox-embark.el][embark]], [[file:../../lisp/integrations/emacsvox-popup.el][popup]].
 
 ** [[file:speech-audit-priorities.org::*Typing, reading and selection][Typing, reading and selection]]
 
@@ -253,7 +234,7 @@ interpreters, kernels and tools running.
 
 [[file:../../lisp/integrations/emacsvox-c.el][c]], [[file:../../lisp/integrations/emacsvox-cider.el][cider]], [[file:../../lisp/integrations/emacsvox-clojure.el][clojure]], [[file:../../lisp/integrations/emacsvox-cmuscheme.el][cmuscheme]], [[file:../../lisp/integrations/emacsvox-cperl.el][cperl]], [[file:../../lisp/integrations/emacsvox-ein.el][ein]], [[file:../../lisp/integrations/emacsvox-elpy.el][elpy]], [[file:../../lisp/integrations/emacsvox-ess.el][ess]],
 [[file:../../lisp/integrations/emacsvox-geiser.el][geiser]], [[file:../../lisp/integrations/emacsvox-go-mode.el][go-mode]], [[file:../../lisp/integrations/emacsvox-haskell.el][haskell]], [[file:../../lisp/integrations/emacsvox-js2.el][js2]], [[file:../../lisp/integrations/emacsvox-lispy.el][lispy]], [[file:../../lisp/integrations/emacsvox-lua.el][lua]], [[file:../../lisp/integrations/emacsvox-make-mode.el][make-mode]], [[file:../../lisp/integrations/emacsvox-perl.el][perl]],
-[[file:../../lisp/integrations/emacsvox-py.el][py]], [[file:../../lisp/integrations/emacsvox-pydoc.el][pydoc]], [[file:../../lisp/integrations/emacsvox-python.el][python]], [[file:../../lisp/integrations/emacsvox-racket.el][racket]], [[file:../../lisp/integrations/emacsvox-ruby.el][ruby]], [[file:../../lisp/integrations/emacsvox-rust-mode.el][rust-mode]], [[file:../../lisp/integrations/emacsvox-sage.el][sage]],
+[[file:../../lisp/integrations/emacsvox-py.el][py]], [[file:../../lisp/integrations/emacsvox-pydoc.el][pydoc]], [[file:../../lisp/integrations/emacsvox-python.el][python]], [[file:../../lisp/integrations/emacsvox-racket.el][racket]], [[file:../../lisp/integrations/emacsvox-rpm-spec.el][rpm-spec]], [[file:../../lisp/integrations/emacsvox-ruby.el][ruby]], [[file:../../lisp/integrations/emacsvox-rust-mode.el][rust-mode]], [[file:../../lisp/integrations/emacsvox-sage.el][sage]],
 [[file:../../lisp/integrations/emacsvox-sh-script.el][sh-script]], [[file:../../lisp/integrations/emacsvox-slime.el][slime]], [[file:../../lisp/integrations/emacsvox-sql.el][sql]], [[file:../../lisp/integrations/emacsvox-tcl.el][tcl]], [[file:../../lisp/integrations/emacsvox-yaml.el][yaml]].
 
 ** [[file:speech-audit-priorities.org::*Version control and package management][Version control and package management]]

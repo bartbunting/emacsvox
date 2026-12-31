@@ -9,13 +9,12 @@ by the next check for each package. Use the priorities below for
 the order of work and the remaining listening checks.
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Resume with [[*Questions, credentials and private fields][widget Help and private fields]] in group 2.
+Finish the formatting and folding follow-ups in group 4. Then
+resume [[*Typing, reading and selection][Evil search and paging]] in group 2.
 
-- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with
-  [[*Questions, credentials and private fields][widget Help]] and [[*Interruption, replay and engine support][interruption and replay]].
-  Revisit the open [[*Completion and choice][completion choices]]. Check prompts, rapid
-  repeats, interruptions and replay. Then cover editing, search,
-  presentation rules, voices and sounds.
+- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Check editing, search,
+  [[*Interruption, replay and engine support][interruption and replay]], presentation rules, voices and sounds.
+  Listen to [[*Questions, credentials and private fields][widget Help]] and [[*Completion and choice][completion choices]] with rapid repeats.
 - [[*3. Other documents and communication][Group 3, documents and communication]]. Check tables and structured
   text, mail, chat, web pages, feeds and reading tools.
 - [[*4. Development, navigation and settings][Group 4, development, navigation and settings]]. The first pass
@@ -121,8 +120,8 @@ Check =flyspell=.
 ** Files, buffers and bookmarks
 
 The [[file:speech-audit-2.org::*Ibuffer names and copies][Ibuffer checks]] cover marked names, saves and both copy commands.
-Listen on an empty group heading with no marks. The group shortcuts
-for killing and yanking still need a decision on edit feedback.
+Listen on an empty group heading with no marks. Check ~C-k~ and ~C-y~
+with a marked name and with an empty group ring.
 Listen to the [[file:speech-audit-2.org::*BS and Buffer Menu][buffer list checks]] for marks, pending saves, refusals and empty lists.
 The [[file:speech-audit-2.org::*Bookmark windows and prompts][bookmark checks]] cover names, annotations, opening and jumps.
 Listen to the confirmation before reopening a saved plain name.
@@ -183,8 +182,8 @@ Listen to [[file:speech-audit-2.org::*Popup menus][Popup]] filters and page turn
 Compare Tab and Return.
 The [[file:speech-audit-2.org::*Browse Kill Ring][Browse Kill Ring checks]] cover masks, Return and list movement.
 Check typing, empty results, a single choice, marks, previews,
-dismissal, delayed updates and repeated movement. Recheck Vertico
-with Orderless in Doom.
+dismissal, delayed updates and repeated movement. Listen to the
+[[file:speech-audit-2.org::*Checking the only Vertico match][sole match in Vertico]] with Orderless in Doom.
 
 Recheck changes in =advice-completion=, =speak-completion=, =corfu=,
 =company=, =consult=, =ivy=, =vertico=, =ido= and =icomplete=.
@@ -362,8 +361,8 @@ Listen to [[file:speech-audit-2.org::*YAML, formatting and Tab][YAML and Tab]] a
 repeating a command with no change. Review protected names in Help.
 
 Listen to [[file:speech-audit-2.org::*ESS source and Help][ESS]] with R, [[file:speech-audit-2.org::*Haskell and Cabal][Haskell and Cabal]] with GHCi and [[file:speech-audit-2.org::*RPM builds and tag values][RPM]] with =rpmbuild=.
-Check whether Change Tag, Quiet and Ignore Dependencies should use
-the same edit and toggle cues as the other RPM commands.
+Compare Change Tag, Quiet and Ignore Dependencies with message
+speech on and off. Try editing Group with Vertico enabled.
 
 Listen to [[file:speech-audit-2.org::*Python source, Help and shell input][Python source, Help and shell input]] with Elpy connected.
 Check [[file:speech-audit-2.org::*Notebook cells and tracebacks][notebook cells and tracebacks]] with a live Jupyter kernel.
