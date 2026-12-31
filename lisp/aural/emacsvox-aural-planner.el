@@ -729,15 +729,7 @@ plans when adding explanation evidence; never alter retained source plans."
             (let* ((policy (and plan (plist-get (emacsvox-aural-concrete-plan-context plan) :emoji-policy)))
                    (result (emacsvox-emoji--prepare (substring text position end) policy))
                    (output (plist-get result :text))
-                   ;; Naming evidence is shared by every run of the object.
-                   ;; Exclude a marked emoji and its expanded name together.
-                   (replacements
-                    (cl-remove-if
-                     (lambda (entry)
-                       (text-property-not-all
-                        (plist-get entry :output-start) (plist-get entry :output-end)
-                        'emacsvox-aural--password-source nil output))
-                     (plist-get result :replacements)))
+                   (replacements (plist-get result :replacements))
                    (offset 0) (copies (make-hash-table :test #'eq)))
               (when (or replacements (plist-get result :diagnostics))
                 (while (< offset (length output))

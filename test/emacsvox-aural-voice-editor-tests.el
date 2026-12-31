@@ -896,6 +896,27 @@
    (should-not (emacsvox-aural-voice-drafts--dirty-fields draft))
    (omnivox-preview-test--clean speaker)))
 
+(ert-deftest emacsvox-aural-voice-editor-preview-protects-the-layered-result ()
+  "Keep sample words off the stored request while preserving voice details."
+  (emacsvox-test--with-layered-editor
+    (emacsvox-aural-voice-editor--put
+     :text (concat "Blue " (propertize "Pears" 'secret t) " "
+                   (propertize "Peach" 'eww-form '(:type "password" :value "Peach")) " Pie"))
+    (emacsvox-aural-voice-editor--preview nil)
+    (should (equal (plist-get (emacsvox-test--omnivox-decode-command (car writes)) :text)
+                   "Blue Pears hidden password Pie"))
+    (omnivox-preview-test--control-line speaker (omnivox-preview-test--terminal 41))
+    (let* ((result (emacsvox-aural-voice-editor--get :preview-result))
+           (item (car (plist-get result :results)))
+           (request (plist-get item :request-snapshot)))
+      (should (eq (plist-get result :status) 'completed))
+      (should (eq (plist-get request :role) 'sample))
+      (should (eq (plist-get request :variant) 'edited))
+      (should (plist-get (plist-get request :voice) :choices))
+      (should (string-suffix-p " Pie" (plist-get request :text)))
+      (should-not (string-match-p "Pears\\|Peach" (prin1-to-string result))))
+    (omnivox-preview-test--clean speaker)))
+
 (ert-deftest emacsvox-aural-voice-editor-v2-row-comparison-uses-original-id-after-reorder ()
   (emacsvox-test--with-layered-editor
    (let* ((snapshot (emacsvox-aural-voice-editor--working))

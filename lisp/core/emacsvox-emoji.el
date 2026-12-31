@@ -350,10 +350,13 @@ Unknown sequences and mixed-property candidates remain intact."
                     (when-let* ((value (get-text-property start property text)))
                       (put-text-property 0 1 property value spoken)))
                   (push before pieces) (cl-incf output (length before))
-                  (push (append (list :sequence sequence :name name
-                                      :source-start start :source-end end
-                                      :output-start output :output-end (+ output (length spoken)))
-                                (copy-tree data)) replacements)
+                  ;; A replaceable sequence has uniform properties.  Keep a
+                  ;; marked name in live speech only, including in previews.
+                  (unless (get-text-property start 'emacsvox-aural--password-source text)
+                    (push (append (list :sequence sequence :name name
+                                        :source-start start :source-end end
+                                        :output-start output :output-end (+ output (length spoken)))
+                                  (copy-tree data)) replacements))
                   (push spoken pieces) (cl-incf output (length spoken))
                   (setq source end)))))
           (push (substring text source) pieces)
