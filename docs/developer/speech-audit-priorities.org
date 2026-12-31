@@ -392,9 +392,12 @@ window tones, and manual pages.
 Listen to [[file:speech-audit-2.org::*Selecting, rearranging and closing windows][Windmove and Ace Window]], [[file:speech-audit-2.org::*Tabs and Tab Switcher][Tab Switcher]], [[file:speech-audit-2.org::*Avy jumps and copies][Avy]] and [[file:speech-audit-2.org::*EXWM windows and workspaces][EXWM]].
 Include window location cues and protected titles.
 
-Continue with =advice-help=, =helpful=, =which-key=, =info=,
-=woman=, =proced=, =transient=, =muggle-info=, =muggle-navigate=, =man=, =view=,
-=muggle-view=, [[file:speech-audit-2.org::*Tabulated List cells][Tabulated List cells]], =keymap=, =hydra=, =muggles-core=,
+Listen to [[file:speech-audit-2.org::*Helpful settings and source links][Helpful]], [[file:speech-audit-2.org::*Apropos matches and values][Apropos]], [[file:speech-audit-2.org::*Help pages and source locations][Help links]], [[file:speech-audit-2.org::*Info nodes, links and pages][Info and its shortcut menu]] and
+[[file:speech-audit-2.org::*Tabulated List cells][Tabulated List cells]]. Check focus in both windows and a return to
+the middle of a node.
+
+Continue with =man=, =woman=, =view=, =muggle-view=, =which-key=,
+=proced=, =transient=, =muggle-navigate=, =keymap=, =hydra=, =muggles-core=,
 =muggles=, =muggles-ui=, =extra-muggles=.
 
 ** Settings, previews and diagnostics

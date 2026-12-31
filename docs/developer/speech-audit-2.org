@@ -49,8 +49,9 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][group 4, windows and Help]] with Help links, manual
-   pages and shortcuts. See the [[file:speech-audit-packages.org][package index]] for the full list.
+1. Continue [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][group 4, windows and Help]] with Man, WoMan, View
+   and shortcuts. See the [[file:speech-audit-packages.org][package index]] for the full list.
+   Listen to [[*Helpful settings and source links][Helpful]], [[*Apropos matches and values][Apropos]], [[*Help pages and source locations][Help links]] and [[*Info nodes, links and pages][Info]].
    Listen to [[*Selecting, rearranging and closing windows][window commands]], [[*Tabs and Tab Switcher][tabs]], [[*Avy jumps and copies][Avy]] and [[*EXWM windows and workspaces][EXWM]].
    Listen to [[*Magit][Magit]], [[*Forge lists and drafts][Forge]], [[*Comparing changes][comparisons]], [[*Package Menu][Package Menu]] and [[*Tabulated List cells][Tabulated List cells]].
    Listen to [[*Racket source and Help][Racket source and Help]], [[*Sage input and results][Sage input and results]] and [[*SQL statements and submissions][SQL statements and submissions]].
@@ -6312,6 +6313,53 @@ The checks used EXWM 0.35 and a local X client on a private display.
 The single monitor refused deletion. Simulating a second active
 monitor allowed the real deletion to complete. Repeat on physical
 displays with speech. (=02cd3f2ff=)
+
+** Helpful settings and source links
+
+Opening a definition could read an older Helpful buffer and move its
+point. Read the first visible line of the page that Helpful displays.
+A source link speaks the location it reaches. Closing several pages
+reports a close only if a page actually went away.
+
+Check a password in the current, saved and original values, including
+nested values and local settings. The literal Lisp representation could
+expose the concealed value. A visible marked value remains audible
+live. Check that it stays out of records, including button properties.
+(=e7c2acf1e=)
+
+** Apropos matches and values
+
+A failed search after a match could announce the old list in another
+window. Report a new result in the window displaying it. Check local
+values, movement between names, list boundaries and a link into Help.
+Include literal values, property lists and the matching excerpt in
+the checks for concealed and marked text. (=9d3d526ea=)
+
+** Help pages and source locations
+
+Back, Forward and links in another window could read the wrong line.
+Read the result at the displayed position once. A page move has one
+scroll cue. Preserve the boundary message and leave focus where Help
+put it. (=7383b9331=)
+
+Check Describe Command and links to source, including a definition
+that cannot be located. Missing fonts and display tables must not
+repeat an earlier Help page. (=a0a2d19d0=)
+
+** Info nodes, links and pages
+
+When you enter a node, the screenful setting reads from point for
+the height of the window. Check a return to the middle of a node.
+Scrolling reads the displayed page, including wrapped lines, even
+when point stays still. Check the opening or scrolling cue after
+old speech stops.
+
+Listen to the links in a hidden header, the two directions through
+references and sections, the summary before it waits for a key and
+the numbered choices in the shortcut menu. Search and index commands
+read the match line. With messages enabled, the index count follows
+it. A lookup from Help can leave focus in Help. Listen for the
+definition in the other window. (=646d6a43c=)
 
 ** Returning from Help
 
