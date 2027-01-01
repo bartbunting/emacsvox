@@ -41,6 +41,7 @@
 (require 'org-element)
 
 (defvar emacsvox-speak-messages)
+(declare-function emacsvox--restriction-description "emacsvox-advice")
 
 ;;; Heading annotations and line reading
 
@@ -247,6 +248,21 @@ Let a delegated edit report its own result."
      'edit 'yank-object)))
 
 ;;; Visibility and outline search
+
+(defun emacsvox-org--restrict (target original arguments)
+  "Describe the accessible text left by interactive TARGET after ORIGINAL runs with ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((start (point-min)) (end (point-max)) (emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (let ((changed (or (/= start (point-min)) (/= end (point-max))))
+              (narrowed (buffer-narrowed-p)))
+          (emacsvox-org--submit-message-feedback
+           (emacsvox-org--feedback-facts
+            'org-content (and changed 'state-changed) (and narrowed 'narrowed))
+           (if changed 'state-change 'inspection)
+           (and changed (if narrowed 'mark-object 'open-object))
+           (emacsvox--restriction-description target)))))))
 
 (defun emacsvox-org--heading-visibility ()
   "Return this heading's position and fold state for a visibility command."

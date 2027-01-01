@@ -772,7 +772,6 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-move-subtree-up org-move-subtree-down
     org-convert-to-odd-levels org-convert-to-oddeven-levels
     org-cut-subtree org-copy-subtree org-paste-subtree
-    org-narrow-to-subtree
     org-toggle-archive-tag org-toggle-comment
     end-of-line
     org-beginning-of-item org-beginning-of-item-list
@@ -810,6 +809,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-paste-special org-increase-number-at-point
     org-decrease-number-at-point org-footnote-action
     org-latex-preview org-narrow-to-block org-narrow-to-element
+    org-narrow-to-subtree org-toggle-narrow-to-subtree
     org-ctrl-c-ctrl-c)
   "Quiet native around-advice targets for Org document state changes.")
 
@@ -5486,6 +5486,38 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
         (let ((again (emacsvox-test--command-output command)))
           (dolist (name '("Pears" "Apples" "Plums"))
             (should (string-search name (nth 2 again)))))))))
+
+(ert-deftest emacsvox-org-narrow-reports-accessible-lines-and-real-changes ()
+  "Keep the restriction, its spoken size and the change cue in agreement."
+  (dolist (command '(org-narrow-to-subtree org-narrow-to-element org-narrow-to-block
+                     org-toggle-narrow-to-subtree))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* One\n** Two\nFirst line\nSecond\n\n#+begin_example\nAlpha\nBeta\n#+end_example\n* End\n")
+      (goto-char (point-min))
+      (search-forward (if (eq command 'org-narrow-to-block) "Alpha" "First"))
+      (let* ((emacsvox-speak-messages t)
+             (original (point))
+             (first (emacsvox-test--command-output command))
+             (text (format "Narrowed to %d lines" (count-lines (point-min) (point-max)))))
+        (should (buffer-narrowed-p))
+        (should (= original (point)))
+        (should (length= (cadr first) 1))
+        (should (string-search text (car first)))
+        (should (string-search "mark-object" (car first)))
+        (should-not (string-search "yank-object" (car first)))
+        (should (eq 'narrowed (plist-get (emacsvox-aural-concrete-plan-facts (caadr first))
+                                         :org-action)))
+        (let ((again (emacsvox-test--command-output command)))
+          (should (length= (cadr again) 1))
+          (should-not (string-search "mark-object" (car again)))
+          (if (eq command 'org-toggle-narrow-to-subtree)
+              (progn
+                (should-not (buffer-narrowed-p))
+                (should (string-search "Whole buffer accessible" (car again)))
+                (should (string-search "open-object" (car again))))
+            (should (string-search text (car again)))
+            (should-not (string-search "open-object" (car again)))))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

@@ -293,8 +293,11 @@ its argument list, then the literal ARG values from the entry."
 
 (emacsvox-org--advise :after emacsvox-org--subtree-edited
   org-cut-subtree org-copy-subtree
-  org-paste-subtree
-  org-narrow-to-subtree)
+  org-paste-subtree)
+
+(emacsvox-org--advise :around emacsvox-org--restrict
+  org-narrow-to-subtree org-toggle-narrow-to-subtree
+  org-narrow-to-block org-narrow-to-element)
 
 (advice-add
  'org-overview :after #'emacsvox--advice-org-overview-after
@@ -454,9 +457,7 @@ Before doing so, re-align the table if necessary."
   (org-increase-number-at-point special-edit button)
   (org-decrease-number-at-point special-edit button)
   (org-footnote-action special-edit button)
-  (org-latex-preview preview-changed button)
-  (org-narrow-to-block narrowed button)
-  (org-narrow-to-element narrowed button))
+  (org-latex-preview preview-changed button))
 
 (advice-add
  'org-ctrl-c-ctrl-c :around
