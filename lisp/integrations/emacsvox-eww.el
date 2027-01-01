@@ -458,6 +458,7 @@
 (defvar emacsvox-eww-pre-process-hook)
 (defvar emacsvox-eww-post-hook)
 (defvar emacsvox-feeds--post-hook)
+(defvar emacsvox-feeds--reload-target)
 (defvar emacsvox-eww-rename-buffer)
 (defvar emacsvox-last-message)
 (defvar emacsvox-speak--header-leading-icon)
@@ -913,15 +914,15 @@ are available are cued by an auditory icon on the header line."
 If the buffer displays a feed or URL template, reconstruct it and retain its
 speech rate and any explicit punctuation override."
   (cond
-   ((and (eww-current-url) emacsvox-eww-feed emacsvox-eww-style)
+   ((and (not (car arguments)) (eww-current-url) emacsvox-eww-feed emacsvox-eww-style)
     (let
         ((r tts-speech-rate) (u (eww-current-url))
          (s emacsvox-eww-style)
          (p tts-punctuation-mode-override))
-      (kill-buffer)
       (let ((emacsvox-eww-post-hook nil))
         (emacsvox-eww--queue-reading-settings-restore r p)
-        (let ((emacsvox-feeds--post-hook emacsvox-eww-post-hook))
+        (let ((emacsvox-feeds--post-hook emacsvox-eww-post-hook)
+              (emacsvox-feeds--reload-target (current-buffer)))
           (emacsvox-feeds-feed-display u s 'speak)))))
    ((and (not (car arguments)) (eww-current-url) emacsvox-eww-url-template)
     (let ((n emacsvox-eww-url-template)
