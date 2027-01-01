@@ -578,8 +578,9 @@ ICON, OCCASION, TARGET, SECTION, EVENT, and VISIBILITY describe the existing
           (emacsvox-magit-section-facts
            target section event visibility))
          (content
-          (emacsvox-magit--line-content
-           (and (eq occasion 'navigation) (plist-get facts :visibility))))
+          (if (eq occasion 'navigation)
+              (emacsvox-magit--destination-line nil (plist-get facts :visibility))
+            (emacsvox-magit--line-content)))
          (condition (emacsvox-speak--line-condition content)))
     (if (and (eq occasion 'navigation)
              (memq condition '(empty whitespace-only)))
@@ -813,7 +814,7 @@ Magit can change a heading's hidden flag even when it has no body."
   "Present a commit view opened by an interactive Magit command."
   (when (ems-interactive-p 'magit-show-commit)
     (emacsvox-magit--submit-text
-     (emacsvox-magit--line-content)
+     (emacsvox-magit--destination-line t)
      (emacsvox-magit-view-facts 'commit 'vcs-view-opened)
      'navigation 'open-object)))
 
@@ -2377,6 +2378,42 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
   (prog1 (apply original args)
     (emacsvox-magit--restore-subject)))
 
+(defun emacsvox-magit--destination-line (&optional visit visibility)
+  "Identify a revision on a VISIT or its header, retaining VISIBILITY."
+  (let ((line (emacsvox-magit--line-content visibility)))
+    (if-let* (((derived-mode-p 'magit-revision-mode))
+              ((or visit
+                   (let ((section (magit-current-section)))
+                     (and (eq (emacsvox-magit--section-value section 'type) 'headers)
+                          (= (pos-bol) (emacsvox-magit--section-value section 'start))))))
+              (start (emacsvox-magit--subject-start))
+              ((/= start (pos-bol))))
+        ;; Many headers consist entirely of a hash, muted by default.
+        (save-excursion
+          (goto-char start)
+          (concat (emacsvox-aural-source-substring start (pos-eol)) ". " line))
+      line)))
+
+(defun emacsvox-magit--restore-history (original &rest args)
+  "Let ORIGINAL restore the view with ARGS before speaking its final row.
+Help restores point only after Magit has finished setting up the view."
+  (let ((ems--interactive-fn-name nil))
+    (apply original args)))
+
+(defun emacsvox-magit--history-row (original buffer)
+  "Describe the restored Magit BUFFER or leave other history to ORIGINAL."
+  (let ((target ems--interactive-fn-name))
+    (if-let* (((memq target '(magit-go-backward magit-go-forward push-button)))
+              (window (get-buffer-window buffer 'visible))
+              ((with-current-buffer buffer (derived-mode-p 'magit-mode))))
+        (with-selected-window window
+          (ems-interactive-p target)
+          (emacsvox-magit--submit-text
+           (emacsvox-magit--destination-line t)
+           (emacsvox-magit-view-facts (emacsvox-magit-current-view-kind) 'focus-entered)
+           'navigation 'select-object))
+      (funcall original buffer))))
+
 (defun emacsvox--advice-magit-setup-buffer-internal-around
     (original &rest arguments)
   "Present a fully refreshed Magit view created through the setup boundary."
@@ -2477,6 +2514,8 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
        '((magit-refresh-buffer emacsvox-magit--refresh-status)
          (magit-find-file-noselect emacsvox-magit--visit-file)
          (magit-revision-refresh-buffer emacsvox-magit--refresh-revision)
+         (magit-xref-restore emacsvox-magit--restore-history)
+         (emacsvox--help-history-after emacsvox-magit--history-row)
          (magit-describe-section-briefly emacsvox-magit--describe-briefly)
          (magit-describe-section emacsvox-magit--describe-section)
          (magit-setup-buffer-internal
