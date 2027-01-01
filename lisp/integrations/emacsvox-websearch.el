@@ -260,24 +260,22 @@ Optional prefix arg prompts for toolbelt options."
   "Use this from inside the calendar to do Google date-range searches."
   (interactive)
   
-  (let ((query (emacsvox-websearch-read "Google for: "))
-        (from (read (calendar-astro-date-string (calendar-cursor-to-date t))))
-        (to
-         (read
-          (calendar-astro-date-string
-           (or (car calendar-mark-ring)
-               (error "No mark set"))))))
+  (let ((from (string-to-number (calendar-astro-date-string (calendar-cursor-to-date t))))
+        (to (string-to-number (calendar-astro-date-string
+                               (or (car calendar-mark-ring) (user-error "No mark set")))))
+        (query (emacsvox-websearch-read "Google for: ")))
     (emacsvox-websearch-google
      (concat
-      (url-hexify-string query)
+      (g--encode-parts query #'url-hexify-string)
       (format "+daterange:%s-%s"
               (min from to)
               (max from to))))))
 
 (when (featurep 'calendar)
   (cl-declaim (special calendar-mode-map))
-  (define-key calendar-mode-map "gg"
-              'emacsvox-websearch-google-search-in-date-range))
+  (unless (lookup-key calendar-mode-map "gg")
+    (define-key calendar-mode-map "gg"
+                'emacsvox-websearch-google-search-in-date-range)))
 
 ;;;  Google News
 
@@ -303,7 +301,7 @@ Use URL Template `wikipedia at point' to advantage in the results buffer."
   (interactive
    (list (emacsvox-websearch-read "Search Wikipedia: ")))
   (emacsvox-websearch-google
-   (url-hexify-string (format "site:wikipedia.org %s"query))))
+   (g--encode-parts (concat "site:wikipedia.org " query) #'url-hexify-string)))
 
 ;;;  YouTube Search:
 

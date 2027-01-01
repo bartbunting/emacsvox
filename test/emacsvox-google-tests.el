@@ -793,5 +793,38 @@ Return the protocol writes and semantic plans for the result."
             (should (equal requests '(("Pears" 3) ("Pears" 2) ("Pears" 5))))
             (should (= 1 (length prompts)))))))))
 
+(ert-deftest emacsvox-google-calendar-and-wikipedia-preserve-search-terms ()
+  "Keep marked punctuation in the search and dates in the right order."
+  (require 'calendar)
+  (require 'emacsvox-websearch)
+  (with-temp-buffer
+    (let ((major-mode 'calendar-mode) (calendar-mark-ring '((9 2 2026)))
+          (ems--ws-history nil) (term (propertize "Pears & 日+?#" 'secret t))
+          prompts request)
+      (cl-letf (((symbol-function 'calendar-cursor-to-date)
+                 (lambda (&optional _error _event) '(9 5 2026)))
+                ((symbol-function 'read-from-minibuffer)
+                 (lambda (prompt &rest _)
+                   (push prompt prompts)
+                   (if minibuffer-allow-text-properties term (substring-no-properties term))))
+                ((symbol-function 'emacsvox-websearch-google)
+                 (lambda (query) (setq request query))))
+        (pcase-dolist
+            (`(,command ,expected)
+             `((emacsvox-google-search-after ,(concat term " after:2026/09/05"))
+               (emacsvox-google-search-before ,(concat term " before:2026/09/05"))
+               (emacsvox-websearch-google-search-in-date-range ,(concat term " daterange:2461286-2461289"))
+               (emacsvox-websearch-wikipedia-search ,(concat "site:wikipedia.org " term))))
+          (setq request nil)
+          (call-interactively command)
+          (should-not (string-match-p "[&#]" request))
+          (should (emacsvox-aural--marked-string-p request))
+          (should (equal expected (g--decode-url-value (subst-char-in-string ?+ ?\s request)))))
+        (setq prompts nil request nil calendar-mark-ring nil)
+        (should-error (call-interactively #'emacsvox-websearch-google-search-in-date-range)
+                      :type 'user-error)
+        (should-not prompts)
+        (should-not request)))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

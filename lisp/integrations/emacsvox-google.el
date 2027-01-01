@@ -834,34 +834,29 @@ The default is five.  With a prefix argument, prompt for the limit."
 ;;; Google from Calendar:
 (declare-function calendar-cursor-to-date "calendar" (&optional error event))
 
+(defun emacsvox-google--calendar-search (prompt operator)
+  "Read terms with PROMPT and apply OPERATOR to the selected date."
+  (cl-assert (eq major-mode 'calendar-mode) t "Not in calendar.")
+  (require 'emacsvox-websearch)
+  (pcase-let ((`(,month ,day ,year) (calendar-cursor-to-date t))
+              (minibuffer-allow-text-properties t))
+    (funcall-interactively
+     #'emacsvox-websearch-google
+     (g-url-encode
+      (concat (read-from-minibuffer prompt)
+              (format " %s:%d/%02d/%02d" operator year month day))))))
+
 ;;;###autoload
 (defun emacsvox-google-search-after ()
-  "Google from calendar --- add after:date-at-point."
+  "Search Google for results after the date at point in Calendar."
   (interactive)
-  (cl-assert (eq major-mode 'calendar-mode) t "Not in calendar.")
-  (let ((date
-         (format " after:%d/%02d/%02d"
-                 (cl-third (calendar-cursor-to-date))
-                 (cl-first (calendar-cursor-to-date))
-                 (cl-second (calendar-cursor-to-date)))))
-    (funcall-interactively
-     'emacsvox-websearch-google
-     (url-encode-url (concat (read-from-minibuffer "Search After") date)))))
+  (emacsvox-google--calendar-search "Search after: " "after"))
 
 ;;;###autoload
 (defun emacsvox-google-search-before ()
-  "Google from calendar --- add before:date-at-point."
+  "Search Google for results before the date at point in Calendar."
   (interactive)
-  (cl-assert (eq major-mode 'calendar-mode) t "Not in calendar.")
-  (let ((date
-         (format " before:%d/%02d/%02d"
-                 (cl-third (calendar-cursor-to-date))
-                 (cl-first (calendar-cursor-to-date))
-                 (cl-second (calendar-cursor-to-date)))))
-    (funcall-interactively
-     'emacsvox-websearch-google
-     (url-encode-url
-      (concat (read-from-minibuffer "Date Search Before: ") date)))))
+  (emacsvox-google--calendar-search "Search before: " "before"))
 
 ;;; youtube to rss:
 
