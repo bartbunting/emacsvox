@@ -548,6 +548,19 @@ Keep NOTICE with the line and use ICON away from headings."
           'org-content (and changed 'state-changed) (and changed 'visibility-changed))
          (if changed 'state-change 'inspection) (and changed 'open-object))))))
 
+(defun emacsvox-org--hide-wrappers (target original arguments spec notice)
+  "Report NOTICE if TARGET changes SPEC folds via ORIGINAL and ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((start (or (car arguments) (point-min)))
+           (end (or (cadr arguments) (point-max)))
+           (before (org-fold-core-get-regions :from start :to end :specs spec)))
+      (prog1 (apply original arguments)
+        (unless (equal before (org-fold-core-get-regions :from start :to end :specs spec))
+          (emacsvox-org--submit-text
+           notice (emacsvox-org--feedback-facts 'org-content 'state-changed 'visibility-changed)
+           'state-change 'close-object))))))
+
 (defun emacsvox-org--fold-area (target original arguments notice icon)
   "Add NOTICE and ICON when TARGET changes folds via ORIGINAL and ARGUMENTS."
   (if (not (ems-interactive-p target))
@@ -567,8 +580,11 @@ Keep NOTICE with the line and use ICON away from headings."
           (goto-char start)
           (let* ((changed (not (equal folds (org-fold-core-get-regions
                                             :from start :to end :specs 'outline))))
-                 (heading (and changed (not entry)
-                               (not (equal before (emacsvox-org--heading-visibility)))))
+                 (after (and changed (not entry) (emacsvox-org--heading-visibility)))
+                 (heading (and after (not (equal before after))))
+                 (notice (if (and (eq target 'org-ctrl-c-tab) (cdr after))
+                             "Folded"
+                           notice))
                  (emacsvox-aural-submission-delivery-policy 'replaceable)
                  (emacsvox-aural-submission-interruption-policy 'lane))
             (emacsvox-org--submit-line

@@ -105,14 +105,23 @@
 
 (defun emacsvox-org--show-outline (target original arguments)
   "Read the change in visibility after TARGET calls ORIGINAL with ARGUMENTS."
-  (if (not (eq ems--interactive-fn-name target))
-      (apply original arguments)
-    (let ((emacsvox-speak-messages nil)
-          (before (emacsvox-org--heading-visibility)))
+  (cond
+   ((not (eq ems--interactive-fn-name target)) (apply original arguments))
+   ((eq target 'org-fold-reveal)
+    (let ((before (emacsvox-org--heading-visibility))
+          (hidden (org-fold-folded-p (line-beginning-position) 'outline)))
       (prog1 (apply original arguments)
-        (if (and (eq target 'org-ctrl-c-tab) (org-at-table-p 'any))
-            (emacsvox-org--present-table-change 'visibility-changed 'button)
-          (emacsvox-org--present-visibility before 'button))))))
+        (if (or before
+                (and hidden (not (org-fold-folded-p (line-beginning-position) 'outline))))
+            (emacsvox-org--present-visibility before 'button)
+          (emacsvox-org--submit-line 'inspection nil nil nil)))))
+   ((org-at-table-p 'any)
+    (let ((emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (emacsvox-org--present-table-change 'visibility-changed 'button))))
+   ((org-before-first-heading-p)
+    (emacsvox-org--outline-view target original arguments))
+   (t (emacsvox-org--fold-area target original arguments "Children" 'button))))
 
 ;;; Document and item changes
 

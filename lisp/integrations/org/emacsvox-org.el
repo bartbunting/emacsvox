@@ -305,9 +305,13 @@ its argument list, then the literal ARG values from the entry."
   org-narrow-to-block org-narrow-to-element)
 
 (emacsvox-org--advise :around emacsvox-org--outline-view
-  org-overview org-cycle-overview org-content org-cycle-content)
+  org-overview org-cycle-overview org-content org-cycle-content org-fold-hide-sublevels)
 
 (emacsvox-org--advise :around emacsvox-org--show-all org-fold-show-all)
+
+(emacsvox-org--advise :around emacsvox-org--hide-wrappers
+  (org-fold-hide-block-all block "Blocks folded")
+  (org-fold-hide-drawer-all drawer "Drawers folded"))
 
 (emacsvox-org--advise :around emacsvox-org--fold-area
   (org-fold-hide-entry "Body hidden" close-object)

@@ -919,6 +919,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   '(org-cycle org-shifttab org-cycle-global org-global-cycle org-force-cycle-archived
     org-fold-hide-block-toggle org-fold-hide-drawer-toggle
     org-overview org-cycle-overview org-content org-cycle-content
+    org-fold-hide-sublevels org-fold-hide-block-all org-fold-hide-drawer-all
     org-fold-hide-entry org-fold-show-entry org-fold-hide-subtree org-fold-show-subtree
     org-fold-reveal org-fold-show-children org-fold-show-branches org-fold-show-all
     org-cycle-force-archived org-ctrl-c-tab org-occur org-sparse-tree
@@ -1987,8 +1988,15 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
             (if (eq before folded)
                 (progn
                   (should-not (member "now" words))
-                  (should-not (plist-get facts :events))
-                  (should (eq (plist-get context :occasion) 'inspection)))
+                  (if (eq command 'org-ctrl-c-tab)
+                      ;; Only the body changed.  The heading remains open.
+                      (progn
+                        (should (string-search "Children" wire))
+                        (should (equal (plist-get facts :events) '(state-changed)))
+                        (should-not (plist-get facts :org-action))
+                        (should (eq (plist-get context :occasion) 'state-change)))
+                    (should-not (plist-get facts :events))
+                    (should (eq (plist-get context :occasion) 'inspection))))
               (should (equal (last words 5)
                              (list "Heading" "1" "is" "now" (if folded "folded" "opened"))))
               (should (= 1 (cl-count "Heading" words :test #'equal)))
@@ -6098,6 +6106,53 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                                    ('nil "to level 1") (2 "to level 2")
                                    (0 "table of contents"))
                                  wire)))))))
+
+(ert-deftest emacsvox-org-fold-compact-view-reads-the-visible-title ()
+  "Read the current parent or depth when the compact view hides point."
+  (dolist (style '(text-properties overlays))
+    (with-temp-buffer
+      (let ((org-fold-core-style style))
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert "Preface\n* Main\n** Red Pears\nFirst Peach\n*** Child\nMore\n")
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (font-lock-ensure)
+        (search-forward "First")
+        (let* ((out (emacsvox-test--command-output #'org-ctrl-c-tab)) (wire (car out)))
+          (should (org-fold-folded-p (point) 'outline))
+          (should (string-search "Children" wire))
+          (should-not (string-search "Peach" wire))
+          (emacsvox-test--check-live-only out "Pears"))
+        (dotimes (n 2)
+          (let* ((out (emacsvox-test--command-output #'org-fold-reveal)) (wire (car out)))
+            (should (string-search "Peach" wire))
+            (should (eq (zerop n) (and (string-search "button" wire) t)))))
+        (org-back-to-heading)
+        (should (string-search "to level 2"
+                               (car (emacsvox-test--command-output #'org-fold-hide-sublevels))))
+        (goto-char (point-min))
+        (should (string-search "to level 1"
+                               (car (emacsvox-test--command-output #'org-ctrl-c-tab))))))))
+
+(ert-deftest emacsvox-org-fold-bulk-commands-require-a-new-fold ()
+  "Announce successful bulk folding once without reading folded material."
+  (dolist (style '(overlays text-properties))
+    (with-temp-buffer
+      (let ((org-fold-core-style style))
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert "* Heading\n:PROPERTIES:\n:Value: Pears\n:END:\n"
+                "#+begin_example\nPeach\n#+end_example\n")
+        (goto-char (point-min))
+        (font-lock-ensure)
+        (org-fold-show-all)
+        (dolist (step '((org-fold-hide-block-all "Blocks folded")
+                        (org-fold-hide-drawer-all "Drawers folded")))
+          (let* ((out (emacsvox-test--command-output (car step))) (wire (car out)))
+            (should (string-search (cadr step) wire))
+            (should (string-search "close-object" wire))
+            (should-not (string-match-p "Pears\\|Peach" (prin1-to-string out)))
+            (should-not (cadr (emacsvox-test--command-output (car step))))))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here
