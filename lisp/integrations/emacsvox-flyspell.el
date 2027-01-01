@@ -701,7 +701,19 @@ each word.  Leave point and the result to the outer command."
                 ("Restarting from end of the buffer" (setq restart "From the end"))
                 ("No more miss-spelled words" t)
                 (_ (and outer (funcall outer args value)))))))
-      (prog1 (apply original arguments)
+      (prog1
+          ;; Emacs 31 starts the wrap at point-min and advances to the
+          ;; next overlay boundary before checking for a spelling error.
+          (if (and (not (car arguments)) (eobp)
+                   (eq flyspell-old-buffer-error (current-buffer))
+                   (eq flyspell-old-pos-error (point))
+                   (seq-find #'flyspell-overlay-p (overlays-at (point-min))))
+              (progn
+                (message "Restarting from beginning of buffer")
+                (goto-char (point-min))
+                (setq flyspell-old-pos-error (point))
+                nil)
+            (apply original arguments))
         ;; A backward jump can reach an error at the start of the buffer
         ;; and still produce Flyspell's end-of-search message.
         (if-let* ((flag (cl-find-if #'flyspell-overlay-p (overlays-at (point)))))

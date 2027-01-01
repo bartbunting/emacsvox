@@ -1528,4 +1528,24 @@ Scanning a buffer or a region should still mark errors quietly."
                                                 :events))))))))))
       (when (process-live-p ispell-process) (delete-process ispell-process)))))
 
+(ert-deftest emacsvox-flyspell-wrap-includes-a-flag-at-point-min ()
+  "Wrap to a flagged first word, then continue to the next one."
+  (dolist (messages '(nil t))
+    (dolist (second '(nil t))
+      (with-temp-buffer
+        (text-mode)
+        (insert "mispeled first.\nAnother mispeled word.")
+        (setq-local flyspell-mode t)
+        (make-flyspell-overlay 1 9 'flyspell-incorrect 'highlight)
+        (when second (make-flyspell-overlay 25 33 'flyspell-incorrect 'highlight))
+        (let ((flyspell-old-buffer-error nil) (flyspell-old-pos-error nil))
+          (goto-char (point-max))
+          (emacsvox-test--flyspell-navigate nil messages)
+          (should (eobp))
+          (let ((wire (emacsvox-test--flyspell-navigate nil messages)))
+            (should (bobp))
+            (should (eq messages (and (string-search "From the beginning" wire) t))))
+          (emacsvox-test--flyspell-navigate nil messages)
+          (should (= (point) (if second 25 (point-max)))))))))
+
 (provide 'emacsvox-flyspell-tests)
