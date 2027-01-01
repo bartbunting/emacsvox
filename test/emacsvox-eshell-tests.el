@@ -29,17 +29,11 @@
 
 (defconst emacsvox-test--eshell-selection-after-targets
   '(eshell
-    eshell-next-prompt
-    eshell-previous-prompt
-    eshell-forward-matching-input
-    eshell-backward-matching-input
     eshell-insert-buffer-name
     eshell-insert-process
     eshell-insert-envvar
-    eshell-forward-argument
-    eshell-backward-argument
     eshell-copy-old-input)
-  "Eshell selection and movement commands with direct after advice.")
+  "Eshell selection commands with direct after advice.")
 
 (defconst emacsvox-test--eshell-editing-advice
   '((eshell-delchar-or-maybe-eof
@@ -248,6 +242,56 @@
               (should-not (string-match-p "echo\\|Older" (car out)))
               (when (eq kind 'marked)
                 (emacsvox-test--check-live-only out "Pears")))))))))
+
+(ert-deftest emacsvox-eshell-prompt-cues-follow-real-movement ()
+  "Read the final prompt destination and stay quiet at a boundary."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (dolist (text '("echo Pears\n" "echo Lime\n" ""))
+        (insert (propertize "Test $ " 'field 'prompt 'rear-nonsticky t))
+        (insert text))
+      (setq-local eshell-last-output-end (point-marker))
+      (save-excursion
+        (search-backward "Pears")
+        (overlay-put (make-overlay (point) (match-end 0)) 'secret t))
+      (should-not (nth 1 (emacsvox-test--command-output 'eshell-next-prompt)))
+      (let* ((out (emacsvox-test--command-output 'eshell-previous-prompt nil 2))
+             (wire (car out)))
+        (should (= 1 (length (nth 1 out))))
+        (should (string-search "select-object" wire))
+        (should-not (string-match-p "Test\\|Lime" wire))
+        (emacsvox-test--check-live-only out "Pears"))
+      (let ((out (emacsvox-test--command-output 'eshell-next-prompt 2)))
+        (should (= (point) (point-max)))
+        (should (= 1 (length (nth 1 out))))
+        (should (string-search "Test" (car out)))
+        (should-not (string-search "Lime" (car out))))
+      (goto-char (point-min))
+      (should-not (nth 1 (emacsvox-test--command-output 'eshell-previous-prompt))))))
+
+(ert-deftest emacsvox-eshell-argument-cue-travels-with-the-line ()
+  "Use one movement sound for the latest argument and keep the line's marks."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((eshell-modules-list '(eshell-prompt))
+            (eshell-prompt-function (lambda () (copy-sequence "Test $ ")))
+            (tts-quiet t))
+        (eshell-mode))
+      (insert "echo Pears Apple Lime")
+      (save-excursion
+        (search-backward "Pears")
+        (overlay-put (make-overlay (point) (match-end 0)) 'secret t))
+      (let ((out (emacsvox-test--command-output 'eshell-backward-argument nil 2)))
+        (should (looking-at "Apple"))
+        (should (= 1 (length (nth 1 out))))
+        (should (string-search "large-movement" (car out)))
+        (emacsvox-test--check-live-only out "Pears"))
+      (let ((out (emacsvox-test--command-output 'eshell-forward-argument)))
+        (should (looking-back "Apple" (line-beginning-position)))
+        (should (= 1 (length (nth 1 out))))
+        (emacsvox-test--check-live-only out "Pears")))))
 
 (ert-deftest emacsvox-eshell-insert-process-has-one-feedback-path ()
   "Process insertion produces one selection cue and one spoken line."

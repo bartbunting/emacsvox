@@ -325,25 +325,38 @@ personalities.")
 
 ;;;  Advice em-prompt
 
+(defun emacsvox-eshell--move (target original &rest args)
+  "Read the destination of TARGET when ORIGINAL moves with ARGS."
+  (let ((start (point)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p target) (/= start (point)))
+        (let* ((argument (memq target '(eshell-forward-argument eshell-backward-argument)))
+               (emacsvox-show-point (or argument emacsvox-show-point))
+               (sound (if argument
+                          (emacsvox-aural-compatibility-icon 'large-movement 'after)
+                        (emacsvox-aural-compatibility-icon 'select-object))))
+          (emacsvox-aural-call-with-submission
+           #'emacsvox-speak--present-physical-line
+           ;; On a bare prompt the rest of the line would be empty.
+           :arguments (list (unless (or argument (eolp)) 1) (list sound))
+           :module 'eshell :occasion 'navigation
+           :facts (if argument
+                      '(:role command-input :command-interaction-kind shell
+                        :command-operation command-navigation :events (focus-entered))
+                    '(:role command-prompt :command-interaction-kind shell
+                      :command-operation prompt-navigation :events (focus-entered)))
+           :delivery-policy 'replaceable :replacement-key 'eshell-move
+           :interruption-policy 'lane))))))
+
 (with-eval-after-load 'em-prompt
-  (cl-loop
-   for target in
-   '(
-     eshell-next-prompt eshell-previous-prompt
-     eshell-forward-matching-input eshell-backward-matching-input)
-   for function =
-   (intern (format "emacsvox--advice-%s-after" target))
-   do
-   (eval
-    `(progn
-       (defun ,function (&rest _)
-         "Cue and speak after interactive Eshell prompt movement."
-         (when (ems-interactive-p ',target)
-           (let ((emacsvox-speak-messages nil))
-             (emacsvox-icon 'select-object)
-             (emacsvox-speak-line 1))))
-       (advice-add
-        ',target :after #',function '((name . emacsvox)))))))
+  (dolist (target '(eshell-next-prompt eshell-previous-prompt
+                    eshell-forward-matching-input eshell-backward-matching-input))
+    (advice-add target :around (apply-partially #'emacsvox-eshell--move target)
+                '((name . emacsvox)))))
+
+(dolist (target '(eshell-forward-argument eshell-backward-argument))
+  (advice-add target :around (apply-partially #'emacsvox-eshell--move target)
+              '((name . emacsvox))))
 
 ;;;   advice esh-arg
 
@@ -584,24 +597,7 @@ An empty Return draws another prompt without advancing the input markers."
    #'emacsvox--advice-eshell-toggle-cd-after
    '((name . emacsvox))))
 
-;;; Additional Commands To Enable: 
-
-(cl-loop
- for target in
- '(eshell-forward-argument eshell-backward-argument)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Speak and cue after interactive Eshell argument movement."
-       (when (ems-interactive-p ',target)
-         (let ((emacsvox-show-point t))
-           (emacsvox-speak-line)
-           (emacsvox-icon 'large-movement))))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+;;; Argument editing and completion
 
 (declare-function emacsvox--present-yank "emacsvox-advice")
 
