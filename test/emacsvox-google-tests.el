@@ -2,6 +2,7 @@
 
 ;;; Code:
 (require 'ert)
+(require 'ert-x)
 (require 'cl-lib)
 (require 'gmaps)
 (load (expand-file-name "../lisp/integrations/emacsvox-google.el"
@@ -226,6 +227,59 @@ Return the protocol writes and semantic plans for the result."
           (should-not (buffer-live-p input))
           (should (equal layout (window-list)))
           (should (equal "Draft" (buffer-string))))))))
+
+(ert-deftest emacsvox-google-web-failure-does-not-display-a-partial-result ()
+  "Check both the request and converter before opening the preview."
+  (skip-unless (file-executable-p "/bin/sh"))
+  (let* ((emacsvox-xslt nil) shown
+         (g-html-handler (lambda (page)
+                           (push (with-current-buffer page (buffer-string)) shown))))
+    (dolist (command '("printf 'Half'; exit 9" "printf '  '"))
+      (should-error (g-display-result command nil) :type 'user-error)
+      (should-error (g-get-result command) :type 'user-error))
+    (should-error (g-display-result "printf '<ok/>'" "fruit.xsl") :type 'user-error)
+    (should-not shown)
+    (g-display-result "printf '<ok/>'" nil)
+    (should (equal shown '("<ok/>")))))
+
+(ert-deftest emacsvox-google-web-xml-preview-preserves-edits ()
+  "Do not replace the XML buffer even when conversion succeeds."
+  (skip-unless (file-executable-p "/bin/sh"))
+  (ert-with-temp-directory directory
+    (with-temp-buffer
+      (buffer-enable-undo)
+      (insert "<book>Unsaved</book>")
+      (let* ((source (current-buffer)) (old buffer-undo-list) shown
+             (emacsvox-xslt (expand-file-name "converter" directory))
+             (g-html-handler
+              (lambda (page)
+                (should-not (eq source page))
+                (push (with-current-buffer page (buffer-string)) shown))))
+        (dolist (status '(1 0))
+          (with-temp-file emacsvox-xslt
+            (insert "#!/bin/sh\nprintf '<html>Converted</html>'\nexit "
+                    (number-to-string status) "\n"))
+          (set-file-modes emacsvox-xslt #o700)
+          (if (zerop status)
+              (g-display-xml-buffer source "fruit.xsl")
+            (should-error (g-display-xml-buffer source "fruit.xsl") :type 'user-error)
+            (should-error (g-xsl-transform-region 1 (point-max) "fruit.xsl") :type 'user-error)
+            (should-not shown))
+          (should (equal "<book>Unsaved</book>" (buffer-string)))
+          (should (eq old buffer-undo-list)))
+        (should (equal shown '("<html>Converted</html>")))))))
+
+(ert-deftest emacsvox-google-web-json-passes-the-complete-address ()
+  "Apostrophes, spaces and brackets reach the web client unchanged."
+  (skip-unless (file-executable-p "/bin/sh"))
+  (ert-with-temp-directory directory
+    (let ((emacsvox-curl (expand-file-name "Reader's curl" directory))
+          (url "https://example.invalid/Sue's orchard?name=[fruit]&amount=1"))
+      (with-temp-file emacsvox-curl
+        (insert "#!/bin/sh\nfor last in \"$@\"; do :; done\n"
+                "printf '{\"page\":\"%s\"}' \"$last\"\n"))
+      (set-file-modes emacsvox-curl #o700)
+      (should (equal url (alist-get 'page (g-json-from-url url)))))))
 
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

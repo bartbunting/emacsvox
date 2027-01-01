@@ -134,15 +134,15 @@ Customize this to live on your local disk."
 
 ;;;  transform region
 
+(defvar emacsvox-xslt-options)
+(declare-function emacsvox-xslt--transform "emacsvox-xslt")
+
 (defun g-xsl-transform-region (start end xsl)
   "Replace region by result of transforming via XSL."
-  
-  (call-process-region
-   start end
-   emacsvox-xslt
-   t t nil
-   xsl
-   "-"))
+  (require 'emacsvox-xslt)
+  (let ((emacsvox-xslt-options "--nonet --novalid --encoding utf-8"))
+    (emacsvox-xslt--transform xsl start end nil t)
+    0))
 
 ;;;  html unescape
 
@@ -241,12 +241,22 @@ references, poor-man's xpath."
              ,@body)
          (when (buffer-live-p ,scratch) (kill-buffer ,scratch))))))
 
+(defun g--read-response (command)
+  "Run COMMAND in a temporary buffer and check the response before using it."
+  (let ((status (call-process shell-file-name nil '(t nil) nil
+                              shell-command-switch command)))
+    (unless (equal 0 status) (user-error "Web request failed with status %s" status)))
+  (unless (save-excursion
+            (goto-char (point-min))
+            (re-search-forward "[^ \t\r\n\0]" nil t))
+    (user-error "The web request returned no content")))
+
 (defun g-get-result (command)
   "Run command and return its output."
   
   (g-using-scratch
    (set-buffer-multibyte nil)        ;return raw binary string
-   (call-process shell-file-name nil t nil shell-command-switch command)
+   (g--read-response command)
    (buffer-string)))
 
 (defun g-json-get-result (command)
@@ -259,8 +269,10 @@ references, poor-man's xpath."
 
 (defun g-json-from-url (url)
   "Return JSON read from URL."
+  (unless emacsvox-curl (user-error "Curl is unavailable"))
   (g-json-get-result
-   (format "%s  %s '%s'" emacsvox-curl g-curl-options url)))
+   (format "%s %s --fail --globoff -- %s" (shell-quote-argument emacsvox-curl)
+           g-curl-options (shell-quote-argument url))))
 
 (defun g-display-result (command style)
   "Display result retrieved by command using specified style.
@@ -268,9 +280,7 @@ Typically, content is pulled using Curl , converted to HTML using style  and
   previewed via `g-html-handler'."
   
   (g-using-scratch
-   (call-process shell-file-name nil t
-                 nil shell-command-switch
-                 command)
+   (g--read-response command)
    (when style
      (g-xsl-transform-region (point-min) (point-max) style))
    (funcall g-html-handler (current-buffer))))
@@ -280,10 +290,12 @@ Typically, content is pulled using Curl , converted to HTML using style  and
 XML  is transformed via style
   and previewed via `g-html-handler'."
   
-  (with-current-buffer buffer
-    (when style
-      (g-xsl-transform-region (point-min) (point-max) style))
-    (funcall g-html-handler (current-buffer))))
+  (if (not style)
+      (with-current-buffer buffer (funcall g-html-handler (current-buffer)))
+    (with-temp-buffer
+      (insert-buffer-substring-no-properties buffer)
+      (g-xsl-transform-region (point-min) (point-max) style)
+      (funcall g-html-handler (current-buffer)))))
 
 ;;;   HTTP Headers:
 (defvar g-curl-atom-header
