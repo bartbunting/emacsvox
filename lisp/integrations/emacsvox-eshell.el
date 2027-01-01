@@ -603,6 +603,20 @@ An empty Return draws another prompt without advancing the input markers."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
+(declare-function emacsvox--present-yank "emacsvox-advice")
+
+(defun emacsvox-eshell--repeat-argument (original &rest args)
+  "Report the text ORIGINAL actually pasted with ARGS."
+  (let ((tick (buffer-chars-modified-tick)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p 'eshell-repeat-argument)
+                 (/= tick (buffer-chars-modified-tick))
+                 (mark t) (/= (mark t) (point)))
+        (emacsvox--present-yank nil 'eshell)))))
+
+(advice-add 'eshell-repeat-argument :around #'emacsvox-eshell--repeat-argument
+            '((name . emacsvox)))
+
 (declare-function emacsvox-advice-completion--in-region "emacsvox-advice-completion")
 
 (defun emacsvox--advice-eshell-complete-lisp-symbol-around (original &rest arguments)

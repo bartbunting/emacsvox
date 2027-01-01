@@ -217,6 +217,38 @@
         (emacsvox-test--check-live-only out "Pears")
         (should-not (string-search "Mute" (car out)))))))
 
+(ert-deftest emacsvox-eshell-repeat-argument-reports-the-actual-paste ()
+  "Read only the text Eshell repeats, after any paste transformation."
+  (save-window-excursion
+    (dolist (kind '(marked changed empty))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let ((eshell-modules-list '(eshell-prompt))
+              (eshell-prompt-function (lambda () (copy-sequence "Test $ ")))
+              (tts-quiet t))
+          (eshell-mode))
+        (insert "echo Pears")
+        (let* ((start (point))
+               (kill-ring (list "Older")) (kill-ring-yank-pointer kill-ring)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               (filter-buffer-substring-function
+                (if (eq kind 'empty) (lambda (&rest _) "")
+                  filter-buffer-substring-function))
+               (yank-transform-functions (and (eq kind 'changed) (list #'upcase))))
+          (when (eq kind 'marked)
+            (overlay-put (make-overlay (- start 5) start) 'secret t))
+          (let* ((out (emacsvox-test--command-output (key-binding (kbd "C-c C-y"))))
+                 (text (buffer-substring-no-properties start (point))))
+            (if (eq kind 'empty)
+                (progn (should (string-empty-p text)) (should-not (nth 1 out)))
+              (should (equal text (if (eq kind 'marked) "Pears" "PEARS")))
+              (should (= 1 (length (nth 1 out))))
+              (should (string-search "yank-object" (car out)))
+              (should (string-search text (car out)))
+              (should-not (string-match-p "echo\\|Older" (car out)))
+              (when (eq kind 'marked)
+                (emacsvox-test--check-live-only out "Pears")))))))))
+
 (ert-deftest emacsvox-eshell-insert-process-has-one-feedback-path ()
   "Process insertion produces one selection cue and one spoken line."
   (let ((ems--interactive-fn-name 'eshell-insert-process)
