@@ -292,5 +292,28 @@
           (emacsvox-eww--clear-filter-choices)
           (should (equal (choices "r") '("banner"))))))))
 
+(ert-deftest emacsvox-we-empty-filter-list-or-table-index-leaves-the-page-alone ()
+  "Finishing an empty list or omitting an index needs no URL or conversion."
+  (require 'emacsvox-eww)
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((eww-mode-hook nil) (emacsvox-speak-messages nil)
+            (page (current-buffer)) reads visits)
+        (switch-to-buffer page)
+        (eww-mode)
+        (let ((inhibit-read-only t)) (insert "Original"))
+        (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) ""))
+                  ((symbol-function 'completing-read) (lambda (&rest _) ""))
+                  ((symbol-function 'ems--read-url)
+                   (lambda (&rest _) (setq reads t) "https://example.invalid/"))
+                  ((symbol-function 'emacsvox-eww--browse-with-transform)
+                   (lambda (&rest _) (setq visits t))))
+          (dolist (key '("C" "D" "I" "M" "X" "T" "x" "t"))
+            (call-interactively (key-binding (kbd (concat "e " key))))
+            (should-not reads)
+            (should-not visits)
+            (should (eq (window-buffer) page))
+            (should (equal "Original" (buffer-string)))))))))
+
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here

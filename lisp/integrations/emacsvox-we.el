@@ -368,19 +368,24 @@ Each filter is a list of the form
           (emacsvox-xslt--xpath-literal pattern))))
     (emacsvox-we-xslt-filter filter url speak)))
 
+(defun emacsvox-we--filter-arguments (choice)
+  "Read the target URL only after the first complete CHOICE."
+  (if (length> choice 0)
+      (list choice (ems--read-url) t)
+    (list nil nil)))
+
 (defun emacsvox-we-extract-nested-table (index   url &optional speak)
   "Extract nested table specified by `table-index'. Default is to
 operate on current web page when in a browser buffer; otherwise
 prompt for URL. Optional arg `speak' specifies if the result should be
 spoken automatically."
   (interactive
-   (list
-    (read-from-minibuffer "Table Index: ")
-    (ems--read-url)
-    t))
-  (emacsvox-we-xslt-filter
-   (format "(//table//table)[%s]" index)
-   url speak))
+   (emacsvox-we--filter-arguments
+    (read-from-minibuffer "Table Index: ")))
+  (when index
+    (emacsvox-we-xslt-filter
+     (format "(//table//table)[%s]" index)
+     url speak)))
 
 (defun  emacsvox-we-get-table-list (&optional bound)
   "Collect a list of numbers less than bound
@@ -420,32 +425,30 @@ Empty value finishes the list."
 (defun emacsvox-we-extract-nested-table-list (tables url &optional speak)
   "Extract specified list of tables from a Web page."
   (interactive
-   (list
-    (emacsvox-we-get-table-list)
-    (ems--read-url)
-    t))
-  (let ((filter
-         (mapconcat
-          #'(lambda  (i)
-              (format "((//table//table)[%s])" i))
-          tables
-          " | ")))
-    (emacsvox-we-xslt-filter filter url speak)))
+   (emacsvox-we--filter-arguments
+    (emacsvox-we-get-table-list)))
+  (when tables
+    (let ((filter
+           (mapconcat
+            #'(lambda  (i)
+                (format "((//table//table)[%s])" i))
+            tables
+            " | ")))
+      (emacsvox-we-xslt-filter filter url speak))))
 
 (defun emacsvox-we-extract-table-by-position (pos   url
                                                     &optional speak)
   "Extract table at specified pos.
 Default is to extract from current page."
   (interactive
-   (list
-    (read-from-minibuffer "Extract Table: ")
-    (ems--read-url)
-    t))
-  (emacsvox-we-xslt-filter
-   (format "/descendant::table[%s]"
-           pos)
-   url
-   speak))
+   (emacsvox-we--filter-arguments
+    (read-from-minibuffer "Extract Table: ")))
+  (when pos
+    (emacsvox-we-xslt-filter
+     (format "/descendant::table[%s]"
+             pos)
+     url
+     speak)))
 
 (defun emacsvox-we-extract-tables-by-position-list (positions url
                                                               &optional speak)
@@ -453,20 +456,19 @@ Default is to extract from current page."
 Tables are specified by their position in the list
  of nested tables found in the page."
   (interactive
-   (list
-    (emacsvox-we-get-table-list)
-    (ems--read-url)
-    t))
-  (let ((filter
-         (mapconcat
-          #'(lambda  (i)
-              (format "(/descendant::table[%s])" i))
-          positions
-          " | ")))
-    (emacsvox-we-xslt-filter
-     filter
-     url
-     speak)))
+   (emacsvox-we--filter-arguments
+    (emacsvox-we-get-table-list)))
+  (when positions
+    (let ((filter
+           (mapconcat
+            #'(lambda  (i)
+                (format "(/descendant::table[%s])" i))
+            positions
+            " | ")))
+      (emacsvox-we-xslt-filter
+       filter
+       url
+       speak))))
 
 (defun emacsvox-we-extract-table-by-match (match   url &optional speak)
   "Extract table containing  specified match.
@@ -488,21 +490,20 @@ Tables are specified by their position in the list
 Tables are specified by containing  match pattern
  found in the match list."
   (interactive
-   (list
-    (emacsvox-we-get-table-match-list)
-    (ems--read-url)
-    t))
-  (let ((filter
-         (mapconcat
-          #'(lambda  (i)
-              (format "((/descendant::table[contains(.,%s)])[last()])"
-                      (emacsvox-xslt--xpath-literal i)))
-          match-list
-          " | ")))
-    (emacsvox-we-xslt-filter
-     filter
-     url
-     speak)))
+   (emacsvox-we--filter-arguments
+    (emacsvox-we-get-table-match-list)))
+  (when match-list
+    (let ((filter
+           (mapconcat
+            #'(lambda  (i)
+                (format "((/descendant::table[contains(.,%s)])[last()])"
+                        (emacsvox-xslt--xpath-literal i)))
+            match-list
+            " | ")))
+      (emacsvox-we-xslt-filter
+       filter
+       url
+       speak))))
 
 (defvar-local emacsvox-we-buffer-class-cache nil
   "Caches class attribute values for current buffer.")
@@ -659,21 +660,20 @@ Extracts specified elements from current WWW page and displays it
 in a separate buffer.  Interactive use provides list of class
 values as completion. "
   (interactive
-   (list
+   (emacsvox-we--filter-arguments
     (let ((completion-ignore-case t))
-      (emacsvox-we-css-get-class-list))
-    (ems--read-url)
-    t))
-  (let ((filter
-         (mapconcat
-          #'(lambda  (c)
-              (emacsvox-we--attribute-test "class" c))
-          classes
-          " or ")))
-    (emacsvox-we-xslt-filter
-     (format "//*[%s]" filter)
-     url
-     speak)))
+      (emacsvox-we-css-get-class-list))))
+  (when classes
+    (let ((filter
+           (mapconcat
+            #'(lambda  (c)
+                (emacsvox-we--attribute-test "class" c))
+            classes
+            " or ")))
+      (emacsvox-we-xslt-filter
+       (format "//*[%s]" filter)
+       url
+       speak))))
 (defun emacsvox-we-junk-by-class-list(classes   url &optional
                                                 speak)
   "Extract elements not having class specified in list `classes' from HTML.
@@ -681,21 +681,20 @@ Extracts specified elements from current WWW page and displays it
 in a separate buffer.  Interactive use provides list of class
 values as completion. "
   (interactive
-   (list
+   (emacsvox-we--filter-arguments
     (let ((completion-ignore-case t))
-      (emacsvox-we-css-get-class-list))
-    (ems--read-url)
-    t))
-  (let ((filter
-         (mapconcat
-          #'(lambda  (c)
-              (emacsvox-we--attribute-test "class" c))
-          classes
-          " or ")))
-    (emacsvox-we-xslt-junk
-     (format "//*[%s]" filter)
-     url
-     speak)))
+      (emacsvox-we-css-get-class-list))))
+  (when classes
+    (let ((filter
+           (mapconcat
+            #'(lambda  (c)
+                (emacsvox-we--attribute-test "class" c))
+            classes
+            " or ")))
+      (emacsvox-we-xslt-junk
+       (format "//*[%s]" filter)
+       url
+       speak))))
 (defun emacsvox-we-extract-by-id (id   url &optional speak)
   "Extract elements having specified id attribute from HTML. Extracts
 specified elements from current WWW page and displays it in a
@@ -716,20 +715,19 @@ completion."
 Extracts specified elements from current WWW page and displays it in a
 separate buffer. Interactive use provides list of id values as completion. "
   (interactive
-   (list
-    (emacsvox-we-get-id-list)
-    (ems--read-url)
-    t))
-  (let ((filter
-         (mapconcat
-          #'(lambda  (c)
-              (format "(@id=%s)" (emacsvox-xslt--xpath-literal c)))
-          ids
-          " or ")))
-    (emacsvox-we-xslt-filter
-     (format "//*[%s]" filter)
-     url
-     speak)))
+   (emacsvox-we--filter-arguments
+    (emacsvox-we-get-id-list)))
+  (when ids
+    (let ((filter
+           (mapconcat
+            #'(lambda  (c)
+                (format "(@id=%s)" (emacsvox-xslt--xpath-literal c)))
+            ids
+            " or ")))
+      (emacsvox-we-xslt-filter
+       (format "//*[%s]" filter)
+       url
+       speak))))
 
 (defvar emacsvox-we-url-rewrite-rule nil
   "URL rewrite rule to use in current buffer.")
