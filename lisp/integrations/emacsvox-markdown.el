@@ -56,6 +56,11 @@
 ;;;  Silence byte-compiler:
 
 (defvar markdown-mode-map)
+(defvar markdown-live-preview-currently-exporting)
+(defvar markdown-live-preview-delete-export)
+(declare-function markdown-export-file-name "markdown-mode")
+(declare-function markdown-live-preview-get-filename "markdown-mode")
+(declare-function emacsvox--generated-file-current-p "emacsvox-speak" (file))
 (defvar markdown-cycle-global-status)
 (defvar markdown-cycle-subtree-status)
 (declare-function markdown-on-heading-p "markdown-mode")
@@ -1727,10 +1732,100 @@ ADDED distinguishes a new checkbox from a change to an existing one."
     ('markdown-export-and-preview "Markdown export and preview complete")
     (_ "Markdown export complete")))
 
+(defvar emacsvox-markdown--export-file nil
+  "HTML file being filled by the current Markdown export.")
+
+(defvar-local emacsvox-markdown--live-output nil
+  "Name and file attributes of the last successful disposable preview.")
+
+(defun emacsvox-markdown--check-output (file &optional expected)
+  "Stop before overwriting changes to FILE or losing its EXPECTED buffer."
+  (let ((buffer (find-buffer-visiting file)))
+    (when (and expected (not (eq buffer expected)))
+      (user-error "HTML destination changed during export"))
+    (when buffer
+      (with-current-buffer buffer
+        (when (buffer-modified-p)
+          (user-error "HTML destination has unsaved edits"))
+        (require 'emacsvox-speak)
+        (unless (emacsvox--generated-file-current-p file)
+          (user-error "HTML destination changed on disk"))))))
+
+(defun emacsvox--advice-markdown-around (original &optional name)
+  "Run ORIGINAL in a temporary output buffer before replacing NAME."
+  (let ((file emacsvox-markdown--export-file)
+        (target (and name (get-buffer name)))
+        (source (current-buffer)))
+    (if (not (and file target (eq target (find-buffer-visiting file))))
+        (funcall original name)
+      ;; Markdown erases its output before running the converter.  A
+      ;; failed command must leave the visiting buffer and its marks alone.
+      (emacsvox-markdown--check-output file target)
+      (with-temp-buffer
+        (let ((staged (current-buffer))
+              (emacsvox-markdown--export-file nil))
+          (with-current-buffer source
+            (funcall original (buffer-name staged)))
+          (emacsvox-markdown--check-output file target)
+          (with-current-buffer target
+            (atomic-change-group
+              (erase-buffer)
+              (insert-buffer-substring staged)))))
+      name)))
+
+(defun emacsvox-markdown--output-state (file)
+  "Identify FILE and its last change, ignoring reads by the previewer."
+  (when-let* ((attributes (and file (file-attributes file))))
+    (cons (expand-file-name file) (nthcdr 5 attributes))))
+
+(defun emacsvox--advice-markdown-export-around (original &optional output)
+  "Check the HTML destination and announce an actual export by ORIGINAL."
+  (let* ((file (or output (markdown-export-file-name ".html")))
+         (emacsvox-markdown--export-file (and file (expand-file-name file)))
+         (live (bound-and-true-p markdown-live-preview-currently-exporting)))
+    (when file
+      (when (and live
+                 (equal emacsvox-markdown--export-file (car emacsvox-markdown--live-output))
+                 (not (equal emacsvox-markdown--live-output
+                             (emacsvox-markdown--output-state file))))
+        (user-error "HTML destination changed on disk"))
+      (emacsvox-markdown--check-output file))
+    (let ((result (funcall original file)))
+      (when result
+        (when (or live (equal (expand-file-name result) (car emacsvox-markdown--live-output)))
+          (setq emacsvox-markdown--live-output
+                (and live (eq markdown-live-preview-delete-export 'delete-on-destroy)
+                     (emacsvox-markdown--output-state result))))
+        (when (ems-interactive-p 'markdown-export)
+          (emacsvox-markdown--submit-message
+           (emacsvox-markdown--operation-message 'markdown-export)
+           (emacsvox-markdown-facts-at-point 'markdown-operation-completed)
+           'notification)))
+      result)))
+
+(defun emacsvox--advice-markdown-live-preview-remove-around (original)
+  "Let ORIGINAL delete only a successful, unchanged preview on close."
+  (let* ((file (markdown-live-preview-get-filename))
+         (markdown-live-preview-delete-export
+          (and emacsvox-markdown--live-output
+               (equal emacsvox-markdown--live-output
+                      (emacsvox-markdown--output-state file))
+               (not (find-buffer-visiting file))
+               markdown-live-preview-delete-export)))
+    (setq emacsvox-markdown--live-output nil)
+    (funcall original)))
+
+(push '(markdown :around emacsvox--advice-markdown-around)
+      emacsvox-markdown--advice)
+(push '(markdown-export :around emacsvox--advice-markdown-export-around)
+      emacsvox-markdown--advice)
+(push '(markdown-live-preview-remove :around
+        emacsvox--advice-markdown-live-preview-remove-around)
+      emacsvox-markdown--advice)
+
 (cl-loop
  for target in
- '(markdown-check-refs markdown-export markdown-export-and-preview
-   markdown-preview)
+ '(markdown-check-refs markdown-export-and-preview markdown-preview)
  for advice-function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval

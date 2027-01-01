@@ -3259,5 +3259,117 @@
               (should (equal (nreverse spoken) '("Tree. Root" "Level 1. One" "Two")))
             (should-not (seq-some (lambda (s) (string-prefix-p "Tree." s)) spoken))))))))
 
+(defun emacsvox-markdown-test--export (check)
+  "Run CHECK on a private Markdown document and its HTML destination."
+  (let* ((directory (make-temp-file "emacsvox-markdown-" t))
+         (input (expand-file-name "story.md" directory))
+         (output (expand-file-name "story.html" directory))
+         (auto-save-default nil)
+         (make-backup-files nil)
+         (markdown-export-kill-buffer t)
+         (markdown-before-export-hook nil)
+         (markdown-after-export-hook nil)
+         (markdown-command-needs-filename nil)
+         (markdown-command (lambda (_beg _end buffer)
+                             (with-current-buffer buffer (insert "<p>Fruit</p>")))))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-file input (insert "# Fruit\n"))
+          (with-temp-file output (insert "Original\n"))
+          (switch-to-buffer (find-file-noselect input))
+          (unless (derived-mode-p 'markdown-mode) (markdown-mode))
+          (funcall check output (find-file-noselect output)))
+      (dolist (file (list input output))
+        (when-let* ((buffer (find-buffer-visiting file)))
+          (with-current-buffer buffer
+            (set-buffer-modified-p nil)
+            (kill-buffer buffer))))
+      (delete-directory directory t))))
+
+(ert-deftest emacsvox-markdown-export-preserves-buffer-and-file ()
+  "An export cannot overwrite edits before or during conversion."
+  (dolist (case '(draft stale converter edit))
+    (emacsvox-markdown-test--export
+     (lambda (file target)
+       (let ((mark (with-current-buffer target (make-overlay 1 5)))
+             (invoked nil))
+         (overlay-put mark 'secret t)
+         (pcase case
+           ('draft (with-current-buffer target (goto-char (point-max)) (insert "Draft")))
+           ('stale
+            (let ((time (file-attribute-modification-time (file-attributes file))))
+              (with-temp-file file (insert "External\n"))
+              (set-file-times file time))))
+         (let ((markdown-command
+                (lambda (_beg _end buffer)
+                  (setq invoked t)
+                  (with-current-buffer buffer (insert "Partial"))
+                  (pcase case
+                    ('converter (user-error "Conversion failed"))
+                    ('edit (with-current-buffer target (goto-char (point-max)) (insert "Draft")))))))
+           (should-error (call-interactively #'markdown-export) :type 'user-error))
+         (should (eq invoked (and (memq case '(converter edit)) t)))
+         (should (buffer-live-p target))
+         (should (equal '(1 5) (list (overlay-start mark) (overlay-end mark))))
+         (with-current-buffer target
+           (if (memq case '(draft edit))
+               (should (equal (buffer-string) "Original\nDraft"))
+             (should-not (buffer-modified-p))
+             (should (equal (buffer-string) "Original\n"))))
+         (with-temp-buffer
+           (insert-file-contents file)
+           (should (equal (buffer-string)
+                          (if (eq case 'stale) "External\n" "Original\n")))))))))
+
+(ert-deftest emacsvox-markdown-export-announces-only-a-saved-file ()
+  "Report a successful save once and stay quiet in a scratch buffer."
+  (with-temp-buffer
+    (markdown-mode)
+    (should-not (cadr (emacsvox-markdown-test--command 'markdown-export))))
+  (emacsvox-markdown-test--export
+   (lambda (file target)
+     (let ((output (emacsvox-markdown-test--command 'markdown-export)))
+       (should (string-search "Markdown export complete" (car output)))
+       (should (= 1 (length (cadr output)))))
+     (should-not (buffer-live-p target))
+     (with-temp-buffer
+       (insert-file-contents file)
+       (should (search-forward "<title>story.html</title>" nil t))
+       (should (search-forward "<p>Fruit</p>" nil t))))))
+
+(ert-deftest emacsvox-markdown-export-failed-preview-preserves-html ()
+  "Closing a failed preview must not remove a pre-existing file."
+  (emacsvox-markdown-test--export
+   (lambda (file target)
+     (let ((markdown-live-preview-delete-export 'delete-on-destroy)
+           (markdown-command (lambda (&rest _) (user-error "Conversion failed"))))
+       (should-error (markdown-live-preview-export) :type 'user-error)
+       (markdown-live-preview-remove)
+       (should (buffer-live-p target))
+       (should-not (buffer-modified-p target))
+       (with-temp-buffer
+         (insert-file-contents file)
+         (should (equal "Original\n" (buffer-string))))))))
+
+(ert-deftest emacsvox-markdown-export-changed-preview-survives-refresh-and-close ()
+  "A later edit of the preview file takes priority over automatic refresh."
+  (emacsvox-markdown-test--export
+   (lambda (_file _target)
+     (let ((markdown-live-preview-delete-export 'delete-on-destroy)
+           (markdown-live-preview-window-function
+            (lambda (_file) (generate-new-buffer " *Preview*"))))
+       (unwind-protect
+           (progn
+             (markdown-live-preview-export)
+             (let ((preview (markdown-live-preview-get-filename)))
+               (with-temp-file preview (insert "Another editor\n"))
+               (should-error (markdown-live-preview-export) :type 'user-error)
+               (markdown-live-preview-remove)
+               (with-temp-buffer
+                 (insert-file-contents preview)
+                 (should (equal (buffer-string) "Another editor\n")))))
+         (when (buffer-live-p markdown-live-preview-buffer)
+           (kill-buffer markdown-live-preview-buffer)))))))
+
 (provide 'emacsvox-markdown-tests)
 ;;; emacsvox-markdown-tests.el ends here
