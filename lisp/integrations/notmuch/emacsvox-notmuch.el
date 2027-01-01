@@ -2315,7 +2315,10 @@ use the save result instead of the requested ACTION."
             (emacsvox-notmuch--part-action-feedback 'save part)))
          ;; An inline fallback went into the temporary part buffer,
          ;; which Notmuch discarded before returning from the viewer.
-         ((and (eq action 'view) (eq result 'inline)) nil)
+         ((and (eq action 'view) (eq result 'inline))
+          (emacsvox-notmuch--submit-text-feedback
+           (emacsvox-notmuch-part-facts part 'show 'operation-failed)
+           'state-change 'warn-user "No viewer opened. Press dot then s to save"))
          ((not (eq before after))
           (emacsvox-notmuch--part-visibility-feedback after part))
          ((and action (or (eq action 'view) result))
