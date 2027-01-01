@@ -1701,5 +1701,55 @@
                 (should (string-search "A draft." (buffer-string))))))
         (delete-directory dir t)))))
 
+(ert-deftest emacsvox-posting-message-generated-titles-and-copied-headers ()
+  "Retain masks before the first announcement and on later title and field review."
+  (ert-with-temp-directory directory
+    (let* ((mail-user-agent 'message-user-agent)
+           (message-setup-hook nil) (message-default-mail-headers nil)
+           (message-directory directory) (message-auto-save-directory nil)
+           (message-signature nil) (message-default-headers nil)
+           (message-dont-reply-to-names nil) (message-generate-new-buffers 'unsent)
+           (user-mail-address "reader@example.invalid") (user-full-name "Test Reader")
+           (author (concat (propertize "Peach" 'secret t) " "
+                           (propertize "Mute" 'personality 'inaudible)
+                           " <author@example.invalid>"))
+           (subject (concat "Re: " (propertize "Pears" 'secret t) " subject"))
+           (new (lambda () (interactive) (message-mail author subject))))
+      (dolist (cmd (list new 'message-reply 'message-wide-reply 'message-followup 'message-forward))
+        (ert-info ((if (eq cmd new) "New draft" (symbol-name cmd)))
+          (save-window-excursion
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (insert "From: " author "\nTo: " (propertize "Plum" 'secret t)
+                      " <team@example.invalid>\nNewsgroups: " (propertize "Tart" 'secret t)
+                      ".group\nSubject: " subject "\n\nBody\n")
+              (let ((existing (buffer-list)))
+                (unwind-protect
+                    (let ((out (emacsvox-test--command-output cmd)))
+                      (should (derived-mode-p 'message-mode))
+                      (should-not (memq (current-buffer) existing))
+                      (setq-local voice-lock-mode t)
+                      (dolist (word '("Pears" "Peach" "Plum" "Tart"))
+                        (should-not (string-search word (prin1-to-string (cdr out)))))
+                      (unless (eq cmd 'message-forward)
+                        (let ((title (emacsvox-test--command-output #'emacsvox-speak-mode-line)))
+                          (emacsvox-test--check-live-only title "Peach")
+                          (should-not (string-search "Mute" (car title)))))
+                      (let ((summary (emacsvox-test--command-output
+                                      #'emacsvox-message-speak-compose-status)))
+                        (emacsvox-test--check-live-only summary "Pears")
+                        (should-not (string-search "Mute" (car summary)))
+                        (when (memq cmd '(message-wide-reply message-reply))
+                          (emacsvox-test--check-live-only summary "Peach"))
+                        (when (eq cmd 'message-wide-reply)
+                          (emacsvox-test--check-live-only summary "Plum"))
+                        (when (eq cmd 'message-followup)
+                          (emacsvox-test--check-live-only summary "Tart"))))
+                  (when (and (derived-mode-p 'message-mode)
+                             (not (memq (current-buffer) existing)))
+                    (setq-local buffer-file-name nil message-kill-buffer-query nil)
+                    (set-buffer-modified-p nil)
+                    (kill-buffer (current-buffer))))))))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

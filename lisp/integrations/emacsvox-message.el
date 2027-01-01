@@ -826,12 +826,27 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
 (advice-add 'message-kill-address :around #'emacsvox-message--kill)
 (advice-add 'message-kill-to-signature :around #'emacsvox-message--kill)
 
-(defun emacsvox-message--cite (original &rest args)
-  "Keep the sender's marks when ORIGINAL reads headers to quote with ARGS."
+(defun emacsvox-message--copy-headers (original &rest args)
+  "Keep source markings while ORIGINAL reads headers for a draft with ARGS."
   (let ((emacsvox-message--field-source (current-buffer)))
     (apply original args)))
 
-(advice-add 'message-cite-original-1 :around #'emacsvox-message--cite)
+(dolist (command '(message-cite-original-1 message-reply message-followup
+                   message-make-forward-subject))
+  (advice-add command :around #'emacsvox-message--copy-headers))
+
+(defun emacsvox-message--protect-attribution (from date start end)
+  "Protect an attribution made from FROM and DATE between START and END."
+  ;; Extraction can decode names, rearrange them, and change the date.
+  ;; Protect the result as a unit and restore voices on matching names.
+  (let ((fields (list from date)))
+    (when (emacsvox-aural--private-printed-value-p fields t)
+      (emacsvox--protect-yanked-range
+       start end (emacsvox-aural--printed-mask fields t) t)))
+  (when (and (stringp from)
+             (text-property-not-all 0 (length from) 'personality nil from))
+    (dolist (part (split-string from "[ \t\n<>,\"]+" t))
+      (emacsvox--protect-symbol-copies part start end))))
 
 (defun emacsvox-message--formatted-citation (original &rest args)
   "Keep the source markings when ORIGINAL formats a citation with ARGS."
@@ -842,19 +857,46 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
         (start (point)))
     (prog1 (apply original args)
       (when (< start (point))
-        ;; The formatter can decode names, rearrange them, and change
-        ;; the date.  Protect the resulting attribution as a unit.
-        (let ((fields (list from date)))
-          (when (emacsvox-aural--private-printed-value-p fields t)
-            (emacsvox--protect-yanked-range
-             start (point) (emacsvox-aural--printed-mask fields t) t)))
-        (when (and (stringp from)
-                   (text-property-not-all 0 (length from) 'personality nil from))
-          (dolist (part (split-string from "[ \t\n<>,\"]+" t))
-            (emacsvox--protect-symbol-copies part start (point))))))))
+        (emacsvox-message--protect-attribution from date start (point))))))
 
 (advice-add 'message-insert-formatted-citation-line
             :around #'emacsvox-message--formatted-citation)
+
+(defun emacsvox-message--buffer-name (original type &optional to group)
+  "Keep TO's speech marks when ORIGINAL creates a name for TYPE and GROUP."
+  (let ((name (funcall original type to group)))
+    (if (not (and (stringp to) (stringp name)
+                  (or (emacsvox-aural--marked-string-p to)
+                      (text-property-not-all 0 (length to) 'personality nil to))))
+        name
+      (save-match-data
+        (with-temp-buffer
+          (insert name)
+          (goto-char (point-min))
+          ;; The standard name does not include a recipient.
+          (when (search-forward " to " nil t)
+            (save-restriction
+              (let ((start (point)))
+                (narrow-to-region
+                 start (if (re-search-forward "\\*\\(?:<[0-9]+>\\)?\\'" nil t)
+                           (match-beginning 0) (point-max)))
+                (emacsvox-message--protect-attribution to nil start (point-max)))))
+          (buffer-string))))))
+
+(advice-add 'message-buffer-name :around #'emacsvox-message--buffer-name)
+
+(defun emacsvox-message--draft-title (name &rest _)
+  "Restore speech marks lost when creating a draft with NAME."
+  ;; Emacs copies the name without any text properties at buffer
+  ;; creation.  Keep only the masks and explicit voices on that copy.
+  (let ((title (buffer-name)))
+    (when (and (equal name title) (not (eq name title)))
+      (pcase-dolist (`(,start ,end ,props) (object-intervals (emacsvox--plain-yank-choice name)))
+        (dolist (key '(emacsvox-aural--password-source personality))
+          (when-let* ((value (plist-get props key)))
+            (put-text-property start end key value title)))))))
+
+(advice-add 'message-pop-to-buffer :after #'emacsvox-message--draft-title)
 
 (defun emacsvox-message--yank (original &rest args)
   "Report a reply quoted by ORIGINAL with ARGS and roll back a failed citation."
