@@ -110,8 +110,11 @@ Try [[file:speech-audit-2.org::*Unfinished Comint output and focus][unfinished o
 [[file:speech-audit-2.org::*History and input checks to finish][questions without a newline]].
 Listen to [[file:speech-audit-2.org::*Eshell output in pieces][Eshell output]] after empty input and silent commands.
 Try [[file:speech-audit-2.org::*Eshell history and command references][Eshell history and argument edits]] with a marked draft.
-Check assistant text as it streams, focus changes, action prompts and
-table review. Coordinate changes to Agent Shell with other work.
+Listen to [[file:speech-audit-2.org::*GPTel submissions and interrupted replies][GPTel submissions and interrupted replies]] and [[file:speech-audit-2.org::*GPTel review and speech connections][review on two connections]].
+Check [[file:speech-audit-2.org::*Ellama chat and edits][Ellama chat and edits]] and [[file:speech-audit-2.org::*Ellama webpage summaries][webpage summaries]]. Review the
+[[file:speech-audit-2.org::*Ellama checks to finish][remaining risks to an unfinished draft]] with disposable text.
+Check Agent Shell text as it streams, focus changes, action prompts
+and table review. Coordinate changes to Agent Shell with other work.
 
 Recheck changes in =comint=, =agent-shell-motion=, =agent-shell=.
 

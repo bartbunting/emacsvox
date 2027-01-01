@@ -50,7 +50,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Check assistant output and focus. Listen to [[*Copying and expanding Shell input][Shell input]],
+   Check Agent Shell output and focus. Listen to [[*GPTel submissions and interrupted replies][GPTel sends]],
+   [[*GPTel review and speech connections][reply review]] and [[*Ellama chat and edits][Ellama chat]]. Review [[*Ellama checks to finish][Ellama editing risks]]
+   and [[*Ellama webpage summaries][webpage summaries]]. Listen to [[*Copying and expanding Shell input][Shell input]],
    [[*Changing the Shell prompt][changing prompts]], [[*Unfinished Comint output and focus][split output]], [[*Eshell output in pieces][Eshell output]],
    [[*Eshell history and command references][Eshell history and argument edits]], [[*Marked fields in Tree and the flat list][Tree and the flat list]],
    [[*Tagging and archiving in Tree][tagging and archiving]],
@@ -10031,6 +10033,89 @@ Both lists failed on Emacs 30 because the reader called an Emacs 31
 function. On Emacs 31, reading the original candidate or history item
 could expose a masked value. Both lists now use the displayed text and
 keep the original choice for Return.  (=1938bd158=)
+
+* Assistant output
+
+The GPTel and Ellama checks used synthetic replies with local providers
+or intercepted requests. No model received personal text. The checks
+on Emacs 30.2 and 31.0.90 covered speech submissions and saved feedback.
+Repeat the listening checks with a disposable chat and the providers
+you use.
+
+** GPTel submissions and interrupted replies
+
+With GPTel 0.9.9.6, opening the send menu with a prefix could announce
+a submission before you chose anything. Sending from the menu could
+then be silent. Check a direct send and Return in the menu. Listen for
+one confirmation when the request starts, including after a delayed
+prompt transformation. A preview, steering action or call from Lisp
+gets no send confirmation. (=a332e2a09=)
+
+GPTel also runs its response hooks after cancellation or failure.
+A partial reply could get a completion sound and replace the previous
+answer for review. Try cancelling while text arrives, then review the
+last completed answer. Cancelling again with no request in progress
+should give no second success report. (=c8b35df12=)
+
+** GPTel review and speech connections
+
+A visible private word could appear in notification history and
+Recent Feedback. Review could also include part of the prompt after
+an edit. Check a protected word alongside a muted word and a fold.
+Edit both sides of a reply, narrow to one line and read it again.
+Review follows the accessible part of that reply. It excludes the
+surrounding draft. (=ed0a71c8d=, =3acc097ff=)
+
+Start two requests on separate speech connections. Switch frames
+before the first stream update and complete the requests in reverse
+order. Speech and review stay with each connection. After a
+disconnect, the reply still reaches the buffer. A replacement
+connection should receive neither the old speech nor the saved
+review position. Piper remains a desktop choice. (=a33320de7=)
+
+** Ellama chat and edits
+
+In Ellama 20261229.2357, ~C-c C-c~ in an Org chat could give a
+generic button sound for sending a message. Sending the last message
+directly could be silent. Listen for one confirmation when Ellama
+registers the request. Check an empty draft, Proofread and Translate
+Buffer. An interactive edit gives the usual completion sound when
+the displayed result changes. (=fc02c942a=, =66a4135ca=)
+
+Chat completion used the provider's original text. This could
+include words removed by a display filter and lose privacy and voice
+marks. Check the final answer in text and Org, including paragraph
+filling, a following draft and a separate reasoning block. Check
+that a private word is absent from saved feedback. The reply and
+error callbacks use the original speech connection. A disconnected
+callback still updates the buffer quietly. (=5f3e06f2b=, =83d4930ca=)
+
+Make List could remove a password mask even when it returned the
+same words. Check a marked selection with two identical words, a
+case change and an answer split during a word. Matching words keep
+their protection and explicit voices by occurrence within the edit.
+This cannot identify private material in arbitrary new wording or
+control what Ellama sends to the provider. (=83ab158c5=)
+
+** Ellama webpage summaries
+
+Summarize Webpage used cuts to discard HTTP headers and page source.
+A synthetic cookie reached the clipboard, kill ring and Paste menu.
+Those two deletions now stay in the retrieval buffer. Check a
+previous cut, a failed summary and an unrelated cut during retrieval.
+Only the rendered article should reach the summarizer. (=0f6bb01c4=)
+
+** Ellama checks to finish
+
+In plain Ellama, Make List removed the selection when the provider
+failed to start or returned an empty answer, even with
+=ellama-undo-on-error= enabled. Undo restored the text. A later
+provider error did restore it when that option was enabled.
+
+Avoid Complete and Code Complete in unfinished code. On both
+versions, automatic parenthesis cleanup could erase the text before
+an unmatched delimiter, including code outside the generated text.
+Retest both behaviours on a disposable buffer after an upgrade.
 
 * Flyspell
 
