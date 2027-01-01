@@ -199,22 +199,53 @@ letters, so restore marks on the complete word after each update."
                       (setq reset (emacsvox-ellama--protect-edit marks beg end)))))))))
       insert-text)))
 
+(defconst emacsvox-ellama--edit-commands
+  '(ellama-change ellama-code-add ellama-code-complete ellama-code-edit
+    ellama-code-improve ellama-complete ellama-generate-commit-message
+    ellama-improve-conciseness ellama-improve-grammar ellama-improve-wording
+    ellama-make-format ellama-make-list ellama-make-table ellama-proofread
+    ellama-write)
+  "Interactive commands which insert or replace text at the source.")
+
+(defun emacsvox-ellama--finish (done text before)
+  "Run DONE on TEXT and confirm an edit that differs from the digest BEFORE."
+  (prog1 (ellama--run-done-callback done text)
+    (when-let* ((before)
+                (range emacsvox-ellama--reply)
+                ((consp range))
+                (beg (car range)) (end (cdr range))
+                ((eq (current-buffer) (marker-buffer beg)))
+                ((and (<= (point-min) beg) (< beg end) (<= end (point-max))))
+                ((not (equal before (secure-hash 'sha256
+                                                 (buffer-substring-no-properties beg end))))))
+      (emacsvox-icon 'task-done))))
+
 (defun emacsvox-ellama--stream (original prompt &rest args)
   "Track the speech connection and displayed reply for PROMPT and ARGS."
-  (let ((origin (emacsvox-ellama--origin))
-        (failure (plist-get args :on-error))
-        (emacsvox-ellama--replacement
-         (when-let* ((beg (plist-get args :replace-beg))
-                     (end (plist-get args :replace-end))
-                     (buffer (get-buffer (or (plist-get args :buffer) (current-buffer))))
-                     ((with-current-buffer buffer (<= (point-min) beg end (point-max)))))
-           (list buffer beg end))))
+  (let* ((origin (emacsvox-ellama--origin))
+         (failure (plist-get args :on-error))
+         (buffer (get-buffer (or (plist-get args :buffer) (current-buffer))))
+         (emacsvox-ellama--replacement
+          (when-let* ((beg (plist-get args :replace-beg))
+                      (end (plist-get args :replace-end))
+                      ((and buffer
+                            (with-current-buffer buffer (<= (point-min) beg end (point-max))))))
+            (list buffer beg end)))
+         (before
+          (when (and (eq buffer (current-buffer))
+                     (memq ems--interactive-fn-name emacsvox-ellama--edit-commands))
+            ;; Do not keep an extra copy of the original draft in a callback.
+            (secure-hash 'sha256
+                         (if emacsvox-ellama--replacement
+                             (apply #'buffer-substring-no-properties
+                                    (cdr emacsvox-ellama--replacement))
+                           "")))))
     (when failure
       (setq args (cons :on-error
                        (cons (lambda (message)
                                (emacsvox-ellama--callback origin failure message))
                              args))))
-    (if-let* ((done (plist-get args :on-done))
+    (if-let* ((done (or (plist-get args :on-done) (and before #'ignore)))
               ((fboundp 'ellama--run-done-callback))
               (filter (or (plist-get args :filter)
                           (and (fboundp 'ellama--default-stream-filter)
@@ -234,7 +265,7 @@ letters, so restore marks on the complete word after each update."
                                         end input rendered text)
                                        'empty)))
                               (emacsvox-ellama--callback
-                               origin #'ellama--run-done-callback done text)))
+                               origin #'emacsvox-ellama--finish done text before)))
                  args))
       (apply original prompt args))))
 

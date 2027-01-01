@@ -310,5 +310,25 @@
     (search-forward "Pears")
     (should (emacsvox-aural--marked-at-p (1- (point))))))
 
+(ert-deftest emacsvox-ellama-edit-cues-follow-a-completed-change ()
+  "Report successful edits once, with no false success for a no-op or Lisp call."
+  (dolist (case '(edit insert same empty from-lisp))
+    (emacsvox-ellama-test--with-chat
+      (insert "Apple Pears")
+      (let* ((answer (pcase case ('same "Apple Pears") ('empty "") (_ "Cherry")))
+             (command (pcase case
+                        ('insert #'ellama-complete)
+                        ('from-lisp (lambda () (interactive) (ellama-make-list)))
+                        (_ #'ellama-make-list)))
+             (sent (car (emacsvox-test--command-output command)))
+             (completed (car (emacsvox-test--command-output
+                              (lambda () (interactive) (funcall finish (list :text answer)))))))
+        (should-not (string-search "task-done.ogg" sent))
+        (if (memq case '(edit insert))
+            (progn
+              (should (string-search "Cherry" (buffer-string)))
+              (should (= 2 (length (split-string completed "task-done\\.ogg")))))
+          (should-not (string-search "task-done.ogg" completed)))))))
+
 (provide 'emacsvox-ellama-tests)
 ;;; emacsvox-ellama-tests.el ends here
