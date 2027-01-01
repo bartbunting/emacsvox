@@ -127,10 +127,11 @@ Link metadata remains available for explicit opening with a prefix."
 (declare-function emacsvox-agent-shell--property-range-at-position
                   "emacsvox-agent-shell-navigation" (property position))
 
-(defun emacsvox-agent-shell--question-part (value part)
+(defun emacsvox-agent-shell--question-part (value part &optional redraw)
   "Add current speech marks from the matching PART of the form to VALUE.
 Use only the current control for its answer, even if the same words
-also appear in the prompt or another field."
+also appear in the prompt or another field.  On REDRAW the new control
+will supply its own visibility and highlights."
   (if-let* (part
             ((stringp value)) ((not (string-empty-p value)))
             (form (emacsvox-agent-shell--property-range-at-position
@@ -159,13 +160,16 @@ also appear in the prompt or another field."
                            (when (search-backward value (car control) t)
                              (+ (point) (length value))))))))
           (if (not pos) value
-            ;; A redraw can unfold the field.  Keep explicit masks from
-            ;; the form but use visibility from the current control.
-            (let ((copy (copy-sequence value)))
-              (remove-list-of-text-properties
-               0 (length copy) (list 'invisible emacsvox-aural-source-invisible-property) copy)
-              (emacsvox-agent-shell--permission-copy
-               copy (emacsvox-aural-source-substring (- pos (length copy)) pos) t)))))
+            (let ((copy (copy-sequence value))
+                  (beg (- pos (length value))))
+              (if redraw
+                  (progn
+                    (emacsvox-agent-shell--question-carry-marks beg pos copy (- beg))
+                    copy)
+                (remove-list-of-text-properties
+                 0 (length copy) (list 'invisible emacsvox-aural-source-invisible-property) copy)
+                (emacsvox-agent-shell--permission-copy
+                 copy (emacsvox-aural-source-substring beg pos) t))))))
     value))
 
 (defun emacsvox-agent-shell--question-text (value &optional part)
@@ -203,45 +207,71 @@ Take visibility and temporary highlighting from the redrawn form."
         (put-text-property dest (+ next offset) 'personality voice text))
       (setq start next))))
 
-(defun emacsvox-agent-shell--question-redraw (text form)
-  "Keep speech protection on unchanged controls when FORM redraws as TEXT.
-Agent Shell replaces the entire form after an edit.  Align controls by
-identity, skipping the radio or checkbox marker that changes on Return."
-  (when (and (buffer-live-p emacsvox-agent-shell--question-command-active)
-             (eq (map-elt form :status) 'pending)
-             (equal (map-elt form :id)
-                    (map-elt emacsvox-agent-shell--question-navigation-origin :id))
-             (eq (current-buffer)
-                 (emacsvox-agent-shell--session-buffer
-                  emacsvox-agent-shell--question-command-active)))
-    (with-current-buffer emacsvox-agent-shell--question-command-active
-      (save-restriction
-        (widen)
-        (when-let* ((property 'agent-shell-elicitation-control)
-                    ((equal (get-text-property (point) property)
-                            emacsvox-agent-shell--question-navigation-origin))
-                    (range (emacsvox-agent-shell--property-range-at-position
-                            'agent-shell-ui-state (point))))
-          (let ((old (car range)) (new 0))
-            (while (and (< old (cdr range)) (< new (length text)))
-              (let* ((control (get-text-property new property text))
-                     (end (next-single-property-change old property nil (cdr range)))
-                     (next (next-single-property-change new property text (length text)))
-                     (skip (if (memq (map-elt control :action) '(select toggle)) 3 0)))
-                (when (and (equal control (get-text-property old property))
-                           (= (- end old) (- next new)) (> (- end old) skip)
-                           (equal (buffer-substring-no-properties (+ old skip) end)
-                                  (substring-no-properties text (+ new skip) next)))
-                  (emacsvox-agent-shell--question-carry-marks
-                   (+ old skip) end text (- new old)))
-                (setq old end new next)))))))))
+(defvar emacsvox-agent-shell--question-prior-values nil
+  "Original values for detecting replacements during an interactive answer.")
+
+(defun emacsvox-agent-shell--question-copy-field (form control)
+  "Add marks from CONTROL at point to the display copy of FORM."
+  (when-let* ((key (map-elt control :key))
+              (field (seq-find (lambda (item) (equal (map-elt item :key) key))
+                               (map-elt form :fields))))
+    (let* ((values (map-elt form :values))
+           (action (map-elt control :action))
+           (value (map-elt control :value))
+           (option (and value (seq-find (lambda (item) (equal (map-elt item :value) value))
+                                        (map-elt field :options))))
+           (heading (if (and option (map-elt field :description)) :description :title)))
+      (when (map-elt field heading)
+        (setf (map-elt field heading)
+              (emacsvox-agent-shell--question-part
+               (map-elt field heading)
+               (cond (option 'heading) ((eq action 'read) 'caption) (t 'control)) t)))
+      (cond
+       (option
+        (setf (map-elt option :title)
+              (emacsvox-agent-shell--question-part (map-elt option :title) 'control t)))
+       ((and (memq action '(read custom))
+             (stringp (map-elt values key))
+             (equal (map-elt values key)
+                    (map-elt emacsvox-agent-shell--question-prior-values key)))
+        (setf (map-elt values key)
+              (emacsvox-agent-shell--question-part (map-elt values key) 'control t)))))))
+
+(defun emacsvox-agent-shell--question-redraw (form)
+  "Give the renderer a marked copy of FORM without changing the response.
+Agent Shell replaces the whole form on Return.  Match the old controls
+by key and option, even when a preview or the summary changes layout."
+  (let ((source emacsvox-agent-shell--question-command-active))
+    (when (and (buffer-live-p source)
+               (equal (map-elt form :id)
+                      (map-elt emacsvox-agent-shell--question-navigation-origin :id))
+               (or (eq source (current-buffer))
+                   (eq (current-buffer) (emacsvox-agent-shell--viewport-session-buffer source))))
+      (with-current-buffer source
+        (save-excursion
+          (save-restriction
+            (widen)
+            (when-let* ((property 'agent-shell-elicitation-control)
+                        ((equal (get-text-property (point) property)
+                                emacsvox-agent-shell--question-navigation-origin))
+                        (range (emacsvox-agent-shell--property-range-at-position
+                                'agent-shell-ui-state (point))))
+              (setq form (copy-tree form))
+              (setf (map-elt form :message)
+                    (emacsvox-agent-shell--question-part (map-elt form :message) 'prompt t))
+              (goto-char (car range))
+              (while (< (point) (cdr range))
+                (when-let* ((control (get-text-property (point) property)))
+                  (emacsvox-agent-shell--question-copy-field form control))
+                (goto-char (next-single-property-change (point) property nil (cdr range)))))))))
+    form))
 
 (defun emacsvox-agent-shell--question-render-around (original form)
   "Retain field headings in ORIGINAL's rendered FORM for historical reading.
 Keep the speech marks on each heading and discard live form state."
-  (let ((text (funcall original form))
-        (position 0))
-    (emacsvox-agent-shell--question-redraw text form)
+  (let* ((form (emacsvox-agent-shell--question-redraw form))
+         (text (funcall original form))
+         (position 0))
     (while (< position (length text))
       (let* ((control (get-text-property position 'agent-shell-elicitation-control text))
              (end (next-single-property-change
@@ -478,6 +508,7 @@ On a linked control, a prefixed action opens the link without changing answers."
      (t
       (let* ((emacsvox-agent-shell--question-command-active (current-buffer))
              (before (emacsvox-agent-shell--question-at-point))
+             (emacsvox-agent-shell--question-prior-values (map-elt (cadr before) :values))
              (control (car before))
              (emacsvox-agent-shell--question-navigation-origin control)
              (ems--message-filter
