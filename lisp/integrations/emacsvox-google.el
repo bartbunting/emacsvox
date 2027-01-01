@@ -912,6 +912,8 @@ The default is five.  With a prefix argument, prompt for the limit."
 
 ;;; youtube to rss:
 
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+
 (defun emacsvox-google-yt-feed (url)
   "Open the YouTube channel or playlist feed for URL and copy its address."
   (interactive (let ((minibuffer-allow-text-properties t)) (list (ems--read-url))))

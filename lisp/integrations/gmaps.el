@@ -94,16 +94,42 @@
 (defvar gmaps-location-table (make-hash-table  :test  #'equal)
   "Hash table that memoizes geolocation.")
 
+(defun gmaps--protected-location (location input)
+  "Protect a private copy of LOCATION using marks from INPUT.
+If geocoding replaced a marked part, protect the whole formatted address."
+  (let* ((copy (copy-gmaps--location location))
+         (address (copy-sequence (gmaps--location-address copy)))
+         (mask (emacsvox-aural--mask-passwords input))
+         (live (emacsvox-aural--mask-passwords input nil t))
+         (case-fold-search t))
+    (pcase-dolist (`(,start ,end ,props) (object-intervals mask))
+      (when-let* ((kind (plist-get props 'emacsvox-aural--masked-password)))
+        (when (text-property-not-all start end 'emacsvox-aural--masked-password nil live)
+          (setq kind 'concealed))
+        (let ((word (regexp-quote (substring-no-properties input start end)))
+              (pos 0))
+          (save-match-data
+            (while (string-match word address pos)
+              (setq pos (match-end 0))
+              (put-text-property (match-beginning 0) pos 'emacsvox-aural--password-source
+                                 kind address)))
+          (when (zerop pos)
+            (put-text-property 0 (length address) 'emacsvox-aural--password-source
+                               kind address)))))
+    (setf (gmaps--location-address copy) address
+          (gmaps--location-alias copy) input)
+    copy))
+
 (defun gmaps-address-location (address)
-  "Returns gmaps--location structure. "
-  
+  "Look up ADDRESS without adding marked lookups to the saved locations."
   (unless gmaps-locations-loaded-p (gmaps-locations-load))
   (let ((found (gethash address gmaps-location-table))
+        (marked (emacsvox-aural--marked-string-p address))
         (result nil))
     (cond
-     (found found)
-     (t ;;; Get geocode from network  and  memoize
-      (setq result 
+     (found (if marked (gmaps--protected-location found address) found))
+     (t
+      (setq result
             (let-alist (aref (gmaps-geocode address 'raw) 0)
               (make-gmaps--location
                :alias address
@@ -117,10 +143,11 @@
                       "postal_code" (g-json-get 'types v) :test #'string=))
                  .address_components))
                :lat-lng .geometry.location)))
-      (puthash  address result gmaps-location-table)
-      (puthash  (gmaps--location-address result) result gmaps-location-table)
-      (gmaps-locations-save)
-      result))))
+      (if marked (gmaps--protected-location result address)
+        (puthash address result gmaps-location-table)
+        (puthash (gmaps--location-address result) result gmaps-location-table)
+        (gmaps-locations-save)
+        result)))))
 ;;;###autoload
 (defun gmaps-address-geocode(address)
   "Return lat/long for a given address."
@@ -217,6 +244,9 @@ Optional argument `raw-p' returns raw JSON  object."
   nil
   "Postal Code --- automatically set by reverse geocoding gmaps-my-address")
 
+(defvar-local gmaps--using-home nil
+  "Non-nil while this map follows the configured home address.")
+
 (declare-function
  emacsvox-calendar-setup-sunrise-sunset  "emacsvox-calendar" nil)
 ;;;###autoload
@@ -228,13 +258,15 @@ coordinates via geocoding."
           (const :tag "None" nil)
           (string  :tag "Address"))
   :set
-  #'(lambda (sym val)
-      
-      (when val
-        (setq gmaps-my-location (gmaps-address-location val))
-        (setq gmaps-my-zip (gmaps--location-zip gmaps-my-location))
-        (set-default sym (gmaps--location-address gmaps-my-location))
-        val))
+  (lambda (sym val)
+    (let ((home (and val (gmaps-address-location val))))
+      (setq gmaps-my-location home
+            gmaps-my-zip (and home (gmaps--location-zip home)))
+      (set-default sym (and home (gmaps--location-address home)))
+      (dolist (buffer (buffer-list))
+        (with-current-buffer buffer
+          (when gmaps--using-home (setq gmaps-current-location home))))
+      val))
   :group 'gweb)
 
 ;;;  Maps Directions
@@ -296,7 +328,8 @@ Parameter `key' is the API  key."
     (insert "Google Maps Interaction")
     (put-text-property start (point) 'face 'font-lock-doc-face)
     (insert "\n\f\n")
-    (when gmaps-my-address (gmaps-set-current-location gmaps-my-address))
+    (setq gmaps-current-location (and gmaps-my-address (gmaps-address-location gmaps-my-address))
+          gmaps--using-home t)
     (setq header-line-format
           '("Google Maps"
             (:eval (when gmaps-current-location
@@ -609,14 +642,17 @@ origin/destination may be returned as a lat,long string."
   "Current maps location.")
 
 (defun gmaps-set-current-location (address)
-  " Set current location."
+  "Set the current map's location to ADDRESS."
   (interactive
-   (list
-    (completing-read "Location: " gmaps-location-table)))
+   (let ((minibuffer-allow-text-properties t))
+     (unless gmaps-locations-loaded-p (gmaps-locations-load))
+     (list (g--query-text (completing-read "Location: " gmaps-location-table)))))
   
   (when (called-interactively-p 'any) (gmaps--use-map))
-  (setq gmaps-current-location (gmaps-address-location address))
-  (message "Moved to %s" address))
+  (setq gmaps-current-location (gmaps-address-location address)
+        gmaps--using-home nil)
+  (let ((emacsvox-speak-messages nil))
+    (message "Moved to %s" address)))
 
 (cl-defstruct gmaps-places-filter
   type ; singleton as per new API
