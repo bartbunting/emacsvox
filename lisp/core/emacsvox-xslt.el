@@ -116,24 +116,32 @@ emacsvox-eww-pre-process-hook to apply required xslt transformation
 pipeline. Argument `specs' is a list of elements of the form `(xsl params)'."
   (lambda () (emacsvox-xslt--pipeline specs url)))
 
+(defun emacsvox-xslt--replace-input (source start end)
+  "Replace START through END in SOURCE with the current result.
+Keep byte offsets and adjacent text intact in raw HTTP responses."
+  (let ((output (current-buffer)))
+    (unless (buffer-local-value 'enable-multibyte-characters source)
+      (encode-coding-region (point-min) (point-max) 'utf-8-unix))
+    (with-current-buffer source
+      (save-excursion
+        (goto-char start)
+        (atomic-change-group
+          (delete-region start end)
+          (insert-buffer-substring output))))))
+
 (defun emacsvox-xslt--pipeline (specs url &optional no-comment)
   "Apply every stage in SPECS to the body from point, using URL as its base.
 Keep the original on failure.  Pass NO-COMMENT to the final stage."
-  (let ((source (current-buffer)) (start (point)))
-    (with-temp-buffer
-      (insert-buffer-substring-no-properties source start)
-      (cl-loop for (stage . rest) on specs do
-               (emacsvox-xslt-region
-                (car stage) (point-min) (point-max)
-                (emacsvox-xslt-params-from-xpath (cadr stage) url)
-                (or rest no-comment)))
-      (let ((output (current-buffer)))
-        (with-current-buffer source
-          (with-silent-modifications
-            (set-buffer-multibyte t)
-            (delete-region start (point-max))
-            (insert-buffer-substring output)
-            (goto-char start)))))))
+  (let ((source (current-buffer)) (start (point)) (end (point-max)))
+    (with-silent-modifications
+      (with-temp-buffer
+        (insert-buffer-substring-no-properties source start end)
+        (cl-loop for (stage . rest) on specs do
+                 (emacsvox-xslt-region
+                  (car stage) (point-min) (point-max)
+                  (emacsvox-xslt-params-from-xpath (cadr stage) url)
+                  (or rest no-comment)))
+        (emacsvox-xslt--replace-input source start end)))))
 
 ;;;  Functions:
 
@@ -213,13 +221,7 @@ Honor NO-COMMENT.  For UNIQUE, return a sorted list of distinct lines."
       (unless no-comment
         (goto-char (point-max))
         (insert (format "<!--\n %s \n-->\n" command)))
-      (let ((output (current-buffer)))
-        (with-current-buffer source
-          (save-excursion
-            (goto-char start)
-            (set-buffer-multibyte t)
-            (delete-region start end)
-            (insert-buffer-substring output)))))
+      (emacsvox-xslt--replace-input source start end))
     source))
 
 ;;;###autoload

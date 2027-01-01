@@ -1751,5 +1751,37 @@
          (dolist (buffer (list draft first (car emacsvox-xslt--last-errors)))
            (when (buffer-live-p buffer) (kill-buffer buffer))))))))
 
+(ert-deftest emacsvox-xslt-uses-byte-offsets-in-raw-responses ()
+  "Do not change the surrounding bytes or the buffer representation."
+  (skip-unless (and emacsvox-xslt (executable-find emacsvox-xslt)))
+  (ert-with-temp-directory directory
+    (let ((style (expand-file-name "value.xsl" directory))
+          (emacsvox-xslt-options "--nonet --novalid"))
+      (with-temp-file style
+        (insert "<xsl:stylesheet version='1.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>"
+                "<xsl:output method='text' encoding='UTF-8'/><xsl:template match='/'>"
+                "café:<xsl:value-of select='/name'/></xsl:template></xsl:stylesheet>"))
+      (dolist (multibyte '(nil t))
+        (dolist (end-text '("|After the selection" "" nil))
+          (with-temp-buffer
+            (set-buffer-multibyte multibyte)
+            (cl-flet ((text (s) (if multibyte s (encode-coding-string s 'utf-8-unix))))
+              (insert (text "日本語|"))
+              (let ((start (point)) end)
+                (insert (text "<name>日 café</name>"))
+                (setq end (point))
+                (when end-text (insert (text end-text)))
+                (goto-char start)
+                (set-buffer-modified-p nil)
+                (if end-text
+                    (emacsvox-xslt-region style end start nil t)
+                  (emacsvox-xslt--pipeline
+                   (list (list style "//*")) "https://example.invalid/" t))
+                (should (eq multibyte enable-multibyte-characters))
+                (should-not (buffer-modified-p))
+                (should (= (point) start))
+                (should (equal (buffer-string)
+                               (text (concat "日本語|café:日 café" end-text))))))))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here
