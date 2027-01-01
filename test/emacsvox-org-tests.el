@@ -6293,6 +6293,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 (ert-deftest emacsvox-org-capture-advice-is-directly-registered ()
   "Org capture advice uses native advice directly."
   (should (advice-member-p #'emacsvox--advice-org-capture-finalize-around 'org-capture-finalize))
+  (should (advice-member-p #'emacsvox--advice-org-capture-refile-around 'org-capture-refile))
   (should (advice-member-p #'emacsvox--advice-org-capture-goto-last-stored-around
                            'org-capture-goto-last-stored))
   (dolist (target emacsvox-test--org-capture-after-targets)
@@ -6461,6 +6462,58 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
          (should (emacsvox-speak--muted-character-p (1- (point))))
          (should-not (emacsvox-speak--muted-character-p (point))))))))
 
+(ert-deftest emacsvox-org-capture-refile-reports-only-the-final-result ()
+  "Report a move, copy or stored note once, including a lasting jump."
+  (dolist (case '(move copy memory jump decline unsaved visit))
+    (ert-info ((format "Capture and refile %s" case))
+      (emacsvox-test--org-with-capture
+       (pcase case ((or 'memory 'unsaved) '(:no-save t)) ('jump '(:jump-to-captured t)))
+       (lambda (file)
+         (let* ((org-bookmark-names-plist nil)
+                (org-refile-last-stored-marker (make-marker))
+                (org-refile-keep nil) (org-log-refile nil)
+                (org-refile-use-cache nil) (org-after-refile-insert-hook nil)
+                (org-refile-history nil) (voice-lock-mode t)
+                (inhibit-message nil)
+                (base (find-buffer-visiting file))
+                (moved (memq case '(move copy memory jump))))
+           (overlay-put (make-overlay (- (point) 6) (point)) 'secret t)
+           (with-current-buffer base
+             (overlay-put (make-overlay 3 11) 'secret t))
+           (cl-letf (((symbol-function 'org-refile-get-location)
+                      (lambda (&rest _)
+                        (unless (memq case '(decline unsaved))
+                          (list "Existing" file "" 1)))))
+             (let* ((out (emacsvox-test--command-output
+                          #'org-capture-refile (pcase case ('copy 3) ('visit '(4)))))
+                    (wire (car out))
+                    (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+               (should (length= (cadr out) 1))
+               (should (eq (plist-get facts :org-action)
+                           (cond ((eq case 'copy) 'refile-copied) (moved 'refile-completed)
+                                 ((eq case 'unsaved) 'note-changed) (t 'capture-saved))))
+               (should-not (string-search "Saving file" wire))
+               (should-not (string-search "last note stored" wire))
+               (if moved
+                   (progn
+                     (should (string-search "/yank-object." wire))
+                     (should-not (string-search "/save-object." wire))
+                     (should (string-search (if (eq case 'copy) "Copied" "Refiled") wire))
+                     (emacsvox-test--check-live-only out "Existing"))
+                 (should-not (string-search "Existing" wire))
+                 (should (string-search (if (eq case 'unsaved) "Captured in buffer" "/save-object.")
+                                        wire)))
+               (if (eq case 'jump)
+                   (progn
+                     (should (eq (window-buffer) base))
+                     (should (looking-at-p "[*][*] Note sample"))
+                     (should (equal (plist-get facts :events) '(object-changed focus-entered)))
+                     (emacsvox-test--check-live-only out "sample"))
+                 (should-not (string-search "sample" wire)))
+               (with-current-buffer base
+                 (should (eq (and (string-search "** Note sample" (buffer-string)) t)
+                             (and moved t))))))))))))
+
 (ert-deftest emacsvox-org-capture-refile-carries-speech-marks-to-the-destination ()
   "Visit a refiled capture without retaining private words or reading muted text."
   (let ((org-bookmark-names-plist nil)
@@ -6511,7 +6564,13 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
              ('refile
               (cl-letf (((symbol-function 'org-refile-get-location)
                          (lambda (&rest _) (list "Existing" file "" 1))))
-                (emacsvox-test--org-command-output #'org-capture-refile)))
+                (let* ((inhibit-message nil)
+                       (out (emacsvox-test--command-output #'org-capture-refile)))
+                  (should (length= (cadr out) 1))
+                  (should (string-search "Refiled to Existing" (car out)))
+                  (should-not (string-search "sample" (car out)))
+                  (should-not (string-search "Saving file" (car out)))
+                  (emacsvox-test--check-live-only out "Pears"))))
              ('jump
               (let ((out (emacsvox-test--command-output #'org-capture-finalize '(4))))
                 (emacsvox-test--check-live-only out "Pears")

@@ -47,6 +47,9 @@
 (defvar emacsvox-org--capture-visit nil
   "During finalization, a marker for a successful visit to the stored note.")
 
+(defvar emacsvox-org--capture-refile nil
+  "During capture refiling, the base buffer paired with the latest result.")
+
 (defvar org-capture-last-stored-marker)
 
 (defvar emacsvox-org--closed-capture nil
@@ -143,6 +146,47 @@ An indirect buffer shares text with its base, but has its own overlays."
            (max start (overlay-start ov)) (min end (overlay-end ov))
            '(personality inaudible)))))))
 
+(defun emacsvox-org--capture-messages (base outer)
+  "Leave save progress for BASE to the capture cue and other messages to OUTER."
+  (lambda (args result)
+    (or (and (eq (current-buffer) base)
+             (equal (car args) "Saving file %s...")
+             (equal (cadr args) buffer-file-name))
+        (and outer (funcall outer args result)))))
+
+(defun emacsvox-org--capture-result (text facts occasion icon)
+  "Combine TEXT, FACTS, OCCASION and ICON with a final visit to the note."
+  (when (and (eq (current-buffer) (marker-buffer emacsvox-org--capture-visit))
+             (= (point) emacsvox-org--capture-visit))
+    (setq text (string-join (delq nil (list text (emacsvox-org--line-content))) ", ")
+          facts (plist-put facts :events '(object-changed focus-entered))))
+  (emacsvox-org--submit-text text facts occasion icon))
+
+(defun emacsvox-org--capture-stored (base no-save)
+  "Report storage in BASE, checking whether NO-SAVE left changes in memory."
+  ;; Org can save a newly opened target before closing it even with :no-save.
+  (let ((pending (and no-save (buffer-live-p base) (buffer-modified-p base))))
+    (emacsvox-org--capture-result
+     (and pending "Captured in buffer")
+     (emacsvox-org--feedback-facts
+      'org-capture 'object-changed (if pending 'note-changed 'capture-saved))
+     'notification (if pending 'task-done 'save-object))))
+
+(defun emacsvox--advice-org-capture-refile-around (original &rest arguments)
+  "Wait for ORIGINAL with ARGUMENTS to finish refiling before reporting the note."
+  (if (not (ems-interactive-p 'org-capture-refile))
+      (apply original arguments)
+    (let* ((base (or (buffer-base-buffer) (current-buffer)))
+           (emacsvox-org--capture-refile (list base))
+           (emacsvox-org--capture-visit (make-marker))
+           (emacsvox--message-presenter
+            (emacsvox-org--capture-messages base (bound-and-true-p emacsvox--message-presenter))))
+      (unwind-protect
+          (apply original arguments)
+        ;; Declining a destination leaves the note at its original target.
+        (when-let* ((report (cdr emacsvox-org--capture-refile)))
+          (funcall report))))))
+
 (defun emacsvox--advice-org-capture-finalize-around (original &rest arguments)
   "Report a stored note and any successful jump to it in one submission."
   (let* ((editor (current-buffer))
@@ -160,25 +204,13 @@ An indirect buffer shares text with its base, but has its own overlays."
                            (with-current-buffer base
                              (add-hook 'kill-buffer-hook #'emacsvox-org--remember-capture nil t))))
                        kill-buffer-hook))
-                (emacsvox--message-presenter
-                 (lambda (args result)
-                   (or (and (eq (current-buffer) base)
-                            (equal (car args) "Saving file %s...")
-                            (equal (cadr args) buffer-file-name))
-                       (and outer (funcall outer args result))))))
+                (emacsvox--message-presenter (emacsvox-org--capture-messages base outer)))
             (apply original arguments))))
     (when (and stored (not org-note-abort))
-      ;; Org saves a newly opened target before closing it even with :no-save.
-      (let* ((pending (and no-save (buffer-live-p base) (buffer-modified-p base)))
-             (visited (and (eq (current-buffer) (marker-buffer emacsvox-org--capture-visit))
-                           (= (point) emacsvox-org--capture-visit)))
-             (facts (list :role 'org-capture
-                          :events (if visited '(object-changed focus-entered) '(object-changed))
-                          :org-action (if pending 'note-changed 'capture-saved))))
-        (emacsvox-org--submit-text
-         (string-join (delq nil (list (and pending "Captured in buffer")
-                                     (and visited (emacsvox-org--line-content)))) ", ")
-         facts 'notification (if pending 'task-done 'save-object))))
+      (if (and base (eq base (car emacsvox-org--capture-refile)))
+          (setcdr emacsvox-org--capture-refile
+                  (lambda () (emacsvox-org--capture-stored base no-save)))
+        (emacsvox-org--capture-stored base no-save)))
     stored))
 
 (defun emacsvox--advice-org-capture-kill-after (&rest _)
@@ -262,13 +294,18 @@ AGENDA is non-nil for a command issued from the agenda."
          (emacsvox-org--feedback-facts 'org-content nil 'refile-cache-cleared)
          'notification))
        (inserted
-        (emacsvox-org--submit-text
-         (concat (if copy "Copied to " "Refiled to ")
-                 (emacsvox-org--refile-location inserted source))
-         (emacsvox-org--feedback-facts
-          (if agenda 'org-agenda-entry 'org-content) 'object-changed
-          (cond (copy 'refile-copied) (agenda 'agenda-entry-refiled) (t 'refile-completed)))
-         'state-change 'yank-object))
+        (let ((text (concat (if copy "Copied to " "Refiled to ")
+                            (emacsvox-org--refile-location inserted source)))
+              (facts (emacsvox-org--feedback-facts
+                      (if agenda 'org-agenda-entry 'org-content) 'object-changed
+                      (cond (copy 'refile-copied) (agenda 'agenda-entry-refiled)
+                            (t 'refile-completed)))))
+          (if (and source (eq source (car emacsvox-org--capture-refile)))
+              (setcdr emacsvox-org--capture-refile
+                      (lambda () (emacsvox-org--capture-result text facts 'state-change 'yank-object)))
+            (emacsvox-org--submit-text text facts 'state-change 'yank-object))))
+       ;; Org restores the original windows after a prefix visit during capture.
+       ((and source (eq source (car emacsvox-org--capture-refile))) nil)
        ((or (member prefix '((4) (16)))
             (and prefix (or (not (eq origin (window-buffer))) (/= start (window-point)))))
         (emacsvox-org--present-refile-visit))))))

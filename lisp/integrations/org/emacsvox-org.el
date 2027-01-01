@@ -905,6 +905,11 @@ Before doing so, re-align the table if necessary."
  '((name . emacsvox)))
 
 (advice-add
+ 'org-capture-refile :around
+ #'emacsvox--advice-org-capture-refile-around
+ '((name . emacsvox)))
+
+(advice-add
  'org-capture-kill :after
  #'emacsvox--advice-org-capture-kill-after
  '((name . emacsvox)))
