@@ -50,7 +50,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Check Agent Shell output and focus. Listen to [[*Agent Shell tables and blocks][tables and blocks]],
+   Check Agent Shell questions and focus. Listen to [[*Agent Shell completed replies][completed replies]],
+   [[*Returning to a restored reply][restored history]], [[*Agent Shell tools and permission prompts][tools and permission prompts]], [[*Agent Shell tables and blocks][tables and blocks]],
    [[*Agent Shell item navigation and copying][links and copies]], [[*GPTel submissions and interrupted replies][GPTel sends]],
    [[*GPTel review and speech connections][reply review]] and [[*Ellama chat and edits][Ellama chat]]. Review [[*Ellama checks to finish][Ellama editing risks]]
    and [[*Ellama webpage summaries][webpage summaries]]. Listen to [[*Copying and expanding Shell input][Shell input]],
@@ -10085,6 +10086,55 @@ quotations and cells now keep their marks. A refused copy gets no
 success announcement. If the source and copied markup cannot be
 aligned, the complete copy gets protection. Also check the
 [[*Plain text copy filters][plain text filters]]. (=9be77bf5b=)
+
+** Agent Shell completed replies
+
+Read a reply with =C-c r= and its overview with =C-c R=. Mark words
+before the final chunk, then after it arrives. Compare automatic
+speech, both commands and Recent Feedback. The overview could shorten
+text before protecting it. Review now checks the current marks on the
+same unedited reply and keeps the original snapshot if the text changes.
+A partial or cancelled turn does not replace the previous answer.
+(=cfda12bbc=, =b68692ba3=)
+
+Try adjoining chunks at Full speech with thoughts on, then off.
+A later chunk could cancel earlier text. Consecutive answer text
+now stays together, and spoken thoughts and plans keep their place.
+Response speech still gives one completed answer. On both Emacs
+versions the Linux Omnivox 1.20.0 server with eSpeak and null output
+completed four parts in order. Reading a line immediately cancelled
+all four in a separate run. Listen for interruption and order on
+a real output. (=6a8976dec=)
+
+** Returning to a restored reply
+
+Type a draft directly after a response and change sessions with a turn
+pending. A draft could enter the answer, or a late event could read the
+previous session. Try narrowing at either end of the reply. Finishing a
+turn outside the restriction stays quiet. Widen and review the answer.
+Check point, the draft and the restriction. (=2925b04d8=, =b7fa6605e=)
+
+Restore a transcript with a completed reply, an interrupted turn and
+an unsent draft. Try identical words with different marks in each.
+Review follows the matching completed response, including in a plain
+restored transcript. A literal interruption message in a normal answer
+still belongs to it. (=1bd93f6c9=)
+
+** Agent Shell tools and permission prompts
+
+Warnings, errors, tool output and permission requests could read a
+concealed word and save protected text. Try a command repeated in the
+tool title with only one copy marked. Check a result inside a collapsed
+group with Full speech enabled. Compare the current and recorded words,
+including folds within the result. (=ac8b2ce9d=)
+
+Add marks to a permission choice after it appears. Jump to the choices,
+move between them and confirm with Return. Agent Shell removes the
+buttons before reporting the result. Speech now uses the marks captured
+just before removal. With permission speech enabled, listen for one
+confirmation. The echo-area message could interrupt it and repeat the
+choice. The tests intercepted the response and checked its request and
+option without connecting to an agent. (=7cc15d4fa=)
 
 ** GPTel submissions and interrupted replies
 
