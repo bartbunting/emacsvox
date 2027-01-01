@@ -2532,6 +2532,12 @@
     (should (zerop (apply #'process-file "git" nil t nil arguments)))
     (string-trim (buffer-string))))
 
+(defun emacsvox-magit-test--wait-for-output ()
+  "Let Magit run pending process filters and sentinels between checks."
+  ;; In graphical Emacs 30, polling alone can leave the sentinel of an
+  ;; exited Git process pending after a Blame session until redisplay.
+  (if (display-graphic-p) (sit-for 0.05) (accept-process-output nil 0.05)))
+
 (defmacro emacsvox-magit-test--with-repository (&rest body)
   "Run BODY in an isolated Git repository, capturing speech submissions."
   (declare (indent 0))
@@ -2794,7 +2800,7 @@
       (should (processp process))
       (should-not (process-get process 'emacsvox-magit-operation))
       (with-timeout (5 (ert-fail "Branch process did not finish"))
-        (while (eq magit-this-process process) (accept-process-output nil 0.05)))
+        (while (eq magit-this-process process) (emacsvox-magit-test--wait-for-output)))
       (should (zerop (process-exit-status process))))
     ;; The same branch cannot be created twice.
     (should-not (zerop (funcall-interactively
@@ -2850,7 +2856,7 @@
             (with-timeout (5 (ert-fail "Blame did not finish"))
               (while (or (process-live-p magit-blame-process)
                          (not (magit-blame-chunk-at (point-min))))
-                (accept-process-output nil 0.05)))
+                (emacsvox-magit-test--wait-for-output)))
             (magit-blame-quit)))))))
 
 (ert-deftest emacsvox-magit-refresh-keeps-log-subject-on-the-same-commit ()
@@ -3254,7 +3260,7 @@
           (ems--interactive-fn-name nil))
       (let ((process (magit-run-git-async "status" "--short")))
         (with-timeout (5 (ert-fail "Status process did not finish"))
-          (while (eq magit-this-process process) (accept-process-output nil 0.05)))
+          (while (eq magit-this-process process) (emacsvox-magit-test--wait-for-output)))
         (let ((lines (delq nil (mapcar #'car (reverse emacsvox-magit-test--calls)))))
           (should (= 2 (length lines)))
           (should (string-suffix-p " status --short" (car lines)))
@@ -3266,7 +3272,7 @@
     (let ((process magit-this-process))
       (should-not (process-get process 'emacsvox-magit-collected))
       (with-timeout (5 (ert-fail "Checkout process did not finish"))
-        (while (eq magit-this-process process) (accept-process-output nil 0.05)))
+        (while (eq magit-this-process process) (emacsvox-magit-test--wait-for-output)))
       (should (equal (emacsvox-magit-test--git "branch" "--show-current") "created"))
       (should (equal (mapcar #'car (reverse emacsvox-magit-test--calls))
                      '("Started branch checkout" "Completed branch checkout")))
