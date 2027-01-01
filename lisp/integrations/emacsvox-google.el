@@ -633,25 +633,18 @@
   "REST endpoint for network speech synthesis.")
 ;;;###autoload
 (defun emacsvox-google-tts-speak (text &optional lang)
-  "Google Network TTS.
-Optional interactive prefix arg `lang' specifies  language identifier
-which becomes buffer-local."
-  (interactive
-   (list
-    (read-from-minibuffer "Text: ")
-    current-prefix-arg))
-  (when current-prefix-arg
-    (unless (stringp lang)
-      (setq lang
-            (read-string  "Lang:" nil nil
-                          emacsvox-google-tts-default-language))
-      (setq emacsvox-google-tts-default-language lang)))
-  (let ((url (format emacsvox-google-tts-rest-uri
-                     (or lang emacsvox-google-tts-default-language)
-                     (url-hexify-string  text))))
-    (kill-new url)
-    (start-process
-     "google-tts" nil  emacsvox-mpv  url)))
+  "Start Google Network TTS for TEXT in language LANG and copy the URL.
+With a prefix argument, ask for the language and use it in this buffer."
+  (interactive (list (read-from-minibuffer "Text: ") current-prefix-arg))
+  (let* ((ask (and current-prefix-arg (not (stringp lang))))
+         (language (if ask (read-string "Lang: " nil nil emacsvox-google-tts-default-language)
+                     (or lang emacsvox-google-tts-default-language)))
+         (url (format emacsvox-google-tts-rest-uri
+                      (url-hexify-string language) (url-hexify-string text))))
+    ;; A nil program starts a pipe even when the player is missing.
+    (prog1 (start-process "google-tts" nil (or emacsvox-mpv "mpv") url)
+      (when ask (setq emacsvox-google-tts-default-language language))
+      (kill-new url))))
 
 ;;;###autoload
 (defun emacsvox-google-tts-region (start end &optional ask-lang)
@@ -663,35 +656,40 @@ which becomes buffer-local."
 
 ;;;###autoload
 (defun emacsvox-google-tts-line (&optional lang)
-  "TTS line using network TTS.
-Use default voice for buffer."
+  "Read the current line with Google Network TTS in language LANG."
   (interactive "P")
-  (tts-notify (format "%d" (line-number-at-pos (point))))
-  (emacsvox-google-tts-region
-   (line-beginning-position) (line-end-position) lang))
+  (prog1 (emacsvox-google-tts-region (pos-bol) (pos-eol) lang)
+    (tts-notify (number-to-string (line-number-at-pos)))))
+
+(defun emacsvox-google--tts-move (forward)
+  "Read the next line with a word if FORWARD, otherwise the previous one."
+  (let (target)
+    (prog1
+        (save-excursion
+          (if forward
+              (progn
+                (forward-line 1)
+                (skip-syntax-forward "^w_")
+                (when (eobp) (signal 'end-of-buffer nil)))
+            (goto-char (pos-bol))
+            (skip-syntax-backward "^w_")
+            (when (bobp) (signal 'beginning-of-buffer nil))
+            (goto-char (pos-bol)))
+          (setq target (point))
+          (emacsvox-google-tts-line))
+      (goto-char target))))
 
 ;;;###autoload
 (defun emacsvox-google-tts-next-line ()
-  "TTS next line using network TTS.
-Use default voice for buffer."
+  "Read the next line containing a word with Google Network TTS."
   (interactive)
-  (forward-line 1)
-  (skip-syntax-forward "^w_")
-  (tts-notify (format "%d" (line-number-at-pos (point))))
-  (emacsvox-google-tts-region
-   (line-beginning-position) (line-end-position)))
+  (emacsvox-google--tts-move t))
 
 ;;;###autoload
 (defun emacsvox-google-tts-previous-line ()
-  "TTS previous line using network TTS.
-Use default voice for buffer."
+  "Read the previous line containing a word with Google Network TTS."
   (interactive)
-  (forward-line -1)
-  (skip-syntax-backward "^w_")
-  (goto-char (line-beginning-position))
-  (tts-notify (format "%d" (line-number-at-pos (point))))
-  (emacsvox-google-tts-region
-   (line-beginning-position) (line-end-position)))
+  (emacsvox-google--tts-move nil))
 
 (cl-declaim (special emacsvox-google-tts))
 (cl-loop
