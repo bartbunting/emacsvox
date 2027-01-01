@@ -1529,5 +1529,58 @@
              (should-not (buffer-live-p retrieval))
              (should (equal emacsvox-eww-post-hook (list #'ignore))))))))))
 
+(ert-deftest emacsvox-bookshare-contents-handler-stays-with-its-page ()
+  "A failed preview cannot redirect other links.  Back restores the handler."
+  (skip-unless (libxml-available-p))
+  (require 'emacsvox-eww)
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--bookshare-render
+   (lambda (directory)
+     (let* ((book (expand-file-name "Sue's book" directory))
+            (document (expand-file-name "the book.xml" book))
+            (other (expand-file-name "other.html" directory))
+            (target (expand-file-name "book.xml" directory))
+            (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+            (eww-header-line-format "%t ") (eww-retrieve-command nil)
+            (eww-mode-hook nil) (eww-browse-url-new-window-is-tab nil)
+            (browse-url-handlers nil) (browse-url-new-window-flag t)
+            (emacsvox-eww-post-hook (list #'ignore))
+            (tts-quiet nil) page)
+       (make-directory book)
+       (with-temp-file other (insert "<html><body>Another page</body></html>"))
+       (with-temp-file emacsvox-xslt
+         (insert "#!/bin/sh\nfor file do :; done\ntest -f \"$file\" || exit 1\n"
+                 "printf '<html><head><title>Orchard</title></head><body>Mango</body></html>'\n"))
+       (with-temp-buffer
+         (switch-to-buffer (current-buffer))
+         (insert (propertize "Fruit" 'target target 'directory book))
+         (goto-char (point-min))
+         (use-local-map emacsvox-bookshare-mode-map)
+         (let ((command (key-binding (kbd "RET"))))
+           (should-error (call-interactively command) :type 'user-error)
+           (should-error (emacsvox-bookshare-view-at-point) :type 'user-error)
+           (with-temp-file document (insert "<book/>"))
+           (let ((emacsvox-xslt nil))
+             (should-error (call-interactively command) :type 'user-error)
+             (should-error (emacsvox-bookshare-toc book) :type 'user-error))
+           (should (equal emacsvox-eww-post-hook (list #'ignore)))
+           (unwind-protect
+               (let ((out (emacsvox-test--command-output command)))
+                 (setq page (window-buffer))
+                 (should (equal emacsvox-eww-post-hook (list #'ignore)))
+                 (should (string-search "/open-object." (car out)))
+                 (should (string-search "Orchard" (car out)))
+                 (with-current-buffer page
+                   (should (string-search "Mango" (buffer-string)))
+                   (should (eq emacsvox-we-url-executor #'emacsvox-bookshare-url-executor))
+                   (let ((emacsvox-eww-post-hook nil))
+                     (eww-open-file other)
+                     (should-not emacsvox-we-url-executor)
+                     (eww-back-url)
+                     (should (eq emacsvox-we-url-executor #'emacsvox-bookshare-url-executor))
+                     (eww-forward-url)
+                     (should-not emacsvox-we-url-executor))))
+             (when (buffer-live-p page) (kill-buffer page)))))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here
