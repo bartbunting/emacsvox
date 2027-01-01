@@ -200,7 +200,8 @@ When ACCEPT-KEY is non-nil, let it accept the default on empty input."
 Keep a marker and a digest so that edits or a different turn at the
 same location cannot substitute new text for the completed reply."
   (let ((size (length body)))
-    (or (when (and (markerp start) (eq (marker-buffer start) (current-buffer)))
+    (or (when (or (integerp start)
+                  (and (markerp start) (eq (marker-buffer start) (current-buffer))))
           (save-restriction
             (widen)
             (save-excursion
@@ -239,11 +240,64 @@ the original response is eligible, even during another turn."
         (setcar emacsvox-agent-shell--answer-sources
                 emacsvox-agent-shell--last-completed-answer)))))
 
+(defun emacsvox-agent-shell--response-start (response)
+  "Find RESPONSE after a real Shell Maker prompt marker in the transcript.
+A draft can contain the same text.  Never use it to refresh a reply."
+  (when (and (stringp response) (not (string-empty-p response)))
+    (save-excursion
+      (goto-char (point-max))
+      (let ((case-fold-search nil) (search-spaces-regexp nil)
+            (marker "<shell-maker-end-of-prompt>"))
+        (cl-loop while (search-backward response nil t)
+                 when (and
+                       (save-excursion
+                         (skip-chars-backward " \t\n\r")
+                         (and (>= (- (point) (point-min)) (length marker))
+                              (get-text-property (1- (point)) 'shell-maker--marker)
+                              (equal marker (buffer-substring-no-properties
+                                             (- (point) (length marker)) (point)))))
+                       ;; A failed exchange can start with the same words.
+                       (save-excursion
+                         (forward-char (length response))
+                         (skip-chars-forward " \t\n\r")
+                         (or (eobp)
+                             (memq 'comint-highlight-prompt
+                                   (ensure-list (get-text-property (point) 'font-lock-face))))))
+                 return (point))))))
+
+(defun emacsvox-agent-shell--interrupted-response-p (response)
+  "Whether Shell Maker marked RESPONSE interrupted in restored history."
+  (when (stringp response)
+    (let ((start 0) (case-fold-search nil) found)
+      (while (and (not found)
+                  (string-match "<shell-maker-interrupted-command>" response start))
+        (setq found (get-text-property (match-beginning 0) 'shell-maker--marker response)
+              start (match-end 0)))
+      found)))
+
+(defun emacsvox-agent-shell--history-answer (response)
+  "Find the answer parts of RESPONSE and remember their original locations."
+  (let* (parts
+         (answer (emacsvox-agent-shell--agent-answer-from-response
+                  response (lambda (offset body) (push (cons offset body) parts)))))
+    (when-let* (answer
+                (start (emacsvox-agent-shell--response-start response)))
+      (setq emacsvox-agent-shell--answer-sources
+            (cons answer
+                  (mapcar (lambda (part)
+                            (emacsvox-agent-shell--answer-source
+                             (+ start (car part)) (cdr part)))
+                          (nreverse parts)))))
+    answer))
+
 (defun emacsvox-agent-shell--rendered-latest-agent-answer ()
   "Return the latest rendered answer from the current Agent Shell buffer."
-  ;; Reading history preserves point and avoids interactive prompt feedback.
-  (cl-loop for (_prompt . response) in (reverse (ignore-errors (shell-maker-history)))
-           thereis (emacsvox-agent-shell--agent-answer-from-response response)))
+  (save-restriction
+    (widen)
+    (save-match-data
+      (cl-loop for (_prompt . response) in (reverse (ignore-errors (shell-maker-history)))
+               thereis (unless (emacsvox-agent-shell--interrupted-response-p response)
+                         (emacsvox-agent-shell--history-answer response))))))
 
 (defun emacsvox-agent-shell--response-in-progress-p (shell-buffer)
   "Return non-nil when SHELL-BUFFER has an incomplete agent turn."

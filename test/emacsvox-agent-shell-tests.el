@@ -137,7 +137,7 @@
 (declare-function emacsvox-agent-shell--accept-block-type-default
                   "emacsvox-agent-shell" ())
 (declare-function emacsvox-agent-shell--agent-answer-from-response
-                  "emacsvox-agent-shell-render" (response))
+                  "emacsvox-agent-shell-render" (response &optional locate))
 (declare-function emacsvox-agent-shell--latest-agent-answer-state
                   "emacsvox-agent-shell" ())
 (declare-function emacsvox-agent-shell--source-block-locations
@@ -12106,6 +12106,65 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (erase-buffer)
         (emacsvox-agent-shell-test--check-response-marks
          #'emacsvox-agent-shell-speak-response-overview)))))
+
+(ert-deftest emacsvox-agent-shell-restored-response-keeps-its-own-speech-marks ()
+  "Ignore a duplicate draft, failed text and interrupted turns on restore."
+  (require 'emacsvox-test-speech)
+  (dolist (rendered '(nil t))
+    (save-window-excursion
+      (emacsvox-agent-shell-test--with-current-session
+        (switch-to-buffer (current-buffer))
+        (let* ((inhibit-read-only t)
+               (voice-lock-mode t)
+               (words "Apple Pears Muted Mask Fern Lime.")
+               (prompt (propertize "Test> " 'field 'prompt
+                                   'font-lock-face 'comint-highlight-prompt))
+               (end (propertize "\n<shell-maker-end-of-prompt>\n"
+                                'shell-maker--marker t 'invisible t)))
+          (put-text-property (point-min) (point-max) 'font-lock-face 'comint-highlight-prompt)
+          (goto-char (point-max))
+          (insert "First" end)
+          (if rendered
+              (progn
+                (emacsvox-agent-shell-test--render-response-section
+                 :namespace-id "one" :block-id "1-agent_message_chunk" :body words)
+                (emacsvox-agent-shell-test--render-response-section
+                 :namespace-id "one" :block-id "2-agent_message_chunk" :body "Pears again."))
+            (insert words))
+          (goto-char (point-max))
+          (let ((limit (point)))
+            (insert "\n" prompt "Second" end words
+                    (propertize "\n<shell-maker-failed-command>\n"
+                                'shell-maker--marker t 'invisible t)
+                    prompt "Third" end "Interrupted")
+            (when rendered
+              (emacsvox-agent-shell-test--render-response-section
+               :namespace-id "three" :block-id "1-agent_message_chunk" :body "Unfinished"))
+            (goto-char (point-max))
+            (insert (propertize "\n<shell-maker-interrupted-command>\n"
+                                'shell-maker--marker t 'invisible t)
+                    prompt words)
+            (agent-shell--emit-event :event 'session-restored)
+            (save-restriction
+              (narrow-to-region (point-min) limit)
+              (emacsvox-agent-shell-test--mark-words)))
+          (let* ((start (point))
+                 (wire (emacsvox-agent-shell-test--check-response-marks
+                        #'emacsvox-agent-shell-speak-last-response)))
+            (should-not (string-match-p "Interrupted\\|Unfinished" wire))
+            (when rendered (should (string-search "again" wire)))
+            (emacsvox-agent-shell-test--check-response-marks
+             #'emacsvox-agent-shell-speak-response-overview)
+            (should (= (point) start))))))))
+
+(ert-deftest emacsvox-agent-shell-response-quoted-interruption-is-text ()
+  "A literal marker in a response does not make the turn incomplete."
+  (emacsvox-agent-shell-test--with-current-session
+    (let ((words "Example <shell-maker-interrupted-command>"))
+      (cl-letf (((symbol-function 'shell-maker-history)
+                 (lambda () (list (cons "Question" words)))))
+        (agent-shell--emit-event :event 'session-restored)
+        (should (equal words emacsvox-agent-shell--last-completed-answer))))))
 
 (ert-deftest emacsvox-agent-shell-tool-only-turn-after-cancellation ()
   "A successful tool call cannot turn earlier partial text into an answer."

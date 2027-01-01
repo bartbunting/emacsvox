@@ -946,7 +946,8 @@ status and terminal-output history so late updates remain deduplicated."
        (setq emacsvox-agent-shell--response-turn-active-p nil
              emacsvox-agent-shell--answer-sources nil
              emacsvox-agent-shell--last-completed-answer
-             (emacsvox-agent-shell--rendered-latest-agent-answer)
+             (emacsvox-agent-shell--review-answer
+              (emacsvox-agent-shell--rendered-latest-agent-answer))
              emacsvox-agent-shell--latest-turn-outcome
              (and emacsvox-agent-shell--last-completed-answer
                   'completed)))
