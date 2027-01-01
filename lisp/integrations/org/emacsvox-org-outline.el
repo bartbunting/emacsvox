@@ -225,9 +225,11 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
 (defun emacsvox-org--outline-moved (target)
   "Read the destination of interactive outline movement TARGET."
   (when (ems-interactive-p target)
-    (emacsvox-org-speak-line-semantically
-     'navigation 'focus-entered
-     'structure-navigation 'large-movement)))
+    (if (and (eq target 'org-forward-element) (eobp))
+        (emacsvox-org--submit-text "End of buffer" '(:role org-content) 'navigation)
+      (emacsvox-org-speak-line-semantically
+       'navigation 'focus-entered
+       'structure-navigation 'large-movement))))
 
 (defvar emacsvox-org--marking-subtree nil
   "Non-nil while Org marks an element for a subtree selection.")
@@ -259,6 +261,42 @@ Let a delegated edit report its own result."
           (emacsvox-org-speak-line-semantically
            'navigation 'focus-entered
            'structure-navigation 'large-movement))))))
+
+(defun emacsvox-org--read-paragraph ()
+  "Read the current paragraph or a structural line such as a table row."
+  (if (org-at-heading-p)
+      (emacsvox-org-speak-line-semantically
+       'navigation 'focus-entered 'structure-navigation 'large-movement)
+    (let ((element (org-element-at-point)))
+      (emacsvox-org--submit-text
+       (if-let* (((org-element-type-p element 'paragraph))
+                 (start (org-element-contents-begin element))
+                 (end (org-element-contents-end element))
+                 ((<= start (point) end)))
+           ;; Cached elements can span a restriction.
+           (emacsvox-aural-source-substring (max start (point-min)) (min end (point-max)))
+         (emacsvox-org--line-content))
+       (emacsvox-org--feedback-facts
+        'org-paragraph 'focus-entered 'paragraph-navigation)
+       'navigation 'paragraph))))
+
+(defun emacsvox-org--move-paragraph (target original arguments)
+  "Read the Org element TARGET reaches through ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((origin (point)) (step (or (car arguments) 1)))
+      (prog1 (apply original arguments)
+        (save-excursion
+          (save-match-data
+            ;; Org can stop on the separator before an element.
+            (unless (zerop step) (skip-chars-forward " \t\n\r"))
+            (cond
+             ((zerop step) (emacsvox-speak-line))
+             ((or (eobp) (and (= origin (point)) (bobp)))
+              (emacsvox-org--submit-text
+               (if (eobp) "End of buffer" "Beginning of buffer")
+               '(:role org-content) 'navigation))
+             (t (emacsvox-org--read-paragraph)))))))))
 
 (defun emacsvox-org--paragraph-moved (target)
   "Read the paragraph reached by interactive TARGET."

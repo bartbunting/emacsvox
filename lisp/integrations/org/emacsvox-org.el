@@ -276,8 +276,10 @@ its argument list, then the literal ARG values from the entry."
   org-metaleft org-metaright org-metaup org-metadown org-meta-return
   org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown)
 
+(emacsvox-org--advise :around emacsvox-org--move-paragraph
+  org-backward-paragraph org-forward-paragraph)
+
 (emacsvox-org--advise :after emacsvox-org--paragraph-moved
-  org-backward-paragraph org-forward-paragraph
   org-agenda-forward-block org-agenda-backward-block)
 
 (advice-add

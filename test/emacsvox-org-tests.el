@@ -739,7 +739,6 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-next-link org-previous-link
     org-goto org-goto-ret org-goto-left org-goto-right org-goto-quit
     org-mark-element
-    org-backward-paragraph org-forward-paragraph
     org-agenda-forward-block org-agenda-backward-block
     org-cycle-list-bullet
     org-overview org-content org-tree-to-indirect-buffer)
@@ -931,6 +930,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 (ert-deftest emacsvox-org-structure-advice-is-directly-registered ()
   "Org structure advice uses native advice directly."
   (dolist (target '(org-mark-subtree org-next-visible-heading org-previous-visible-heading
+                    org-backward-paragraph org-forward-paragraph
                     org-forward-heading-same-level org-backward-heading-same-level
                     org-metaleft org-metaright org-metaup org-metadown org-meta-return
                     org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown))
@@ -1865,7 +1865,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 (ert-deftest emacsvox-org-paragraph-feedback-is-one-native-submission ()
   "Org paragraph movement submits the paragraph with one leading cue."
   (with-temp-buffer
-    (insert "First paragraph.\n\nSecond paragraph.\n")
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* Start\nFirst paragraph.\n\nSecond paragraph.\n")
     (goto-char (point-min))
     (let ((ems--interactive-fn-name 'org-forward-paragraph)
           submission)
@@ -1873,7 +1874,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (setq submission (cons content arguments)))))
-        (emacsvox--advice-org-forward-paragraph-after))
+        (org-forward-paragraph 1))
       (should
        (equal
         (string-trim-right
@@ -5686,6 +5687,64 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
             (should (length= (cadr out) 1))
             (should (= (cl-count "s" (split-string wire "\n") :test #'equal) 1))
             (setq prefix nil last-command command)))))))
+
+(ert-deftest emacsvox-org-paragraph-motion-follows-the-destination-element ()
+  "Do not skip a heading or a row to read an unrelated paragraph."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "Preamble\n\n* Red Pears\nFirst Peach\nsecond line\n\n** Orange\n"
+            "| Field | Value |\n| A | New |\n\n- Plum\n- Apple\n\n* Last\nLast body\n")
+    (goto-char (point-min))
+    (dolist (word '("Pears" "Peach"))
+      (search-forward word)
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+    (font-lock-ensure)
+    (goto-char (point-min))
+    (dolist (expected '("Pears" "First Peach second line" "Orange" "Field" "Plum"
+                        "Last" "Last body" "End of buffer"))
+      (let ((out (emacsvox-test--command-output #'org-forward-paragraph)))
+        (should (length= (cadr out) 1))
+        (should (string-search expected (car out)))
+        (unless (equal expected "Last body")
+          (should-not (string-search "Last body" (car out))))
+        (when (string-match "\\(Pears\\|Peach\\)" expected)
+          (emacsvox-test--check-live-only out (match-string 1 expected)))))
+    (goto-char (point-min))
+    (search-forward "Pears")
+    (org-narrow-to-subtree)
+    (goto-char (point-min))
+    (org-fold-hide-subtree)
+    (let ((out (emacsvox-test--command-output #'org-backward-paragraph)))
+      (should (string-search "Beginning of buffer" (car out))))
+    (org-fold-show-subtree)
+    (search-forward "Apple")
+    (let ((out (emacsvox-test--command-output #'org-forward-element)))
+      (should (eobp))
+      (should (string-search "End of buffer" (car out)))
+      (should-not (string-search "large-movement" (car out))))))
+
+(ert-deftest emacsvox-org-paragraph-motion-respects-narrowed-and-folded-headings ()
+  "Read the visible heading and keep cached paragraph bounds inside the restriction."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* Parent\nBody\n** Red Pears\nFirst Peach\n*** Child\nChildren\n** Orange\n")
+    (goto-char (point-min))
+    (search-forward "Pears")
+    (org-fold-hide-subtree)
+    (goto-char (point-min))
+    (search-forward "Body")
+    (beginning-of-line)
+    (let ((out (emacsvox-test--command-output #'org-forward-paragraph)))
+      (should (string-search "Pears" (car out)))
+      (should-not (string-search "Peach" (car out))))
+    (org-fold-show-subtree)
+    (search-forward "Children")
+    (org-element-at-point)
+    (org-narrow-to-subtree)
+    (goto-char (point-max))
+    (let ((out (emacsvox-test--command-output #'org-backward-paragraph)))
+      (should (string-search "Children" (car out)))
+      (should-not (string-search "Orange" (car out))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here
