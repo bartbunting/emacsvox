@@ -50,7 +50,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Continue with Notmuch Search, Show, Tree and replies, then Shell.
+   Continue with Notmuch Tree and the flat list, then Shell. Listen to
+   [[*Marked fields in Search and Show][Search and Show]], [[*Keeping marks through tag edits and refreshes][tag edits]], [[*Notmuch reply headers and quoted text][replies]] and [[*Attachment names and sizes][attachment prompts]].
    In Magit, check [[*Visiting files and addresses in Magit][file visits]], [[*Magit menus and Blame][menus and Blame]] and
    [[*Reading a revision after a refresh][revision history and refreshes]]. Listen to
    [[*Checkboxes and radio choices][checkboxes]], [[*Editing timestamps][timestamps]], [[*Scheduling and deadlines][planning edits]] and [[*Agenda navigation and outline paths][Agenda navigation]].
@@ -7552,6 +7553,12 @@ An error in a playback callback also sent the value to speech. The error
 reports now protect values before formatting, while keeping the name of
 the failed operation and the type of error.  (=76c5b914e=)
 
+A standalone sound could expose a marked draft title to a callback
+through a live buffer reference. An error in one callback could
+also interrupt the command. Sound callbacks now receive the same
+protected copy as speech callbacks. Exercise the opening sound on a
+reply and confirm that later callbacks still run. (=953320482=)
+
 ** Reading a row of Recent Feedback
 
 Space read the preview in one voice, including words that the original
@@ -9367,6 +9374,39 @@ type. Both load orders passed the 41 graphical checks for widgets
 and Hello on Emacs 30.2 and 31. All 192 Notmuch checks passed with
 compiled code in graphical Emacs 31. (=5df3da575=)
 
+** Marked fields in Search and Show
+
+With a visible mark on part of an author or subject, move between
+Search results, ask for details and open a thread. The marked text
+should be audible live and absent from Recent Feedback, replay and
+diagnostics. Check muted words and concealed text separately. Repeat
+with the point in a narrowed message body. Speech now follows the
+matching field in the displayed row or message, including the subject
+used for the buffer name. (=cfe9fd9f5=, =e9bb3f74f=, =d57caa4be=)
+
+** Keeping marks through tag edits and refreshes
+
+Changing tags could remove a mark when Notmuch redrew a row. Check
+an unchanged tag beside one you add or remove, then refresh the list.
+Search keeps marks by thread. Show checks the message, duplicate and
+field, and matches a body line within its MIME part. Check a change of
+indentation and a different message with the same text. An old search
+finishing late should leave a newer search alone. (=92808702e=,
+=c05f6dea8=, =cef42fe20=)
+
+** Notmuch reply headers and quoted text
+
+In Show, reply to one sender and then to all recipients. Check a
+marked name, subject, date, attribution and quoted body, including
+two identical lines with a mark on just one. Check the draft title,
+muted passages and deeper quotations. The draft keeps matching marks
+when Message adds quotation prefixes. Compare a custom citation
+function that rewrites the text. (=b15745b1a=, =f7619a116=)
+
+With Notmuch 0.40, replying from Search to a thread containing
+several messages can fail because the query matches more than one.
+Open the thread and select the message before replying.
+
 ** Returning from a thread to Notmuch search
 
 At the last message, =C-u n= and =C-u N= could close the thread and
@@ -9414,6 +9454,26 @@ Return on the attachment button could play just the button sound or
 add it to Save. Return now confirms the same result once anywhere
 on the row. Tests press the button and compare the resulting text,
 attachment visibility and files. (=1f24196e0=)
+
+** Attachment names and sizes
+
+Use Tab and =C-c C-p= on a marked attachment, then Return twice.
+The name keeps its marks and mutes when Notmuch redraws the button.
+The direct visibility command also reports a change once. Check
+=. s= and =w= with one declined file, a rewritten default name and
+both styles of overwrite question. Inspect the saved bytes and
+Recent Feedback. (=f0feacee7=, =5aa8f8532=, =973ffba07=)
+
+A 301-byte file took 410 bytes in Base64 and 927 in quoted-printable
+in a local test. Speech identifies the encoded size reported by
+Notmuch. A discarded inline rendering in a temporary buffer no longer
+counts as an opened viewer. Try =. v= with no viewer for a text
+attachment and use =. s= to save it. (=7546cd356=, =6d4d13caa=)
+
+With a disposable mail index, all 213 Notmuch tests passed in
+graphical Emacs 30.2 and 31. The compiled Emacs 31 check passed
+275 tests across Notmuch, Message and feedback callbacks. No
+external mail delivery or graphical attachment viewer was used.
 
 ** Paging and headers
 

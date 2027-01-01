@@ -92,6 +92,10 @@ search. Include empty searches, repeated keys, prefixes and updates
 after a buffer switch. In [[file:speech-audit-2.org::*Search fields in Notmuch Hello][Notmuch Hello]], check the search field and
 saved searches in both widget load orders.
 
+Listen to [[file:speech-audit-2.org::*Marked fields in Search and Show][Search and Show]], [[file:speech-audit-2.org::*Keeping marks through tag edits and refreshes][tag edits and refreshes]],
+[[file:speech-audit-2.org::*Notmuch reply headers and quoted text][reply headers and quotations]] and [[file:speech-audit-2.org::*Attachment names and sizes][attachment names]]. Include
+an overwrite refusal and check both the speech and Recent Feedback.
+
 Recheck changes in =notmuch-show=, =notmuch=.
 
 Also check =notmuch-events=, =notmuch-operations=, =notmuch-search=,
