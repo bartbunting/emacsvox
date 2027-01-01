@@ -2538,6 +2538,49 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                              (plist-get (emacsvox-aural-concrete-plan-context plan)
                                         :legacy-faces)))))))))))
 
+(ert-deftest emacsvox-comint-output-respects-narrowing-during-a-line ()
+  "Do not release a clipped fragment on exit or join it to later output."
+  (dolist (limit '(3 8192))
+    (dolist (case '(exit prefix gap visible))
+      (ert-info ((format "%s, limit %s" case limit))
+        (emacsvox-test--with-comint-output
+         'shell-mode "Older\nTest $ "
+         (lambda ()
+           (let* ((proc (get-buffer-process (current-buffer)))
+                  (start (marker-position (process-mark proc)))
+                  (emacsvox-comint-autospeak t)
+                  (emacsvox-comint--pending-string-limit limit)
+                  (out
+                   (emacsvox-test--command-output
+                    (lambda ()
+                      (interactive)
+                      (comint-output-filter proc "Pears")
+                      (overlay-put (make-overlay start (+ start 5)) 'secret t)
+                      (pcase case
+                        ('visible (narrow-to-region start (point-max)))
+                        ('prefix (narrow-to-region (+ start 5) (point-max)))
+                        (_ (narrow-to-region (point-min) comint-last-input-end)))
+                      (if (eq case 'exit)
+                          (progn
+                            (delete-process proc)
+                            (emacsvox-comint--handle-process-exit proc "closed"))
+                        (comint-output-filter proc "Olive\nTest $ ")
+                        (should (buffer-narrowed-p))
+                        (widen)
+                        (comint-output-filter proc "Fresh\nTest $ "))))))
+             (if (eq case 'visible)
+                 (emacsvox-test--check-live-only out "Pears")
+               (should-not (string-search "Pears" (prin1-to-string out))))
+             (if (eq case 'exit)
+                 (progn (should (buffer-narrowed-p))
+                        (should (string-search "close-object" (car out))))
+               (should (string-search "Fresh" (car out)))
+               (if (eq case 'gap)
+                   (should-not (string-search "Olive" (car out)))
+                 (should (string-search "Olive" (car out)))))
+             (should-not emacsvox-comint--pending-buffer)
+             (should-not emacsvox-comint--pending-start))))))))
+
 (ert-deftest emacsvox-comint-output-checks-folds-when-the-line-is-ready ()
   "A temporary fold can open or close while Comint waits for a newline."
   (dolist (case '(opened closed retained folded-mark secret marked replaced))

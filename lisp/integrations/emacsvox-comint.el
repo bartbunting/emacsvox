@@ -141,6 +141,17 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
           emacsvox-comint--pending-origin nil)
     (when (buffer-live-p buffer) (kill-buffer buffer))))
 
+(defun emacsvox-comint--pending-size ()
+  "Count the pending characters without copying the accumulator."
+  (if (buffer-live-p emacsvox-comint--pending-buffer)
+      (buffer-size emacsvox-comint--pending-buffer)
+    (length emacsvox-comint--pending-output)))
+
+(defun emacsvox-comint--pending-clipped-p ()
+  "Whether any part of the pending line is outside the accessible buffer."
+  (when-let* ((start emacsvox-comint--pending-start))
+    (not (<= (point-min) start (+ start (emacsvox-comint--pending-size)) (point-max)))))
+
 (defun emacsvox-comint--pending-output-text ()
   "Materialize pending output only when it needs to be delivered or inspected."
   (if (buffer-live-p emacsvox-comint--pending-buffer)
@@ -159,6 +170,12 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
 
 (defvar-local emacsvox-comint--prompt-awaiting-padding nil
   "Non-nil when a just-recognized prompt may receive trailing whitespace.")
+
+(defun emacsvox-comint--discard-interrupted-output ()
+  "Forget an incomplete line and any prompt feedback waiting for it."
+  (emacsvox-comint--clear-pending-output)
+  (setq emacsvox-comint--prompt-awaiting-padding nil
+        emacsvox-comint--read-next-prompt nil))
 
 ;;; Semantic aural presentation:
 
@@ -533,10 +550,7 @@ replace pending progress output."
                           (emacsvox-frame-speech--origin))
                      'desktop))
          (previous (and (not replace) emacsvox-comint--pending-origin))
-         (prefix-size (when previous
-                        (if (buffer-live-p emacsvox-comint--pending-buffer)
-                            (buffer-size emacsvox-comint--pending-buffer)
-                          (length emacsvox-comint--pending-output))))
+         (prefix-size (and previous (emacsvox-comint--pending-size)))
          (partition (emacsvox-comint--partition-output text replace))
          (output (plist-get partition :output))
          (prompt (plist-get partition :prompt))
@@ -592,12 +606,11 @@ replace pending progress output."
 (defun emacsvox-comint--flush-pending-output ()
   "Present and clear any final non-newline process output."
   (let ((origin emacsvox-comint--pending-origin)
-        (output (emacsvox-comint--check-pending-masks
-                 (emacsvox-comint--pending-output-text)
-                 emacsvox-comint--pending-start (point-max))))
-    (emacsvox-comint--clear-pending-output)
-    (setq emacsvox-comint--prompt-awaiting-padding nil
-          emacsvox-comint--read-next-prompt nil)
+        (output (unless (emacsvox-comint--pending-clipped-p)
+                  (emacsvox-comint--check-pending-masks
+                   (emacsvox-comint--pending-output-text)
+                   emacsvox-comint--pending-start (point-max)))))
+    (emacsvox-comint--discard-interrupted-output)
     (when (and output (emacsvox-comint--automatic-feedback-p))
       (emacsvox-comint--read-output output origin))))
 
@@ -667,7 +680,12 @@ replace pending progress output."
     (with-current-buffer buffer
       (let ((beginning (marker-position start))
             (end (marker-position process-mark)))
-        (when (<= beginning end)
+        ;; Comint widens for insertion.  A missed write or a clipped
+        ;; prefix leaves no reliable way to check the whole line's marks.
+        (if (not (<= (point-min) beginning end (point-max)))
+            (progn (emacsvox-comint--discard-interrupted-output) nil)
+          (when (emacsvox-comint--pending-clipped-p)
+            (emacsvox-comint--discard-interrupted-output))
           (emacsvox-aural-source-substring beginning end))))))
 
 ;;;###autoload
