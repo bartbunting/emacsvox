@@ -1,10 +1,10 @@
 #+title: Packages and modules in the second speech audit
-#+date: 2027-01-01
+#+date: 2027-01-02
 #+startup: overview
 
 * How much is left
 
-At =4949501d3=, 37 integration files still need command checks.
+At =899f0cb51=, 37 integration files still need command checks.
 Another 44 have specific follow-ups and 156 need listening, live
 tools or checks after upgrades. These groups describe the next
 step for each file. Work on shared speech behaviour and settings
@@ -27,8 +27,8 @@ manual updates, listening and verification.
 
 ** [[file:speech-audit-priorities.org::*Dates, calculations and accessible graphics][Dates, calculations and accessible graphics]]
 
-Check dates, arithmetic, plots, diagrams, text recognition and map
-results.
+Check dates, arithmetic, plots, diagrams, text recognition, place
+details, reviews and opening hours.
 
 [[file:../../lisp/integrations/emacsvox-calendar.el][calendar]], [[file:../../lisp/integrations/emacsvox-todo-mode.el][todo-mode]], [[file:../../lisp/integrations/emacsvox-calc.el][calc]], [[file:../../lisp/integrations/emacsvox-calculator.el][calculator]], [[file:../../lisp/integrations/emacsvox-maths.el][maths]], [[file:../../lisp/integrations/emacsvox-gnuplot.el][gnuplot]],
 [[file:../../lisp/integrations/emacsvox-mermaid.el][mermaid]], [[file:../../lisp/integrations/emacsvox-ocr.el][ocr]], [[file:../../lisp/integrations/gmaps.el][gmaps]], [[file:../../lisp/integrations/omaps.el][omaps]].
@@ -72,8 +72,8 @@ outline folds and link destinations.
 
 ** [[file:speech-audit-priorities.org::*Shell and assistant output][Shell and assistant output]]
 
-Check fragmented output, changing prompts, input history, streaming
-answers and focus. Include Shell with Comint.
+Check streaming answers and focus. Review questions without a
+newline in Shell and failed prompt searches in Eshell.
 
 [[file:../../lisp/integrations/emacsvox-comint.el][comint]], [[file:../../lisp/integrations/emacsvox-eshell.el][eshell]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell.el][agent-shell]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-events.el][agent-shell-events]],
 [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-frames.el][agent-shell-frames]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-interaction.el][agent-shell-interaction]],
@@ -89,8 +89,8 @@ Check pasted subject lines in Message.
 
 ** [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][Web pages, feeds, reading and libraries]]
 
-Check transformed pages, history, delayed requests, idle updates,
-searches and local libraries.
+Check redirected pages, search results and exports. Defer
+Bookshare, CalibreDB, Feeds, Nov and Webspace for now.
 
 [[file:../../lisp/integrations/emacsvox-we.el][we]], [[file:../../lisp/integrations/emacsvox-url-template.el][url-template]], [[file:../../lisp/integrations/emacsvox-google.el][google]], [[file:../../lisp/integrations/emacsvox-websearch.el][websearch]], [[file:../../lisp/integrations/emacsvox-bookshare.el][bookshare]],
 [[file:../../lisp/integrations/emacsvox-calibredb.el][calibredb]], [[file:../../lisp/integrations/emacsvox-feeds.el][feeds]], [[file:../../lisp/integrations/emacsvox-nov.el][nov]], [[file:../../lisp/integrations/emacsvox-webspace.el][webspace]].

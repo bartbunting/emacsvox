@@ -1,5 +1,5 @@
 #+title: Second speech output audit
-#+date: 2027-01-01
+#+date: 2027-01-02
 #+startup: overview
 
 * Scope and evidence
@@ -28,7 +28,7 @@ Use a fresh Emacs with source or verified byte-code. Check the final
 point, selection or edit against the presentation facts, delivery and
 replay. Use only synthetic data for speech captures.
 
-** Restart checkpoint for 1 January 2027
+** Restart checkpoint for 2 January 2027
 
 Use =git worktree list= to locate =fix/speech-audit-2=. The
 [[*How to interpret hidden content][visibility review]] started from =16d388ac6=. The audit branch
@@ -50,7 +50,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Continue with Shell and Comint. Listen to [[*Eshell output in pieces][Eshell output]],
+   Check assistant output and focus. Listen to [[*Copying and expanding Shell input][Shell input]],
+   [[*Changing the Shell prompt][changing prompts]], [[*Unfinished Comint output and focus][split output]], [[*Eshell output in pieces][Eshell output]],
    [[*Eshell history and command references][Eshell history and argument edits]], [[*Marked fields in Tree and the flat list][Tree and the flat list]],
    [[*Tagging and archiving in Tree][tagging and archiving]],
    [[*Marked fields in Search and Show][Search and Show]], [[*Keeping marks through tag edits and refreshes][tag edits]], [[*Notmuch reply headers and quoted text][replies]] and [[*Attachment names and sizes][attachment prompts]].
@@ -9920,12 +9921,76 @@ position when there is no match. A bounded check stopped both
 after 129 steps on three commands in each Emacs version. Use
 =C-g= to interrupt a stalled search.
 
+** Copying and expanding Shell input
+
+In Shell, use =C-c RET= on an earlier command with a draft still
+at the prompt. Listen for the insertion alone. Then use Return on
+an older command. An explicit speech mark now survives both ways
+of copying input, including a later recall. An empty copy stays
+quiet. Clearing the whole buffer a second time no longer plays the
+deletion sound. (=ac0e3c5ed=, =c24e29280=)
+
+Try =C-c C-n= and =C-c C-p= between prompts, =C-c C-f= and
+=C-c C-b= between commands and =C-c C-a= at the input boundary.
+You should hear one destination when point moves. (=8a8b67163=)
+
+With =comint-magic-space= bound to Space, ordinary typing now
+follows character and word echo. It could read the prompt or
+repeat the previous word. Listen to a successful expansion of
+=!!= to =id=, also through Expand History Before Point. The
+reference and result have the same length. Comint reports the edit. Turn
+on message speech and try a missing entry. Listen for “Not found”
+once without a completion cue. (=899f0cb51=)
+
+** Changing the Shell prompt
+
+Changing a prompt in a compound command could leave its first
+word in the next result. With a prefix, =C-c C-o= could then
+copy and erase part of the prompt. Emacsvox recognises prompt
+assignments after command separators and Bash's =printf -v PS1=.
+Quoted examples still count as output. (=7e4452e5b=)
+
+With Bash showing the current directory, change from =Garden= to
+=RoseGarden=. Try =C-c C-r= and =C-u C-c C-o= before and after
+printing a word without a newline. Both directory trackers kept
+the new name when they detected the move, including with automatic
+speech off. The process directory on Linux also identified the move
+inside a shell function. The command tracker missed it. Check a
+marked directory name split across two writes. (=b8fc6e57a=)
+
+** Unfinished Comint output and focus
+
+A line or prompt that starts on one speech connection stays on
+that connection if focus changes. A closed connection drops the
+remaining speech. The next line can use the new connection, even
+when both lines finish in the same write. Try normal and long
+lines, prompts and process exit. (=21c1fe4a9=)
+
+Narrowing past an unfinished line could leave a stale fragment
+for the next result or miss a new mask at exit. Emacsvox discards
+the fragment when a write or part of the line becomes inaccessible.
+Turning off automatic speech or stopping background monitoring also
+drops pending feedback for the affected buffer. A foreground line
+still completes when you change monitoring. (=6858cacab=, =76d004012=)
+
+Both Emacs versions passed 205 graphical Comint and editing checks
+and 238 graphical Shell, interpreter and routing checks. A fresh
+Emacs 31 passed the 238 checks with the compiled modules. Tests
+used private shells, synthetic input and silent speech output.
+
 ** History and input checks to finish
 
 Bash can send identical bytes for output followed by a familiar
 prompt and an indirect change to a longer prompt with the same
-ending. Try dynamic prompts and shell hooks. Listen for interruption,
-the returned draft and the timing of the exit cue.
+ending. If a shell function changes the prompt without a detectable
+directory change, check the last line before clearing. Listen for
+interruption, the returned draft and the timing of the exit cue.
+
+With automatic speech on, Bash can wait for an answer after printing
+a question without a newline. In both Emacs versions “Choose fruit:”
+arrived only when the command timed out and printed the next line.
+Decide whether to read likely questions after a pause. Other partial
+lines should still wait for completion.
 
 ** Prompt after a command
 

@@ -1,14 +1,14 @@
 #+title: Remaining work in the second speech audit
-#+date: 2027-01-01
+#+date: 2027-01-02
 #+startup: overview
 
 * How to use this list
 
-The [[file:speech-audit-packages.org][package index for 1 January]] groups the current source files
+The [[file:speech-audit-packages.org][package index for 2 January]] groups the current source files
 by the next check for each package. Use the priorities below for
 the order of work and the remaining listening checks.
 
-Start with the [[file:speech-audit-2.org::*Restart checkpoint for 1 January 2027][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
+Start with the [[file:speech-audit-2.org::*Restart checkpoint for 2 January 2027][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
 Prioritise [[*Org][Org]], [[*Version control and package management][Magit]], [[*Notmuch][Notmuch]] and [[*Shell and assistant output][shell interaction]].
 Defer further checks of Bookshare, CalibreDB, Feeds, Nov
 and Webspace. Keep their remaining checks in [[*Web pages, feeds, reading and libraries][group 3]].
@@ -22,13 +22,13 @@ and Webspace. Keep their remaining checks in [[*Web pages, feeds, reading and li
   through startup is complete. Check actual devices, installed tools
   and speech on the supported systems.
 
-Then check Markdown and Flyspell in [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][group 1]].
+Check assistant output, Markdown and Flyspell in [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][group 1]].
 Follow with [[*5. Specialist tools][specialist tools]] and [[*6. Final verification and listening][final verification]]. Move any risk
 to data or privacy to the top. Run focused tests with each fix.
 
-/Estimated progress on 1 January 2027/
+/Estimated progress on 2 January 2027/
 
-Allow roughly a quarter of the work for the remaining command
+Allow roughly a fifth of the work for the remaining command
 checks, listening and manual review. This estimate gives more
 weight to everyday commands and shared speech behaviour. The
 [[file:speech-audit-packages.org][package index]] separates 37 specialist integrations from the
@@ -105,7 +105,9 @@ Also check =notmuch-events=, =notmuch-operations=, =notmuch-search=,
 
 ** Shell and assistant output
 
-Exercise Shell and Comint after changes of prompt and focus.
+Listen to [[file:speech-audit-2.org::*Copying and expanding Shell input][copied input and history expansion]] and [[file:speech-audit-2.org::*Changing the Shell prompt][directory prompts]].
+Try [[file:speech-audit-2.org::*Unfinished Comint output and focus][unfinished output]] after switching frames and review
+[[file:speech-audit-2.org::*History and input checks to finish][questions without a newline]].
 Listen to [[file:speech-audit-2.org::*Eshell output in pieces][Eshell output]] after empty input and silent commands.
 Try [[file:speech-audit-2.org::*Eshell history and command references][Eshell history and argument edits]] with a marked draft.
 Check assistant text as it streams, focus changes, action prompts and
