@@ -47,6 +47,8 @@
 (declare-function emacsvox-notmuch--prepare-field-text "emacsvox-notmuch" (value label &optional transform))
 (declare-function emacsvox-notmuch--protect-field "emacsvox-notmuch" (text start end))
 (declare-function emacsvox-notmuch--marked-copy "emacsvox-notmuch" (beg end))
+(declare-function emacsvox-notmuch--marked-lines "emacsvox-notmuch" (beg end))
+(declare-function emacsvox-notmuch--restore-copy "emacsvox-notmuch" (text beg end))
 (declare-function emacsvox-speak--remember-name "emacsvox-speak-status" (source))
 (declare-function emacsvox-speak--copy-path-masks "emacsvox-speak-status" (target source offset))
 (declare-function notmuch-show-strip-re "notmuch-show" (string))
@@ -436,7 +438,10 @@ The first full header can precede the foldable headers overlay."
                 (let ((date-end (point)))
                   (when (search-backward " (" start t)
                     (push (list 'date (+ (point) 2) date-end) fields)
-                    (push (list 'from start (point)) fields))))
+                    (let ((sender-end (point)))
+                      (goto-char start)
+                      (skip-chars-forward " \t\u200e" sender-end)
+                      (push (list 'from (point) sender-end) fields)))))
               (goto-char end)
               (when (and limit (<= end limit (cdr extent)))
                 (while (re-search-forward
@@ -475,6 +480,45 @@ The first full header can precede the foldable headers overlay."
   "Check the message subject before recording a thread buffer name."
   (add-function :after (local 'emacsvox-aural--prepare-source-name-function)
                 #'emacsvox-notmuch--prepare-show-title))
+
+(defun emacsvox-notmuch--show-body-bounds (message)
+  "Return the body bounds of the current displayed MESSAGE."
+  (when-let* ((headers (plist-get message :headers-overlay))
+              ((overlayp headers))
+              (start (overlay-end headers))
+              (end (cdr (notmuch-show-message-extent)))
+              ((< start end)))
+    (cons (1+ start) end)))
+
+(defun emacsvox-notmuch--marked-body-lines (message)
+  "Record marked lines by line number and MIME part within MESSAGE."
+  (when-let* ((bounds (emacsvox-notmuch--show-body-bounds message)))
+    (save-excursion
+      (let ((previous (car bounds)) (number 0) lines)
+        (dolist (start (emacsvox-notmuch--marked-lines previous (cdr bounds)))
+          (cl-incf number (count-lines previous start))
+          (setq previous start)
+          (goto-char start)
+          (skip-chars-forward " \t" (line-end-position))
+          (when-let* ((text (emacsvox-notmuch--marked-copy (point) (line-end-position))))
+            (push (list number (plist-get (get-text-property (point) :notmuch-part) :id) text)
+                  lines)))
+        (nreverse lines)))))
+
+(defun emacsvox-notmuch--restore-body-lines (message lines)
+  "Restore matching LINES in MESSAGE after a refresh or indentation change."
+  (when-let* ((lines) (bounds (emacsvox-notmuch--show-body-bounds message)))
+    (save-excursion
+      (save-restriction
+        (narrow-to-region (car bounds) (cdr bounds))
+        (goto-char (point-min))
+        (let ((previous 0))
+          (pcase-dolist (`(,number ,part ,text) lines)
+            (forward-line (- number previous))
+            (setq previous number)
+            (skip-chars-forward " \t" (line-end-position))
+            (when (equal part (plist-get (get-text-property (point) :notmuch-part) :id))
+              (emacsvox-notmuch--restore-copy text (point) (line-end-position)))))))))
 
 (defun emacsvox-notmuch--protect-show-field (text field ranges)
   "Apply marks for FIELD in the displayed RANGES to summary TEXT."

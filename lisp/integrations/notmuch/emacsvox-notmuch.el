@@ -944,6 +944,40 @@ contains a named MIME attachment, add an attachment cue alongside speech."
           (widen)
           (emacsvox-notmuch--restore-fields fields (emacsvox-notmuch--show-fields nil t)))))))
 
+(defun emacsvox-notmuch--map-show-messages (function)
+  "Call FUNCTION with each message and its ID and duplicate number."
+  (when (and (eq major-mode 'notmuch-show-mode)
+             (get-text-property (point-min) :notmuch-message-extent))
+    (notmuch-show-mapc
+     (lambda ()
+       (when-let* ((message (notmuch-show-get-message-properties))
+                   (id (plist-get message :id)))
+         (funcall function message (cons id (or (plist-get message :duplicate) 1))))))))
+
+(defun emacsvox-notmuch--refresh-show (original &rest arguments)
+  "Keep marks on matching messages across ORIGINAL's refresh with ARGUMENTS."
+  (let ((buffer (current-buffer))
+        (marks (make-hash-table :test #'equal)))
+    (save-restriction
+      (widen)
+      (emacsvox-notmuch--map-show-messages
+       (lambda (message key)
+         (let ((fields (emacsvox-notmuch--marked-fields (emacsvox-notmuch--show-fields message)))
+               (body (emacsvox-notmuch--marked-body-lines message)))
+           (when (or fields body)
+             (puthash key (cons fields body) marks))))))
+    (prog1 (apply original arguments)
+      (when (and (> (hash-table-count marks) 0) (buffer-live-p buffer))
+        (with-current-buffer buffer
+          (save-restriction
+            (widen)
+            (emacsvox-notmuch--map-show-messages
+             (lambda (message key)
+               (when-let* ((entry (gethash key marks)))
+                 (emacsvox-notmuch--restore-fields
+                  (car entry) (emacsvox-notmuch--show-fields message))
+                 (emacsvox-notmuch--restore-body-lines message (cdr entry)))))))))))
+
 (defun emacsvox-notmuch--keep-show-fields (fields)
   "Carry matching Search FIELDS to the current message, leaving its body alone."
   (save-excursion
@@ -962,7 +996,6 @@ contains a named MIME attachment, add an attachment cue alongside speech."
                 (notmuch-show-strip-re subject) (point) end))))
           ('from
            (when-let* ((names (alist-get 'authors fields)))
-             (skip-chars-forward " \t\u200e" end)
              (dolist (name names)
                (let ((limit (+ (point) (length name))))
                  (when (or (= limit end)
@@ -1001,6 +1034,8 @@ contains a named MIME attachment, add an attachment cue alongside speech."
 (push '(notmuch-search-update-result :around emacsvox-notmuch--redraw-search-result)
       emacsvox-notmuch--advice)
 (push '(notmuch-show-update-tags :around emacsvox-notmuch--redraw-show-tags)
+      emacsvox-notmuch--advice)
+(push '(notmuch-show-refresh-view :around emacsvox-notmuch--refresh-show)
       emacsvox-notmuch--advice)
 
 (push

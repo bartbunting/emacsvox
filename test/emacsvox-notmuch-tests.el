@@ -3216,6 +3216,86 @@ Return the beginning of the inserted row."
         (should-not (emacsvox-aural--marked-at-p
                      (emacsvox-notmuch-test--find-text "Pears")))))))
 
+(ert-deftest emacsvox-notmuch-refresh-marks-stay-with-the-message-and-body-line ()
+  "Restore marks only on the same message and body line after a refresh."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-show-mode)
+      (let ((inhibit-read-only t)
+            (notmuch-show-thread-id "thread:one")
+            (notmuch-show-mark-read-tags nil)
+            (notmuch-message-headers '("Subject" "To"))
+            (emacsvox-notmuch-show-message-fields '(from subject tags))
+            (voice-lock-mode t)
+            (order '("one" "two")))
+        (cl-letf (((symbol-function 'notmuch--run-show)
+                   (lambda (&rest _)
+                     (list
+                      (mapcar
+                       (lambda (id)
+                         (list
+                          (list :id id :match t :tags '("inbox") :date_relative "today"
+                                :headers '(:Subject "Orchard Pears" :From "Clare Olive")
+                                :body '((:id 1 :content-type "text/plain"
+                                         :content "Here is Mango today.\nHere is Mango today.\nApple Lime.")))))
+                       order)))))
+          (notmuch-show--build-buffer)
+          (dolist (word '("Olive" "Pears" "Mango"))
+            (let ((start (emacsvox-notmuch-test--find-text word)))
+              (overlay-put (make-overlay start (+ start (length word))) 'secret t)))
+          (let ((fruit (emacsvox-notmuch-test--find-text "Apple"))
+                (mute (emacsvox-notmuch-test--find-text "Lime")))
+            (put-text-property fruit (+ fruit 5) 'emacsvox-aural--password-source 'concealed-text)
+            (put-text-property mute (+ mute 4) 'personality 'inaudible))
+          (setq order '("two" "one"))
+          (notmuch-show-refresh-view t)
+          (goto-char (point-min))
+          (should (equal (notmuch-show-get-message-id t) "two"))
+          (dolist (word '("Olive" "Pears" "Mango" "Apple" "Lime"))
+            (should-not (emacsvox-aural--marked-at-p (emacsvox-notmuch-test--find-text word))))
+          (notmuch-show-goto-message-next)
+          (should (equal (notmuch-show-get-message-id t) "one"))
+          (let ((out (emacsvox-test--command-output 'emacsvox-notmuch-speak-show-message)))
+            (dolist (word '("Pears" "Olive")) (emacsvox-test--check-live-only out word)))
+          (search-forward "Mango")
+          (emacsvox-test--check-live-only
+           (emacsvox-test--command-output 'move-beginning-of-line) "Mango")
+          (forward-line 1)
+          (search-forward "Mango")
+          (should-not (emacsvox-aural--marked-at-p (match-beginning 0)))
+          (search-forward "Apple")
+          (let ((out (emacsvox-test--command-output 'move-beginning-of-line)))
+            (should-not (string-search "Apple" (prin1-to-string out)))
+            (should-not (string-search "Lime" (car out)))))))))
+
+(ert-deftest emacsvox-notmuch-refresh-marks-ignore-a-change-of-indentation ()
+  "Keep a direct sender mark when a message moves to a different depth."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-show-mode)
+      (let ((inhibit-read-only t)
+            (notmuch-show-thread-id "thread:one")
+            (notmuch-show-mark-read-tags nil)
+            (notmuch-show-indent-content t)
+            (msg '(:id "one" :match t :tags ("inbox") :date_relative "today"
+                   :headers (:From "Clare Olive" :Subject "Topic")
+                   :body ((:id 1 :content-type "text/plain" :content "Body Mango")))))
+        (notmuch-show-insert-msg (copy-tree msg) 1)
+        (dolist (word '("Olive" "Mango"))
+          (let ((start (emacsvox-notmuch-test--find-text word)))
+            (overlay-put (make-overlay start (+ start 5)) 'secret t)))
+        (cl-letf (((symbol-function 'notmuch--run-show)
+                   (lambda (&rest _) (list (list (list (copy-tree msg)))))))
+          (notmuch-show-refresh-view t))
+        (emacsvox-test--check-live-only
+         (emacsvox-test--command-output 'emacsvox-notmuch-speak-show-message) "Olive")
+        (should (emacsvox-aural--marked-at-p
+                 (emacsvox-notmuch-test--find-text "Mango")))))))
+
 (ert-deftest emacsvox-notmuch-headers-with-only-a-subject ()
   "When the one header stays visible, neither toggle claims to hide it."
   (with-temp-buffer
