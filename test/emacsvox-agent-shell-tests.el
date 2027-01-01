@@ -14901,6 +14901,52 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (should (equal (map-nested-elt (cadr (emacsvox-agent-shell--question-at-point))
                                      '(:values "note")) words)))))
 
+(ert-deftest emacsvox-agent-shell-question-redraw-preserves-unchanged-fields ()
+  "Check speech and the outgoing data after Return inserts a preview."
+  (require 'emacsvox-test-speech)
+  (dolist (slot '(prompt description option toggle))
+    (emacsvox-agent-shell-test--with-question
+      (let* ((voice-lock-mode t)
+             (words "Apple Pears Muted Mask Fern Lime")
+             (act (lambda () (interactive) (call-interactively #'agent-shell-elicitation-act))))
+        (emacsvox-agent-shell-test--word-question slot words)
+        (emacsvox-agent-shell-test--mark-words)
+        (emacsvox-agent-shell-test--question-goto 'select "destination" "local")
+        (let* ((out (emacsvox-test--command-output act))
+               (wire (car out)))
+          (when (eq slot 'option)
+            (emacsvox-test--check-live-only out "Pears")
+            (should (string-search "hidden password" wire))
+            (should-not (string-match-p "Mask\\|Muted" wire)))
+          (should (string-search "Keep files on this machine" wire)))
+        (should (equal (map-nested-elt (cadr (emacsvox-agent-shell--question-at-point))
+                                       '(:values "destination")) "local"))
+        (save-excursion
+          (goto-char (point-min))
+          (search-forward words)
+          (search-backward "Fern")
+          (should-not (invisible-p (point)))
+          ;; Reapply just this fold.  The other marks must survive the redraw.
+          (overlay-put (make-overlay (point) (+ 4 (point))) 'invisible t))
+        (emacsvox-agent-shell-test--read-marked-question slot)))))
+
+(ert-deftest emacsvox-agent-shell-question-redraw-keeps-new-answer-distinct ()
+  "Editing an answer must not transfer old masks onto different text."
+  (require 'emacsvox-test-speech)
+  (emacsvox-agent-shell-test--with-question
+    (let ((voice-lock-mode t)
+          (value "Apple Pears Muted Mask Fern Lime"))
+      (emacsvox-agent-shell-test--word-question 'prompt "Pick")
+      (emacsvox-agent-shell-test--question-goto 'read "note")
+      (cl-letf (((symbol-function 'agent-shell-elicitation--read-value)
+                 (lambda (&rest _) value)))
+        (call-interactively #'agent-shell-elicitation-act)
+        (emacsvox-agent-shell-test--mark-words)
+        (setq value "Apple Pears Muted Mint Fern Lime")
+        (let ((out (emacsvox-test--command-output #'agent-shell-elicitation-act)))
+          (should (string-search value (car out)))
+          (should (string-search "Pears" (prin1-to-string (cdr out)))))))))
+
 (ert-deftest emacsvox-agent-shell-jump-to-pending-question ()
   "Skip settled forms, preserve the draft, and speak once for each jump."
   (emacsvox-agent-shell-test--with-question

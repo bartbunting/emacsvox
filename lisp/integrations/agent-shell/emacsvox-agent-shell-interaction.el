@@ -119,7 +119,7 @@ Link metadata remains available for explicit opening with a prefix."
                                   (plist-get arguments :url))))))))
 
 (defvar emacsvox-agent-shell--question-command-active nil
-  "Non-nil while an interactive question action owns its feedback.")
+  "Origin buffer while an interactive question action owns its feedback.")
 
 (defvar emacsvox-agent-shell--question-navigation-origin nil
   "Question control where the current explicit navigation began.")
@@ -182,11 +182,66 @@ also appear in the prompt or another field."
       (emacsvox-agent-shell--question-text (map-elt field :title) part)
       (emacsvox-agent-shell--question-text key part) "Question"))
 
+(defun emacsvox-agent-shell--question-carry-marks (start end text offset)
+  "Keep deliberate speech marks from START to END in TEXT at OFFSET.
+Take visibility and temporary highlighting from the redrawn form."
+  (while (< start end)
+    (let* ((dest (+ start offset))
+           (next (min (next-char-property-change start end)
+                      (- (next-property-change dest text (+ end offset)) offset)))
+           (voice (get-char-property start 'personality)))
+      (cond
+       ((emacsvox-aural--concealed-at-p start)
+        (put-text-property dest (+ next offset) 'emacsvox-aural--password-source 'concealed text))
+       ((and (or (get-char-property start 'secret) (emacsvox-aural--password-at-p start))
+             (not (get-text-property dest 'emacsvox-aural--password-source text)))
+        (put-text-property dest (+ next offset) 'emacsvox-aural--password-source t text)))
+      (when (and voice
+                 (or (emacsvox-aural-voice-inaudible-p voice)
+                     (and (get-text-property start 'personality)
+                          (not (get-text-property dest 'personality text)))))
+        (put-text-property dest (+ next offset) 'personality voice text))
+      (setq start next))))
+
+(defun emacsvox-agent-shell--question-redraw (text form)
+  "Keep speech protection on unchanged controls when FORM redraws as TEXT.
+Agent Shell replaces the entire form after an edit.  Align controls by
+identity, skipping the radio or checkbox marker that changes on Return."
+  (when (and (buffer-live-p emacsvox-agent-shell--question-command-active)
+             (eq (map-elt form :status) 'pending)
+             (equal (map-elt form :id)
+                    (map-elt emacsvox-agent-shell--question-navigation-origin :id))
+             (eq (current-buffer)
+                 (emacsvox-agent-shell--session-buffer
+                  emacsvox-agent-shell--question-command-active)))
+    (with-current-buffer emacsvox-agent-shell--question-command-active
+      (save-restriction
+        (widen)
+        (when-let* ((property 'agent-shell-elicitation-control)
+                    ((equal (get-text-property (point) property)
+                            emacsvox-agent-shell--question-navigation-origin))
+                    (range (emacsvox-agent-shell--property-range-at-position
+                            'agent-shell-ui-state (point))))
+          (let ((old (car range)) (new 0))
+            (while (and (< old (cdr range)) (< new (length text)))
+              (let* ((control (get-text-property new property text))
+                     (end (next-single-property-change old property nil (cdr range)))
+                     (next (next-single-property-change new property text (length text)))
+                     (skip (if (memq (map-elt control :action) '(select toggle)) 3 0)))
+                (when (and (equal control (get-text-property old property))
+                           (= (- end old) (- next new)) (> (- end old) skip)
+                           (equal (buffer-substring-no-properties (+ old skip) end)
+                                  (substring-no-properties text (+ new skip) next)))
+                  (emacsvox-agent-shell--question-carry-marks
+                   (+ old skip) end text (- new old)))
+                (setq old end new next)))))))))
+
 (defun emacsvox-agent-shell--question-render-around (original form)
   "Retain field headings in ORIGINAL's rendered FORM for historical reading.
 Keep the speech marks on each heading and discard live form state."
   (let ((text (funcall original form))
         (position 0))
+    (emacsvox-agent-shell--question-redraw text form)
     (while (< position (length text))
       (let* ((control (get-text-property position 'agent-shell-elicitation-control text))
              (end (next-single-property-change
@@ -421,7 +476,7 @@ On a linked control, a prefixed action opens the link without changing answers."
            (get-text-property (point) 'agent-shell-markdown-url))
       (call-interactively #'agent-shell-markdown-open-link-at-point))
      (t
-      (let* ((emacsvox-agent-shell--question-command-active t)
+      (let* ((emacsvox-agent-shell--question-command-active (current-buffer))
              (before (emacsvox-agent-shell--question-at-point))
              (control (car before))
              (emacsvox-agent-shell--question-navigation-origin control)
