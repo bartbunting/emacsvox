@@ -300,6 +300,48 @@
       (emacsvox-speak-microseconds-since-epoch 3000000)
       (should (equal seconds '(3 2))))))
 
+(ert-deftest emacsvox-speak-epoch-offers-the-full-number ()
+  "Keep a leading minus sign and both sides of the decimal point in the prompt."
+  (dolist (call '(emacsvox-speak-seconds-since-epoch
+                  emacsvox-speak-milliseconds-since-epoch
+                  emacsvox-speak-microseconds-since-epoch))
+    (with-temp-buffer
+      (insert "Time -123.25 seconds")
+      (goto-char 12)
+      (let ((emacsvox-speak-messages nil) offered)
+        (cl-letf (((symbol-function 'read-minibuffer)
+                   (lambda (_prompt initial &rest _) (setq offered initial) 1)))
+          (call-interactively call))
+        (should (equal offered "-123.25"))))))
+
+(ert-deftest emacsvox-speak-epoch-keeps-fractions-and-literal-percent ()
+  "Keep subsecond precision on either side of the epoch."
+  (let ((emacsvox-speak-time-format "%s.%6N 100%%")
+        (emacsvox-speak-messages nil))
+    (should (equal (emacsvox-speak-seconds-since-epoch 1.25) "1.250000 100%"))
+    (should (equal (emacsvox-speak-milliseconds-since-epoch 1001) "1.001000 100%"))
+    (should (equal (emacsvox-speak-microseconds-since-epoch 1704067200123456)
+                   "1704067200.123456 100%"))
+    (let ((emacsvox-speak-time-format "%6N"))
+      (should (equal (emacsvox-speak-milliseconds-since-epoch -1) "999000"))
+      (should (equal (emacsvox-speak-microseconds-since-epoch -1) "999999")))))
+
+(ert-deftest emacsvox-speak-date-as-seconds-copies-the-reading ()
+  "Keep a numeric return value and place the same value as text on the kill ring."
+  (let* ((kill-ring (list "Older"))
+         (kill-ring-yank-pointer kill-ring)
+         (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (emacsvox-speak-messages nil))
+    (dolist (pair (list (cons "1970-01-01 00:00:00 +0000" 0)
+                        (cons "1970-01-01 11:00:01 +1100" 1)
+                        (cons "2024-02-29" (float-time (encode-time 0 0 0 29 2 2024)))))
+      (let ((seconds (emacsvox-speak-date-as-seconds (car pair))))
+        (should (= seconds (cdr pair)))
+        (should (equal (car kill-ring) (number-to-string seconds)))))
+    (let ((before (copy-sequence kill-ring)))
+      (should-error (emacsvox-speak-date-as-seconds "not a date"))
+      (should (equal kill-ring before)))))
+
 (ert-deftest emacsvox-speak-windows-graphical-reading-preserves-focus ()
   "Read actual visible window bounds and preserve focus when reading elsewhere."
   (skip-unless (display-graphic-p))

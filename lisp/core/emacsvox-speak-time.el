@@ -43,7 +43,7 @@
 (declare-function emacsvox-speak-line "emacsvox-speak" (&optional arg))
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 (declare-function calendar-cursor-to-nearest-date "cal-move" ())
-(declare-function word-at-point "thingatpt" (&optional no-properties))
+(declare-function bounds-of-thing-at-point "thingatpt" (thing))
 
 ;;; Minibuffer Helpers:
 ;;;###autoload
@@ -178,36 +178,44 @@ With two, also set the time zone for Emacs."
   "Seconds -> mm:ss"
   (format "%02d:%02d" (floor (/ s 60)) (% (floor s) 60)))
 
-(defun emacsvox-speak-seconds-since-epoch (seconds)
-  "Speaks time value specified as seconds  since epoch."
-  (interactive
-   (list (read-minibuffer "Seconds: " (word-at-point))))
+(defun emacsvox-speak-time--read-number (prompt)
+  "Offer the full number at point as editable text with PROMPT."
+  (read-minibuffer prompt
+                   (when-let* ((span (bounds-of-thing-at-point 'number)))
+                     (buffer-substring (car span) (cdr span)))))
 
-  (message
-   (format-time-string
-    emacsvox-speak-time-format (seconds-to-time seconds))))
+(defun emacsvox-speak-seconds-since-epoch (seconds)
+  "Read the date and time SECONDS after the Unix epoch."
+  (interactive
+   (list (emacsvox-speak-time--read-number "Seconds: ")))
+  (message "%s" (format-time-string emacsvox-speak-time-format seconds)))
+
+(defun emacsvox-speak-time--seconds (ticks frequency)
+  "Convert TICKS at FREQUENCY to seconds, keeping exact fractions."
+  (if (and (integerp ticks) (not (zerop (% ticks frequency))))
+      (cons ticks frequency)
+    (/ ticks frequency)))
 
 (defun emacsvox-speak-microseconds-since-epoch (ms)
-  "Speaks time value specified as microseconds  since epoch."
+  "Read the date and time MS microseconds after the Unix epoch."
   (interactive
-   (list (read-minibuffer "MicroSeconds: " (word-at-point))))
-  (let ((seconds (/ ms 1000000)))
-    (emacsvox-speak-seconds-since-epoch seconds)))
+   (list (emacsvox-speak-time--read-number "Microseconds: ")))
+  (emacsvox-speak-seconds-since-epoch (emacsvox-speak-time--seconds ms 1000000)))
 
 (defun emacsvox-speak-milliseconds-since-epoch (ms)
-  "Speaks time value specified as milliseconds  since epoch.."
+  "Read the date and time MS milliseconds after the Unix epoch."
   (interactive
-   (list (read-minibuffer "MilliSeconds: " (word-at-point))))
-  (let ((seconds (/ ms 1000)))
-    (emacsvox-speak-seconds-since-epoch seconds)))
+   (list (emacsvox-speak-time--read-number "Milliseconds: ")))
+  (emacsvox-speak-seconds-since-epoch (emacsvox-speak-time--seconds ms 1000)))
 
 (defun emacsvox-speak-date-as-seconds (time)
-  "Read time value as a human-readable string, return seconds.
-Seconds value is also placed in the kill-ring."
+  "Return TIME in seconds since the Unix epoch and copy the value.
+Enter a date and optional time.  A date alone means local midnight."
   (interactive "sTime: ")
-  (let ((result (float-time (apply 'encode-time (parse-time-string time)))))
-    (message "%s" result)
-    (kill-new result)
+  (let* ((result (float-time (date-to-time time)))
+         (text (number-to-string result)))
+    (kill-new text)
+    (message "%s" text)
     result))
 
 ;;;   speak message at time
