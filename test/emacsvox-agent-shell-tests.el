@@ -14983,6 +14983,44 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (overlay-put (make-overlay (point) (+ 4 (point))) 'invisible t)
         (emacsvox-agent-shell-test--check-response-marks #'emacsvox-speak-line)))))
 
+(ert-deftest emacsvox-agent-shell-header-and-status-preserve-speech-marks ()
+  "Keep protection through brief focus, full review and notifications."
+  (require 'emacsvox-test-speech)
+  (dolist (kind '(brief full agent model project session label rename-error))
+    (emacsvox-agent-shell-test--with-question
+      (let ((words (emacsvox-agent-shell-test--marked-event-text))
+            (voice-lock-mode t)
+            (agent-shell-show-session-id t)
+            (header-line-format " ")
+            request)
+        (setf (map-elt (map-elt agent-shell--state :agent-config) :buffer-name)
+              (if (eq kind 'agent) words "Clerk")
+              (map-elt (map-elt agent-shell--state :session) :title)
+              (if (memq kind '(brief full)) words "New task"))
+        (when (eq kind 'session)
+          (setf (map-elt (map-elt agent-shell--state :session) :id) words))
+        (map-put! agent-shell--state :base-buffer-name (if (eq kind 'label) words "Clerk<2>"))
+        (map-put! agent-shell--state :supports-session-set-title t)
+        (cl-letf (((symbol-function 'agent-shell--project-name)
+                   (lambda () (if (eq kind 'project) words "Example")))
+                  ((symbol-function 'agent-shell-get-model-name)
+                   (lambda (_) (if (eq kind 'model) words "Local")))
+                  ((symbol-function 'read-string) (lambda (&rest _) "New title"))
+                  ((symbol-function 'acp-send-request) (lambda (&rest args) (setq request args))))
+          (emacsvox-agent-shell-test--check-response-marks
+           (lambda ()
+             (interactive)
+             (let ((tts-notify-process tts-speaker-process))
+               (pcase kind
+                 ('brief (call-interactively #'emacsvox-speak-header-line))
+                 ('label
+                  (cl-letf (((symbol-function 'emacsvox-agent-shell--session-focused-p) #'ignore))
+                    (emacsvox-agent-shell--notify-event "Done." '(:role agent-session))))
+                 ('rename-error
+                  (call-interactively #'agent-shell-rename-session)
+                  (funcall (plist-get request :on-failure) (list (cons 'message words)) nil))
+                 (_ (call-interactively #'emacsvox-agent-shell-speak-header)))))))))))
+
 (ert-deftest emacsvox-agent-shell-jump-to-pending-question ()
   "Skip settled forms, preserve the draft, and speak once for each jump."
   (emacsvox-agent-shell-test--with-question

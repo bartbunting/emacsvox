@@ -174,10 +174,7 @@ will supply its own visibility and highlights."
 
 (defun emacsvox-agent-shell--question-text (value &optional part)
   "Return nonempty question text from VALUE, checking a rendered PART."
-  (when (stringp value)
-    (let ((text (string-trim (emacsvox-agent-shell--event-text
-                              (emacsvox-agent-shell--question-part value part)))))
-      (unless (string-empty-p text) text))))
+  (emacsvox-agent-shell--spoken-field (emacsvox-agent-shell--question-part value part)))
 
 (defun emacsvox-agent-shell--question-heading (field key &optional part)
   "Return FIELD's heading from PART of a question, falling back to KEY."
@@ -665,7 +662,7 @@ SUCCESS selects the accepted title after Agent Shell updates its state."
                    (format "Session renamed to %s." (map-nested-elt agent-shell--state '(:session :title)))
                  (string-trim-right
                   (concat "Could not rename session. "
-                          (emacsvox-agent-shell--nonempty-text (map-elt (car response) 'message)))))
+                          (emacsvox-agent-shell--spoken-field (map-elt (car response) 'message)))))
                (emacsvox-agent-shell--presentation-facts
                 'agent-session (if success 'state-changed 'operation-failed))
                (if success 'select-object 'warn-user) 'state-change))))))))
