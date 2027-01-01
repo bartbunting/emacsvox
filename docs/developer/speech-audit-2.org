@@ -49,7 +49,8 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][group 3]] with page filters, web searches, libraries and feeds.
+1. Continue [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][group 3]] with URL templates, web searches, libraries and feeds.
+   Check [[*Reading filtered pages][web filters]] and [[*DAISY contents, chapters and page ranges][DAISY chapters and ranges]].
    Listen to [[*EWW page lists and saved pages][EWW lists]], [[*Form controls and links][controls and links]], [[*Reading marks in EWW][reading marks]] and [[*Transforming a page or selection][XML previews]].
    Listen to [[*Reading mu4e headers and messages][mu4e]], [[*Marking a message from a linked view][marks]], [[*Moving in mu4e and folding threads][folding and scrolling]],
    [[*Search results in mu4e][searches]] and [[*Drafts and resends in mu4e][drafts]]. Check [[*Gmail searches from Gnus][Gnus mail searches]].
@@ -7487,6 +7488,55 @@ Emacs 31 with source and current byte-code. Emacs 30.2 passed 237
 and skipped the comparison with native =dom-inner-text=. Check
 speech, cue timing and real external browser startup separately.
 
+** Reading filtered pages
+
+In EWW, try =e i=, =e c=, =e r= and =e t= for an ID, class, role
+or table. The commands used to show the requested passage but read
+only the page title. They now read the first windowful in place.
+For an explicit XPath, =e f= keeps the title and =C-u e f= reads the
+result. Try it with another window open and move to another buffer
+while a second result is loading. A late page should leave that
+window and its speech alone. A visible marked term in the result,
+summary or title should stay out of feedback records, including
+after Back or a local redraw. (=e08992e87=, =10bf95d8a=)
+
+Complete a class on a page containing both =red tree= and =redwood=.
+Choosing =red= should match only the first element, including when
+choosing several classes or removing matches. The choices follow the
+current page. Attribute lookups no longer leave copies of the page
+after a failed conversion. Finishing an empty list or leaving a table
+index blank stops before the URL prompt. A rewritten link or custom
+executor gives its cue only after the handler returns.
+(=52ded50f2=, =79ad3c14c=, =17af6ad9a=, =fbbdfa80d=)
+
+Try a quoted search value and a source address containing spaces
+and apostrophes. The query runs once and its description stays
+literal. A failed or partial download should stop before conversion.
+Compare a mixed-case XML selection with a preview of the same file.
+Both should preserve namespaces and reject malformed XML. Decoding
+escaped entities should leave surrounding text alone. Converter
+diagnostics have their own buffer and preserve any edited results.
+(=66cbab2d0=, =ddd7a4af3=, =b71841b28=, =1bab04f02=)
+
+Choose a stylesheet with =e s= and turn automatic processing on or
+off with =e o=. Choosing a style leaves the current setting alone.
+A missing tool or stylesheet prevents enabling it. A one-page
+exception survives a redirect without changing the setting for
+the next request. Complete
+two requests for the same address in reverse order. Only the newer
+page should render. (=7a1e69f0f=, =17488c34c=)
+
+The graphical web and reading checks passed in fresh Emacs 30.2
+and 31 processes. One check for a newer DOM helper applies only
+to 31. All 256 checks also passed with the compiled modules on 31.
+
+The three web count commands returned their numbers silently on
+both versions. The debug toggle =e k= changes a flag that the
+renderer does not read. EWW already keeps the transformed source.
+In stock Emacs, =V= can replace a draft named =*eww-source*=.
+Undo restored the synthetic draft in both versions. Avoid that
+name for drafts.
+
 ** Copying a link
 
 A missing link could replay an old kill. A Google result saved
@@ -8321,6 +8371,22 @@ insert that buffer’s text into the book. The readers now allocate
 separate buffers. A failed DAISY conversion leaves the current buffer
 alone and reports the failure. Filenames containing spaces work with
 the converters.  (=fc7986d8d=, =97b25ef48=)
+
+** DAISY contents, chapters and page ranges
+
+A failed contents conversion could leave the book link handler
+on an unrelated page. The handler now stays with the contents and
+returns with Back. Open a chapter whose filename includes spaces and
+whose link contains an accented fragment. You should hear that
+chapter once, without the rest of the book or a query summary.
+(=72650f350=, =d8e2011fa=)
+
+Range extraction could repeat nested paragraphs or omit the final
+page. The reader now includes the final page you chose and explains
+a missing or reversed range. Automated checks compared 540 ranges
+in 36 synthetic books, including older documents and namespaced
+XML. Check a real book with page numbers inside a paragraph.
+(=046d11c45=)
 
 ** DAISY history and marks
 

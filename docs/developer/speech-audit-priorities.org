@@ -324,6 +324,7 @@ before any live service checks.
 Listen to [[file:speech-audit-2.org::*EWW page lists and saved pages][EWW lists and bookmarks]], [[file:speech-audit-2.org::*Form controls and links][form controls and links]] and
 [[file:speech-audit-2.org::*Reading marks in EWW][reading marks]]. Reopen the bookmark list after another session changes it.
 Try [[file:speech-audit-2.org::*Transforming a page or selection][page and selection previews]] with successful and failed conversions.
+Check [[file:speech-audit-2.org::*Reading filtered pages][web filters]] across redirects and [[file:speech-audit-2.org::*DAISY contents, chapters and page ranges][DAISY page ranges]] at the end of a book.
 Check [[file:speech-audit-2.org::*Opening pages and books without losing drafts][book pages and Calibre results]] with two books open.
 
 Listen to [[file:speech-audit-2.org::*Feed titles and saved subscriptions][feed titles and subscriptions]], [[file:speech-audit-2.org::*Feed requests and EWW history][feed reloads]], [[file:speech-audit-2.org::*Webspace lists][Webspace]] and [[file:speech-audit-2.org::*Nov chapter turns and links][Nov chapter changes]].
