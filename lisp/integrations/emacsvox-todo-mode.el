@@ -203,25 +203,81 @@ still exist and point is just after the newly inserted section."
 
 (advice-add 'todo-toggle-prefix-numbers :before #'emacsvox-todo--check-numbering)
 
-(cl-loop
- for target in
- '(todo-forward-item
-   todo-backward-item
-   todo-next-item
-   todo-previous-item
-   todo-forward-category
-   todo-backward-category
-   todo-jump-to-category)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Speak after an interactive Todo navigation operation."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'select-object)
-         (emacsvox-speak-line)))
-     (advice-add ',target :after #',function))))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(defvar emacsvox-speak--reading-transform-function)
+
+(defun emacsvox-todo--hidden-header (position)
+  "Find the date hidden by Todo at POSITION."
+  (when (bound-and-true-p todo--item-headers-hidden)
+    (seq-find (lambda (overlay)
+                (and (eq 'header (overlay-get overlay 'todo))
+                     (equal "" (overlay-get overlay 'display))))
+              (overlays-at position))))
+
+(defun emacsvox-todo--visible-text (text start end unit)
+  "Skip a hidden date when reading a line of TEXT from START to END as UNIT."
+  (if-let* (((memq unit '(line partial-line)))
+            ((= (- end start) (length text)))
+            (header (emacsvox-todo--hidden-header start)))
+      (substring text (- (min end (overlay-end header)) start))
+    text))
+
+(defun emacsvox-todo--setup-reading ()
+  "Respect the visibility of date headers in this Todo buffer."
+  (unless (bound-and-true-p emacsvox-speak--reading-transform-function)
+    (setq-local emacsvox-speak--reading-transform-function
+                #'emacsvox-todo--visible-text)))
+
+(dolist (hook '(todo-mode-hook todo-archive-mode-hook todo-filtered-items-mode-hook))
+  (add-hook hook #'emacsvox-todo--setup-reading))
+
+(defun emacsvox-todo--category-label ()
+  "Return the category name with speech marks from its heading."
+  (when (memq major-mode '(todo-mode todo-archive-mode))
+    (save-excursion
+      (save-restriction
+        (save-match-data
+          (goto-char (point-min))
+          (widen)
+          (when (re-search-backward
+                 (concat "^" (regexp-quote todo-category-beg) "\\(.*\\)$") nil t)
+            (emacsvox-todo--item-text
+             (match-string-no-properties 1) (match-beginning 1))))))))
+
+(defun emacsvox-todo--row (icon &optional category)
+  "Read the destination row with ICON and optionally its CATEGORY."
+  (let ((emacsvox-aural-submission-module 'todo-mode))
+    (save-excursion
+      ;; The command loop skips the hidden date after advice returns.
+      (when-let* ((header (emacsvox-todo--hidden-header (point))))
+        (goto-char (overlay-end header)))
+      (emacsvox-speak--present-physical-line
+       nil (list (emacsvox-aural-compatibility-icon icon))
+       nil nil (when category (emacsvox-todo--category-label))))))
+
+(defconst emacsvox-todo--moves
+  '(todo-next-item todo-previous-item todo-forward-category
+    todo-backward-category todo-jump-to-category todo-jump-to-archive-category
+    todo-find-archive todo-go-to-source-item))
+
+(defun emacsvox-todo--navigate (original &rest args)
+  "Read the destination when ORIGINAL with ARGS moves to a task or category."
+  (let ((command ems--interactive-fn-name))
+    (if (not (memq command emacsvox-todo--moves))
+        (apply original args)
+      (ems-interactive-p command)
+      (let ((buffer (current-buffer)) (start (point)))
+        (prog1 (apply original args)
+          ;; A jump to another file can leave the calling buffer current.
+          (with-current-buffer (window-buffer)
+            (when (and (memq major-mode
+                             '(todo-mode todo-archive-mode todo-filtered-items-mode))
+                       (or (/= start (point)) (not (eq buffer (current-buffer)))))
+              (emacsvox-todo--row
+               'select-object (not (memq command '(todo-next-item todo-previous-item)))))))))))
+
+(dolist (command emacsvox-todo--moves)
+  (advice-add command :around #'emacsvox-todo--navigate))
 
 (defun emacsvox--advice-todo-save-after (&rest _)
   "speak."

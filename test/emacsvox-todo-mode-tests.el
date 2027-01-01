@@ -9,37 +9,6 @@
                    (file-name-directory (or load-file-name buffer-file-name)))
  nil nil)
 
-(defconst emacsvox-test--todo-navigation-targets
-  '(todo-forward-item
-    todo-backward-item
-    todo-next-item
-    todo-previous-item
-    todo-forward-category
-    todo-backward-category
-    todo-jump-to-category))
-
-(ert-deftest emacsvox-todo-advice-is-directly-registered ()
-  (dolist
-      (target
-       (append emacsvox-test--todo-navigation-targets
-               '(todo-save todo-quit)))
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (should (fboundp target))
-      (should (advice-member-p function target))))
-  (should-not (fboundp 'todo-next-category))
-  (should-not (fboundp 'todo-previous-category)))
-
-(ert-deftest emacsvox-todo-navigation-feedback-is-target-aware ()
-  (let ((ems--interactive-fn-name 'todo-backward-category) events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-todo-forward-category-after)
-      (emacsvox--advice-todo-backward-category-after))
-    (should (equal (nreverse events) '(select-object line)))))
-
 (ert-deftest emacsvox-todo-lifecycle-feedback-is-target-aware ()
   (let ((ems--interactive-fn-name 'todo-quit) events)
     (cl-letf (((symbol-function 'emacsvox-icon)
@@ -296,5 +265,69 @@
            (should (= 2 (todo-get-count 'done)))
            (should (zerop (todo-get-count 'archived)))
            (emacsvox-todo-test--check-items 0)))))))
+
+(ert-deftest emacsvox-todo-items-report-only-real-moves-and-visible-dates ()
+  "Read visible item text once and give no movement cue at a boundary."
+  (emacsvox-todo-test--with-file
+   '(("Orchard" "Apples" "Pears Mute"))
+   (lambda ()
+     (let ((voice-lock-mode t))
+       (should-not (cadr (emacsvox-test--command-output #'todo-previous-item)))
+       (todo-next-item)
+       (emacsvox-todo-test--protect-item t)
+       (todo-previous-item)
+       (todo-toggle-item-header)
+       (dolist (command '(todo-next-item emacsvox-speak-line))
+         (let ((out (emacsvox-test--command-output command)))
+           (emacsvox-test--check-live-only out "Pears")
+           (should-not (string-search "Mute" (car out)))
+           (should-not (string-search "2027" (car out)))
+           (should (= 1 (length (cadr out))))))
+       (todo-toggle-item-header)
+       (should (string-search "2027" (car (emacsvox-test--command-output
+                                           #'emacsvox-speak-line))))
+       (should (string-search "select-object"
+                              (car (emacsvox-test--command-output #'todo-next-item))))
+       (should (eobp))
+       (should-not (cadr (emacsvox-test--command-output #'todo-next-item)))))))
+
+(ert-deftest emacsvox-todo-category-navigation-includes-the-destination ()
+  "Read the destination even in an empty category, keeping names private."
+  (emacsvox-todo-test--with-file
+   '(("Orchard" "Apples") ("Peach" "Limes") ("Bare"))
+   (lambda ()
+     (save-excursion
+       (save-restriction
+         (widen)
+         (search-forward "Peach")
+         (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)))
+     (let ((file buffer-file-name))
+       (cl-letf (((symbol-function 'todo-read-category)
+                  (lambda (&rest _) (cons "Peach" file))))
+         (dolist (command '(todo-forward-category todo-backward-category todo-jump-to-category))
+           (let ((out (emacsvox-test--command-output command)))
+             (emacsvox-test--check-live-only out "Peach")
+             (should (string-search "Limes" (car out)))
+             (should (= 1 (length (cadr out)))))
+           (let ((out (emacsvox-test--command-output #'todo-forward-category)))
+             (should (string-search "Bare" (car out)))
+             (should (= 1 (length (cadr out)))))))))))
+
+(ert-deftest emacsvox-todo-cross-file-jump-reads-the-visible-task ()
+  "Identify the new category and task when Todo restores the calling buffer."
+  (emacsvox-todo-test--with-file
+   '(("Garden" "Limes"))
+   (lambda ()
+     (let ((target (current-buffer)) (file buffer-file-name))
+       (emacsvox-todo-test--with-file
+        '(("Orchard" "Apples"))
+        (lambda ()
+          (cl-letf (((symbol-function 'todo-read-category)
+                     (lambda (&rest _) (cons "Garden" file))))
+            (let ((out (emacsvox-test--command-output #'todo-jump-to-category)))
+              (should (eq target (window-buffer)))
+              (should (string-search "Garden" (car out)))
+              (should (string-search "Limes" (car out)))
+              (should-not (string-search "Apples" (car out)))))))))))
 
 (provide 'emacsvox-todo-mode-tests)
