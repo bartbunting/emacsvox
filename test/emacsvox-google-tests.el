@@ -501,7 +501,8 @@ Return the protocol writes and semantic plans for the result."
         requests)
     (dolist (url '("https://example.invalid/path?x=1#part"
                    "https://reader:sample@example.invalid:8443/text"
-                   "file:///tmp/page.html" nil))
+                   "https://reader:sample@extra@example.invalid/"
+                   "file:///tmp/page.html" "file://server/notes" nil))
       (cl-letf (((symbol-function 'eww-current-url) (lambda () url))
                 ((symbol-function 'read-from-minibuffer) (lambda (&rest _) term))
                 ((symbol-function 'emacsvox-websearch-google)
@@ -513,6 +514,67 @@ Return the protocol writes and semantic plans for the result."
                      (g--decode-url-value (subst-char-in-string ?+ ?\s request))))
       (should-not (string-match-p "[&#]" request))
       (should (emacsvox-aural--marked-string-p request)))))
+
+(ert-deftest emacsvox-google-page-search-stops-before-sending-private-addresses ()
+  "Never offer, submit or quote a private address in a warning."
+  (require 'emacsvox-websearch)
+  (let (requests prompts)
+    (cl-letf (((symbol-function 'emacsvox-websearch-google)
+               (lambda (query) (push query requests)))
+              ((symbol-function 'emacsvox-we-extract-by-id)
+               (lambda (_id url) (push url requests)))
+              ((symbol-function 'browse-url) (lambda (url) (push url requests))))
+      (dolist (private '("https://Pears@example.invalid/"
+                         "https://reader:Pears@example.invalid/"
+                         "http://:Pears@example.invalid/"
+                         "file:///tmp/Pears" "file://server/Pears" "/tmp/Pears"
+                         "C:\\Temp\\Pears" "https:///Pears"))
+        (let ((page private))
+          (cl-letf (((symbol-function 'eww-current-url) (lambda () page))
+                    ((symbol-function 'shr-url-at-point) (lambda (_) page))
+                    ((symbol-function 'read-from-minibuffer)
+                     (lambda (_ initial &rest args)
+                       (push initial prompts)
+                       (should (eq (nth 2 args) t))
+                       private)))
+            (dolist (command '(emacsvox-google-who-links-to-this-page
+                               emacsvox-google-similar-to-this-page
+                               emacsvox-google-extract-from-cache))
+              (let ((warning (should-error (call-interactively command) :type 'user-error)))
+                (should (string-match-p "login details\\|HTTP" (error-message-string warning)))
+                (should-not (string-search "Pears" (error-message-string warning)))))
+            (should-not prompts)
+            (setq page "https://example.invalid/")
+            (should-error (call-interactively #'emacsvox-google-similar-to-this-page)
+                          :type 'user-error)
+            (should (equal (pop prompts) page))
+            (should-error (emacsvox-google-similar-to-this-page private) :type 'user-error))))
+      (should-not requests))))
+
+(ert-deftest emacsvox-google-page-search-sends-one-marked-value ()
+  "A link's own query and fragment must stay inside the search term."
+  (require 'emacsvox-websearch)
+  (let ((page (concat "https://[::1]:8181/~user/a@b?x=1&name="
+                      (propertize "Pears + 日" 'secret t) "#last"))
+        requests)
+    (cl-letf (((symbol-function 'eww-current-url) (lambda () page))
+              ((symbol-function 'shr-url-at-point) (lambda (_) page))
+              ((symbol-function 'emacsvox-websearch-google)
+               (lambda (query) (push query requests)))
+              ((symbol-function 'emacsvox-we-extract-by-id)
+               (lambda (_id url) (push url requests)))
+              ((symbol-function 'browse-url) (lambda (url) (push url requests))))
+      (call-interactively #'emacsvox-google-who-links-to-this-page)
+      (emacsvox-google-similar-to-this-page page)
+      (call-interactively #'emacsvox-google-extract-from-cache))
+    (should (= 3 (length requests)))
+    (cl-mapc
+     (lambda (request prefix)
+       (let ((value (substring request (+ (length prefix) (string-search prefix request)))))
+         (should-not (string-match-p "[&#]" value))
+         (should (emacsvox-aural--marked-string-p value))
+         (should (equal page (g--decode-url-value (subst-char-in-string ?+ ?\s value))))))
+     requests '("cache:" "related:" "link:"))))
 
 (ert-deftest emacsvox-google-cancel-options-preserves-the-current-search ()
   "Entering a query and cancelling the next prompt must not replace the page."

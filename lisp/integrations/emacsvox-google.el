@@ -360,47 +360,58 @@
 (declare-function
  emacsvox-websearch-google "emacsvox-websearch" (arg1 &optional arg2))
 
+(defun emacsvox-google--page-address (url)
+  "Check URL before offering or sending it as a Google search term."
+  (let* ((parsed (and (stringp url) (url-generic-parse-url url)))
+         (host (and parsed (url-host parsed))))
+    (unless (and host (not (string-empty-p host))
+                 (member (url-type parsed) '("http" "https"))
+                 (not (string-match-p "[[:cntrl:]]" url)))
+      (user-error "Google search stopped. Use an HTTP or HTTPS page address"))
+    (when (or (url-user parsed) (url-password parsed) (string-search "@" host))
+      (user-error "Google search stopped. Remove login details from the address"))
+    url))
+
 (defun emacsvox-google-who-links-to-this-page ()
-  "Perform a google search to locate documents that link to the
-current page."
+  "Search Google for links to the current web page."
   (interactive)
   (emacsvox-websearch-google
-   (format "link:%s"
-           (eww-current-url))))
+   (concat "link:" (g-url-encode (emacsvox-google--page-address (eww-current-url))))))
 
 (defun emacsvox-google-extract-from-cache ()
-  "Extract current  page from the Google cache. "
+  "Request the Google cache entry for the web link at point."
   (interactive)
   (browse-url
-   (format "http://webcache.googleusercontent.com/search?q=cache:%s"
-           (shr-url-at-point nil))))
+   (concat "https://webcache.googleusercontent.com/search?q=cache:"
+           (g-url-encode (emacsvox-google--page-address (shr-url-at-point nil))))))
 
 (defun emacsvox-google-on-this-site ()
   "Perform a google search restricted to the current WWW site."
   (interactive)
   (when-let* ((url (eww-current-url))
-              (host (url-host (url-generic-parse-url url)))
-              ((not (string-empty-p host))))
+              (parsed (url-generic-parse-url url))
+              ((member (url-type parsed) '("http" "https")))
+              (host (url-host parsed))
+              ((not (or (string-empty-p host) (string-match-p "[@[:space:]]" host)))))
     (let ((minibuffer-allow-text-properties t))
       (emacsvox-websearch-google
        (g-url-encode
         (concat "site:" host " " (read-from-minibuffer "Search this site for: ")))))))
 
 (defvar emacsvox-google-related-uri
-  "http://www.google.com/search?hl=en&num=25&q=related:")
+  "https://www.google.com/search?hl=en&num=25&q=related:")
 
 (defun emacsvox-google-similar-to-this-page (url)
-  "Ask Google to find documents similar to this one."
+  "Ask Google to find web pages similar to URL."
   (interactive
-   (list
-    (read-from-minibuffer "URL:"
-                          (eww-current-url))))
-  
+   (let ((current (eww-current-url))
+         (minibuffer-allow-text-properties t))
+     (list (emacsvox-google--page-address
+            (read-from-minibuffer
+             "URL: " (and current (emacsvox-google--page-address current)) nil nil t)))))
   (emacsvox-we-extract-by-id
-   "res"
-   (format
-    "%s%s"
-    emacsvox-google-related-uri url)))
+   "res" (concat emacsvox-google-related-uri
+                 (g-url-encode (emacsvox-google--page-address url)))))
 
 ;;;  Interactive Commands
 
