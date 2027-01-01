@@ -365,6 +365,47 @@ can return positions or the result of starting a view request."
 (dolist (target emacsvox-mu4e--movement-commands)
   (push (list target :around #'emacsvox-mu4e--move-around) emacsvox-mu4e--advice))
 
+(declare-function emacsvox--speak-scrolled-window "emacsvox-advice-windows" ())
+
+(defconst emacsvox-mu4e--scroll-commands
+  '(mu4e-view-scroll-up-or-next mu4e-scroll-up mu4e-scroll-down))
+
+(defun emacsvox-mu4e--scroll (original &rest args)
+  "Read a line, page or the next message after ORIGINAL runs with ARGS."
+  (if-let* ((target (cl-find-if #'ems-interactive-p emacsvox-mu4e--scroll-commands)))
+      (let* ((page (eq target 'mu4e-view-scroll-up-or-next))
+             (start (window-start)) (end (window-end nil t))
+             (window (selected-window))
+             (headers (and page (emacsvox-mu4e--headers)))
+             (result (apply original args)))
+        (cond
+         ((and page result (buffer-live-p headers)
+               (with-current-buffer headers
+                 (equal result (plist-get (mu4e-message-at-point t) :docid))))
+          (with-current-buffer headers
+            (emacsvox-mu4e--present (emacsvox-mu4e--message-text (mu4e-message-at-point))
+                                    'select-object 'navigation)))
+         ((and (eq window (selected-window)) (eq (window-buffer) (current-buffer)))
+          (let ((top (window-start)) (bottom (window-end nil t)))
+            (cond
+             ((= top start)
+              (when page
+                (emacsvox-mu4e--present
+                 (if (bound-and-true-p mu4e-view-scroll-to-next)
+                     "Last message" "End of message") nil 'navigation)))
+             (page (emacsvox--speak-scrolled-window))
+             (t
+              (if (< top start) (setq bottom (min start bottom))
+                (setq top (max end top)))
+              (when (< top bottom)
+                (emacsvox-mu4e--present
+                 (emacsvox-aural-source-substring top bottom) 'scroll 'navigation)))))))
+        result)
+    (apply original args)))
+
+(dolist (target emacsvox-mu4e--scroll-commands)
+  (push (list target :around #'emacsvox-mu4e--scroll) emacsvox-mu4e--advice))
+
 (defconst emacsvox-mu4e--fold-commands
   '(mu4e-thread-fold mu4e-thread-unfold mu4e-thread-fold-toggle
     mu4e-thread-fold-goto-next mu4e-thread-unfold-goto-next

@@ -469,5 +469,53 @@
                               (car (emacsvox-test--command-output 'mu4e-thread-unfold-all))))
        (should-not (cadr (emacsvox-test--command-output 'mu4e-thread-unfold-all)))))))
 
+(ert-deftest emacsvox-mu4e-scroll-lines-pages-and-messages ()
+  "Read exposed rows, pages and changes of selection from a message."
+  (skip-unless (display-graphic-p))
+  (emacsvox-mu4e-test--with-headers
+   'full
+   (lambda ()
+     (let ((headers (current-buffer)) (first (mu4e-message-at-point))
+           (mu4e-split-view 'horizontal) (scroll-margin 0) (scroll-error-top-bottom nil))
+       (with-temp-buffer
+         (setq-local major-mode 'mu4e-view-mode voice-lock-mode t
+                     mu4e-linked-headers-buffer headers mu4e--view-message first)
+         (switch-to-buffer (current-buffer))
+         (message nil)
+         (dotimes (i (* 4 (window-body-height))) (insert (format "Row %d fruit\n" i)))
+         (goto-char (point-min))
+         (set-window-start nil (point))
+         (redisplay t)
+         (let ((end (window-end nil t)))
+           (put-text-property end (save-excursion (goto-char end) (pos-eol)) 'secret t)
+           (let ((out (emacsvox-test--command-output 'mu4e-scroll-up)))
+             (should (= 1 (length (cadr out))))
+             (emacsvox-test--check-live-only
+              out (save-excursion (goto-char end) (buffer-substring-no-properties end (pos-eol))))
+             (should-not (string-search "Row 1 fruit" (car out)))))
+         (let ((wire (car (emacsvox-test--command-output 'mu4e-scroll-down))))
+           (should (string-search "Row 0 fruit" wire))
+           (should-not (string-search "Row 1 fruit" wire)))
+         (let ((wire (car (emacsvox-test--command-output 'mu4e-view-scroll-up-or-next))))
+           (should (string-search "scroll" wire))
+           (should (string-search (buffer-substring-no-properties
+                                   (window-start) (save-excursion (goto-char (window-start)) (pos-eol)))
+                                  wire))
+           (should-not (string-search "Row 1 fruit" wire)))
+         (erase-buffer)
+         (insert "Short message")
+         (goto-char (point-min))
+         (set-window-start nil (point))
+         (redisplay t)
+         (let* ((mu4e-view-scroll-to-next nil)
+                (out (emacsvox-test--command-output 'mu4e-view-scroll-up-or-next)))
+           (should (string-search "End of message" (car out))))
+         (let* ((mu4e-view-scroll-to-next t)
+                (out (emacsvox-test--command-output 'mu4e-view-scroll-up-or-next)))
+           (should (= 2 (with-current-buffer headers (plist-get (mu4e-message-at-point) :docid))))
+           (should (= 1 (length (cadr out))))
+           (should (string-search "Pears" (car out)))
+           (should-not (string-search "Apples" (car out)))))))))
+
 (provide 'emacsvox-mu4e-tests)
 ;;; emacsvox-mu4e-tests.el ends here
