@@ -1761,7 +1761,7 @@ a modified buffer or `file-changed' for a stale one."
 
 (defun emacsvox--persist-variable (var file)
   "Save VAR so loading FILE restores its value.
-Keep visiting buffers open.  Return the result of `emacsvox--save-generated-settings'."
+Keep editors open.  Return the result of `emacsvox--save-generated-settings'."
   (interactive)
   (when (and (not noninteractive) (boundp var))
     (let ((value (symbol-value var)))
