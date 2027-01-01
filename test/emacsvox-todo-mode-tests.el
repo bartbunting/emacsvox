@@ -3,6 +3,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'todo-mode)
+(require 'emacsvox-test-speech)
 (load
  (expand-file-name "../lisp/integrations/emacsvox-todo-mode.el"
                    (file-name-directory (or load-file-name buffer-file-name)))
@@ -134,5 +135,64 @@
      (let ((prefix (overlay-get (todo-get-overlay 'prefix) 'before-string)))
        (call-interactively #'todo-toggle-prefix-numbers)
        (should-not (equal prefix (overlay-get (todo-get-overlay 'prefix) 'before-string)))))))
+
+(defun emacsvox-todo-test--protect-item (overlay)
+  "Mark two words in the next item with text or OVERLAY protection."
+  (save-excursion
+    (pcase-dolist (entry '(("Pears" secret t) ("Mute" personality inaudible)))
+      (search-forward (car entry))
+      (let ((start (- (point) (length (car entry)))))
+        (if overlay
+            (overlay-put (make-overlay start (point)) (cadr entry) (caddr entry))
+          (with-silent-modifications
+            (put-text-property start (point) (cadr entry) (caddr entry))))))))
+
+(defun emacsvox-todo-test--check-items (protected)
+  "Check that only the item at index PROTECTED keeps its speech marks."
+  (save-restriction
+    (widen)
+    (goto-char (point-min))
+    (dotimes (index 2)
+      (search-forward "Pears")
+      (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+        (if (= index protected)
+            (progn
+              (emacsvox-test--check-live-only out "Pears")
+              (should-not (string-search "Mute" (car out))))
+          (should (string-search "Pears" (nth 2 out)))
+          (should (string-search "Mute" (car out))))))
+    (should-not (search-forward "Pears" nil t))))
+
+(ert-deftest emacsvox-todo-item-moves-keep-the-right-copy-private ()
+  "Move one of two identical tasks and check live speech and records."
+  (dolist (command '(todo-lower-item-priority todo-raise-item-priority
+                     todo-set-item-priority todo-item-done todo-move-item))
+    (dolist (overlay '(nil t))
+      (ert-info ((format "%s overlay %s" command overlay))
+        (emacsvox-todo-test--with-file
+         '(("Orchard" "Pears Mute" "Pears Mute") ("Garden"))
+         (lambda ()
+           (let ((voice-lock-mode t)
+                 (file buffer-file-name))
+             (when (eq command 'todo-raise-item-priority) (todo-next-item))
+             (emacsvox-todo-test--protect-item overlay)
+             (cl-letf (((symbol-function 'todo-read-category)
+                        (lambda (&rest _) (cons "Garden" file))))
+               (emacsvox-test--command-output
+                command (and (eq command 'todo-set-item-priority) 2)))
+             (emacsvox-todo-test--check-items
+              (if (eq command 'todo-raise-item-priority) 0 1)))))))))
+
+(ert-deftest emacsvox-todo-marked-items-keep-individual-speech-marks ()
+  "Preserve each copy separately when completing multiple identical tasks."
+  (emacsvox-todo-test--with-file
+   '(("Orchard" "Pears Mute" "Pears Mute" "Cherries"))
+   (lambda ()
+     (let ((voice-lock-mode t))
+       (emacsvox-todo-test--protect-item t)
+       (emacsvox-test--command-output #'todo-toggle-mark-item 2)
+       (emacsvox-test--command-output #'todo-item-done)
+       (should (= 2 (todo-get-count 'done)))
+       (emacsvox-todo-test--check-items 0)))))
 
 (provide 'emacsvox-todo-mode-tests)

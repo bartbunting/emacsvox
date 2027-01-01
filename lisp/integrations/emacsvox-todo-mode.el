@@ -34,9 +34,50 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'todo-mode)
 
 ;;;   Advice interactive commands:
+
+(defvar emacsvox-todo--moving-from nil
+  "Source buffer while Todo relocates items using their plain text.")
+
+(defun emacsvox-todo--item-text (text start)
+  "Keep the speech marks on a copy of TEXT taken at START."
+  (let* ((end (+ start (length text)))
+         (copy (emacsvox--protect-choice-text text start end)))
+    ;; Preserve an explicit mute without copying search highlights,
+    ;; dates hidden for display or the priority prefix.
+    (dolist (overlay (overlays-in start end))
+      (when (emacsvox-aural-voice-inaudible-p (overlay-get overlay 'personality))
+        (let ((from (- (max start (overlay-start overlay)) start))
+              (to (- (min end (overlay-end overlay)) start)))
+          (when (< from to)
+            (when (eq copy text) (setq copy (copy-sequence text)))
+            (put-text-property from to 'personality 'inaudible copy)
+            (emacsvox--overlay-nonsticky from to '(personality) copy)))))
+    copy))
+
+(defun emacsvox-todo--moving-item (text)
+  "Restore the original speech marks on an item returned as plain TEXT."
+  (if (not (and text (eq emacsvox-todo--moving-from (current-buffer))))
+      text
+    (save-match-data
+      (save-excursion
+        (emacsvox-todo--item-text text (todo-item-start))))))
+
+(defun emacsvox-todo--relocate (original &rest args)
+  "Keep marks when ORIGINAL copies items before deleting them with ARGS."
+  (let ((emacsvox-todo--moving-from (current-buffer)))
+    ;; Todo distinguishes a move within the category from inserting an
+    ;; item by testing whether the priority command was interactive.
+    (if (eq ems--interactive-fn-name 'todo-set-item-priority)
+        (apply #'funcall-interactively original args)
+      (apply original args))))
+
+(advice-add 'todo-item-string :filter-return #'emacsvox-todo--moving-item)
+(dolist (command '(todo-set-item-priority todo-item-done todo-move-item))
+  (advice-add command :around #'emacsvox-todo--relocate))
 
 (defun emacsvox-todo--check-categories (&rest _)
   "Stop before Todo cycles through an entire file of archived categories."
