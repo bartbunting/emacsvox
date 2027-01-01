@@ -771,13 +771,15 @@ and cancellation can remove all remaining controls during interruption."
 
 (defun emacsvox-agent-shell--item-label-at (property position)
   "Return concise visible text for PROPERTY's run at POSITION."
-  (when-let* ((range
-               (emacsvox-agent-shell--property-range-at-position
-                property position)))
-    (emacsvox-agent-shell--nonempty-text
-     (replace-regexp-in-string
-      "[[:space:]\n\r]+" " "
-      (buffer-substring-no-properties (car range) (cdr range))))))
+  (when-let* ((range (emacsvox-agent-shell--property-range-at-position
+                      property position))
+              (text (emacsvox-agent-shell--block-span (car range) (cdr range)))
+              (label (string-trim
+                      (replace-regexp-in-string
+                       "[[:space:]\n\r]+" " "
+                       (emacsvox-agent-shell--plain-text-with-facts text))))
+              ((not (string-empty-p label))))
+    label))
 
 (defun emacsvox-agent-shell--item-help-action-at (position)
   "Return the action described by `help-echo' at POSITION."
@@ -791,17 +793,29 @@ and cancellation can remove all remaining controls during interruption."
               (error nil))))))
     (emacsvox-agent-shell--nonempty-text rendered)))
 
-(defun emacsvox-agent-shell--item-action-sentence (position fallback)
-  "Return a speech-friendly action at POSITION, using FALLBACK if needed."
+(defun emacsvox-agent-shell--item-action-sentence (position fallback &optional image-label)
+  "Return the action at POSITION without repeating IMAGE-LABEL or a URL.
+Use FALLBACK when the renderer does not supply an action."
   (let* ((action
           (or (emacsvox-agent-shell--item-help-action-at position)
               fallback))
          (url (get-text-property position 'agent-shell-markdown-url))
          ;; Upstream includes the destination in link hints.  Keep it visible,
          ;; but speak the action concisely when navigating between links.
-         (action (if (stringp url)
-                     (string-remove-suffix (concat ": " url) action)
-                   action))
+         (action
+          (cond
+           ((stringp url) (string-remove-suffix (concat ": " url) action))
+           ;; A preview's mouse hint can repeat the unmasked file name.
+           ;; Keep a distinct destination for ordinary labelled previews.
+           ((and image-label (string-prefix-p "Open: " action)
+                 (or (equal (string-remove-prefix "Open: " action) image-label)
+                     (when-let* ((range (emacsvox-agent-shell--property-range-at-position
+                                         'display position)))
+                       (not (equal-including-properties
+                             image-label
+                             (buffer-substring-no-properties (car range) (cdr range)))))))
+            "Open")
+           (t action)))
          (verb
           (concat (downcase (substring action 0 1))
                   (substring action 1))))
@@ -857,11 +871,11 @@ Return non-nil when point represents one of those semantic items."
                 (string-remove-suffix
                  "."
                  (emacsvox-agent-shell--item-action-sentence
-                  image-position (if document "open document" "open image")))))
+                  image-position (if document "open document" "open image") label))))
           (setq speech
                 (format "%s, %s. %s; plus, minus, or zero to resize."
                         label (if document "document preview" "image")
-                        (if document (string-remove-suffix (concat ": " label) action) action))))))
+                        action)))))
      ((and (get-text-property position 'agent-shell-markdown-url)
            (emacsvox-agent-shell--image-link-at-p position))
       (let ((label
@@ -874,14 +888,11 @@ Return non-nil when point represents one of those semantic items."
                       label
                       (emacsvox-agent-shell--item-action-sentence
                        position "open image")))))
-     ((when-let* ((url
-                   (get-text-property
-                    position 'agent-shell-markdown-url)))
+     ((when (get-text-property position 'agent-shell-markdown-url)
         (let ((label
                (or
                 (emacsvox-agent-shell--item-label-at
                  'agent-shell-markdown-url position)
-                (emacsvox-agent-shell--nonempty-text url)
                 "Link")))
           (setq speech
                 (concat
@@ -892,7 +903,7 @@ Return non-nil when point represents one of those semantic items."
      ((and (get-text-property position 'agent-shell-markdown-blockquote-rendered)
            (eq (key-binding (kbd "RET")) 'agent-shell-markdown-copy-blockquote-at-point))
       (let ((preview (emacsvox-agent-shell--block-navigation-body-text
-                      (buffer-substring position (line-end-position)))))
+                      (cons position (line-end-position)))))
         (setq speech (concat "Blockquote. Press Return to copy."
                              (when preview (concat " " preview)))))))
     (when speech

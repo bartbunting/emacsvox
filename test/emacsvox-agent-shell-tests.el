@@ -6032,6 +6032,51 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                 (put-text-property start (point) key value)
               (overlay-put (make-overlay start (point)) key value))))))))
 
+(ert-deftest emacsvox-agent-shell-item-navigation-protects-labels-and-quotes ()
+  "Read the visible label once, even if a mouse hint repeats the raw path."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(agent-shell-mode agent-shell-viewport-view-mode))
+    (dolist (kind '(link quote image document))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (setq major-mode mode)
+          (use-local-map (symbol-value (intern (format "%s-map" mode))))
+          (let ((label "Apple Pears Muted Mask Fern Lime")
+                (voice-lock-mode t))
+            (insert "before\n")
+            (pcase kind
+              ('link (insert "[" label "](https://example.invalid/Plum)"))
+              ('quote (insert "> " label))
+              (_ (insert (propertize
+                          label 'display '(image :type png)
+                          'agent-shell-markdown-image-document (eq kind 'document)
+                          'help-echo (concat "Open: " label)))))
+            (insert "\nafter\n")
+            (when (memq kind '(link quote))
+              (agent-shell-markdown-replace-markup :complete t))
+            (setq-local emacsvox-agent-shell--speech-control-active t)
+            (emacsvox-agent-shell-test--mark-words)
+            (cl-letf (((symbol-function 'set-transient-map) #'ignore))
+              (dolist (key (pcase kind
+                             ('link '("n" "p" "l" "L"))
+                             ('quote '("n" "p"))
+                             (_ '(nil))))
+                (goto-char (point-min))
+                (cond ((null key) (forward-line 1))
+                      ((member key '("p" "L")) (goto-char (point-max))))
+                (let* ((command (if key (key-binding (kbd key))
+                                  (lambda () (interactive)
+                                    (emacsvox-agent-shell--semantic-item-feedback))))
+                       (out (unwind-protect (emacsvox-test--command-output command)
+                              (emacsvox-agent-shell--restore-message-filter)))
+                       (wire (car out)))
+                  (emacsvox-test--check-live-only out "Pears")
+                  (should (= 2 (length (split-string wire "Apple"))))
+                  (should (string-search "hidden password" wire))
+                  (should (string-search "Lime" wire))
+                  (should-not (string-match-p "Muted\\|Mask\\|Fern\\|Plum" wire)))))))))))
+
 (ert-deftest emacsvox-agent-shell-block-previews-protect-current-labels-and-bodies ()
   "Keep protected words out of full and shortened navigation records."
   (require 'emacsvox-test-speech)
