@@ -43,6 +43,7 @@
 (require 'org-table "org-table" 'no-error)
 
 (defvar emacsvox-speak-messages)
+(defvar emacsvox--message-presenter)
 
 (defcustom emacsvox-org-table-after-movement-function
   #'emacsvox-org-table-speak-current-element
@@ -250,16 +251,55 @@ even when the header is on another line."
    (emacsvox-org--table-facts 'cell action 'state-changed)
    'state-change icon))
 
-(defun emacsvox-org--present-table-message
-    (action prior-message fallback)
-  "Present an Org table inspection ACTION.
-
-Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
-  (let ((current (emacsvox-org--new-current-message prior-message)))
-    (emacsvox-org--submit-text
-     (or current fallback)
-     (emacsvox-org--table-facts 'cell action 'focus-entered)
-     'inspection)))
+(defun emacsvox-org--table-sum (original arguments)
+  "Keep the speech marks of the numbers summed by ORIGINAL with ARGUMENTS.
+Org first copies a rectangle, then skips headings and other non-numbers.
+Keep marks by cell identity so equal values in other cells stay independent."
+  (let* ((source (current-buffer))
+         (read-field (symbol-function 'org-table-get-field))
+         (parse (symbol-function 'org-table--number-for-summing))
+         (fields (make-hash-table :test #'eq))
+         mask muted
+         (transform kill-transform-function)
+         (kill-transform-function
+          (lambda (text)
+            ;; Org uses the same new string for the kill, message and result.
+            (let ((kill-transform-function transform))
+              (when mask
+                (put-text-property 0 (length text) 'emacsvox-aural--password-source mask text))
+              (when muted
+                (put-text-property 0 (length text) 'personality 'inaudible text))
+              (when (or mask muted)
+                (emacsvox--overlay-nonsticky
+                 0 (length text) '(emacsvox-aural--password-source personality) text))
+              (cond
+               ((not transform) text)
+               ((not (or mask muted)) (funcall transform text))
+               (t
+                (let ((saved (emacsvox--filter-kill
+                              0 (length text) (lambda () (funcall transform text)) text)))
+                  (if (and muted (equal text saved))
+                      (propertize saved 'personality 'inaudible)
+                    saved))))))))
+    (cl-letf (((symbol-function 'org-table-get-field)
+               (lambda (&rest args)
+                 (let* ((field (apply read-field args))
+                        ;; The reader leaves point one character into the field.
+                        (beg (1- (point))) (end (+ beg (length field))))
+                   (when-let* (((eq source (current-buffer))) ((not (cadr args)))
+                               ((< beg end)) ((<= (point-min) beg end (point-max)))
+                               (marks (emacsvox-org--field-protection beg end)))
+                     (puthash field marks fields))
+                   field)))
+              ((symbol-function 'org-table--number-for-summing)
+               (lambda (field)
+                 (let ((number (funcall parse field)))
+                   (when-let* (number (marks (gethash field fields)))
+                     (unless (eq mask 'concealed-text)
+                       (setq mask (or (plist-get marks 'emacsvox-aural--password-source) mask)))
+                     (when (plist-get marks 'personality) (setq muted t)))
+                   number))))
+      (apply #'funcall-interactively original arguments))))
 
 (defun emacsvox-org--edit-table (target original arguments action icon)
   "Report ACTION and ICON at the final cell after interactive TARGET.
@@ -289,11 +329,26 @@ Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
   "Call ORIGINAL with ARGUMENTS for TARGET and read its result or FALLBACK."
   (if (not (eq ems--interactive-fn-name target))
       (apply original arguments)
-    (let ((prior-message (current-message))
-          (emacsvox-speak-messages nil))
-      (prog1 (apply original arguments)
-        (emacsvox-org--present-table-message
-         'table-inspected prior-message fallback)))))
+    (let* ((prior-message (current-message))
+           (emacsvox-speak-messages nil)
+           (sum (eq target 'org-table-sum))
+           notice
+           ;; Most commands return their own message even on a repeat.
+           ;; Sum returns the number and displays a separate yank hint.
+           (emacsvox--message-presenter
+            (if sum (lambda (_args text) (setq notice text))
+              emacsvox--message-presenter))
+           (result (if sum (emacsvox-org--table-sum original arguments)
+                     (apply #'funcall-interactively original arguments))))
+      (emacsvox-org--submit-text
+       (or (and (stringp result) (not (eq target 'orgtbl-ascii-plot))
+                (if (and sum (equal (car kill-ring) result)
+                         (stringp notice) (string-search result notice))
+                    notice
+                  result))
+           (emacsvox-org--new-current-message prior-message) fallback)
+       (emacsvox-org--table-facts 'cell 'table-inspected) 'inspection)
+      result)))
 
 (defun emacsvox-org--present-table-editor-line
     (action occasion &optional icon)

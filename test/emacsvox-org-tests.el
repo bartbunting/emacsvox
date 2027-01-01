@@ -4283,6 +4283,98 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           :org-table-presentation cell)))
       (should (eq (plist-get (cdar submissions) :occasion) 'state-change)))))
 
+(ert-deftest emacsvox-org-table-inspection-repeats-the-result-once ()
+  "Read the actual total, coordinates and toggle state on repeated requests."
+  (dolist (emacsvox-speak-messages '(nil t))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (org-table-overlay-coordinates nil) (org-table-coordinate-overlays nil)
+            (org-table-formula-debug nil))
+        (insert "| Name  | Count |\n|-------+-------|\n| Pears |  1234 |\n| Apple |  3467 |\n")
+        (goto-char (point-min))
+        (search-forward "123")
+        (dolist (step '((org-table-sum "4701") (org-table-sum "4701")
+                        (org-table-field-info "@2$2") (org-table-field-info "@2$2")
+                        (org-table-toggle-coordinate-overlays "on")
+                        (org-table-toggle-coordinate-overlays "off")
+                        (org-table-toggle-formula-debugger "on")
+                        (org-table-toggle-formula-debugger "off")))
+          (ert-info ((format "%S" step))
+            (let ((out (emacsvox-test--command-output (car step))))
+              (should (length= (cadr out) 1))
+              (should (string-search (cadr step) (car out)))
+              (should (equal (car kill-ring) "4701")))))))))
+
+(ert-deftest emacsvox-org-table-sum-uses-only-contributing-cells ()
+  "Carry speech protection to the spoken and copied sum of a rectangle."
+  (dolist (kind '(marked concealed muted outside))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let ((transient-mark-mode t) (voice-lock-mode t)
+            (kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (kill-transform-function #'substring-no-properties))
+        (insert "| 8222 |  125 | 1109 |\n| 9972 | 3467 | Text |\n")
+        (goto-char (point-min))
+        (dolist (word '("8222" "Text"))
+          (goto-char (point-min))
+          (search-forward word)
+          (put-text-property (match-beginning 0) (point)
+                             'emacsvox-aural--password-source 'concealed))
+        (goto-char (point-min))
+        (search-forward "1109")
+        (let ((mark (make-overlay (match-beginning 0) (point))))
+          (pcase kind
+            ('marked (overlay-put mark 'secret t))
+            ('muted (overlay-put mark 'personality 'inaudible))
+            ('concealed
+             (put-text-property (overlay-start mark) (overlay-end mark)
+                                'emacsvox-aural--password-source 'concealed))))
+        (search-backward "125")
+        (push-mark (point) t t)
+        (search-forward "Text")
+        (let* ((out (emacsvox-test--command-output #'org-table-sum))
+               (copied (car kill-ring)))
+          (should (length= (cadr out) 1))
+          (should (equal copied "4701"))
+          (pcase kind
+            ('marked
+             (emacsvox-test--check-live-only out "4701")
+             (should (eq (get-text-property 0 'emacsvox-aural--password-source copied) 'hidden)))
+            ('concealed
+             (should-not (string-search "4701" (prin1-to-string out)))
+             (should (eq (get-text-property 0 'emacsvox-aural--password-source copied)
+                         'concealed-text)))
+            ('muted
+             (should-not (string-search "4701" (car out)))
+             (should (eq (get-text-property 0 'personality copied) 'inaudible)))
+            ('outside
+             (should (string-search "4701" (car out)))
+             (should (string-search "4701" (nth 2 out)))
+             (should-not (get-text-property 0 'emacsvox-aural--password-source copied)))))))))
+
+(ert-deftest emacsvox-org-table-sum-omits-yank-hint-for-unsaved-results ()
+  "Keep the time sum protected and omit a stale yank hint after filtering."
+  (dolist (replacement '(nil "Other"))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let* ((kill-ring (list "Old")) (kill-ring-yank-pointer kill-ring)
+             (interprogram-cut-function nil) (interprogram-paste-function nil)
+             (calls 0)
+             (kill-transform-function (lambda (_text) (cl-incf calls) replacement)))
+        (insert "| First  | 1:40 |\n| Second | 2:24 |\n")
+        (goto-char (point-min))
+        (search-forward "1:40")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (search-forward "2:24")
+        (let ((out (emacsvox-test--command-output #'org-table-sum)))
+          (should (= calls 1))
+          (should (equal (car kill-ring) (or replacement "Old")))
+          (emacsvox-test--check-live-only out "4:04:00")
+          (should-not (string-search "will insert" (car out))))))))
+
 (ert-deftest emacsvox-org-table-inspection-preserves-message ()
   "Table inspection submits Org's informative message through native policy."
   (with-temp-buffer
