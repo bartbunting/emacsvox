@@ -6045,6 +6045,62 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
            (emacsvox-test--check-live-only out "Pears"))
          (should (looking-at-p "[*][*] Note sample Pears")))))))
 
+(ert-deftest emacsvox-org-capture-bookmark-keeps-marks-only-on-the-saved-text ()
+  "Restore marks after a file closes, without marking a replacement note."
+  (dolist (case '(jump later changed refile))
+    (ert-info ((format "Capture bookmark %s" case))
+      (emacsvox-test--org-with-capture
+       (if (eq case 'refile) '(:kill-buffer t :jump-to-captured t) '(:kill-buffer t))
+       (lambda (file)
+         (let ((org-capture-bookmark t)
+               (org-bookmark-names-plist '(:last-capture "Test note"))
+               (bookmark-default-file (concat file ".bookmarks"))
+               (bookmark-alist nil) (bookmark-save-flag nil)
+               (org-refile-last-stored-marker (make-marker))
+               (org-refile-keep nil) (org-log-refile nil)
+               (org-refile-use-cache nil) (org-after-refile-insert-hook nil)
+               (org-refile-history nil) (voice-lock-mode t)
+               (emacsvox-org--closed-capture nil)
+               (emacsvox-org--reopened-capture nil)
+               (org-mode-hook nil))
+           (overlay-put (make-overlay (- (point) 6) (point)) 'personality 'inaudible)
+           (insert " Pears")
+           (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+           (insert "\nFruit")
+           (put-text-property (- (point) 5) (point) 'secret t)
+           (pcase case
+             ('refile
+              (cl-letf (((symbol-function 'org-refile-get-location)
+                         (lambda (&rest _) (list "Existing" file "" 1))))
+                (emacsvox-test--org-command-output #'org-capture-refile)))
+             ('jump
+              (let ((out (emacsvox-test--command-output #'org-capture-finalize '(4))))
+                (emacsvox-test--check-live-only out "Pears")
+                (should-not (string-search "sample" (car out)))))
+             (_
+              (emacsvox-test--org-command-output #'org-capture-finalize)
+              (should-not (find-buffer-visiting file))
+              (should-not (string-search "Pears" (prin1-to-string emacsvox-org--closed-capture)))
+              (when (eq case 'changed)
+                (with-temp-file file (insert "* Existing\n* Note orange Plums\nSeeds\n")))))
+           (let ((out (emacsvox-test--command-output #'org-capture-goto-last-stored)))
+             (should (length= (cadr out) 1))
+             (should (eq (current-buffer) (find-buffer-visiting file)))
+             (should-not (buffer-modified-p))
+             (if (eq case 'changed)
+                 (progn
+                   (should (string-search "orange" (car out)))
+                   (should-not (emacsvox-aural--word-protection (point) (point-max))))
+               (emacsvox-test--check-live-only out "Pears")
+               (should-not (string-search "sample" (car out)))
+               (search-forward "Fruit")
+               (should (eq (emacsvox-aural--word-protection (match-beginning 0) (point))
+                           'hidden))
+               (kill-buffer)
+               (let ((again (emacsvox-test--command-output #'org-capture-goto-last-stored)))
+                 (emacsvox-test--check-live-only again "Pears")
+                 (should-not (string-search "sample" (car again))))))))))))
+
 (ert-deftest emacsvox-org-capture-failed-visit-keeps-the-error ()
   "A saved note can lose its destination before a requested visit."
   (emacsvox-test--org-with-capture

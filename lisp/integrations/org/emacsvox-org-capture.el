@@ -47,18 +47,68 @@
 (defvar emacsvox-org--capture-visit nil
   "During finalization, a marker for a successful visit to the stored note.")
 
+(defvar org-capture-last-stored-marker)
+
+(defvar emacsvox-org--closed-capture nil
+  "Speech marks for the last capture closed before a bookmark visit.
+Keep offsets and a content check in memory without storing the note.")
+
+(defvar emacsvox-org--reopened-capture nil
+  "Org's dead capture marker paired with its position in the reopened file.")
+
+(defun emacsvox-org--remember-capture ()
+  "Remember the last capture's marks when its file closes.
+Org can close a new file before visiting the note in the same command."
+  (when-let* ((id (bound-and-true-p org-capture-last-stored-marker))
+              (marker (if (and (not (marker-buffer id)) (eq id (car emacsvox-org--reopened-capture)))
+                          (cdr emacsvox-org--reopened-capture) id))
+              ((and buffer-file-name (eq (marker-buffer marker) (current-buffer)))))
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char marker)
+        (let* ((start (line-beginning-position))
+               (end (if (and (derived-mode-p 'org-mode) (org-at-heading-p))
+                        (save-excursion (org-end-of-subtree t t) (point))
+                      (line-end-position)))
+               (pos start) spans)
+          (while (< pos end)
+            (let* ((next (next-char-property-change pos end))
+                   (marks (emacsvox-org--field-protection pos next)))
+              (when marks (push (list pos next marks) spans))
+              (setq pos next)))
+          (setq emacsvox-org--reopened-capture nil
+                emacsvox-org--closed-capture
+                (and spans
+                     (list id buffer-file-name start end
+                           (secure-hash 'sha256 (current-buffer) start end) spans))))))))
+
+(defun emacsvox-org--restore-capture-marks ()
+  "Restore speech marks on a matching bookmark visit without editing the file."
+  (when emacsvox-org--closed-capture
+    (pcase-let ((`(,marker ,file ,start ,end ,digest ,spans) emacsvox-org--closed-capture))
+      (when (and (eq marker org-capture-last-stored-marker) (not (marker-buffer marker))
+                 (equal file buffer-file-name) (= start (line-beginning-position))
+                 (<= end (point-max))
+                 (equal digest (secure-hash 'sha256 (current-buffer) start end)))
+        (dolist (span spans) (apply #'emacsvox-org--protect-agenda-field span))
+        (setq emacsvox-org--closed-capture nil
+              emacsvox-org--reopened-capture (cons marker (point-marker)))
+        (add-hook 'kill-buffer-hook #'emacsvox-org--remember-capture nil t)))))
+
 (defun emacsvox--advice-org-capture-goto-last-stored-around (original &rest arguments)
   "Read the last note once, together with the save result when finalizing."
   (if (not (or emacsvox-org--capture-visit
                (ems-interactive-p 'org-capture-goto-last-stored)
                (and (equal current-prefix-arg '(16)) (ems-interactive-p 'org-capture))))
-      (apply original arguments)
+      (prog1 (apply original arguments) (emacsvox-org--restore-capture-marks))
     (let* ((outer (bound-and-true-p emacsvox--message-presenter))
            (emacsvox--message-presenter
             (lambda (args result)
               (or (equal (car args) "This is the last note stored by a capture process")
                   (and outer (funcall outer args result))))))
       (prog1 (apply original arguments)
+        (emacsvox-org--restore-capture-marks)
         (if emacsvox-org--capture-visit
             (set-marker emacsvox-org--capture-visit (point))
           (emacsvox-org--submit-text
@@ -104,7 +154,11 @@ An indirect buffer shares text with its base, but has its own overlays."
           (let ((kill-buffer-hook
                  (cons (lambda ()
                          (when (and base (not org-note-abort) (eq editor (current-buffer)))
-                           (emacsvox-org--capture-mutes)))
+                           (emacsvox-org--capture-mutes)
+                           (setq emacsvox-org--closed-capture nil
+                                 emacsvox-org--reopened-capture nil)
+                           (with-current-buffer base
+                             (add-hook 'kill-buffer-hook #'emacsvox-org--remember-capture nil t))))
                        kill-buffer-hook))
                 (emacsvox--message-presenter
                  (lambda (args result)
