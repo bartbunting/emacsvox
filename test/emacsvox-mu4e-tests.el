@@ -370,5 +370,71 @@
          (should-not (string-search "Pears" (prin1-to-string out)))
          (should-not (string-search "Bella" (car out))))))))
 
+(ert-deftest emacsvox-mu4e-switch-and-close-speak-the-selected-row ()
+  "Read the destination of a switch or close.  A veto keeps the view open."
+  (emacsvox-mu4e-test--with-headers
+   'full
+   (lambda ()
+     (delete-other-windows)
+     (let ((headers (current-buffer)) (mu4e-split-view 'horizontal)
+           (first (mu4e-message-at-point))
+           (view (generate-new-buffer " *mu4e-view-test*")))
+       (unwind-protect
+           (progn
+             (forward-line)
+             (with-current-buffer view
+               (setq-local major-mode 'mu4e-view-mode
+                           mu4e-linked-headers-buffer headers mu4e--view-message first))
+             (set-window-buffer (split-window-below) view)
+             (let ((wire (car (emacsvox-test--command-output 'mu4e-select-other-view))))
+               (should (eq (window-buffer) view))
+               (should (string-search "select-object" wire))
+               (should (string-search "Apples" wire)))
+             (let ((kill-buffer-query-functions (list (lambda () nil))))
+               (should-not (cadr (emacsvox-test--command-output 'mu4e-view-quit)))
+               (should (eq (window-buffer) view)))
+             (let ((wire (car (emacsvox-test--command-output 'mu4e-view-quit))))
+               (should (eq (window-buffer) headers))
+               (should (string-search "close-object" wire))
+               (should (string-search "Pears" wire))
+               (should-not (string-search "Apples" wire))))
+         (when (buffer-live-p view) (kill-buffer view)))))))
+
+(ert-deftest emacsvox-mu4e-quiet-background-and-refused-quit ()
+  "Review a live main buffer only when the command switches to it."
+  (skip-unless emacsvox-mu4e-test--available)
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((main (current-buffer)) (mu4e-main-buffer-name (buffer-name))
+            (mu4e--started t) (mu4e--initialized t) (mu4e-confirm-quit t))
+        (setq-local major-mode 'mu4e-main-mode)
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (should-not (cadr (emacsvox-test--command-output 'mu4e '(4))))
+          (let ((wire (car (emacsvox-test--command-output 'mu4e))))
+            (should (eq (window-buffer) main))
+            (should (string-search "open-object" wire)))
+          (cl-letf (((symbol-function 'y-or-n-p) (lambda (_) nil)))
+            (should-not (cadr (emacsvox-test--command-output 'mu4e-quit)))
+            (should (eq (window-buffer) main))))))))
+
+(ert-deftest emacsvox-mu4e-mail-update-announces-a-new-process-once ()
+  "An update that is already running must not sound like a second launch."
+  (skip-unless emacsvox-mu4e-test--available)
+  (with-temp-buffer
+    (let ((mu4e--update-buffer nil) (mu4e-get-mail-command "true")
+          (mu4e-update-pre-hook nil) (emacsvox-speak-messages nil) process)
+      (unwind-protect
+          (cl-letf (((symbol-function 'mu4e--update-mail-and-index-real)
+                     (lambda (_)
+                       (setq mu4e--update-buffer (current-buffer)
+                             process (make-pipe-process :name "mu4e-test" :noquery t
+                                                        :buffer mu4e--update-buffer)))))
+            (let ((wire (car (emacsvox-test--command-output 'mu4e-update-mail-and-index))))
+              (should (string-search "progress" wire))
+              (should (string-search "Updating mail" wire)))
+            (should-not (cadr (emacsvox-test--command-output 'mu4e-update-mail-and-index))))
+        (when (processp process) (delete-process process))))))
+
 (provide 'emacsvox-mu4e-tests)
 ;;; emacsvox-mu4e-tests.el ends here

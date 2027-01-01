@@ -374,14 +374,40 @@ can return positions or the result of starting a view request."
  '(mu4e-headers-view-message)
  #'emacsvox-mu4e--open-message-feedback)
 
-(defun emacsvox-mu4e--close-feedback (_target)
-  "Announce closing a Mu4e view."
-  (emacsvox-icon 'close-object)
-  (emacsvox-speak-mode-line))
+(declare-function emacsvox-speak--destination "emacsvox-speak-status" (icon &optional all))
 
-(emacsvox-mu4e--register-after-group
- '(mu4e-view-quit mu4e-quit)
- #'emacsvox-mu4e--close-feedback)
+(defconst emacsvox-mu4e--window-commands
+  '(mu4e-select-other-view mu4e-view-quit mu4e~headers-quit-buffer mu4e-quit))
+
+(defun emacsvox-mu4e--destination (icon)
+  "Use ICON with the row or message in the newly selected window."
+  (with-current-buffer (window-buffer)
+    (let ((text
+           (cond ((derived-mode-p 'mu4e-headers-mode)
+                  (or (emacsvox-mu4e--fold-label)
+                      (emacsvox-mu4e--header-text (mu4e-message-at-point t))
+                      (emacsvox-mu4e--footer)))
+                 ((and (derived-mode-p 'mu4e-view-mode)
+                       (not (bound-and-true-p mu4e-loading-mode)))
+                  (emacsvox-mu4e--message-text (mu4e-message-at-point t))))))
+      (if text (emacsvox-mu4e--present text icon 'navigation)
+        (emacsvox-speak--destination icon 'all)))))
+
+(defun emacsvox-mu4e--window-around (original &rest args)
+  "Report actual view changes after ORIGINAL runs with ARGS.
+A confirmation or buffer query can keep the window open."
+  (if-let* ((command (cl-find-if #'ems-interactive-p emacsvox-mu4e--window-commands)))
+      (let ((before (window-buffer)) (window (selected-window)))
+        (prog1 (apply original args)
+          (unless (and (eq before (window-buffer)) (eq window (selected-window)))
+            (emacsvox-mu4e--destination
+             (if (or (eq command 'mu4e-select-other-view)
+                     (and (eq command 'mu4e-quit) (car args)))
+                 'select-object 'close-object)))))
+    (apply original args)))
+
+(dolist (target emacsvox-mu4e--window-commands)
+  (push (list target :around #'emacsvox-mu4e--window-around) emacsvox-mu4e--advice))
 
 (defun emacsvox-mu4e--compose-feedback (target)
   "Announce Mu4e compose command TARGET."
@@ -556,23 +582,49 @@ in the headers buffer, even when the command starts in a message."
   (push (list target :around #'emacsvox--advice-mu4e-mark-execute-all-around)
         emacsvox-mu4e--advice))
 
-(defun emacsvox-mu4e--open-feedback (_target)
-  "Speak the Mu4e main view."
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-mode-line))
+(defun emacsvox-mu4e--main-opened ()
+  "Announce the mu4e main view once it has been displayed."
+  (with-current-buffer (window-buffer)
+    (when (derived-mode-p 'mu4e-main-mode)
+      (emacsvox-speak--destination 'open-object 'all))))
 
-(emacsvox-mu4e--register-after-group
- '(mu4e)
- #'emacsvox-mu4e--open-feedback)
+(defun emacsvox-mu4e--start (original &optional callback)
+  "Follow ORIGINAL's CALLBACK when opening mu4e needs a server reply."
+  (if (and callback (ems-interactive-p 'mu4e))
+      (funcall original (lambda ()
+                          (prog1 (funcall callback)
+                            (emacsvox-mu4e--main-opened))))
+    (funcall original callback)))
 
-(defun emacsvox-mu4e--update-feedback (_target)
-  "Announce a Mu4e mail update."
-  (emacsvox-icon 'progress)
-  (tts-speak "Updating mail"))
+(defun emacsvox-mu4e--open (original &rest args)
+  "Confirm a synchronous switch by ORIGINAL with ARGS.
+On startup the server callback announces the displayed view."
+  (let ((before (window-buffer)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p 'mu4e) (not (car args))
+                 (not (eq before (window-buffer))))
+        (emacsvox-mu4e--main-opened)))))
 
-(emacsvox-mu4e--register-after-group
- '(mu4e-update-mail-and-index)
- #'emacsvox-mu4e--update-feedback)
+(push '(mu4e--start :around emacsvox-mu4e--start) emacsvox-mu4e--advice)
+(push '(mu4e :around emacsvox-mu4e--open) emacsvox-mu4e--advice)
+
+(defun emacsvox-mu4e--update-process ()
+  "Return the process attached to the mail retrieval buffer."
+  (when (buffer-live-p (bound-and-true-p mu4e--update-buffer))
+    (get-buffer-process mu4e--update-buffer)))
+
+(defun emacsvox-mu4e--update (original &rest args)
+  "Announce a newly launched retrieval by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'mu4e-update-mail-and-index))
+      (apply original args)
+    (let ((before (emacsvox-mu4e--update-process)))
+      (prog1 (apply original args)
+        (when-let* ((process (emacsvox-mu4e--update-process))
+                    ((not (eq before process))))
+          (emacsvox-mu4e--present "Updating mail" 'progress 'state-change))))))
+
+(push '(mu4e-update-mail-and-index :around emacsvox-mu4e--update)
+      emacsvox-mu4e--advice)
 
 (defun emacsvox-mu4e--install-advice ()
   "Install advice for Mu4e features loaded so far."
