@@ -326,6 +326,12 @@
       :render
       (:before
        ((:id markdown-edit-cue :kind cue :cue large-movement))))
+     (:id markdown-cut-compatibility
+      :match (:module markdown :event object-changed :occasion edit :kill-ring-result cut)
+      :render (:before (:remove (markdown-edit-cue))))
+     (:id markdown-declined-cut-compatibility
+      :match (:module markdown :event object-changed :occasion edit :kill-ring-result cut-declined)
+      :render (:before (:remove (markdown-edit-cue))))
      ,@(cl-loop
         for (action cue label) in
         '((insert-row open-object "Row inserted")

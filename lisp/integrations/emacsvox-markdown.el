@@ -56,6 +56,8 @@
 ;;;  Silence byte-compiler:
 
 (defvar markdown-mode-map)
+(defvar emacsvox--secret-overlays)
+(declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice" (start end &optional released))
 (defvar markdown-command-needs-filename)
 (defvar markdown-live-preview-currently-exporting)
 (defvar markdown-live-preview-delete-export)
@@ -1457,6 +1459,61 @@ The context command delegates to the same reference and footnote commands."
  (push (list target :around advice-function) emacsvox-markdown--advice))
 
 ;;;  Advice editing/movement commands:
+
+(defvar emacsvox-markdown--cutting nil
+  "Non-nil while a Markdown cut command runs interactively.")
+
+(defun emacsvox-markdown--cut-footnote (original arguments)
+  "Undo a partial footnote cut if ORIGINAL fails with ARGUMENTS."
+  ;; Markdown deletes the marker before finding and deleting the
+  ;; definition.  Undo alone can leave a collapsed speech overlay.
+  (let ((origin (point))
+        (overlays
+         (cl-loop for ov in (overlays-in (point-min) (point-max))
+                  when (or (overlay-get ov 'secret) (overlay-get ov 'personality))
+                  collect (list ov (overlay-start ov) (overlay-end ov)
+                                (alist-get ov (bound-and-true-p emacsvox--secret-overlays)))))
+        done)
+    (unwind-protect
+        (prog1 (atomic-change-group (apply original arguments))
+          (setq done t))
+      (unless done
+        (goto-char origin)
+        (pcase-dolist (`(,overlay ,start ,end ,token) overlays)
+          (unless (and (equal start (overlay-start overlay))
+                       (equal end (overlay-end overlay)))
+            (move-overlay overlay start end)
+            ;; An evaporating overlay gets a new identity on restoration.
+            (when token (emacsvox--refresh-overlay-secrets start end token))))))))
+
+(defun emacsvox-markdown--cut (target original arguments)
+  "Confirm the text removed by interactive TARGET via ORIGINAL and ARGUMENTS."
+  (let* ((direct (ems-interactive-p target))
+         (emacsvox-markdown--cutting (or direct emacsvox-markdown--cutting))
+         (run (if (and emacsvox-markdown--cutting (eq target 'markdown-footnote-kill))
+                  (lambda () (emacsvox-markdown--cut-footnote original arguments))
+                (lambda () (apply original arguments)))))
+    (if (not direct)
+        (funcall run)
+      (let* ((size (buffer-size))
+             (copy (emacsvox--observe-copy run nil nil 'declined))
+             (count (- size (buffer-size))))
+        (when (and (> count 0) (stringp (cdr copy)))
+          (emacsvox--speak-region-result
+           (format "Cut %d character%s" count (if (= count 1) "" "s"))
+           'edit 'deletion 'delete-object 'cut))
+        (car copy)))))
+
+(cl-loop
+ for target in '(markdown-kill-thing-at-point markdown-kill-block
+                 markdown-kill-outline markdown-footnote-kill)
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(defun ,advice-function (original &rest arguments)
+     "Present the Markdown cut by ORIGINAL with ARGUMENTS."
+     (emacsvox-markdown--cut ',target original arguments)))
+ (push (list target :around advice-function) emacsvox-markdown--advice))
 
 (defun emacsvox--advice-markdown-outdent-or-delete-around (original &rest arguments)
   "Present the deletion or outdent made by ORIGINAL with ARGUMENTS."
