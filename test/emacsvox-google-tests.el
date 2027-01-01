@@ -363,5 +363,44 @@ Return the protocol writes and semantic plans for the result."
       (emacsvox-websearch-youtube-search query)
       (should (equal requests (make-list 2 "site%3Ayoutube.com%20Spring%20%2B%20%E6%97%A5"))))))
 
+(ert-deftest emacsvox-google-location-export-respects-the-editor ()
+  "Save and reload locations without replacing edits or claiming a failed save."
+  (require 'emacsvox-test-speech)
+  (ert-with-temp-directory directory
+    (let* ((gmaps-locations-file (expand-file-name "locations.el" directory))
+           (gmaps-location-table (make-hash-table :test #'equal))
+           (gmaps-locations-loaded-p nil)
+           (emacsvox-speak-messages t) (emacsvox-last-message nil)
+           (make-backup-files nil)
+           (editor (find-file-noselect gmaps-locations-file)))
+      (unwind-protect
+          (progn
+            (puthash "Town" (make-gmaps--location :address "Café Street") gmaps-location-table)
+            (with-current-buffer editor (insert ";; Draft\n"))
+            (dolist (reason '("has unsaved edits" "changed on disk"))
+              (let ((wire (car (emacsvox-test--command-output #'gmaps-locations-save))))
+                (should-not (string-search "Saved GMaps Locations" wire))
+                (should-not (string-search "save-object" wire))
+                (when (display-graphic-p) (should (string-search reason wire))))
+              (with-current-buffer editor
+                (should (equal ";; Draft\n" (buffer-string)))
+                (when (buffer-modified-p)
+                  (should-not (file-exists-p gmaps-locations-file))
+                  (save-buffer)
+                  (with-temp-file gmaps-locations-file (insert ";; Newer\n")))))
+            (with-current-buffer editor
+              (revert-buffer t t)
+              (should (equal ";; Newer\n" (buffer-string))))
+            (gmaps-locations-save)
+            (should (buffer-live-p editor))
+            (should-not (buffer-modified-p editor))
+            (let ((gmaps-location-table nil))
+              (gmaps-locations-load)
+              (should gmaps-locations-loaded-p)
+              (should (equal "Café Street"
+                             (gmaps--location-address (gethash "Town" gmaps-location-table))))))
+        (when (buffer-live-p editor)
+          (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

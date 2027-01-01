@@ -131,25 +131,24 @@
 
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 
+(declare-function emacsvox--save-generated-settings "emacsvox-speak" (file generate))
+
 (defun gmaps-locations-save ()
-  "Save GMaps Locations."
+  "Save GMaps locations unless the file has unsaved edits or changed on disk."
   (interactive)
-  
-  (let ((buffer (find-file-noselect gmaps-locations-file))
-        (print-length nil)
-        (print-level nil))
-    (with-current-buffer buffer
-      (erase-buffer)
-      (insert  ";;; Auto-generated.\n\n")
-      (insert "(setq gmaps-location-table\n")
-      (pp gmaps-location-table (current-buffer))
-      (insert ") ;;; set hash table\n\n")
-      (insert "(setq gmaps-locations-loaded-p t)\n")
-      (save-buffer))
-    (when (called-interactively-p 'interactive)
-      (message "Saved GMaps Locations."))
-    (when (featurep 'emacsvox)
-      (emacsvox-icon 'save-object))))
+  (require 'emacsvox-speak)
+  (let ((locations gmaps-location-table))
+    (when (eq t (emacsvox--save-generated-settings
+                 gmaps-locations-file
+                 (lambda ()
+                   (insert ";;; Auto-generated. -*- lexical-binding: t; -*-\n\n"
+                           "(setq gmaps-location-table\n")
+                   (pp locations (current-buffer))
+                   (insert ") ;;; set hash table\n\n(setq gmaps-locations-loaded-p t)\n"))))
+      (when (called-interactively-p 'interactive)
+        (message "Saved GMaps Locations."))
+      (when (featurep 'emacsvox)
+        (emacsvox-icon 'save-object)))))
 
 ;;;  Maps Geo-Coding and Reverse Geo-Coding:
 
