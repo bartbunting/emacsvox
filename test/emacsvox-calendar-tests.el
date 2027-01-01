@@ -336,6 +336,25 @@
             (kill-buffer))))
       (delete-file diary-file))))
 
+(ert-deftest emacsvox-calendar-date-prompt-keeps-point-between-dates ()
+  "Offer the nearest date without moving point, even on cancellation."
+  (emacsvox-test--with-calendar
+   (lambda ()
+     (calendar-goto-date '(2 29 2024))
+     (dolist (position (list (point) (pos-bol) (point-max)))
+       (goto-char position)
+       (pcase-let* ((`(,month ,day ,year) (save-excursion (calendar-cursor-to-nearest-date)))
+                    (expected (format "%04d-%02d-%02d" year month day)))
+         (cl-letf (((symbol-function 'read-from-minibuffer)
+                    (lambda (_prompt initial &rest _) initial)))
+           (should (equal (emacsvox-speak-year-month-date) expected)))
+         (should (= (point) position))
+         (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) (signal 'quit nil))))
+           (should (eq (condition-case nil (emacsvox-speak-year-month-date)
+                         (quit 'cancelled))
+                       'cancelled)))
+         (should (= (point) position)))))))
+
 (ert-deftest emacsvox-calendar-diary-view-reads-only-this-date ()
   "Read each display's result even when the previous page still exists."
   (emacsvox-test--with-calendar

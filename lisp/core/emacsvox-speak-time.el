@@ -238,27 +238,18 @@ See documentation for command run-at-time for details on time-spec."
   (message "Set alarm for %s" time)
   (emacsvox-icon 'button))
 
-;;;  Smart date prompe:
+;;; Date prompts:
 
 (defun emacsvox-speak-collect-date (prompt time-format-string)
-  "Smart date collector.
-Prompts with `prompt'.
-`time-format-string' is format argument for format-time-string.
-This function is sensitive to calendar mode when prompting."
-  (let ((default (format-time-string time-format-string))) ; today is default
-    (when (eq major-mode 'calendar-mode)
-                                        ;get smart default from calendar
-      (let ((date (calendar-cursor-to-nearest-date)))
-        (setq default (format-time-string time-format-string
-                                          (apply 'encode-time 0 0
-                                                 0
-                                                 (cl-second date)
-                                                 (cl-first date)
-                                                 (list (cl-third date)))))))
-    (read-from-minibuffer prompt
-                          default
-                          nil nil nil
-                          default)))
+  "Read a date with PROMPT and format the default with TIME-FORMAT-STRING.
+Offer the nearest date in Calendar without moving point.  Elsewhere
+offer today's date."
+  (let* ((time (when (eq major-mode 'calendar-mode)
+                 (pcase-let ((`(,month ,day ,year)
+                              (save-excursion (calendar-cursor-to-nearest-date))))
+                   (encode-time 0 0 0 day month year))))
+         (default (format-time-string time-format-string time)))
+    (read-from-minibuffer prompt default nil nil nil default)))
 
 (defun emacsvox-speak-read-date-year/month/date ()
   "Return today as yyyy/mm/dd"
