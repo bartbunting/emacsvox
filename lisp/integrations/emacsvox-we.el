@@ -204,17 +204,16 @@ Default is to apply sort-tables.")
    (list
     (ems--read-url)
     (read-from-minibuffer "XPath locator: ")))
-  (read
-   (emacsvox-xslt-url
-    (emacsvox-xslt-get "count-matches.xsl")
-    url
-    (emacsvox-xslt-params-from-xpath locator url)
-    'no-comment)))
+  (let ((result (emacsvox-xslt-url
+                 (emacsvox-xslt-get "count-matches.xsl") url
+                 (emacsvox-xslt-params-from-xpath locator url) 'no-comment)))
+    (unwind-protect (read result)
+      (kill-buffer result))))
 
 (defun emacsvox-we-count-nested-tables (url)
   "Count nested tables in Web page."
   (interactive (list (ems--read-url)))
-  (emacsvox-we-count-matches url "'//table//table'"))
+  (emacsvox-we-count-matches url "//table//table"))
 
 (defun emacsvox-we-count-tables (url)
   "Count  tables in Web page."

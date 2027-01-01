@@ -51,5 +51,19 @@
       (should (equal (nreverse calls)
                      (list (list url) (list url) (list url '(4)) (list url -2)))))))
 
+(ert-deftest emacsvox-we-count-releases-the-transform-on-success-and-error ()
+  "Reading a count consumes its result, even when a count is missing."
+  (dolist (text '("3" ""))
+    (let ((result (generate-new-buffer " *sample count*")))
+      (unwind-protect
+          (progn
+            (with-current-buffer result (insert text) (goto-char (point-min)))
+            (cl-letf (((symbol-function 'emacsvox-xslt-url) (lambda (&rest _) result)))
+              (if (string-empty-p text)
+                  (should-error (emacsvox-we-count-tables "file:///test"))
+                (should (= 3 (emacsvox-we-count-tables "file:///test")))))
+            (should-not (buffer-live-p result)))
+        (when (buffer-live-p result) (kill-buffer result))))))
+
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here

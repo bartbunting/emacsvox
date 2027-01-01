@@ -41,7 +41,6 @@
 (defvar emacsvox-xslt-keep-errors)
 (defvar emacsvox-xslt-options)
 (defvar eww-retrieve-command)
-(defvar modification-flag)
 
 ;;   Required modules:
 
@@ -143,11 +142,11 @@ pipeline. Argument `specs' is a list of elements of the form `(xsl params)'."
         (setq command
               (format
                "%s %s  %s  %s - %s"
-               emacsvox-xslt
+               (shell-quote-argument (or emacsvox-xslt "xsltproc"))
                (or emacsvox-xslt-options "")
                (or parameters "")
-               xsl
-               (unless  emacsvox-xslt-keep-errors " 2>/dev/null ")))
+               (shell-quote-argument xsl)
+               (if emacsvox-xslt-keep-errors "" "2>/dev/null")))
         (shell-command-on-region
          start end
          command
@@ -176,60 +175,51 @@ Region defaults to entire buffer."
     (shell-command-on-region
      start end
      (format "%s %s %s - 2>/dev/null | sort -u"
-             emacsvox-xslt emacsvox-xslt-options xsl)
+             (shell-quote-argument (or emacsvox-xslt "xsltproc"))
+             (or emacsvox-xslt-options "") (shell-quote-argument xsl))
      (current-buffer) 'replace)
     (set-buffer-multibyte t)
     (current-buffer)))
+
+(defun emacsvox-xslt--result (command &optional no-comment replace-nulls)
+  "Collect COMMAND in a fresh buffer and release it on error or quit.
+Honor NO-COMMENT and REPLACE-NULLS for HTML results."
+  (let ((result (generate-new-buffer " *xslt result*"))
+        (coding-system-for-write 'utf-8)
+        (coding-system-for-read 'utf-8)
+        ready)
+    (unwind-protect
+        (with-current-buffer result
+          (shell-command command (current-buffer)
+                         (when emacsvox-xslt-keep-errors "*xslt errors*"))
+          (when replace-nulls
+            (goto-char (point-min))
+            (while (search-forward "\0" nil t)
+              (replace-match " ")))
+          (when (and emacsvox-xslt-keep-errors (get-buffer "*xslt errors*"))
+            (bury-buffer "*xslt errors*"))
+          (unless no-comment
+            (goto-char (point-max))
+            (insert (format "<!--\n %s \n-->\n" command)))
+          (set-buffer-modified-p nil)
+          (goto-char (point-min))
+          (setq ready t)
+          result)
+      (unless ready (kill-buffer result)))))
 
 ;;;###autoload
 (defun emacsvox-xslt-url (xsl url &optional params no-comment)
   "Apply XSLT transformation to url
 and return the results in a newly created buffer. "
-  (let ((result (get-buffer-create " *xslt result*"))
-        (command nil)
-        (parameters (when params
-                      (mapconcat
-                       #'(lambda (pair)
-                           (format "--param %s %s "
-                                   (car pair)
-                                   (cdr pair)))
-                       params
-                       " "))))
-    (setq command
-          (format
-           "curl --silent %s | %s %s --html --novalid %s - %s"
-           url
-           emacsvox-xslt
-           (or parameters "")
-           xsl
-           (unless emacsvox-xslt-keep-errors " 2>/dev/null ")))
-    (with-current-buffer result 
-      (kill-all-local-variables)
-      (erase-buffer)
-      (setq buffer-undo-list  t)
-      (let ((coding-system-for-write 'utf-8)
-            (coding-system-for-read 'utf-8)
-            (buffer-file-coding-system 'utf-8))
-        (shell-command
-         command (current-buffer)
-         (when emacsvox-xslt-keep-errors "*xslt errors*"))
-        (when emacsvox-xslt-nuke-null-char
-          (goto-char (point-min))
-          (while (search-forward
-                  (format "%c" 0)
-                  nil  t)
-            (replace-match " "))))
-      (when (get-buffer  "*xslt errors*")
-        (bury-buffer "*xslt errors*"))
-      (goto-char (point-max))
-      (unless no-comment
-        (insert
-         (format "<!--\n %s \n-->\n"
-                 command)))
-      (setq modification-flag nil)
-      (set-buffer-multibyte t)
-      (goto-char (point-min))
-      result)))
+  (emacsvox-xslt--result
+   (format "curl --silent %s | %s %s --html --novalid %s - %s"
+           (shell-quote-argument url)
+           (shell-quote-argument (or emacsvox-xslt "xsltproc"))
+           (mapconcat (lambda (pair) (format "--param %s %s" (car pair) (cdr pair)))
+                      params " ")
+           (shell-quote-argument xsl)
+           (if emacsvox-xslt-keep-errors "" "2>/dev/null"))
+   no-comment emacsvox-xslt-nuke-null-char))
 
 (defun emacsvox-xslt-pipeline-url (specs url &optional  no-comment)
   "Apply XSLT transformation to url
@@ -249,7 +239,7 @@ part of the libxslt package."
             (format
              "%s %s %s %s %s - 2>/dev/null  "
              (if (= i 0)  "" "|")
-             emacsvox-xslt
+             (shell-quote-argument (or emacsvox-xslt "xsltproc"))
              (or emacsvox-xslt-options "")
              (mapconcat
               #'(lambda (pair)
@@ -257,7 +247,7 @@ part of the libxslt package."
                           (car pair) (cdr pair)))
               (emacsvox-xslt-params-from-xpath (cl-second s) url)
               "")
-             (cl-first s)))))
+             (shell-quote-argument (cl-first s))))))
     (with-silent-modifications
       (with-current-buffer result 
         (let ((coding-system-for-write 'utf-8)
@@ -285,42 +275,17 @@ part of the libxslt package."
 (defun emacsvox-xslt-xml-url (xsl url &optional params)
   "Apply XSLT transformation to XML url
 and return the results in a newly created buffer. "
-  (let ((result (get-buffer-create " *xslt result*"))
-        (command nil)
-        (parameters
-         (when params
-           (mapconcat
-            #'(lambda (pair)
-                (format "--param %s %s " (car pair) (cdr pair)))
-            params " "))))
-    (setq command
-          (format
-           "%s %s --novalid %s '%s' %s"
-           emacsvox-xslt
-           (or parameters "")
-           xsl url
-           (unless emacsvox-xslt-keep-errors " 2>/dev/null ")))
-    (save-current-buffer
-      (set-buffer result)
-      (kill-all-local-variables)
-      (erase-buffer)
-      (let ((coding-system-for-write 'utf-8)
-            (coding-system-for-read 'utf-8)
-            (buffer-file-coding-system 'utf-8))
-        (shell-command
-         command (current-buffer)
-         (when emacsvox-xslt-keep-errors
-           "xslt errors*")))
-      (when (get-buffer  "*xslt errors*")
-        (bury-buffer "*xslt errors*"))
-      (goto-char (point-max))
-      (insert
-       (format "<!--\n %s \n-->\n"
-               command))
-      (setq modification-flag nil)
-      (goto-char (point-min))
-      (set-buffer-multibyte t)
-      result)))
+  (emacsvox-xslt--result
+   (format "%s %s --novalid %s %s %s"
+           (shell-quote-argument (or emacsvox-xslt "xsltproc"))
+           (mapconcat (lambda (pair) (format "--param %s %s" (car pair) (cdr pair)))
+                      params " ")
+           (shell-quote-argument xsl)
+           (shell-quote-argument url)
+           (if emacsvox-xslt-keep-errors "" "2>/dev/null"))
+   ;; Text output also supplies playlists.  Never add the command or
+   ;; feed address as extra entries.
+   t))
 
 ;;; handle charent
 (defvar emacsvox-xslt-charent-alist
@@ -344,6 +309,23 @@ and return the results in a newly created buffer. "
 
 ;;;  interactive commands:
 
+(declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
+(declare-function emacsvox-eww--read-first-window "emacsvox-eww")
+
+(defun emacsvox-xslt--preview (&optional speak)
+  "Open this transformed buffer in EWW and optionally SPEAK the first window.
+Read the local preview before its temporary file goes away."
+  (let ((eww-retrieve-command nil) (emacsvox-we-xsl-p nil)
+        (browse-url-browser-function 'eww-browse-url)
+        (browse-url-new-window-flag (or (buffer-live-p (get-buffer "*eww*"))
+                                        browse-url-new-window-flag)))
+    (if speak
+        (progn
+          (require 'emacsvox-eww)
+          (emacsvox-eww--browse-with-reader
+           (lambda () (emacsvox-eww--read-first-window)) nil t))
+      (browse-url-of-buffer))))
+
 ;;;###autoload
 (defun emacsvox-xslt-view-file(style file)
   "Transform `file' using `style' and preview via browse-url."
@@ -353,19 +335,13 @@ and return the results in a newly created buffer. "
     (read-file-name "File:")))
   
   (with-temp-buffer
-    (let ((browse-url-browser-function  'eww-browse-url)
-          (coding-system-for-read 'utf-8)
+    (let ((coding-system-for-read 'utf-8)
           (coding-system-for-write 'utf-8)
           (buffer-file-coding-system 'utf-8))
-      (insert-file-contents file)
-      (shell-command
-       (format
-        "%s   --novalid --nonet --param base %s  %s  \"%s\"  2>/dev/null"
-        emacsvox-xslt 
-        (format "\"'file://%s'\"" file)
-        style file)
-       (current-buffer) 'replace)
-      (browse-url-of-buffer))))
+      (call-process (or emacsvox-xslt "xsltproc") nil '(t nil) nil
+                    "--novalid" "--nonet" "--stringparam" "base"
+                    (browse-url-file-url (expand-file-name file)) style file)
+      (emacsvox-xslt--preview))))
 ;;;###autoload
 (defun emacsvox-xslt-view-rss-file (file)
   "View RSS file."
@@ -405,23 +381,15 @@ and return the results in a newly created buffer. "
     (emacsvox-xslt-read)
     (ems--read-url)
     current-prefix-arg))
-  (let ((browse-url-browser-function  'eww-browse-url)
-        (src-buffer
-         (emacsvox-xslt-xml-url
-          style
-          url
-          (list
-           (cons "base"
-                 (format "\"'%s'\""
-                         url))))))
-    (when (called-interactively-p 'interactive) (emacsvox-eww-autospeak))
-    (save-current-buffer
-      (set-buffer src-buffer)
-      (when unescape-charent
-        (emacsvox-xslt-unescape-charent (point-min) (point-max)))
-      (emacsvox-xslt-without-xsl
-       (browse-url-of-buffer)))
-    (kill-buffer src-buffer)))
+  (let ((result (emacsvox-xslt-xml-url
+                 style url (list (cons "base" (format "\"'%s'\"" url)))))
+        (speak (called-interactively-p 'interactive)))
+    (unwind-protect
+        (with-current-buffer result
+          (when unescape-charent
+            (emacsvox-xslt-unescape-charent (point-min) (point-max)))
+          (emacsvox-xslt--preview speak))
+      (when (buffer-live-p result) (kill-buffer result)))))
 
 (defun emacsvox-xslt-view-region (style start end &optional unescape-charent)
   "Browse XML region with specified XSL style."
@@ -439,12 +407,7 @@ and return the results in a newly created buffer. "
       (emacsvox-xslt-region style (point-min) (point-max) nil t)
       (when unescape-charent
         (emacsvox-xslt-unescape-charent (point-min) (point-max)))
-      ;; Read the local preview before its temporary file goes away.
-      (let ((eww-retrieve-command nil) (emacsvox-we-xsl-p nil)
-            (browse-url-browser-function 'eww-browse-url)
-            (browse-url-new-window-flag (or (buffer-live-p (get-buffer "*eww*"))
-                                            browse-url-new-window-flag)))
-        (browse-url-of-buffer)))))
+      (emacsvox-xslt--preview))))
 
 (provide 'emacsvox-xslt)
 

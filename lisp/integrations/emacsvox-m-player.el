@@ -1720,10 +1720,9 @@ As the default, use current position."
          (buffer (find-file-noselect file)))
     (message "Retrieving playlist.")
     (with-current-buffer buffer
-      (insert-buffer-substring
-       (emacsvox-xslt-xml-url
-        (emacsvox-xslt-get "rss2m3u.xsl")
-        rss-url))
+      (let ((result (emacsvox-xslt-xml-url (emacsvox-xslt-get "rss2m3u.xsl") rss-url)))
+        (unwind-protect (insert-buffer-substring result)
+          (kill-buffer result)))
       (save-buffer))
     (emacsvox-m-player file 'playlist)))
 

@@ -1245,17 +1245,26 @@ Make sure it's downloaded and unpacked first."
      emacsvox-we-xsl-filter
      url
      (emacsvox-xslt-params-from-xpath
-      (format "//*[@id=\"%s\"]" id) url))))
+      (format "//*[@id=\"%s\"]" id) url)
+     'no-comment)))
+
+(declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
+(declare-function emacsvox-eww--read-first-window "emacsvox-eww")
+
+(defun emacsvox-bookshare--browse-extract (result)
+  "Read only the page opened for RESULT and release its source buffer."
+  (unwind-protect
+      (with-current-buffer result
+        (require 'emacsvox-eww)
+        (let ((browse-url-browser-function emacsvox-bookshare-browser-function))
+          (emacsvox-eww--browse-with-reader
+           (lambda () (emacsvox-eww--read-first-window)) nil t)))
+    (when (buffer-live-p result) (kill-buffer result))))
 
 (defun emacsvox-bookshare-extract-and-view (url)
   "Extract content referred to by link under point, and render via the browser."
   (interactive "sURL: ")
-  (let ((result (emacsvox-bookshare-extract-xml url))
-        (browse-url-browser-function emacsvox-bookshare-browser-function))
-    (save-current-buffer
-      (set-buffer result)
-      (emacsvox-eww-autospeak)
-      (browse-url-of-buffer))))
+  (emacsvox-bookshare--browse-extract (emacsvox-bookshare-extract-xml url)))
 
 (defun emacsvox-bookshare-view-page-range (url)
   "Play pages in specified page range from URL."
@@ -1269,13 +1278,8 @@ Make sure it's downloaded and unpacked first."
            (substring url 7)
            (list
             (cons "start" (format "'%s'" start))
-            (cons "end" (format "'%s'" end)))))
-         (browse-url-browser-function emacsvox-bookshare-browser-function))
-    (save-current-buffer
-      (set-buffer result)
-      (emacsvox-eww-autospeak)
-      (browse-url-of-buffer))
-    (kill-buffer result)))
+            (cons "end" (format "'%s'" end))))))
+    (emacsvox-bookshare--browse-extract result)))
 
 (defun emacsvox-bookshare-view (directory)
   "View book in specified directory."
@@ -1413,7 +1417,6 @@ Useful for fulltext search in a book."
             ))))))
   (emacsvox-bookshare--open-eww directory nil))
 
-(declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
 (declare-function emacsvox-eww--read-mark "emacsvox-eww")
 
 (defun emacsvox-bookshare--open-eww (directory position)

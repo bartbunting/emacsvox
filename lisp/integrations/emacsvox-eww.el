@@ -1160,18 +1160,16 @@ A row can disappear from an old display while the bookmark remains."
 
 ;;;  web-pre-process
 
+(defun emacsvox-eww--read-first-window ()
+  "Apply the reading policy and speak the first windowful."
+  (setq emacsvox-we-xpath-filter emacsvox-we-paragraphs-xpath-filter)
+  (tts-apply-punctuation-mode-policy)
+  (emacsvox-speak-windowful))
+
 ;;;###autoload
 (defun emacsvox-eww-autospeak()
   "Setup post process hook to speak the first windowful . "
-  (add-hook
-   'emacsvox-eww-post-hook
-   #'(lambda nil
-       
-       (setq emacsvox-we-xpath-filter
-             emacsvox-we-paragraphs-xpath-filter)
-       (tts-apply-punctuation-mode-policy)
-       (emacsvox-speak-windowful))
-   'at-end))
+  (add-hook 'emacsvox-eww-post-hook #'emacsvox-eww--read-first-window 'at-end))
 
 ;;;###autoload
 (defvar emacsvox-eww-pre-process-hook nil
