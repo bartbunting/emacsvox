@@ -223,16 +223,23 @@ partial trusted-status word."
       "tags"))))
 
 (defun emacsvox-notmuch--search-column (field)
-  "Find the printed bounds of FIELD on the current search row."
-  (let ((faces (pcase field
-                 ('authors '(notmuch-search-matching-authors notmuch-search-non-matching-authors))
-                 ('subject '(notmuch-search-subject))
-                 ('tags '(notmuch-tag-face))
-                 ('date '(notmuch-search-date))
-                 ('count '(notmuch-search-count))))
-        (pos (notmuch-search-result-beginning))
-        (end (notmuch-search-result-end))
-        first last)
+  "Find the printed bounds of FIELD on the current Search or Tree row."
+  (let* ((tree (eq major-mode 'notmuch-tree-mode))
+         (faces (if tree
+                    (pcase field
+                      ('authors '(notmuch-tree-match-author-face notmuch-tree-no-match-author-face))
+                      ('subject '(notmuch-tree-match-subject-face notmuch-tree-no-match-subject-face))
+                      ('tags '(notmuch-tree-match-tag-face notmuch-tree-no-match-tag-face))
+                      ('date '(notmuch-tree-match-date-face notmuch-tree-no-match-date-face)))
+                  (pcase field
+                    ('authors '(notmuch-search-matching-authors notmuch-search-non-matching-authors))
+                    ('subject '(notmuch-search-subject))
+                    ('tags '(notmuch-tag-face))
+                    ('date '(notmuch-search-date))
+                    ('count '(notmuch-search-count)))))
+         (pos (if tree (pos-bol) (notmuch-search-result-beginning)))
+         (end (if tree (pos-eol) (notmuch-search-result-end)))
+         first last)
     (while (and faces pos end (< pos end))
       (let ((next (next-single-property-change pos 'face nil end))
             (face (get-text-property pos 'face)))

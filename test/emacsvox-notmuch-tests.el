@@ -4680,6 +4680,75 @@ the original view and CHECK with the opening feedback in the draft."
                                              (car plans)) :events)))
                   (should (string-search label history)))))))))))
 
+(ert-deftest emacsvox-notmuch-tree-feedback-protects-the-row-and-its-own-parent ()
+  "Match a reply to its actual parent, including a sender clipped in the display."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let ((inhibit-read-only t) (notmuch-tree-target-msg "found")
+            (voice-lock-mode t)
+            (emacsvox-notmuch-search-result-fields '(authors subject)))
+        (cl-labels ((row (id name)
+                      (list :id id :match t :date_relative "today"
+                            :headers (list :From (concat name " <x@example.org>")
+                                           :Subject "Basket Pears"))))
+          (notmuch-tree-insert-forest
+           (list (list (list (row "first" "Amy AppletreeVeryLongName")
+                             (list (list (row "a" "Dan Orange"))
+                                   (list (row "b" "Clare Olive")))))
+                 (list (list (row "second" "Amy AppletreeVeryLongName")
+                             (list (list (row "c" "Jack Brown"))))))))
+        (goto-char (point-min))
+        (dolist (word '("Apple" "Pears" "Orange" "Olive"))
+          (search-forward word)
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+        (goto-char (point-min))
+        (search-forward "Clare")
+        (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+        (goto-char (point-min))
+        (let ((out (emacsvox-test--command-output 'notmuch-tree-next-message)))
+          (emacsvox-test--check-live-only out "Orange")
+          (emacsvox-test--check-live-only out "Apple"))
+        (let ((out (emacsvox-test--command-output 'notmuch-tree-next-message)))
+          (should-not (string-search "Clare" (car out)))
+          (emacsvox-test--check-live-only out "Olive")
+          (emacsvox-test--check-live-only out "Apple"))
+        (emacsvox-test--command-output 'notmuch-tree-next-message)
+        (should (string-search
+                 "Appletree" (nth 2 (emacsvox-test--command-output 'notmuch-tree-next-message))))
+        (goto-char (point-min))
+        (forward-line 1)
+        (let ((out (emacsvox-test--command-output 'notmuch-tree-prev-message)))
+          (emacsvox-test--check-live-only out "Apple")
+          (emacsvox-test--check-live-only out "Pears"))))))
+
+(ert-deftest emacsvox-notmuch-tree-flat-list-protects-matching-columns ()
+  "A repeated word in another field or on a different flat row stays independent."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (with-temp-buffer
+    (notmuch-tree-mode)
+    (setq-local notmuch-tree-unthreaded t)
+    (let ((inhibit-read-only t) (notmuch-tree-target-msg "found")
+          (emacsvox-notmuch-search-result-fields '(authors subject)))
+      (notmuch-tree-insert-forest
+       '((((:id "a" :match t :date_relative "today"
+            :headers (:From "Beth Green <a@example.org>" :Subject "Pears"))))
+         (((:id "b" :match t :date_relative "today"
+            :headers (:From "Red Berry <b@example.org>" :Subject "Red Apples"))))))
+      (goto-char (point-min))
+      (dolist (word '("Berry" "Apples"))
+        (search-forward word)
+        (put-text-property (match-beginning 0) (point) 'secret t))
+      (goto-char (point-min))
+      (let ((out (emacsvox-test--command-output 'notmuch-tree-next-message)))
+        (emacsvox-test--check-live-only out "Berry")
+        (emacsvox-test--check-live-only out "Apples")
+        (should (string-search "Red" (nth 2 out)))))))
+
 (ert-deftest emacsvox-notmuch-tree-unthreaded-navigation ()
   "The flat list uses actual status, sender and subject without tree levels."
   (require 'emacsvox-test-speech)

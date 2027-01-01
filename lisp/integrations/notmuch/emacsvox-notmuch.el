@@ -835,7 +835,7 @@ contains a named MIME attachment, add an attachment cue alongside speech."
 (require 'emacsvox-notmuch-show)
 
 (defun emacsvox-notmuch--search-fields (&optional fields)
-  "Return the displayed ranges of FIELDS on the current Search row."
+  "Return the displayed ranges of FIELDS on the current Search or Tree row."
   (let (result)
     (dolist (field (or fields '(authors subject date count tags)) result)
       (when-let* ((range (emacsvox-notmuch--search-column field)))
@@ -1122,6 +1122,18 @@ before its separate error process closes the diagnostics buffer."
 (push '(notmuch-tree-insert-tree :around emacsvox-notmuch--tree-insert-around)
       emacsvox-notmuch--advice)
 
+(defun emacsvox-notmuch--tree-field (text field)
+  "Keep marks on FIELD in the current Tree row when speaking TEXT."
+  (if-let* (text (bounds (car (emacsvox-notmuch--search-fields (list field)))))
+      (let* ((beg (nth 1 bounds)) (end (nth 2 bounds)) (width (- end beg)))
+        ;; Tree clips the author to the column width, even inside a word.
+        (if (and (< width (length text))
+                 (string-prefix-p (buffer-substring-no-properties beg end) text))
+            (concat (emacsvox-notmuch--protect-field (substring text 0 width) beg end)
+                    (substring text width))
+          (emacsvox-notmuch--protect-field text beg end)))
+    text))
+
 (defun emacsvox-notmuch--tree-sender (from)
   "Return the spoken name from FROM when authors are enabled in list summaries."
   (when (memq 'authors emacsvox-notmuch-search-result-fields)
@@ -1136,6 +1148,23 @@ before its separate error process closes the diagnostics buffer."
   ;; The final two elements draw the node itself, even on an independent root.
   (when-let* ((path (plist-get message :tree-status)))
     (- (length path) 2)))
+
+(defun emacsvox-notmuch--tree-parent (message)
+  "Read the parent author of MESSAGE using that row's marks."
+  (when-let* ((from (plist-get message :emacsvox-reply-to))
+              (name (emacsvox-notmuch--tree-sender from)))
+    (save-excursion
+      (save-restriction
+        (widen)
+        (let ((depth (emacsvox-notmuch--tree-depth message)) (row message))
+          (while (and depth (>= (or (emacsvox-notmuch--tree-depth row) -1) depth)
+                      (zerop (forward-line -1)))
+            (setq row (notmuch-tree-get-message-properties)))
+          (if (and depth (equal (1- depth) (emacsvox-notmuch--tree-depth row))
+                   (eq (plist-get row :emacsvox-root) (plist-get message :emacsvox-root))
+                   (equal (plist-get (plist-get row :headers) :From) from))
+              (emacsvox-notmuch--tree-field name 'authors)
+            name))))))
 
 (defun emacsvox-notmuch--tree-describe (text message)
   "Add tree entry and depth cues to TEXT for MESSAGE and remember this row."
@@ -1190,9 +1219,10 @@ before its separate error process closes the diagnostics buffer."
   (when (eq major-mode 'notmuch-tree-mode)
     (if-let* ((message (notmuch-tree-get-message-properties)))
         (let* ((headers (plist-get message :headers))
-               (sender (emacsvox-notmuch--tree-sender (plist-get headers :From)))
+               (sender (emacsvox-notmuch--tree-field
+                        (emacsvox-notmuch--tree-sender (plist-get headers :From)) 'authors))
                (kind (plist-get message :emacsvox-reply-kind))
-               (parent (emacsvox-notmuch--tree-sender (plist-get message :emacsvox-reply-to)))
+               (parent (emacsvox-notmuch--tree-parent message))
                (state (unless notmuch-tree-unthreaded
                         (emacsvox-notmuch--tree-branch-state message)))
                (context
@@ -1202,7 +1232,8 @@ before its separate error process closes the diagnostics buffer."
                  ((eq kind 'sibling) (if sender "another reply" "Another reply"))
                  (kind (if sender "reply" "Reply"))
                  ((memq 'subject emacsvox-notmuch-search-result-fields)
-                  (emacsvox-notmuch--format-show-field 'subject message))))
+                  (emacsvox-notmuch--tree-field
+                   (emacsvox-notmuch--format-show-field 'subject message) 'subject))))
                (row (string-join
                      (delq nil (list (or sender (unless context "Message")) context state))
                      emacsvox-notmuch-search-field-separator)))
