@@ -292,25 +292,43 @@ plain names and may list the categories in a different order."
 (defconst emacsvox-todo--moves
   '(todo-next-item todo-previous-item todo-forward-category
     todo-backward-category todo-jump-to-category todo-jump-to-archive-category
-    todo-find-archive todo-go-to-source-item))
+    todo-find-archive todo-go-to-source-item todo-show todo-show-categories-table
+    todo-next-button todo-previous-button todo-lower-category todo-raise-category
+    todo-set-category-number todo-sort-categories-alphabetically-or-numerically
+    todo-sort-categories-by-todo todo-sort-categories-by-diary
+    todo-sort-categories-by-done todo-sort-categories-by-archived))
+
+(defun emacsvox-todo--table-focus ()
+  "Read the selected sort button or category with its counts."
+  (when-let* ((button (button-at (point))))
+    (emacsvox-aural--submit-button-movement
+     (button-start button) (button-end button) 'todo-mode
+     '(:role button :events (focus-entered)))))
 
 (defun emacsvox-todo--navigate (original &rest args)
   "Read the destination when ORIGINAL with ARGS moves to a task or category."
   (let ((command ems--interactive-fn-name))
-    (if (not (memq command emacsvox-todo--moves))
+    (if (not (or (memq command emacsvox-todo--moves)
+                 (and (eq command 'push-button) (eq major-mode 'todo-categories-mode))))
         (apply original args)
       (ems-interactive-p command)
-      (let ((buffer (current-buffer)) (start (point)))
+      (let ((buffer (current-buffer)) (start (point))
+            (tick (buffer-chars-modified-tick)))
         (prog1 (apply original args)
           ;; A jump to another file can leave the calling buffer current.
           (with-current-buffer (window-buffer)
-            (when (and (memq major-mode
-                             '(todo-mode todo-archive-mode todo-filtered-items-mode))
-                       (or (/= start (point)) (not (eq buffer (current-buffer)))))
-              (emacsvox-todo--row
-               'select-object (not (memq command '(todo-next-item todo-previous-item)))))))))))
+            (let ((moved (or (/= start (point)) (not (eq buffer (current-buffer))))))
+              (cond
+               ((eq major-mode 'todo-categories-mode)
+                (when (or moved (/= tick (buffer-chars-modified-tick)))
+                  (emacsvox-todo--table-focus)))
+               ((and moved (memq major-mode
+                                 '(todo-mode todo-archive-mode todo-filtered-items-mode)))
+                (emacsvox-todo--row
+                 'select-object
+                 (not (memq command '(todo-next-item todo-previous-item)))))))))))))
 
-(dolist (command emacsvox-todo--moves)
+(dolist (command (cons 'todo-display-sorted emacsvox-todo--moves))
   (advice-add command :around #'emacsvox-todo--navigate))
 
 (defun emacsvox--advice-todo-save-after (&rest _)

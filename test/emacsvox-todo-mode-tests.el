@@ -359,4 +359,32 @@
          (emacsvox-test--check-live-only out "Peach")
          (should (string-search "1" (nth 2 out))))))))
 
+(ert-deftest emacsvox-todo-table-focus-and-activation-read-one-destination ()
+  "Read just the selected heading, a complete category row and its task."
+  (emacsvox-todo-test--with-file
+   '(("Orchard" "Apples") ("Peach" "Limes") ("Bare"))
+   (lambda ()
+     (let ((source (current-buffer)))
+       (emacsvox-todo-test--protect-heading "Peach")
+       (let ((out (emacsvox-test--command-output #'todo-show-categories-table)))
+         (should (string-search "Category" (car out)))
+         (should-not (string-search "Diary" (car out))))
+       (let ((out (emacsvox-test--command-output #'todo-next-button)))
+         (should (string-search "Todo" (car out)))
+         (should-not (string-search "Category" (car out))))
+       (should (string-search "Category"
+                              (car (emacsvox-test--command-output #'todo-previous-button))))
+       (let ((out (emacsvox-test--command-output #'todo-next-button 6)))
+         (emacsvox-test--check-live-only out "Peach")
+         (should (string-search "2" (nth 2 out))))
+       (dolist (command '(todo-lower-category todo-raise-category))
+         (let ((out (emacsvox-test--command-output command)))
+           (emacsvox-test--check-live-only out "Peach")
+           (should (= 1 (length (cadr out))))))
+       (let ((out (emacsvox-test--command-output #'push-button)))
+         (should (eq source (window-buffer)))
+         (emacsvox-test--check-live-only out "Peach")
+         (should (string-search "Limes" (car out)))
+         (should (= 1 (length (cadr out)))))))))
+
 (provide 'emacsvox-todo-mode-tests)
