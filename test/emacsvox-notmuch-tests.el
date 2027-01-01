@@ -2729,6 +2729,40 @@ Return the beginning of the inserted row."
                            "original")))
         (delete-file file)))))
 
+(ert-deftest emacsvox-notmuch-view-part-discards-inline-output ()
+  "A viewer fallback into Notmuch's temporary buffer never counts as a view."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let* ((button (emacsvox-notmuch-test--insert-part-row 2))
+           (notmuch-show-part-button-default-action 'notmuch-show-view-part)
+           (mm-enable-external nil)
+           (display (symbol-function 'mm-display-part))
+           temporary)
+      (put-text-property (button-start button) (button-end button) :notmuch-part
+                         '(:filename "notes.txt" :computed-type "text/plain"))
+      (goto-char (button-start button))
+      (cl-letf (((symbol-function 'notmuch-show-current-part-handle)
+                 (lambda (&rest _)
+                   (let ((content (generate-new-buffer " *Attachment*")))
+                     (with-current-buffer content (insert "Contents"))
+                     (mm-make-handle content '("text/plain") nil nil
+                                     '(attachment (filename . "notes.txt"))))))
+                ((symbol-function 'mailcap-mime-info) #'ignore)
+                ((symbol-function 'mm-display-external)
+                 (lambda (&rest _) (ert-fail "Unexpected external viewer")))
+                ((symbol-function 'mm-display-part)
+                 (lambda (&rest args)
+                   (setq temporary (current-buffer))
+                   (prog1 (apply display args)
+                     (should (string-search "Contents" (buffer-string)))))))
+        (dolist (command '(notmuch-show-view-part push-button))
+          (setq temporary nil)
+          (let ((out (emacsvox-test--command-output command)))
+            (should (bufferp temporary))
+            (should-not (buffer-live-p temporary))
+            (should-not (string-search "Opened" (car out)))
+            (should-not (string-search "open-object" (car out)))))))))
+
 (ert-deftest emacsvox-notmuch-view-part-falls-back-to-saving ()
   "Use the actual save result when a viewer is unavailable or disabled."
   (require 'emacsvox-advice)
