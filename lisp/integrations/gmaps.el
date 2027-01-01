@@ -67,6 +67,7 @@
           (const :tag "None" nil)
           (string :value ""))
   :group 'gmaps)
+(put 'gmaps-api-key 'emacsvox-sensitive t)
 
 ;;;  Address Structure 
 

@@ -750,16 +750,18 @@ Follow the link to `forward-char' on this line."
   (require 'emacsvox-test-speech)
   (require 'help-fns)
   (require 'emacsvox-bookshare)
+  (require 'gmaps)
   (save-window-excursion
     (let ((old (get-buffer (help-buffer)))
-          (variable 'emacsvox-bookshare-api-key)
           (emacsvox-speak-messages nil) (help-window-select nil)
           (help-enable-variable-value-editing t))
       (when old (with-current-buffer old (rename-buffer " *old help*" t)))
       (unwind-protect
           (with-temp-buffer
-            (let ((source (current-buffer)))
-              (dolist (value '(nil "" "SyntheticBookKey"))
+            (cl-loop
+             with source = (current-buffer)
+             for variable in '(emacsvox-bookshare-api-key gmaps-api-key) do
+              (dolist (value '(nil "" "SyntheticTestKey"))
                 (cl-progv (list variable) (list value)
                   (describe-variable variable source)
                   (with-current-buffer (help-buffer)
@@ -775,13 +777,13 @@ Follow the link to `forward-char' on this line."
                       (should (equal (cadr edit) value))
                       (should (eq (nth 2 edit) source))
                       (should (eq (key-binding "e") 'help-fns-edit-variable))
-                      (when (equal value "SyntheticBookKey")
+                      (when (equal value "SyntheticTestKey")
                         (emacsvox-test--check-live-only
                          (emacsvox-test--command-output #'emacsvox-speak-line) value))
                       (should (string-search "help-fns--edit-variable" report))
-                      (should-not (string-search "SyntheticBookKey"
+                      (should-not (string-search "SyntheticTestKey"
                                                  (emacsvox-aural--feedback-copy report)))
-                      (should-not (string-search "SyntheticBookKey"
+                      (should-not (string-search "SyntheticTestKey"
                                                  (prin1-to-string
                                                   (emacsvox-aural--replay-copy line))))))))))
         (when-let* ((help (get-buffer (help-buffer)))) (kill-buffer help))
