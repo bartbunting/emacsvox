@@ -153,29 +153,26 @@ Customize this to live on your local disk."
     ("&apos;" . "'") ("&amp;" . "&"))
   "Alist of HTML character entities to unescape.")
 
+(defun g--replace-html-entities (start end pairs)
+  "Replace each source in PAIRS once between START and END."
+  (save-excursion
+    (save-match-data
+      (save-restriction
+        (narrow-to-region start end)
+        (goto-char (point-min))
+        (let ((case-fold-search nil)
+              (pattern (regexp-opt (mapcar #'car pairs))))
+          (while (re-search-forward pattern nil t)
+            (replace-match (cdr (assoc (match-string-no-properties 0) pairs)) t t)))))))
+
 (defun g-html-unescape-region (start end)
   "Unescape HTML entities."
-  
-  (save-excursion
-    (cl-loop for entry in g-html-charent-alist
-             do
-             (let ((entity (car  entry))
-                   (replacement (cdr entry)))
-               (goto-char start)
-               (while (search-forward entity end t)
-                 (replace-match replacement nil t))))))
+  (g--replace-html-entities start end g-html-charent-alist))
 
 (defun g-html-escape-region (start end)
   "Escape HTML entities."
-  
-  (save-excursion
-    (cl-loop for entry in g-html-charent-alist
-             do
-             (let ((entity (cdr  entry))
-                   (replacement (car entry)))
-               (goto-char start)
-               (while (search-forward entity end t)
-                 (replace-match replacement nil t))))))
+  (g--replace-html-entities
+   start end (mapcar (lambda (pair) (cons (cdr pair) (car pair))) g-html-charent-alist)))
 
 ;;;  json conveniences:
 

@@ -281,5 +281,16 @@ Return the protocol writes and semantic plans for the result."
       (set-file-modes emacsvox-curl #o700)
       (should (equal url (alist-get 'page (g-json-from-url url)))))))
 
+(ert-deftest emacsvox-google-entity-conversion-follows-the-selected-text ()
+  "Escape once, undo one layer and leave adjacent entities unchanged."
+  (with-temp-buffer
+    (let ((plain "<a href='A&B'> &lt; \"")
+          (escaped "&lt;a href=&apos;A&amp;B&apos;&gt; &amp;lt; &quot;"))
+      (insert "&gt;" plain "&lt;")
+      (g-html-escape-region 5 (+ 5 (length plain)))
+      (should (equal (buffer-string) (concat "&gt;" escaped "&lt;")))
+      (g-html-unescape-region (+ 5 (length escaped)) 5)
+      (should (equal (buffer-string) (concat "&gt;" plain "&lt;"))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here
