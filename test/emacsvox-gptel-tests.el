@@ -34,5 +34,52 @@
             '((icon open-object)
               (speak "gptel menu, model test-model"))))))
 
+(ert-deftest emacsvox-gptel-speech-keeps-response-marks ()
+  "Read visible answers and keep marked words out of the notification log."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((voice-lock-mode t)
+            (emacsvox-notifications-buffer (generate-new-buffer " *gptel notifications*"))
+            (emacsvox-gptel--last-response-buffer nil)
+            (emacsvox-gptel--last-response-start nil)
+            (emacsvox-gptel--last-response-end nil)
+            (emacsvox-last-message nil)
+            (feature-check (symbol-function 'featurep))
+            piper spoken)
+        (cl-letf (((symbol-function 'featurep)
+                   (lambda (feature &optional subfeature)
+                     (if (eq feature 'pip) piper
+                       (funcall feature-check feature subfeature))))
+                  ((symbol-function 'pip-speak) (lambda (text) (setq spoken text))))
+          (unwind-protect
+              (progn
+                (insert "Question\n")
+                (let ((beg (point)))
+                  (insert "Apple Pears Mute Fold Apricots Cherry")
+                  (overlay-put (make-overlay (+ beg 6) (+ beg 11)) 'secret t)
+                  (put-text-property (+ beg 12) (+ beg 16) 'personality 'inaudible)
+                  (overlay-put (make-overlay (+ beg 17) (+ beg 21)) 'invisible t)
+                  (put-text-property (+ beg 22) (+ beg 30)
+                                     'emacsvox-aural--password-source 'concealed)
+                  (dolist (command (list (lambda () (interactive)
+                                           (emacsvox-gptel-post-response beg (point-max)))
+                                         #'emacsvox-gptel-speak-response))
+                    (let* ((out (emacsvox-test--command-output command))
+                           (wire (car out)))
+                      (should (and (string-search "Apple" wire) (string-search "Cherry" wire)))
+                      (should-not (string-match-p "Question\\|Mute\\|Fold\\|Apricots" wire))
+                      (emacsvox-test--check-live-only out "Pears")
+                      (should-not (string-search "Pears" (prin1-to-string emacsvox-last-message)))))
+                  (with-current-buffer emacsvox-notifications-buffer
+                    (should (string-search "Cherry" (buffer-string)))
+                    (should-not (string-match-p "Pears\\|Apricots\\|Fold" (buffer-string))))
+                  (setq piper t)
+                  (emacsvox-test--command-output
+                   (lambda () (interactive) (emacsvox-gptel-post-response beg (point-max))))
+                  (should (string-search "Pears" spoken))
+                  (should-not (string-match-p "Mute\\|Fold\\|Apricots" spoken))))
+            (kill-buffer emacsvox-notifications-buffer)))))))
+
 (provide 'emacsvox-gptel-tests)
 ;;; emacsvox-gptel-tests.el ends here

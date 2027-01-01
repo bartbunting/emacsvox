@@ -55,6 +55,7 @@
 (declare-function gptel-menu "gptel-transient" nil)
 (declare-function gptel--update-status "gptel" (&optional msg face))
 (declare-function gptel-backend-name "gptel" (backend))
+(declare-function tts--audible-preview-text "tts-voice-api" (text))
 
 ;;; Map Faces:
 
@@ -139,7 +140,9 @@
         emacsvox-gptel--last-response-end end
         emacsvox-gptel--last-response-buffer (current-buffer))
   (emacsvox-icon 'task-done)
-  (emacsvox-pip (buffer-substring-no-properties start end)))
+  (let ((text (emacsvox-aural-source-substring start end)))
+    ;; Piper receives plain text, so apply folds and mutes before dispatch.
+    (emacsvox-pip (if (featurep 'pip) (tts--audible-preview-text text) text))))
 
 ;;;  Interactive Commands:
 
@@ -154,7 +157,7 @@
          emacsvox-gptel--last-response-end)
     (with-current-buffer emacsvox-gptel--last-response-buffer
       (tts-speak
-       (buffer-substring-no-properties
+       (emacsvox-aural-source-substring
         emacsvox-gptel--last-response-start
         emacsvox-gptel--last-response-end))))
    (t (message "No gptel response to speak"))))
