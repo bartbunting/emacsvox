@@ -64,10 +64,10 @@
              (ellama-fill-paragraphs nil)
              (emacsvox-speak-messages nil)
              (voice-lock-mode t)
-             partial finish)
+             partial finish fail)
          (cl-letf (((symbol-function 'llm-chat-streaming)
-                    (lambda (_provider _prompt chunk done _error &optional _multi)
-                      (setq partial chunk finish done)
+                    (lambda (_provider _prompt chunk done error-callback &optional _multi)
+                      (setq partial chunk finish done fail error-callback)
                       'request)))
            ,@body)))))
 
@@ -126,6 +126,52 @@
           (if (eq case 'filled)
               (should (and (string-search "Apple" wire) (string-search "fruit" wire)))
             (should-not (string-match-p "item\\.ogg\\|Apple\\|Draft" wire))))))))
+
+(ert-deftest emacsvox-ellama-replies-use-the-request-connection ()
+  "Keep chat and error callbacks on their original speech connection."
+  (require 'emacsvox-frame-speech)
+  (emacsvox-ellama-test--with-chat
+    (let* ((frame (selected-frame))
+           (desktop (make-pipe-process :name "desktop" :noquery t))
+           (attached (make-pipe-process :name "attached" :noquery t))
+           (tts-speaker-process desktop) (tts-notify-process nil)
+           (tts-program "log-null") (tts-quiet nil)
+           (emacsvox-play-program nil) (emacsvox-use-icons t)
+           (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+           (emacsvox-aural-presentation-history nil)
+           (origin (emacsvox-frame-speech-attach frame attached))
+           packets)
+      (unwind-protect
+          (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                    ((symbol-function 'process-send-string)
+                     (lambda (proc text) (push (cons proc text) packets))))
+            (cl-labels
+                ((reply (from to word &optional errorp disconnect)
+                   (goto-char (point-max))
+                   (insert "\nQuestion\n\n")
+                   (emacsvox-frame-speech-call
+                    from #'ellama-stream "Question"
+                    :on-done #'ellama-chat-done :on-error #'tts-speak)
+                   (when disconnect
+                     (emacsvox-frame-speech-detach frame)
+                     (setq origin (emacsvox-frame-speech-attach frame attached)))
+                   (setq packets nil)
+                   (if errorp
+                       (emacsvox-frame-speech-call to fail 'error word)
+                     (emacsvox-frame-speech-call to finish (list :text word)))
+                   (dolist (proc (list desktop attached))
+                     (emacsvox-aural-flush-pending-deliveries proc))
+                   (cl-loop for (proc . text) in packets
+                            when (string-search word text) collect proc)))
+              (should (equal (reply origin nil "Pears") (list attached)))
+              (should (equal (reply nil origin "Peach") (list desktop)))
+              (should (equal (reply origin nil "Problem" t) (list attached)))
+              (should-not (reply origin nil "Cherries" nil t))
+              (should (string-search "Cherries" (buffer-string)))
+              (should-not (reply origin nil "Failure" t t))))
+        (emacsvox-frame-speech-detach frame)
+        (delete-process desktop)
+        (delete-process attached)))))
 
 (provide 'emacsvox-ellama-tests)
 ;;; emacsvox-ellama-tests.el ends here

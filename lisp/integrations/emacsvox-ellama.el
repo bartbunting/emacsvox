@@ -83,30 +83,56 @@
               (when (< (point) limit)
                 (cons (copy-marker (point) t) (copy-marker limit))))))))))
 
+(declare-function emacsvox-frame-speech--origin "emacsvox-frame-speech" ())
+(declare-function emacsvox-frame-speech-endpoint "emacsvox-frame-speech" (&optional frame))
+(declare-function emacsvox-frame-speech--with-origin "emacsvox-frame-speech" (owner function &rest args))
+
+(defun emacsvox-ellama--origin ()
+  "Return the current request's speech connection or the desktop."
+  (or (and (featurep 'emacsvox-frame-speech)
+           (or (emacsvox-frame-speech--origin)
+               (and (eq (current-buffer) (window-buffer))
+                    (emacsvox-frame-speech-endpoint))))
+      'desktop))
+
+(defun emacsvox-ellama--callback (origin function &rest args)
+  "Run FUNCTION with ARGS even if the speech connection ORIGIN expired."
+  (if (featurep 'emacsvox-frame-speech)
+      (apply #'emacsvox-frame-speech--with-origin origin function args)
+    (apply function args)))
+
 (defun emacsvox-ellama--stream (original prompt &rest args)
-  "Track the displayed reply while ORIGINAL submits PROMPT with ARGS."
-  (if-let* ((done (plist-get args :on-done))
-            ((fboundp 'ellama--run-done-callback))
-            (filter (or (plist-get args :filter)
-                        (and (fboundp 'ellama--default-stream-filter)
-                             (ellama--default-stream-filter
-                              (or (plist-get args :buffer) (current-buffer)))))))
-      (let (end input rendered)
-        (apply original prompt
-               :filter (lambda (value)
-                         ;; The filter runs at the insertion point for each
-                         ;; update.  It may have side effects, so run it once.
-                         (setq end (copy-marker (point) t)
-                               input value
-                               rendered (funcall filter value)))
-               :on-done (lambda (text)
-                          (let ((emacsvox-ellama--reply
-                                 (or (emacsvox-ellama--reply-bounds
-                                      end input rendered text)
-                                     'empty)))
-                            (ellama--run-done-callback done text)))
-               args))
-    (apply original prompt args)))
+  "Track the speech connection and displayed reply for PROMPT and ARGS."
+  (let ((origin (emacsvox-ellama--origin))
+        (failure (plist-get args :on-error)))
+    (when failure
+      (setq args (cons :on-error
+                       (cons (lambda (message)
+                               (emacsvox-ellama--callback origin failure message))
+                             args))))
+    (if-let* ((done (plist-get args :on-done))
+              ((fboundp 'ellama--run-done-callback))
+              (filter (or (plist-get args :filter)
+                          (and (fboundp 'ellama--default-stream-filter)
+                               (ellama--default-stream-filter
+                                (or (plist-get args :buffer) (current-buffer)))))))
+        (let (end input rendered)
+          (apply original prompt
+                 :filter (lambda (value)
+                           ;; The filter runs at the insertion point for each
+                           ;; update.  It may have side effects, so run it once.
+                           (setq end (copy-marker (point) t)
+                                 input value
+                                 rendered (funcall filter value)))
+                 :on-done (lambda (text)
+                            (let ((emacsvox-ellama--reply
+                                   (or (emacsvox-ellama--reply-bounds
+                                        end input rendered text)
+                                       'empty)))
+                              (emacsvox-ellama--callback
+                               origin #'ellama--run-done-callback done text)))
+                 args))
+      (apply original prompt args))))
 
 (defun emacsvox--advice-ellama-chat-done-after (text &rest _)
   "Read the displayed answer, using TEXT for standalone callbacks."
