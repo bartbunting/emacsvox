@@ -81,22 +81,18 @@
 
 (defun emacsvox-url-template-url (ut)
   "Instantiate URL identified by URL template."
-  (let ((url
-         (apply 'format
-                (emacsvox-url-template-template ut)
-                (mapcar
-                 #'(lambda (g)
-                     (let ((input nil))
-                       (setq input
-                             (cond
-                              ((stringp g)
-                               (if (emacsvox-url-template-dont-url-encode ut)
-                                   (read-from-minibuffer g)
-                                 (url-encode-url (read-from-minibuffer g))))
-                              (t (funcall g))))
-                       input))
-                 (emacsvox-url-template-generators ut)))))
-    url))
+  (apply
+   #'format (emacsvox-url-template-template ut)
+   (mapcar
+    (lambda (generator)
+      ;; A function can return a full URL or several prepared parameters.
+      (if (not (stringp generator)) (funcall generator)
+        (let* ((minibuffer-allow-text-properties t)
+               (value (read-from-minibuffer generator)))
+          (if (emacsvox-url-template-dont-url-encode ut)
+              (g--query-text value)
+            (g--encode-parts value #'url-hexify-string)))))
+    (emacsvox-url-template-generators ut))))
 
 ;;;  persistent store
 

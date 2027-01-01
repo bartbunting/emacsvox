@@ -420,5 +420,47 @@
       (should emacsvox-we-xsl-p)
       (should-not emacsvox-eww-post-hook))))
 
+(ert-deftest emacsvox-we-template-keeps-each-prompt-in-its-own-slot ()
+  "Escape separators in a value and respect prepared or raw components."
+  (require 'emacsvox-url-template)
+  (require 'emacsvox-test-speech)
+  (let* ((term (propertize "Pears + #?&=a/日%20" 'secret t 'keymap 'ignored))
+         (ut (emacsvox-url-template-constructor
+              :template "https://example.invalid/?q=%s%s"
+              :generators (list "Term: " (lambda () "&page=1%2B2")))))
+    (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) term)))
+      (let ((url (emacsvox-url-template-url ut)))
+        (should (equal url (concat "https://example.invalid/?q="
+                                   "Pears%20%2B%20%23%3F%26%3Da%2F%E6%97%A5%2520&page=1%2B2")))
+        (should-not (text-property-not-all 0 (length url) 'keymap nil url))
+        (emacsvox-test--check-live-only
+         (emacsvox-test--command-output
+          (lambda () (interactive) (emacsvox-aural-submit url)))
+         "Pears"))
+      (should (equal (emacsvox-url-template-url
+                      (emacsvox-url-template-get "sourceforge Download"))
+                     (concat "http://prdownloads.sourceforge.net/" term))))))
+
+(ert-deftest emacsvox-we-template-protects-a-pasted-query ()
+  "A prompted value retains speech protection after Return."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-url-template)
+  (require 'emacsvox-test-speech)
+  (let* ((kill-ring (list (propertize "Pears & apples" 'secret t)))
+         (kill-ring-yank-pointer kill-ring)
+         (interprogram-paste-function nil)
+         (minibuffer-history nil)
+         (unread-command-events nil)
+         (ut (emacsvox-url-template-constructor
+              :template "https://example.invalid/?q=%s" :generators '("Search: ")))
+         (out (emacsvox-test--command-output
+               (lambda ()
+                 (interactive)
+                 (minibuffer-with-setup-hook
+                     (lambda () (setq unread-command-events '(25 13)))
+                   (emacsvox-aural-submit (emacsvox-url-template-url ut)))))))
+    (emacsvox-test--check-live-only out "Pears")
+    (emacsvox-test--check-live-only out "apples")))
+
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here
