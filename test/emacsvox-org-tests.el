@@ -786,6 +786,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-set-effort org-inc-effort org-set-property
     org-set-property-and-value org-toggle-ordered-property
     org-update-statistics-cookies org-toggle-checkbox org-toggle-radio-button
+    org-reset-checkbox-state-subtree
     org-toggle-fixed-width org-toggle-pretty-entities
     org-toggle-timestamp-overlays
     org-insert-heading-respect-content
@@ -6518,6 +6519,33 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                (should (string-search "Red fruit" (car back)))
                (should-not (string-search file (car back))))))))
      "* Apples\n** Red Pears\nBody\n")))
+
+(ert-deftest emacsvox-org-checkbox-reset-counts-only-the-current-tree ()
+  "Check real resets from a heading and a folded body, then repeat."
+  (dolist (origin '(heading body folded))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* First [0/0]\n- [X] Pears\n- [ ] Other\n- [-] Yellow\n"
+              "#+begin_example\n- [X] Example\n#+end_example\n"
+              "** Child [1/1]\n- [X] Nested\n* Next\n- [X] Leave\n")
+      (goto-char (point-min))
+      (when (eq origin 'folded) (org-fold-hide-subtree))
+      (unless (eq origin 'heading) (search-forward "Pears"))
+      (dotimes (n 2)
+        (let* ((out (emacsvox-test--command-output #'org-reset-checkbox-state-subtree))
+               (wire (car out)))
+          (should (length= (cadr out) 1))
+          (should-not (string-match-p "Pears\\|Nested" (prin1-to-string out)))
+          (if (zerop n)
+              (progn
+                (should (string-search "3 unchecked" wire))
+                (should (string-search "1 unchanged" wire))
+                (should (string-search "button" wire)))
+            (should (string-search "4 unchanged" wire))
+            (should-not (string-search "button" wire)))
+          (should (string-search "[ ] Nested" (buffer-string)))
+          (should (string-search "[X] Example" (buffer-string)))
+          (should (string-suffix-p "- [X] Leave\n" (buffer-string))))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

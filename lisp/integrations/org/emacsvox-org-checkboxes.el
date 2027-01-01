@@ -142,6 +142,25 @@ MODULE identifies the list integration, defaulting to Org."
 
 ;;; Org list commands
 
+(defun emacsvox-org--reset-checkboxes (target original arguments)
+  "Count changes when TARGET resets boxes via ORIGINAL and ARGUMENTS."
+  (if (or (not (ems-interactive-p target)) (org-before-first-heading-p))
+      (apply original arguments)
+    ;; A reset includes child headings, unlike a toggle on a heading.
+    (let ((before
+           (save-match-data
+             (save-excursion
+               (save-restriction
+                 (org-narrow-to-subtree)
+                 (goto-char (point-min))
+                 (let (items)
+                   (while (not (eobp))
+                     (when (org-at-item-checkbox-p) (push (point) items))
+                     (forward-line))
+                   (emacsvox-org--checkbox-snapshot (nreverse items))))))))
+      (prog1 (apply original arguments)
+        (emacsvox-org--present-checkbox-group before)))))
+
 (defun emacsvox--advice-org-toggle-checkbox-around (original &rest arguments)
   "Describe the resulting item after an interactive checkbox command."
   (if (not (ems-interactive-p 'org-toggle-checkbox))

@@ -546,6 +546,8 @@ Before doing so, re-align the table if necessary."
  #'emacsvox--advice-org-toggle-radio-button-around
  '((name . emacsvox)))
 
+(emacsvox-org--advise :around emacsvox-org--reset-checkboxes org-reset-checkbox-state-subtree)
+
 ;;; Tasks and priorities
 
 (advice-add
