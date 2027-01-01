@@ -12023,6 +12023,49 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                          :event 'turn-complete :data '((:stop-reason . "end_turn")))))
           (should-not emacsvox-agent-shell--last-completed-answer))))))
 
+(ert-deftest emacsvox-agent-shell-response-finished-while-narrowed ()
+  "Save the complete answer for review without speaking outside the restriction."
+  (require 'emacsvox-test-speech)
+  (dolist (tail '(nil t))
+    (save-window-excursion
+      (emacsvox-agent-shell-test--with-current-session
+        (switch-to-buffer (current-buffer))
+        (let ((emacsvox-agent-shell-signal-processing nil)
+              (voice-lock-mode t))
+          (agent-shell--emit-event :event 'input-submitted)
+          (emacsvox-agent-shell-test--render-response-section
+           :namespace-id "current" :block-id "1-agent_message_chunk"
+           :body "Apple Pears Muted Mask Fern Lime.")
+          (emacsvox-agent-shell-test--mark-words)
+          (let* ((start (if tail (1- (point-max)) (point-min)))
+                 (end (1+ start)))
+            (narrow-to-region start end)
+            (goto-char start)
+            (should-not (emacsvox-agent-shell-test--capture-events
+                          (agent-shell--emit-event
+                           :event 'turn-complete :data '((:stop-reason . "end_turn")))))
+            (should-not emacsvox-agent-shell--pending-section-markers)
+            (should-not emacsvox-agent-shell--pending-speech-qualified-ids)
+            (emacsvox-agent-shell-test--check-response-marks
+             #'emacsvox-agent-shell-speak-last-response)
+            (should (= (point) (point-min) start))
+            (should (= (point-max) end))))))))
+
+(ert-deftest emacsvox-agent-shell-out-of-turn-narrowing-releases-markers ()
+  "Discard an inaccessible delayed message without stranding its markers."
+  (emacsvox-agent-shell-test--with-current-session
+    (let ((emacsvox-agent-shell-speech-delay 60))
+      (emacsvox-agent-shell-test--render-response-section
+       :namespace-id "out-of-turn" :block-id "one-agent_message_chunk" :body "Late message")
+      (let ((pair (gethash "out-of-turn-one-agent_message_chunk"
+                           emacsvox-agent-shell--out-of-turn-section-markers)))
+        (cancel-timer emacsvox-agent-shell--out-of-turn-speech-timer)
+        (narrow-to-region (point-min) (1+ (point-min)))
+        (should-not (emacsvox-agent-shell-test--capture-events
+                      (emacsvox-agent-shell--deliver-out-of-turn-pending (current-buffer))))
+        (should-not (marker-buffer (car pair)))
+        (should-not (marker-buffer (cdr pair)))))))
+
 (ert-deftest emacsvox-agent-shell-tool-only-turn-after-cancellation ()
   "A successful tool call cannot turn earlier partial text into an answer."
   (dolist (previous '(nil "Previous answer"))

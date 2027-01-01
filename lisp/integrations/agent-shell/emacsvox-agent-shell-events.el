@@ -224,7 +224,9 @@ append remains covered even before the next section-hook invocation."
               ((eq (marker-buffer end-marker) (current-buffer)))
               (body-start (marker-position start-marker))
               (body-end (marker-position end-marker))
+              ((<= (point-min) body-start))
               ((< body-start body-end))
+              ((<= body-end (point-max)))
               ((eq (get-text-property body-start 'agent-shell-ui-section)
                    'body))
               (state
@@ -1011,65 +1013,52 @@ status and terminal-output history so late updates remain deduplicated."
       (when (and response-only answer)
         (emacsvox-agent-shell--speak-content answer 'agent-message)))))
 
+(defun emacsvox-agent-shell--pending-block (qualified-id pair)
+  "Read the final body and type of QUALIFIED-ID from its marker PAIR.
+Keep the complete answer for explicit review even when narrowing
+hides part of it.  Widen only for this snapshot, never for delivery."
+  (save-restriction
+    (widen)
+    (when-let* ((body (or (and pair
+                               (cdr (emacsvox-agent-shell--section-marker-snapshot
+                                     qualified-id pair)))
+                          ;; A timer from an older version can still hold text.
+                          (and (hash-table-p emacsvox-agent-shell--pending-bodies)
+                               (gethash qualified-id emacsvox-agent-shell--pending-bodies))))
+                (text (string-trim body))
+                ((not (string-empty-p text))))
+      (let* ((start (and (markerp (car-safe pair))
+                         (eq (marker-buffer (car pair)) (current-buffer))
+                         (marker-position (car pair))))
+             (state (and start (< start (point-max))
+                         (get-text-property start 'agent-shell-ui-state)))
+             (block-id (if (string-match "-\\([^-]+\\)$" qualified-id)
+                           (match-string 1 qualified-id)
+                         qualified-id)))
+        (cons text (emacsvox-agent-shell--classify-block block-id qualified-id state start))))))
+
 (defun emacsvox-agent-shell--deliver-pending-blocks (buffer qualified-ids)
   "Deliver pending QUALIFIED-IDS from BUFFER and return its agent answer.
 Clear the stored bodies after taking their final rendered snapshots."
-  (when (and buffer (buffer-live-p buffer))
+  (when (buffer-live-p buffer)
     (with-current-buffer buffer
-      (let (blocks answer-bodies)
-        (dolist (qualified-id qualified-ids)
-          (let* ((pair
-                  (and
-                   (hash-table-p
-                    emacsvox-agent-shell--pending-section-markers)
-                   (gethash
-                    qualified-id
-                    emacsvox-agent-shell--pending-section-markers)))
-                 (snapshot
-                  (and pair
-                       (emacsvox-agent-shell--section-marker-snapshot
-                        qualified-id pair)))
-                 (content
-                  (or
-                   (cdr-safe snapshot)
-                   (and
-                    (hash-table-p emacsvox-agent-shell--pending-bodies)
-                    (gethash
-                     qualified-id
-                     emacsvox-agent-shell--pending-bodies))))
-                 (body-start
-                  (and (markerp (car-safe pair))
-                       (eq (marker-buffer (car pair)) (current-buffer))
-                       (marker-position (car pair))))
-                 (state
-                  (and body-start
-                       (< body-start (point-max))
-                       (get-text-property
-                        body-start 'agent-shell-ui-state)))
-                 (block-id
-                  (if (string-match "-\\([^-]+\\)$" qualified-id)
-                      (match-string 1 qualified-id)
-                    qualified-id))
-                 (block-type
-                  (emacsvox-agent-shell--classify-block
-                   block-id qualified-id state body-start)))
-            (when content
-              (let ((trimmed (string-trim content)))
-                (when (not (string-empty-p trimmed))
-                  (when (eq block-type 'agent-message)
-                    (push trimmed answer-bodies))
-                  (push (cons trimmed block-type) blocks))))))
-        (let ((answer
-               (when answer-bodies
-                 (string-join (nreverse answer-bodies) "\n"))))
-          (emacsvox-agent-shell--speak-rendered-blocks (nreverse blocks) answer)
-          (emacsvox-agent-shell--clear-section-markers
-           emacsvox-agent-shell--pending-section-markers)
-          (when emacsvox-agent-shell--pending-bodies
-            (clrhash emacsvox-agent-shell--pending-bodies))
-          (setq emacsvox-agent-shell--pending-section-markers nil
-                emacsvox-agent-shell--pending-speech-qualified-ids nil
-                emacsvox-agent-shell--pending-speech-timer nil)
+      (let (blocks answer-bodies outside)
+        (unwind-protect
+            (dolist (id qualified-ids)
+              (let* ((pair (and (hash-table-p emacsvox-agent-shell--pending-section-markers)
+                                (gethash id emacsvox-agent-shell--pending-section-markers)))
+                     (block (emacsvox-agent-shell--pending-block id pair)))
+                (when block
+                  (when (and pair (buffer-narrowed-p)
+                             (or (< (car pair) (point-min)) (> (cdr pair) (point-max))))
+                    (setq outside t))
+                  (when (eq (cdr block) 'agent-message)
+                    (push (car block) answer-bodies))
+                  (push block blocks))))
+          (emacsvox-agent-shell--cancel-pending-speech))
+        (let ((answer (and answer-bodies (string-join (nreverse answer-bodies) "\n"))))
+          (unless outside
+            (emacsvox-agent-shell--speak-rendered-blocks (nreverse blocks) answer))
           answer)))))
 
 (defun emacsvox-agent-shell--execute-delayed-speech (buffer qualified-ids)
