@@ -45,6 +45,7 @@
 (declare-function emacsvox-notmuch--limit-automatic-presentation "emacsvox-notmuch" (text))
 (declare-function emacsvox-notmuch--positive-limit "emacsvox-notmuch" (value))
 (declare-function emacsvox-notmuch--prepare-field-text "emacsvox-notmuch" (value label &optional transform))
+(declare-function emacsvox-notmuch--protect-field "emacsvox-notmuch" (text start end))
 (declare-function emacsvox-notmuch--status-compatibility-actions "emacsvox-notmuch" (result status-icons occasion &optional include-attachments))
 (declare-function emacsvox-notmuch--submit-content "emacsvox-notmuch" (text facts occasion compatibility-actions &optional delivery-policy interruption-policy))
 (declare-function emacsvox-notmuch--submit-text-feedback "emacsvox-notmuch" (facts occasion icon text &optional delivery-policy interruption-policy))
@@ -399,16 +400,67 @@ budgets covered the entire well-formed graph."
      (_ nil))
    (if (symbolp field) field 'custom)))
 
+(defun emacsvox-notmuch--show-fields (message)
+  "Return the displayed header ranges for MESSAGE at point.
+The first full header can precede the foldable headers overlay."
+  (when (eq major-mode 'notmuch-show-mode)
+    (save-match-data
+      (save-excursion
+        (save-restriction
+          (widen)
+          (when-let* ((pos (if (and (eobp) (not (bobp))) (1- (point)) (point)))
+                      (extent (get-text-property pos :notmuch-message-extent))
+                      (start (car extent))
+                      (shown (get-text-property start :notmuch-message-properties))
+                      ((or (eq shown message)
+                           (and (plist-get shown :id)
+                                (equal (plist-get shown :id) (plist-get message :id))))))
+            (goto-char start)
+            (let* ((end (line-end-position))
+                   (headers (plist-get shown :headers-overlay))
+                   (limit (and (overlayp headers) (overlay-end headers)))
+                   (case-fold-search t)
+                   (search-spaces-regexp nil)
+                   fields)
+              ;; The summary has the form "sender (date) (tags)".
+              (goto-char end)
+              (when (search-backward ") (" start t)
+                (push (list 'tags (+ (point) 3) end) fields)
+                (let ((date-end (point)))
+                  (when (search-backward " (" start t)
+                    (push (list 'date (+ (point) 2) date-end) fields)
+                    (push (list 'from start (point)) fields))))
+              (goto-char end)
+              (when (and limit (<= end limit (cdr extent)))
+                (while (re-search-forward
+                        "^[ \t]*\\(Subject\\|From\\|To\\|Cc\\|Date\\):[ \t]*" limit t)
+                  (push (list (intern (downcase (match-string-no-properties 1)))
+                              (point) (min limit (line-end-position)))
+                        fields)))
+              fields)))))))
+
+(defun emacsvox-notmuch--protect-show-field (text field ranges)
+  "Apply marks for FIELD in the displayed RANGES to summary TEXT."
+  (when text
+    (save-restriction
+      (widen)
+      (pcase-dolist (`(,key ,start ,end) ranges)
+        (when (eq key field)
+          (setq text (emacsvox-notmuch--protect-field text start end)))))
+    text))
+
 (defun emacsvox-notmuch-format-show-message (message)
   "Return a voice-propertized summary of Notmuch MESSAGE."
-  (string-join
-   (delq
-    nil
-    (mapcar
-     (lambda (field)
-       (emacsvox-notmuch--format-show-field field message))
-     emacsvox-notmuch-show-message-fields))
-   emacsvox-notmuch-show-field-separator))
+  (let ((ranges (emacsvox-notmuch--show-fields message)))
+    (string-join
+     (delq
+      nil
+      (mapcar
+       (lambda (field)
+         (emacsvox-notmuch--protect-show-field
+          (emacsvox-notmuch--format-show-field field message) field ranges))
+       emacsvox-notmuch-show-message-fields))
+     emacsvox-notmuch-show-field-separator)))
 
 (defvar-local emacsvox-notmuch--opening-page nil
   "Markers for the landing position and first unread text on the opening page.")

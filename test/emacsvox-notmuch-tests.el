@@ -2954,6 +2954,56 @@ Return the beginning of the inserted row."
   (search-forward text)
   (goto-char (match-beginning 0)))
 
+(ert-deftest emacsvox-notmuch-show-summary-follows-the-message-at-point ()
+  "Keep marks and mutes on the matching headers, even with point in the body."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (notmuch-show-mode)
+    (let* ((inhibit-read-only t)
+           (voice-lock-mode t)
+           (notmuch-message-headers '("Subject" "To" "Cc" "Date"))
+           (notmuch-show-relative-dates t)
+           (notmuch-show-indent-content t)
+           (emacsvox-notmuch-show-message-fields '(from date subject to cc tags))
+           (headers '(:From "Clare Olive <sender@example.invalid>"
+                      :Subject "Orchard Pears"
+                      :To "Dana Apple <reader@example.invalid>"
+                      :Cc "Leslie Plum <other@example.invalid>"
+                      :Date "8 December 2026"))
+           (message (list :id "one" :match t :tags '("inbox" "garden")
+                          :date_relative "Tuesday" :headers headers
+                          :body '((:id 1 :content-type "text/plain" :content "Pears today")))))
+      (notmuch-show-insert-msg message 1)
+      (dolist (word '("Olive" "Pears" "Apple" "garden"))
+        (let ((beg (emacsvox-notmuch-test--find-text word)))
+          (overlay-put (make-overlay beg (+ beg (length word))) 'secret t)))
+      (let ((date (emacsvox-notmuch-test--find-text "Tuesday"))
+            (name (emacsvox-notmuch-test--find-text "Plum")))
+        (put-text-property date (+ date 7) 'personality 'inaudible)
+        (put-text-property name (+ name 4) 'emacsvox-aural--password-source 'concealed-text))
+      (emacsvox-notmuch-test--find-text "Pears today")
+      (let ((position (point)))
+        (set-buffer-modified-p nil)
+        (let ((out (emacsvox-test--command-output 'emacsvox-notmuch-speak-show-message)))
+          (dolist (word '("Olive" "Pears" "Apple" "garden"))
+            (emacsvox-test--check-live-only out word))
+          (should-not (string-search "Tuesday" (car out)))
+          (should-not (string-search "Plum" (prin1-to-string out)))
+          (should (string-search "Orchard" (nth 2 out))))
+        (should (= (point) position))
+        (should-not (buffer-modified-p))
+        (save-restriction
+          (narrow-to-region position (point-max))
+          (let ((text (emacsvox-notmuch-format-show-message message)))
+            (should (get-text-property (string-search "Olive" text)
+                                       'emacsvox-aural--password-source text))
+            (should (= (point-min) position)))))
+      (let* ((other (list :id "two" :headers headers))
+             (text (emacsvox-notmuch-format-show-message other)))
+        (should-not (text-property-not-all 0 (length text)
+                                          'emacsvox-aural--password-source nil text))
+        (should-not (text-properties-at 0 (plist-get headers :From)))))))
+
 (ert-deftest emacsvox-notmuch-headers-with-only-a-subject ()
   "When the one header stays visible, neither toggle claims to hide it."
   (with-temp-buffer
