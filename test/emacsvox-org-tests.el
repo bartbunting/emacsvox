@@ -3263,6 +3263,91 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                                               (split-string wire "\n"))))
          (when cue (should (string-search cue wire))))))))
 
+(ert-deftest emacsvox-org-agenda-bulk-regexp-has-one-result-for-a-large-list ()
+  "Mark 177 completed tasks with % without dispatching speech for each row."
+  (emacsvox-test--org-with-tasks
+   nil
+   (lambda (_)
+     (let ((org-agenda-bulk-marked-entries nil) (emacsvox-speak-messages nil))
+       (org-tags-view nil "TODO=\"DONE\"")
+       (goto-char (point-min))
+       (search-forward "Apples")
+       (beginning-of-line)
+       (let ((emacsvox-speak-messages t)
+             (mark (key-binding "%")))
+         (should (eq mark 'org-agenda-bulk-mark-regexp))
+         (pcase-let ((`(,wire ,plans ,history)
+                      (emacsvox-test--org-command-output
+                       (lambda () (interactive) (funcall-interactively mark ".")) nil t)))
+           (should (= 177 (length org-agenda-bulk-marked-entries)))
+           (should (= 177 (length (delete-dups (mapcar #'marker-position
+                                                      org-agenda-bulk-marked-entries)))))
+           (should (length= plans 1))
+           (should (length= history 1))
+           (should (equal (emacsvox-test--org-queued-words wire) '("177" "marked")))
+           (should (string-search "/mark-object." wire))))))
+   (mapconcat (lambda (n) (format "* DONE Apples %03d\n" n)) (number-sequence 1 177) "")))
+
+(ert-deftest emacsvox-org-agenda-bulk-archive-reports-processed-and-skipped-once ()
+  "Read the count from Org, including skipped entries and persistent marks."
+  (dolist (keep '(nil t))
+    (emacsvox-test--org-with-tasks
+     t
+     (lambda (source)
+       (let* ((org-agenda-bulk-marked-entries nil) (org-agenda-persistent-marks nil)
+              (archive (concat (buffer-file-name source) "_archive"))
+              (org-archive-location (concat archive "::"))
+              (org-archive-subtree-save-file-p t)
+              (keys (if keep (list ?p ?$) (list ?$))))
+         (unwind-protect
+             (progn
+               (org-agenda-bulk-mark-all)
+               (should (length= org-agenda-bulk-marked-entries 3))
+               ;; One task left the view since it was marked.
+               (save-excursion
+                 (goto-char (point-min))
+                 (search-forward "Pears")
+                 (let ((inhibit-read-only t))
+                   (delete-region (line-beginning-position) (line-beginning-position 2))))
+               (cl-letf (((symbol-function 'read-char-exclusive) (lambda (&rest _) (pop keys))))
+                 (pcase-let* ((emacsvox-speak-messages t)
+                              (`(,wire ,plans ,history)
+                               (emacsvox-test--org-command-output (key-binding "B") nil t)))
+                   (should-not keys)
+                   (should (length= plans 1))
+                   (should (length= history 1))
+                   (should (string-search "Acted on 2 entries" wire))
+                   (should (string-search "skipped 1" wire))
+                   (should (eq (and (string-search "kept marked" wire) t) keep))))
+               (with-current-buffer source
+                 (should (equal (buffer-string) "* TODO Pears\n")))
+               (with-temp-buffer
+                 (insert-file-contents archive)
+                 (should (string-search "Apples" (buffer-string)))
+                 (should (string-search "Bananas" (buffer-string)))
+                 (should-not (string-search "Pears" (buffer-string)))))
+           (when-let* ((buf (get-file-buffer archive)))
+             (with-current-buffer buf (set-buffer-modified-p nil) (kill-buffer)))
+           (when (file-exists-p archive) (delete-file archive)))))
+     "* TODO Apples\n* TODO Bananas\n* TODO Pears\n")))
+
+(ert-deftest emacsvox-org-agenda-bulk-no-change-when-all-were-skipped ()
+  "A valid source marker absent from the agenda gets no success sound."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (source)
+     (let ((org-agenda-bulk-marked-entries
+            (list (with-current-buffer source (copy-marker (point-max)))))
+           (org-agenda-persistent-marks nil)
+           (emacsvox-speak-messages t))
+       (cl-letf (((symbol-function 'read-char-exclusive) (lambda (&rest _) ?$)))
+         (let ((output (emacsvox-test--org-command-output (key-binding "B"))))
+           (should (length= (cadr output) 1))
+           (should (string-search "Acted on 0 entries" (car output)))
+           (should (string-search "skipped 1" (car output)))
+           (should-not (string-search "/button." (car output)))
+           (should-not (buffer-modified-p source))))))))
+
 (ert-deftest emacsvox-org-agenda-mark-same-total-can-be-a-change ()
   "Inverting one of two marks exchanges the tasks even though the total stays one."
   (emacsvox-test--org-with-tasks

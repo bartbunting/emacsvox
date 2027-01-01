@@ -466,17 +466,38 @@ Use the active selection's recorder for nested calls to ORIGINAL with ARGUMENTS.
     (funcall handler target original arguments))
    (t (apply original arguments))))
 
+(defun emacsvox-org--agenda-bulk-result (original arguments)
+  "Read Org's final count from ORIGINAL with ARGUMENTS, including skipped entries.
+Toggling persistent marks re-enters the command and discards its return
+value.  The last entry may also be gone when the operation finishes."
+  (let* ((ems--interactive-fn-name nil)
+         (emacsvox-org--marking-agenda t)
+         (emacsvox-speak-messages nil)
+         (outer emacsvox--message-presenter)
+         processed summary
+         (emacsvox--message-presenter
+          (lambda (args result)
+            (if (equal (car args) "Acted on %d entries%s%s")
+                (setq processed (cadr args) summary result)
+              (and outer (funcall outer args result))))))
+    (prog1 (apply original arguments)
+      (when summary
+        (emacsvox-org--agenda-edit-total summary processed 0 'agenda-bulk-action)))))
+
 (defun emacsvox-org--agenda-change
     (target original arguments action icon &optional fallback)
   "Report ACTION and ICON after interactive TARGET calls ORIGINAL with ARGUMENTS.
 Read the entry by default.  With FALLBACK, use Org's message or that text."
-  (if (not (eq ems--interactive-fn-name target))
-      (apply original arguments)
+  (cond
+   ((not (eq ems--interactive-fn-name target)) (apply original arguments))
+   ((eq target 'org-agenda-bulk-action)
+    (emacsvox-org--agenda-bulk-result original arguments))
+   (t
     (let ((prior-message (current-message))
           (emacsvox-speak-messages nil))
       (prog1 (apply original arguments)
         (emacsvox-org--present-agenda-result
-         action icon prior-message (and fallback t) fallback)))))
+         action icon prior-message (and fallback t) fallback))))))
 
 (provide 'emacsvox-org-agenda-editing)
 ;;; emacsvox-org-agenda-editing.el ends here
