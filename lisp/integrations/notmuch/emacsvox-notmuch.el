@@ -1444,6 +1444,20 @@ before its separate error process closes the diagnostics buffer."
     notmuch-tree-outline-next-thread notmuch-tree-outline-previous-thread)
   "Commands that can move within Tree, open a new tree or leave the list.")
 
+(defvar emacsvox-notmuch--previous-tree nil
+  "Standalone Tree searching for a previous thread from below the first row.")
+
+(defun emacsvox-notmuch--previous-thread-result (found)
+  "Keep FOUND or count a successful move to the first thread.
+Notmuch can return nil at the start of the buffer even after moving.
+That would close the list before the first thread could be read."
+  (or found
+      (and (eq emacsvox-notmuch--previous-tree (current-buffer))
+           (bobp) (plist-get (notmuch-tree-get-message-properties) :first))))
+
+(push '(notmuch-tree-prev-thread-in-tree :filter-return emacsvox-notmuch--previous-thread-result)
+      emacsvox-notmuch--advice)
+
 (defun emacsvox--advice-notmuch-tree-move-around (original &rest arguments)
   "Report the row reached by ORIGINAL or the boundary that stopped it."
   (let ((command ems--interactive-fn-name))
@@ -1452,6 +1466,11 @@ before its separate error process closes the diagnostics buffer."
                   (ems-interactive-p command)))
         (apply original arguments)
       (let ((tree (current-buffer))
+            (emacsvox-notmuch--previous-tree
+             (and (memq command '(notmuch-tree-prev-thread notmuch-tree-outline-previous-thread))
+                  (> (line-beginning-position) (point-min))
+                  (not (buffer-live-p (bound-and-true-p notmuch-tree-parent-buffer)))
+                  (current-buffer)))
             (kind (emacsvox-notmuch--view-kind))
             (row (line-beginning-position))
             (can-open (and (memq command '(notmuch-tree-outline-next

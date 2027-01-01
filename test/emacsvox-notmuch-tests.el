@@ -4642,6 +4642,54 @@ the original view and CHECK with the opening feedback in the draft."
                     (should-not (string-search "Coffee" wire)))))
             (notmuch-tree-close-message-window)))))))
 
+(ert-deftest emacsvox-notmuch-tree-previous-thread-reaches-the-first-row ()
+  "Read the first thread once before leaving a standalone Tree."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((parent (current-buffer))
+            (notmuch-tree-target-msg "found")
+            (notmuch-tree-outline-enabled nil)
+            (notmuch-tree-outline-visibility nil)
+            (emacsvox-speak-messages nil))
+        (dolist (case '(standalone outline parent))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (notmuch-tree-mode)
+            (let ((tree (current-buffer))
+                  (command (if (eq case 'outline) #'notmuch-tree-outline-previous-thread
+                             (key-binding (kbd "M-p")))))
+              (let ((inhibit-read-only t))
+                (notmuch-tree-insert-forest
+                 '((((:id "a" :match t :date_relative "today"
+                      :headers (:From "Alice" :Subject "Orchard Pears"))))
+                   (((:id "b" :match t :date_relative "today"
+                      :headers (:From "Ben" :Subject "Station"))))))
+                (goto-char (point-min))
+                (search-forward "Pears")
+                (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+                (forward-line 1))
+              (should (equal "b" (notmuch-tree-get-message-id t)))
+              (if (eq case 'parent)
+                  (let (previous)
+                    (setq-local notmuch-tree-parent-buffer parent)
+                    (cl-letf (((symbol-function 'notmuch-tree-next-thread-from-search)
+                               (lambda (&optional backward) (setq previous backward))))
+                      (emacsvox-test--command-output command)
+                      (should previous)))
+                (let ((out (emacsvox-test--command-output command)))
+                  (should (eq tree (window-buffer)))
+                  (should (bobp))
+                  (should (equal "a" (notmuch-tree-get-message-id t)))
+                  (should (length= (cadr out) 1))
+                  (should-not (string-search "close-object" (car out)))
+                  (emacsvox-test--check-live-only out "Pears"))
+                (forward-char 2)
+                (emacsvox-test--command-output command)
+                (should-not (buffer-live-p tree))))))))))
+
 (ert-deftest emacsvox-notmuch-tree-reports-boundaries ()
   "The final row, end marker and trailing newline are distinct positions."
   (require 'emacsvox-test-speech)
