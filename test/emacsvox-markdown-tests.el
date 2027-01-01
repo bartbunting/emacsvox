@@ -3345,6 +3345,8 @@
            (markdown-command (lambda (&rest _) (user-error "Conversion failed"))))
        (should-error (markdown-live-preview-export) :type 'user-error)
        (markdown-live-preview-remove)
+       (should-not (directory-files (file-name-directory file) nil
+                                    "\\`\\.markdown-preview-"))
        (should (buffer-live-p target))
        (should-not (buffer-modified-p target))
        (with-temp-buffer
@@ -3585,6 +3587,90 @@
           (should (emacsvox-aural--marked-at-p origin))
           (delete-overlay marker)
           (should-not (emacsvox-aural--marked-at-p origin)))))))
+
+(ert-deftest emacsvox-markdown-disposable-preview-leaves-the-normal-export-alone ()
+  "Refresh and close a disposable preview without touching a sibling HTML file."
+  (dolist (policy '(delete-on-destroy delete-on-export))
+    (emacsvox-markdown-test--export
+     (lambda (file target)
+       (let* ((markdown-live-preview-delete-export policy)
+              (make-backup-files t) (backup-directory-alist nil)
+              (files nil)
+              (markdown-live-preview-window-function
+               (lambda (name)
+                 (push name files)
+                 (should (file-exists-p name))
+                 (or markdown-live-preview-buffer (generate-new-buffer " *Preview*")))))
+         (with-current-buffer target (goto-char (point-max)) (insert "Draft\n"))
+         (unwind-protect
+             (progn
+               (dotimes (_ 2)
+                 (markdown-live-preview-export)
+                 (should-not (equal file (car files)))
+                 (should (equal (file-name-directory file) (file-name-directory (car files))))
+                 (should (eq (file-exists-p (car files)) (eq policy 'delete-on-destroy))))
+               (when (eq policy 'delete-on-destroy)
+                 (should (equal (car files) (cadr files)))))
+           (markdown-live-preview-remove))
+         (should (buffer-live-p target))
+         (with-current-buffer target
+           (should (buffer-modified-p))
+           (should (equal (buffer-string) "Original\nDraft\n")))
+         (with-temp-buffer
+           (insert-file-contents file)
+           (should (equal "Original\n" (buffer-string))))
+         (dolist (preview files)
+           (should-not (file-exists-p preview))
+           (should-not (file-exists-p (concat preview "~")))))))))
+
+(ert-deftest emacsvox-markdown-disposable-preview-survives-explicit-export ()
+  "Closing Live Preview cannot delete the separately saved export."
+  (emacsvox-markdown-test--export
+   (lambda (file _target)
+     (let ((markdown-live-preview-delete-export 'delete-on-destroy)
+           (markdown-live-preview-window-function
+            (lambda (_file) (generate-new-buffer " *Preview*"))))
+       (markdown-live-preview-export)
+       (let ((preview (markdown-live-preview-get-filename)))
+         (unwind-protect
+             (progn
+               (should-not (equal file preview))
+               (should (equal file (markdown-export))))
+           (markdown-live-preview-remove))
+         (should (file-exists-p file))
+         (should-not (file-exists-p preview)))))))
+
+(ert-deftest emacsvox-markdown-preview-keeps-a-requested-export ()
+  "A retained preview uses the normal filename and survives closing the view."
+  (emacsvox-markdown-test--export
+   (lambda (file _target)
+     (let ((markdown-live-preview-delete-export nil)
+           (markdown-live-preview-window-function
+            (lambda (name)
+              (should (equal name file))
+              (generate-new-buffer " *Preview*"))))
+       (unwind-protect (markdown-live-preview-export)
+         (markdown-live-preview-remove))
+       (with-temp-buffer
+         (insert-file-contents file)
+         (should (search-forward "<p>Fruit</p>" nil t)))))))
+
+(ert-deftest emacsvox-markdown-preview-preserves-a-viewer-edit ()
+  "Leave a later version of the temporary file alone after displaying it."
+  (emacsvox-markdown-test--export
+   (lambda (_file _target)
+     (let* ((markdown-live-preview-delete-export 'delete-on-export)
+            (preview nil)
+            (markdown-live-preview-window-function
+             (lambda (name)
+               (setq preview name)
+               (with-temp-file name (insert "Viewer edits\n"))
+               (generate-new-buffer " *Preview*"))))
+       (unwind-protect (markdown-live-preview-export)
+         (markdown-live-preview-remove))
+       (with-temp-buffer
+         (insert-file-contents preview)
+         (should (equal (buffer-string) "Viewer edits\n")))))))
 
 (provide 'emacsvox-markdown-tests)
 ;;; emacsvox-markdown-tests.el ends here

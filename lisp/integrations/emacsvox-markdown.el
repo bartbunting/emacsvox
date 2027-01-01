@@ -1802,7 +1802,7 @@ ADDED distinguishes a new checkbox from a change to an existing one."
   "HTML file being filled by the current Markdown export.")
 
 (defvar-local emacsvox-markdown--live-output nil
-  "Name and file attributes of the last successful disposable preview.")
+  "Name and file attributes of this buffer's disposable HTML preview.")
 
 (defun emacsvox-markdown--check-output (file &optional expected)
   "Stop before overwriting changes to FILE or losing its EXPECTED buffer."
@@ -1916,10 +1916,8 @@ ADDED distinguishes a new checkbox from a change to an existing one."
       (emacsvox-markdown--check-output file))
     (let ((result (funcall original file)))
       (when result
-        (when (or live (equal (expand-file-name result) (car emacsvox-markdown--live-output)))
-          (setq emacsvox-markdown--live-output
-                (and live (eq markdown-live-preview-delete-export 'delete-on-destroy)
-                     (emacsvox-markdown--output-state result))))
+        (when (and live (equal (expand-file-name result) (car emacsvox-markdown--live-output)))
+          (setq emacsvox-markdown--live-output (emacsvox-markdown--output-state result)))
         (when (ems-interactive-p 'markdown-export)
           (emacsvox-markdown--submit-message
            (emacsvox-markdown--operation-message 'markdown-export)
@@ -1927,17 +1925,65 @@ ADDED distinguishes a new checkbox from a change to an existing one."
            'notification)))
       result)))
 
-(defun emacsvox--advice-markdown-live-preview-remove-around (original)
-  "Let ORIGINAL delete only a successful, unchanged preview on close."
-  (let* ((file (markdown-live-preview-get-filename))
-         (markdown-live-preview-delete-export
-          (and emacsvox-markdown--live-output
-               (equal emacsvox-markdown--live-output
-                      (emacsvox-markdown--output-state file))
-               (not (find-buffer-visiting file))
-               markdown-live-preview-delete-export)))
+(defun emacsvox-markdown--preview-file (file)
+  "Use the active temporary preview in place of the usual export FILE."
+  (or (car emacsvox-markdown--live-output) file))
+
+(defun emacsvox-markdown--release-preview ()
+  "Remove only our own unchanged preview, preserving later edits."
+  (when-let* ((state emacsvox-markdown--live-output)
+              (file (car state)))
     (setq emacsvox-markdown--live-output nil)
-    (funcall original)))
+    (remove-hook 'kill-buffer-hook #'emacsvox-markdown--release-preview t)
+    (remove-hook 'change-major-mode-hook #'emacsvox-markdown--release-preview t)
+    ;; An unsuccessful conversion can leave an empty temporary file
+    ;; buffer behind.  Never close a displayed or modified buffer here.
+    (when-let* ((buffer (find-buffer-visiting file))
+                ((not (buffer-modified-p buffer)))
+                ((not (get-buffer-window buffer t)))
+                ((equal state (emacsvox-markdown--output-state file))))
+      (kill-buffer buffer))
+    (when (and (not (find-buffer-visiting file))
+               (equal state (emacsvox-markdown--output-state file)))
+      (delete-file file))))
+
+(defun emacsvox-markdown--preview (original)
+  "Run ORIGINAL with a separate HTML file for disposable previews.
+Keep the file beside the source so relative links still resolve.
+An intentionally retained export keeps its ordinary name."
+  (let ((policy markdown-live-preview-delete-export)
+        (directory (and buffer-file-name (file-name-directory buffer-file-name))))
+    (when (and emacsvox-markdown--live-output
+               (or (not policy)
+                   (not (equal directory (file-name-directory
+                                          (car emacsvox-markdown--live-output))))))
+      (emacsvox-markdown--release-preview))
+    (if (not (and directory (memq policy '(delete-on-export delete-on-destroy))))
+        (funcall original)
+      (let ((first (not emacsvox-markdown--live-output))
+            (source (current-buffer))
+            (markdown-live-preview-delete-export nil)
+            done)
+        (unless emacsvox-markdown--live-output
+          (let ((file (make-temp-file (expand-file-name ".markdown-preview-" directory)
+                                      nil ".html")))
+            (setq emacsvox-markdown--live-output (emacsvox-markdown--output-state file))
+            (add-hook 'kill-buffer-hook #'emacsvox-markdown--release-preview 95 t)
+            (add-hook 'change-major-mode-hook #'emacsvox-markdown--release-preview nil t)))
+        (unwind-protect
+            (let* ((preview (car emacsvox-markdown--live-output))
+                   (backup backup-enable-predicate)
+                   (backup-enable-predicate
+                    (lambda (path) (and (not (equal path preview)) (funcall backup path)))))
+              (prog1 (funcall original) (setq done t)))
+          (when (and (buffer-live-p source)
+                     (or (eq policy 'delete-on-export) (and first (not done))))
+            (with-current-buffer source (emacsvox-markdown--release-preview))))))))
+
+(defun emacsvox--advice-markdown-live-preview-remove-around (original)
+  "Let ORIGINAL close the view and remove only the owned preview file."
+  (let ((markdown-live-preview-delete-export nil))
+    (prog1 (funcall original) (emacsvox-markdown--release-preview))))
 
 (defun emacsvox--advice-markdown-kill-ring-save-around (original)
   "Confirm the HTML that ORIGINAL put on the kill ring."
@@ -1958,6 +2004,10 @@ ADDED distinguishes a new checkbox from a change to an existing one."
 (push '(markdown :around emacsvox--advice-markdown-around)
       emacsvox-markdown--advice)
 (push '(markdown-export :around emacsvox--advice-markdown-export-around)
+      emacsvox-markdown--advice)
+(push '(markdown-live-preview-get-filename :filter-return emacsvox-markdown--preview-file)
+      emacsvox-markdown--advice)
+(push '(markdown-live-preview-export :around emacsvox-markdown--preview)
       emacsvox-markdown--advice)
 (push '(markdown-live-preview-remove :around
         emacsvox--advice-markdown-live-preview-remove-around)
