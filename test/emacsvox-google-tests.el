@@ -1045,5 +1045,40 @@ Return the protocol writes and semantic plans for the result."
               (should (equal "en-us" emacsvox-google-tts-default-language))
               (should (equal kill-ring '("Pears"))))))))))
 
+(ert-deftest emacsvox-gmaps-search-leaves-an-unrelated-buffer-alone ()
+  "Preserve the draft and return to the same map when the name is taken."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((gmaps-my-address nil) (draft (current-buffer))
+            (gmaps-interaction-buffer (generate-new-buffer-name "*Test Map*"))
+            (emacsvox-speak-messages nil) map)
+        (switch-to-buffer draft)
+        (rename-buffer gmaps-interaction-buffer)
+        (insert "Unsaved draft")
+        (goto-char 3)
+        (setq buffer-read-only t)
+        (unwind-protect
+            (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) "Museum"))
+                      ((symbol-function 'g-json-from-url)
+                       (lambda (_) '((status . "ZERO_RESULTS")))))
+              (let ((out (emacsvox-test--command-output #'gmaps-places-search)))
+                (should (string-search "No places" (car out))))
+              (should (derived-mode-p 'gmaps-mode))
+              (setq map (current-buffer))
+              (should (looking-at "No places matching Museum"))
+              (should-not (eq map draft))
+              (when (display-graphic-p)
+                (should (equal "Google Maps" (format-mode-line header-line-format))))
+              (switch-to-buffer draft)
+              (gmaps)
+              (should (eq map (current-buffer)))
+              (with-current-buffer draft
+                (should (equal (buffer-string) "Unsaved draft"))
+                (should (buffer-modified-p))
+                (should buffer-read-only)
+                (should (= 3 (point)))))
+          (when (and (buffer-live-p map) (not (eq map draft))) (kill-buffer map)))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

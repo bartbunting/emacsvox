@@ -296,10 +296,11 @@ Parameter `key' is the API  key."
     (insert "Google Maps Interaction")
     (put-text-property start (point) 'face 'font-lock-doc-face)
     (insert "\n\f\n")
-    (and gmaps-my-address (gmaps-set-current-location gmaps-my-address))
+    (when gmaps-my-address (gmaps-set-current-location gmaps-my-address))
     (setq header-line-format
-          '("Google Maps: "
-            (:eval   (gmaps--location-address gmaps-current-location))))))
+          '("Google Maps"
+            (:eval (when gmaps-current-location
+                     (list ": " (gmaps--location-address gmaps-current-location))))))))
 
 (cl-declaim (special gmaps-mode-map))
 
@@ -326,20 +327,32 @@ Parameter `key' is the API  key."
 (defvar gmaps-interaction-buffer "*Google Maps*"
   "Google Maps interaction buffer.")
 
+(defvar-local gmaps--interaction-name nil
+  "Requested name of this map when another buffer already had that name.")
+
 ;;;###autoload
 (defun gmaps ()
-  "Google Maps Interaction."
+  "Open Google Maps in its own buffer, keeping unrelated drafts intact."
   (interactive)
-  
-  (let ((buffer (get-buffer gmaps-interaction-buffer)))
-    (cond
-     ((buffer-live-p buffer) (switch-to-buffer buffer))
-     (t
-      (with-current-buffer (get-buffer-create gmaps-interaction-buffer)
-        (erase-buffer)
+  (let* ((name gmaps-interaction-buffer)
+         (buffer
+          (cl-find-if
+           (lambda (candidate)
+             (with-current-buffer candidate
+               (and (derived-mode-p 'gmaps-mode) (not buffer-file-name)
+                    (or (equal (buffer-name) name) (equal gmaps--interaction-name name)))))
+           (buffer-list))))
+    (unless buffer
+      (setq buffer (generate-new-buffer name))
+      (with-current-buffer buffer
         (gmaps-mode)
-        (setq buffer-read-only t))
-      (switch-to-buffer gmaps-interaction-buffer)))))
+        (setq gmaps--interaction-name name)))
+    (switch-to-buffer buffer)))
+
+(defun gmaps--use-map ()
+  "Keep interactive searches and their settings in a Maps buffer."
+  (unless (and (derived-mode-p 'gmaps-mode) (not buffer-file-name))
+    (gmaps)))
 
 ;;;  Directions:
 
@@ -601,6 +614,7 @@ origin/destination may be returned as a lat,long string."
    (list
     (completing-read "Location: " gmaps-location-table)))
   
+  (when (called-interactively-p 'any) (gmaps--use-map))
   (setq gmaps-current-location (gmaps-address-location address))
   (message "Moved to %s" address))
 
@@ -670,6 +684,7 @@ origin/destination may be returned as a lat,long string."
 Optional interactive prefix arg prompts for all filter fields."
   (interactive "P")
   
+  (when (called-interactively-p 'any) (gmaps--use-map))
   (cond
    (all
     (let ((name (read-string "Name: "))
@@ -701,6 +716,7 @@ Optional interactive prefix arg prompts for all filter fields."
   "Set current radius"
   (interactive "nRadius: ")
   
+  (when (called-interactively-p 'any) (gmaps--use-map))
   (setq gmaps-current-radius radius)
   (call-interactively 'gmaps-places-nearby))
 
@@ -708,6 +724,7 @@ Optional interactive prefix arg prompts for all filter fields."
   "Find places near current location.
 Uses default radius. optional interactive prefix arg clears any active filters."
   (interactive "P")
+  (when (called-interactively-p 'any) (gmaps--use-map))
   (unless gmaps-current-location (error "Set current location."))
   (and clear-filter (setq gmaps-current-filter nil))
   (goto-char (point-max))
@@ -757,6 +774,7 @@ Optional  prefix arg clears any active filters."
     (read-from-minibuffer "Search For: ")
     current-prefix-arg))
   
+  (when (called-interactively-p 'any) (gmaps--use-map))
   (and clear-filter (setq gmaps-current-filter nil))
   (goto-char (point-max))
   (let-alist
