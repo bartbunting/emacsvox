@@ -2085,6 +2085,35 @@ use the save result instead of the requested ACTION."
            (emacsvox-notmuch--part-action-object part)
            (if hidden "hidden" "shown"))))
 
+(defun emacsvox-notmuch--toggle-part (original &rest arguments)
+  "Keep the marked part label when ORIGINAL redraws it with ARGUMENTS."
+  (if-let* ((button (or (car arguments) (button-at (point))))
+            ((eq (button-type button) 'notmuch-show-part-button-type))
+            (start (button-start button))
+            ;; During initial rendering Notmuch has no part here yet.
+            ((get-text-property start :notmuch-part))
+            (label (button-get button :base-label))
+            (offset (string-search label (button-label button))))
+      (let* ((before (button-get button :notmuch-part-hidden))
+             (beg (+ start offset))
+             (end (+ beg (length label)))
+             (marked (emacsvox-notmuch--marked-copy beg end))
+             (result (unwind-protect (apply original arguments)
+                       ;; Rendering a lazy part can fail after the redraw.
+                       (when (and marked (<= end (point-max)))
+                         (emacsvox-notmuch--restore-copy marked beg end))))
+             (hidden (button-get button :notmuch-part-hidden)))
+        ;; Return and the configured button action have their own feedback.
+        (when (and result (not (eq before hidden))
+                   (ems-interactive-p 'notmuch-show-toggle-part-invisibility))
+          (emacsvox-notmuch--part-visibility-feedback
+           hidden (emacsvox-notmuch--part-at-point button)))
+        result)
+    (apply original arguments)))
+
+(push '(notmuch-show-toggle-part-invisibility :around emacsvox-notmuch--toggle-part)
+      emacsvox-notmuch--advice)
+
 (defun emacsvox--advice-notmuch-show-part-button-default-around
     (original &rest arguments)
   "Confirm the default action on a Notmuch MIME-part button."

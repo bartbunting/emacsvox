@@ -2487,6 +2487,37 @@ Return the beginning of the inserted row."
                   (should (equal "Two" (string-trim (buffer-string)))))))
           (delete-directory folder t))))))
 
+(ert-deftest emacsvox-notmuch-part-toggle-keeps-the-label-and-confirms-once ()
+  "Direct toggles and Return keep marks and mutes after the button is redrawn."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let* ((button (emacsvox-notmuch-test--insert-part-row 2 "Contents"))
+           (body (button-get button 'overlay))
+           (voice-lock-mode t))
+      (goto-char (button-start button))
+      (search-forward "report")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+      (search-forward "application")
+      (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+      (goto-char (button-start button))
+      (dolist (command '(notmuch-show-toggle-part-invisibility push-button
+                         push-button notmuch-show-toggle-part-invisibility))
+        (let* ((hide (not (overlay-get body 'invisible)))
+               (out (emacsvox-test--command-output command)))
+          (should (eq (overlay-get body 'invisible) hide))
+          (should (string-search (if hide "hidden" "shown") (car out)))
+          (should (= 1 (length (nth 1 out))))
+          (emacsvox-test--check-live-only out "report")
+          (should (string-search ".pdf" (nth 2 out)))
+          (save-excursion
+            (goto-char (button-start button))
+            (search-forward "report")
+            (should (emacsvox-aural--marked-at-p (1- (point))))
+            (search-forward "application")
+            (should (eq (get-char-property (1- (point)) 'personality) 'inaudible)))))
+      (should (equal (button-label button) "[ report.pdf: application/pdf ]"))
+      (should-not (text-properties-at 0 (button-get button :base-label))))))
+
 (ert-deftest emacsvox-notmuch-part-row-enter-toggles-from-whitespace ()
   "Arrow navigation and Enter toggle the part from either side of its control."
   (save-window-excursion
