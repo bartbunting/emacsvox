@@ -2897,26 +2897,57 @@ via command `org-insert-link' bound to \\[org-insert-link]."
   (setq header-line-format "EWW Marks Browser")
   t)
 
+(defvar emacsvox-eww--marks-buffer nil
+  "Last marks browser and its character modification tick.")
+
+(defun emacsvox-eww--marks-list ()
+  "Find the untouched marks browser or create a separate one."
+  (let ((buffer (car emacsvox-eww--marks-buffer)))
+    (if (and (buffer-live-p buffer)
+             (with-current-buffer buffer
+               (and (eq major-mode 'emacsvox-eww-marks-mode)
+                    (not buffer-file-name)
+                    (not (buffer-modified-p))
+                    (not (buffer-narrowed-p))
+                    (equal (cdr emacsvox-eww--marks-buffer)
+                           (buffer-chars-modified-tick)))))
+        buffer
+      (generate-new-buffer "EWW Marks"))))
+
 ;;;###autoload
 (defun emacsvox-eww-marks-browse ()
   "List EWW Marks as actionable buttons."
   (interactive)
-  
-  (let ((buffer (get-buffer-create "EWW Marks"))
-        (inhibit-read-only t))
+  (let ((buffer (emacsvox-eww--marks-list))
+        (speak (ems-interactive-p 'emacsvox-eww-marks-browse)))
     (with-current-buffer buffer
-      (emacsvox-eww-marks-mode)
-      (erase-buffer)
-      (setq buffer-undo-list  t)
-      (cl-loop
-       for k being the hash-keys of emacsvox-eww-marks do
-       (insert-text-button
-        (format "%s" k)
-        'action
-        #'(lambda (b) (emacsvox-eww-open-mark (button-label b))))
-       (insert "\n"))
-      (goto-char (point-min)))
-    (funcall-interactively #'switch-to-buffer buffer)))
+      (unless (eq major-mode 'emacsvox-eww-marks-mode)
+        (emacsvox-eww-marks-mode)
+        (buffer-disable-undo))
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (cl-loop for name being the hash-keys of emacsvox-eww-marks do
+                 (insert-text-button
+                  name 'action (lambda (b) (emacsvox-eww-open-mark (button-label b))))
+                 (insert "\n"))
+        (set-buffer-modified-p nil)
+        (setq emacsvox-eww--marks-buffer
+              (cons buffer (buffer-chars-modified-tick)))))
+    (switch-to-buffer buffer)
+    (goto-char (point-min))
+    (when speak
+      (if (eobp)
+          (emacsvox-aural-submit
+           "No Emacsvox EWW Marks found." :module 'eww :occasion 'navigation
+           :facts '(:role field :field-kind summary :states (empty))
+           :interruption-policy (if tts-stop-immediately 'lane 'none))
+        (emacsvox-aural-call-with-submission
+         #'emacsvox-speak--present-physical-line
+         :module 'eww :occasion 'navigation :facts '(:events (focus-entered))
+         :interruption-policy (if tts-stop-immediately 'lane 'none)
+         :arguments (list nil (list (emacsvox-aural-compatibility-icon 'select-object))
+                          (list 'eww 'position (point)) nil "EWW Marks Browser"))))
+    buffer))
 
 ;;;  quick setup for reading:
 

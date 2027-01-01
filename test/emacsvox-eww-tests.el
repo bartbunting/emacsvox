@@ -3463,5 +3463,48 @@ With MULTI, supply a universal prefix.  Return speech and plans."
              (should-not (string-search "Example" (car out)))
              (should (equal "Destination" (emacsvox-eww-current-title))))))))))
 
+(ert-deftest emacsvox-eww-marks-browse-keeps-drafts-and-reads-the-first-mark ()
+  "Only an untouched marks list can be refreshed in place."
+  (require 'emacsvox-test-speech)
+  (skip-when (get-buffer "EWW Marks"))
+  (let ((emacsvox-eww-marks (make-hash-table :test #'equal))
+        (emacsvox-eww--marks-buffer nil)
+        (draft (generate-new-buffer "EWW Marks"))
+        (emacsvox-speak-messages nil)
+        browser other undo)
+    (save-window-excursion
+      (unwind-protect
+          (progn
+            (with-current-buffer draft
+              (buffer-enable-undo)
+              (insert "Unsaved notes")
+              (setq undo buffer-undo-list))
+            (puthash (concat "Red " (propertize "Pears" 'secret t))
+                     (make-emacsvox-eww-mark :name "Red Pears") emacsvox-eww-marks)
+            (let ((out (emacsvox-test--command-output 'emacsvox-eww-marks-browse)))
+              (setq browser (current-buffer))
+              (should-not (eq draft browser))
+              (should (string-search "/select-object." (car out)))
+              (should (string-search "EWW Marks Browser" (car out)))
+              (emacsvox-test--check-live-only out "Pears")
+              (should (equal (button-label (button-at (point))) "Red Pears")))
+            (with-current-buffer draft
+              (should (equal "Unsaved notes" (buffer-string)))
+              (should (eq undo buffer-undo-list))
+              (should (buffer-modified-p)))
+            (goto-char (point-max))
+            (clrhash emacsvox-eww-marks)
+            (let ((out (emacsvox-test--command-output 'emacsvox-eww-marks-browse)))
+              (should (eq browser (current-buffer)))
+              (should (zerop (buffer-size)))
+              (should (string-search "No Emacsvox EWW Marks" (car out))))
+            (let ((inhibit-read-only t)) (insert "Edited list"))
+            (set-buffer-modified-p nil)
+            (setq other (emacsvox-eww-marks-browse))
+            (should-not (eq other browser))
+            (should (equal "Edited list" (with-current-buffer browser (buffer-string)))))
+        (dolist (buffer (list other browser draft))
+          (when (buffer-live-p buffer) (kill-buffer buffer)))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
