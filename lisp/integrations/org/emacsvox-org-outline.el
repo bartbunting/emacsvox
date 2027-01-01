@@ -44,6 +44,7 @@
 (declare-function emacsvox--restriction-description "emacsvox-advice")
 (declare-function emacsvox--marked-lines-after "emacsvox-advice")
 (declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--plain-copy-source "emacsvox-input-protection")
 (declare-function emacsvox--speak-region-result "emacsvox-advice-editing")
 
 ;;; Heading annotations and line reading
@@ -328,6 +329,37 @@ Let a delegated edit report its own result."
     (emacsvox-org-speak-line-semantically
      'edit 'object-changed 'heading-edited 'open-object)))
 
+(defun emacsvox-org--copy-visible (target original arguments)
+  "Report the visible text TARGET saved through ORIGINAL with ARGUMENTS."
+  (let* ((report (ems-interactive-p target))
+         (start (car arguments)) (end (cadr arguments)) (pos start)
+         last pieces)
+    ;; Org 9.7 and 9.8 keep skipping invisible text at the selection
+    ;; limit when the region ends inside a fold.  End at the last
+    ;; visible run and keep speech marks at their new copy offsets.
+    (while (< pos end)
+      (let ((next (org-fold-next-visibility-change pos end)))
+        (unless (org-invisible-p pos)
+          (setq last next)
+          (push (emacsvox--plain-copy-source pos next) pieces))
+        (setq pos next)))
+    (let* ((source (apply #'concat (nreverse pieces)))
+           (copy
+            (if last
+                (let ((emacsvox-speak-messages nil))
+                  (emacsvox--observe-copy original (list start last) source))
+              (setq deactivate-mark 'dont-save)
+              nil))
+           (saved (cdr copy)))
+      (when report
+        (if (stringp saved)
+            (emacsvox--speak-region-result
+             (if (equal source saved) "Visible Org text copied"
+               (format "Copied %d character%s" (length saved) (if (= (length saved) 1) "" "s")))
+             nil nil 'mark-object 'copy)
+          (emacsvox--speak-region-result "Nothing copied" nil nil nil 'copy-declined)))
+      (car copy))))
+
 (defun emacsvox-org--copy-before-cut (original arguments declined)
   "Let the kill filter accept the subtree before ORIGINAL deletes it.
 Pass ARGUMENTS through to Org.  Throw to DECLINED on refusal."
@@ -360,7 +392,7 @@ Pass ARGUMENTS through to Org.  Throw to DECLINED on refusal."
     (emacsvox--observe-copy #'funcall-interactively (cons original arguments))))
 
 (defun emacsvox-org--copy-subtree (target original arguments)
-  "Report the actual kill accepted by interactive TARGET running ORIGINAL with ARGUMENTS."
+  "Report the kill accepted by TARGET through ORIGINAL with ARGUMENTS."
   (if (not (ems-interactive-p target))
       (apply original arguments)
     (let* ((cut (eq target 'org-cut-subtree))
@@ -438,7 +470,7 @@ Org's special paste delegates here outside tables."
 ;;; Visibility and outline search
 
 (defun emacsvox-org--restrict (target original arguments)
-  "Describe the accessible text left by interactive TARGET after ORIGINAL runs with ARGUMENTS."
+  "Report the accessible text after TARGET calls ORIGINAL with ARGUMENTS."
   (if (not (ems-interactive-p target))
       (apply original arguments)
     (let ((start (point-min)) (end (point-max)) (emacsvox-speak-messages nil))

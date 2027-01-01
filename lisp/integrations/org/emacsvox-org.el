@@ -297,6 +297,7 @@ its argument list, then the literal ARG values from the entry."
   org-convert-to-odd-levels org-convert-to-oddeven-levels)
 
 (emacsvox-org--advise :around emacsvox-org--copy-subtree org-copy-subtree org-cut-subtree)
+(emacsvox-org--advise :around emacsvox-org--copy-visible org-copy-visible)
 (emacsvox-org--advise :around emacsvox-org--paste-subtree org-paste-subtree)
 
 (emacsvox-org--advise :around emacsvox-org--restrict
@@ -962,8 +963,6 @@ arg just opens the file"
                                    "Agenda restriction set")
   (org-columns org-content column-view-changed open-object
                "Org column view changed")
-  (org-copy-visible org-content special-edit mark-object
-                    "Visible Org text copied")
   (org-evaluate-time-range org-content time-range-evaluated button
                            "Org time range evaluated")
   (org-remove-file org-content agenda-file-changed delete-object

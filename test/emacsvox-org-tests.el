@@ -5911,5 +5911,57 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                 (emacsvox-test--check-live-only
                  (emacsvox-test--command-output #'org-paste-subtree) "Pears")))))))))
 
+(ert-deftest emacsvox-org-copy-visible-respects-the-region-and-the-filter ()
+  "Stop inside folds and retain speech protection even for transformed copies."
+  (dolist (style '(text-properties overlays))
+    (dolist (case '(inside covered entire declined replaced))
+      (with-temp-buffer
+        (let ((org-fold-core-style style) (transient-mark-mode t)
+              (select-enable-primary nil) (select-enable-clipboard nil)
+              (interprogram-cut-function nil) (interprogram-paste-function nil)
+              (kill-do-not-save-duplicates nil)
+              (kill-transform-function
+               (pcase case ('declined #'ignore) ('replaced (lambda (_) "Peach"))))
+              (kill-ring (list "Older"))
+              (emacsvox-speak-messages t) (deactivate-mark nil))
+          (emacsvox-test--activate-org-mode #'org-mode)
+          (insert "* Red Pears\nHidden\n** Child\nMore\n* Peach\n")
+          (goto-char (point-min))
+          (dolist (word '("Pears" "Peach"))
+            (search-forward word)
+            (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+          (goto-char (point-min))
+          (org-fold-hide-subtree)
+          (let* ((stop (line-end-position))
+                 (next (symbol-function 'org-fold-next-visibility-change))
+                 (calls 0) (kill-ring-yank-pointer kill-ring))
+            (when (eq case 'covered) (goto-char (+ stop 2)))
+            (set-mark (if (memq case '(inside covered)) (+ stop 5) (point-max)))
+            (activate-mark)
+            (cl-letf (((symbol-function 'org-fold-next-visibility-change)
+                       (lambda (&rest args)
+                         (when (> (cl-incf calls) 20) (error "Repeated fold boundary"))
+                         (apply next args))))
+              (let ((out (emacsvox-test--command-output #'org-copy-visible)))
+                (should (eq deactivate-mark 'dont-save))
+                (should (length= (cadr out) 1))
+                (if (memq case '(covered declined))
+                    (progn
+                      (should (equal kill-ring '("Older")))
+                      (should (string-search "Nothing copied" (car out)))
+                      (should-not (string-search "mark-object" (car out))))
+                  (should (string-search "mark-object" (car out)))
+                  (should (equal (car kill-ring)
+                                 (pcase case
+                                   ('inside "* Red Pears")
+                                   ('replaced "Peach")
+                                   (_ "* Red Pears\n* Peach\n"))))
+                  (with-temp-buffer
+                    (let ((paste (emacsvox-test--command-output #'yank)))
+                      (unless (eq case 'replaced)
+                        (emacsvox-test--check-live-only paste "Pears"))
+                      (unless (eq case 'inside)
+                        (emacsvox-test--check-live-only paste "Peach")))))))))))))
+
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here
