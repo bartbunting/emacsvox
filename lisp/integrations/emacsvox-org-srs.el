@@ -66,6 +66,7 @@
 (declare-function org-srs-time-now "org-srs-time" () t)
 
 (defvar emacsvox--newline-echo-count)
+(defvar emacsvox--message-presenter)
 (defvar emacsvox-org-table-after-movement-function)
 (defvar org-srs-item-before-confirm-hook)
 (defvar org-srs-item-after-confirm-hook)
@@ -313,6 +314,9 @@ When ANSWER-P is non-nil, return the revealed answer."
      (let ((interval (plist-get pending :interval)))
        (when interval (list :learning-next-interval interval))))))
 
+(defvar emacsvox-org-srs--confirm-hint nil
+  "Non-nil during command confirmation, then the hint shown for this item.")
+
 (defun emacsvox-org-srs--before-confirm (type &rest args)
   "Speak the question before Org-srs confirms TYPE with ARGS."
   (setq-local emacsvox-org-srs--current-type type
@@ -321,6 +325,10 @@ When ANSWER-P is non-nil, return the revealed answer."
               emacsvox-org-srs--item-bounds
               (cons (copy-marker (point-min)) (copy-marker (point-max))))
   (emacsvox-org-srs-review-mode 1)
+  (when emacsvox-org-srs--confirm-hint
+    ;; Resolve the key after activating the review map.
+    (setq emacsvox-org-srs--confirm-hint
+          (substitute-command-keys "Continue with \\[org-srs-item-confirm-command]")))
   (org-srs-review-add-hook-once
    'org-srs-review-continue-hook
    (lambda () (emacsvox-org-srs-review-mode -1))
@@ -339,7 +347,9 @@ When ANSWER-P is non-nil, return the revealed answer."
                   (format "Review started. %d item%s pending."
                           count (if (= count 1) "" "s"))
                 "Review started."))
-            (concat "Question: " question)))))
+            (concat "Question: " question)
+            (and started-p emacsvox-speak-messages (not inhibit-message)
+                 emacsvox-org-srs--confirm-hint)))))
     (setq emacsvox-org-srs--session-active-p t)
     (emacsvox-org-srs--submit
      (string-join parts " ")
@@ -364,7 +374,17 @@ accessible text.  Keep both reveal and review within the current item."
 Org SRS also calls ORIGINAL with ARGS to prepare the question and
 without arguments to probe or clean up pending confirmations."
   (cond
-   ((or args (not emacsvox-org-srs-review-mode)
+   (args
+    ;; Leave the package's echo visible.  The first question includes
+    ;; this hint so a second submission cannot cut off the question.
+    (let* ((emacsvox-org-srs--confirm-hint t)
+           (presenter emacsvox--message-presenter)
+           (emacsvox--message-presenter
+            (lambda (arguments text)
+              (or (equal text emacsvox-org-srs--confirm-hint)
+                  (and presenter (funcall presenter arguments text))))))
+      (apply original args)))
+   ((or (not emacsvox-org-srs-review-mode)
         (not (ems-interactive-p 'org-srs-item-confirm-command)))
     (apply original args))
    ((eq emacsvox-org-srs--phase 'answer)

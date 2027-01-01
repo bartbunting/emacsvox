@@ -525,5 +525,44 @@
       (should (equal (mapcar #'car results) '("Item postponed. Review complete.")))
       (should-not emacsvox-org-srs--pending-result))))
 
+(ert-deftest emacsvox-org-srs-command-hint-follows-the-first-question ()
+  "Keep the echo visible and the actual key in the first question only."
+  (skip-unless (locate-library "org-srs-item-card"))
+  (require 'org-srs-item-card)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (state '(first later quiet))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (emacsvox-test--activate-org-srs-mode)
+        (insert "* Capital city?\nCanberra\n")
+        (goto-char (point-min))
+        (let* ((emacsvox-org-srs--session-active-p (eq state 'later))
+               (emacsvox-org-srs--pending-result nil)
+               (emacsvox-org-srs-announce-pending-count nil)
+               (org-srs-item-confirm #'org-srs-item-confirm-command)
+               (emacsvox-speak-messages (not (eq state 'quiet)))
+               (emacsvox-last-message nil)
+               (inhibit-message nil)
+               (map (copy-keymap emacsvox-org-srs-review-mode-map))
+               (minor-mode-overriding-map-alist
+                (cons (cons 'emacsvox-org-srs-review-mode map)
+                      minor-mode-overriding-map-alist)))
+          (keymap-unset map "C-c C-c")
+          (keymap-set map "C-c v" #'org-srs-item-confirm-command)
+          (setq-local org-srs-review-item '((card back))
+                      org-srs-review-continue-hook '(t))
+          (let* ((out (emacsvox-test--command-output
+                       (lambda () (interactive) (org-srs-item-review 'card 'back))))
+                 (wire (car out)))
+            (should (string-search "Capital city" wire))
+            (should (length= (cadr out) 1))
+            (when (display-graphic-p)
+              (should (equal (current-message) "Continue with C-c v")))
+            (if (eq state 'first)
+                (should (string-search "Continue with C-c v" wire
+                                       (string-search "Capital city" wire)))
+              (should-not (string-search "Continue with" wire)))))))))
+
 (provide 'emacsvox-org-srs-tests)
 ;;; emacsvox-org-srs-tests.el ends here
