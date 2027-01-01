@@ -346,37 +346,82 @@ REPORT receives the change count and the old and new values."
           (concat "Property " org-last-set-property (if (> changed 0) " set" " unchanged")))
         (and (> changed 0) action))))))
 
-(defun emacsvox-org--agenda-planning-date (marker deadline)
-  "Read the scheduled date or DEADLINE in the task at MARKER."
-  (when (and marker (marker-buffer marker))
-    (org-with-point-at marker
-      (org-back-to-heading t)
-      (forward-line 1)
-      (when (and (org-at-planning-p)
-                 (re-search-forward
-                  (if deadline org-deadline-time-regexp org-scheduled-time-regexp)
-                  (line-end-position) t))
-        (emacsvox-org--agenda-source-text (match-beginning 1) (match-end 1))))))
+;;; Planning in a document or agenda
+
+(declare-function emacsvox-org--date-protection "emacsvox-org-tasks")
+(declare-function emacsvox-org--present-source-task "emacsvox-org-tasks")
+
+(defvar emacsvox-org--planning-entry nil
+  "Function receiving the old and new dates for each task Org processes.")
+
+(defun emacsvox-org--planning-bounds (deadline)
+  "Find the scheduled date or DEADLINE in the current source entry."
+  (save-match-data
+    (save-excursion
+      (unless (org-before-first-heading-p)
+        (org-back-to-heading t)
+        (forward-line 1)
+        (when (and (org-at-planning-p)
+                   (re-search-forward
+                    (if deadline org-deadline-time-regexp org-scheduled-time-regexp)
+                    (line-end-position) t))
+          (cons (match-beginning 1) (match-end 1)))))))
+
+(defun emacsvox-org--observe-planning (original &rest arguments)
+  "Observe one date edit by ORIGINAL with ARGUMENTS inside Org's own loop."
+  (if (not emacsvox-org--planning-entry)
+      (apply original arguments)
+    (let* ((record emacsvox-org--planning-entry)
+           (emacsvox-org--planning-entry nil)
+           (deadline (eq (cadr arguments) 'deadline))
+           (old (emacsvox-org--planning-bounds deadline))
+           (before (and old (buffer-substring-no-properties (car old) (cdr old))))
+           (protection (and old (emacsvox-org--date-protection (car old) (cdr old)))))
+      (prog1 (apply original arguments)
+        (let ((now (emacsvox-org--planning-bounds deadline)))
+          (when-let* (now (mask (plist-get protection 'emacsvox-aural--password-source)))
+            (emacsvox--protect-yanked-range (car now) (cdr now) mask t))
+          (funcall record before
+                   (when now
+                     (apply #'propertize
+                            (emacsvox-org--agenda-source-text (car now) (cdr now))
+                            protection))))))))
 
 (defun emacsvox-org--agenda-plan (command original arguments)
-  "Read the date changed by COMMAND or the number changed in a selection."
-  (let ((deadline (eq command 'org-agenda-deadline))
-        (remove (equal (car arguments) '(4))))
-    (emacsvox-org--agenda-edit
-     command original arguments
-     (lambda (marker) (emacsvox-org--agenda-planning-date marker deadline))
-     'planning-changed
-     (lambda (changed)
-       (if (or deadline remove)
-           (format "%d %s%s %s" changed (if deadline "deadline" "schedule")
-                   (if (= changed 1) "" "s") (if remove "removed" "set"))
-         (format "%d scheduled" changed)))
-     (lambda (changed before after)
-       (emacsvox-org--present-agenda-task
-        (cond (after (concat (if deadline "Deadline " "Scheduled ") after))
-              (before (if deadline "Deadline removed" "Schedule removed"))
-              (t (if deadline "No deadline" "Not scheduled")))
-        (and (> changed 0) 'planning-changed))))))
+  "Report the actual date or selection changed by COMMAND via ORIGINAL and ARGUMENTS."
+  (if (or emacsvox-org--planning-entry (not (ems-interactive-p command)))
+      (apply original arguments)
+    (let* ((agenda (derived-mode-p 'org-agenda-mode))
+           (deadline (memq command '(org-agenda-deadline org-deadline)))
+           (group (and (if agenda org-agenda-loop-over-headlines-in-active-region
+                         org-loop-over-headlines-in-active-region)
+                       (org-region-active-p)))
+           (remove (equal (car arguments) '(4)))
+           (emacsvox-speak-messages nil)
+           (changed 0) (unchanged 0) before after
+           (emacsvox-org--planning-entry
+            (lambda (old new)
+              (setq before old after new)
+              (if (equal old new) (cl-incf unchanged) (cl-incf changed)))))
+      (cl-flet ((total ()
+                  (if (or deadline remove)
+                      (format "%d %s%s %s" changed (if deadline "deadline" "schedule")
+                              (if (= changed 1) "" "s") (if remove "removed" "set"))
+                    (format "%d scheduled" changed))))
+        (prog1
+            (condition-case err
+                (apply #'funcall-interactively original arguments)
+              ((quit error)
+               (emacsvox-org--agenda-resignal err (and group (> changed 0) (total)))))
+          (cond
+           (group (emacsvox-org--agenda-edit-total (total) changed unchanged 'planning-changed))
+           ((> (+ changed unchanged) 0)
+            (funcall (if agenda #'emacsvox-org--present-agenda-task
+                       #'emacsvox-org--present-source-task)
+                     (cond (after (concat (if deadline "Deadline " "Scheduled ") after))
+                           (before (if deadline "Deadline removed" "Schedule removed"))
+                           (t (if deadline "No deadline" "Not scheduled")))
+                     (and (> changed 0) 'planning-changed)))))))))
 
 ;;; Interactive agenda edits
 

@@ -3654,15 +3654,16 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (ert-deftest emacsvox-org-agenda-interrupted-dates ()
   "An interrupted selection keeps its edits and reports them with the original quit."
-  (dolist (command '(org-agenda-schedule org-agenda-deadline))
+  (dolist (command '(org-agenda-schedule org-agenda-deadline org-schedule org-deadline))
     (dolist (completed '(0 1))
       (emacsvox-test--org-with-tasks
-       t
+       (memq command '(org-agenda-schedule org-agenda-deadline))
        (lambda (source)
          (let* ((org-agenda-loop-over-headlines-in-active-region t)
+                (org-loop-over-headlines-in-active-region t)
                 (transient-mark-mode t) (org-time-was-given nil)
                 (org-log-reschedule nil) (org-log-redeadline nil)
-                (schedule (eq command 'org-agenda-schedule))
+                (schedule (memq command '(org-agenda-schedule org-schedule)))
                 (field (if schedule "SCHEDULED" "DEADLINE"))
                 (this-command command) (current-prefix-arg nil)
                 (emacsvox-speak-messages nil) (asked 0))
@@ -3710,13 +3711,14 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (ert-deftest emacsvox-org-agenda-planning-total-counts-selected-tasks ()
   "Count only the dates actually removed in the selection."
-  (dolist (command '(org-agenda-schedule org-agenda-deadline))
-    (let* ((schedule (eq command 'org-agenda-schedule))
+  (dolist (command '(org-agenda-schedule org-agenda-deadline org-schedule org-deadline))
+    (let* ((schedule (memq command '(org-agenda-schedule org-schedule)))
            (stamp (concat (if schedule "SCHEDULED" "DEADLINE") ": <2026-12-18 Fri>\n")))
       (emacsvox-test--org-with-tasks
-       t
+       (memq command '(org-agenda-schedule org-agenda-deadline))
        (lambda (source)
          (let ((org-agenda-loop-over-headlines-in-active-region t)
+               (org-loop-over-headlines-in-active-region t)
                (transient-mark-mode t)
                (org-log-reschedule nil) (org-log-redeadline nil))
            (set-mark (point-max))
@@ -6774,6 +6776,50 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
               (goto-char 1)
               (should (equal (if (looking-at org-priority-regexp) (match-string 2) "removed")
                              expected)))))))))
+
+(ert-deftest emacsvox-org-planning-protects-the-replacement-date ()
+  "Read the dated task from its body or agenda, keeping repeat and privacy."
+  (dolist (agenda '(nil t))
+    (dolist (schedule '(nil t))
+      (let ((command (if agenda
+                         (if schedule #'org-agenda-schedule #'org-agenda-deadline)
+                       (if schedule #'org-schedule #'org-deadline)))
+            (keyword (if schedule "SCHEDULED" "DEADLINE")))
+        (emacsvox-test--org-with-tasks
+         agenda
+         (lambda (source)
+           (let ((org-log-reschedule nil) (org-log-redeadline nil)
+                 (emacsvox-speak-messages t) (org-time-was-given nil))
+             (with-current-buffer source
+               (goto-char 1)
+               (search-forward "Apples")
+               (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+               (search-forward "2027-01-02")
+               (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+               (search-forward "body"))
+             (cl-letf (((symbol-function 'org-read-date)
+                        (lambda (&rest _) (encode-time 0 0 0 8 1 2027))))
+               (dolist (action '(set repeat remove missing))
+                 (let* ((remove (memq action '(remove missing)))
+                        (out (emacsvox-test--command-output command (and remove '(4))))
+                        (words (emacsvox-test--org-queued-words (car out))))
+                   (should (length= (cadr out) 1))
+                   (emacsvox-test--check-live-only out "Apples")
+                   (should-not (member "body" words))
+                   (should (eq (not (string-search "/button." (car out)))
+                               (not (memq action '(set remove)))))
+                   (with-current-buffer source
+                     (should (equal (org-entry-get nil keyword)
+                                    (unless remove "<2027-01-08 Fri +1w>"))))
+                   (cond
+                    ((eq action 'missing) (should-not (member "removed" words)))
+                    (remove (should (equal words (list (if schedule "Schedule" "Deadline")
+                                                       "removed" "Apples"))))
+                    (t
+                     (emacsvox-test--check-live-only out "2027-01-08")
+                     (should (equal (car words) (if schedule "Scheduled" "Deadline")))
+                     (should (string-search "1w" (car out))))))))))
+         (concat "* TODO Apples\n" keyword ": <2027-01-02 Sat +1w>\nbody\n"))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

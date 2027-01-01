@@ -443,8 +443,6 @@ Before doing so, re-align the table if necessary."
 
 (emacsvox-org--advise :around emacsvox-org--change-document
   (org-set-tags-command tags-changed button)
-  (org-schedule planning-changed button)
-  (org-deadline planning-changed button)
   (org-set-effort effort-changed button)
   (org-inc-effort effort-changed button)
   (org-set-property property-changed button)
@@ -561,6 +559,12 @@ Before doing so, re-align the table if necessary."
 
 ;;; Dates, clocks and timers
 
+(advice-add 'org--deadline-or-schedule :around #'emacsvox-org--observe-planning
+            '((name . emacsvox)))
+
+(emacsvox-org--advise :around emacsvox-org--agenda-plan
+  org-schedule org-deadline org-agenda-schedule org-agenda-deadline)
+
 (advice-add 'org-timestamp-change :around #'emacsvox-org--preserve-timestamp
             '((name . emacsvox)))
 
@@ -675,8 +679,6 @@ Before doing so, re-align the table if necessary."
             #'emacsvox--advice-org-agenda-set-tags-around '((name . emacsvox)))
 
 (emacsvox-org--advise :around emacsvox-org--agenda-edit-command
-  (org-agenda-schedule emacsvox-org--agenda-plan)
-  (org-agenda-deadline emacsvox-org--agenda-plan)
   (org-agenda-kill emacsvox-org--agenda-delete)
   (org-agenda-toggle-archive-tag emacsvox-org--agenda-archive-tag)
   (org-agenda-set-effort emacsvox-org--agenda-property)
