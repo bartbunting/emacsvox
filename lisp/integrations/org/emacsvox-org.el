@@ -329,7 +329,13 @@ its argument list, then the literal ARG values from the entry."
   org-tree-to-indirect-buffer org-agenda-tree-to-indirect-buffer)
 
 (emacsvox-org--advise :around emacsvox-org--search-outline
-  org-occur org-sparse-tree org-match-sparse-tree)
+  org-occur org-sparse-tree org-match-sparse-tree org-tags-sparse-tree
+  org-show-todo-tree org-check-deadlines org-check-before-date
+  org-check-after-date org-check-dates-range)
+
+(advice-add
+ 'org-fold-show-context :before #'emacsvox-org--count-sparse-match
+ '((name . emacsvox-org-count-sparse-match)))
 
 ;;; Tables
 

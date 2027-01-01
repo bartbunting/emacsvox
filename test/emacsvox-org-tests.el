@@ -923,7 +923,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-fold-hide-entry org-fold-show-entry org-fold-hide-subtree org-fold-show-subtree
     org-fold-reveal org-fold-show-children org-fold-show-branches org-fold-show-all
     org-cycle-force-archived org-ctrl-c-tab org-occur org-sparse-tree
-    org-match-sparse-tree)
+    org-match-sparse-tree org-tags-sparse-tree org-show-todo-tree org-check-deadlines
+    org-check-before-date org-check-after-date org-check-dates-range)
   "Org visibility and outline-search commands with native feedback.")
 
 (defconst emacsvox-test--org-misc-around-targets
@@ -972,13 +973,13 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (push (cons content arguments) submissions))))
-        (emacsvox--advice-org-occur-around
-         (lambda (&rest _))))
+        (should (= 1 (org-occur "Match"))))
       (should (= (length submissions) 1))
+      (should (equal (caar submissions) "1 match"))
       (should
        (equal
         (plist-get (cdar submissions) :facts)
-        '(:role heading :level 1 :visibility expanded
+        '(:role org-content
           :events (focus-entered) :org-action sparse-tree-opened)))
       (should (eq (plist-get (cdar submissions) :occasion) 'navigation)))))
 
@@ -6153,6 +6154,75 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
             (should (string-search "close-object" wire))
             (should-not (string-match-p "Pears\\|Peach" (prin1-to-string out)))
             (should-not (cadr (emacsvox-test--command-output (car step))))))))))
+
+(ert-deftest emacsvox-org-sparse-counts-without-repeating-the-source-or-query ()
+  "Read the current search count, ignoring previous or disabled highlights."
+  (require 'org-agenda)
+  (dolist (highlight '(t nil))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Start\nUnrelated Peach\n** TODO Red Pears :work:\nMore Pears\n"
+              "** Other :work:\n* End\n")
+      (goto-char (point-min))
+      (search-forward "Peach")
+      (let ((org-highlight-sparse-tree-matches highlight)
+            (org-agenda-files nil) (org-occur-hook nil) (start (point))
+            (emacsvox-speak-messages nil))
+        (dolist (step '(((org-occur "Pears") "2 matches")
+                        ((org-occur "Missing" t) "0 matches")
+                        ((org-occur "TODO" t) "1 match")
+                        ((org-match-sparse-tree nil "work") "2 matches")
+                        ((org-tags-sparse-tree nil "none") "0 matches")
+                        ((org-show-todo-tree nil) "1 TODO entry")))
+          (ert-info ((format "%s %S" highlight step))
+            (let* ((out (emacsvox-test--command-output
+                         (lambda () (interactive)
+                           (apply #'funcall-interactively (car step)))))
+                   (wire (car out)))
+              (should (length= (cadr out) 1))
+              (should (= start (point)))
+              (should (string-search (cadr step) wire))
+              (should-not
+               (cl-intersection '("Pears" "Peach" "Missing" "work")
+                                (emacsvox-test--org-queued-words wire) :test #'equal))
+              (when (string-prefix-p "0 " (cadr step))
+                (should-not (string-search "large-movement" wire))))))
+        (should-not (cadr (emacsvox-test--command-output
+                           (lambda () (interactive) (org-occur "Pears")))))
+        (let* ((queries '("Pears" "TODO" "Missing"))
+               (out (emacsvox-test--command-output
+                     (lambda () (interactive)
+                       (funcall-interactively #'org-occur (pop queries))) nil 3)))
+          (should (length= (cadr out) 1))
+          (should (string-search "0 matches" (car out)))
+          (should-not (string-match-p "[12] match" (car out))))))))
+
+(ert-deftest emacsvox-org-sparse-menu-announces-each-count-once ()
+  "Let the outer menu report one result after prompting and delegation."
+  (skip-unless (display-graphic-p))
+  (require 'org-agenda)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Start\nUnrelated Peach\n** TODO Red Pears :work:\n"
+              "DEADLINE: <2000-01-01 Sat>\nMore Pears\n** Other :work:\n* End\n")
+      (goto-char (point-min))
+      (search-forward "Peach")
+      (let ((org-agenda-files nil) (org-occur-hook nil) (org-ts-type nil)
+            (org-highlight-sparse-tree-matches nil) (inhibit-message nil))
+        (dolist (step '(("rPears" "2 matches") ("rMissing" "0 matches")
+                        ("mwork" "2 matches") ("t" "1 TODO entry") ("d" "1 deadline")))
+          (ert-info ((format "%S" step))
+            (let* ((emacsvox-speak-messages t)
+                   (unread-command-events (append (car step) '(13)))
+                   (out (emacsvox-test--command-output #'org-sparse-tree))
+                   (wire (car out)))
+              (should (string-search (cadr step) wire))
+              (should-not (string-search (cadr step) wire
+                                         (1+ (string-search (cadr step) wire))))
+              (should-not (string-search "Peach" wire))
+              (should-not (string-search "match(es)" wire)))))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

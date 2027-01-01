@@ -41,6 +41,7 @@
 (require 'org-element)
 
 (defvar emacsvox-speak-messages)
+(defvar emacsvox--message-presenter)
 (declare-function emacsvox--restriction-description "emacsvox-advice")
 (declare-function emacsvox--marked-lines-after "emacsvox-advice")
 (declare-function emacsvox--observe-copy "emacsvox-advice-editing")
@@ -633,16 +634,48 @@ Keep NOTICE with the line and use ICON away from headings."
          (emacsvox-org--feedback-facts 'org-content 'focus-entered 'indirect-buffer-opened)
          'navigation nil (concat "Cloned " title))))))
 
+(defvar emacsvox-org--sparse-matches nil
+  "Buffer and count for the outermost interactive sparse tree search.")
+
+(defun emacsvox-org--count-sparse-match (&optional key)
+  "Count each accepted KEY match even when highlighting is disabled."
+  (when (and emacsvox-org--sparse-matches
+             (eq (car emacsvox-org--sparse-matches) (current-buffer))
+             (memq key '(tags-tree occur-tree)))
+    (cl-incf (cdr emacsvox-org--sparse-matches))))
+
 (defun emacsvox-org--search-outline (target original arguments)
-  "Read the destination of TARGET after calling ORIGINAL with ARGUMENTS."
-  (if (not (eq ems--interactive-fn-name target))
+  "Report the matches TARGET finds via ORIGINAL and ARGUMENTS."
+  (if (or emacsvox-org--sparse-matches (not (ems-interactive-p target)))
       (apply original arguments)
-    (let ((emacsvox-speak-messages nil))
-      (prog1
-          (apply original arguments)
-        (emacsvox-org-speak-line-semantically
-         'navigation 'focus-entered 'sparse-tree-opened
-         'large-movement)))))
+    ;; Org keeps point on the old line, which can now be hidden.  Each
+    ;; accepted match exposes its context, including in tag searches
+    ;; which return no count.  Leave the menu and minibuffer prompts alone.
+    (let* ((emacsvox-org--sparse-matches (cons (current-buffer) 0))
+           (outer emacsvox--message-presenter)
+           (unit '("match" "matches"))
+           (emacsvox--message-presenter
+            (lambda (args text)
+              (pcase (car args)
+                ("%d match(es) for regexp %s" t)
+                ("%d TODO entries found" (setq unit '("TODO entry" "TODO entries")))
+                ("%d deadlines past-due or due within %d days"
+                 (setq unit '("deadline" "deadlines")))
+                ((or "%d entries before %s" "%d entries after %s"
+                     "%d entries between %s and %s")
+                 (setq unit '("entry" "entries")))
+                (_ (and outer (funcall outer args text))))))
+           (result (apply original arguments))
+           (count (if (natnump result) result (cdr emacsvox-org--sparse-matches)))
+           (found (> count 0))
+           (emacsvox-aural-submission-delivery-policy 'replaceable)
+           (emacsvox-aural-submission-interruption-policy 'lane))
+      (emacsvox-org--submit-text
+       (format "%d %s" count (if (= count 1) (car unit) (cadr unit)))
+       (emacsvox-org--feedback-facts
+        'org-content (and found 'focus-entered) 'sparse-tree-opened)
+       (if found 'navigation 'inspection) (and found 'large-movement))
+      result)))
 
 (provide 'emacsvox-org-outline)
 
