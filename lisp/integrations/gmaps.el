@@ -47,7 +47,8 @@
 (defvar gmaps-current-filter)
 (defvar gmaps-current-location)
 (defvar gmaps-geocoder-base)
-(defvar gmaps-places-radius)
+(defvar gmaps-current-radius)
+(defvar shr-inhibit-images)
 
 ;;   Required modules:
 
@@ -94,30 +95,38 @@
 (defvar gmaps-location-table (make-hash-table  :test  #'equal)
   "Hash table that memoizes geolocation.")
 
+(defun gmaps--protect-echoes (input &optional address)
+  "Protect copies of marked text from INPUT in the accessible buffer.
+For a geocoded ADDRESS, protect the whole address after a rewrite."
+  (when (emacsvox-aural--marked-string-p input)
+    (let ((mask (emacsvox-aural--mask-passwords input))
+          (live (emacsvox-aural--mask-passwords input nil t))
+          (case-fold-search t))
+      (save-excursion
+        (save-match-data
+          (pcase-dolist (`(,start ,end ,props) (object-intervals mask))
+            (when-let* ((kind (plist-get props 'emacsvox-aural--masked-password))
+                        (words (split-string (substring-no-properties input start end))))
+              (when (text-property-not-all start end 'emacsvox-aural--masked-password nil live)
+                (setq kind 'concealed))
+              (let ((pattern (mapconcat #'regexp-quote words "[[:space:]]+")) found)
+                (goto-char (point-min))
+                (while (re-search-forward pattern nil t)
+                  (setq found t)
+                  (put-text-property (match-beginning 0) (point)
+                                     'emacsvox-aural--password-source kind))
+                (when (and address (not found))
+                  (put-text-property (point-min) (point-max)
+                                     'emacsvox-aural--password-source kind))))))))))
+
 (defun gmaps--protected-location (location input)
-  "Protect a private copy of LOCATION using marks from INPUT.
-If geocoding replaced a marked part, protect the whole formatted address."
-  (let* ((copy (copy-gmaps--location location))
-         (address (copy-sequence (gmaps--location-address copy)))
-         (mask (emacsvox-aural--mask-passwords input))
-         (live (emacsvox-aural--mask-passwords input nil t))
-         (case-fold-search t))
-    (pcase-dolist (`(,start ,end ,props) (object-intervals mask))
-      (when-let* ((kind (plist-get props 'emacsvox-aural--masked-password)))
-        (when (text-property-not-all start end 'emacsvox-aural--masked-password nil live)
-          (setq kind 'concealed))
-        (let ((word (regexp-quote (substring-no-properties input start end)))
-              (pos 0))
-          (save-match-data
-            (while (string-match word address pos)
-              (setq pos (match-end 0))
-              (put-text-property (match-beginning 0) pos 'emacsvox-aural--password-source
-                                 kind address)))
-          (when (zerop pos)
-            (put-text-property 0 (length address) 'emacsvox-aural--password-source
-                               kind address)))))
-    (setf (gmaps--location-address copy) address
-          (gmaps--location-alias copy) input)
+  "Protect a private copy of LOCATION using marks from INPUT."
+  (let ((copy (copy-gmaps--location location)))
+    (with-temp-buffer
+      (insert (gmaps--location-address copy))
+      (gmaps--protect-echoes input t)
+      (setf (gmaps--location-address copy) (buffer-string)
+            (gmaps--location-alias copy) input))
     copy))
 
 (defun gmaps-address-location (address)
@@ -391,6 +400,7 @@ Parameter `key' is the API  key."
 
 (defun gmaps-display-leg (leg)
   "Display a leg of a route."
+  (require 'shr)
   (let ((inhibit-read-only t)
         (start (point)))
     (insert "<ol>")
@@ -398,9 +408,12 @@ Parameter `key' is the API  key."
      for step across (g-json-get 'steps leg) do
      (let-alist step
        (insert
-        (format "<li>:%s%s%s</li>\n"
-                .html_instructions .distance.text .duration.text))))
-    (shr-render-region start (point))))
+        (format "<li>%s</li>\n"
+                (string-join (delq nil (list .html_instructions .distance.text .duration.text))
+                             " ")))))
+    (insert "</ol>")
+    (let ((shr-inhibit-images t))
+      (shr-render-region start (point)))))
 
 (defun gmaps-display-route (route)
   "Display route in a Maps buffer."
@@ -429,7 +442,8 @@ Parameter `key' is the API  key."
                          (g-json-get 'end_address leg)))
          (gmaps-display-leg leg)
          (cl-incf i))))
-      (insert (format "Warnings: %s\n" .warnings))
+      (when (length> .warnings 0)
+        (insert "Warnings: " (if (stringp .warnings) .warnings (string-join .warnings "\n")) "\n"))
       (insert (format "Copyrights: %s\n\f\n" .copyrights)))))
 
 (defun gmaps-read-origin-destination ()
@@ -437,7 +451,8 @@ Parameter `key' is the API  key."
 guesses. Addresses are returned url-encoded; if available
 origin/destination may be returned as a lat,long string."
   
-  (let* ((maps-data (get-text-property (point) 'maps-data))
+  (let* ((minibuffer-allow-text-properties t)
+         (maps-data (get-text-property (point) 'maps-data))
          (place-location (and maps-data
                               (g-json-lookup
                                "geometry.location"
@@ -447,9 +462,9 @@ origin/destination may be returned as a lat,long string."
     (setq origin
           (cond
            (gmaps-current-location
-            (url-hexify-string
-             (gmaps--location-address gmaps-current-location)))
-           (t (url-hexify-string (read-from-minibuffer "Start Address: ")))))
+            (g--encode-parts (gmaps--location-address gmaps-current-location)
+                             #'url-hexify-string))
+           (t (g--encode-parts (read-from-minibuffer "Start Address: ") #'url-hexify-string))))
     (setq destination
           (cond
            (place-location
@@ -457,8 +472,8 @@ origin/destination may be returned as a lat,long string."
                     (g-json-get 'lat place-location)
                     (g-json-get 'lng place-location)))
            (t
-            (url-hexify-string
-             (read-from-minibuffer "Destination  Address: ")))))
+            (g--encode-parts (read-from-minibuffer "Destination Address: ")
+                             #'url-hexify-string))))
     (list origin destination)))
 
 (defun gmaps-display-routes (routes)
@@ -497,15 +512,22 @@ origin/destination may be returned as a lat,long string."
 
 (defun gmaps-directions (origin destination mode)
   "Display  directions obtained from Google Maps."
-  (interactive (gmaps-read-origin-destination))
+  (interactive (append (gmaps-read-origin-destination)
+                       (list (completing-read "Mode: " gmaps-modes nil t nil nil "driving"))))
   (unless (eq major-mode 'gmaps-mode)
     (error "Not in a Maps buffer."))
   (let ((inhibit-read-only t)
         (start (point-max))
         (routes (gmaps-routes origin destination mode)))
-    (goto-char (point-max))
-    (insert (format "%s Directions\n" (capitalize mode)))
-    (when routes (gmaps-display-routes routes))
+    (save-excursion
+      (goto-char start)
+      (atomic-change-group
+        (insert (format "%s Directions\n" (capitalize mode)))
+        (when routes (gmaps-display-routes routes))
+        (save-restriction
+          (narrow-to-region start (point-max))
+          (dolist (term (list origin destination))
+            (gmaps--protect-echoes (g--decode-url-value term))))))
     (goto-char start)))
 
 ;;;  Places:
@@ -664,18 +686,14 @@ origin/destination may be returned as a lat,long string."
 (make-variable-buffer-local 'gmaps-current-filter)
 
 (defun gmaps-places-filter-as-params (filter)
-  "Convert filter structure into URL  params."
-  (let ((keyword (gmaps-places-filter-keyword filter))
-        (name (gmaps-places-filter-name filter))
-        (types (gmaps-places-filter-types filter))
-        (type (gmaps-places-filter-type filter)))
-    (format "%s%s%s %s"
-            (if keyword (format "&keyword=%s" keyword) "")
-            (if name (format "&name=%s" name) "")
-            (if type (format "&type=%s" type) "")
-            (if types
-                (format "&types=%s" (mapconcat #'identity types "|"))
-              ""))))
+  "Convert FILTER into URL parameters."
+  (cl-flet ((field (label value)
+              (when (length> value 0)
+                (concat "&" label "=" (g--encode-parts value #'url-hexify-string)))))
+    (concat (field "keyword" (gmaps-places-filter-keyword filter))
+            (field "name" (gmaps-places-filter-name filter))
+            (field "type" (gmaps-places-filter-type filter))
+            (field "types" (mapconcat #'identity (gmaps-places-filter-types filter) "|")))))
 
 (defun gmaps-places-filter-as-string (filter)
   "Convert filter structure into display-friendly string."
@@ -715,46 +733,72 @@ origin/destination may be returned as a lat,long string."
   
   (completing-read "Type: " gmaps-place-types))
 
+(defun gmaps--try-nearby (filter radius)
+  "Keep FILTER and RADIUS only if the nearby search succeeds."
+  (prog1
+      (let ((gmaps-current-filter filter)
+            (gmaps-current-radius radius)
+            (current-prefix-arg nil))
+        (call-interactively #'gmaps-places-nearby))
+    (setq gmaps-current-filter filter
+          gmaps-current-radius radius)))
+
 (defun gmaps-set-current-filter (&optional all)
   "Set up filter in current buffer.
 Optional interactive prefix arg prompts for all filter fields."
   (interactive "P")
-  
   (when (called-interactively-p 'any) (gmaps--use-map))
-  (cond
-   (all
-    (let ((name (read-string "Name: "))
-          (keyword (read-string "Keyword: "))
-          (type (gmaps-place-read-type)))
-      (when (= (length name) 0) (setq name nil))
-      (when (= (length keyword) 0) (setq keyword nil))
-      (when (= (length type) 0) (setq type nil))
-      (setq gmaps-current-filter
-            (make-gmaps-places-filter
-             :name name
-             :keyword keyword
-             :type type))))
-   (t
-    (setq gmaps-current-filter
-          (make-gmaps-places-filter
-           :name nil
-           :keyword nil
-           :type (gmaps-place-read-type)))))
-  (let ((current-prefix-arg nil))       ;dont clear filter
-    (call-interactively 'gmaps-places-nearby)))
+  (let ((minibuffer-allow-text-properties t))
+    (gmaps--try-nearby
+     (make-gmaps-places-filter
+      :name (and all (g--query-text (read-string "Name: ")))
+      :keyword (and all (g--query-text (read-string "Keyword: ")))
+      :type (g--query-text (gmaps-place-read-type)))
+     gmaps-current-radius)))
 
-(defvar gmaps-current-radius  5000
-  "Radius  to use for places search.")
+(defvar-local gmaps-current-radius 5000
+  "Radius to use for places search.")
 
-(make-variable-buffer-local 'gmaps-current-radius)
-
-(defun gmaps-set-current-radius  (radius)
+(defun gmaps-set-current-radius (radius)
   "Set current radius"
   (interactive "nRadius: ")
-  
   (when (called-interactively-p 'any) (gmaps--use-map))
-  (setq gmaps-current-radius radius)
-  (call-interactively 'gmaps-places-nearby))
+  (gmaps--try-nearby gmaps-current-filter radius))
+
+(defun gmaps--show-places (url clear-filter &optional query)
+  "Append the response to URL and select its first line.
+QUERY is the text search, or nil for nearby places.  A successful
+search with CLEAR-FILTER also clears the current filter."
+  (let* ((filter (unless clear-filter gmaps-current-filter))
+         (start (point-max))
+         (address (unless query (gmaps--location-address gmaps-current-location)))
+         (inhibit-read-only t))
+    (let-alist (g-json-from-url
+                (if filter (concat url (gmaps-places-filter-as-params filter)) url))
+      (unless (member .status '("OK" "ZERO_RESULTS"))
+        (error "Status %s from Maps" .status))
+      (let* ((gmaps-current-filter filter)
+             (description (gmaps--filter-description)))
+        (save-excursion
+          (goto-char start)
+          (atomic-change-group
+            (cond
+             ((and (equal "OK" .status) (length> .results 0))
+              (insert (if query (format "Places matching %s\n" query)
+                        (format "Places within %sm of %s\n" gmaps-current-radius address)))
+              (when description (insert "Filter: " description "\n"))
+              (gmaps-display-places .results))
+             (query (insert "No places matching " query "\n"))
+             (t
+              (insert (format "No places within %sm" gmaps-current-radius))
+              (when description (insert " matching " description))
+              (insert ".\n")))
+            (save-restriction
+              (narrow-to-region start (point))
+              (dolist (term (list query address description))
+                (when term (gmaps--protect-echoes term))))))))
+    (setq gmaps-current-filter filter)
+    (goto-char start)))
 
 (defun gmaps-places-nearby (&optional clear-filter)
   "Find places near current location.
@@ -762,80 +806,26 @@ Uses default radius. optional interactive prefix arg clears any active filters."
   (interactive "P")
   (when (called-interactively-p 'any) (gmaps--use-map))
   (unless gmaps-current-location (error "Set current location."))
-  (and clear-filter (setq gmaps-current-filter nil))
-  (goto-char (point-max))
-  (let-alist
-      (g-json-from-url
-       (format "%s&%s&%s%s"
-               (gmaps-places-url-base "nearbysearch" gmaps-api-key)
-               (format "location=%s,%s"
-                       (g-json-get
-                        'lat
-                        (gmaps--location-lat-lng gmaps-current-location))
-                       (g-json-get
-                        'lng
-                        (gmaps--location-lat-lng gmaps-current-location)))
-               (format "radius=%s" gmaps-current-radius)
-               (if gmaps-current-filter
-                   (gmaps-places-filter-as-params gmaps-current-filter)
-                 "")))
-    (let ((start nil)
-          (inhibit-read-only t))
-      (cond
-       ((string= "OK" .status)
-        (goto-char (point-max))
-        (setq start (point))
-        (insert
-         (format "Places within %sm of  %s\n"
-                 gmaps-current-radius
-                 (gmaps--location-address gmaps-current-location)))
-        (when-let* ((filter (gmaps--filter-description)))
-          (insert "Filter: " filter "\n"))
-        (gmaps-display-places .results)
-        (goto-char start))
-       ((string= "ZERO_RESULTS" .status)
-        (save-excursion
-          (insert (format "No places within %sm" gmaps-current-radius))
-          (when-let* ((filter (gmaps--filter-description)))
-            (insert " matching " filter))
-          (insert ".\n")))
-       (t (error "Status %s from Maps" .status))))))
+  (let ((coords (gmaps--location-lat-lng gmaps-current-location)))
+    (gmaps--show-places
+     (format "%s&location=%s,%s&radius=%s"
+             (gmaps-places-url-base "nearbysearch" gmaps-api-key)
+             (g-json-get 'lat coords) (g-json-get 'lng coords)
+             gmaps-current-radius)
+     clear-filter)))
 
 (defun gmaps-places-search (query &optional clear-filter)
   "Perform a places search.
 Use this only if you dont know the locality  of the place you're looking for.
 Optional  prefix arg clears any active filters."
   (interactive
-   (list
-    (read-from-minibuffer "Search For: ")
-    current-prefix-arg))
-  
+   (let ((minibuffer-allow-text-properties t))
+     (list (g--query-text (read-from-minibuffer "Search For: ")) current-prefix-arg)))
   (when (called-interactively-p 'any) (gmaps--use-map))
-  (and clear-filter (setq gmaps-current-filter nil))
-  (goto-char (point-max))
-  (let-alist
-      (g-json-from-url
-       (format "%s&query=%s%s"
-               (gmaps-places-url-base "textsearch" gmaps-api-key)
-               (url-hexify-string query)
-               (if gmaps-current-filter
-                   (gmaps-places-filter-as-params gmaps-current-filter)
-                 "")))
-    (let ((start nil)
-          (inhibit-read-only t))
-      (cond
-       ((string= "OK" .status)
-        (goto-char (point-max))
-        (setq start (point))
-        (insert (format "Places  matching %s\n" query))
-        (when-let* ((filter (gmaps--filter-description)))
-          (insert "Filter: " filter "\n"))
-        (gmaps-display-places .results)
-        (goto-char start))
-       ((string= "ZERO_RESULTS" .status)
-        (save-excursion
-          (insert (format "No places matching %s\n" query))))
-       (t (error "Status %s from Maps" .status))))))
+  (gmaps--show-places
+   (concat (gmaps-places-url-base "textsearch" gmaps-api-key)
+           "&query=" (g--encode-parts query #'url-hexify-string))
+   clear-filter query))
 
 (defun gmaps-display-places (places)
   "Display places in Maps interaction buffer."
@@ -940,9 +930,12 @@ Optional  prefix arg clears any active filters."
   (let-alist place
     (let ((inhibit-read-only t)
           (start (point)))
-      (insert
-       (format "%s\t%s\t%s\n"
-               .name .types .vicinity))
+      (insert (string-join
+               (delq nil (list .name
+                               (if (vectorp .types) (string-join .types ", ") .types)
+                               (or .vicinity .formatted_address)))
+               "\t")
+              "\n")
       (put-text-property start (1- (point)) 'maps-data place))))
 
 (defun gmaps-place-details ()

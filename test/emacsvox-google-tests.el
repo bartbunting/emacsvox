@@ -1150,5 +1150,94 @@ Return the protocol writes and semantic plans for the result."
                   (emacsvox-test--check-live-only out (if cached "Pears" "PEARS"))
                   (should (string-search "Road" (prin1-to-string (cdr out)))))))))))))
 
+(ert-deftest emacsvox-gmaps-failed-search-preserves-results-and-settings ()
+  "Keep the last result, radius and filter when a request fails."
+  (with-temp-buffer
+    (let ((gmaps-my-address nil)) (gmaps-mode))
+    (let ((inhibit-read-only t)) (insert "Previous match\n"))
+    (goto-char 5)
+    (let ((old (make-gmaps-places-filter :type "library"))
+          (original (buffer-string)) (gmaps-api-key nil)
+          (current-prefix-arg '(4)))
+      (setq-local gmaps-current-location
+                  (make-gmaps--location :address "Town" :lat-lng '((lat . 1) (lng . 2)))
+                  gmaps-current-filter old gmaps-current-radius 800)
+      (cl-letf (((symbol-function 'g-json-from-url) (lambda (_) '((status . "FAILED"))))
+                ((symbol-function 'gmaps-place-read-type) (lambda () "store")))
+        (should-error (gmaps-set-current-radius 300))
+        (should-error (gmaps-set-current-filter))
+        (should-error (gmaps-places-search "Park" t))
+        (should-error (gmaps-places-nearby t))
+        (should (equal original (buffer-string)))
+        (should (= 5 (point)))
+        (should (= 800 gmaps-current-radius))
+        (should (eq old gmaps-current-filter))))))
+
+(ert-deftest emacsvox-gmaps-radius-keeps-a-marked-filter-and-reads-results-once ()
+  "Encode filter fields separately and protect copies in the new places."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((gmaps-my-address nil) (gmaps-api-key nil) (emacsvox-speak-messages t)
+            (name (concat (propertize "Pears" 'secret t) " & +日#")) request)
+        (gmaps-mode)
+        (setq-local gmaps-current-location
+                    (make-gmaps--location :address "Town" :lat-lng '((lat . 1) (lng . 2))))
+        (cl-letf (((symbol-function 'g-json-from-url)
+                   (lambda (url)
+                     (setq request url)
+                     '((status . "OK")
+                       (results . [((name . "Green Pears") (types . ["store"])
+                                    (formatted_address . "West Road"))]))))
+                  ((symbol-function 'read-string)
+                   (lambda (prompt &rest _) (if (string-prefix-p "Name" prompt) name "North East")))
+                  ((symbol-function 'gmaps-place-read-type) (lambda () "store")))
+          (dolist (command (list #'gmaps-set-current-filter
+                                 (lambda () (interactive)
+                                   (funcall-interactively #'gmaps-set-current-radius 300))))
+            (let* ((out (emacsvox-test--command-output command '(4)))
+                   (wire (car out)))
+              (should (string-suffix-p
+                       "&keyword=North%20East&name=Pears%20%26%20%2B%E6%97%A5%23&type=store"
+                       request))
+              (should (string-search "West Road" wire))
+              (should-not (string-search "Radius set" wire))
+              (emacsvox-test--check-live-only out "Pears")))
+          (should (string-search "&radius=300&" request)))))))
+
+(ert-deftest emacsvox-gmaps-directions-use-the-chosen-mode-and-protect-echoes ()
+  "Ask for a mode, then read the selected route without saving marked text."
+  (require 'emacsvox-test-speech)
+  (require 'shr)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((gmaps-my-address nil) (gmaps-api-key nil)
+            (shr-width 70) (emacsvox-speak-messages nil) request)
+        (gmaps-mode)
+        (setq-local gmaps-current-location (make-gmaps--location :address "Town"))
+        (cl-letf (((symbol-function 'read-from-minibuffer)
+                   (lambda (&rest _)
+                     (if minibuffer-allow-text-properties (propertize "Pears" 'secret t) "Pears")))
+                  ((symbol-function 'completing-read) (lambda (&rest _) "transit"))
+                  ((symbol-function 'g-json-from-url)
+                   (lambda (url)
+                     (setq request url)
+                     '((status . "OK")
+                       (routes . [((summary . "Main Road") (warnings . []) (copyrights . "Map")
+                                   (legs . [((start_address . "Town") (end_address . "Pears Road")
+                                             (distance . ((text . "3 km"))) (duration . ((text . "5 min")))
+                                             (steps . [((html_instructions . "Head <b>East</b>")
+                                                        (distance . ((text . "3 km")))
+                                                        (duration . ((text . "5 min"))))]))]))])))))
+          (let ((out (emacsvox-test--command-output #'gmaps-directions)))
+            (should (string-search "&mode=transit" request))
+            (should (looking-at "Transit Directions"))
+            (should (string-search "Main Road" (car out)))
+            (should (string-search "East 3 km 5 min" (string-join (split-string (buffer-string)) " ")))
+            (should-not (string-search "Warnings" (buffer-string)))
+            (emacsvox-test--check-live-only out "Pears")))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

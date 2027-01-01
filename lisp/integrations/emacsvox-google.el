@@ -559,7 +559,7 @@
     (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
 
 (defconst emacsvox-google--result-targets
-  '(gmaps-driving-directions gmaps-bicycling-directions
+  '(gmaps-directions gmaps-driving-directions gmaps-bicycling-directions
     gmaps-walking-directions gmaps-transit-directions
     gmaps-places-nearby gmaps-places-search)
   "GMaps commands that display a result buffer.")
@@ -579,9 +579,10 @@
     (emacsvox-speak-header-line)))
 
 (defun emacsvox--advice-gmaps-set-current-radius-after (&rest _)
-  "speak."
+  "Keep the radius message on screen without interrupting the results."
   (when (ems-interactive-p 'gmaps-set-current-radius)
-    (message "Radius set to %s. " gmaps-current-radius)))
+    (let ((emacsvox-speak-messages nil))
+      (message "Radius set to %s. " gmaps-current-radius))))
 
 (defun emacsvox--advice-gmaps-place-details-around (orig-fun &rest args)
   "Call ORIG-FUN once, then speak the place details when interactive."
