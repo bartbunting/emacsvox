@@ -436,5 +436,38 @@
             (should-not (cadr (emacsvox-test--command-output 'mu4e-update-mail-and-index))))
         (when (processp process) (delete-process process))))))
 
+(ert-deftest emacsvox-mu4e-thread-visibility-and-advance ()
+  "Distinguish changed folds from movement and empty toggles."
+  (emacsvox-mu4e-test--with-headers
+   'full
+   (lambda ()
+     (let ((mu4e-thread-fold-unread t) (mu4e-thread-fold-single-children t))
+       (save-excursion
+         (plist-put (mu4e-message-at-point) :meta '(:root t))
+         (forward-line 2)
+         (plist-put (mu4e-message-at-point) :meta '(:root t)))
+       (let ((out (emacsvox-test--command-output 'mu4e-thread-fold-toggle-goto-next)))
+         (should (= 3 (plist-get (mu4e-message-at-point) :docid)))
+         (should (= 1 (length (cadr out))))
+         (should (string-search "close-object" (car out)))
+         (should (string-search "Claire" (car out)))
+         (should-not (string-search "Pears" (prin1-to-string out))))
+       (should-not (cadr (emacsvox-test--command-output 'mu4e-thread-fold-toggle)))
+       (goto-char (point-min))
+       (let ((out (emacsvox-test--command-output 'mu4e-thread-fold-toggle)))
+         (should (string-search "open-object" (car out)))
+         (should-not (mu4e-thread-is-folded)))
+       (let ((mu4e-thread-fold-unread nil))
+         (let ((wire (car (emacsvox-test--command-output 'mu4e-thread-fold-toggle-goto-next))))
+           (should (string-search "select-object" wire))
+           (should (string-search "Claire" wire))
+           (should-not (string-search "close-object" wire))))
+       (let ((wire (car (emacsvox-test--command-output 'mu4e-thread-fold-toggle-all))))
+         (should (string-search "close-object" wire)))
+       (should-not (cadr (emacsvox-test--command-output 'mu4e-thread-fold-all)))
+       (should (string-search "open-object"
+                              (car (emacsvox-test--command-output 'mu4e-thread-unfold-all))))
+       (should-not (cadr (emacsvox-test--command-output 'mu4e-thread-unfold-all)))))))
+
 (provide 'emacsvox-mu4e-tests)
 ;;; emacsvox-mu4e-tests.el ends here

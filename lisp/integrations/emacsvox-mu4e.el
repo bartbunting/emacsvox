@@ -365,6 +365,59 @@ can return positions or the result of starting a view request."
 (dolist (target emacsvox-mu4e--movement-commands)
   (push (list target :around #'emacsvox-mu4e--move-around) emacsvox-mu4e--advice))
 
+(defconst emacsvox-mu4e--fold-commands
+  '(mu4e-thread-fold mu4e-thread-unfold mu4e-thread-fold-toggle
+    mu4e-thread-fold-goto-next mu4e-thread-unfold-goto-next
+    mu4e-thread-fold-toggle-goto-next mu4e-thread-fold-all mu4e-thread-unfold-all
+    mu4e-thread-fold-toggle-all mu4e-thread-fold-apply-all
+    mu4e-view-thread-fold-toggle-goto-next mu4e-view-thread-fold-toggle-all))
+
+(defun emacsvox-mu4e--folds ()
+  "Index hidden replies by the first row of each fold.
+Repeated folds can put several display overlays on the same rows."
+  (let ((folds (make-hash-table :test #'eql)))
+    (dolist (ov (overlays-in (point-min) (point-max)) folds)
+      (when (and (overlay-get ov 'mu4e-thread-folded) (overlay-get ov 'display))
+        (puthash (overlay-start ov) t folds)))))
+
+(defun emacsvox-mu4e--fold-result (before from)
+  "Describe changed folds since BEFORE and any movement from FROM."
+  (let* ((after (emacsvox-mu4e--folds))
+         (closed (cl-count-if-not (lambda (pos) (gethash pos before)) (hash-table-keys after)))
+         (opened (cl-count-if-not (lambda (pos) (gethash pos after)) (hash-table-keys before)))
+         (row (mu4e-message-at-point t))
+         (destination (unless (equal from (plist-get row :docid))
+                        (or (emacsvox-mu4e--fold-label)
+                            (emacsvox-mu4e--header-text row)
+                            (emacsvox-mu4e--footer)))))
+    (if (= 0 opened closed)
+        (emacsvox-mu4e--present destination 'select-object 'navigation)
+      (emacsvox-mu4e--present
+       (string-join
+        (delq nil (list (when (> closed 0)
+                          (format "Collapsed %d %s" closed (if (= closed 1) "thread" "threads")))
+                        (when (> opened 0)
+                          (format "Expanded %d %s" opened (if (= opened 1) "thread" "threads")))
+                        destination))
+        ". ")
+       (if (> closed 0) 'close-object 'open-object) 'state-change))))
+
+(defun emacsvox-mu4e--fold-around (original &rest args)
+  "Follow the visible effects of ORIGINAL with ARGS in the linked list."
+  (if-let* (((cl-some #'ems-interactive-p emacsvox-mu4e--fold-commands))
+            (headers (emacsvox-mu4e--headers))
+            ((buffer-live-p headers)))
+      (let ((before (with-current-buffer headers (emacsvox-mu4e--folds)))
+            (from (plist-get (mu4e-message-at-point t) :docid)))
+        (prog1 (apply original args)
+          (when (buffer-live-p headers)
+            (with-current-buffer headers
+              (emacsvox-mu4e--fold-result before from)))))
+    (apply original args)))
+
+(dolist (target emacsvox-mu4e--fold-commands)
+  (push (list target :around #'emacsvox-mu4e--fold-around) emacsvox-mu4e--advice))
+
 (defun emacsvox-mu4e--open-message-feedback (_target)
   "Speak a newly opened Mu4e message."
   (emacsvox-mu4e--present (emacsvox-mu4e--message-text (mu4e-message-at-point t))
