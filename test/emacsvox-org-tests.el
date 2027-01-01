@@ -916,7 +916,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Org link and refile commands with native result ownership.")
 
 (defconst emacsvox-test--org-visibility-around-targets
-  '(org-cycle org-shifttab org-fold-reveal org-fold-show-children org-fold-show-subtree
+  '(org-cycle org-shifttab org-cycle-global org-global-cycle org-force-cycle-archived
+    org-fold-reveal org-fold-show-children org-fold-show-subtree
     org-cycle-force-archived org-ctrl-c-tab org-occur org-sparse-tree
     org-match-sparse-tree)
   "Org visibility and outline-search commands with native feedback.")
@@ -5962,6 +5963,56 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                         (emacsvox-test--check-live-only paste "Pears"))
                       (unless (eq case 'inside)
                         (emacsvox-test--check-live-only paste "Peach")))))))))))))
+
+(ert-deftest emacsvox-org-cycle-speaks-the-final-state-and-title-once ()
+  "Keep the current visibility and visible title together, even after delegation."
+  (dolist (messages '(nil t))
+    (dolist (command '(org-cycle org-shifttab org-cycle-global org-cycle-force-archived))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert "* Pears\nBody\n** Child\nMore\n*** Grandchild\nLast\n")
+        (goto-char (point-min))
+        (overlay-put (make-overlay 3 8) 'secret t)
+        (font-lock-ensure)
+        (let ((emacsvox-speak-messages messages)
+              (emacsvox-aural-enabled-feature-fragments nil)
+              (last-command nil)
+              (org-cycle-subtree-status nil) (org-cycle-global-status nil))
+          (dolist (state
+                   (if (memq command '(org-shifttab org-cycle-global))
+                       '("Overview" "Contents" "Show all")
+                     '("Folded" "Children" "Subtree")))
+            (let* ((out (emacsvox-test--command-output command))
+                   (wire (car out)))
+              (should (length= (cadr out) 1))
+              (should (string-search state wire))
+              (should-not (string-search "done" wire))
+              (should (= 1 (cl-count "Pears" (emacsvox-test--org-queued-words wire)
+                                     :test #'equal)))
+              (emacsvox-test--check-live-only out "Pears")
+              (setq last-command (if (eq command 'org-cycle-force-archived)
+                                     'org-cycle command)))))))))
+
+(ert-deftest emacsvox-org-cycle-hidden-line-and-rapid-repeats ()
+  "Announce global views over hidden bodies and replace obsolete changes."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* Parent\nBody\n** Child\nMore\n*** Grandchild\nLast\n")
+    (goto-char (point-min))
+    (search-forward "Body")
+    (let* ((emacsvox-speak-messages nil) (last-command nil)
+           (org-cycle-global-status nil)
+           (out (emacsvox-test--command-output #'org-shifttab)))
+      (should (org-invisible-p))
+      (should (string-search "Overview" (car out)))
+      (should-not (string-search "Body" (car out)))
+      (goto-char (point-min))
+      (setq last-command 'org-shifttab org-cycle-global-status nil)
+      (let ((rapid (emacsvox-test--command-output #'org-shifttab nil 3)))
+        (should (eq org-cycle-global-status 'all))
+        (should (length= (cadr rapid) 1))
+        (should (string-search "Show all" (car rapid)))
+        (should-not (string-match-p "Overview\\|Contents" (car rapid)))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

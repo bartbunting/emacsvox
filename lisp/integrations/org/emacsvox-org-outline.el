@@ -158,11 +158,16 @@ Optional ACTION identifies the user-visible Org operation."
 Return the heading facts when point is on a heading, or nil after using the
 ordinary compatibility path for any other Org line.  ACTION describes the
 operation, and FALLBACK-ICON plays alongside a non-heading line."
+  (emacsvox-org--submit-line occasion event action fallback-icon))
+
+(defun emacsvox-org--submit-line (occasion event action fallback-icon &optional notice)
+  "Read NOTICE and the current line for OCCASION, EVENT and ACTION.
+Use FALLBACK-ICON away from headings."
   (let ((facts (emacsvox-org-heading-facts event action)))
     (when facts
       (emacsvox-org-refresh-aural-heading))
     (emacsvox-org--submit-text
-     (emacsvox-org--line-content)
+     (concat (when notice (concat notice ". ")) (emacsvox-org--line-content))
      (or
       facts
       (emacsvox-org--feedback-facts
@@ -489,19 +494,25 @@ Org's special paste delegates here outside tables."
   (when (and (derived-mode-p 'org-mode) (org-at-heading-p))
     (cons (line-beginning-position) (emacsvox-org-heading-folded-p))))
 
-(defun emacsvox-org--present-visibility (before &optional icon)
+(defun emacsvox-org--present-visibility (before &optional icon notice)
   "Compare the current heading with BEFORE and read the result.
-Keep the existing fallback ICON for commands away from headings."
-  (let ((after (emacsvox-org--heading-visibility)))
+Keep NOTICE with the line and use ICON away from headings."
+  (let ((after (emacsvox-org--heading-visibility))
+        (emacsvox-aural-submission-delivery-policy 'replaceable)
+        (emacsvox-aural-submission-interruption-policy 'lane))
     (cond
      ((not after)
-      (emacsvox-org-speak-line-semantically
-       'state-change 'state-changed (and icon 'visibility-changed) icon))
+      (emacsvox-org--submit-line
+       'state-change 'state-changed (and icon 'visibility-changed) icon notice))
      ((or (not (equal (car before) (car after))) (eq (cdr before) (cdr after)))
-      (emacsvox-org-speak-line-semantically 'inspection nil))
+      (emacsvox-org--submit-line 'inspection nil nil nil notice))
      (t
-      (emacsvox-org-speak-line-semantically
-       'state-change 'state-changed 'visibility-changed)))))
+      (emacsvox-org--submit-line
+       'state-change 'state-changed 'visibility-changed nil
+       (unless (and (equal notice "Folded")
+                    (emacsvox-aural-feature-fragment-enabled-p
+                     'org-heading-visibility-changes))
+         notice))))))
 
 (defun emacsvox--advice-org-overview-after (&rest _)
   "Announce an interactively requested Org overview."

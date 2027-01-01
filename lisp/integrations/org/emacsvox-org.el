@@ -408,11 +408,12 @@ Before doing so, re-align the table if necessary."
 ;;; Context-sensitive commands
 
 (emacsvox-org--advise :around emacsvox-org--cycle
-  org-cycle org-shifttab)
+  org-cycle org-shifttab org-cycle-force-archived
+  org-cycle-global org-global-cycle org-force-cycle-archived)
 
 (emacsvox-org--advise :around emacsvox-org--show-outline
   org-fold-reveal org-fold-show-children org-fold-show-subtree
-  org-cycle-force-archived org-ctrl-c-tab)
+  org-ctrl-c-tab)
 
 (emacsvox-org--advise :after emacsvox-org--option-toggled
   org-toggle-archive-tag org-toggle-comment)

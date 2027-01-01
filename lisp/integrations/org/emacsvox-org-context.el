@@ -41,24 +41,55 @@
 (require 'org-element)
 
 (defvar emacsvox-speak-messages)
+(defvar emacsvox--message-presenter)
 
 ;;; Tab and visibility
 
+(defvar emacsvox-org--cycling nil
+  "Non-nil while an outer command owns the visibility result.")
+
+(defconst emacsvox-org--cycle-notices
+  '(("OVERVIEW" . "Overview") ("CONTENTS...done" . "Contents")
+    ("SHOW ALL" . "Show all") ("EMPTY ENTRY" . "Empty entry")
+    ("CHILDREN" . "Children") ("FOLDED" . "Folded") ("SUBTREE" . "Subtree")
+    ("SUBTREE (NO CHILDREN)" . "Subtree, no children")
+    ("Startup visibility, plus VISIBILITY properties" . "Startup visibility")
+    ("Startup visibility, plus VISIBILITY properties." . "Startup visibility")
+    ("Entire buffer visible, including drawers" . "Entire buffer visible, including drawers")))
+
 (defun emacsvox-org--cycle (target original arguments)
   "Call ORIGINAL with ARGUMENTS for TARGET, then read the cell or fold state."
-  (let ((before (and (eq ems--interactive-fn-name target)
-                     (emacsvox-org--heading-visibility))))
-    (prog1
-        ;; Org delegates Tab and Shift Tab to advised field commands.
-        (let ((emacsvox-org-table-after-movement-function #'ignore))
-          (apply original arguments))
-      (cond
-       ((org-at-table-p 'any)
-        (emacsvox-org--present-table-after-movement))
-       ((ems-interactive-p target)
-        ;; Let Org's own visibility message finish before the line.
-        (let ((tts-stop-immediately nil))
-          (emacsvox-org--present-visibility before)))))))
+  (if emacsvox-org--cycling
+      (apply original arguments)
+    (let* ((report (eq ems--interactive-fn-name target))
+           (before (and report (emacsvox-org--heading-visibility)))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox-org--cycling t)
+           (notice (when (and report (memq target '(org-cycle-global org-global-cycle))
+                              (integerp (car arguments)))
+                     (format "Content view to level %d" (car arguments))))
+           (emacsvox--message-presenter
+            (lambda (args text)
+              ;; Own only Org's cycle messages, including the progress
+              ;; message immediately before the contents view.
+              (or (and report
+                       (cond
+                        ((and (null message-log-max) (null (cdr args)))
+                         (or (equal (car args) "CONTENTS...")
+                             (when-let* ((entry (assoc (car args) emacsvox-org--cycle-notices)))
+                               (setq notice (cdr entry)))))
+                        ((equal (car args) "Content view to level: %d")
+                         (setq notice (format "Content view to level %d" (cadr args))))))
+                  (and outer (funcall outer args text))))))
+      (prog1
+          (let ((emacsvox-org-table-after-movement-function #'ignore))
+            (apply original arguments))
+        (cond
+         ((and (not notice) (memq target '(org-cycle org-shifttab))
+               (org-at-table-p 'any))
+          (emacsvox-org--present-table-after-movement))
+         ((ems-interactive-p target)
+          (emacsvox-org--present-visibility before nil notice)))))))
 
 (defun emacsvox-org--show-outline (target original arguments)
   "Read the change in visibility after TARGET calls ORIGINAL with ARGUMENTS."
