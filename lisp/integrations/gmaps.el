@@ -164,12 +164,12 @@
   
   (format "%saddress=%s&sensor=false&key=%s"
           gmaps-geocoder-base address
-          gmaps-api-key))
+          (g--encoded-api-key gmaps-api-key)))
 
 (defun gmaps-reverse-geocoder-url (location)
   "Return URL   for reverse geocoding location."
   (format "%slatlng=%s&sensor=false&key=%s"
-          gmaps-geocoder-base location gmaps-api-key))
+          gmaps-geocoder-base location (g--encoded-api-key gmaps-api-key)))
 
 (defun gmaps-geocode (address &optional raw-p)
   "Geocode given address.
@@ -186,13 +186,9 @@ Optional argument `raw-p' returns complete JSON  object."
   "Reverse geocode lat-long.
 Optional argument `raw-p' returns raw JSON  object."
   (let ((result
-         (g-json-get-result
-          (format "%s --max-time 5 --connect-timeout 3 %s '%s'"
-                  emacsvox-curl g-curl-options
-                  (gmaps-reverse-geocoder-url
-                   (format "%s,%s"
-                           (g-json-get 'lat lat-long)
-                           (g-json-get 'lng   lat-long)))))))
+         (g-json-from-url
+          (gmaps-reverse-geocoder-url
+           (format "%s,%s" (g-json-get 'lat lat-long) (g-json-get 'lng lat-long))))))
     (unless (string= "OK" (g-json-get 'status result))
       (error "Error reverse geo-coding."))
     (cond
@@ -245,19 +241,19 @@ coordinates via geocoding."
 
 ;; See  https://developers.google.com/maps/documentation/directions/
 (defvar gmaps-directions-base
-  (concat 
+  (concat
    "https://maps.googleapis.com/maps/api/directions/json"
-   "?sensor=false&origin=%s&destination=%s&mode=%s&departure_time=%d"
-   (format "&key=%s" gmaps-api-key))
-  
-  "Base URL  end-point for talking to the Google Maps directions service.")
+   "?sensor=false&origin=%s&destination=%s&mode=%s&departure_time=%d&key=")
+  "Format for directions requests.  A trailing &key= takes the current API key.")
 
 (defun gmaps-directions-url (origin destination mode)
   "Return URL   for getting directions from origin to destination.
 Parameters  `origin' and  `destination' are  be url-encoded."
   
-  (format gmaps-directions-base  origin destination
-          mode (float-time)))
+  (let ((url (format gmaps-directions-base origin destination mode (float-time))))
+    (if (string-suffix-p "&key=" gmaps-directions-base)
+        (concat url (g--encoded-api-key gmaps-api-key))
+      url)))
 
 ;;; Places:
 ;; https://developers.google.com/places/documentation/
@@ -271,7 +267,7 @@ Parameters  `origin' and  `destination' are  be url-encoded."
 Parameter `query-type' is one of nearbysearch or textsearch.
 Parameter `key' is the API  key."
   
-  (format gmaps-places-base  query-type key))
+  (format gmaps-places-base query-type (g--encoded-api-key key)))
 
 ;;;  Google Maps API V3
 

@@ -918,5 +918,30 @@ Return the protocol writes and semantic plans for the result."
         (should (equal "https://example.invalid/?lang=fr%26voice%3D2&text=Red%20Pears"
                        (car kill-ring)))))))
 
+(ert-deftest emacsvox-google-request-keys-follow-settings-and-stay-out-of-records ()
+  "Use the current key and protect its whole value, including URL escapes."
+  (require 'emacsvox-test-speech)
+  (let ((term (propertize "Pears" 'secret t)))
+    (dolist (key '("OldSampleKey" "NewSampleKey"))
+      (let ((gmaps-api-key (concat key "&more=3"))
+            (emacsvox-google-kg-key (concat key "&more=3")))
+        (should-not (string-search key gmaps-directions-base))
+        (dolist (url (list (gmaps-directions-url term "Town" "walking")
+                           (gmaps-geocoder-url term)
+                           (gmaps-reverse-geocoder-url "1,2")
+                           (gmaps-places-url-base "nearbysearch" gmaps-api-key)
+                           (emacsvox-google-kg-query-uri term 3)
+                           (emacsvox-google-kg-id-uri (concat "kg:" term))))
+          (should (string-search (concat "&key=" key "%26more%3D3") url))
+          (let ((out (emacsvox-test--command-output
+                      (lambda () (interactive) (emacsvox-aural-submit url)))))
+            (emacsvox-test--check-live-only out key)
+            (should-not (string-search "more" (prin1-to-string (cdr out))))
+            (when (string-search term url)
+              (emacsvox-test--check-live-only out term)))))))
+  (let ((gmaps-api-key "MapKey")
+        (gmaps-directions-base "https://example.invalid/?a=%s&b=%s&m=%s&t=%d"))
+    (should-not (string-search "MapKey" (gmaps-directions-url "Start" "End" "transit")))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

@@ -141,6 +141,10 @@ Customize this to live on your local disk."
                 props))
        parts))))
 
+(defun g--encoded-api-key (key)
+  "Encode KEY for one request and protect it in feedback records."
+  (if (stringp key) (propertize (url-hexify-string key) 'secret t) ""))
+
 (defun g--decode-url-value (value)
   "Decode one UTF-8 URL VALUE, preserving literal plus signs and speech marks."
   (save-match-data

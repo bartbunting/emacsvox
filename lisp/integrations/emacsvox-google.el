@@ -742,8 +742,8 @@ With a prefix argument, ask for the language and use it in this buffer."
   (format
    emacsvox-google-kg-rest-end-point
    "ids"
-   (url-hexify-string (substring id 3))
-   emacsvox-google-kg-key
+   (g--encode-parts (substring id 3) #'url-hexify-string)
+   (g--encoded-api-key emacsvox-google-kg-key)
    1))
 
 (defun emacsvox-google-kg-query-uri (query &optional limit)
@@ -753,8 +753,8 @@ With a prefix argument, ask for the language and use it in this buffer."
   (format
    emacsvox-google-kg-rest-end-point
    "query"
-   (url-hexify-string query)
-   emacsvox-google-kg-key
+   (g--encode-parts query #'url-hexify-string)
+   (g--encoded-api-key emacsvox-google-kg-key)
    limit))
 
 (defun emacsvox-google-kg-json-ld (query &optional limit)
