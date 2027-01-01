@@ -943,6 +943,20 @@ speech rate and any explicit punctuation override."
  'eww-reload :around #'emacsvox--advice-eww-reload-around
  '((name . emacsvox-reload-wrapper)))
 
+(defun emacsvox-eww--preserve-draft (arguments)
+  "Ask EWW for a fresh page if its default name belongs to another buffer.
+Keep the source data buffer in ARGUMENTS when rendering local HTML."
+  (let ((default (get-buffer "*eww*")))
+    (if (and (not (cadr arguments)) default
+             (not (eq major-mode 'eww-mode))
+             (with-current-buffer default
+               (or buffer-file-name (not (eq major-mode 'eww-mode)))))
+        (cons (car arguments) (cons t (cddr arguments)))
+      arguments)))
+
+(advice-add 'eww :filter-args #'emacsvox-eww--preserve-draft
+            '((name . emacsvox-eww-preserve-draft)))
+
 (cl-loop
  for target in
  '(eww eww-open-in-new-buffer eww-reload eww-open-file)

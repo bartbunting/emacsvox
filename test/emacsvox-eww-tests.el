@@ -3506,5 +3506,44 @@ With MULTI, supply a universal prefix.  Return speech and plans."
         (dolist (buffer (list other browser draft))
           (when (buffer-live-p buffer) (kill-buffer buffer)))))))
 
+(ert-deftest emacsvox-eww-default-name-keeps-an-unrelated-draft ()
+  "Preserve the draft and the supplied HTML, then reuse the real page."
+  (skip-unless (libxml-available-p))
+  (skip-when (get-buffer "*eww*"))
+  (ert-with-temp-directory directory
+    (let ((file (expand-file-name "fruit.html" directory))
+          (draft (generate-new-buffer "*eww*"))
+          (data (generate-new-buffer " *Local page*"))
+          (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+          (eww-mode-hook nil) (eww-retrieve-command nil)
+          (emacsvox-eww-post-hook nil) (emacsvox-we-xsl-p nil)
+          (emacsvox-speak-messages nil) (tts-quiet t)
+          page undo)
+      (save-window-excursion
+        (unwind-protect
+            (progn
+              (with-temp-file file (insert "<html><body>Melon</body></html>"))
+              (with-current-buffer data
+                (insert "Content-Type: text/html; charset=utf-8\n\n<html><body>Apple</body></html>")
+                (goto-char (point-min)))
+              (switch-to-buffer draft)
+              (buffer-enable-undo)
+              (insert "Unsaved notes")
+              (setq undo buffer-undo-list)
+              (eww (browse-url-file-url file) nil data)
+              (setq page (current-buffer))
+              (should (derived-mode-p 'eww-mode))
+              (should-not (eq draft page))
+              (should (string-search "Apple" (buffer-string)))
+              (eww-open-file file)
+              (should (eq page (current-buffer)))
+              (should (string-search "Melon" (buffer-string)))
+              (with-current-buffer draft
+                (should (equal (buffer-string) "Unsaved notes"))
+                (should (eq undo buffer-undo-list))
+                (should (buffer-modified-p))))
+          (dolist (buffer (list page draft data))
+            (when (buffer-live-p buffer) (kill-buffer buffer))))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
