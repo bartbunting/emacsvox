@@ -265,9 +265,10 @@ its argument list, then the literal ARG values from the entry."
   org-backward-element org-forward-element
   org-next-block org-previous-block
   org-up-element org-down-element org-up-heading
-  org-next-link org-previous-link
   org-goto org-goto-ret
   org-goto-left org-goto-right org-goto-quit)
+
+(emacsvox-org--advise :around emacsvox-org--move-link org-next-link org-previous-link)
 
 (emacsvox-org--advise :after emacsvox-org--mark-element org-mark-element)
 (emacsvox-org--advise :around emacsvox-org--mark-subtree org-mark-subtree)

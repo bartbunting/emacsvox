@@ -143,6 +143,47 @@ Call MOVE with the original COUNT even when starting on a bracket."
           (emacsvox-org--cue-link-entry from)))
     (funcall move count)))
 
+(defun emacsvox-org--link-at-point ()
+  "Return the selected link as displayed, including a multiline label."
+  (when (derived-mode-p 'org-mode)
+    (save-match-data
+      (when-let* ((link (org-element-lineage (org-element-context) 'link t))
+                  (start (org-element-property :begin link))
+                  (end (- (org-element-property :end link)
+                          (or (org-element-property :post-blank link) 0)))
+                  ((<= start (point) (1- end))))
+        ;; Point normally lands on hidden markup.  The parsed description
+        ;; is available even when font lock has yet to hide the address.
+        (when (and org-link-descriptive (org-element-property :contents-begin link))
+          (setq start (org-element-property :contents-begin link)
+                end (org-element-property :contents-end link)))
+        (when (and (< start (point-max)) (> end (point-min)))
+          (emacsvox-aural-source-substring (max start (point-min)) (min end (point-max))))))))
+
+(defun emacsvox-org--move-link (target original arguments)
+  "Read the link reached by TARGET via ORIGINAL and ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((start (point))
+           (emacsvox-speak-messages nil)
+           (result (apply original arguments))
+           (emacsvox-aural-submission-delivery-policy 'replaceable)
+           (emacsvox-aural-submission-interruption-policy 'lane))
+      ;; Org returns t at a link, including after wrapping back to the
+      ;; only link.  A miss returns the message and restores point.
+      (if (not (eq result t))
+          (emacsvox-aural-submit
+           "No further link found" :module 'org :occasion 'navigation
+           :facts '(:role org-link :events (operation-failed)))
+        (emacsvox-org--submit-text
+         (concat (if (or (eq target 'org-previous-link) (car arguments))
+                     (when (>= (point) start) "Wrapped to end. ")
+                   (when (<= (point) start) "Wrapped to beginning. "))
+                 (or (emacsvox-org--link-at-point) (emacsvox-org--line-content)))
+         (emacsvox-org--feedback-facts 'org-link 'focus-entered 'structure-navigation)
+         'navigation 'large-movement))
+      result)))
+
 ;;; Opening, inserting and storing links
 
 (defun emacsvox--advice-org-open-at-point-around

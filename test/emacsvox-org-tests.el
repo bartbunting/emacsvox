@@ -736,7 +736,6 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-backward-element org-forward-element
     org-next-block org-previous-block
     org-up-element org-down-element org-up-heading
-    org-next-link org-previous-link
     org-goto org-goto-ret org-goto-left org-goto-right org-goto-quit
     org-mark-element
     org-agenda-forward-block org-agenda-backward-block
@@ -907,7 +906,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Org clock and timer commands with native lifecycle feedback.")
 
 (defconst emacsvox-test--org-link-refile-around-targets
-  '(org-open-at-point org-insert-link org-insert-last-stored-link
+  '(org-next-link org-previous-link org-open-at-point org-insert-link org-insert-last-stored-link
     org-insert-all-links org-cite-insert org-store-link
     org-link-preview org-link-preview-refresh
     org-refile org-refile-copy org-refile-reverse
@@ -6223,6 +6222,65 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                                          (1+ (string-search (cadr step) wire))))
               (should-not (string-search "Peach" wire))
               (should-not (string-search "match(es)" wire)))))))))
+
+(ert-deftest emacsvox-org-link-motion-identifies-the-link-and-boundary ()
+  "Read one label per move across the same line, a miss and a wrap."
+  (dolist (fontified '(nil t))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Main\nSee [[https://example.invalid/Mute][Red Pears]] and [[*Main][Orange]].\n")
+      (let ((org-link-descriptive t) (org-link--search-failed nil)
+            (last-command nil) (emacsvox-speak-messages t) (inhibit-message nil))
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (goto-char (point-min))
+        (when fontified (font-lock-ensure) (org-fold-hide-subtree))
+        (dolist (step '((org-next-link "Pears" "Orange")
+                        (org-next-link "Orange" "Pears")
+                        (org-next-link nil "Orange")
+                        (org-next-link "Pears" "Orange" "Wrapped to beginning")
+                        (org-previous-link nil "Pears")
+                        (org-previous-link "Orange" "Pears" "Wrapped to end")
+                        (org-previous-link "Pears" "Orange")))
+          (ert-info ((format "%S %S" fontified step))
+            (let* ((from (point))
+                   (out (emacsvox-test--command-output (car step))) (wire (car out)))
+              (should (length= (cadr out) 1))
+              (should-not (string-search "Mute" (prin1-to-string out)))
+              (should-not (string-search (nth 2 step) wire))
+              (if (nth 1 step)
+                  (progn
+                    (should (string-search (nth 1 step) wire))
+                    (should (string-search "large-movement" wire))
+                    (when (equal "Pears" (nth 1 step))
+                      (emacsvox-test--check-live-only out "Pears")))
+                (should (= from (point)))
+                (should (string-search "No further link" wire))
+                (should-not (string-search "large-movement" wire)))
+              (when (nth 3 step) (should (string-search (nth 3 step) wire)))
+              (setq last-command (car step)))))))))
+
+(ert-deftest emacsvox-org-link-motion-respects-multiline-and-literal-links ()
+  "Read both label lines, following Org's choice of literal or descriptive display."
+  (dolist (descriptive '(t nil))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (setq-local org-link-descriptive descriptive)
+      (insert "Start [[https://example.invalid/target][First\nLast]] finish\n")
+      (goto-char (point-min))
+      (font-lock-ensure)
+      (let ((org-link--search-failed nil) (last-command nil))
+        (dotimes (n 3)
+          (let ((wire (car (emacsvox-test--command-output #'org-next-link))))
+            (if (= n 1)
+                (should (string-search "No further link" wire))
+              (should (string-search "First" wire))
+              (should (string-search "Last" wire))
+              (should-not (string-search "finish" wire))
+              (should (eq descriptive (not (string-search "target" wire))))
+              (when (= n 2) (should (string-search "Wrapped" wire)))))
+          (setq last-command 'org-next-link))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here
