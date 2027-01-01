@@ -563,11 +563,9 @@ Before doing so, re-align the table if necessary."
 (advice-add 'org-timestamp-change :around #'emacsvox-org--preserve-timestamp
             '((name . emacsvox)))
 
-(emacsvox-org--advise :after emacsvox-org--day-changed
-  org-timestamp-down-day org-timestamp-up-day)
-
-(emacsvox-org--advise :after emacsvox-org--timestamp-changed
-  org-timestamp-down org-timestamp-up)
+(emacsvox-org--advise :around emacsvox-org--adjust-timestamp
+  org-timestamp-down-day org-timestamp-up-day
+  org-timestamp-down org-timestamp-up org-toggle-timestamp-type)
 
 (advice-add
  'org-eval-in-calendar :after

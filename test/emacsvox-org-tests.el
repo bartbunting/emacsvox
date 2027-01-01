@@ -744,9 +744,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Native after-advice targets in the Org structure and folding slice.")
 
 (defconst emacsvox-test--org-agenda-table-after-targets
-  '(org-timestamp-down-day org-timestamp-up-day
-    org-timestamp-down org-timestamp-up
-    org-eval-in-calendar
+  '(org-eval-in-calendar
     org-agenda-next-date-line org-agenda-previous-date-line
     org-agenda-end-of-line org-agenda-recenter
     org-agenda-goto-mouse org-agenda-goto-today
@@ -795,6 +793,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-list-make-subtree org-clone-subtree-with-time-shift
     org-transpose-element org-sort
     org-date-from-calendar org-timestamp org-timestamp-inactive
+    org-timestamp-down-day org-timestamp-up-day
+    org-timestamp-down org-timestamp-up org-toggle-timestamp-type
     org-shiftleft org-shiftright org-shiftup org-shiftdown
     org-shiftcontrolleft org-shiftcontrolright
     org-shiftcontrolup org-shiftcontroldown
@@ -2042,15 +2042,18 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (ert-deftest emacsvox-org-timestamp-feedback-is-target-aware ()
   "Only the matching timestamp command submits one complete presentation."
-  (let ((ems--interactive-fn-name 'org-timestamp-up)
-        (org-last-changed-timestamp "<2026-07-23 Thu>")
-        submissions)
-    (cl-letf
-        (((symbol-function 'emacsvox-aural-submit)
-          (lambda (content &rest arguments)
-            (push (cons content arguments) submissions))))
-      (emacsvox--advice-org-timestamp-down-after)
-      (emacsvox--advice-org-timestamp-up-after))
+  (let ((system-time-locale "C") submissions)
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "<2026-07-23 Thu>")
+      (goto-char 10)
+      (cl-letf
+          (((symbol-function 'emacsvox-aural-submit)
+            (lambda (content &rest arguments)
+              (push (cons content arguments) submissions))))
+        (org-timestamp-down)
+        (should-not submissions)
+        (call-interactively #'org-timestamp-up)))
     (should (= (length submissions) 1))
     (let* ((submission (car submissions))
            (arguments (cdr submission))
@@ -2076,16 +2079,16 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Timestamp speech and its compatibility cue share one resolved object."
   (with-temp-buffer
     (emacsvox-test--activate-org-mode #'org-mode)
-    (let ((ems--interactive-fn-name 'org-timestamp-up)
-          (org-last-changed-timestamp "<2026-07-23 Thu>")
-          prepared)
+    (insert "<2026-07-22 Wed>")
+    (goto-char 10)
+    (let ((system-time-locale "C") prepared)
       (cl-letf
           (((symbol-function 'tts-speak)
             (lambda (text) (setq prepared text)))
            ((symbol-function 'emacsvox-icon)
             (lambda (&rest _)
               (ert-fail "Native timestamp feedback called legacy icon transport"))))
-        (emacsvox--advice-org-timestamp-up-after))
+        (call-interactively #'org-timestamp-up))
       (let* ((plan (emacsvox-aural-concrete-plan-at 0 prepared))
              (before (emacsvox-aural-concrete-plan-before plan)))
         (should
@@ -6694,6 +6697,52 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                  (goto-char (point-min))
                  (should (search-forward next nil t))))))))
      "* TODO Apples\nSCHEDULED: <2027-01-02 Sat +1w>\n")))
+
+(ert-deftest emacsvox-org-timestamp-actions-read-only-the-edited-value ()
+  "Do not repeat Shift feedback or read the previous date on bracket changes."
+  (dolist (emacsvox-speak-messages '(nil t))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Plan\n<2027-01-02 Sat 09:30>--<2027-01-21 Thu>\n")
+      (goto-char (point-min))
+      (search-forward "<")
+      (backward-char)
+      (let ((org-last-changed-timestamp "<1999-01-02 Sat>")
+            (org-edit-timestamp-down-means-later nil)
+            (org-support-shift-select nil))
+        (dolist (command '(org-shiftup org-toggle-timestamp-type))
+          (let ((out (emacsvox-test--command-output command)))
+            (should (length= (cadr out) 1))
+            (should (equal (emacsvox-test--org-queued-words (car out))
+                           (list "Timestamp" "is" "now" (if (eq (char-after) ?<) "active" "inactive"))))
+            (should-not (string-search "1999-01-02" (prin1-to-string out)))))
+        (search-forward "09")
+        (backward-char)
+        (dolist (step '((org-shiftup nil "10:30") (org-shiftdown nil "09:30")
+                        (org-shiftright nil "2027-01-03") (org-shiftleft nil "2027-01-02")
+                        (org-timestamp-down 0 "09:30") (org-timestamp-up-day 0 "2027-01-02")))
+          (let* ((out (emacsvox-test--command-output (car step) (cadr step)))
+                 (wire (car out)))
+            (should (length= (cadr out) 1))
+            (should (string-search (nth 2 step) wire))
+            (should-not (string-search "2027-01-21" wire))
+            (should (eq (not (string-search "/select-object." wire)) (eq (cadr step) 0)))))
+        (goto-char (point-max))
+        (should-not (cadr (emacsvox-test--command-output #'org-toggle-timestamp-type)))))))
+
+(ert-deftest emacsvox-org-timestamp-day-away-from-a-date-reports-the-task ()
+  "On a heading the day command can change its state without editing a date."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* Work\n")
+    (goto-char 1)
+    (let* ((org-use-fast-todo-selection nil)
+           (out (emacsvox-test--command-output #'org-timestamp-up-day)))
+      (should (equal (org-get-todo-state) "TODO"))
+      (should (length= (cadr out) 1))
+      (should (eq (plist-get (emacsvox-aural-concrete-plan-facts (caadr out)) :org-action)
+                  'todo-changed))
+      (should-not (string-search "/select-object." (car out))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

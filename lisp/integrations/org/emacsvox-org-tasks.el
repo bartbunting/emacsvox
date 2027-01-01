@@ -211,28 +211,37 @@ copies the new date into the message for a repeating task."
           (setq org-last-changed-timestamp
                 (apply #'propertize org-last-changed-timestamp protection)))))))
 
-(defun emacsvox-org--day-changed (target)
-  "Read the date line changed by interactive TARGET."
-  (when (ems-interactive-p target)
-    (emacsvox-org--submit-text
-     (emacsvox-org--line-content)
-     (emacsvox-org--feedback-facts
-      'org-content 'object-changed 'timestamp-changed)
-     'edit 'select-object)))
-
-(defun emacsvox-org--timestamp-changed (target)
-  "Read the timestamp adjusted by interactive TARGET."
-  (when (ems-interactive-p target)
-    (emacsvox-aural-submit
-     org-last-changed-timestamp
-     :facts
-     (emacsvox-org--feedback-facts
-      'org-content 'object-changed 'timestamp-changed)
-     :module 'org
-     :occasion 'edit
-     :compatibility-actions
-     (list
-      (emacsvox-aural-compatibility-icon 'select-object)))))
+(defun emacsvox-org--adjust-timestamp (target original arguments)
+  "Read the date edited by TARGET after ORIGINAL runs with ARGUMENTS."
+  (cond
+   ((not (ems-interactive-p target)) (apply original arguments))
+   ((and (memq target '(org-timestamp-up-day org-timestamp-down-day))
+         (org-at-heading-p) (not (emacsvox-org--timestamp-bounds)))
+    ;; Away from a date, the day commands switch a heading's TODO state.
+    (let ((ems--interactive-fn-name 'org-todo)) (apply original arguments)))
+   (t
+    (let* ((bounds (emacsvox-org--timestamp-bounds))
+           (before (and bounds (buffer-substring-no-properties (car bounds) (cdr bounds))))
+           (protection (and bounds (emacsvox-org--date-protection (car bounds) (cdr bounds))))
+           (outer emacsvox--message-presenter)
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (equal (car args) "Timestamp is now %sactive")
+                  (and outer (funcall outer args result))))))
+      (prog1 (apply original arguments)
+        (when-let* (before (now (emacsvox-org--timestamp-bounds)))
+          ;; Toggling brackets leaves Org's last changed timestamp untouched.
+          (let* ((date (emacsvox-org--agenda-source-text (car now) (cdr now)))
+                 (changed (not (equal date before)))
+                 (text (if (/= (aref date 0) (aref before 0))
+                           (if (= (aref date 0) ?<) "Timestamp is now active"
+                             "Timestamp is now inactive")
+                         (apply #'propertize date protection))))
+            (setq emacsvox-org--context-feedback-pending nil)
+            (emacsvox-org--submit-text
+             text (emacsvox-org--feedback-facts
+                   'org-content (and changed 'object-changed) (and changed 'timestamp-changed))
+             (if changed 'edit 'inspection) (and changed 'select-object)))))))))
 
 (defun emacsvox--advice-org-eval-in-calendar-after (&rest _)
   "Submit the result of evaluating an Org calendar expression."
