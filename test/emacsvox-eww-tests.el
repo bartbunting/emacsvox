@@ -3400,5 +3400,68 @@ With MULTI, supply a universal prefix.  Return speech and plans."
               (should-not (cadr out)))))
         (should (looking-at "Lemon"))))))
 
+(ert-deftest emacsvox-eww-link-jump-reads-the-anchor-and-keeps-the-page ()
+  "A fragment keeps the page available for later navigation, even in Emacs 30."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--eww-filter-page
+   (concat "<p>Intro</p><p><a href='#target'>Next</a> <a href='#missing'>Missing</a></p>"
+           "<h2 id='target'>Pears</h2><p>End</p>")
+   (lambda ()
+     (let ((last-nonmenu-event nil) (emacsvox-we-url-executor nil)
+           (emacsvox-speak-messages nil) (dom (emacsvox-eww-current-dom)))
+       (save-excursion
+         (search-forward "Pears")
+         (overlay-put (make-overlay (match-beginning 0) (match-end 0)) 'secret t))
+       (dolist (label '("Intro" "Missing" "Next"))
+         (goto-char (point-min))
+         (search-forward label)
+         (backward-char)
+         (let ((out (emacsvox-test--command-output 'eww-follow-link)))
+           (if (equal label "Next")
+               (progn
+                 (should (looking-at "Pears"))
+                 (should (string-search "button" (car out)))
+                 (should (= 1 (length (cadr out))))
+                 (emacsvox-test--check-live-only out "Pears"))
+             (should-not (cadr out))))
+         (should (eq dom (emacsvox-eww-current-dom)))
+         (should (equal "Example" (emacsvox-eww-current-title)))
+         (emacsvox-eww-prepare-eww))
+       (should (string-suffix-p "#target" (eww-current-url)))
+       (emacsvox-test--eww-output (lambda () (eww-back-url)))
+       (should (string-suffix-p "#missing" (eww-current-url)))
+       (should (eq dom (emacsvox-eww-current-dom)))))))
+
+(ert-deftest emacsvox-eww-link-opens-a-different-page-once ()
+  "Keep the link cue with the title for immediate and deferred retrieval."
+  (skip-unless (display-graphic-p))
+  (ert-with-temp-directory directory
+    (let ((other (expand-file-name "other.html" directory))
+          (eww-header-line-format "%t ") (emacsvox-we-url-executor nil)
+          (last-nonmenu-event nil))
+      (with-temp-file other
+        (insert "<html><head><title>Destination</title></head><body>Other</body></html>"))
+      (dolist (delay '(nil t))
+        (emacsvox-test--eww-filter-page
+         (concat "<p>Start <a href='file://" other "'>Open</a></p>")
+         (lambda ()
+           (search-forward "Open")
+           (backward-char)
+           (let ((fetch (symbol-function 'eww-retrieve)) pending out)
+             (cl-letf (((symbol-function 'eww-retrieve)
+                        (lambda (&rest args)
+                          (if delay (setq pending args) (apply fetch args)))))
+               (setq out (emacsvox-test--eww-output
+                          (lambda () (call-interactively #'eww-follow-link)))))
+             (when delay
+               (should pending)
+               (should-not (cadr out))
+               (setq out (emacsvox-test--eww-output (lambda () (apply fetch pending)))))
+             (should (= 1 (length (cadr out))))
+             (should (string-search "button" (car out)))
+             (should (string-search "Destination" (car out)))
+             (should-not (string-search "Example" (car out)))
+             (should (equal "Destination" (emacsvox-eww-current-title))))))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

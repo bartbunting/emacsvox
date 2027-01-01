@@ -834,8 +834,10 @@ are available are cued by an auditory icon on the header line."
 
 (defun emacsvox-eww--navigation-icon (command)
   "Return the existing destination cue for COMMAND."
-  (if (memq command '(eww-next-bookmark eww-previous-bookmark))
-      'select-object 'open-object))
+  (pcase command
+    ((or 'eww-next-bookmark 'eww-previous-bookmark) 'select-object)
+    ('eww-follow-link 'button)
+    (_ 'open-object)))
 
 (defun emacsvox-eww--announce-page (icon &optional untitled)
   "Announce the destination with ICON and the page tone when UNTITLED."
@@ -971,7 +973,8 @@ speech rate and any explicit punctuation override."
         ;; callbacks can only claim the page that the command opened.
         (opening (let ((command ems--interactive-fn-name))
                    (or (and (eq (current-buffer) (window-buffer))
-                            (memq command emacsvox-eww--related-commands)
+                            (or (memq command emacsvox-eww--related-commands)
+                                (eq command 'eww-follow-link))
                             (ems-interactive-p command)
                             (emacsvox-eww--navigation-icon command))
                        (and eww-data (eq eww-data (car emacsvox-eww--opening-page))
@@ -1073,18 +1076,20 @@ A row can disappear from an old display while the bookmark remains."
       (and (plist-get input :checked) t)
     (plist-get input :value)))
 
+(defun emacsvox-eww--event-property (event property)
+  "Return PROPERTY at the click in EVENT or at point for a key."
+  (let* ((click (and event (mouse-event-p event) (event-start event)))
+         (window (and click (posn-window click)))
+         (pos (if click (posn-point click) (point))))
+    (and (integer-or-marker-p pos)
+         (get-text-property pos property (when (window-live-p window) (window-buffer window))))))
+
 (defun emacsvox-eww--change-control (original arguments)
   "Run ORIGINAL with ARGUMENTS and read the control only if it changed."
-  (let* ((event (car arguments))
-         (click (and event (mouse-event-p event) (event-start event)))
-         (window (and click (posn-window click)))
-         (buffer (if (window-live-p window) (window-buffer window) (current-buffer)))
-         (pos (if click (posn-point click) (point)))
-         (input (and (integer-or-marker-p pos) (get-text-property pos 'eww-form buffer)))
+  (let* ((input (emacsvox-eww--event-property (car arguments) 'eww-form))
          (before (emacsvox-eww--control-value input)))
     (prog1 (apply original arguments)
-      (when (and input (eq buffer (current-buffer))
-                 (not (equal before (emacsvox-eww--control-value input))))
+      (when (and input (not (equal before (emacsvox-eww--control-value input))))
         ;; A radio change can redraw several fields and move point.
         (when-let* ((start (text-property-any (point-min) (point-max) 'eww-form input)))
           (emacsvox-shr--speak-control start 'button))))))
@@ -1101,20 +1106,52 @@ A row can disappear from an old display while the bookmark remains."
            (emacsvox-eww--change-control original arguments)
          (apply original arguments)))
      (advice-add ',target :around #',function '((name . emacsvox))))))
-;; Handle emacsvox-we-url-executor
+(defun emacsvox-eww--link-destination (buffer page tick)
+  "Report where the link from BUFFER, PAGE and modification TICK led."
+  (let* ((url (plist-get eww-data :url))
+         (target (and (eq buffer (current-buffer))
+                      (= tick (buffer-chars-modified-tick))
+                      (not (eq page eww-data))
+                      url (plist-get page :url)
+                      (eww-same-page-p url (plist-get page :url))
+                      (url-target (url-generic-parse-url url)))))
+    (cond
+     (target
+      ;; Emacs 30 resets the page even for a fragment jump.  Keep the
+      ;; original DOM for subsequent structural navigation as Emacs 31 does.
+      (when (and (plist-get page :dom) (not (plist-get eww-data :dom)))
+        (setq eww-data (plist-put (copy-sequence page) :url url)))
+      (when (or (member target (get-text-property (point) 'shr-target-id))
+                (and (equal target "top") (bobp)))
+        (emacsvox-aural-call-with-submission
+         #'emacsvox-speak--present-physical-line
+         :module 'eww :occasion 'navigation :facts '(:events (focus-entered))
+         :interruption-policy (if tts-stop-immediately 'lane 'none)
+         :arguments (list nil (list (emacsvox-aural-compatibility-icon 'button))
+                          (list 'eww 'position (point))))))
+     ((and (derived-mode-p 'eww-mode) url (not (eq page eww-data))
+           (not (emacsvox-eww-current-dom)))
+      (setq emacsvox-eww--opening-page (cons eww-data 'button)))
+     (t (emacsvox-icon 'button)))))
 
 (defun emacsvox--advice-eww-follow-link-around (original &rest arguments)
   "Call ORIGINAL or offer the configured custom URL executor."
-  (emacsvox-icon 'button)
-  (let ((emacsvox-eww-masquerade t))
+  (let ((emacsvox-eww-masquerade t)
+        (url (and (eq ems--interactive-fn-name 'eww-follow-link)
+                  (emacsvox-eww--event-property (cadr arguments) 'shr-url))))
     (cond
-     ((and (ems-interactive-p 'eww-follow-link)
-           (functionp emacsvox-we-url-executor)
+     ((not url) (apply original arguments))
+     ((and (functionp emacsvox-we-url-executor)
            (y-or-n-p "Use custom executor? "))
-      (let ((url (get-text-property (point) 'shr-url)))
-        (unless url (error "No URL  under point"))
-        (funcall emacsvox-we-url-executor url)))
-     (t (apply original arguments)))))
+      (ems-interactive-p 'eww-follow-link)
+      (prog1 (funcall emacsvox-we-url-executor url)
+        (emacsvox-icon 'button)))
+     (t
+      (let ((buffer (current-buffer)) (page eww-data) (tick (buffer-chars-modified-tick)))
+        (prog1 (apply original arguments)
+          ;; An immediate render already announced its title.
+          (when (ems-interactive-p 'eww-follow-link)
+            (emacsvox-eww--link-destination buffer page tick))))))))
 
 (advice-add
  'eww-follow-link :around
