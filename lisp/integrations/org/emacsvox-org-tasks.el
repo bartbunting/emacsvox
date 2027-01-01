@@ -209,8 +209,7 @@ copies the new date into the message for a repeating task."
       ;; Repeating the insert command can append the other end of a range.
       (when-let* (protection (now (emacsvox-org--timestamp-bounds))
                   ((= (car bounds) (car now))))
-        (when-let* ((mask (plist-get protection 'emacsvox-aural--password-source)))
-          (emacsvox--protect-yanked-range (car now) (cdr now) mask t))
+        (emacsvox-org--protect-agenda-field (car now) (cdr now) protection)
         (when (and (not (eq previous org-last-changed-timestamp))
                    (equal org-last-changed-timestamp
                           (buffer-substring-no-properties (car now) (cdr now))))

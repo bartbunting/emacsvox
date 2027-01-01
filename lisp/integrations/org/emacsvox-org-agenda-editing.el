@@ -378,8 +378,8 @@ REPORT receives the change count and the old and new values."
            (protection (and old (emacsvox-org--field-protection (car old) (cdr old)))))
       (prog1 (apply original arguments)
         (let ((now (emacsvox-org--planning-bounds deadline)))
-          (when-let* (now (mask (plist-get protection 'emacsvox-aural--password-source)))
-            (emacsvox--protect-yanked-range (car now) (cdr now) mask t))
+          (when (and now protection)
+            (emacsvox-org--protect-agenda-field (car now) (cdr now) protection))
           (funcall record before
                    (when now
                      (apply #'propertize

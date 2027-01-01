@@ -6695,6 +6695,36 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
         (search-forward " to ")
         (should-not (emacsvox-aural--word-protection (point) (line-end-position)))))))
 
+(ert-deftest emacsvox-org-repeating-schedule-stays-muted-beside-deadline ()
+  "Keep the schedule silent after rescheduling and completing the task twice."
+  (dolist (agenda '(nil t))
+    (emacsvox-test--org-with-tasks
+     agenda
+     (lambda (source)
+       (let ((org-use-fast-todo-selection nil) (org-log-repeat nil)
+             (org-log-done nil) (org-log-reschedule nil) (org-time-was-given nil)
+             (voice-lock-mode t) (emacsvox-speak-messages t))
+         (with-current-buffer source
+           (save-excursion
+             (goto-char (point-min))
+             (search-forward "2027-01-03")
+             (overlay-put (make-overlay (match-beginning 0) (point)) 'personality 'inaudible)))
+         (cl-letf (((symbol-function 'org-read-date)
+                    (lambda (&rest _) (encode-time 0 0 0 4 1 2027))))
+           (let ((out (emacsvox-test--command-output
+                       (if agenda #'org-agenda-schedule #'org-schedule))))
+             (should-not (string-search "2027-01-04" (car out)))))
+         (dolist (dates '(("2027-01-11" "2027-01-13") ("2027-01-18" "2027-01-20")))
+           (let ((out (emacsvox-test--command-output
+                       (if agenda #'org-agenda-todo #'org-todo) 2)))
+             (with-current-buffer source
+               (save-excursion
+                 (goto-char (point-min))
+                 (should (search-forward (car dates) nil t))))
+             (should-not (string-search (car dates) (car out)))
+             (should (string-search (cadr dates) (car out)))))))
+     "* TODO Apples\nSCHEDULED: <2027-01-03 Sun +1w> DEADLINE: <2027-01-06 Wed +1w>\n")))
+
 (ert-deftest emacsvox-org-todo-keeps-repeat-dates-out-of-records ()
   "Keep a repeating task's new date private in Org and Agenda."
   (dolist (agenda '(nil t))

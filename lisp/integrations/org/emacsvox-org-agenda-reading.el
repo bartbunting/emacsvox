@@ -52,7 +52,7 @@
      '(personality inaudible))))
 
 (defun emacsvox-org--protect-agenda-field (start end protection)
-  "Keep PROTECTION with a copy from START to END until the agenda is rebuilt."
+  "Keep PROTECTION on a copied or replaced field from START to END."
   (while protection
     (let ((property (pop protection)) (value (pop protection)))
       ;; Never replace an existing concealment with a visible recording mark.
