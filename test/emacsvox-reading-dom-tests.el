@@ -966,7 +966,7 @@
                  (should (with-current-buffer result (string-prefix-p "My notes" (buffer-string)))))
                (should (equal "Other work" (with-current-buffer draft (buffer-string))))
                (let ((before (buffer-list)))
-                 (cl-letf (((symbol-function 'shell-command)
+                 (cl-letf (((symbol-function 'shell-command-on-region)
                             (lambda (&rest _) (error "Interrupted"))))
                    (should-error (emacsvox-xslt-xml-url "style.xsl" url)))
                  (should-not (cl-find-if
@@ -1040,6 +1040,42 @@
                  (should-not (file-exists-p file))))
            (dolist (buf (list target result))
              (when (buffer-live-p buf) (kill-buffer buf)))))))))
+
+(ert-deftest emacsvox-xslt-failures-do-not-open-or-replace-content ()
+  "Reject missing, empty and partial conversions before touching the source."
+  (require 'emacsvox-eww)
+  (emacsvox-test--bookshare-render
+   (lambda (_)
+     (let ((converter emacsvox-xslt) (file (expand-file-name "book.xml"))
+           (emacsvox-eww-post-hook (list #'ignore)) opened)
+       (cl-letf (((symbol-function 'browse-url-of-buffer) (lambda () (setq opened t))))
+         (dolist (case '(missing partial empty))
+           (let ((emacsvox-xslt (unless (eq case 'missing) converter))
+                 (reason (pcase case ('missing "xsltproc") ('partial "failed") (_ "no output"))))
+             (write-region (if (eq case 'partial)
+                               "#!/bin/sh\nprintf 'incomplete\\n'\nexit 4\n"
+                             "#!/bin/sh\nprintf '  \\n'\n")
+                           nil converter nil 'quiet)
+             (with-temp-buffer
+               (insert "Original document")
+               (set-buffer-modified-p nil)
+               (goto-char (point-min))
+               (dolist (action (list (lambda () (emacsvox-xslt-view-file "test.xsl" file))
+                                     (lambda () (emacsvox-xslt-view-xml "test.xsl" file))
+                                     (lambda () (emacsvox-xslt-view-region "test.xsl" 1 (point-max)))
+                                     (lambda () (emacsvox-xslt-region "test.xsl" 1 (point-max)))
+                                     (lambda ()
+                                       (let ((emacsvox-eww-pre-process-hook
+                                              (list (emacsvox-xslt-make-xsl-transformer "test.xsl"))))
+                                         (unwind-protect (emacsvox-eww-run-pre-process-hook)
+                                           (should-not emacsvox-eww-pre-process-hook))))))
+                 (let ((failure (should-error (funcall action) :type 'user-error)))
+                   (should (string-search reason (error-message-string failure)))
+                   (should-not opened)
+                   (should (equal "Original document" (buffer-string)))
+                   (should-not (buffer-modified-p))
+                   (should (= (point) 1))
+                   (should (equal emacsvox-eww-post-hook (list #'ignore)))))))))))))
 
 (ert-deftest emacsvox-bookshare-owned-render-buffers ()
   "Neither Bookshare reader can overwrite another buffer named Full Text."

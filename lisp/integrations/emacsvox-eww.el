@@ -1178,14 +1178,14 @@ A row can disappear from an old display while the bookmark remains."
 (defun emacsvox-eww-run-pre-process-hook (&rest _ignore)
   "Run web pre process hook."
   
-  (when     emacsvox-eww-pre-process-hook
-    (condition-case
-        nil
-        (let ((inhibit-read-only t))
-          (run-hooks  'emacsvox-eww-pre-process-hook))
-      ((debug error)  (message "Caught error  in pre-process hook.")
-       (setq emacsvox-eww-pre-process-hook nil)))
-    (setq emacsvox-eww-pre-process-hook nil)))
+  (when emacsvox-eww-pre-process-hook
+    (unwind-protect
+        (condition-case err
+            (let ((inhibit-read-only t))
+              (run-hooks 'emacsvox-eww-pre-process-hook))
+          (user-error (signal (car err) (cdr err)))
+          ((debug error) (message "Caught error  in pre-process hook.")))
+      (setq emacsvox-eww-pre-process-hook nil))))
 
 ;;;  web-post-process
 
