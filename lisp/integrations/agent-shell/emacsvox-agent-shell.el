@@ -1110,17 +1110,114 @@ Return non-nil when point represents one of those semantic items."
 
 ;;;  Viewport Mode Integration
 
-(defun emacsvox-agent-shell--element-copy-feedback (result)
-  "Speak confirmation RESULT once for interactive element copies."
-  ;; Return invokes the element command directly.  M-w delegates to it.
-  (when (and (not emacsvox-speak-messages) (stringp result)
-             (or (ems-interactive-p 'agent-shell-copy-dwim)
-                 (ems-interactive-p (emacsvox-agent-shell--source-block-copy-command))
-                 (ems-interactive-p 'agent-shell-markdown-copy-table-cell-at-point)
-                 (ems-interactive-p 'agent-shell-markdown-copy-blockquote-at-point)))
-    (emacsvox-agent-shell--submit-text-feedback
-     result '(:events (agent-content-copied)) 'state-change 'yank-object))
-  result)
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
+(declare-function agent-shell-markdown--strip-blockquote-markers
+                  "agent-shell-markdown" (text depth))
+(declare-function agent-shell-markdown-reconstruct "agent-shell-markdown" (beg end &optional deepen))
+
+(defun emacsvox-agent-shell--copy-element (target original arguments source)
+  "Run TARGET's ORIGINAL with ARGUMENTS and protect copies from SOURCE.
+Return and M-w can both call the same element command.  Confirm its result
+only after the clipboard filter has accepted the text."
+  (require 'emacsvox-advice-editing)
+  (let* ((requested (or (ems-interactive-p 'agent-shell-copy-dwim)
+                        (ems-interactive-p target)))
+         (notify (symbol-function 'message))
+         confirmation
+         ;; Keep explicit voices on unchanged plain copies.  A configured
+         ;; filter still gets the original string supplied by Agent Shell.
+         (kill-transform-function
+          (or kill-transform-function
+              (and (stringp source)
+                   (lambda (text) (if (and interprogram-cut-function (equal source text))
+                                      source text)))))
+         (outcome
+          (cl-letf (((symbol-function 'message)
+                     (lambda (control &rest args)
+                       (if (member control '("Link copied: %s" "Code block copied"
+                                             "Table cell copied" "Blockquote copied"
+                                             "Copied as markdown"))
+                           (setq confirmation (apply #'format-message control args))
+                         (apply notify control args)))))
+            (emacsvox--observe-copy original arguments (or source t) 'declined)))
+         (saved (cdr outcome)))
+    (cond
+     ((eq saved 'declined)
+      (when requested (emacsvox--present-copy 'agent-shell 'declined)))
+     ((and confirmation (stringp saved))
+      (when (eq target 'agent-shell-copy-link-url-at-point)
+        (setq confirmation (format "Link copied: %s"
+                                   (emacsvox-aural--describe-passwords saved t))))
+      (message "%s" confirmation)
+      (when (and requested (not emacsvox-speak-messages))
+        (emacsvox-agent-shell--submit-text-feedback
+         confirmation '(:events (agent-content-copied)) 'state-change 'yank-object))))
+    (car outcome)))
+
+(defun emacsvox-agent-shell--copy-code (original &rest arguments)
+  "Capture the displayed body before ORIGINAL copies code with ARGUMENTS."
+  (let* ((position (or (car arguments) (point)))
+         (block (emacsvox-agent-shell--source-block-location-at-position position))
+         (start (plist-get block :position)))
+    (emacsvox-agent-shell--copy-element
+     (emacsvox-agent-shell--source-block-copy-command) original arguments
+     (when start
+       (emacsvox-table-reader--copy-span start (+ start (length (plist-get block :body))))))))
+
+(defun emacsvox-agent-shell--copy-table-cell (original &rest arguments)
+  "Keep marks across wrapped spans when ORIGINAL copies a cell with ARGUMENTS."
+  (emacsvox-agent-shell--copy-element
+   'agent-shell-markdown-copy-table-cell-at-point original arguments
+   (save-excursion
+     (when (car arguments) (goto-char (car arguments)))
+     (when-let* ((cell (emacsvox-agent-shell--markdown-table-cell-at-point)))
+       (emacsvox-table-reader--copy-text cell 'cell)))))
+
+(defun emacsvox-agent-shell--markdown-copy-source (start end &optional region)
+  "Match speech marks to restored Markdown from START to END.
+Keep plain words independent of nearby markup.  REGION copies can
+split constructs at overlay boundaries, including chat prompts."
+  (let (parts)
+    (while (< start end)
+      (let* ((limit (next-single-property-change start 'agent-shell-markdown-source nil end))
+             (next (if region (min limit (next-overlay-change start)) limit))
+             (text (emacsvox-table-reader--copy-span start next))
+             (raw (and (get-text-property start 'agent-shell-markdown-source)
+                       (fboundp 'agent-shell-markdown-reconstruct)
+                       (agent-shell-markdown-reconstruct start next))))
+        (push (if (or (null raw) (equal text raw)) text
+                (emacsvox--filter-kill
+                 start next (lambda () (substring-no-properties raw))))
+              parts)
+        (setq start next)))
+    (apply #'concat (nreverse parts))))
+
+(defun emacsvox-agent-shell--copy-quote (original &rest arguments)
+  "Relate the quote copied by ORIGINAL with ARGUMENTS to its visible words."
+  (emacsvox-agent-shell--copy-element
+   'agent-shell-markdown-copy-blockquote-at-point original arguments
+   (when-let* ((range (emacsvox-agent-shell--property-range-at-position
+                       'agent-shell-markdown-blockquote-rendered (or (car arguments) (point))))
+               (text (emacsvox-agent-shell--markdown-copy-source (car range) (cdr range))))
+     (if (fboundp 'agent-shell-markdown--strip-blockquote-markers)
+         (string-trim-right (agent-shell-markdown--strip-blockquote-markers text 1) "\n+")
+       text))))
+
+(defun emacsvox-agent-shell--copy-link (original &rest arguments)
+  "Keep the label's protection on the URL copied by ORIGINAL with ARGUMENTS."
+  (emacsvox-agent-shell--copy-element
+   'agent-shell-copy-link-url-at-point original arguments
+   (when-let* ((range (emacsvox-agent-shell--property-range-at-position
+                       'agent-shell-markdown-url (or (car arguments) (point)))))
+     (emacsvox--plain-copy-source (car range) (cdr range)))))
+
+(defun emacsvox-agent-shell--copy-markdown (original start end)
+  "Keep the protection between START and END when ORIGINAL restores markup."
+  (emacsvox-agent-shell--copy-element
+   'agent-shell-copy-as-markdown original (list start end)
+   (string-trim (emacsvox-agent-shell--markdown-copy-source
+                 (min start end) (max start end) t))))
 
 (defun emacsvox-agent-shell--list-feedback (newline-p)
   "Describe the resulting list item after an edit or a NEWLINE-P continuation."
@@ -1368,11 +1465,12 @@ Return non-nil when point represents one of those semantic items."
     ;; Remove copy buttons before Agent Shell strips the identifying properties.
     (agent-shell-chat--displayed-substring :filter-return
      emacsvox-agent-shell--without-source-copy-buttons)
-    (agent-shell-copy-link-url-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
+    (agent-shell-copy-as-markdown :around emacsvox-agent-shell--copy-markdown)
+    (agent-shell-copy-link-url-at-point :around emacsvox-agent-shell--copy-link)
     (,(emacsvox-agent-shell--source-block-copy-command)
-     :filter-return emacsvox-agent-shell--element-copy-feedback)
-    (agent-shell-markdown-copy-table-cell-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
-    (agent-shell-markdown-copy-blockquote-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
+     :around emacsvox-agent-shell--copy-code)
+    (agent-shell-markdown-copy-table-cell-at-point :around emacsvox-agent-shell--copy-table-cell)
+    (agent-shell-markdown-copy-blockquote-at-point :around emacsvox-agent-shell--copy-quote)
     (agent-shell-submit :around emacsvox-agent-shell--input-submit-around)
     (agent-shell--insert-to-shell-buffer :before emacsvox-agent-shell--guard-separate-prompt)
     (agent-shell-submit-override :around emacsvox-agent-shell--input-submit-override-around)

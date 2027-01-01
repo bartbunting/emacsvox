@@ -15152,6 +15152,74 @@ Return speech events plus the target character.  DIRECTION is `forward' or
             (should-not (seq-some (lambda (text) (string-match-p "indentation\\|List ended" text))
                                   (emacsvox-agent-shell-test--question-speech events)))))))))
 
+(ert-deftest emacsvox-agent-shell-copy-elements-keep-marks-after-rendering ()
+  "Review copied code, quotations, cells and links after a real filter."
+  (require 'emacsvox-test-speech)
+  (let ((words "Apple Pears Muted Mask Fern Lime")
+        (url "https://example.invalid/Plum"))
+    (dolist (case '(code quote table link markdown))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (setq major-mode 'agent-shell-mode)
+          (use-local-map agent-shell-mode-map)
+          (insert
+           (pcase case
+             ('code (concat "```sh\n" words "\n```\n"))
+             ('quote (concat "> " words "\n> **Rose** and more\n"))
+             ('table (concat "| Name | Fruit |\n|---|---|\n| Summer | " words " |\n"))
+             ('link (format "[%s](%s)\n" words url))
+             ('markdown (concat words " **Rose**\n"))))
+          (agent-shell-markdown-replace-markup :complete t)
+          (emacsvox-agent-shell-test--mark-words)
+          (goto-char (point-min))
+          (search-forward "Pears")
+          (backward-char)
+          (dolist (command
+                   (pcase case
+                     ('code (list 'emacsvox-agent-shell-copy-source-block
+                                  (emacsvox-agent-shell--source-block-copy-command)
+                                  'agent-shell-copy-dwim))
+                     ('quote '(agent-shell-markdown-copy-blockquote-at-point agent-shell-copy-dwim))
+                     ('table '(agent-shell-markdown-copy-table-cell-at-point agent-shell-copy-dwim))
+                     ('link '(agent-shell-copy-link-url-at-point agent-shell-copy-dwim))
+                     ('markdown '(agent-shell-copy-as-markdown))))
+            (dolist (decline '(nil t))
+              (let* ((emacsvox-speak-messages nil) (select-active-regions nil)
+                     (transient-mark-mode t)
+                     (kill-ring (list "Older")) (kill-ring-yank-pointer kill-ring)
+                     (interprogram-cut-function nil) (interprogram-paste-function nil)
+                     (calls 0)
+                     (kill-transform-function
+                      (lambda (text)
+                        (cl-incf calls)
+                        (unless decline (substring-no-properties text)))))
+                (when (eq case 'markdown)
+                  (goto-char (point-min))
+                  (push-mark (point-max) t t))
+                (let* ((out (emacsvox-test--command-output command)) (wire (car out)))
+                  (should (= calls 1))
+                  (should (= (length (cadr out)) 1))
+                  (cond
+                   (decline
+                    (should (equal kill-ring '("Older")))
+                    (should (string-search "Nothing copied" wire))
+                    (should-not (string-search "yank-object" wire)))
+                   ((eq case 'link)
+                    (should (equal (car kill-ring) url))
+                    (should (string-search "hidden password" wire))
+                    (should-not (string-search "Plum" (prin1-to-string out))))
+                   (t
+                    (should (string-search words (car kill-ring)))
+                    (when (memq case '(quote markdown))
+                      (should (string-search "**Rose**" (car kill-ring))))
+                    (let* ((review (emacsvox-test--command-output #'emacsvox-speak-current-kill))
+                           (spoken (car review)))
+                      (should (string-search "Apple" spoken))
+                      (emacsvox-test--check-live-only review "Pears")
+                      (should (string-search "hidden password" spoken))
+                      (should-not (string-search "Mask" spoken))))))))))))))
+
 (ert-deftest emacsvox-agent-shell-copy-region-and-element-feedback ()
   "Contextual copy confirms an element once and leaves region feedback intact."
   (require 'emacsvox-advice)

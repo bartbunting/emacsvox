@@ -1686,20 +1686,27 @@ RECURSIVE selects the enclosing group when the command toggles its children."
       'agent-shell-markdown-copy-source-block-at-point
     'agent-shell-copy-source-block-at-point))
 
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
+
 (defun emacsvox-agent-shell-copy-source-block ()
   "Copy the rendered Markdown source block at point using agent-shell."
   (interactive)
-  (let ((location (emacsvox-agent-shell--source-block-at-point)))
-    (prog1
-        (let ((inhibit-message t))
-          (funcall (emacsvox-agent-shell--source-block-copy-command)
-                   (plist-get location :position)))
+  (require 'emacsvox-advice-editing)
+  (let* ((location (emacsvox-agent-shell--source-block-at-point))
+         (outcome (let ((inhibit-message t))
+                    (emacsvox--observe-copy
+                     (emacsvox-agent-shell--source-block-copy-command)
+                     (list (plist-get location :position))))))
+    (if (not (cdr outcome))
+        (emacsvox--present-copy 'agent-shell 'declined)
       (emacsvox-agent-shell--submit-text-feedback
        "Copied source block"
        (emacsvox-agent-shell--block-facts
         'source-block 'agent-content-copied
         (emacsvox-agent-shell--source-language-facts location))
-       'state-change 'yank-object))))
+       'state-change 'yank-object))
+    (car outcome)))
 
 (defun emacsvox-agent-shell--yank-dwim-around (original &rest arguments)
   "Let an interactive Agent Shell text paste use normal yank feedback."
