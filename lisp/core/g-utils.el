@@ -46,6 +46,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'json)
+(require 'url-util)
 (unless emacsvox-curl (warn "This module will not work without Curl."))
 ;;;  Customizations:
 
@@ -139,6 +140,28 @@ Customize this to live on your local disk."
                 (funcall encoder (substring-no-properties str start end))
                 props))
        parts))))
+
+(defun g--decode-url-value (value)
+  "Decode one UTF-8 URL VALUE, preserving literal plus signs and speech marks."
+  (save-match-data
+    (let ((text (g--query-text value))
+          (case-fold-search t))
+      (if (not (object-intervals text))
+          (decode-coding-string
+           (url-unhex-string (if (multibyte-string-p text)
+                                 (encode-coding-string text 'utf-8-unix)
+                               text))
+           'utf-8-unix)
+        ;; A mark can start inside a hex pair or a UTF-8 sequence.
+        (replace-regexp-in-string
+         "%[0-9a-f][0-9a-f]\\(?:%[89ab][0-9a-f]\\)*"
+         (lambda (escape)
+           (let ((char (decode-coding-string
+                        (save-match-data (url-unhex-string escape)) 'utf-8-unix)))
+             (dolist (part (object-intervals escape))
+               (add-text-properties 0 (length char) (nth 2 part) char))
+             char))
+         text t t)))))
 
 (defun g-url-encode (str)
   "Encode STR as UTF-8 form data, using plus for spaces."

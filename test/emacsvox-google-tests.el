@@ -402,5 +402,32 @@ Return the protocol writes and semantic plans for the result."
         (when (buffer-live-p editor)
           (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))))))
 
+(ert-deftest emacsvox-google-result-links-decode-the-destination-once ()
+  "Retain the target query and fragment without the redirect parameters."
+  (let* ((prefix (emacsvox-google-result-url-prefix))
+         (target "https://example.invalid/日本語/café?a=1&b=C++%2B#tree"))
+    (dolist (tail '("" "&sa=web" "&source=web&ved=abc" "#heading"))
+      (should (equal target (emacsvox-google-canonicalize-result-url
+                             (concat prefix (url-hexify-string target) tail)))))
+    (dolist (link (list target prefix (concat prefix "&sa=web")))
+      (should (equal link (emacsvox-google-canonicalize-result-url link))))))
+
+(ert-deftest emacsvox-google-result-links-preserve-a-mark-inside-an-escape ()
+  "Protect a whole character even when only one digit was marked."
+  (let* ((escape "%e6%97%a5")
+         (prefix (concat (emacsvox-google-result-url-prefix) "https://example.invalid/")))
+    (dotimes (index (length escape))
+      (let ((encoded (copy-sequence escape)))
+        (add-text-properties index (1+ index)
+                             '(secret t personality inaudible keymap ignored) encoded)
+        (let* ((link (emacsvox-google-canonicalize-result-url
+                      (concat prefix encoded "%23end&source=web")))
+               (pos (string-search "日" link)))
+          (should (equal link "https://example.invalid/日#end"))
+          (should (emacsvox-aural--marked-string-p (substring link pos (1+ pos))))
+          (should-not (emacsvox-aural--marked-string-p (substring link (1+ pos))))
+          (should (eq 'inaudible (get-text-property pos 'personality link)))
+          (should-not (get-text-property pos 'keymap link)))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

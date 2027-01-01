@@ -680,6 +680,23 @@
           (should (string-search image (car out))))
         (emacsvox-test--check-copy 'eww command nil)))))
 
+(ert-deftest emacsvox-eww-copy-uses-the-complete-utf8-destination ()
+  "Read and copy the same result, including marked terms and target parameters."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let* ((target (concat "https://example.invalid/" (propertize "Pears" 'secret t)
+                           "/日本語?fruit=1&name=Bob+Lee#tree"))
+           (wrapper (concat (emacsvox-google-result-url-prefix)
+                            (g--encode-parts target #'url-hexify-string) "&source=web"))
+           (emacsvox-speak-messages t))
+      (insert (propertize "Choice" 'shr-url wrapper))
+      (goto-char (point-min))
+      (should (equal target (funcall emacsvox-eww-url-at-point)))
+      (dolist (command '(shr-copy-url shr-maybe-probe-and-copy-url))
+        (let ((out (emacsvox-test--check-copy 'eww command (url-encode-url target))))
+          (emacsvox-test--check-live-only out "Pears")
+          (should-not (string-search "source=web" (car out))))))))
+
 (ert-deftest emacsvox-eww-copy-without-a-link-leaves-the-kill-ring-alone ()
   "Keep the original explanation without revisiting a previous Google result."
   (require 'emacsvox-test-speech)

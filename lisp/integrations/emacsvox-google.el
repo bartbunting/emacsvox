@@ -313,8 +313,11 @@
 
 (defun emacsvox-google-canonicalize-result-url (url)
   "Strip out the actual result URL from the redirect wrapper."
-  (url-unhex-string
-   (substring url 29 (string-match "&sa=" url))))
+  (let* ((prefix (emacsvox-google-result-url-prefix))
+         (start (length prefix)))
+    (if (not (string-prefix-p prefix url)) url
+      (let ((value (substring url start (string-match-p "[&#]" url start))))
+        (if (string-empty-p value) url (g--decode-url-value value))))))
 
 (defun emacsvox-google-result-url-prefix ()
   "Return prefix of result urls."
