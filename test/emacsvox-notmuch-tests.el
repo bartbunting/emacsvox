@@ -5147,6 +5147,53 @@ the original view and CHECK with the opening feedback in the draft."
     (rename-buffer "New Pears" t)
     (should (string-search "Pears" (emacsvox-aural--feedback-buffer-name)))))
 
+(ert-deftest emacsvox-notmuch-tree-abbreviated-subjects-survive-layout-changes ()
+  "Share a marked subject with its repeated replies, never another thread."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (dolist (flat '(nil t))
+    (with-temp-buffer
+      (let ((inhibit-read-only t)
+            (emacsvox-notmuch-search-result-fields '(authors subject)))
+        (cl-labels
+            ((row (id)
+               (list :id id :date_relative "today" :match t :tags '("inbox")
+                     :headers (list :From (concat id " <x@example.org>")
+                                    :Subject (if (equal id "Ben") "Re: Orchard Pears"
+                                               "Orchard Pears"))))
+             (render (list-view)
+               (notmuch-tree-mode)
+               (setq-local notmuch-tree-target-msg "found")
+               (setq-local notmuch-tree-unthreaded list-view)
+               (notmuch-tree-insert-forest
+                (if list-view
+                    (mapcar (lambda (name) (list (list (row name)))) '("Amy" "Ben" "Cara"))
+                  (list (list (list (row "Amy") (list (list (row "Ben")))))
+                        (list (list (row "Cara"))))))
+               (goto-char (point-min))))
+          (render flat)
+          (when flat (forward-line))
+          (search-forward "Pears" (pos-eol))
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+          (cl-letf (((symbol-function 'notmuch-tree-worker)
+                     (lambda (&rest _) (render (not flat)))))
+            (if flat (notmuch-tree-from-unthreaded-current-query)
+              (notmuch-unthreaded-from-tree-current-query)))
+          (if flat
+              (progn
+                (forward-line)
+                (search-forward "..." (pos-eol))
+                (should (emacsvox-aural--marked-string-p
+                         (alist-get 'subject (emacsvox-notmuch--tree-marked-fields))))
+                (emacsvox-test--check-live-only
+                 (emacsvox-test--command-output 'notmuch-tree-prev-message) "Pears")
+                (forward-line))
+            (emacsvox-test--check-live-only
+             (emacsvox-test--command-output 'notmuch-tree-next-message) "Pears"))
+          (let ((out (emacsvox-test--command-output 'notmuch-tree-next-message)))
+            (should (equal (notmuch-tree-get-message-id t) "Cara"))
+            (should (string-search "Pears" (nth 2 out)))))))))
+
 (ert-deftest emacsvox-notmuch-tree-unthreaded-navigation ()
   "The flat list uses actual status, sender and subject without tree levels."
   (require 'emacsvox-test-speech)

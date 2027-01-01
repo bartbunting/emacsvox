@@ -88,6 +88,7 @@
 (defvar notmuch-tree-message-buffer)
 (defvar notmuch-tree-message-window)
 (defvar notmuch-tree-unthreaded)
+(defvar notmuch-tree-previous-subject)
 (defvar notmuch-tree-outline-mode)
 (defvar notmuch-hello-thousands-separator)
 (defvar outline--cycle-buffer-state)
@@ -1062,7 +1063,8 @@ contains a named MIME attachment, add an attachment cue alongside speech."
       (push (list target :after advice-function) emacsvox-notmuch--advice))))
 
 (defvar emacsvox-notmuch--tree-marks nil
-  "Tree buffer and marks keyed by message ID or by `search' for a new thread.")
+  "Tree buffer and marks keyed by message ID or by `search' for a new thread.
+The `heading' marker tracks the subject shared by consecutive replies.")
 
 (defun emacsvox-notmuch--keep-tree-title (name subject)
   "Protect the matching SUBJECT in the Tree buffer NAME."
@@ -1097,6 +1099,19 @@ contains a named MIME attachment, add an attachment cue alongside speech."
 
 (add-hook 'notmuch-tree-mode-hook #'emacsvox-notmuch--watch-tree-title)
 
+(defun emacsvox-notmuch--remember-repeated-subject (table subject)
+  "Record SUBJECT in TABLE for consecutive replies that abbreviate it."
+  (save-excursion
+    (let (row)
+      (while (and (zerop (forward-line 1))
+                  (setq row (notmuch-tree-get-message-properties))
+                  (not (plist-get row :first))
+                  (equal subject (plist-get row :previous-subject))
+                  (equal subject (notmuch-sanitize
+                                  (notmuch-show-strip-re
+                                   (or (plist-get (plist-get row :headers) :Subject) "")))))
+        (puthash (plist-get row :id) (list (cons 'subject subject)) table)))))
+
 (defun emacsvox-notmuch--collect-tree-marks (&optional single)
   "Keep marked Tree columns by message ID for a redraw of one or more rows.
 With SINGLE, inspect only the current row."
@@ -1108,7 +1123,10 @@ With SINGLE, inspect only the current row."
         (when-let* ((id (plist-get (notmuch-tree-get-message-properties) :id))
                     (fields (emacsvox-notmuch--marked-fields (emacsvox-notmuch--search-fields))))
           (unless table (setq table (make-hash-table :test #'equal)))
-          (puthash id fields table)))
+          (puthash id (append fields (gethash id table)) table)
+          (when-let* ((subject (alist-get 'subject fields))
+                      ((not (or single notmuch-tree-unthreaded))))
+            (emacsvox-notmuch--remember-repeated-subject table subject))))
       (and table (cons (current-buffer) table)))))
 
 (defun emacsvox-notmuch--keep-tree-fields (fields message)
@@ -1132,15 +1150,31 @@ With SINGLE, inspect only the current row."
   "Restore marks on the row just inserted for MESSAGE before any preview."
   (when-let* (((eq (current-buffer) (car emacsvox-notmuch--tree-marks)))
               (table (cdr emacsvox-notmuch--tree-marks))
-              (id (plist-get message :id))
-              (fields (or (gethash id table) (gethash 'search table))))
+              (id (plist-get message :id)))
     (save-excursion
       (forward-line -1)
-      (when (equal id (plist-get (notmuch-tree-get-message-properties) :id))
-        (if (gethash 'search table)
-            (emacsvox-notmuch--keep-tree-fields fields message)
-          (remhash id table)
-          (emacsvox-notmuch--restore-fields fields (emacsvox-notmuch--search-fields)))))))
+      (when-let* ((row (notmuch-tree-get-message-properties))
+                  ((equal id (plist-get row :id))))
+        (if-let* ((search (gethash 'search table)))
+            (emacsvox-notmuch--keep-tree-fields search message)
+          ;; Many flat rows can become a single printed subject.
+          ;; Remember its position once instead of walking back for each reply.
+          (when (and (not notmuch-tree-unthreaded)
+                     (or (plist-get row :first)
+                         (not (equal (plist-get row :previous-subject)
+                                     notmuch-tree-previous-subject))))
+            (puthash 'heading (set-marker (or (gethash 'heading table) (make-marker))
+                                           (point)) table))
+          (when-let* ((fields (gethash id table)))
+            (remhash id table)
+            (emacsvox-notmuch--restore-fields fields (emacsvox-notmuch--search-fields))
+            (when-let* ((subject (alist-get 'subject fields))
+                        (heading (gethash 'heading table))
+                        ((< heading (point)))
+                        ((equal subject (plist-get row :previous-subject))))
+              (goto-char heading)
+              (emacsvox-notmuch--restore-fields
+               (list (cons 'subject subject)) (emacsvox-notmuch--search-fields '(subject))))))))))
 
 (defun emacsvox-notmuch--redraw-tree-result (original &rest args)
   "Keep marks when ORIGINAL redraws one row with ARGS after a tag change."
