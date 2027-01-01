@@ -2736,6 +2736,29 @@
         (backward-char)
         (visit 'push-button "Second")))))
 
+(ert-deftest emacsvox-magit-transient-actions-report-the-selected-command ()
+  "Opening a Log or Diff through its menu supplies the action's command name."
+  (emacsvox-magit-test--with-visit
+    (let ((transient-show-menu nil)
+          (transient-history nil) (transient-save-history nil)
+          (transient-values nil) (transient-history-file nil)
+          (magit-log-auto-show nil))
+      (pcase-dolist
+          (`(,keys ,target ,mode ,label)
+           '(("l l" magit-log-current magit-log-mode "Log view")
+             ("l a" magit-log-all magit-log-mode "Log view")
+             ("d u" magit-diff-unstaged magit-diff-mode "Diff view")
+             ("d w" magit-diff-working-tree magit-diff-mode "Diff view")))
+        (switch-to-buffer status)
+        (delete-other-windows)
+        (unwind-protect
+            (let ((out (emacsvox-test--command-output
+                        (lambda () (interactive) (execute-kbd-macro (kbd keys))))))
+              (should (eq mode (buffer-local-value 'major-mode (window-buffer))))
+              (should (string-search label (car out)))
+              (should (string-search (format ":vcs-operation %s" target) (nth 2 out))))
+          (when transient--prefix (transient-quit-all)))))))
+
 (ert-deftest emacsvox-magit-real-staging-and-unstaging-identify-files ()
   (emacsvox-magit-test--with-repository
     (write-region "modified\n" nil "sample.txt" nil 'silent)

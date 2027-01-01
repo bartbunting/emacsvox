@@ -53,6 +53,32 @@
       (emacsvox-test--remove-native-advice inner inner-advice)
       (emacsvox-test--remove-native-advice outer outer-advice))))
 
+(ert-deftest emacsvox-native-advice-compiled-interactive-wrapper-keeps-the-command ()
+  "A compiled argument reader can run its own function interactively.
+The wrapper and the command share one marker.  A nested command gets its own."
+  (let* ((command (make-symbol "emacsvox-test-suffix"))
+         (nested (lambda () (interactive) ems--interactive-fn-name))
+         (make-wrapper
+          (byte-compile
+           (lambda (choice)
+             (lambda (next &rest args)
+               (interactive (lambda (_spec) (list choice)))
+               (apply next args)))))
+         (wrapper (funcall make-wrapper 7))
+         repeated)
+    (fset command
+          (lambda (value)
+            (interactive)
+            (list value
+                  (eq nested (funcall-interactively nested))
+                  (ems-interactive-p command)
+                  (ems-interactive-p command))))
+    (advice-add command :around wrapper)
+    (advice-add command :after (lambda (&rest _) (setq repeated (ems-interactive-p command))))
+    (should (equal (call-interactively command) '(7 t t nil)))
+    (should-not repeated)
+    (should (equal (funcall command 8) '(8 t nil nil)))))
+
 (ert-deftest emacsvox-native-advice-survives-target-definition ()
   "Native advice added before its target is defined remains active."
   (let ((target 'emacsvox-test--autoloaded-target)

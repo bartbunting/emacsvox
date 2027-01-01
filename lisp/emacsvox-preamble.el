@@ -211,10 +211,29 @@
 ;; This prevents a nested command from consuming the outer command's marker.
 ;;; Implementation: Interactive Check:
 
+(defun emacsvox--interactive-wrapper-p (command function)
+  "Check whether FUNCTION implements COMMAND's compiled interactive advice.
+Emacs can wrap an argument reader that closes over local variables in
+another interactive call.  Transient uses this for its menu actions."
+  (and command (symbolp command) (not (symbolp function))
+       (fboundp 'cconv--interactive-helper--fun)
+       (catch 'found
+         (advice-mapc
+          (lambda (advice _properties)
+            (when (and (eq (oclosure-type advice) 'cconv--interactive-helper)
+                       (eq (cconv--interactive-helper--fun advice) function))
+              (throw 'found t)))
+          command)
+         nil)))
+
 (defun emacsvox--funcall-interactively-around (orig-fun func &rest args)
-  "Record name of interactive function being called."
-  (let ((ems--interactive-fn-name func))
-    (apply orig-fun func args)))
+  "Record the command called through ORIG-FUN with FUNC and ARGS."
+  (if (emacsvox--interactive-wrapper-p ems--interactive-fn-name func)
+      ;; Share the outer marker.  Consuming it inside the wrapper must
+      ;; also prevent a second confirmation when the wrapper returns.
+      (apply orig-fun func args)
+    (let ((ems--interactive-fn-name func))
+      (apply orig-fun func args))))
 
 (advice-add
  'funcall-interactively :around #'emacsvox--funcall-interactively-around)
