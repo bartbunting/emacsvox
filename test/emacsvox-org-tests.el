@@ -4402,6 +4402,68 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
         'table-inspected))
       (should (eq (plist-get (cdar submissions) :occasion) 'inspection)))))
 
+(ert-deftest emacsvox-org-table-field-info-uses-the-referenced-sources ()
+  "Keep coordinates public and use the selected field, names and equation."
+  (dolist (standard '(nil t))
+    (dolist (kind '(marked muted concealed other))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (let ((voice-lock-mode t) (org-table-use-standard-references standard))
+          (insert "| ! | ColG  | ColV  |\n|---+-------+-------|\n"
+                  "|   |  1234 |  6881 |\n| ^ | NameG | NameV |\n"
+                  "#+TBLFM: $2=48675291+$3::$3=84257613+1\n")
+          (goto-char (point-min))
+          (dolist (word (if (eq kind 'other) '("ColV" "NameV" "84257613")
+                          '("ColG" "NameG" "48675291")))
+            (search-forward word)
+            (let ((beg (match-beginning 0)))
+              (pcase kind
+                ('marked (overlay-put (make-overlay beg (point)) 'secret t))
+                ('muted (overlay-put (make-overlay beg (point)) 'personality 'inaudible))
+                (_ (put-text-property beg (point) 'emacsvox-aural--password-source 'concealed)))))
+          (goto-char (point-min))
+          (search-forward "123")
+          (let ((out (emacsvox-test--command-output #'org-table-field-info)))
+            (should (length= (cadr out) 1))
+            (should (string-search "@2$2" (car out)))
+            (dolist (word '("ColG" "NameG" "48675291"))
+              (pcase kind
+                ('marked (emacsvox-test--check-live-only out word))
+                ('muted (should-not (string-search word (car out))))
+                ('concealed (should-not (string-search word (prin1-to-string out))))
+                ('other (should (string-search word (car out)))
+                        (should (string-search word (nth 2 out))))))))))))
+
+(ert-deftest emacsvox-org-table-formula-marks-survive-the-editor ()
+  "Keep the original numbers and marks while opening and installing formulas."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (dolist (standard '(nil t))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (let ((source (current-buffer)) (org-table-use-standard-references standard))
+          (insert "| 42 | 15 |\n#+TBLFM: $2=48675291+$1::$1=84257613+1\n")
+          (goto-char (point-min))
+          (search-forward "48675291")
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+          (goto-char (point-min))
+          (search-forward "15")
+          (let ((out (emacsvox-test--command-output #'org-table-edit-formulas)))
+            (should-not (eq source (current-buffer)))
+            (emacsvox-test--check-live-only out "48675291")
+            (save-excursion
+              (goto-char (point-min))
+              (search-forward "84257613")
+              (should-not (emacsvox-aural--word-protection (match-beginning 0) (point))))
+            (emacsvox-test--command-output #'org-table-fedit-finish)
+            (should (eq source (current-buffer)))
+            (goto-char (point-min))
+            (search-forward "$2=48675291+$1")
+            (search-backward "48675291")
+            (should (eq (emacsvox-aural--word-protection (point) (+ (point) 8))
+                        'hidden))))))))
+
 (ert-deftest emacsvox-org-table-editor-lifecycle-is-semantic ()
   "Opening and closing a formula editor identifies both lifecycle states."
   (let ((source (generate-new-buffer " *Org table source*"))

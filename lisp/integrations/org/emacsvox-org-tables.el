@@ -325,6 +325,42 @@ Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
         (emacsvox-org--present-table-change action icon))
       result)))
 
+(defun emacsvox-org--table-marked-copy (text start end)
+  "Keep speech marks from START to END on matching table TEXT.
+Only transfer the marks.  Org needs the original characters for editing."
+  (let ((pos start) copy)
+    (while (< pos end)
+      (let* ((next (next-char-property-change pos end))
+             (marks (emacsvox-org--field-protection pos next)))
+        (when marks
+          (unless copy (setq copy (copy-sequence text)))
+          (add-text-properties (- pos start) (- next start) marks copy)
+          (emacsvox--overlay-nonsticky
+           (- pos start) (- next start) '(emacsvox-aural--password-source personality) copy))
+        (setq pos next)))
+    (or copy text)))
+
+(defun emacsvox-org--read-table-definitions (original arguments)
+  "Let ORIGINAL read names and formulas with speech marks using ARGUMENTS.
+Org splits the matched definition line into fields or equations.  Formula
+text has already lost its properties, and names can lack overlay voices."
+  (let ((source (current-buffer)) (split (symbol-function 'org-split-string)))
+    (cl-letf (((symbol-function 'org-split-string)
+               (lambda (text &optional separator)
+                 (when (and (eq (current-buffer) source)
+                            (member separator '(" *| *" " *:: *"))
+                            (eq source (car (last (match-data t)))))
+                   (save-match-data
+                     (when-let* ((group (cl-find-if
+                                         (lambda (n)
+                                           (and (match-beginning n)
+                                                (equal text (match-string-no-properties n))))
+                                         '(1 2))))
+                       (setq text (emacsvox-org--table-marked-copy
+                                   text (match-beginning group) (match-end group))))))
+                 (funcall split text separator))))
+      (apply #'funcall-interactively original arguments))))
+
 (defun emacsvox-org--inspect-table (target original arguments fallback)
   "Call ORIGINAL with ARGUMENTS for TARGET and read its result or FALLBACK."
   (if (not (eq ems--interactive-fn-name target))
@@ -338,8 +374,10 @@ Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
            (emacsvox--message-presenter
             (if sum (lambda (_args text) (setq notice text))
               emacsvox--message-presenter))
-           (result (if sum (emacsvox-org--table-sum original arguments)
-                     (apply #'funcall-interactively original arguments))))
+           (result (cond (sum (emacsvox-org--table-sum original arguments))
+                         ((eq target 'org-table-field-info)
+                          (emacsvox-org--read-table-definitions original arguments))
+                         (t (apply #'funcall-interactively original arguments)))))
       (emacsvox-org--submit-text
        (or (and (stringp result) (not (eq target 'orgtbl-ascii-plot))
                 (if (and sum (equal (car kill-ring) result)
@@ -370,7 +408,7 @@ Use optional compatibility ICON before the line."
       (apply original arguments)
     (let ((emacsvox-speak-messages nil))
       (prog1
-          (apply original arguments)
+          (emacsvox-org--read-table-definitions original arguments)
         (emacsvox-org--present-table-editor-line
          'table-editor-opened 'navigation 'open-object)))))
 
