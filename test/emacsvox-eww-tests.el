@@ -66,7 +66,7 @@
     eww-back-url eww-forward-url eww-list-histories eww-history-browse
     eww eww-open-in-new-buffer eww-reload eww-open-file
     eww-add-bookmark eww-beginning-of-text eww-end-of-text
-    eww-bookmark-browse eww-bookmark-kill eww-bookmark-yank
+    eww-bookmark-browse eww-bookmark-yank
     eww-list-bookmarks eww-next-bookmark eww-previous-bookmark
     eww-change-select eww-toggle-checkbox eww-submit
     shr-next-link shr-previous-link
@@ -78,6 +78,7 @@
 (ert-deftest emacsvox-eww-ui-advice-is-directly-registered ()
   "EWW navigation and UI advice uses native advice directly."
   (should (advice-member-p #'emacsvox--advice-eww-buffer-kill-around 'eww-buffer-kill))
+  (should (advice-member-p #'emacsvox--advice-eww-bookmark-kill-around 'eww-bookmark-kill))
   (should (advice-member-p #'emacsvox--advice-eww-buffer-select-around 'eww-buffer-select))
   (should (advice-member-p #'emacsvox-eww--preview-after-close 'eww-buffer-show))
   (dolist (target emacsvox-test--eww-ui-after-targets)
@@ -3294,6 +3295,38 @@ With MULTI, supply a universal prefix.  Return speech and plans."
             (emacsvox-test--check-live-only out "Pears")
             (should-not (string-search "Saved page contents" (prin1-to-string out))))
         (when-let* ((buf (get-buffer "*eww history*"))) (kill-buffer buf))))))
+
+(ert-deftest emacsvox-eww-bookmark-edit-cues-match-the-saved-list ()
+  "Do not confirm a declined bookmark or a deletion that left the list intact."
+  (require 'emacsvox-test-speech)
+  (skip-unless (not (get-buffer "*eww bookmarks*")))
+  (ert-with-temp-directory eww-bookmarks-directory
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (eww-mode)
+        (setq-local eww-data '(:title "Fruit" :url "https://example.test/fruit"))
+        (let ((eww-bookmarks nil) (eww-bookmark-kill-ring nil)
+              (emacsvox-speak-messages nil) accept)
+          (unwind-protect
+              (progn
+                (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) accept)))
+                  (should-not (cadr (emacsvox-test--command-output 'eww-add-bookmark)))
+                  (should-not eww-bookmarks)
+                  (setq accept t)
+                  (should (string-search "mark-object"
+                                         (car (emacsvox-test--command-output 'eww-add-bookmark)))))
+                (eww-list-bookmarks)
+                ;; Re-reading replaces the entries without rebuilding the rows.
+                (eww-read-bookmarks)
+                (should-not (cadr (emacsvox-test--command-output 'eww-bookmark-kill)))
+                (should eww-bookmark-kill-ring)
+                (eww-list-bookmarks)
+                (should (string-search "delete-object"
+                                       (car (emacsvox-test--command-output 'eww-bookmark-kill))))
+                (eww-read-bookmarks)
+                (should-not eww-bookmarks))
+            (when-let* ((buf (get-buffer "*eww bookmarks*"))) (kill-buffer buf))))))))
 
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

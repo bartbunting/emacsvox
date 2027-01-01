@@ -1006,21 +1006,42 @@ speech rate and any explicit punctuation override."
 
 (cl-loop
  for (target icon) in
- '((eww-add-bookmark mark-object)
-   (eww-beginning-of-text large-movement)
+ '((eww-beginning-of-text large-movement)
    (eww-end-of-text mark-object)
-   (eww-bookmark-kill delete-object)
    (eww-bookmark-yank yank-object))
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
   `(progn
      (defun ,function (&rest _)
-       "Cue after an interactive EWW bookmark operation."
+       "Cue after an interactive EWW field or bookmark operation."
        (when (ems-interactive-p ',target)
          (emacsvox-icon ',icon)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
+
+(defun emacsvox--advice-eww-add-bookmark-after (&rest _)
+  "Cue the new bookmark only when EWW added the current URL."
+  (when (and (ems-interactive-p 'eww-add-bookmark)
+             eww-bookmarks
+             (equal (plist-get eww-data :url) (plist-get (car eww-bookmarks) :url)))
+    (emacsvox-icon 'mark-object)))
+
+(advice-add 'eww-add-bookmark :after #'emacsvox--advice-eww-add-bookmark-after
+            '((name . emacsvox)))
+
+(defun emacsvox--advice-eww-bookmark-kill-around (original &rest arguments)
+  "Cue a deletion only if ORIGINAL removed a bookmark from EWW's list.
+A row can disappear from an old display while the bookmark remains."
+  (if (not (ems-interactive-p 'eww-bookmark-kill))
+      (apply original arguments)
+    (let ((count (length eww-bookmarks)))
+      (prog1 (apply original arguments)
+        (when (< (length eww-bookmarks) count)
+          (emacsvox-icon 'delete-object))))))
+
+(advice-add 'eww-bookmark-kill :around #'emacsvox--advice-eww-bookmark-kill-around
+            '((name . emacsvox)))
 
 (cl-loop
  for target in
