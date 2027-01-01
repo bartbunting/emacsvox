@@ -36,6 +36,7 @@
 
 (eval-when-compile  (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 
 ;;;  Interactive Commands:
 (declare-function ellama--default-stream-filter "ext:ellama" (buffer))
@@ -101,10 +102,113 @@
       (apply #'emacsvox-frame-speech--with-origin origin function args)
     (apply function args)))
 
+(defvar emacsvox-ellama--replacement nil
+  "Buffer and bounds being replaced by the current request.")
+
+(defun emacsvox-ellama--words (beg end visit)
+  "Call VISIT for each word or punctuation mark from BEG to END.
+Distinguish repeated words by their order within the selection."
+  (save-match-data
+    (save-excursion
+      (goto-char beg)
+      (let ((counts (make-hash-table :test #'equal)))
+        (while (re-search-forward "[[:alnum:]_]+\\|[^ \t\r\n]" end t)
+          (let ((word (downcase (match-string-no-properties 0))))
+            (funcall visit (cons word (cl-incf (gethash word counts 0)))
+                     (match-beginning 0) (match-end 0))))))))
+
+(defun emacsvox-ellama--edit-marks (beg end)
+  "Record only words with explicit voices or speech protection from BEG to END."
+  (when (or (text-property-not-all beg end 'personality nil)
+            (emacsvox-aural--word-protection beg end))
+    (let ((marks (make-hash-table :test #'equal)))
+      (emacsvox-ellama--words
+       beg end
+       (lambda (key start limit)
+         (let* ((word (buffer-substring-no-properties start limit))
+                (copy (emacsvox--protect-typed-text word start limit)))
+           (unless (eq word copy) (puthash key copy marks)))))
+      (unless (zerop (hash-table-count marks)) marks))))
+
+(defun emacsvox-ellama--last-fragment (marks key)
+  "Find a marked prefix of the last, possibly incomplete word KEY in MARKS."
+  (let ((word (car key)))
+    (cl-loop for field being the hash-keys of marks using (hash-values copy)
+             when (and (= (cdr field) (cdr key)) (< (length word) (length copy))
+                       (string-prefix-p word (car field)))
+             return (substring copy 0 (length word)))))
+
+(defun emacsvox-ellama--protect-word (source start limit)
+  "Keep speech marks from SOURCE on the matching word at START through LIMIT."
+  (pcase-dolist (`(,from ,to ,props) (object-intervals source))
+    (when-let* ((kind (plist-get props 'emacsvox-aural--password-source)))
+      (emacsvox--protect-yanked-range (+ start from) (+ start to) kind t)))
+  (emacsvox--restore-inserted-voices start limit source))
+
+(defun emacsvox-ellama--reset-fragment (start limit before)
+  "Return a function restoring BEFORE if our marks are still at START to LIMIT."
+  (let ((marked (buffer-substring start limit))
+        (tick (buffer-chars-modified-tick)))
+    (lambda ()
+      (when (and (= tick (buffer-chars-modified-tick))
+                 (<= (point-min) start limit (point-max))
+                 (equal-including-properties marked (buffer-substring start limit)))
+        (with-silent-modifications
+          (pcase-dolist (`(,from ,to ,props) (object-intervals before))
+            (set-text-properties (+ start from) (+ start to) props)))))))
+
+(defun emacsvox-ellama--protect-edit (marks beg end)
+  "Restore MARKS between BEG and END and return a reset for the last word."
+  (let (reset)
+    (emacsvox-ellama--words
+     beg end
+     (lambda (key start limit)
+       (when-let* ((source (or (gethash key marks)
+                               (and (= limit end)
+                                    (emacsvox-ellama--last-fragment marks key))))
+                   ((= (length source) (- limit start))))
+         (let ((before (and (= limit end) (buffer-substring start limit))))
+           (emacsvox-ellama--protect-word source start limit)
+           ;; A protected prefix can grow into a different word.  Undo
+           ;; only our provisional properties before the next update.
+           (when before
+             (setq reset (emacsvox-ellama--reset-fragment start limit before)))))))
+    reset))
+
+(defun emacsvox-ellama--inserter (original buffer position filter)
+  "Keep marks on words retained by an Ellama edit in BUFFER at POSITION.
+Run the inserter built by ORIGINAL with its normal FILTER.  A stream
+can keep the first letters of a word and insert only the remaining
+letters, so restore marks on the complete word after each update."
+  (let* ((insert-text (funcall original buffer position filter))
+         (range emacsvox-ellama--replacement)
+         (target (and range (get-buffer buffer))))
+    (if-let* (((and target position (eq target (car range))
+                    (= position (nth 1 range))))
+              (marks (with-current-buffer target
+                       (emacsvox-ellama--edit-marks (nth 1 range) (nth 2 range)))))
+        (with-current-buffer target
+          (let ((beg (copy-marker position)) (end (copy-marker position t)) reset)
+            (lambda (text)
+              (when (and reset (buffer-live-p target))
+                (with-current-buffer target (funcall reset)))
+              (unwind-protect (funcall insert-text text)
+                (when (buffer-live-p target)
+                  (with-current-buffer target
+                    (when (<= (point-min) beg end (point-max))
+                      (setq reset (emacsvox-ellama--protect-edit marks beg end)))))))))
+      insert-text)))
+
 (defun emacsvox-ellama--stream (original prompt &rest args)
   "Track the speech connection and displayed reply for PROMPT and ARGS."
   (let ((origin (emacsvox-ellama--origin))
-        (failure (plist-get args :on-error)))
+        (failure (plist-get args :on-error))
+        (emacsvox-ellama--replacement
+         (when-let* ((beg (plist-get args :replace-beg))
+                     (end (plist-get args :replace-end))
+                     (buffer (get-buffer (or (plist-get args :buffer) (current-buffer))))
+                     ((with-current-buffer buffer (<= (point-min) beg end (point-max)))))
+           (list buffer beg end))))
     (when failure
       (setq args (cons :on-error
                        (cons (lambda (message)
@@ -246,6 +350,9 @@
 
 (defun emacsvox-ellama--install-advice ()
   "Install native advice after the optional Ellama package loads."
+  (when (and (fboundp 'ellama--insert)
+             (not (advice-member-p #'emacsvox-ellama--inserter 'ellama--insert)))
+    (advice-add 'ellama--insert :around #'emacsvox-ellama--inserter))
   (when (and (fboundp 'ellama-summarize-webpage)
              (not (advice-member-p #'emacsvox-ellama--summarize-webpage
                                    'ellama-summarize-webpage)))
