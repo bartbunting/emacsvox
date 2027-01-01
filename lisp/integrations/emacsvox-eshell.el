@@ -360,21 +360,50 @@ personalities.")
 
 ;;;   advice esh-arg
 
-(cl-loop
- for target in
- '(eshell-insert-buffer-name eshell-insert-process eshell-insert-envvar)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive Eshell argument insertion."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'select-object)
-         (emacsvox-speak-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-eshell--restore-reference (name start end)
+  "Keep speech marks when Eshell quotes NAME in a reference from START to END."
+  (when (and (stringp name) (object-intervals name))
+    ;; Eshell quotes one character at a time, dropping its properties.
+    ;; Quote each marked run so an escape also carries its word's marks.
+    (let* ((source (emacsvox--plain-yank-choice name))
+           (quoted
+            (mapconcat
+             (pcase-lambda (`(,from ,to ,props))
+               (let ((part (eshell-quote-argument (substring-no-properties source from to))))
+                 (when props (add-text-properties 0 (length part) props part))
+                 part))
+             (object-intervals source) ""))
+           (finish (1- end))
+           (begin (- finish (length quoted))))
+      (when (and (<= start begin) (eq (char-before end) ?>))
+        (emacsvox--protect-insertion quoted (emacsvox-aural--mask-passwords quoted)
+                                      begin finish)
+        (emacsvox--restore-inserted-voices begin finish quoted)))))
+
+(defun emacsvox-eshell--insert-argument (target original &rest args)
+  "Speak the argument TARGET inserts through ORIGINAL with ARGS."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let ((start (point)))
+      (prog1 (apply original args)
+        (when (< start (point))
+          (unless (eq target 'eshell-insert-envvar)
+            (emacsvox-eshell--restore-reference
+             (pcase target
+               ('eshell-insert-marker (cadr args))
+               ('eshell-insert-process (process-name (car args)))
+               (_ (car args)))
+             start (point)))
+          (emacsvox-aural-submit
+           (emacsvox-aural-source-substring start (point))
+           :module 'eshell :occasion 'edit
+           :facts '(:role command-input :command-interaction-kind shell
+                    :command-operation insert-argument :events (object-changed))
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'select-object))))))))
+
+(dolist (target '(eshell-insert-buffer-name eshell-insert-marker
+                  eshell-insert-process eshell-insert-envvar))
+  (advice-add target :around (apply-partially #'emacsvox-eshell--insert-argument target)
+              '((name . emacsvox))))
 
 ;;;  advice esh-mode
 

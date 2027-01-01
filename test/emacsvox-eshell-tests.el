@@ -29,9 +29,6 @@
 
 (defconst emacsvox-test--eshell-selection-after-targets
   '(eshell
-    eshell-insert-buffer-name
-    eshell-insert-process
-    eshell-insert-envvar
     eshell-copy-old-input)
   "Eshell selection commands with direct after advice.")
 
@@ -293,19 +290,50 @@
         (should (= 1 (length (nth 1 out))))
         (emacsvox-test--check-live-only out "Pears")))))
 
-(ert-deftest emacsvox-eshell-insert-process-has-one-feedback-path ()
-  "Process insertion produces one selection cue and one spoken line."
-  (let ((ems--interactive-fn-name 'eshell-insert-process)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest _) (push 'line events))))
-      (emacsvox--advice-eshell-insert-process-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) line)))))
+(ert-deftest emacsvox-eshell-insert-reference-speaks-only-the-new-argument ()
+  "Read the inserted reference once, retaining marks through Eshell quoting."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((eshell-modules-list '(eshell-prompt))
+            (eshell-prompt-function (lambda () (copy-sequence "Test $ ")))
+            (tts-quiet t))
+        (eshell-mode))
+      (setq-local voice-lock-mode t)
+      (let* ((name (concat "Lime " (propertize "Pears" 'secret t) " "
+                           (propertize "Mute" 'personality 'inaudible)))
+             (read-buffer-function (lambda (&rest _) name))
+             (process (make-pipe-process :name "Olive" :noquery t)))
+        (unwind-protect
+            (cl-letf (((symbol-function 'read-number) (lambda (&rest _) 3))
+                      ((symbol-function 'eshell-read-process-name)
+                       (lambda (&rest _) (process-name process)))
+                      ((symbol-function 'read-envvar-name)
+                       (lambda (&rest _) (propertize "Pears" 'secret t))))
+              (dolist (target '(eshell-insert-envvar eshell-insert-process
+                                eshell-insert-buffer-name eshell-insert-marker))
+                (delete-region eshell-last-output-end (point-max))
+                (insert "echo Apple Draft")
+                (backward-char 5)
+                (let* ((start (point))
+                       (out (emacsvox-test--command-output target))
+                       (wire (car out)))
+                  (should (= 1 (length (nth 1 out))))
+                  (should (string-search "select-object" wire))
+                  (should-not (string-match-p "Mute\\|Test\\|Apple\\|Draft" wire))
+                  (should (looking-at "Draft"))
+                  (should-not (emacsvox-aural--marked-at-p (point)))
+                  (if (eq target 'eshell-insert-process)
+                      (should (string-search "Olive" wire))
+                    (emacsvox-test--check-live-only out "Pears")
+                    (save-excursion
+                      (search-backward "Pears" start)
+                      (should (emacsvox-aural--marked-at-p (point))))
+                    (unless (eq target 'eshell-insert-envvar)
+                      (should (string-search "Lime" wire))
+                      (should (string-search (eshell-quote-argument name)
+                                             (buffer-substring-no-properties start (point)))))))))
+          (delete-process process))))))
 
 (ert-deftest emacsvox-eshell-editing-advice-is-directly-registered ()
   "Eshell editing advice is attached directly to current targets."
