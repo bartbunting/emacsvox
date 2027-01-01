@@ -155,29 +155,25 @@ dont-url-encode if true then url arguments are not url-encoded "
     (error (message "Error loading resources from %s "
                     file))))
 
+(declare-function emacsvox--save-generated-settings "emacsvox-speak" (file generate))
+
 (defun emacsvox-url-template-save (file)
-  "Save url templates."
+  "Save URL templates to FILE, preserving open drafts and newer files."
   (interactive
    (list
     (read-file-name "Save URL templates to: " emacsvox-user-directory)))
-  
-  (let ((print-level nil)
-        (print-length nil)
-        (buffer (find-file-noselect
-                 (expand-file-name file emacsvox-user-directory))))
-    (with-current-buffer buffer
-      (setq buffer-undo-list  t)
-      (erase-buffer)
-      (cl-loop
-       for key being the hash-keys of emacsvox-url-template-table do
-       (insert
-        (format
-         "\n(setf
- (gethash %s emacsvox-url-template-table)\n %s)"
-         (prin1-to-string key)
-         (prin1-to-string (emacsvox-url-template-get key)))))
-      (basic-save-buffer)
-      (kill-buffer buffer))))
+  (require 'emacsvox-speak)
+  (let ((templates emacsvox-url-template-table))
+    (eq t
+        (emacsvox--save-generated-settings
+         (expand-file-name file emacsvox-user-directory)
+         (lambda ()
+           (insert ";;; Auto-generated. -*- lexical-binding: t; -*-\n")
+           (maphash
+            (lambda (key template)
+              (insert (format "\n(setf\n (gethash %S emacsvox-url-template-table)\n %S)\n"
+                              key template)))
+            templates))))))
 
 ;; template resources
 

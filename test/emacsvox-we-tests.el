@@ -658,5 +658,59 @@
                                   (funcall command url)))))))
           (should (eql value count)))))))
 
+(ert-deftest emacsvox-we-template-save-preserves-the-editor ()
+  "Protect drafts and newer files, keep Undo and reload a successful export."
+  (require 'emacsvox-url-template)
+  (require 'emacsvox-test-speech)
+  (ert-with-temp-directory directory
+    (let* ((file (expand-file-name "templates.el" directory))
+           (emacsvox-url-template-table (make-hash-table :test #'equal))
+           (emacsvox-speak-messages t) (emacsvox-last-message nil)
+           (make-backup-files nil)
+           (save (lambda () (interactive) (emacsvox-url-template-save file)))
+           (editor (progn (with-temp-file file (insert ";; Old\n"))
+                          (find-file-noselect file))))
+      (unwind-protect
+          (progn
+            (emacsvox-url-template-define "Café" "https://example.invalid/%s"
+                                          '("Search: ") #'ignore "Test" #'identity)
+            (with-current-buffer editor (insert ";; Draft\n"))
+            (let ((wire (car (emacsvox-test--command-output save))))
+              (when (display-graphic-p)
+                (should (string-search "has unsaved edits" wire))))
+            (with-temp-buffer
+              (insert-file-contents file)
+              (should (equal ";; Old\n" (buffer-string))))
+            (with-current-buffer editor
+              (should (equal ";; Draft\n;; Old\n" (buffer-string)))
+              (should (buffer-modified-p))
+              (revert-buffer t t))
+            (with-temp-file file (insert ";; New\n"))
+            (let ((wire (car (emacsvox-test--command-output save))))
+              (when (display-graphic-p)
+                (should (string-search "changed on disk" wire))))
+            (with-current-buffer editor
+              (should (equal ";; Old\n" (buffer-string)))
+              (revert-buffer t t)
+              (should (equal ";; New\n" (buffer-string)))
+              (undo-boundary)
+              (narrow-to-region 2 4))
+            (should (emacsvox-url-template-save file))
+            (let ((emacsvox-url-template-table (make-hash-table :test #'equal)))
+              (emacsvox-url-template-load file)
+              (let ((entry (emacsvox-url-template-get "café")))
+                (should (equal "https://example.invalid/%s" (emacsvox-url-template-template entry)))
+                (should (equal '("Search: ") (emacsvox-url-template-generators entry)))
+                (should (eq #'ignore (emacsvox-url-template-post-action entry)))
+                (should (eq #'identity (emacsvox-url-template-fetcher entry)))))
+            (with-current-buffer editor
+              (should-not (buffer-modified-p))
+              (widen)
+              (undo-boundary)
+              (undo)
+              (should (equal ";; New\n" (buffer-string)))))
+        (when (buffer-live-p editor)
+          (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))))))
+
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here
