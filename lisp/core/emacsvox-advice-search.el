@@ -114,7 +114,10 @@ cannot locate the marked words, keep the whole reading out of records."
   "Protect pasted input to nonincremental search commands.
 Emacs reads their string arguments directly, bypassing Lisp readers.
 Keep ordinary search history plain unless properties were already enabled."
-  (when (and (memq this-command emacsvox-search--commands)
+  (when (and (or (memq this-command emacsvox-search--commands)
+                 (eq this-command 'org-occur)
+                 (and (eq this-command 'org-sparse-tree)
+                      (equal (minibuffer-prompt) "Regexp: ")))
              (not minibuffer-allow-text-properties))
     (add-hook 'post-command-hook #'emacsvox-search--retain-protected-query nil t)))
 

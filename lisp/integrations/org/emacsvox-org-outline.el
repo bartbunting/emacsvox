@@ -42,7 +42,11 @@
 
 (defvar emacsvox-speak-messages)
 (defvar emacsvox--message-presenter)
+(defvar emacsvox-speak--reading-transform-function)
 (declare-function emacsvox--restriction-description "emacsvox-advice")
+(declare-function emacsvox-speak--present-source-line "emacsvox-speak")
+(declare-function emacsvox-search--result-mask "emacsvox-advice-search")
+(declare-function emacsvox-search--reading-filter "emacsvox-advice-search")
 (declare-function emacsvox--marked-lines-after "emacsvox-advice")
 (declare-function emacsvox--observe-copy "emacsvox-advice-editing")
 (declare-function emacsvox--plain-copy-source "emacsvox-input-protection")
@@ -637,8 +641,17 @@ Keep NOTICE with the line and use ICON away from headings."
 (defvar emacsvox-org--sparse-matches nil
   "Buffer and count for the outermost interactive sparse tree search.")
 
+(defvar emacsvox-org--sparse-mask nil
+  "Speech protection for matches of the current Org pattern.")
+
 (defun emacsvox-org--count-sparse-match (&optional key)
   "Count each accepted KEY match even when highlighting is disabled."
+  ;; Org adds each highlight just before exposing its context.  Tie a
+  ;; protected query to those highlights only, including stacked searches.
+  (when (and emacsvox-org--sparse-mask (eq key 'occur-tree)
+             org-highlight-sparse-tree-matches org-occur-highlights)
+    (overlay-put (car org-occur-highlights) 'emacsvox-org--sparse-mask
+                 emacsvox-org--sparse-mask))
   (when (and emacsvox-org--sparse-matches
              (eq (car emacsvox-org--sparse-matches) (current-buffer))
              (memq key '(tags-tree occur-tree)))
@@ -646,36 +659,121 @@ Keep NOTICE with the line and use ICON away from headings."
 
 (defun emacsvox-org--search-outline (target original arguments)
   "Report the matches TARGET finds via ORIGINAL and ARGUMENTS."
-  (if (or emacsvox-org--sparse-matches (not (ems-interactive-p target)))
+  (let ((emacsvox-org--sparse-mask
+         (and (eq target 'org-occur)
+              (emacsvox-search--result-mask (car arguments)))))
+    (if (or emacsvox-org--sparse-matches (not (ems-interactive-p target)))
+        (apply original arguments)
+      (emacsvox-org--present-search original arguments))))
+
+(defun emacsvox-org--present-search (original arguments)
+  "Report the total after running the outer search ORIGINAL with ARGUMENTS."
+  ;; Org keeps point on the old line, which can now be hidden.  Each
+  ;; accepted match exposes its context, including in tag searches
+  ;; which return no count.  Leave the menu and minibuffer prompts alone.
+  (let* ((emacsvox-org--sparse-matches (cons (current-buffer) 0))
+         (outer emacsvox--message-presenter)
+         (unit '("match" "matches"))
+         (emacsvox--message-presenter
+          (lambda (args text)
+            (pcase (car args)
+              ("%d match(es) for regexp %s" t)
+              ("%d TODO entries found" (setq unit '("TODO entry" "TODO entries")))
+              ("%d deadlines past-due or due within %d days"
+               (setq unit '("deadline" "deadlines")))
+              ((or "%d entries before %s" "%d entries after %s"
+                   "%d entries between %s and %s")
+               (setq unit '("entry" "entries")))
+              (_ (and outer (funcall outer args text))))))
+         (result (apply original arguments))
+         (count (if (natnump result) result (cdr emacsvox-org--sparse-matches)))
+         (found (> count 0))
+         (emacsvox-aural-submission-delivery-policy 'replaceable)
+         (emacsvox-aural-submission-interruption-policy 'lane))
+    (emacsvox-org--submit-text
+     (format "%d %s" count (if (= count 1) (car unit) (cadr unit)))
+     (emacsvox-org--feedback-facts
+      'org-content (and found 'focus-entered) 'sparse-tree-opened)
+     (if found 'navigation 'inspection) (and found 'large-movement))
+    result))
+
+(defvar emacsvox-org--search-jump nil
+  "Interactive search command, or `presented' after an Org result.")
+
+(defconst emacsvox-org--search-previews
+  '(next-error-no-select previous-error-no-select
+    next-error-this-buffer-no-select previous-error-this-buffer-no-select)
+  "Next Error commands which leave the starting window selected.")
+
+(defun emacsvox-org--search-navigation (original &rest arguments)
+  "Keep an Org search destination audible through ORIGINAL and ARGUMENTS."
+  (let ((emacsvox-org--search-jump
+         (when (or (memq ems--interactive-fn-name emacsvox-org--search-previews)
+                   (memq ems--interactive-fn-name
+                         '(next-error previous-error first-error goto-next-locus next-match)))
+           ems--interactive-fn-name)))
+    (if (not emacsvox-org--search-jump)
+        (apply original arguments)
+      ;; Next Error can run before Compile loads.  Suppress its buffer
+      ;; name only when Org actually presented the destination.
+      (let* ((outer emacsvox--message-presenter)
+             (emacsvox--message-presenter
+              (lambda (args text)
+                (or (and (eq emacsvox-org--search-jump 'presented)
+                         (equal (car args) "%s locus from %s"))
+                    (and outer (funcall outer args text))))))
+        (apply original arguments)))))
+
+(defun emacsvox-org--match-start-p (pos)
+  "Return non-nil at the start POS of an Org search result."
+  (cl-some (lambda (overlay)
+             (and (eq (overlay-get overlay 'org-type) 'org-occur)
+                  (= pos (overlay-start overlay))))
+           (overlays-at pos)))
+
+(defun emacsvox-org--match-position (count reset)
+  "Find the result COUNT steps away, starting at the beginning on RESET."
+  ;; Adjacent matches share the same org-type property.  Walk overlay
+  ;; boundaries so each distinct start counts, even at point-min.
+  (let* ((pos (if reset (point-min) (point)))
+         (limit (if (< count 0) (point-min) (point-max)))
+         (step (if (< count 0) #'previous-overlay-change #'next-overlay-change))
+         (left (abs count)))
+    (when (and (zerop count) (not (eq (get-char-property pos 'org-type) 'org-occur)))
+      (user-error "No more matches"))
+    (when (and reset (> count 0) (emacsvox-org--match-start-p pos))
+      (cl-decf left))
+    (while (and (> left 0) (/= pos limit))
+      (setq pos (funcall step pos))
+      (when (emacsvox-org--match-start-p pos) (cl-decf left)))
+    (unless (zerop left) (user-error "No more matches"))
+    pos))
+
+(defun emacsvox-org--visit-match (original &rest arguments)
+  "Show an interactive match, else call ORIGINAL with ARGUMENTS."
+  (if (not (and emacsvox-org--search-jump
+                (ems-interactive-p emacsvox-org--search-jump)))
       (apply original arguments)
-    ;; Org keeps point on the old line, which can now be hidden.  Each
-    ;; accepted match exposes its context, including in tag searches
-    ;; which return no count.  Leave the menu and minibuffer prompts alone.
-    (let* ((emacsvox-org--sparse-matches (cons (current-buffer) 0))
-           (outer emacsvox--message-presenter)
-           (unit '("match" "matches"))
-           (emacsvox--message-presenter
-            (lambda (args text)
-              (pcase (car args)
-                ("%d match(es) for regexp %s" t)
-                ("%d TODO entries found" (setq unit '("TODO entry" "TODO entries")))
-                ("%d deadlines past-due or due within %d days"
-                 (setq unit '("deadline" "deadlines")))
-                ((or "%d entries before %s" "%d entries after %s"
-                     "%d entries between %s and %s")
-                 (setq unit '("entry" "entries")))
-                (_ (and outer (funcall outer args text))))))
-           (result (apply original arguments))
-           (count (if (natnump result) result (cdr emacsvox-org--sparse-matches)))
-           (found (> count 0))
-           (emacsvox-aural-submission-delivery-policy 'replaceable)
-           (emacsvox-aural-submission-interruption-policy 'lane))
-      (emacsvox-org--submit-text
-       (format "%d %s" count (if (= count 1) (car unit) (cadr unit)))
-       (emacsvox-org--feedback-facts
-        'org-content (and found 'focus-entered) 'sparse-tree-opened)
-       (if found 'navigation 'inspection) (and found 'large-movement))
-      result)))
+    (let ((pos (emacsvox-org--match-position (car arguments) (cadr arguments)))
+          (preview (memq emacsvox-org--search-jump emacsvox-org--search-previews)))
+      (unless (eq (window-buffer) (current-buffer))
+        (pop-to-buffer (current-buffer)))
+      (goto-char pos)
+      (when (org-invisible-p) (org-fold-show-context 'occur-tree))
+      (setq emacsvox-org--search-jump 'presented)
+      ;; A prefix can keep highlights from several queries.  Apply their
+      ;; masks after Org prepares the line, without marking the document.
+      (let ((emacsvox-speak--reading-transform-function
+             emacsvox-speak--reading-transform-function)
+            masks)
+        (dolist (overlay (overlays-in (line-beginning-position) (line-end-position)))
+          (when-let* ((mask (overlay-get overlay 'emacsvox-org--sparse-mask)))
+            (cl-pushnew mask masks :test #'eq)))
+        (dolist (mask masks)
+          (setq emacsvox-speak--reading-transform-function
+                (emacsvox-search--reading-filter mask)))
+        (emacsvox-speak--present-source-line 'org (and preview t)))
+      pos)))
 
 (provide 'emacsvox-org-outline)
 

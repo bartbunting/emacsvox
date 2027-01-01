@@ -340,6 +340,11 @@ its argument list, then the literal ARG values from the entry."
  'org-fold-show-context :before #'emacsvox-org--count-sparse-match
  '((name . emacsvox-org-count-sparse-match)))
 
+(advice-add 'next-error :around #'emacsvox-org--search-navigation
+            '((name . emacsvox-org-search-navigation)))
+(advice-add 'org-occur-next-match :around #'emacsvox-org--visit-match
+            '((name . emacsvox)))
+
 ;;; Tables
 
 ;; Org's sentence keys delegate to either a core command or a field command.
