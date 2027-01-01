@@ -910,6 +910,14 @@ Letters do not insert themselves; instead, they are commands.
   (when (> (emacsvox-epub--update-books) 0)
     (emacsvox-epub-bookshelf-save)))
 
+(defun emacsvox-epub--write-shelf (file generate)
+  "Write the shelf prepared by GENERATE to FILE, reporting conflicts once."
+  (require 'emacsvox-speak)
+  (let ((inhibit-message t))
+    (pcase (emacsvox--save-generated-settings file generate)
+      ('unsaved-edits (user-error "Shelf has unsaved edits"))
+      ('file-changed (user-error "Shelf changed on disk")))))
+
 (defun emacsvox-epub-bookshelf-rename (name &optional overwrite)
   "Copy the current shelf to NAME without switching to the copy.
 A prefix argument OVERWRITE replaces an existing copy."
@@ -918,15 +926,19 @@ A prefix argument OVERWRITE replaces an existing copy."
          (target (expand-file-name filename emacsvox-epub-bookshelf-directory)))
     (when (file-equal-p emacsvox-epub-db-file target)
       (user-error "Already the current shelf"))
-    (emacsvox-epub--shelf-editor target)
     (make-directory emacsvox-epub-bookshelf-directory t)
-    ;; A failed copy must leave the previous list intact.
-    (let ((temp (make-temp-file (expand-file-name ".shelf-" (file-name-directory target)))))
-      (unwind-protect
-          (progn
-            (copy-file emacsvox-epub-db-file temp t)
-            (rename-file temp target (and overwrite t)))
-        (when (file-exists-p temp) (delete-file temp))))
+    (if (emacsvox-epub--shelf-editor target)
+        (let ((source emacsvox-epub-db-file))
+          (when (and (not overwrite) (file-exists-p target))
+            (signal 'file-already-exists (list "File already exists" target)))
+          (emacsvox-epub--write-shelf target (lambda () (insert-file-contents source))))
+      ;; A failed copy must leave the previous list intact.
+      (let ((temp (make-temp-file (expand-file-name ".shelf-" (file-name-directory target)))))
+        (unwind-protect
+            (progn
+              (copy-file emacsvox-epub-db-file temp t)
+              (rename-file temp target (and overwrite t)))
+          (when (file-exists-p temp) (delete-file temp)))))
     (message "Copied current bookshelf to %s" filename)))
 
 (defun emacsvox-epub--save-changes (books)
@@ -1099,12 +1111,9 @@ No book files are deleted."
   "Save bookshelf metadata."
   (interactive)
   (emacsvox-epub--shelf-editor)
-  (let ((books emacsvox-epub-db)
-        (inhibit-message t))
-    (when (eq 'unsaved-edits
-              (emacsvox--save-generated-settings
-               emacsvox-epub-db-file (lambda () (print books (current-buffer)))))
-      (user-error "Shelf has unsaved edits")))
+  (let ((books emacsvox-epub-db))
+    (emacsvox-epub--write-shelf
+     emacsvox-epub-db-file (lambda () (print books (current-buffer)))))
   (when (ems-interactive-p 'emacsvox-epub-bookshelf-save)
     (emacsvox-epub--shelf-cue 'save-object 'state-change 'operation-completed)))
 

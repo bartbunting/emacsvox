@@ -422,10 +422,12 @@ have unsaved edits in that file, the copy leaves them untouched."
                              emacsvox-user-directory
                              emacsvox-clipfile-file)
            emacsvox-clipfile-file)))
-    (when (eq 'unsaved-edits
-              (ems-with-messages-silenced
-                (emacsvox--save-generated-settings clipboard-file (lambda () (insert clip)))))
-      (user-error "Save skipped. %s has unsaved edits" (file-name-nondirectory clipboard-file)))
+    (pcase (ems-with-messages-silenced
+             (emacsvox--save-generated-settings clipboard-file (lambda () (insert clip))))
+      ('unsaved-edits
+       (user-error "Save skipped. %s has unsaved edits" (file-name-nondirectory clipboard-file)))
+      ('file-changed
+       (user-error "Save skipped. %s changed on disk" (file-name-nondirectory clipboard-file))))
     (message "Copied %d %s to Emacsvox clipboard %s"
              lines (if (= 1 lines) "line" "lines") clipboard-file)))
 

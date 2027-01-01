@@ -3246,7 +3246,16 @@ With MULTI, supply a universal prefix.  Return speech and plans."
             (should-not (file-exists-p emacsvox-eww-marks-file))
             (with-current-buffer editor
               (should (buffer-modified-p))
-              (should (equal (buffer-string) ";; Manual edits\n"))))
+              (should (equal (buffer-string) ";; Manual edits\n"))
+              (save-buffer))
+            (with-temp-file emacsvox-eww-marks-file (insert ";; Newer marks\n"))
+            (let ((err (should-error (emacsvox-eww-delete-mark "Place") :type 'user-error)))
+              (should (equal (error-message-string err) "EWW marks file changed on disk")))
+            (should (eq (gethash "Place" emacsvox-eww-marks) mark))
+            (should (equal (with-current-buffer editor (buffer-string)) ";; Manual edits\n"))
+            (with-temp-buffer
+              (insert-file-contents emacsvox-eww-marks-file)
+              (should (equal (buffer-string) ";; Newer marks\n"))))
         (when (buffer-live-p editor)
           (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))))))
 

@@ -380,6 +380,14 @@
               (should (buffer-modified-p))
               (revert-buffer t t))
             (should (equal (with-current-buffer editor (buffer-string)) "Saved"))
+            (with-temp-file emacsvox-clipfile-file (insert "Newer"))
+            (let ((err (should-error (emacsvox-clipfile-copy (point-min) (point-max))
+                                     :type 'user-error)))
+              (should (string-search "changed on disk" (error-message-string err))))
+            (with-current-buffer editor
+              (should (equal (buffer-string) "Saved"))
+              (revert-buffer t t)
+              (should (equal (buffer-string) "Newer")))
             (should (string-prefix-p "Copied 2 lines"
                                      (emacsvox-clipfile-copy (point-min) (point-max))))
             (with-current-buffer editor
