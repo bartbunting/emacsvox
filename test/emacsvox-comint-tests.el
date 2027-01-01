@@ -354,6 +354,73 @@
               (funcall function))
           (delete-process process))))))
 
+(ert-deftest emacsvox-comint-copy-input-reads-just-the-insertion ()
+  "Leave a draft after the copied text and retain marks in the copy."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (case '(field regexp different empty))
+      (ert-info ((format "%s %s" mode case))
+        (emacsvox-test--with-comint-output
+         mode "Result\nTest $ "
+         (lambda ()
+           (let* ((voice-lock-mode t)
+                  (comint-use-prompt-regexp (eq case 'regexp))
+                  (comint-get-old-input
+                   (pcase case
+                     ('empty (lambda () ""))
+                     ('different (lambda () "Other"))
+                     (_ comint-get-old-input)))
+                  (start (marker-position comint-last-input-start))
+                  (prompt (marker-position (process-mark (get-buffer-process (current-buffer))))))
+             (goto-char start)
+             (overlay-put (make-overlay start (+ start 8)) 'secret t)
+             (search-forward "command")
+             (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+             (let* ((out (emacsvox-test--command-output 'comint-copy-old-input))
+                    (wire (car out))
+                    (text (buffer-substring-no-properties prompt (point))))
+               (should (looking-at "Draft text"))
+               (should-not (string-match-p "Test\\|Draft\\|command" wire))
+               (if (eq case 'empty)
+                   (progn (should (string-empty-p text)) (should-not (nth 1 out)))
+                 (should (= 1 (length (nth 1 out))))
+                 (should (string-search "yank-object" wire))
+                 (should (eq 'copy-input (plist-get (emacsvox-aural-concrete-plan-facts
+                                                     (car (nth 1 out))) :command-operation)))
+                 (if (eq case 'different)
+                     (progn
+                       (should (equal text "Other"))
+                       (should (string-search "Other" wire))
+                       (should-not (emacsvox-aural--marked-at-p prompt)))
+                   (should (equal text "Previous command"))
+                   (emacsvox-test--check-live-only out "Previous")
+                   (should (emacsvox-aural--marked-at-p prompt))
+                   (should (eq 'inaudible (get-text-property (1- (point)) 'personality)))
+                   (should-not (get-text-property (point) 'personality))))))))))))
+
+(ert-deftest emacsvox-comint-resubmitted-input-retains-marks ()
+  "Sending a previous field keeps its text intact and private on recall."
+  (dolist (mode '(shell-mode comint-mode))
+    (emacsvox-test--with-comint-output
+     mode "Result\nTest $ "
+     (lambda ()
+       (let* ((comint-input-ring (make-ring 3))
+              (voice-lock-mode t)
+              (start (marker-position comint-last-input-start))
+              sent
+              (comint-input-sender (lambda (_process input) (setq sent input))))
+         (goto-char start)
+         (overlay-put (make-overlay start (+ start 8)) 'secret t)
+         (search-forward "command")
+         (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+         (emacsvox-test--command-output 'comint-send-input)
+         (should (equal "Previous command" sent))
+         (should (equal (ring-elements comint-input-ring) (list sent)))
+         (should (emacsvox-aural--marked-at-p comint-last-input-start))
+         (goto-char (point-max))
+         (let ((out (emacsvox-test--command-output 'comint-previous-input)))
+           (emacsvox-test--check-live-only out "Previous")
+           (should-not (string-search "command" (car out)))))))))
+
 (ert-deftest emacsvox-comint-review-reads-only-the-last-output ()
   "Use the result boundaries even when the old point is inside the output."
   (dolist (case '(draft previous repeat protected regexp))
@@ -735,8 +802,7 @@
   "Editing and state-change cues precede speech in one line submission."
   (dolist
       (case
-       '((comint-clear-buffer state-change delete-object nil clear-buffer)
-         (comint-copy-old-input edit yank-object nil copy-input)))
+       '((comint-clear-buffer state-change delete-object nil clear-buffer)))
     (pcase-let ((`(,target ,occasion ,icon ,argument ,operation) case))
       (let ((ems--interactive-fn-name target)
             observed)

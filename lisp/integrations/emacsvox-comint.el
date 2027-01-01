@@ -1076,13 +1076,16 @@ When CLEARING, keep an uncertain final line as Comint does."
  '((name . emacsvox)))
 
 (defun emacsvox--advice-comint-copy-old-input-after (&rest _)
-  "Cue and speak input copied interactively from Comint history."
-  (when (ems-interactive-p 'comint-copy-old-input)
-    (emacsvox-comint--present-line-feedback
-     (emacsvox-comint-facts
-      'command-input 'object-changed 'copy-input
-      '(:command-input-origin copied))
-     'edit 'yank-object 'before)))
+  "Read only the input copied in front of the current draft."
+  (when-let* (((ems-interactive-p 'comint-copy-old-input))
+              (process (get-buffer-process (current-buffer)))
+              (start (marker-position (process-mark process)))
+              ((< start (point))))
+    (emacsvox-comint--submit
+     (emacsvox-aural-source-substring start (point))
+     (emacsvox-comint-facts 'command-input 'object-changed 'copy-input
+                            '(:command-input-origin copied))
+     'edit 'yank-object)))
 
 (advice-add
  'comint-copy-old-input :after
@@ -1174,33 +1177,18 @@ scrolling, completion metadata, and window configuration."
  '((name . emacsvox)))
 
 (defun emacsvox-comint--read-draft (reader)
-  "Keep explicit masks and voices on the draft returned by READER.
-Comint and Shell normally return plain text.  A custom reader can
-supply different text, so check the source before copying properties."
+  "Keep explicit speech properties on input returned by READER.
+A custom reader can supply different text.  Only copy marks from
+a matching source field."
   (let* ((start (save-match-data (comint-line-beginning-position)))
          (text (funcall reader))
-         (end (+ start (length text)))
-         (pos start) copy)
-    (when (and (stringp text) (<= (point-min) start end (point-max))
-               (equal text (buffer-substring-no-properties start end)))
-      (while (< pos end)
-        (let* ((next (next-char-property-change pos end))
-               (mask (emacsvox--kill-protection-at pos))
-               (voice (emacsvox--correction-voice pos next))
-               (from (- pos start)) (to (- next start)))
-          (when (memq mask '(t hidden))
-            (unless copy (setq copy (copy-sequence text)))
-            (put-text-property from to 'emacsvox-aural--password-source mask copy)
-            (emacsvox--overlay-nonsticky from to '(emacsvox-aural--password-source) copy))
-          (when voice
-            (unless copy (setq copy (copy-sequence text)))
-            (put-text-property from to 'personality voice copy)
-            (emacsvox--overlay-nonsticky from to '(personality) copy))
-          (setq pos next))))
-    (or copy text)))
+         (end (+ start (length text))))
+    (if (and (stringp text) (<= (point-min) start end (point-max)))
+        (emacsvox--protect-choice-text text start end)
+      text)))
 
 (defun emacsvox-comint--save-draft (original &rest args)
-  "Call ORIGINAL with ARGS, preserving speech marks on unfinished input."
+  "Call ORIGINAL with ARGS, preserving speech marks when Comint copies input."
   (let* ((reader comint-get-old-input)
          (comint-get-old-input
           (lambda ()
@@ -1208,11 +1196,19 @@ supply different text, so check the source before copying properties."
               (emacsvox-comint--read-draft reader)))))
     (apply original args)))
 
-;; History navigation and history Isearch each save the unfinished
-;; input.  Leave Comint's command submission and history file alone.
-(dolist (command '(comint-previous-matching-input comint-goto-input))
+;; History navigation and copying previous input use the same reader.
+(dolist (command '(comint-previous-matching-input comint-goto-input comint-copy-old-input))
   (advice-add command :around #'emacsvox-comint--save-draft
               '((name . emacsvox-comint-draft))))
+
+(defun emacsvox-comint--resubmit (original &rest args)
+  "Keep marks when ORIGINAL uses the old input reader for Return with ARGS."
+  (if (comint-after-pmark-p)
+      (apply original args)
+    (apply #'emacsvox-comint--save-draft original args)))
+
+(advice-add 'comint-send-input :around #'emacsvox-comint--resubmit
+            '((name . emacsvox-comint-draft)))
 
 (defun emacsvox-comint--history-facts ()
   "Describe the result of cycling through input or returning to the draft."
