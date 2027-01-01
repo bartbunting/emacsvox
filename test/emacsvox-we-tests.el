@@ -232,5 +232,32 @@
               (should (equal (nreverse events)
                              (if (eq outcome 'success) (list target cue) (list target)))))))))))
 
+(ert-deftest emacsvox-we-attribute-choices-keep-no-page-copies ()
+  "Prepare unique class, ID and role choices without leaving copies on failure."
+  (require 'emacsvox-eww)
+  (with-temp-buffer
+    (let ((emacsvox-eww-post-hook nil)
+          (html (concat "<html><body><p class='red tree' id='A' role='main'>Sample</p>"
+                        "<p class='red' id='B' role='note'>More</p></body></html>"))
+          (builders '(emacsvox-we-build-class-cache emacsvox-we-build-id-cache
+                      emacsvox-we-build-role-cache)))
+      (insert html)
+      (let ((emacsvox-xslt nil) (before (buffer-list)))
+        (dolist (builder builders)
+          (should-error (funcall builder) :type 'user-error)
+          (should-not emacsvox-eww-post-hook)
+          (should (equal html (buffer-string)))
+          (dolist (buffer (seq-difference (buffer-list) before))
+            (with-current-buffer buffer (should-not (equal html (buffer-string)))))))
+      (when (and emacsvox-xslt (executable-find emacsvox-xslt))
+        (mapc #'funcall builders)
+        (should (equal html (buffer-string)))
+        (with-temp-buffer
+          (emacsvox-eww-run-post-process-hook)
+          (should (equal (sort emacsvox-we-buffer-class-cache #'string<) '("red" "tree")))
+          (should (equal (sort emacsvox-we-buffer-id-cache #'string<) '("A" "B")))
+          (should (equal (sort emacsvox-we-buffer-role-cache #'string<) '("main" "note"))))
+        (should-not emacsvox-we-buffer-role-cache)))))
+
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here

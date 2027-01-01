@@ -504,82 +504,41 @@ Tables are specified by containing  match pattern
      url
      speak)))
 
-(defvar emacsvox-we-buffer-class-cache nil
+(defvar-local emacsvox-we-buffer-class-cache nil
   "Caches class attribute values for current buffer.")
 
-(make-variable-buffer-local 'emacsvox-we-buffer-class-cache)
-(declare-function
- emacsvox-xslt-run "emacsvox-xslt" (xsl &optional start end))
+(defvar-local emacsvox-we-buffer-id-cache nil
+  "Caches id attribute values for current buffer.")
+
+(defvar-local emacsvox-we-buffer-role-cache nil
+  "Caches role attribute values for current buffer.")
+
+(defun emacsvox-we--build-cache (attribute variable)
+  "Collect ATTRIBUTE values and put them in VARIABLE on the rendered page."
+  (let* ((source (current-buffer))
+         (values
+          (with-temp-buffer
+            (insert-buffer-substring-no-properties source)
+            (emacsvox-xslt--transform
+             (emacsvox-xslt-get "list-attribute-values.xsl")
+             (point-min) (point-max)
+             (list (cons "selector" (shell-quote-argument (concat "//@" attribute))))
+             t t)
+            (delete-dups (split-string (buffer-string))))))
+    (add-hook 'emacsvox-eww-post-hook (lambda () (set variable values)))
+    t))
 
 (defun emacsvox-we-build-class-cache ()
   "Build class cache and forward it to rendered page."
-  (let ((values nil)
-        (content (clone-buffer)))
-    (with-current-buffer content
-      (setq buffer-undo-list  t)
-      (emacsvox-xslt-run
-       (emacsvox-xslt-get "class-values.xsl")
-       (point-min) (point-max))
-      (goto-char (point-min))
-      (skip-syntax-forward " ")
-      (delete-region (point-min) (point))
-      (setq values (split-string (buffer-string))))
-    (add-hook
-     'emacsvox-eww-post-hook
-     (eval
-      `#'(lambda nil
-           
-           (setq emacsvox-we-buffer-class-cache
-                 ',(copy-sequence values)))))
-    (kill-buffer content)))
-
-(defvar emacsvox-we-buffer-id-cache nil
-  "Caches id attribute values for current buffer.")
-
-(make-variable-buffer-local 'emacsvox-we-buffer-id-cache)
+  (emacsvox-we--build-cache "class" 'emacsvox-we-buffer-class-cache))
 
 (defun emacsvox-we-build-id-cache ()
   "Build id cache and forward it to rendered page."
-  (let ((values nil)
-        (content (clone-buffer)))
-    (with-current-buffer content
-      (setq buffer-undo-list  t)
-      (emacsvox-xslt-run
-       (emacsvox-xslt-get "id-values.xsl")
-       (point-min) (point-max))
-      (setq values (split-string (buffer-string))))
-    (add-hook
-     'emacsvox-eww-post-hook
-     (eval
-      `#'(lambda nil
-           
-           (setq emacsvox-we-buffer-id-cache
-                 ',(copy-sequence values)))))
-    (kill-buffer content)))
-
-(defvar emacsvox-we-buffer-role-cache nil
-  "Caches role attribute values for current buffer.")
-
-(make-variable-buffer-local 'emacsvox-we-buffer-role-cache)
+  (emacsvox-we--build-cache "id" 'emacsvox-we-buffer-id-cache))
 
 (defun emacsvox-we-build-role-cache ()
   "Build role cache and forward it to rendered page."
-  (let ((values nil)
-        (content (clone-buffer)))
-    (with-current-buffer content
-      (setq buffer-undo-list  t)
-      (emacsvox-xslt-run
-       (emacsvox-xslt-get "role-values.xsl")
-       (point-min) (point-max))
-      (setq values (split-string (buffer-string))))
-    (add-hook
-     'emacsvox-eww-post-hook
-     (eval
-      `#'(lambda nil
-           
-           (setq emacsvox-we-buffer-role-cache
-                 ',(copy-sequence values)))))
-    (kill-buffer content)))
+  (emacsvox-we--build-cache "role" 'emacsvox-we-buffer-role-cache))
 
 (defun emacsvox-we-extract-by-class (class    url &optional speak)
   "Extract elements having specified class attribute from HTML. Extracts
