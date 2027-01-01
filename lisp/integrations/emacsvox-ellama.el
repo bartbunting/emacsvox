@@ -38,12 +38,91 @@
 (require 'emacsvox-preamble)
 
 ;;;  Interactive Commands:
-;; Speech-enable output handlers:
+(declare-function ellama--default-stream-filter "ext:ellama" (buffer))
+(declare-function ellama--run-done-callback "ext:ellama" (donecb text))
+
+(defvar emacsvox-ellama--reply nil
+  "Displayed answer bounds during completion, or `empty' for no match.")
+
+(defun emacsvox-ellama--match-reply (rendered)
+  "Move back over RENDERED, allowing paragraph filling to change spaces."
+  (let ((start (- (point) (length rendered))))
+    (if (and (>= start (point-min))
+             (equal rendered (buffer-substring-no-properties start (point))))
+        (goto-char start)
+      (cl-loop for word in (nreverse (split-string rendered "[ \t\r\n]+" t))
+               for first = t then nil
+               always (and (or first (< (skip-chars-backward " \t\r\n") 0))
+                           (let ((beg (- (point) (length word))))
+                             (and (>= beg (point-min))
+                                  (equal word (buffer-substring-no-properties beg (point)))
+                                  (goto-char beg))))))))
+
+(defun emacsvox-ellama--reply-bounds (end input rendered text)
+  "Locate RENDERED at END for the final filter INPUT and reply TEXT."
+  (when (and end (eq (marker-buffer end) (current-buffer))
+             (<= (point-min) end (point-max))
+             (stringp text) (not (string-blank-p text))
+             (stringp rendered) (not (string-blank-p rendered)))
+    (save-excursion
+      (save-match-data
+        (goto-char end)
+        (skip-chars-backward " \t\r\n")
+        (let ((limit (point)) (case-fold-search nil))
+          (when (emacsvox-ellama--match-reply (string-trim rendered))
+            ;; Ellama can prepend separate reasoning and tool output.
+            ;; Include only an answer we can separate from that prefix.
+            (when (or (equal input (string-trim text))
+                      (and (string-suffix-p (string-trim text) input)
+                           (let ((beg (point)))
+                             (goto-char limit)
+                             (re-search-backward
+                              (rx (or "</think>" "#+END_QUOTE")) beg t))
+                           (goto-char (match-end 0))
+                           (skip-chars-forward " \t\r\n" limit)))
+              (when (< (point) limit)
+                (cons (copy-marker (point) t) (copy-marker limit))))))))))
+
+(defun emacsvox-ellama--stream (original prompt &rest args)
+  "Track the displayed reply while ORIGINAL submits PROMPT with ARGS."
+  (if-let* ((done (plist-get args :on-done))
+            ((fboundp 'ellama--run-done-callback))
+            (filter (or (plist-get args :filter)
+                        (and (fboundp 'ellama--default-stream-filter)
+                             (ellama--default-stream-filter
+                              (or (plist-get args :buffer) (current-buffer)))))))
+      (let (end input rendered)
+        (apply original prompt
+               :filter (lambda (value)
+                         ;; The filter runs at the insertion point for each
+                         ;; update.  It may have side effects, so run it once.
+                         (setq end (copy-marker (point) t)
+                               input value
+                               rendered (funcall filter value)))
+               :on-done (lambda (text)
+                          (let ((emacsvox-ellama--reply
+                                 (or (emacsvox-ellama--reply-bounds
+                                      end input rendered text)
+                                     'empty)))
+                            (ellama--run-done-callback done text)))
+               args))
+    (apply original prompt args)))
 
 (defun emacsvox--advice-ellama-chat-done-after (text &rest _)
-  "Speak completed Ellama response TEXT."
-  (emacsvox-icon 'item)
-  (tts-speak text))
+  "Read the displayed answer, using TEXT for standalone callbacks."
+  (let* ((reply emacsvox-ellama--reply)
+         (buffer (if (consp reply) (marker-buffer (car reply)) (current-buffer))))
+    (when (buffer-live-p buffer)
+      (with-current-buffer buffer
+        (when-let* ((answer
+                     (cond ((null reply) text)
+                           ((and (consp reply)
+                                 (<= (point-min) (car reply) (cdr reply) (point-max)))
+                            (emacsvox-aural-source-substring (car reply) (cdr reply)))))
+                    ((stringp answer))
+                    ((not (string-blank-p answer))))
+          (emacsvox-icon 'item)
+          (tts-speak answer))))))
 
 (defconst emacsvox-ellama--request-targets
   '(
@@ -95,6 +174,9 @@
 
 (defun emacsvox-ellama--install-advice ()
   "Install native advice after the optional Ellama package loads."
+  (when (and (fboundp 'ellama-stream)
+             (not (advice-member-p #'emacsvox-ellama--stream 'ellama-stream)))
+    (advice-add 'ellama-stream :around #'emacsvox-ellama--stream))
   (dolist (target emacsvox-ellama--advice-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
