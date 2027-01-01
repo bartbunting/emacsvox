@@ -769,6 +769,41 @@ With PREVIOUS, invoke the wrapper from the end of the sentence."
                       (should-not (emacsvox-aural--password-at-p (+ 6 (length actual)))))))))))
       (when (process-live-p ispell-process) (delete-process ispell-process)))))
 
+(ert-deftest emacsvox-flyspell-previous-word-with-message-speech-off ()
+  "Cycle an earlier word without losing the confirmation or moving point."
+  (skip-unless (executable-find "hunspell"))
+  (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil) (flyspell-abbrev-p nil)
+        (flyspell-issue-message-flag nil) (flyspell-issue-welcome-flag nil))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (text-mode)
+            (insert "Some mispeled text today.")
+            (overlay-put (make-overlay 6 14) 'secret t)
+            (flyspell-mode 1)
+            (flyspell-buffer)
+            (goto-char (point-max))
+            (let ((flyspell-auto-correct-previous-pos nil)
+                  (this-command 'flyspell-auto-correct-previous-word)
+                  (last-command nil))
+              (dotimes (_ 2)
+                (pcase-let* ((`(,plans ,wire)
+                              (emacsvox-test--flyspell-output
+                               (lambda () (call-interactively this-command))))
+                             (actual (car flyspell-auto-correct-ring)))
+                  (should (equal (buffer-string) (concat "Some " actual " text today.")))
+                  (should (eobp))
+                  (should (length= plans 1))
+                  (should (string-search actual wire))
+                  (should-not (string-search "Corrections" wire))
+                  (should-not (string-search "today" wire))
+                  (should-not (string-search actual (prin1-to-string plans)))
+                  (setq last-command this-command))))))
+      (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
 (defun emacsvox-test--flyspell-after-command ()
   "Return the occasions of the spelling sounds after an editing command."
   (let ((emacsvox-flyspell-use-tone nil))

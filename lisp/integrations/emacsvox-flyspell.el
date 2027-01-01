@@ -427,9 +427,11 @@ AUTOMATIC correction, mark Flyspell's printed suggestions for redaction."
     (orig-fun &rest args)
   "Read the replacement from this call to ORIG-FUN with ARGS.
 Leave point where Flyspell put it so the next command can cycle."
-  (if (not (ems-interactive-p 'flyspell-auto-correct-word))
-      ;; Correcting the previous word calls this command from Lisp.
-      ;; Keep its suggestion list, including the marks on the corrected word.
+  ;; Keep the previous-word command's spoken suggestions when enabled.
+  ;; Otherwise confirm the inserted word as for a direct correction.
+  (if (not (or (ems-interactive-p 'flyspell-auto-correct-word)
+               (and (not (bound-and-true-p emacsvox-speak-messages))
+                    (ems-interactive-p 'flyspell-auto-correct-previous-word))))
       (let ((emacsvox-speak-messages (bound-and-true-p emacsvox-speak-messages)))
         (emacsvox-flyspell--track-replacements
          orig-fun args
