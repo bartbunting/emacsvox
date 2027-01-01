@@ -1298,38 +1298,64 @@ For a TRANSIENT buffer release its generated HTML file after use."
 ;;;  xslt transform on request:
 
 (defvar emacsvox-eww--requested-transform nil
-  "URL and transformation for an inline EWW retrieval.")
+  "Address and transformation for the current call to `browse-url'.")
 
-(defvar-local emacsvox-eww--pending-transform nil
-  "Page and transformation waiting for a deferred EWW retrieval.")
+(defvar emacsvox-eww--render-transform nil
+  "Destination and transformation for the current call to `eww-render'.")
 
 (defun emacsvox-eww--browse-with-transform (url transform)
   "Apply TRANSFORM only to the EWW page opened for URL."
-  (let ((emacsvox-eww--requested-transform (cons url transform))
-        (old (buffer-local-value 'eww-data (window-buffer))))
-    (prog1 (browse-url url)
-      (when emacsvox-eww--requested-transform
-        (with-current-buffer (window-buffer)
-          (when (and (derived-mode-p 'eww-mode) (not (eq old eww-data))
-                     (equal url (eww-current-url)) (not (emacsvox-eww-current-dom)))
-            (setq emacsvox-eww--pending-transform (cons eww-data transform))))))))
+  (let ((emacsvox-eww--requested-transform (cons url transform)))
+    (browse-url url)))
+
+(defun emacsvox-eww--scope-transform (original url &rest arguments)
+  "Call ORIGINAL without the requested filter when URL is a different address."
+  (if (and emacsvox-eww--requested-transform
+           (not (equal url (car emacsvox-eww--requested-transform))))
+      (let ((emacsvox-eww--requested-transform nil))
+        (apply original url arguments))
+    (apply original url arguments)))
+
+(advice-add 'eww :around #'emacsvox-eww--scope-transform
+            '((name . emacsvox-scope-transform)))
+
+(defun emacsvox-eww--transform-request (arguments)
+  "Keep a filter or bypass with its retrieval callback in ARGUMENTS.
+EWW normalizes the URL before retrieval and redirects can change it
+again.  Use the page object to identify the response instead."
+  (let ((transform (or (cdr emacsvox-eww--requested-transform)
+                       (and emacsvox-xslt--bypass #'ignore)))
+        (render (nth 1 arguments))
+        (parameters (nth 2 arguments)))
+    (if (not (and transform (eq render #'eww-render)
+                  (eq (nth 2 parameters) (current-buffer))))
+        arguments
+      (setq emacsvox-eww--requested-transform nil)
+      (let ((target (current-buffer)) (page eww-data))
+        (list (car arguments)
+              (lambda (status &rest args)
+                (if (and (buffer-live-p target)
+                         (eq page (buffer-local-value 'eww-data target)))
+                    (let ((emacsvox-eww--render-transform (cons target transform)))
+                      (apply render status args))
+                  ;; Let EWW discard the response as for a closed destination.
+                  (apply render status (car args) (cadr args) nil (nthcdr 3 args))))
+              parameters)))))
+
+(advice-add 'eww-retrieve :filter-args #'emacsvox-eww--transform-request
+            '((name . emacsvox-transform-request)))
 
 (defun emacsvox-eww--take-transform (buffer url)
-  "Consume the transformation for BUFFER and URL if that page is still current."
-  (when (buffer-live-p buffer)
-    (with-current-buffer buffer
-      (when (and emacsvox-eww--pending-transform
-                 (not (eq eww-data (car emacsvox-eww--pending-transform))))
-        (setq emacsvox-eww--pending-transform nil))
-      (when (equal url (eww-current-url))
-        (cond
-         ((and emacsvox-eww--requested-transform
-               (equal url (car emacsvox-eww--requested-transform)))
-          (prog1 (cdr emacsvox-eww--requested-transform)
-            (setq emacsvox-eww--requested-transform nil)))
-         (emacsvox-eww--pending-transform
-          (prog1 (cdr emacsvox-eww--pending-transform)
-            (setq emacsvox-eww--pending-transform nil))))))))
+  "Consume the current transformation for BUFFER or an inline page at URL."
+  (cond
+   ((and emacsvox-eww--render-transform (eq buffer (car emacsvox-eww--render-transform)))
+    (prog1 (cdr emacsvox-eww--render-transform)
+      (setq emacsvox-eww--render-transform nil)))
+   ((and emacsvox-eww--requested-transform (buffer-live-p buffer)
+         (equal url (car emacsvox-eww--requested-transform))
+         (equal url (with-current-buffer buffer (eww-current-url))))
+    (prog1 (cdr emacsvox-eww--requested-transform)
+      (setq emacsvox-eww--requested-transform nil)))))
 
 (defun emacsvox--advice-eww-display-html-before
     (_charset url &optional _document _point buffer)

@@ -78,7 +78,7 @@
             (browse-url-new-window-flag nil) (emacsvox-we-xsl-p nil)
             (emacsvox-eww-pre-process-hook nil) (emacsvox-eww-post-hook nil)
             (emacsvox-we-filters-rename-buffer nil) (tts-quiet t)
-            (fetch (symbol-function 'eww-retrieve)) pages pending)
+            (fetch (symbol-function 'url-retrieve)) pages pending)
         (unwind-protect
             (progn
               (dolist (name '("Apples" "Pears" "Plums" "Other"))
@@ -93,7 +93,7 @@
                       (progn
                         (eww-open-file file)
                         (should (string-search "Original" (buffer-string))))
-                    (cl-letf (((symbol-function 'eww-retrieve)
+                    (cl-letf (((symbol-function 'url-retrieve)
                                (lambda (&rest arguments)
                                  (push (list page name arguments) pending))))
                       (emacsvox-eww--browse-with-transform
@@ -108,7 +108,7 @@
                 (when (buffer-live-p page)
                   (with-current-buffer page
                     (should (string-search name (buffer-string)))
-                    (should-not emacsvox-eww--pending-transform))))
+                    (should-not emacsvox-eww--render-transform))))
               (cl-letf (((symbol-function 'browse-url) (lambda (&rest _) 'external)))
                 (emacsvox-we-xslt-junk "//p" "https://example.invalid/" t))
               (should-not emacsvox-eww-pre-process-hook)
@@ -349,6 +349,76 @@
         (call-interactively toggle)
         (should-not emacsvox-we-xsl-p)
         (should (equal (nreverse icons) '(select-object on select-object off)))))))
+
+(ert-deftest emacsvox-we-redirected-and-replaced-filter-requests ()
+  "Only the current response may transform a page, even at the same address."
+  (require 'emacsvox-eww)
+  (skip-unless (libxml-available-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((eww-mode-hook nil) (eww-retrieve-command nil)
+            (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+            (browse-url-browser-function 'eww-browse-url) (browse-url-handlers nil)
+            (browse-url-new-window-flag nil) (emacsvox-we-xsl-p t)
+            (emacsvox-we-xsl-transform "default.xsl")
+            (emacsvox-eww-pre-process-hook nil) (emacsvox-eww-post-hook nil)
+            (tts-quiet t) (url "https://example.invalid") pending actions)
+        (switch-to-buffer (current-buffer))
+        (eww-mode)
+        (cl-labels ((show (label)
+                      (push label actions)
+                      (delete-region (point) (point-max))
+                      (insert "<html><body>" label "</body></html>"))
+                    (respond (status)
+                      (pcase-let ((`(,callback ,args) (pop pending)))
+                        (let ((response (generate-new-buffer " *sample response*")))
+                          (with-current-buffer response
+                            (insert "Content-Type: text/html; charset=utf-8\n\n"
+                                    "<html><body>Original</body></html>")
+                            (goto-char (point-min))
+                            (apply callback status args))
+                          (should-not (buffer-live-p response))))))
+          (cl-letf (((symbol-function 'url-retrieve)
+                     (lambda (_url callback args &rest _) (push (list callback args) pending)))
+                    ((symbol-function 'emacsvox-xslt-region)
+                     (lambda (&rest _) (show "Default"))))
+            (emacsvox-eww--browse-with-transform url (lambda () (show "Old")))
+            (emacsvox-eww--browse-with-transform url (lambda () (show "New")))
+            (respond '(:redirect "https://example.invalid/next"))
+            (respond nil)
+            (should (string-search "New" (buffer-string)))
+            (should (equal actions '("New")))
+            (emacsvox-xslt-without-xsl (browse-url url))
+            (should emacsvox-we-xsl-p)
+            (should-not emacsvox-eww-post-hook)
+            (respond '(:redirect "https://example.invalid/other"))
+            (should (string-search "Original" (buffer-string)))
+            (browse-url url)
+            (respond nil)
+            (should (string-search "Default" (buffer-string)))
+            (should (equal actions '("Default" "New")))
+            (setq actions nil)
+            (cl-letf (((symbol-function 'browse-url)
+                       (lambda (target)
+                         (eww "https://other.invalid/page")
+                         (respond nil)
+                         (eww target)
+                         (respond nil))))
+              (emacsvox-eww--browse-with-transform url (lambda () (show "Requested"))))
+            (should (equal actions '("Requested" "Default")))))))))
+
+(ert-deftest emacsvox-we-bypass-restores-the-setting-on-all-exits ()
+  "An external browser, an error or a quit cannot affect the next page."
+  (let ((emacsvox-we-xsl-p t) (emacsvox-eww-post-hook nil))
+    (dolist (exit '(external error quit))
+      (should (eq exit
+                  (condition-case err
+                      (emacsvox-xslt-without-xsl
+                        (should-not emacsvox-we-xsl-p)
+                        (if (eq exit 'external) exit (signal exit nil)))
+                    ((error quit) (car err)))))
+      (should emacsvox-we-xsl-p)
+      (should-not emacsvox-eww-post-hook))))
 
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here

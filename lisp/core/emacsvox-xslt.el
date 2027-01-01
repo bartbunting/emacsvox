@@ -85,16 +85,14 @@
 This is useful when handling bad HTML.")
 
 ;;; Macro: without-xsl
+(defvar emacsvox-xslt--bypass nil
+  "Non-nil when EWW should skip automatic XSL for this request.")
+
 (defmacro emacsvox-xslt-without-xsl (&rest body)
   "Execute body with XSL turned off."
   (declare (indent 1) (debug t))
-  `(progn
-     (when (bound-and-true-p emacsvox-we-xsl-p)
-       (setq emacsvox-we-xsl-p nil)
-       (add-hook 'emacsvox-eww-post-hook
-                 #'(lambda ()
-                     (setq emacsvox-we-xsl-p t))
-                 'append))
+  `(let ((emacsvox-we-xsl-p nil)
+         (emacsvox-xslt--bypass t))
      ,@body))
 
 ;;; XSLT Transformer functions:
