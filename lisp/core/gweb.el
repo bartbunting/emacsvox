@@ -87,10 +87,10 @@ n == News.")
   (when input
     (let* ((url (format gweb-g-suggest-url corpus (g-url-encode input)))
            (js (g-json-from-url url)))
-      (setq js (aref js 1))
-      (cl-loop
-       for e across js collect
-       (replace-regexp-in-string "</?b>" "" e)))))
+      (when (and (vectorp js) (length> js 1) (vectorp (aref js 1)))
+        (cl-loop for candidate across (aref js 1)
+                 when (stringp candidate)
+                 collect (replace-regexp-in-string "</?b>" "" candidate))))))
 
 (defvar gweb-google-suggest-metadata
   '(metadata .
@@ -104,25 +104,27 @@ n == News.")
 (defun gweb-suggest-completer (string predicate action)
   "Generate completions using Google Suggest. "
   
-  (when (and (sit-for 0.2)(stringp string) (> (length string)  0))
-    (save-current-buffer
-      (set-buffer
-       (let ((window (minibuffer-selected-window)))
-         (if (window-live-p window)
-             (window-buffer window)
-           (current-buffer))))
-      (cond
-       ((eq action 'metadata) gweb-google-suggest-metadata)
-       (t
-        (complete-with-action action
-                              (gweb-suggest string gweb-completion-corpus)
-                              string predicate))))))
+  (cond
+   ((eq action 'metadata) gweb-google-suggest-metadata)
+   ((and (stringp string) (length> string 0) (sit-for 0.2))
+    (let ((window (minibuffer-selected-window)))
+      (with-current-buffer (if (window-live-p window)
+                               (window-buffer window)
+                             (current-buffer))
+        ;; Suggestions are optional.  Leave the typed query available.
+        (complete-with-action
+         action
+         (condition-case nil
+             (gweb-suggest string gweb-completion-corpus)
+           ((file-error user-error json-error) nil))
+         string predicate))))))
 
 (defun gweb--autocomplete-helper (&optional prompt raw)
   "Read a query with PROMPT and suggestions from the current corpus.
 If RAW is non-nil, leave encoding to the caller."
   (let ((gweb-completion-flag t)
         (completion-ignore-case t)
+        (minibuffer-allow-text-properties t)
         (query nil))
     (setq gweb-history (cl-remove-duplicates gweb-history :test #'string-equal))
     (setq query
@@ -132,7 +134,7 @@ If RAW is non-nil, leave encoding to the caller."
            nil nil                      ; predicate required-match
            (and mark-active (thing-at-point 'word))
            'gweb-history))
-    (if raw query (g-url-encode query))))
+    (if raw (g--query-text query) (g-url-encode query))))
 
 (defun gweb-google-autocomplete (&optional prompt)
   "Autocomplete using Google Search corpus."

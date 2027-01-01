@@ -122,11 +122,15 @@ Customize this to live on your local disk."
 
 (declare-function emacsvox--plain-yank-choice "emacsvox-input-protection")
 
+(defun g--query-text (str)
+  "Keep explicit speech marks from STR without importing editing properties."
+  (if (not (object-intervals str)) str
+    (require 'emacsvox-input-protection)
+    (emacsvox--plain-yank-choice str)))
+
 (defun g--encode-parts (str encoder)
   "Encode STR with ENCODER, keeping speech marks on each escape."
-  (let ((parts (when (object-intervals str)
-                 (require 'emacsvox-input-protection)
-                 (object-intervals (emacsvox--plain-yank-choice str)))))
+  (let ((parts (object-intervals (g--query-text str))))
     (if (null parts)
         (funcall encoder (substring-no-properties str))
       (mapconcat
