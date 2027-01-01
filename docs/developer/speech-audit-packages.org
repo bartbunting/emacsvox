@@ -4,7 +4,7 @@
 
 * How much is left
 
-At =899f0cb51=, 37 integration files still need command checks.
+At =4f1968265=, 37 integration files still need command checks.
 Another 44 have specific follow-ups and 156 need listening, live
 tools or checks after upgrades. These groups describe the next
 step for each file. Work on shared speech behaviour and settings
@@ -59,9 +59,9 @@ Tetris files support one game.
 
 ** [[file:speech-audit-priorities.org::*Org][Org]]
 
-Check tables, captures and returns from Agenda. Listen to task states,
-dates, Agenda blocks, Org SRS questions, hints and table blanks,
-outline folds and link destinations.
+Listen to table and formula edits, captures, bulk Agenda actions,
+task states, dates, Agenda blocks, Org SRS questions, hints and
+table blanks, outline folds and link destinations.
 
 [[file:../../lisp/integrations/org/emacsvox-org.el][org]], [[file:../../lisp/integrations/org/emacsvox-org-babel.el][org-babel]], [[file:../../lisp/integrations/org/emacsvox-org-agenda-editing.el][org-agenda-editing]], [[file:../../lisp/integrations/org/emacsvox-org-agenda-navigation.el][org-agenda-navigation]],
 [[file:../../lisp/integrations/org/emacsvox-org-agenda-reading.el][org-agenda-reading]], [[file:../../lisp/integrations/org/emacsvox-org-capture.el][org-capture]], [[file:../../lisp/integrations/org/emacsvox-org-checkboxes.el][org-checkboxes]],
@@ -72,8 +72,9 @@ outline folds and link destinations.
 
 ** [[file:speech-audit-priorities.org::*Shell and assistant output][Shell and assistant output]]
 
-Check streaming answers and focus. Review questions without a
-newline in Shell and failed prompt searches in Eshell.
+Listen to streaming answers, focus changes, questions without
+a newline in Shell and failed prompt searches in Eshell. Review
+Ellama recovery after intervening edits.
 
 [[file:../../lisp/integrations/emacsvox-comint.el][comint]], [[file:../../lisp/integrations/emacsvox-eshell.el][eshell]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell.el][agent-shell]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-events.el][agent-shell-events]],
 [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-frames.el][agent-shell-frames]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-interaction.el][agent-shell-interaction]],
@@ -115,24 +116,25 @@ suspended menu and process identity after a refresh.
 
 ** [[file:speech-audit-priorities.org::*Markdown][Markdown]]
 
-Compare heading, link, list and table navigation with the rendered
-text.
+Listen to headings, links, tables, completions, cuts and HTML
+copies. Review refused cuts, source saves and disposable previews.
 
 [[file:../../lisp/integrations/emacsvox-markdown.el][markdown]].
 
 ** [[file:speech-audit-priorities.org::*Notmuch][Notmuch]]
 
 Listen to result counts, thread movement, archive results and
-reply attribution. Recheck =M-p= and the link to Search after
-refreshing a single thread.
+reply attribution. Try =M-p= to reach the first thread and again
+to leave the list. Check the link back to Search, including after a
+refresh. Listen to the save suggestion when no viewer opens.
 
 [[file:../../lisp/integrations/notmuch/emacsvox-notmuch.el][notmuch]], [[file:../../lisp/integrations/notmuch/emacsvox-notmuch-events.el][notmuch-events]], [[file:../../lisp/integrations/notmuch/emacsvox-notmuch-operations.el][notmuch-operations]],
 [[file:../../lisp/integrations/notmuch/emacsvox-notmuch-search.el][notmuch-search]], [[file:../../lisp/integrations/notmuch/emacsvox-notmuch-show.el][notmuch-show]].
 
 ** [[file:speech-audit-priorities.org::*Flyspell][Flyspell]]
 
-Check timing and voice changes during repeated corrections in text,
-code and mail.
+Listen to repeated corrections in text, code and mail. Review
+forward wrapping, stale choices and failed insertions.
 
 [[file:../../lisp/integrations/emacsvox-flyspell.el][flyspell]].
 

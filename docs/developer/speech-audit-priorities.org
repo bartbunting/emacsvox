@@ -22,8 +22,8 @@ and Webspace. Keep their remaining checks in [[*Web pages, feeds, reading and li
   through startup is complete. Check actual devices, installed tools
   and speech on the supported systems.
 
-Check assistant output, Markdown and Flyspell in [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][group 1]].
-Follow with [[*5. Specialist tools][specialist tools]] and [[*6. Final verification and listening][final verification]]. Move any risk
+Continue with [[*5. Specialist tools][specialist tools]] and [[*6. Final verification and listening][final verification]]. Review outstanding decisions
+and listen to the high-use commands in [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][group 1]]. Move any risk
 to data or privacy to the top. Run focused tests with each fix.
 
 /Estimated progress on 2 January 2027/
@@ -78,10 +78,11 @@ Also check =org-srs=, =muggle-org-navigation=,
 
 ** Markdown
 
-Compare reading and navigation through headings, links, emphasis,
-lists, task boxes, tables, code spans and fenced blocks. Check what
-survives rendering, folding, editing and review, including voice
-overrides and boundary cues.
+Listen to headings, links, emphasis, lists, tasks, tables, inline
+code and fences in both reading modes. Compare [[file:speech-audit-2.org::*Copying and editing Markdown][copies and edits]]
+with later review. Check [[file:speech-audit-2.org::*Markdown exports and Live Preview][exports and Live Preview]] in a disposable
+directory. Review automatic source saves, disposable preview
+filenames and refused cuts.
 
 Check =markdown=, =aural-provider-markdown=.
 
@@ -129,11 +130,11 @@ Also check =eshell=, =agent-shell-events=,
 
 ** Flyspell
 
-Check the voice and tone when you type a misspelling, move into it
-and read it again. Compare the selected correction with the word
-inserted. Try repeated corrections, cancellation, no suggestions
-and the last error in a buffer. Include quoted mail, ordinary text
-and code, with automatic checking both on and off.
+Listen to the voice and tone when typing a misspelling, moving
+into it and reading it again. Check [[file:speech-audit-2.org::*Hearing the previous correction][previous-word corrections]] and
+[[file:speech-audit-2.org::*Moving to the next misspelling][wrapping to the first error]]. Compare rapid corrections, cancellation
+and empty choices in ordinary text, quoted mail and code. Review
+stale choices and failed insertions.
 
 Check =flyspell=.
 

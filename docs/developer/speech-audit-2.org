@@ -5507,6 +5507,49 @@ plain Markdown Mode in 18 cases on each Emacs version. All 116
 graphical Markdown tests passed on both versions and with compiled
 Emacs 31. (=7939989d3=)
 
+** Markdown exports and Live Preview
+
+Export could erase an open HTML draft before the converter even
+ran. A failed conversion left the editor empty. Check an unsaved
+destination, a newer file with the same timestamp, and a change
+during conversion. Both copies should survive. A successful export
+still runs the usual hooks. A scratch buffer with no output file
+gets no success cue. (=7234d1ad7=)
+
+Edit the generated preview in another program, then refresh or
+close it. Keep that edit. Closing a failed preview should leave
+the earlier file alone. Two risks remain in Markdown Mode
+20261229.521. A successful disposable Live Preview can replace and
+then delete an existing HTML file beside the source. Export can
+also save a modified Markdown source and collapse a privacy overlay.
+Use a scratch directory for these checks.
+
+** Copying and editing Markdown
+
+With ~C-c C-c w~, the HTML copy lost privacy marks and explicit
+mutes. Paste it, read it again and inspect Recent Feedback. Check
+the accepted character count with an unchanged, shortened or
+refused copy. If a converter rewrites a protected value beyond
+recognition, keep the whole result out of records. The checks used
+=markdown_py= and local converters. (=d59bb7420=)
+
+Complete a heading with hash marks or an underline, then complete
+the whole document. Listen for the last change once, even if
+Markdown moved to an unrelated line. A pass with no changes has
+no completion cue. (=d83a17eca=)
+
+Cut an element, a block, an outline section and a footnote.
+Check the deletion sound and the number of characters removed.
+A missing or locked footnote definition used to cost the marker
+as well. Check that the marker, point and its speech overlay now
+survive the error. A refused copy can still leave the text deleted
+and the previous kill in place. (=3f0303593=)
+
+All 140 graphical Markdown tests passed on Emacs 30.2 and 31,
+and on Emacs 31 with the pinned Markdown Mode. Compiled Emacs 31
+passed 143 checks including Evil movement and presentation providers.
+Check timing and voice changes by ear.
+
 * Structured documents
 
 ** Annotate and Denote
@@ -10731,6 +10774,27 @@ compiled Emacs 31. For the settings restart test, make the required
 Transient version available to the child Emacs too. Hunspell checks
 covered typing, movement, review and the exceptions in text, code
 and mail. Compare the spoken words, voices and queued sounds.
+
+** Hearing the previous correction
+
+With message speech off, =flyspell-auto-correct-previous-word=
+could change an earlier word silently. The direct correction
+feedback now follows the inserted word. With message speech on,
+listen for Flyspell's usual suggestion list. Check two consecutive
+corrections and a private word in Recent Feedback. (=4f1968265=)
+
+On each Emacs version, 160 navigation cases ended at the same
+positions with and without Emacsvox. The [[*Moving to the next misspelling][first word]] still gets
+skipped on forward wrap in Emacs 31.0.90. With the Australian
+English Hunspell dictionary, Emacs 31 passed all 96 graphical
+spelling tests from source and byte-code. Emacs 30.2 passed 95
+and skipped the Ispell abbreviation test.
+
+Two risks remain in the original commands. Changing the text
+before or at the target while the chooser is open can overwrite
+another word. A failed custom insertion can leave the word missing.
+The first case also occurred with an ordinary suggestion prompt
+on both versions. Leave the draft alone while the chooser is open.
 
 ** Flyspell checks to finish
 
