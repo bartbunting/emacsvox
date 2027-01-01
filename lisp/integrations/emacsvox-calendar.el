@@ -332,30 +332,6 @@ months while keeping the same date selected."
  'calendar-exit :after #'emacsvox--advice-calendar-exit-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-diary-insert-block-entry-before (&rest _)
-  "Describe the date range before interactively inserting a diary block."
-  (when (ems-interactive-p 'diary-insert-block-entry)
-    (let*
-        ((cursor (calendar-cursor-to-date t))
-         (mark
-          (or (car calendar-mark-ring)
-              (error "No mark set in this buffer")))
-         (start) (end))
-      (if
-          (< (calendar-absolute-from-gregorian mark)
-             (calendar-absolute-from-gregorian cursor))
-          (setq start mark end cursor)
-        (setq start cursor end mark))
-      (emacsvox-icon 'open-object)
-      (message "Block diary entry from  %s to %s"
-               (calendar-date-string start nil t)
-               (calendar-date-string end nil t)))))
-
-(advice-add
- 'diary-insert-block-entry :before
- #'emacsvox--advice-diary-insert-block-entry-before
- '((name . emacsvox)))
-
 (defvar emacsvox-calendar-user-input nil
   "Records last user input to calendar")
 
@@ -369,76 +345,61 @@ months while keeping the same date selected."
  'calendar-read :around #'emacsvox--advice-calendar-read-around
  '((name . emacsvox)))
 
-(defun emacsvox--advice-diary-insert-anniversary-entry-before (&rest _)
-  "Describe an interactively inserted anniversary diary entry."
-  (when (ems-interactive-p 'diary-insert-anniversary-entry)
-    (emacsvox-icon 'open-object)
-    (message "Anniversary entry for %s"
-             (calendar-date-string (calendar-cursor-to-date)))))
+(defun emacsvox-calendar--entry-description (command date mark)
+  "Describe the new diary line for COMMAND, using DATE and MARK from Calendar."
+  (pcase command
+    ('diary-insert-block-entry
+     (when mark
+       (when (< (calendar-absolute-from-gregorian mark)
+                (calendar-absolute-from-gregorian date))
+         (cl-rotatef date mark))
+       (format "Block diary entry from %s to %s"
+               (calendar-date-string date nil t) (calendar-date-string mark nil t))))
+    ('diary-insert-cyclic-entry
+     ;; Calendar reads the interval with calendar-read-sexp.  The old
+     ;; calendar-read cache can contain an unrelated answer.
+     (save-match-data
+       (save-excursion
+         (when (re-search-backward "(diary-cyclic \\([0-9]+\\) " (pos-bol) t)
+           (format "Insert cyclic diary entry that repeats every %s days"
+                   (match-string-no-properties 1))))))
+    ('diary-insert-anniversary-entry
+     (format "Anniversary entry for %s" (calendar-date-string date)))
+    ('diary-insert-weekly-entry
+     (format "Weekly diary entry for %s" (calendar-day-name date)))
+    ('diary-insert-yearly-entry
+     (format "Yearly diary entry for %s %s" (calendar-month-name (car date)) (cadr date)))
+    ('diary-insert-monthly-entry
+     (format "Monthly diary entry for %s" (cadr date)))))
 
-(advice-add
- 'diary-insert-anniversary-entry :before
- #'emacsvox--advice-diary-insert-anniversary-entry-before
- '((name . emacsvox)))
+(defun emacsvox-calendar--insert-entry (command original &rest args)
+  "Describe the entry COMMAND created after ORIGINAL succeeds with ARGS."
+  (if (not (ems-interactive-p command)) (apply original args)
+    (let* ((date (calendar-cursor-to-date))
+           (mark (car calendar-mark-ring))
+           (file (expand-file-name diary-file))
+           (before (find-buffer-visiting file))
+           (tick (and before (buffer-chars-modified-tick before))))
+      (prog1 (apply original args)
+        ;; The selected window can show the diary while the current
+        ;; buffer is still Calendar.
+        (when-let* ((diary (find-buffer-visiting file)))
+          (with-current-buffer diary
+            (when (if (eq before diary)
+                      (/= tick (buffer-chars-modified-tick))
+                    (buffer-modified-p))
+              (emacsvox-icon 'open-object)
+              (if-let* ((text (emacsvox-calendar--entry-description command date mark)))
+                  (let ((emacsvox-speak-messages nil))
+                    (message "%s" text)
+                    (tts-speak text))
+                (emacsvox-speak-line)))))))))
 
-(defun emacsvox--advice-diary-insert-cyclic-entry-after (&rest _)
-  "Describe an interactively inserted cyclic diary entry."
-  (when (ems-interactive-p 'diary-insert-cyclic-entry)
-    (emacsvox-icon 'open-object)
-    (message "Insert cyclic diary entry that repeats every\n%s days"
-             emacsvox-calendar-user-input)))
-
-(advice-add
- 'diary-insert-cyclic-entry :after
- #'emacsvox--advice-diary-insert-cyclic-entry-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-diary-insert-entry-after (&rest _)
-  "Speak an interactively inserted diary entry."
-  (when (ems-interactive-p 'diary-insert-entry)
-    (emacsvox-icon 'open-object) (emacsvox-speak-line)))
-
-(advice-add
- 'diary-insert-entry :after #'emacsvox--advice-diary-insert-entry-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-diary-insert-weekly-entry-before (&rest _)
-  "Describe an interactively inserted weekly diary entry."
-  (when (ems-interactive-p 'diary-insert-weekly-entry)
-    (emacsvox-icon 'open-object)
-    (message "Weekly diary entry for %s"
-             (calendar-day-name (calendar-cursor-to-date t)))))
-
-(advice-add
- 'diary-insert-weekly-entry :before
- #'emacsvox--advice-diary-insert-weekly-entry-before
- '((name . emacsvox)))
-
-(defun emacsvox--advice-diary-insert-yearly-entry-before (&rest _)
-  "Describe an interactively inserted yearly diary entry."
-  (when (ems-interactive-p 'diary-insert-yearly-entry)
-    (emacsvox-icon 'open-object)
-    (message "Yearly diary entry for %s %s"
-             (calendar-month-name
-              (cl-first (calendar-cursor-to-date t)))
-             (cl-second (calendar-cursor-to-date t)))))
-
-(advice-add
- 'diary-insert-yearly-entry :before
- #'emacsvox--advice-diary-insert-yearly-entry-before
- '((name . emacsvox)))
-
-(defun emacsvox--advice-diary-insert-monthly-entry-before (&rest _)
-  "Describe an interactively inserted monthly diary entry."
-  (when (ems-interactive-p 'diary-insert-monthly-entry)
-    (emacsvox-icon 'open-object)
-    (message "Monthly diary entry for %s"
-             (cl-second (calendar-cursor-to-date t)))))
-
-(advice-add
- 'diary-insert-monthly-entry :before
- #'emacsvox--advice-diary-insert-monthly-entry-before
- '((name . emacsvox)))
+(dolist (command '(diary-insert-entry diary-insert-weekly-entry diary-insert-monthly-entry
+                   diary-insert-yearly-entry diary-insert-anniversary-entry
+                   diary-insert-cyclic-entry diary-insert-block-entry))
+  (advice-add command :around (apply-partially #'emacsvox-calendar--insert-entry command)
+              '((name . emacsvox))))
 
 (defun emacsvox-calendar--day-count (command original &rest args)
   "Speak the day count from an interactive COMMAND once.

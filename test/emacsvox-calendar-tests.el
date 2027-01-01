@@ -71,21 +71,7 @@
     (calendar-other-month :around emacsvox--advice-calendar-other-month-around)
 
     (calendar-exit :after emacsvox--advice-calendar-exit-after)
-    (diary-insert-block-entry :before
-     emacsvox--advice-diary-insert-block-entry-before)
     (calendar-read :around emacsvox--advice-calendar-read-around)
-    (diary-insert-anniversary-entry :before
-     emacsvox--advice-diary-insert-anniversary-entry-before)
-    (diary-insert-cyclic-entry :after
-     emacsvox--advice-diary-insert-cyclic-entry-after)
-    (diary-insert-entry :after
-     emacsvox--advice-diary-insert-entry-after)
-    (diary-insert-weekly-entry :before
-     emacsvox--advice-diary-insert-weekly-entry-before)
-    (diary-insert-yearly-entry :before
-     emacsvox--advice-diary-insert-yearly-entry-before)
-    (diary-insert-monthly-entry :before
-     emacsvox--advice-diary-insert-monthly-entry-before)
     (diary-mark-entries :around
      emacsvox--advice-diary-mark-entries-around)
     (appt-add :after emacsvox--advice-appt-add-after)
@@ -429,6 +415,39 @@
                (should-not (string-search "Orchard" (car out)))
                (should (string-search "none found" (car out)))))
          (when (get-buffer holiday-buffer) (kill-buffer holiday-buffer)))))))
+
+(ert-deftest emacsvox-calendar-insert-announces-the-new-diary-entry ()
+  "Read the actual diary line and the newly entered repeat interval."
+  (emacsvox-test--with-calendar
+   (lambda ()
+     (let ((last-nonmenu-event nil)
+           (emacsvox-calendar-user-input 999)
+           (calendar-mark-ring '((1 6 2025))))
+       (cl-letf (((symbol-function 'calendar-read-sexp) (lambda (&rest _) 11)))
+         (dolist (case '((diary-insert-entry "2025")
+                         (diary-insert-weekly-entry "Thursday")
+                         (diary-insert-monthly-entry "Monthly diary entry for 2")
+                         (diary-insert-yearly-entry "January 2")
+                         (diary-insert-anniversary-entry "Anniversary entry")
+                         (diary-insert-block-entry "January 6")
+                         (diary-insert-cyclic-entry "every 11 days")))
+           (switch-to-buffer calendar-buffer)
+           (let ((out (emacsvox-test--command-output (car case))))
+             (should (buffer-modified-p (find-buffer-visiting diary-file)))
+             (should (string-search (cadr case) (car out)))
+             (should (= (length (cadr out)) 2)))))))))
+
+(ert-deftest emacsvox-calendar-refused-entry-has-no-open-cue ()
+  "Do not announce an entry before the diary accepts it."
+  (emacsvox-test--with-calendar
+   (lambda ()
+     (let (icons)
+       (cl-letf (((symbol-function 'emacsvox-icon)
+                  (lambda (icon &rest _) (push icon icons)))
+                 ((symbol-function 'diary-make-entry)
+                  (lambda (&rest _) (user-error "Refused"))))
+         (should-error (call-interactively #'diary-insert-weekly-entry) :type 'user-error)
+         (should-not icons))))))
 
 (provide 'emacsvox-calendar-tests)
 ;;; emacsvox-calendar-tests.el ends here
