@@ -8,6 +8,9 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'diary-lib)
+(require 'holidays)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -26,8 +29,9 @@
      emacsvox--advice-diary-simple-display-around)
     (diary-list-entries :around
      emacsvox--advice-diary-list-entries-around)
-    (diary-view-entries :after
-     emacsvox--advice-diary-view-entries-after)
+    (diary-add-to-list :around emacsvox--advice-diary-add-to-list-around)
+    (diary-view-entries :around
+     emacsvox--advice-diary-view-entries-around)
     (calendar-mark-visible-date :after
      emacsvox--advice-calendar-mark-visible-date-after)
     (calendar :after emacsvox--advice-calendar-after)
@@ -203,12 +207,13 @@
          'entry))))
     (should (= calls 1))
     (should (equal observed '(nil (entry)))))
-  (let (observed)
-    (emacsvox--advice-diary-fancy-display-around
-     (lambda (&rest _)
-       (setq observed emacsvox-speak-messages))
-     'entry)
-    (should observed)))
+  (dolist (state '(nil t))
+    (let ((emacsvox-speak-messages state) (observed 'unset))
+      (emacsvox--advice-diary-fancy-display-around
+       (lambda (&rest _)
+         (setq observed emacsvox-speak-messages))
+       'entry)
+      (should (eq state observed)))))
 
 (ert-deftest emacsvox-calendar-diary-view-uses-symbolic-punctuation ()
   "Diary speech uses symbolic punctuation and restores the prior mode."
@@ -225,7 +230,8 @@
                   ((symbol-function 'emacsvox-speak-buffer)
                    (lambda ()
                      (push (list 'speak tts-punctuation-mode) events))))
-          (emacsvox--advice-diary-view-entries-after))
+          (emacsvox--advice-diary-view-entries-around
+           (lambda () '(((1 2 2025) "Appointment")))))
       (kill-buffer diary-buffer))
     (should
      (equal
@@ -267,6 +273,84 @@
          'sun-result)
        'argument)))
     (should (= calls 1))))
+
+(defun emacsvox-test--with-calendar (function)
+  "Run FUNCTION in a fresh calendar with a temporary diary."
+  (let ((diary-file (make-temp-file "diary-test" nil nil
+                                    "1/2/2025 Orchard visit\n1/9/2025 Study time\n"))
+        (calendar-buffer (generate-new-buffer-name "*Test Calendar*"))
+        (diary-fancy-buffer (generate-new-buffer-name "*Test Diary*"))
+        (calendar-date-style 'american)
+        (calendar-view-diary-initially-flag nil)
+        (calendar-mark-diary-entries-flag nil)
+        (calendar-mark-holidays-flag nil)
+        (calendar-view-holidays-initially-flag nil)
+        (calendar-holidays nil)
+        (calendar-mark-ring nil)
+        (diary-display-function #'diary-fancy-display)
+        (diary-list-include-blanks nil)
+        (emacsvox-speak-messages nil))
+    (unwind-protect
+        (save-window-excursion
+          (calendar)
+          (switch-to-buffer calendar-buffer)
+          (calendar-goto-date '(1 2 2025))
+          (funcall function))
+      (dolist (buffer (list (get-buffer calendar-buffer)
+                            (get-buffer diary-fancy-buffer)
+                            (find-buffer-visiting diary-file)))
+        (when (buffer-live-p buffer)
+          (with-current-buffer buffer
+            (set-buffer-modified-p nil)
+            (kill-buffer))))
+      (delete-file diary-file))))
+
+(ert-deftest emacsvox-calendar-diary-view-reads-only-this-date ()
+  "Read each display's result even when the previous page still exists."
+  (emacsvox-test--with-calendar
+   (lambda ()
+     (should (eq (key-binding "v") 'diary-view-entries))
+     (dolist (display '(diary-fancy-display diary-simple-display))
+       (let ((diary-display-function display))
+         (dolist (case '(((1 2 2025) "Orchard" "Study")
+                         ((1 3 2025) "No diary entries" "Orchard")
+                         ((1 9 2025) "Study" "Orchard")
+                         ((1 10 2025) "No diary entries" "Study" t)))
+           (switch-to-buffer calendar-buffer)
+           (calendar-goto-date (car case))
+           (let* ((diary-list-include-blanks (nth 3 case))
+                  (out (emacsvox-test--command-output #'diary-view-entries)))
+             (should (string-search (cadr case) (car out)))
+             (should-not (string-search (nth 2 case) (car out))))))))))
+
+(ert-deftest emacsvox-calendar-diary-view-keeps-speech-marks-and-link ()
+  "Preserve protected and silent words when listing and visiting an entry."
+  (emacsvox-test--with-calendar
+   (lambda ()
+     (let ((source (find-file-noselect diary-file)))
+       (with-current-buffer source
+         (goto-char (point-min))
+         (search-forward "Orchard")
+         (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+         (search-forward "visit")
+         (with-silent-modifications
+           (put-text-property (match-beginning 0) (point) 'personality 'inaudible)))
+       (cl-letf (((default-value 'voice-lock-mode) t))
+         (dolist (display '(diary-simple-display diary-fancy-display))
+           (switch-to-buffer calendar-buffer)
+           (let* ((diary-display-function display)
+                  (out (emacsvox-test--command-output #'diary-view-entries)))
+             (emacsvox-test--check-live-only out "Orchard")
+             (should-not (string-search "visit" (car out)))))
+         (switch-to-buffer diary-fancy-buffer)
+         (goto-char (point-min))
+         (search-forward "Orchard")
+         (backward-char)
+         (emacsvox-test--check-live-only
+          (emacsvox-test--command-output #'emacsvox-speak-line) "Orchard")
+         (button-activate (button-at (point)))
+         (should (eq (current-buffer) source))
+         (should (looking-at-p "Orchard")))))))
 
 (provide 'emacsvox-calendar-tests)
 ;;; emacsvox-calendar-tests.el ends here

@@ -43,6 +43,7 @@
 ;;  required modules
 ;;; Code:
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'calendar)
 (require 'solar)
 (require 'g-utils)
@@ -125,24 +126,67 @@
      (defun ,function (orig-fun &rest args)
        "Control spoken messages while displaying diary entries."
        (let ((emacsvox-speak-messages
-              (not (ems-interactive-p ',target))))
+              (and (not (ems-interactive-p ',target)) emacsvox-speak-messages)))
          (apply orig-fun args)))
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
-(defun emacsvox--advice-diary-view-entries-after (&rest _)
-  "Speak the diary entries."
-  (when (ems-interactive-p 'diary-view-entries)
-    (ems-with-messages-silenced
-     (cond
-      ((buffer-live-p (get-buffer "*Fancy Diary Entries*"))
-       (save-current-buffer
-         (set-buffer "*Fancy Diary Entries*")
-         (tts-with-punctuations 'some (emacsvox-speak-buffer))))
-      (t (tts-speak "No diary entries."))))))
+(defun emacsvox--advice-diary-add-to-list-around (original date text specifier &rest args)
+  "Keep speech marks when ORIGINAL lists TEXT for DATE and SPECIFIER.
+The first of ARGS points to the diary entry, before its attributes
+and comments are stripped for display."
+  (let ((marker (car args)))
+    (when (and (stringp text) (not (string-empty-p text)) (markerp marker)
+               (eq (marker-buffer marker) (current-buffer))
+               (<= (point-min) marker) (< marker (point)))
+      (let ((start (marker-position marker)) (end (point)))
+        (setq text
+              (save-excursion
+                (save-match-data
+                  (goto-char start)
+                  (let ((case-fold-search nil))
+                    (if (search-forward text end t)
+                        (emacsvox--protect-choice-text text (- (point) (length text)) (point))
+                      ;; A generated value may no longer have the same offsets.
+                      (emacsvox--text-for-insertion
+                       (emacsvox--filter-kill start end (lambda () text)))))))))))
+  (apply original date text specifier args))
+
+(advice-add 'diary-add-to-list :around #'emacsvox--advice-diary-add-to-list-around
+            '((name . emacsvox)))
+
+(defun emacsvox-calendar--read-entries (entries)
+  "Read the dates and matching ENTRIES returned by the simple display."
+  (with-temp-buffer
+    (let (last-date)
+      (dolist (entry entries)
+        (unless (equal last-date (car entry))
+          (setq last-date (car entry))
+          (insert (calendar-date-string last-date) "\n"))
+        (insert (cadr entry) "\n")))
+    (emacsvox-speak-buffer)))
+
+(defun emacsvox--advice-diary-view-entries-around (original &rest args)
+  "Read only the entries found by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'diary-view-entries))
+      (apply original args)
+    (let* ((emacsvox-speak-messages nil)
+           (previous (get-buffer diary-fancy-buffer))
+           (tick (and previous (buffer-chars-modified-tick previous)))
+           (entries (apply original args))
+           (display (get-buffer diary-fancy-buffer)))
+      (tts-with-punctuations 'some
+        (cond
+         ((not (seq-some (lambda (entry) (not (string-empty-p (cadr entry)))) entries))
+          (tts-speak "No diary entries."))
+         ((and display (or (not (eq display previous))
+                           (/= tick (buffer-chars-modified-tick display))))
+          (with-current-buffer display (emacsvox-speak-buffer)))
+         (t (emacsvox-calendar--read-entries entries))))
+      entries)))
 
 (advice-add
- 'diary-view-entries :after #'emacsvox--advice-diary-view-entries-after
+ 'diary-view-entries :around #'emacsvox--advice-diary-view-entries-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-calendar-mark-visible-date-after (date &rest _)
@@ -407,7 +451,7 @@
     (local-unset-key emacsvox-prefix)
     (define-key calendar-mode-map (kbd "gG") 'emacsvox-google-search-before)
     (define-key calendar-mode-map (kbd "gg") 'emacsvox-google-search-after)
-    (define-key calendar-mode-map "v" 'view-diary-entries)
+    (define-key calendar-mode-map "v" 'diary-view-entries)
     (define-key calendar-mode-map "\M-s" 'emacsvox-calendar-sunrise-sunset)
     (define-key calendar-mode-map  "\C-e." 'emacsvox-calendar-speak-date)
     (define-key calendar-mode-map  "\C-ee"
