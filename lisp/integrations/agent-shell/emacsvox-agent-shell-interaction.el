@@ -124,15 +124,22 @@ Link metadata remains available for explicit opening with a prefix."
 (defvar emacsvox-agent-shell--question-navigation-origin nil
   "Question control where the current explicit navigation began.")
 
+(defun emacsvox-agent-shell--question-text (value)
+  "Return nonempty question text from VALUE with its speech marks."
+  (when (stringp value)
+    (let ((text (string-trim (emacsvox-agent-shell--event-text value))))
+      (unless (string-empty-p text) text))))
+
 (defun emacsvox-agent-shell--question-heading (field key)
   "Return the question text shown for FIELD, falling back to its KEY."
   (or (and (memq (map-elt field :type) '(single-select multi-select))
-           (emacsvox-agent-shell--nonempty-text (map-elt field :description)))
-      (map-elt field :title) key "Question"))
+           (emacsvox-agent-shell--question-text (map-elt field :description)))
+      (emacsvox-agent-shell--question-text (map-elt field :title))
+      (emacsvox-agent-shell--question-text key) "Question"))
 
 (defun emacsvox-agent-shell--question-render-around (original form)
   "Retain field headings in ORIGINAL's rendered FORM for historical reading.
-Store only plain heading text on the rendered controls, never live form state."
+Keep the speech marks on each heading and discard live form state."
   (let ((text (funcall original form))
         (position 0))
     (while (< position (length text))
@@ -145,7 +152,7 @@ Store only plain heading text on the rendered controls, never live form state."
         (when control
           (put-text-property
            position end 'emacsvox-agent-shell-question-heading
-           (substring-no-properties (emacsvox-agent-shell--question-heading field key)) text))
+           (emacsvox-agent-shell--question-heading field key) text))
         (setq position end)))
     text))
 
@@ -153,15 +160,19 @@ Store only plain heading text on the rendered controls, never live form state."
   "Describe a rendered control whose authoritative form is no longer retained."
   (when-let* ((control (get-text-property (point) 'agent-shell-elicitation-control))
               (heading (get-text-property (point) 'emacsvox-agent-shell-question-heading)))
-    (let ((same-field
+    (let ((line (string-trim (emacsvox-agent-shell--event-text (ems--this-line))))
+          (same-field
            (and (map-elt control :key)
                 (equal (map-elt control :id)
                        (map-elt emacsvox-agent-shell--question-navigation-origin :id))
                 (equal (map-elt control :key)
                        (map-elt emacsvox-agent-shell--question-navigation-origin :key)))))
       (list (format "%s%s. Question expired."
-                    (if same-field "" (concat heading ". "))
-                    (string-trim (substring-no-properties (ems--this-line))))
+                    (if (or same-field (eq (map-elt control :action) 'read)
+                            (and (eq (map-elt control :action) 'toggle)
+                                 (null (map-elt control :value))))
+                        "" (concat heading ". "))
+                    line)
             '(:role agent-question :events (focus-entered))))))
 
 (defun emacsvox-agent-shell--question-at-point ()
@@ -213,8 +224,8 @@ and leave point and any unsent draft in place."
       (goto-char (cdr target))
       (deactivate-mark)
       (emacsvox-agent-shell--submit-text-feedback
-       (or (emacsvox-agent-shell--nonempty-text (map-nested-elt forms (list (car target) :message)))
-           (string-trim (ems--this-line)))
+       (or (emacsvox-agent-shell--question-text (map-nested-elt forms (list (car target) :message)))
+           (string-trim (emacsvox-agent-shell--event-text (ems--this-line))))
        '(:role agent-question) 'navigation 'item))))
 
 (defun emacsvox-agent-shell--question-clear-hint (form key &optional remaining)
@@ -261,7 +272,9 @@ and leave point and any unsent draft in place."
                        (if same-field "" (format "%s, %s. " label requirement))
                        (pcase action
                          ((or 'select 'toggle)
-                          (format "%s, %s" (or (map-elt option :title) value label) selection))
+                          (if (and (eq action 'toggle) (not value) (not same-field))
+                              (symbol-name selection)
+                            (format "%s, %s" (or (map-elt option :title) value label) selection)))
                          ('custom (format "Your own answer, %s"
                                           (if (eq selection 'empty) "empty" current)))
                          (_ (format "%s" (if (eq selection 'empty) "empty" current))))

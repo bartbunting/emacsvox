@@ -14814,6 +14814,52 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (should (string-match-p "Answer needed.*C-c q" (cadr speech)))
         (should-not (string-match-p "aaaaa" (car speech)))))))
 
+(defun emacsvox-agent-shell-test--word-question (slot words)
+  "Render a real question with WORDS in SLOT."
+  (let* ((request (emacsvox-agent-shell-test--question-request))
+         (params (map-elt request 'params))
+         (fields (map-nested-elt params '(requestedSchema properties)))
+         (dest (map-elt fields 'destination)))
+    (pcase slot
+      ('prompt (setf (map-elt params 'message) words))
+      ('heading (setf (map-elt dest 'title) words))
+      ('description
+       (setf (map-elt dest 'description) words
+             (map-elt fields 'destination) dest))
+      ('option (setf (map-elt (aref (map-elt dest 'oneOf) 0) 'title) words))
+      ('toggle (setf (map-elt (map-elt fields 'backup) 'title) words)))
+    (agent-shell--on-request :state agent-shell--state :acp-request request)))
+
+(defun emacsvox-agent-shell-test--read-marked-question (slot)
+  "Jump to SLOT or use Tab to read its control, checking speech and records."
+  (emacsvox-agent-shell-test--check-response-marks
+   (lambda ()
+     (interactive)
+     (if (eq slot 'prompt)
+         (call-interactively #'emacsvox-agent-shell-jump-to-pending-question)
+       (if (eq slot 'toggle)
+           (emacsvox-agent-shell-test--question-goto 'toggle "backup")
+         (emacsvox-agent-shell-test--question-goto 'select "destination" "local"))
+       (backward-char)
+       (call-interactively #'agent-shell-elicitation-next-field)))))
+
+(ert-deftest emacsvox-agent-shell-questions-keep-marks-after-expiry ()
+  "Read supplied marks in the prompt, controls and expired form."
+  (require 'emacsvox-test-speech)
+  (dolist (slot '(prompt description heading option toggle))
+    (emacsvox-agent-shell-test--with-question
+      (let ((voice-lock-mode t))
+        (emacsvox-agent-shell-test--word-question
+         slot (emacsvox-agent-shell-test--marked-event-text))
+        (let ((wire (emacsvox-agent-shell-test--read-marked-question slot)))
+          (should (= 2 (length (split-string wire "Apple"))))
+          (unless (eq slot 'prompt)
+            (should (string-search (if (eq slot 'toggle) "unchecked" "unselected") wire))
+            (setf (map-elt agent-shell--state :elicitations) nil)
+            (setq wire (emacsvox-agent-shell-test--read-marked-question slot))
+            (should (string-search "Question expired" wire))
+            (should (= 2 (length (split-string wire "Apple"))))))))))
+
 (ert-deftest emacsvox-agent-shell-jump-to-pending-question ()
   "Skip settled forms, preserve the draft, and speak once for each jump."
   (emacsvox-agent-shell-test--with-question
