@@ -232,7 +232,7 @@ append remains covered even before the next section-hook invocation."
               ((equal qualified-id (map-elt state :qualified-id)))
               (body
                (string-trim
-                (buffer-substring body-start body-end)))
+                (emacsvox-aural-source-substring body-start body-end)))
               ((not (string-empty-p body))))
     (cons qualified-id body)))
 
@@ -271,7 +271,7 @@ the body retains semantic faces and omits markup that is no longer displayed."
               ((< body-start body-end))
               (body
                (string-trim
-                (buffer-substring body-start body-end)))
+                (emacsvox-aural-source-substring body-start body-end)))
               ((not (string-empty-p body))))
     (cons qualified-id body)))
 

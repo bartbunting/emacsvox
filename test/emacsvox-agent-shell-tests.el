@@ -11942,6 +11942,47 @@ Return speech events plus the target character.  DIRECTION is `forward' or
          (delete-process process)
          (emacsvox-agent-shell--buffer-cleanup))))))
 
+(defun emacsvox-agent-shell-test--check-response-marks (command)
+  "Check live and retained output from COMMAND on a marked response."
+  (let* ((out (emacsvox-test--command-output command))
+         (wire (car out)))
+    (emacsvox-test--check-live-only out "Pears")
+    (should (string-search "Apple" wire))
+    (should (string-search "hidden password" wire))
+    (should (string-search "Lime" wire))
+    (should-not (string-match-p "Muted\\|Mask\\|Fern" wire))
+    (let ((print-length nil) (print-level nil) (print-circle t))
+      (should-not (string-search "Mask" (prin1-to-string (cdr out)))))
+    wire))
+
+(ert-deftest emacsvox-agent-shell-response-overview-protects-streamed-words ()
+  "Apply speech marks to automatic speech and the overview before shortening."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (emacsvox-agent-shell-test--with-current-session
+      (switch-to-buffer (current-buffer))
+      (setq-local emacsvox-agent-shell-speech-level 'response)
+      (let ((emacsvox-agent-shell-signal-processing nil)
+            (voice-lock-mode t))
+        (agent-shell--emit-event :event 'input-submitted)
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "current" :block-id "1-agent_message_chunk"
+         :body "**Apple** Pears Muted Mask ")
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "current" :block-id "1-agent_message_chunk"
+         :body "Fern Lime. Second sentence." :append t)
+        (emacsvox-agent-shell-test--mark-words)
+        (dolist (command
+                 (list (lambda () (interactive)
+                         (agent-shell--emit-event
+                          :event 'turn-complete :data '((:stop-reason . "end_turn"))))
+                       #'emacsvox-agent-shell-speak-last-response
+                       #'emacsvox-agent-shell-speak-response-overview))
+          (let ((wire (emacsvox-agent-shell-test--check-response-marks command)))
+            (if (eq command #'emacsvox-agent-shell-speak-response-overview)
+                (should-not (string-search "Second" wire))
+              (should (string-search "Second" wire)))))))))
+
 (ert-deftest emacsvox-agent-shell-tool-only-turn-after-cancellation ()
   "A successful tool call cannot turn earlier partial text into an answer."
   (dolist (previous '(nil "Previous answer"))

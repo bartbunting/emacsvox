@@ -282,7 +282,10 @@ PREDICATE receives TEXT and the start position of each property run."
   (let* ((plain
           (string-trim
            (replace-regexp-in-string
-            "[[:space:]]+" " " (substring-no-properties answer))))
+            "[[:space:]]+" " "
+            (emacsvox-agent-shell--plain-text-with-facts
+             (emacsvox-aural--describe-folds
+              (emacsvox-aural--describe-passwords answer t))))))
          (limit emacsvox-agent-shell--response-overview-preview-limit)
          (sentence-start
           (string-match "[.!?]\\(?:[[:space:]]\\|\\'\\)" plain))
