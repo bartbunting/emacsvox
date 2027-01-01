@@ -40,11 +40,13 @@
 (defvar emacsvox-xslt)
 (defvar emacsvox-xslt-keep-errors)
 (defvar emacsvox-xslt-options)
+(defvar eww-retrieve-command)
 (defvar modification-flag)
 
 ;;   Required modules:
 
 (require 'emacsvox-preamble)
+(require 'browse-url)
 
 (defun emacsvox-xslt-params-from-xpath (path base)
   "Return params suitable for passing to  emacsvox-xslt-region"
@@ -429,17 +431,20 @@ and return the results in a newly created buffer. "
     (point)
     (mark)
     current-prefix-arg))
-  (let ((browse-url-browser-function  'eww-browse-url)
-        (src-buffer
-         (with-silent-modifications
-           (emacsvox-xslt-region style start end))))
-    (save-current-buffer
-      (set-buffer src-buffer)
+  ;; The transform replaces its input.  Keep it and the browser's
+  ;; temporary file separate from the document being edited.
+  (let ((text (buffer-substring-no-properties start end)))
+    (with-temp-buffer
+      (insert text)
+      (emacsvox-xslt-region style (point-min) (point-max) nil t)
       (when unescape-charent
         (emacsvox-xslt-unescape-charent (point-min) (point-max)))
-      (emacsvox-xslt-without-xsl
-       (browse-url-of-buffer)))
-    (kill-buffer src-buffer)))
+      ;; Read the local preview before its temporary file goes away.
+      (let ((eww-retrieve-command nil) (emacsvox-we-xsl-p nil)
+            (browse-url-browser-function 'eww-browse-url)
+            (browse-url-new-window-flag (or (buffer-live-p (get-buffer "*eww*"))
+                                            browse-url-new-window-flag)))
+        (browse-url-of-buffer)))))
 
 (provide 'emacsvox-xslt)
 

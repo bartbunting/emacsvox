@@ -870,6 +870,73 @@
             (funcall reader directory)))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-xslt-region-preview-keeps-the-draft-and-selection ()
+  "Transform just the selection and leave the source intact on success and error."
+  (emacsvox-test--bookshare-render
+   (lambda (_directory)
+     (write-region "#!/bin/sh\ncat\n" nil emacsvox-xslt nil 'quiet)
+     (with-temp-buffer
+       (buffer-enable-undo)
+       (insert "Before\n<p>Red &amp; green</p>\nAfter")
+       (goto-char (point-min))
+       (forward-line)
+       (push-mark (pos-eol) nil t)
+       (let ((src (current-buffer)) (text (buffer-string))
+             (here (point)) (there (mark)) (undo buffer-undo-list)
+             (emacsvox-we-xsl-p t) preview)
+         (dolist (modified '(nil t))
+           (set-buffer-modified-p modified)
+           (cl-letf (((symbol-function 'browse-url-of-buffer)
+                      (lambda ()
+                        (should-not (eq src (current-buffer)))
+                        (should-not buffer-file-name)
+                        (should-not emacsvox-we-xsl-p)
+                        (setq preview (buffer-string)))))
+             (emacsvox-xslt-view-region "example.xsl" there here t))
+           (should (equal preview "<p>Red & green</p>"))
+           (cl-letf (((symbol-function 'browse-url-of-buffer)
+                      (lambda () (error "Browser unavailable"))))
+             (should-error (emacsvox-xslt-view-region "example.xsl" here there)))
+           (should (buffer-live-p src))
+           (should (eq src (current-buffer)))
+           (should (equal text (buffer-string)))
+           (should (eq undo buffer-undo-list))
+           (should (eq modified (buffer-modified-p)))
+           (should (= here (point)))
+           (should (= there (mark)))
+           (should mark-active)
+           (should emacsvox-we-xsl-p)
+           (should-not emacsvox-eww-post-hook)))))))
+
+(ert-deftest emacsvox-xslt-region-preview-avoids-an-existing-eww-buffer ()
+  "Do not let EWW overwrite a draft with the default browser buffer name."
+  (skip-unless (libxml-available-p))
+  (skip-when (get-buffer "*eww*"))
+  (require 'eww)
+  (emacsvox-test--bookshare-render
+   (lambda (_directory)
+     (with-temp-buffer
+       (rename-buffer "*eww*")
+       (switch-to-buffer (current-buffer))
+       (setq-local browse-url-new-window-flag nil)
+       (insert "Unsaved selection")
+       (let ((original (current-buffer)) (before (buffer-list))
+             (eww-mode-hook nil) (eww-browse-url-new-window-is-tab nil)
+             (browse-url-handlers nil) (eww-auto-rename-buffer nil)
+             (emacsvox-eww-rename-buffer nil) preview)
+         (unwind-protect
+             (progn
+               (emacsvox-xslt-view-region "example.xsl" (point-min) (point-max))
+               (setq preview (window-buffer))
+               (should (eq original (get-buffer "*eww*")))
+               (should (equal (buffer-string) "Unsaved selection"))
+               (should-not (memq preview before))
+               (with-current-buffer preview
+                 (should (derived-mode-p 'eww-mode))
+                 (should (string-match-p "Sample[ \n]+book" (buffer-string)))))
+           (when (and (buffer-live-p preview) (not (memq preview before)))
+             (kill-buffer preview))))))))
+
 (ert-deftest emacsvox-bookshare-owned-render-buffers ()
   "Neither Bookshare reader can overwrite another buffer named Full Text."
   (skip-when (get-buffer "Full Text"))
