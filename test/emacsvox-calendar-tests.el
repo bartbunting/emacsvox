@@ -86,19 +86,11 @@
      emacsvox--advice-diary-insert-yearly-entry-before)
     (diary-insert-monthly-entry :before
      emacsvox--advice-diary-insert-monthly-entry-before)
-    (calendar-cursor-holidays :after
-     emacsvox--advice-calendar-cursor-holidays-after)
     (diary-mark-entries :around
      emacsvox--advice-diary-mark-entries-around)
     (appt-add :after emacsvox--advice-appt-add-after)
     (calendar-sunrise-sunset :around
-     emacsvox--advice-calendar-sunrise-sunset-around)
-    (calendar-lunar-phases :after
-     emacsvox--advice-calendar-lunar-phases-after)
-    (lunar-phases :after emacsvox--advice-lunar-phases-after)
-    (holidays :after emacsvox--advice-holidays-after)
-    (calendar-list-holidays :after
-     emacsvox--advice-calendar-list-holidays-after))
+     emacsvox--advice-calendar-sunrise-sunset-around))
   "Native advice registrations in the Calendar integration.")
 
 (ert-deftest emacsvox-calendar-advice-is-directly-registered ()
@@ -393,6 +385,50 @@
            (calendar-unmark)
            (should (eq (get-text-property (point) 'personality) 'voice-monotone))
            (should-not (get-text-property (1- (point)) 'personality))))))))
+
+(ert-deftest emacsvox-calendar-day-counts-speak-once ()
+  "Report native counts with message speech both on and off."
+  (emacsvox-test--with-calendar
+   (lambda ()
+     (let ((calendar-mark-ring '((1 6 2025))))
+       (dolist (enabled '(t nil))
+         (let ((emacsvox-speak-messages enabled) (inhibit-message nil))
+           (dolist (case '((calendar-count-days-region "5 days")
+                           (calendar-print-day-of-year "363 days remaining")))
+             (let ((out (emacsvox-test--command-output (car case))))
+               (should (string-search (cadr case) (car out)))
+               (should (= (length (cadr out)) 1))))
+           (cl-letf (((symbol-function 'tts-speak)
+                      (lambda (&rest _) (ert-fail "Noninteractive count spoke"))))
+             (should (stringp (calendar-count-days-region))))))))))
+
+(ert-deftest emacsvox-calendar-holidays-read-current-message-or-display ()
+  "A long list, a short result and an empty search all have distinct feedback."
+  (emacsvox-test--with-calendar
+   (lambda ()
+     (let ((holiday-buffer (generate-new-buffer-name "*Test Holidays*"))
+           (last-nonmenu-event nil)
+           (emacsvox-speak-messages t)
+           (inhibit-message nil)
+           (calendar-holidays
+            (list (list 'holiday-fixed 1 2
+                        (concat "Orchard festival" (make-string (frame-width) ?a)))
+                  '(holiday-fixed 1 3 "Harvest day"))))
+       (unwind-protect
+           (progn
+             (let ((out (emacsvox-test--command-output #'calendar-cursor-holidays)))
+               (should (string-search "Orchard" (car out)))
+               (should-not (string-search "Checking" (car out))))
+             (switch-to-buffer calendar-buffer)
+             (calendar-goto-date '(1 3 2025))
+             (let ((out (emacsvox-test--command-output #'calendar-cursor-holidays)))
+               (should (string-search "Harvest day" (car out)))
+               (should (= (length (cadr out)) 1)))
+             (let* ((calendar-holidays nil)
+                    (out (emacsvox-test--command-output #'calendar-list-holidays)))
+               (should-not (string-search "Orchard" (car out)))
+               (should (string-search "none found" (car out)))))
+         (when (get-buffer holiday-buffer) (kill-buffer holiday-buffer)))))))
 
 (provide 'emacsvox-calendar-tests)
 ;;; emacsvox-calendar-tests.el ends here

@@ -440,15 +440,22 @@ months while keeping the same date selected."
  #'emacsvox--advice-diary-insert-monthly-entry-before
  '((name . emacsvox)))
 
-(defun emacsvox--advice-calendar-cursor-holidays-after (&rest _)
-  "Speak holidays displayed by an interactive Calendar command."
-  (when (ems-interactive-p 'calendar-cursor-holidays)
-    (emacsvox-speak-message-again)))
+(defun emacsvox-calendar--day-count (command original &rest args)
+  "Speak the day count from an interactive COMMAND once.
+ORIGINAL returns the message it displayed for ARGS."
+  (let* ((interactive (ems-interactive-p command))
+         (emacsvox-speak-messages nil)
+         (result (apply original args)))
+    (when (and interactive (stringp result))
+      (if (eq command 'calendar-goto-day-of-year)
+          (tts-speak (concat (emacsvox-calendar--date) ". " result))
+        (tts-speak result)))
+    result))
 
-(advice-add
- 'calendar-cursor-holidays :after
- #'emacsvox--advice-calendar-cursor-holidays-after
- '((name . emacsvox)))
+(dolist (command '(calendar-count-days-region calendar-print-day-of-year
+                   calendar-goto-day-of-year))
+  (advice-add command :around (apply-partially #'emacsvox-calendar--day-count command)
+              '((name . emacsvox))))
 
 (defun emacsvox--advice-diary-mark-entries-around (orig-fun &rest args)
   "Run ORIG-FUN once with spoken messages silenced."
@@ -586,37 +593,40 @@ To use, configure variable gmaps-my-address via M-x customize-variable."
  #'emacsvox--advice-calendar-sunrise-sunset-around
  '((name . emacsvox)))
 
-;;;  Lunar Phases
+;;;  Holiday and lunar phase results
 
-(cl-loop
- for target in '(calendar-lunar-phases lunar-phases)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Speak lunar phases displayed by an interactive Calendar command."
-       (when (ems-interactive-p ',target)
-         (with-current-buffer lunar-phases-buffer
-           (emacsvox-icon 'open-object)
-           (emacsvox-speak-buffer))))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defvar emacsvox--message-presenter)
 
-(cl-loop
- for target in '(holidays calendar-list-holidays)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Speak holidays displayed by an interactive Calendar command."
-       (when (ems-interactive-p ',target)
-         (with-current-buffer holiday-buffer
-           (emacsvox-icon 'open-object)
-           (emacsvox-speak-buffer))))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-calendar--lookup (command original &rest args)
+  "Read only the result of COMMAND, in a message or a new display.
+ORIGINAL may leave the old display untouched when ARGS match no entries."
+  (if (or (not (ems-interactive-p command))
+          (and (eq command 'calendar-cursor-holidays) (mouse-event-p (cadr args))))
+      (apply original args)
+    (let* ((name (if (memq command '(calendar-lunar-phases lunar-phases))
+                     lunar-phases-buffer holiday-buffer))
+           (previous (get-buffer name))
+           (tick (and previous (buffer-chars-modified-tick previous)))
+           (last-message nil)
+           (result
+            (let ((emacsvox--message-presenter
+                   (lambda (_args text) (setq last-message text) t)))
+              (apply original args)))
+           (display (get-buffer name)))
+      (cond
+       ((and display (or (not (eq previous display))
+                         (/= tick (buffer-chars-modified-tick display))))
+        (with-current-buffer display
+          (emacsvox-icon 'open-object)
+          (emacsvox-speak-buffer)))
+       ((stringp result) (tts-speak result))
+       ((stringp last-message) (tts-speak last-message)))
+      result)))
+
+(dolist (command '(calendar-cursor-holidays calendar-list-holidays holidays
+                   calendar-lunar-phases lunar-phases))
+  (advice-add command :around (apply-partially #'emacsvox-calendar--lookup command)
+              '((name . emacsvox))))
 
 (provide 'emacsvox-calendar)
 ;;;  emacs local variables
