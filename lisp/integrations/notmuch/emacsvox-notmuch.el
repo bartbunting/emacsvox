@@ -83,6 +83,8 @@
 (declare-function notmuch-tree-clean-address "notmuch-tree" (address))
 (declare-function notmuch-tree-get-message-properties "notmuch-tree" ())
 (declare-function notmuch-tree-outline--message-open-p "notmuch-tree" ())
+(declare-function emacsvox-speak--copy-path-masks "emacsvox-speak-status" (target source offset))
+(declare-function emacsvox-speak--remember-name "emacsvox-speak-status" (source))
 (defvar notmuch-tree-message-buffer)
 (defvar notmuch-tree-message-window)
 (defvar notmuch-tree-unthreaded)
@@ -1003,22 +1005,26 @@ contains a named MIME attachment, add an attachment cue alongside speech."
                                 (eq (char-after limit) ?\s) (eq (char-after (1+ limit)) ?<)))
                    (emacsvox-notmuch--restore-copy name (point) limit)))))))))))
 
+(defun emacsvox-notmuch--opening-search-fields (parent thread)
+  "Return marked Search fields if PARENT is on the result for THREAD."
+  (when (and thread (buffer-live-p parent))
+    (with-current-buffer parent
+      (when-let* (((eq major-mode 'notmuch-search-mode))
+                  ((equal thread (notmuch-search-find-thread-id)))
+                  (fields (emacsvox-notmuch--marked-fields
+                           (emacsvox-notmuch--search-fields '(authors subject date tags)))))
+        (setf (alist-get 'authors fields)
+              (emacsvox-notmuch--marked-items (alist-get 'authors fields) ", *")
+              (alist-get 'tags fields)
+              (emacsvox-notmuch--marked-items (alist-get 'tags fields) " +"))
+        fields))))
+
 (defun emacsvox-notmuch--inherit-search-marks ()
   "Transfer marks only from the Search result that opened this thread."
   (save-match-data
-    (when-let* ((parent (bound-and-true-p notmuch-show-parent-buffer))
-                ((buffer-live-p parent))
-                (thread (bound-and-true-p notmuch-show-thread-id))
-                (fields
-                 (with-current-buffer parent
-                   (and (eq major-mode 'notmuch-search-mode)
-                        (equal thread (notmuch-search-find-thread-id))
-                        (emacsvox-notmuch--marked-fields
-                         (emacsvox-notmuch--search-fields '(authors subject date tags)))))))
-      (setf (alist-get 'authors fields)
-            (emacsvox-notmuch--marked-items (alist-get 'authors fields) ", *")
-            (alist-get 'tags fields)
-            (emacsvox-notmuch--marked-items (alist-get 'tags fields) " +"))
+    (when-let* ((fields (emacsvox-notmuch--opening-search-fields
+                         (bound-and-true-p notmuch-show-parent-buffer)
+                         (bound-and-true-p notmuch-show-thread-id))))
       (emacsvox-notmuch--keep-subject-title (buffer-name) (alist-get 'subject fields))
       (notmuch-show-mapc (lambda () (emacsvox-notmuch--keep-show-fields fields))))))
 
@@ -1056,7 +1062,40 @@ contains a named MIME attachment, add an attachment cue alongside speech."
       (push (list target :after advice-function) emacsvox-notmuch--advice))))
 
 (defvar emacsvox-notmuch--tree-marks nil
-  "Buffer and marked rows being restored by one Tree refresh.")
+  "Tree buffer and marks keyed by message ID or by `search' for a new thread.")
+
+(defun emacsvox-notmuch--keep-tree-title (name subject)
+  "Protect the matching SUBJECT in the Tree buffer NAME."
+  (when (and subject (emacsvox-aural--marked-string-p subject)
+             (fboundp 'emacsvox-speak--remember-name))
+    (let* ((saved (car emacsvox-aural--protected-source-name))
+           (title (if (equal name saved) saved name))
+           (bare (notmuch-show-strip-re title))
+           (offset (cond ((string-prefix-p subject title) 0)
+                         ((string-prefix-p subject bare) (- (length title) (length bare))))))
+      (when offset
+        (let ((marked (emacsvox-speak--copy-path-masks title subject offset)))
+          (unless (equal-including-properties title marked)
+            (emacsvox-speak--remember-name marked)))))))
+
+(defun emacsvox-notmuch--prepare-tree-title (name)
+  "Check the first subject in a single thread before recording NAME."
+  (when (string-prefix-p "thread:" (or (bound-and-true-p notmuch-tree-basic-query) ""))
+    (save-match-data
+      (save-excursion
+        (save-restriction
+          (widen)
+          (goto-char (point-min))
+          (when-let* ((range (car (emacsvox-notmuch--search-fields '(subject))))
+                      (text (emacsvox-notmuch--marked-copy (nth 1 range) (nth 2 range))))
+            (emacsvox-notmuch--keep-tree-title name text)))))))
+
+(defun emacsvox-notmuch--watch-tree-title ()
+  "Check new marks on a Tree subject before recording feedback."
+  (add-function :after (local 'emacsvox-aural--prepare-source-name-function)
+                #'emacsvox-notmuch--prepare-tree-title))
+
+(add-hook 'notmuch-tree-mode-hook #'emacsvox-notmuch--watch-tree-title)
 
 (defun emacsvox-notmuch--collect-tree-marks (&optional single)
   "Keep marked Tree columns by message ID for a redraw of one or more rows.
@@ -1072,17 +1111,36 @@ With SINGLE, inspect only the current row."
           (puthash id fields table)))
       (and table (cons (current-buffer) table)))))
 
+(defun emacsvox-notmuch--keep-tree-fields (fields message)
+  "Transfer matching Search FIELDS to the Tree row for MESSAGE."
+  (pcase-dolist (`(,key ,beg ,end) (emacsvox-notmuch--search-fields))
+    (pcase key
+      ('tags (emacsvox-notmuch--keep-tags (alist-get key fields) beg end))
+      ('date (emacsvox-notmuch--restore-copy (alist-get key fields) beg end))
+      ('subject
+       (when-let* ((subject (alist-get key fields)))
+         (emacsvox-notmuch--restore-copy (notmuch-show-strip-re subject) beg end)))
+      ('authors
+       (when-let* ((names (alist-get key fields))
+                   (from (plist-get (plist-get message :headers) :From))
+                   (sender (notmuch-tree-clean-address from))
+                   (match (car (member sender names)))
+                   ((<= (- end beg) (length match))))
+         (emacsvox-notmuch--restore-copy (substring match 0 (- end beg)) beg end))))))
+
 (defun emacsvox-notmuch--restore-tree-row (message)
   "Restore marks on the row just inserted for MESSAGE before any preview."
   (when-let* (((eq (current-buffer) (car emacsvox-notmuch--tree-marks)))
               (table (cdr emacsvox-notmuch--tree-marks))
               (id (plist-get message :id))
-              (fields (gethash id table)))
+              (fields (or (gethash id table) (gethash 'search table))))
     (save-excursion
       (forward-line -1)
       (when (equal id (plist-get (notmuch-tree-get-message-properties) :id))
-        (remhash id table)
-        (emacsvox-notmuch--restore-fields fields (emacsvox-notmuch--search-fields))))))
+        (if (gethash 'search table)
+            (emacsvox-notmuch--keep-tree-fields fields message)
+          (remhash id table)
+          (emacsvox-notmuch--restore-fields fields (emacsvox-notmuch--search-fields)))))))
 
 (defun emacsvox-notmuch--redraw-tree-result (original &rest args)
   "Keep marks when ORIGINAL redraws one row with ARGS after a tag change."
@@ -1437,8 +1495,26 @@ Use FEEDBACK to combine an archive result with the selected message."
           (add-hook 'pre-command-hook #'emacsvox-notmuch--cancel-tree-entry nil t))
       (funcall (or feedback #'emacsvox-notmuch--tree-entry-feedback)))))
 
+(defun emacsvox-notmuch--tree-from-search (&rest _)
+  "Keep the opening Search fields with this process through the last reply."
+  (save-match-data
+    (when-let* ((fields (emacsvox-notmuch--opening-search-fields
+                         (bound-and-true-p notmuch-tree-parent-buffer)
+                         (bound-and-true-p notmuch-tree-basic-query))))
+      (emacsvox-notmuch--keep-tree-title (buffer-name) (alist-get 'subject fields))
+      (when-let* ((process (get-buffer-process (current-buffer)))
+                  ((processp process))
+                  (table (make-hash-table :test #'equal)))
+        (puthash 'search fields table)
+        (process-put process 'emacsvox-notmuch--tree-marks (cons (current-buffer) table)))))
+  (when (ems-interactive-p 'notmuch-tree-from-search-thread)
+    (emacsvox-notmuch--tree-entry)))
+
+(push '(notmuch-tree-from-search-thread :after emacsvox-notmuch--tree-from-search)
+      emacsvox-notmuch--advice)
+
 (emacsvox-notmuch--register-after-group
- '(notmuch-tree notmuch-tree-from-search-thread notmuch-tree-from-search-current-query
+ '(notmuch-tree notmuch-tree-from-search-current-query
    notmuch-tree-from-show-current-query
    notmuch-unthreaded notmuch-unthreaded-from-search-current-query
    notmuch-unthreaded-from-show-current-query)
@@ -1446,8 +1522,14 @@ Use FEEDBACK to combine an archive result with the selected message."
 
 (defun emacsvox-notmuch--refresh-tree (original &rest args)
   "Keep marks while ORIGINAL refreshes the list or changes layout with ARGS."
-  (let ((emacsvox-notmuch--tree-marks (emacsvox-notmuch--collect-tree-marks)))
+  (let ((emacsvox-notmuch--tree-marks (emacsvox-notmuch--collect-tree-marks))
+        (title (emacsvox-aural--spoken-buffer-name)))
     (prog1 (apply original args)
+      ;; Re-entering Tree mode clears buffer-local protection before
+      ;; Notmuch has any rows from which to recover the title.
+      (when (and (equal title (buffer-name)) (emacsvox-aural--marked-string-p title)
+                 (fboundp 'emacsvox-speak--remember-name))
+        (emacsvox-speak--remember-name title))
       (when-let* (emacsvox-notmuch--tree-marks
                   (process (get-buffer-process (current-buffer)))
                   ((processp process)))
