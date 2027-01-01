@@ -881,6 +881,9 @@ are available are cued by an auditory icon on the header line."
 (defvar-local emacsvox-eww-url-template nil
   "Record if this eww buffer is displaying a url-template.")
 
+(defvar emacsvox-eww--reload-actions nil
+  "Reading settings to restore on the requested template page.")
+
 ;; Check cache if URL already open, otherwise cache.
 
 (defun emacsvox-eww--restore-reading-settings
@@ -920,13 +923,15 @@ speech rate and any explicit punctuation override."
         (emacsvox-eww--queue-reading-settings-restore r p)
         (let ((emacsvox-feeds--post-hook emacsvox-eww-post-hook))
           (emacsvox-feeds-feed-display u s 'speak)))))
-   ((and (eww-current-url) emacsvox-eww-url-template)
+   ((and (not (car arguments)) (eww-current-url) emacsvox-eww-url-template)
     (let ((n emacsvox-eww-url-template)
           (r tts-speech-rate)
-          (p tts-punctuation-mode-override))
+          (p tts-punctuation-mode-override)
+          (emacsvox-eww-post-hook nil))
       (emacsvox-eww--queue-reading-settings-restore r p)
-      (kill-buffer)
-      (emacsvox-url-template-open (emacsvox-url-template-get n))))
+      (let ((emacsvox-eww--reload-actions emacsvox-eww-post-hook)
+            (emacsvox-eww-post-hook nil))
+        (emacsvox-url-template-open (emacsvox-url-template-get n)))))
    (t
     ;; A local redraw never runs the render hook.  An ordinary reload
     ;; can finish later, after another buffer has opened a different page.
@@ -980,6 +985,7 @@ Keep the source data buffer in ARGUMENTS when rendering local HTML."
 (defun emacsvox-eww-after-render-hook ()
   "Setup Emacsvox for rendered buffer. "
   (emacsvox-eww--restore-feed)
+  (setq emacsvox-eww-url-template (plist-get eww-data :emacsvox-url-template))
   (emacsvox-eww--clear-filter-choices)
   (let ((title (emacsvox-eww-current-title))
         (reload (and eww-data (eq eww-data emacsvox-eww--reload-page)))
@@ -1300,6 +1306,18 @@ For a TRANSIENT buffer release its generated HTML file after use."
 (defvar emacsvox-eww--requested-transform nil
   "Address and transformation for the current call to `browse-url'.")
 
+(defvar emacsvox-eww--post-url nil
+  "Address awaiting page actions, or t for a custom fetcher that chooses it.")
+
+(defun emacsvox-eww--call-with-page-actions (url actions function &rest arguments)
+  "Run ACTIONS on the page FUNCTION opens for URL with ARGUMENTS.
+A custom fetcher may hand its page to another reader or to a feed."
+  (let* ((inherited (and (eq emacsvox-eww--post-url t) emacsvox-eww-post-hook))
+         (emacsvox-eww--post-url url)
+         (emacsvox-eww-post-hook (append inherited actions nil))
+         (emacsvox-feeds--post-hook emacsvox-eww-post-hook))
+    (apply function arguments)))
+
 (defvar emacsvox-eww--render-transform nil
   "Destination and transformation for the current call to `eww-render'.")
 
@@ -1309,35 +1327,49 @@ For a TRANSIENT buffer release its generated HTML file after use."
     (browse-url url)))
 
 (defun emacsvox-eww--scope-transform (original url &rest arguments)
-  "Call ORIGINAL without the requested filter when URL is a different address."
-  (if (and emacsvox-eww--requested-transform
-           (not (equal url (car emacsvox-eww--requested-transform))))
-      (let ((emacsvox-eww--requested-transform nil))
-        (apply original url arguments))
-    (apply original url arguments)))
+  "Keep another URL opened by ORIGINAL free of pending page actions."
+  (cl-flet ((open-page ()
+              (if (and (stringp emacsvox-eww--post-url)
+                       (not (equal url emacsvox-eww--post-url)))
+                  (let ((emacsvox-eww--post-url nil)
+                        (emacsvox-eww-post-hook nil))
+                    (apply original url arguments))
+                (apply original url arguments))))
+    (if (and emacsvox-eww--requested-transform
+             (not (equal url (car emacsvox-eww--requested-transform))))
+        (let ((emacsvox-eww--requested-transform nil))
+          (open-page))
+      (open-page))))
 
 (advice-add 'eww :around #'emacsvox-eww--scope-transform
             '((name . emacsvox-scope-transform)))
 
 (defun emacsvox-eww--transform-request (arguments)
-  "Keep a filter or bypass with its retrieval callback in ARGUMENTS.
+  "Keep a filter, bypass or page action with its callback in ARGUMENTS.
 EWW normalizes the URL before retrieval and redirects can change it
 again.  Use the page object to identify the response instead."
   (let ((transform (or (cdr emacsvox-eww--requested-transform)
                        (and emacsvox-xslt--bypass #'ignore)))
+        (scoped emacsvox-eww--post-url)
+        (actions emacsvox-eww-post-hook)
         (render (nth 1 arguments))
         (parameters (nth 2 arguments)))
-    (if (not (and transform (eq render #'eww-render)
+    (if (not (and (or scoped transform) (eq render #'eww-render)
                   (eq (nth 2 parameters) (current-buffer))))
         arguments
       (setq emacsvox-eww--requested-transform nil)
+      (when scoped (setq emacsvox-eww--post-url nil emacsvox-eww-post-hook nil))
       (let ((target (current-buffer)) (page eww-data))
         (list (car arguments)
               (lambda (status &rest args)
                 (if (and (buffer-live-p target)
                          (eq page (buffer-local-value 'eww-data target)))
-                    (let ((emacsvox-eww--render-transform (cons target transform)))
-                      (apply render status args))
+                    (let ((emacsvox-eww--render-transform
+                           (and transform (cons target transform))))
+                      (if (not scoped) (apply render status args)
+                        (let ((emacsvox-eww-post-hook
+                               (unless (plist-get status :error) actions)))
+                          (apply render status args))))
                   ;; Let EWW discard the response as for a closed destination.
                   (apply render status (car args) (cadr args) nil (nthcdr 3 args))))
               parameters)))))
@@ -1491,6 +1523,7 @@ again.  Use the page object to identify the response instead."
   "Restore the automatic buffer title and the page's filter choices."
   ;; History can restore saved text without running the render hook.
   (emacsvox-eww--restore-feed)
+  (setq emacsvox-eww-url-template (plist-get eww-data :emacsvox-url-template))
   (when-let* ((title (plist-get eww-data :emacsvox-buffer-title))
               (emacsvox-eww-rename-buffer)
               ((equal (buffer-name) emacsvox-eww--automatic-name)))

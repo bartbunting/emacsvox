@@ -819,10 +819,15 @@ the result at point."
   (let ((read-process-output-max (* 1024 1024))
         (fetcher (or (emacsvox-url-template-fetcher ut) 'browse-url))
         (url (emacsvox-url-template-url ut))
+        (name (emacsvox-url-template-name ut))
         (action (emacsvox-url-template-post-action ut)))
-    (when action (add-hook 'emacsvox-eww-post-hook action))
     (let ((previous kill-ring))
-      (prog1 (funcall fetcher url)
+      (prog1 (emacsvox-eww--call-with-page-actions
+              (if (eq fetcher #'browse-url) url t)
+              (append (when name (list (emacsvox-url-template-generate-name-setter name)))
+                      (when action (list action))
+                      emacsvox-eww--reload-actions)
+              fetcher url)
         ;; A fetcher can copy its own result, such as a shortened link.
         (when (and (eq previous kill-ring) (not (string-empty-p url))
                    (not (eq fetcher #'emacsvox-url-template--shorten)))
@@ -846,10 +851,9 @@ the result at point."
 (defun emacsvox-url-template-generate-name-setter (name)
   "Generate a setter that sets emacsvox-eww-url-template
 to specified name for use as a callback."
-  (eval
-   `#'(lambda ()
-        
-        (setq emacsvox-eww-url-template ',name))))
+  (lambda ()
+    (setq emacsvox-eww-url-template name
+          eww-data (plist-put eww-data :emacsvox-url-template name))))
 
 ;;;###autoload
 (defun emacsvox-url-template-fetch (&optional documentation)
@@ -866,11 +870,7 @@ Optional interactive prefix arg displays documentation for specified resource."
            "Resource: " emacsvox-url-template-table nil 'must-match))
     (cond
      (documentation (emacsvox-url-template-help-internal name))
-     (t
-      (add-hook
-       'emacsvox-eww-post-hook
-       (emacsvox-url-template-generate-name-setter name))
-      (emacsvox-url-template-open (emacsvox-url-template-get name))))))
+     (t (emacsvox-url-template-open (emacsvox-url-template-get name))))))
 
 (defun emacsvox-url-template-help ()
   "Display documentation for a URL template.
