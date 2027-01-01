@@ -291,9 +291,10 @@ its argument list, then the literal ARG values from the entry."
   org-move-subtree-up org-move-subtree-down
   org-convert-to-odd-levels org-convert-to-oddeven-levels)
 
+(emacsvox-org--advise :around emacsvox-org--copy-subtree org-copy-subtree)
+
 (emacsvox-org--advise :after emacsvox-org--subtree-edited
-  org-cut-subtree org-copy-subtree
-  org-paste-subtree)
+  org-cut-subtree org-paste-subtree)
 
 (emacsvox-org--advise :around emacsvox-org--restrict
   org-narrow-to-subtree org-toggle-narrow-to-subtree

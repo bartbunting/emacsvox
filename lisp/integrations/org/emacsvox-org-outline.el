@@ -42,6 +42,8 @@
 
 (defvar emacsvox-speak-messages)
 (declare-function emacsvox--restriction-description "emacsvox-advice")
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--speak-region-result "emacsvox-advice-editing")
 
 ;;; Heading annotations and line reading
 
@@ -237,6 +239,41 @@ Let a delegated edit report its own result."
     (setq emacsvox-org--context-feedback-pending nil)
     (emacsvox-org-speak-line-semantically
      'edit 'object-changed 'heading-edited 'open-object)))
+
+(defun emacsvox-org--copy-subtree (target original arguments)
+  "Report the actual kill accepted by interactive TARGET running ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((folded org-subtree-clip-folded)
+           (declined (make-symbol "declined"))
+           (transform kill-transform-function)
+           (kill-transform-function
+            (and transform
+                 (lambda (text)
+                   (let ((kill-transform-function transform))
+                     (or (funcall transform text) (throw declined nil))))))
+           ;; Older Org calls current-kill to identify the copied tree.
+           ;; Only the optional import before kill-new may read the clipboard.
+           (read-clipboard interprogram-paste-function)
+           (interprogram-paste-function
+            (and save-interprogram-paste-before-kill read-clipboard
+                 (lambda ()
+                   (when read-clipboard
+                     (prog1 (funcall read-clipboard) (setq read-clipboard nil))))))
+           (copy
+            (catch declined
+              (let ((emacsvox-speak-messages nil))
+                (emacsvox--observe-copy #'funcall-interactively (cons original arguments)))))
+           (saved (cdr copy)))
+      (cond
+       ((null copy)
+        (setq org-subtree-clip-folded folded)
+        (emacsvox--speak-region-result "Nothing copied" nil nil nil 'copy-declined))
+       ((stringp saved)
+        (emacsvox--speak-region-result
+         (format "Copied %d character%s" (length saved) (if (= (length saved) 1) "" "s"))
+         nil nil 'mark-object 'copy)))
+      (car copy))))
 
 (defun emacsvox-org--subtree-edited (target)
   "Read the result of interactive subtree command TARGET."

@@ -771,7 +771,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-promote-subtree org-demote-subtree org-do-promote org-do-demote
     org-move-subtree-up org-move-subtree-down
     org-convert-to-odd-levels org-convert-to-oddeven-levels
-    org-cut-subtree org-copy-subtree org-paste-subtree
+    org-cut-subtree org-paste-subtree
     org-toggle-archive-tag org-toggle-comment
     end-of-line
     org-beginning-of-item org-beginning-of-item-list
@@ -809,7 +809,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-paste-special org-increase-number-at-point
     org-decrease-number-at-point org-footnote-action
     org-latex-preview org-narrow-to-block org-narrow-to-element
-    org-narrow-to-subtree org-toggle-narrow-to-subtree
+    org-copy-subtree org-narrow-to-subtree org-toggle-narrow-to-subtree
     org-ctrl-c-ctrl-c)
   "Quiet native around-advice targets for Org document state changes.")
 
@@ -4451,7 +4451,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     (let* ((ems--interactive-fn-name 'org-paste-subtree)
            (submissions
             (emacsvox-test--capture-org-submissions
-              (emacsvox--advice-org-copy-subtree-after)
+              (emacsvox--advice-org-copy-subtree-around #'ignore)
               (emacsvox--advice-org-paste-subtree-after)))
            (arguments (cdar submissions))
            (action
@@ -5518,6 +5518,56 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                 (should (string-search "open-object" (car again))))
             (should (string-search text (car again)))
             (should-not (string-search "open-object" (car again)))))))))
+
+(ert-deftest emacsvox-org-subtree-copy-reports-only-the-accepted-text ()
+  "Check refused, filtered and duplicate copies without importing stale text."
+  (dolist (case '(empty refused replace twice external save-previous))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let* ((tree "** Pears\nFirst body\n")
+             (org-subtree-clip "* Older\n")
+             (org-subtree-clip-folded t)
+             (kill-ring (unless (eq case 'empty) (list org-subtree-clip)))
+             (kill-ring-yank-pointer kill-ring)
+             (kill-do-not-save-duplicates t)
+             (declined (memq case '(empty refused)))
+             (kill-transform-function
+              (cond (declined #'ignore) ((eq case 'replace) (lambda (_) "Plum"))))
+             (save-interprogram-paste-before-kill (eq case 'save-previous))
+             (imports 0)
+             (interprogram-paste-function
+              (lambda () (cl-incf imports) "* External\n"))
+             (interprogram-cut-function nil)
+             (emacsvox-speak-messages t)
+             (last-command nil))
+        (insert "* Parent\n" tree "** Orange\n")
+        (goto-char (point-min))
+        (search-forward "First")
+        (when (eq case 'twice)
+          (emacsvox-test--command-output #'org-copy-subtree))
+        (let* ((here (point))
+               (out (emacsvox-test--command-output
+                     (if (memq case '(refused save-previous)) #'org-copy-special
+                       #'org-copy-subtree)))
+               (saved (if (eq case 'replace) "Plum" tree)))
+          (should (= here (point)))
+          (should (equal (buffer-string) (concat "* Parent\n" tree "** Orange\n")))
+          (should (= imports (if save-interprogram-paste-before-kill 1 0)))
+          (should (length= (cadr out) 1))
+          (should-not (string-match-p "yank-object\\|First body\\|Pears" (car out)))
+          (if declined
+              (progn
+                (should (string-search "Nothing copied" (car out)))
+                (should-not (string-search "mark-object" (car out)))
+                (should (equal kill-ring (unless (eq case 'empty) '("* Older\n"))))
+                (should (equal org-subtree-clip "* Older\n"))
+                (should org-subtree-clip-folded))
+            (should (string-search (format "Copied %d characters" (length saved)) (car out)))
+            (should (string-search "mark-object" (car out)))
+            (should (equal kill-ring (append (list saved)
+                                             (when save-interprogram-paste-before-kill
+                                               '("* External\n"))
+                                             '("* Older\n"))))))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here
