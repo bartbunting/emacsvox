@@ -146,12 +146,21 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    Explain how to save an attachment if its viewer did not open.
    Stay on the change at either end of Magit Blame and use
    Magit's boundary message.
+   Keep later edits when an Ellama replacement fails. Warn that
+   the selection needs review. Protect the draft if a Flyspell
+   choice becomes stale or insertion fails. Include the first
+   word when wrapping. Cancel refused Markdown cuts and warn.
+   Use separate disposable previews. Export the visible section
+   and keep Markdown's automatic save of the complete source.
+   Leave Calendar's diary refresh behaviour unchanged.
    Leave Org's handling of zero-length sparse tree matches unchanged.
    Confirm new announcements, voices, tones, icons
    and rule fields outside that scope.
 2. Listen to [[*Flashcard checks to finish][Org SRS]]. Try [[*Orgalist in text and mail][Orgalist]] in drafts.
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
-   listening checks. Then work through the specialist tools.
+   listening checks. Listen to [[*Calendar movement and diary entries][Calendar and the diary]],
+   [[*Alarms and appointments][appointments]] and [[*Locations and dates in Calendar][sunrise and video searches]].
+   Continue with the other specialist tools.
 3. Reconcile the manual with the Vertico sole match setting, Shell,
    EWW, EPUB, Markdown, Notmuch and spelling. The manual covers
    live speech, record redaction and the [[*Reviewing recorded voices][recorder status tip]].
@@ -5516,13 +5525,23 @@ during conversion. Both copies should survive. A successful export
 still runs the usual hooks. A scratch buffer with no output file
 gets no success cue. (=7234d1ad7=)
 
-Edit the generated preview in another program, then refresh or
-close it. Keep that edit. Closing a failed preview should leave
-the earlier file alone. Two risks remain in Markdown Mode
-20261229.521. A successful disposable Live Preview can replace and
-then delete an existing HTML file beside the source. Export can
-also save a modified Markdown source and collapse a privacy overlay.
-Use a scratch directory for these checks.
+In Markdown Mode 20261229.521, disposable previews could replace
+and delete an existing HTML file. They now use a temporary file
+beside the source. Try both deletion settings, a failed conversion,
+an explicit export while the view is open and a relative link in
+EWW. Refresh and close should leave later edits to the preview
+file alone. A preview set to keep its export uses the usual name.
+(=b02428ef9=)
+
+Markdown saves a modified source after export. Reinserting its
+original text could collapse privacy overlays. Check both private
+and muted words before saving and on later review. When the source
+was narrowed, the same operation erased the rest of the document.
+Only the visible section should reach the converter. The complete
+source should survive in the buffer and on disk. Test a save hook
+that moves the section, a refused save and a failed export. Both
+standard input and filename input worked with =markdown_py= and
+EWW on both Emacs versions. (=44e37a5fc=, =90c805f26=)
 
 ** Copying and editing Markdown
 
@@ -5542,12 +5561,13 @@ Cut an element, a block, an outline section and a footnote.
 Check the deletion sound and the number of characters removed.
 A missing or locked footnote definition used to cost the marker
 as well. Check that the marker, point and its speech overlay now
-survive the error. A refused copy can still leave the text deleted
-and the previous kill in place. (=3f0303593=)
+survive the error. A copy filter that refuses the cut should leave
+the text and the previous kill intact and produce a warning.
+(=3f0303593=, =bbad793e2=)
 
-All 140 graphical Markdown tests passed on Emacs 30.2 and 31,
-and on Emacs 31 with the pinned Markdown Mode. Compiled Emacs 31
-passed 143 checks including Evil movement and presentation providers.
+All 148 graphical Markdown tests passed on Emacs 30.2 and with
+the pinned Markdown Mode on Emacs 31. Compiled Emacs 31 passed
+151 checks including Evil movement and presentation providers.
 Check timing and voice changes by ear.
 
 * Structured documents
@@ -10476,10 +10496,15 @@ occurred. Check the original selection direction, modified state,
 undo, privacy marks and mutes. Try an empty answer, failure to
 start, cancellation and a partial answer. (=19d339fe9=)
 
-In plain Ellama with =ellama-undo-on-error= enabled, an error
-after a request started could also remove text typed elsewhere
-while waiting. Avoid editing that buffer while the request runs.
-Review this case separately.
+With =ellama-undo-on-error= enabled, Ellama could undo text typed
+elsewhere in the buffer before reporting the failure. An interactive
+replacement now tracks the edits made by its own reply. An outside
+edit blocks automatic rollback. The warning asks you to review the
+original selection, which may still be missing. Try typing before
+and after a partial reply, adding a privacy mark, cancelling and
+receiving an empty answer. Without later edits, check ordinary
+rollback and marks that disappear when the selection is deleted.
+(=4d07923d8=)
 
 In Complete and Code Complete, automatic cleanup could erase all
 text before an unmatched bracket or quote. The completion check
@@ -10708,12 +10733,11 @@ misspelled words” each time. A successful wrap includes the
 direction with the line when message speech is on. All 119
 command cases per version kept Flyspell's movement. (=7c7d765bb=)
 
-Recheck a misspelling at the first character after upgrading
-Emacs. In plain Emacs 31.0.90 with Hunspell, type “Speling here.”
-at the start of an empty buffer and flag the word. From the end,
-repeat =C-,= to wrap. The flag at position one is skipped even
-after wrapping. Emacs 30.2 finds it. Emacsvox leaves navigation
-to Flyspell.
+In Emacs 31.0.90, a forward wrap skipped a flag at position one.
+With Hunspell, type “Speling here.” at the start of an empty buffer
+and flag the word. From the end, repeat =C-,= to wrap. The first
+word should be reachable, as it is in Emacs 30.2. Check navigation
+again after a Flyspell upgrade. (=f570aecd3=)
 
 The spelling sample read a flagged word even when its face was
 muted and spelling voices were off. The preview now honours the
@@ -10783,24 +10807,61 @@ feedback now follows the inserted word. With message speech on,
 listen for Flyspell's usual suggestion list. Check two consecutive
 corrections and a private word in Recent Feedback. (=4f1968265=)
 
-On each Emacs version, 160 navigation cases ended at the same
-positions with and without Emacsvox. The [[*Moving to the next misspelling][first word]] still gets
-skipped on forward wrap in Emacs 31.0.90. With the Australian
-English Hunspell dictionary, Emacs 31 passed all 96 graphical
-spelling tests from source and byte-code. Emacs 30.2 passed 95
-and skipped the Ispell abbreviation test.
-
-Two risks remain in the original commands. Changing the text
-before or at the target while the chooser is open can overwrite
-another word. A failed custom insertion can leave the word missing.
-The first case also occurred with an ordinary suggestion prompt
-on both versions. Leave the draft alone while the chooser is open.
+Changing the text before or at the target while the chooser was
+open could overwrite another word. A failed insertion could leave
+the word missing. Try an ordinary prompt, a second occurrence of
+the same word, and a custom insertion that fails partway through.
+Expect a warning and an intact draft, including any earlier
+corrections and speech marks. With Australian English Hunspell,
+Emacs 31 passed 100 graphical spelling tests and Emacs 30.2 passed
+99. The latter skipped the Ispell abbreviation test. (=31a898451=)
 
 ** Flyspell checks to finish
 
 Listen for timing on repeated =C-.=, the return to the original
 spelling, the prompt and the voice after leaving a menu. Try ordinary
 text, code and mail.
+
+* Calendar and time
+
+** Calendar movement and diary entries
+
+Marking dates could move point, and clearing marks could leave a
+voice behind. Try a diary mark, a holiday and a custom face.
+Move by day, week and month, exchange point and mark, then scroll
+without changing the date. Listen for one destination or the new
+month range. Check day counts, holidays and lunar phases, including
+a lookup that leaves a previous list on screen. (=29a7b42d3=,
+=478ada385=, =5cf0511ba=)
+
+With ~v~, a simple diary could sound empty and the fancy display
+could repeat yesterday's entries. Check a populated day and an
+empty one in both displays. Follow a button to the original
+entry and check private and muted text. Try all seven insertion
+commands. The confirmation follows insertion and uses the actual
+repeat interval, including after a previous cyclic entry.
+(=83bc992d4=, =490ff344b=)
+
+Calendar can still refresh the diary from disk even with unsaved
+changes. If another session changed the same file, preserve your
+draft separately before looking up a date. This also happened
+without Emacsvox on both versions.
+
+** Alarms and appointments
+
+With two simultaneous reminders, listen for each time with its
+own appointment. Repeat the display with ~C-e A~ and try again
+after it clears. A new pending alarm gets confirmation. Duplicates
+and past times should get none. (=fc9a72c09=)
+
+** Locations and dates in Calendar
+
+Compare two addresses and a UTC offset different from the home
+setting. Sunrise and sunset use the matching coordinates and the
+requested offset without another daylight saving adjustment.
+Try ~g Y~ before ~g y~ in a fresh Calendar. Each video search
+needs a selected date. The checks used local responses for
+locations and searches. (=2e2175308=, =1149bc5f9=)
 
 * IRC monitoring
 

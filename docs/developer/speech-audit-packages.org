@@ -4,8 +4,8 @@
 
 * How much is left
 
-At =4f1968265=, 37 integration files still need command checks.
-Another 44 have specific follow-ups and 156 need listening, live
+At =fc73a0bb3=, 36 integration files still need command checks.
+Another 44 have specific follow-ups and 157 need listening, live
 tools or checks after upgrades. These groups describe the next
 step for each file. Work on shared speech behaviour and settings
 can affect many packages at once.
@@ -27,10 +27,10 @@ manual updates, listening and verification.
 
 ** [[file:speech-audit-priorities.org::*Dates, calculations and accessible graphics][Dates, calculations and accessible graphics]]
 
-Check dates, arithmetic, plots, diagrams, text recognition, place
+Check tasks, arithmetic, plots, diagrams, text recognition, place
 details, reviews and opening hours.
 
-[[file:../../lisp/integrations/emacsvox-calendar.el][calendar]], [[file:../../lisp/integrations/emacsvox-todo-mode.el][todo-mode]], [[file:../../lisp/integrations/emacsvox-calc.el][calc]], [[file:../../lisp/integrations/emacsvox-calculator.el][calculator]], [[file:../../lisp/integrations/emacsvox-maths.el][maths]], [[file:../../lisp/integrations/emacsvox-gnuplot.el][gnuplot]],
+[[file:../../lisp/integrations/emacsvox-todo-mode.el][todo-mode]], [[file:../../lisp/integrations/emacsvox-calc.el][calc]], [[file:../../lisp/integrations/emacsvox-calculator.el][calculator]], [[file:../../lisp/integrations/emacsvox-maths.el][maths]], [[file:../../lisp/integrations/emacsvox-gnuplot.el][gnuplot]],
 [[file:../../lisp/integrations/emacsvox-mermaid.el][mermaid]], [[file:../../lisp/integrations/emacsvox-ocr.el][ocr]], [[file:../../lisp/integrations/gmaps.el][gmaps]], [[file:../../lisp/integrations/omaps.el][omaps]].
 
 ** [[file:speech-audit-priorities.org::*Media, sound controls and audio marks][Media, sound controls and audio marks]]
@@ -97,6 +97,13 @@ Bookshare, CalibreDB, Feeds, Nov and Webspace for now.
 [[file:../../lisp/integrations/emacsvox-calibredb.el][calibredb]], [[file:../../lisp/integrations/emacsvox-feeds.el][feeds]], [[file:../../lisp/integrations/emacsvox-nov.el][nov]], [[file:../../lisp/integrations/emacsvox-webspace.el][webspace]].
 
 * Listening, live tools and checks after upgrades
+
+** [[file:speech-audit-priorities.org::*Dates, calculations and accessible graphics][Calendar and appointments]]
+
+Listen to moves, marks, diary entries, holidays and reminders.
+Check the date and location used for searches.
+
+[[file:../../lisp/integrations/emacsvox-calendar.el][calendar]].
 
 ** [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][Windows, Help, shortcuts and lists]]
 

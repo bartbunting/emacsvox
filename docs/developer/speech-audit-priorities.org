@@ -31,7 +31,7 @@ to data or privacy to the top. Run focused tests with each fix.
 Allow roughly a fifth of the work for the remaining command
 checks, listening and manual review. This estimate gives more
 weight to everyday commands and shared speech behaviour. The
-[[file:speech-audit-packages.org][package index]] separates 37 specialist integrations from the
+[[file:speech-audit-packages.org][package index]] separates 36 specialist integrations from the
 follow-ups in other areas. The terminal audit runs separately.
 
 /Earlier counts on 22 December 2026/
@@ -81,8 +81,8 @@ Also check =org-srs=, =muggle-org-navigation=,
 Listen to headings, links, emphasis, lists, tasks, tables, inline
 code and fences in both reading modes. Compare [[file:speech-audit-2.org::*Copying and editing Markdown][copies and edits]]
 with later review. Check [[file:speech-audit-2.org::*Markdown exports and Live Preview][exports and Live Preview]] in a disposable
-directory. Review automatic source saves, disposable preview
-filenames and refused cuts.
+directory. Try a narrowed draft, a relative link, an export during
+preview and a refused cut.
 
 Check =markdown=, =aural-provider-markdown=.
 
@@ -114,7 +114,8 @@ Listen to [[file:speech-audit-2.org::*Eshell output in pieces][Eshell output]] a
 Try [[file:speech-audit-2.org::*Eshell history and command references][Eshell history and argument edits]] with a marked draft.
 Listen to [[file:speech-audit-2.org::*GPTel submissions and interrupted replies][GPTel submissions and interrupted replies]] and [[file:speech-audit-2.org::*GPTel review and speech connections][review on two connections]].
 Check [[file:speech-audit-2.org::*Ellama chat and edits][Ellama chat and edits]] and [[file:speech-audit-2.org::*Ellama webpage summaries][webpage summaries]]. Review the
-[[file:speech-audit-2.org::*Ellama completion and recovery][completion and recovery warnings]] with disposable text.
+[[file:speech-audit-2.org::*Ellama completion and recovery][completion and recovery warnings]] with disposable text. Type
+while a replacement is pending, then check a failed reply.
 Check [[file:speech-audit-2.org::*Agent Shell questions and answers][Agent Shell questions and answers]] and [[file:speech-audit-2.org::*Agent Shell session names and focus][session names and focus]] on two outputs.
 Listen to [[file:speech-audit-2.org::*Agent Shell completed replies][completed replies]], [[file:speech-audit-2.org::*Returning to a restored reply][restored history]],
 [[file:speech-audit-2.org::*Agent Shell tools and permission prompts][tools and permissions]], [[file:speech-audit-2.org::*Agent Shell tables and blocks][table review and block navigation]] and
@@ -512,7 +513,11 @@ notation, plots, diagrams, OCR, locations and map search results.
 Listen to [[file:speech-audit-2.org::*Locations, filters and directions][Maps searches and directions]]. Check place
 details, reviews and opening hours separately.
 
-Also check =calendar=, =speak-time=, =todo-mode=, =calc=,
+Listen to [[file:speech-audit-2.org::*Calendar movement and diary entries][Calendar and the diary]], [[file:speech-audit-2.org::*Alarms and appointments][appointments]] and
+[[file:speech-audit-2.org::*Locations and dates in Calendar][sunrise and video searches]]. Use a disposable diary if another
+session could change it.
+
+Also check =speak-time=, =todo-mode=, =calc=,
 =calculator=, =maths=, =gnuplot=, =mermaid=, =ocr=, =omaps=.
 
 ** Media, sound controls and audio marks
