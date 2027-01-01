@@ -61,9 +61,9 @@
       (kill-buffer clock-buffer))))
 
 (ert-deftest emacsvox-world-clock-completion-is-case-insensitive ()
-  "Timezone completion dynamically enables all case-folding controls."
-  (let (observed
-        shell-command)
+  "Read the selected zone once, with case folding in the file prompt."
+  (let ((emacsvox-speak-time-format "%H:%M 100%%")
+        observed spoken)
     (cl-progv '(ido-case-fold) '(outer)
       (cl-letf (((symbol-function 'read-file-name)
                  (lambda (&rest _)
@@ -72,14 +72,38 @@
                           completion-ignore-case
                           (symbol-value 'ido-case-fold)
                           read-file-name-completion-ignore-case))
-                   (expand-file-name
-                    "UTC"
-                    (symbol-value 'emacsvox-speak-zoneinfo-directory))))
-                ((symbol-function 'emacsvox-shell-command)
-                 (lambda (command) (setq shell-command command))))
+                   "UTC0"))
+                ((symbol-function 'current-time) (lambda () 1704067200))
+                ((symbol-function 'tts-speak) (lambda (text) (push text spoken)))
+                ((symbol-function 'emacsvox-icon) #'ignore))
         (call-interactively #'emacsvox-speak-world-clock)))
     (should (equal observed '(t t t)))
-    (should (string-match-p "TZ=.*/UTC" shell-command))))
+    (should (equal spoken '("00:00 100% in UTC0, UTC, +0000")))))
+
+(ert-deftest emacsvox-world-clock-filenames-and-prefixes ()
+  "Read names containing spaces literally and set TZ only for two universal prefixes."
+  (let* ((data (expand-file-name "Australia/Sydney" emacsvox-speak-zoneinfo-directory)))
+    (skip-unless (file-readable-p data))
+    (let* ((original-zone (getenv "TZ"))
+           (dir (make-temp-file "World clock " t))
+           (emacsvox-speak-zoneinfo-directory dir)
+           (zone (expand-file-name "Harbour 100%" dir))
+           (emacsvox-speak-time-format "%H:%M")
+           (process-environment (copy-sequence process-environment)))
+      (unwind-protect
+          (progn
+            (copy-file data zone)
+            (dolist (prefix '(nil (4) 3 - (16)))
+              (let (spoken)
+                (setenv "TZ" "UTC0")
+                (cl-letf (((symbol-function 'current-time) (lambda () 1704067200))
+                          ((symbol-function 'tts-speak) (lambda (text) (push text spoken)))
+                          ((symbol-function 'emacsvox-icon) #'ignore))
+                  (emacsvox-speak-world-clock zone prefix))
+                (should (equal spoken '("11:00 in Harbour 100%, AEDT, +1100")))
+                (should (equal (getenv "TZ") (if (equal prefix '(16)) zone "UTC0"))))))
+        (setenv "TZ" original-zone)
+        (delete-directory dir t)))))
 
 (provide 'emacsvox-display-tests)
 ;;; emacsvox-display-tests.el ends here

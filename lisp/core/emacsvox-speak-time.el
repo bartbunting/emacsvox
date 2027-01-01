@@ -40,7 +40,6 @@
 
 (defvar ido-case-fold)
 (defvar emacsvox-last-message)
-(declare-function emacsvox-shell-command "emacsvox-speak" (command))
 (declare-function emacsvox-speak-line "emacsvox-speak" (&optional arg))
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 (declare-function calendar-cursor-to-nearest-date "cal-move" ())
@@ -84,8 +83,10 @@ See the documentation for function
   "Directory containing timezone data.")
 
 (defun emacsvox-speak-world-clock (zone &optional set)
-  "Display current date and time  for specified zone.
-Optional second arg `set' sets the TZ environment variable as well."
+  "Speak the current date, time and UTC offset in ZONE.
+Choose a file under `emacsvox-speak-zoneinfo-directory' or supply
+a time zone rule from Lisp.  When SET is (16), as with two
+universal prefixes, also use ZONE as the time zone for Emacs."
   (interactive
    (list
     (let ((completion-ignore-case t)
@@ -93,19 +94,18 @@ Optional second arg `set' sets the TZ environment variable as well."
           (read-file-name-completion-ignore-case t))
       (read-file-name "Timezone: " emacsvox-speak-zoneinfo-directory))
     current-prefix-arg))
-  (when (and set
-             (= 16 (car set)))
-    ;; two interactive prefixes from caller
-    (setenv "TZ" zone))
-  (emacsvox-shell-command
-   (format "export TZ=%s; date +\"%s\""
-           zone
-           (concat emacsvox-speak-time-format
-                   (format
-                    " in %s, %%Z, %%z "
-                    (substring
-                     zone
-                     (length emacsvox-speak-zoneinfo-directory)))))))
+  (let* ((now (current-time))
+         (directory (file-name-as-directory
+                     (expand-file-name emacsvox-speak-zoneinfo-directory)))
+         (zone (if (file-name-absolute-p zone) (expand-file-name zone) zone))
+         (name (cond ((string-prefix-p directory zone) (substring zone (length directory)))
+                     ((file-name-absolute-p zone) (file-name-nondirectory zone))
+                     (t zone)))
+         (text (concat (format-time-string emacsvox-speak-time-format now zone)
+                       " in " name (format-time-string ", %Z, %z" now zone))))
+    (when (equal set '(16)) (setenv "TZ" zone))
+    (emacsvox-icon 'open-object)
+    (tts-speak text)))
 
 (defun emacsvox-speak-brief-time ()
   "Time in brief"
@@ -117,9 +117,8 @@ Optional second arg `set' sets the TZ environment variable as well."
 (defun emacsvox-speak-time (&optional world)
   "Speak the time on the main speech stream.
 The reading is also available via \\[emacsvox-view-notifications].
-Optional interactive prefix arg `C-u'invokes world clock.
-Timezone is specified using minibuffer completion.
-Second interactive prefix sets clock to new timezone."
+With one universal prefix, choose a time zone for this reading.
+With two, also set the time zone for Emacs."
   (interactive "P")
 
   (emacsvox-icon 'time)
