@@ -920,8 +920,8 @@
     (let ((ems--interactive-fn-name 'eshell-complete-lisp-symbol)
           (calls 0)
           events)
-      (cl-letf (((symbol-function 'tts-speak)
-                 (lambda (text) (push (list 'speak text) events)))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push (list 'speak text) events)))
                 ((symbol-function 'emacsvox-speak-completions-if-available)
                  (lambda () (push 'completions events))))
         (should
@@ -934,6 +934,34 @@
           'completed)))
       (should (= calls 1))
       (should (equal (nreverse events) '((speak "echo")))))))
+
+(ert-deftest emacsvox-eshell-completion-uses-the-actual-symbol ()
+  "Complete the selected symbol once without reading adjacent input or failed matches."
+  (let ((completion-in-region-function #'completion--in-region)
+        (completion-auto-help nil) (completion-cycle-threshold nil)
+        (completion-styles '(basic)) (completion-ignore-case nil)
+        (minibuffer-message-timeout 0) (emacsvox-speak-messages nil)
+        (calls 0))
+    (cl-letf (((symbol-function 'elisp-completion-at-point)
+               (lambda ()
+                 (cl-incf calls)
+                 (list (1+ (save-excursion (search-backward "("))) (point)
+                       '("PearsHarvest")))))
+      (dolist (name '("Pears" "PearsHarvest" "PearsAbsent"))
+        (with-temp-buffer
+          (insert "Prefix(before)(" name)
+          (overlay-put (make-overlay (1+ (save-excursion (search-backward "(")))
+                                     (point)) 'secret t)
+          (let ((out (emacsvox-test--command-output 'eshell-complete-lisp-symbol)))
+            (if (equal name "Pears")
+                (progn
+                  (should (equal "Prefix(before)(PearsHarvest" (buffer-string)))
+                  (should (string-search "Harvest" (car out)))
+                  (should-not (string-match-p "Prefix\\|before\\|(" (car out)))
+                  (emacsvox-test--check-live-only out "Pears")
+                  (should (= 1 (length (nth 1 out)))))
+              (should-not (string-search "Pears" (car out)))))))
+      (should (= calls 3)))))
 
 (provide 'emacsvox-eshell-tests)
 ;;; emacsvox-eshell-tests.el ends here

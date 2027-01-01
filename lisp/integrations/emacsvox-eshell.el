@@ -603,21 +603,19 @@ An empty Return draws another prompt without advancing the input markers."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
-(defun emacsvox--advice-eshell-complete-lisp-symbol-around
-    (original &rest arguments)
-  "Say what ORIGINAL completed with ARGUMENTS."
-  (ems-with-messages-silenced
-   (let ((interactive-p
-          (ems-interactive-p 'eshell-complete-lisp-symbol))
-         (prior (save-excursion (skip-syntax-backward "^ >") (point))))
-     (let ((result (apply original arguments)))
-       (when interactive-p
-         (if (> (point) prior)
-             (tts-with-punctuations
-              'all
-              (tts-speak (buffer-substring prior (point))))
-           (emacsvox-speak-completions-if-available)))
-       result))))
+(declare-function emacsvox-advice-completion--in-region "emacsvox-advice-completion")
+
+(defun emacsvox--advice-eshell-complete-lisp-symbol-around (original &rest arguments)
+  "Report the symbol completed by ORIGINAL with ARGUMENTS in Eshell."
+  (if (not (eq ems--interactive-fn-name 'eshell-complete-lisp-symbol))
+      (apply original arguments)
+    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (equal (car args) "Making completion list...")
+                  (and outer (funcall outer args result))))))
+      (emacsvox-advice-completion--in-region
+       'eshell-complete-lisp-symbol original arguments t))))
 
 (with-eval-after-load 'em-cmpl
   (advice-add
