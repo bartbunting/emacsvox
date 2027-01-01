@@ -47,6 +47,11 @@
 (declare-function magit-section-hidden "magit-section" (section))
 (declare-function magit-region-values "magit-section" (&optional condition multiple))
 (declare-function magit-diff-scope "magit-diff" (&optional section strict))
+(declare-function magit-diff--file-section "magit-diff" ())
+(declare-function emacsvox-speak--remember-visited-path "emacsvox-speak-status" (source))
+(declare-function emacsvox-speak--protect-path "emacsvox-speak-status" (path &optional basename))
+(declare-function emacsvox-speak--remember-name "emacsvox-speak-status" (source))
+(declare-function emacsvox-speak--copy-path-masks "emacsvox-speak-status" (target source offset))
 
 (defvar emacsvox--message-presenter)
 (defvar emacsvox-speak-messages)
@@ -347,7 +352,7 @@ ICON-PHASE defaults to `before'."
 (defun emacsvox-magit--buffer-summary ()
   "Return a concise voice-preserving summary of the selected buffer."
   (concat
-   (propertize (buffer-name) 'personality 'voice-lighten-medium)
+   (emacsvox-aural--spoken-buffer-name nil 'voice-lighten-medium)
    ", "
    (propertize
     (downcase
@@ -885,8 +890,8 @@ Magit can change a heading's hidden flag even when it has no body."
       (and (boundp 'magit-buffer-revision) magit-buffer-revision)
       "worktree")
      (or
-      (and (boundp 'magit-buffer-file-name) magit-buffer-file-name)
-      (buffer-name)))
+      (emacsvox-magit--blob-path)
+      (emacsvox-aural--spoken-buffer-name)))
     'personality 'voice-annotate)
    (emacsvox-magit--line-content)))
 
@@ -1378,6 +1383,54 @@ Magit still supplies the actual text and runs the normal copy command."
   (let ((value (emacsvox-magit--section-value section 'value))
         (bounds (emacsvox-magit--section-value-bounds section)))
     (if bounds (emacsvox--protect-choice-text value (car bounds) (cdr bounds)) value)))
+
+(defun emacsvox-magit--blob-path ()
+  "Read the path part of the revision buffer name with its marks."
+  (when-let* ((path (bound-and-true-p magit-buffer-file-name)))
+    (let* ((title (emacsvox-aural--source-name nil t))
+           (start (string-search path title)))
+      (if start (substring title start (+ start (length path))) path))))
+
+(defun emacsvox-magit--visit-label (file)
+  "Return the label used to visit FILE from the diff or a previous version."
+  (cond
+   ((and (derived-mode-p 'magit-mode) (fboundp 'magit-diff--file-section))
+    (when-let* ((section (magit-diff--file-section)))
+      (if (equal file (emacsvox-magit--section-value section 'value))
+          (emacsvox-magit--heading-value section)
+        ;; A deletion in a rename can lead to the old path instead.
+        (when-let* (((equal file (emacsvox-magit--section-value section 'source)))
+                    (start (emacsvox-magit--section-value section 'start))
+                    ((<= (point-min) start (point-max))))
+          (save-excursion
+            (goto-char start)
+            (let ((case-fold-search nil))
+              (when (search-forward file (pos-eol) t)
+                (emacsvox--plain-copy-source (match-beginning 0) (point)))))))))
+   (buffer-file-name (emacsvox-speak--protect-path buffer-file-name))
+   (t (emacsvox-magit--blob-path))))
+
+(defun emacsvox-magit--visit-file (original rev file &rest args)
+  "Keep marks on FILE when ORIGINAL visits REV with ARGS."
+  (let* ((label (and (stringp file)
+                     (or (memq ems--interactive-fn-name emacsvox-magit--destination-targets)
+                         (memq ems--interactive-fn-name emacsvox-magit--blob-targets)
+                         (eq ems--interactive-fn-name 'magit-blob-visit-file))
+                     (save-match-data (emacsvox-magit--visit-label file))))
+         (buffer (apply original rev file args)))
+    (when (and (buffer-live-p buffer) (emacsvox-aural--marked-string-p label))
+      (with-current-buffer buffer
+        (when-let* ((path (or buffer-file-name (bound-and-true-p magit-buffer-file-name)))
+                    ((or (equal path label) (string-suffix-p (concat "/" label) path)))
+                    (offset (- (length path) (length label))))
+          (if buffer-file-name
+              (emacsvox-speak--remember-visited-path (concat (substring path 0 offset) label))
+            (let* ((title (emacsvox-aural--source-name nil t))
+                   (start (string-search path title)))
+              (when start
+                (emacsvox-speak--remember-name
+                 (emacsvox-speak--copy-path-masks title label (+ start offset)))))))))
+    buffer))
 
 (declare-function magit-section-ident "ext:magit-section" (section))
 (declare-function magit-get-section "ext:magit-section" (ident &optional root))
@@ -2322,6 +2375,7 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
   (dolist
       (entry
        '((magit-refresh-buffer emacsvox-magit--refresh-status)
+         (magit-find-file-noselect emacsvox-magit--visit-file)
          (magit-describe-section-briefly emacsvox-magit--describe-briefly)
          (magit-describe-section emacsvox-magit--describe-section)
          (magit-setup-buffer-internal
