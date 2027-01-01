@@ -2798,6 +2798,51 @@
     (dolist (call emacsvox-magit-test--calls)
       (should-not (plist-member (plist-get (cdr call) :facts) :vcs-operation)))))
 
+(ert-deftest emacsvox-magit-transient-help-keeps-command-descriptions ()
+  "Menus and actions retain the help Magit supplies through Transient."
+  (dolist (command '(magit-blame magit-blame-addition magit-blame-echo
+                     magit-blame-quit magit-log-refresh magit-diff-refresh
+                     magit-toggle-margin magit-jump-to-unstaged magit-blob-next))
+    (ert-info ((symbol-name command))
+      (let ((first-line (car (split-string (documentation command t) "\n"))))
+        (should (string-match-p "[[:alpha:]]" first-line))
+        (should-not (string-match-p "advice" first-line))))))
+
+(ert-deftest emacsvox-magit-blame-menu-distinguishes-starting-from-choosing ()
+  "Opening the menu is separate from starting Blame or its echo variant."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-transient)
+  (emacsvox-magit-test--with-visit
+    (find-file "sample.txt")
+    (use-local-map (copy-keymap (current-local-map)))
+    (keymap-local-set "<f8>" #'magit-blame)
+    (let ((transient-show-menu t)
+          (transient-history nil) (transient-save-history nil)
+          (transient-values nil) (transient-history-file nil))
+      (pcase-dolist (`(,key ,text ,read-only)
+                     '(("b" "Blaming line additions" t)
+                       ("m" "Entering Magit Blame" nil)))
+        (unwind-protect
+            (let ((menu (emacsvox-test--command-output
+                         (lambda () (interactive) (execute-kbd-macro (kbd "<f8>"))))))
+              (should transient--prefix)
+              (should-not magit-blame-mode)
+              (should (string-search "Show the commits" (car menu)))
+              (should-not (string-search "Entering Magit Blame" (car menu)))
+              (let ((out (emacsvox-test--command-output
+                          (lambda () (interactive) (execute-kbd-macro (kbd key))))))
+                (should magit-blame-mode)
+                (should (eq buffer-read-only read-only))
+                (should (string-search text (car out)))
+                (should (= 1 (length (nth 1 out))))))
+          (when transient--prefix (transient-quit-all))
+          (when magit-blame-mode
+            (with-timeout (5 (ert-fail "Blame did not finish"))
+              (while (or (process-live-p magit-blame-process)
+                         (not (magit-blame-chunk-at (point-min))))
+                (accept-process-output nil 0.05)))
+            (magit-blame-quit)))))))
+
 (ert-deftest emacsvox-magit-real-staging-and-unstaging-identify-files ()
   (emacsvox-magit-test--with-repository
     (write-region "modified\n" nil "sample.txt" nil 'silent)

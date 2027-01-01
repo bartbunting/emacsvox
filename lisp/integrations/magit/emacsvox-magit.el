@@ -1065,9 +1065,11 @@ Present optional MOVEMENT-ICON alongside the chunk."
      'state-change 'close-object)))
 
 (defun emacsvox--advice-magit-blame-after (&rest _)
-  "Present entry into Magit Blame."
-  (emacsvox-magit--present-blame-entry
-   'magit-blame "Entering Magit Blame"))
+  "Present entry when Magit starts Blame directly."
+  (when (and (bound-and-true-p magit-blame-mode)
+             (not (get 'magit-blame 'transient--prefix)))
+    (emacsvox-magit--present-blame-entry
+     'magit-blame "Entering Magit Blame")))
 
 (defun emacsvox-magit--present-blame-entry (target text)
   "Present entry into a blame view through TARGET using TEXT."
@@ -1081,6 +1083,7 @@ Present optional MOVEMENT-ICON alongside the chunk."
 
 (defconst emacsvox-magit--blame-entry-targets
   '((magit-blame-addition "Blaming line additions")
+    (magit-blame-echo "Entering Magit Blame")
     (magit-blame-removal "Blaming line removals")
     (magit-blame-reverse "Blaming line history in reverse"))
   "Additional blame commands and their spoken entry labels.")
@@ -2010,6 +2013,7 @@ Only present the invocation that applies the transient's selected values."
     magit-blob-visit-file
     magit-blame
     magit-blame-addition
+    magit-blame-echo
     magit-blame-removal
     magit-blame-reverse
     magit-diff-show-or-scroll-up
@@ -2449,6 +2453,19 @@ Help restores point only after Magit has finished setting up the view."
       (emacsvox-magit--present-opened-buffer buffer target))
     result))
 
+(defun emacsvox-magit--add-advice (target where function &optional props)
+  "Advise TARGET at WHERE with FUNCTION and PROPS, keeping Transient help."
+  ;; Transient puts its description on the symbol, outside the function.
+  ;; Advice normally reconstructs help from the function alone.
+  (let ((doc (and (or (get target 'transient--prefix)
+                      (get target 'transient--suffix))
+                  (get target 'function-documentation))))
+    (advice-add target where function props)
+    ;; Keep plain text and lazy references to compiled documentation.
+    (when (or (stringp doc)
+              (and (stringp (car-safe doc)) (integerp (cdr doc))))
+      (put target 'function-documentation doc))))
+
 (defun emacsvox-magit--install-advice ()
   "Install advice for the Magit functions that are currently loaded."
   (dolist (target (append emacsvox-magit--staging-targets
@@ -2459,13 +2476,13 @@ Help restores point only after Magit has finished setting up the view."
         (advice-remove target (intern (format "emacsvox--advice-%s-after" target))))
       (let ((function (intern (format "emacsvox--advice-%s-around" target))))
         (unless (advice-member-p function target)
-          (advice-add target :around function '((name . emacsvox)))))))
+          (emacsvox-magit--add-advice target :around function '((name . emacsvox)))))))
   (dolist (target emacsvox-magit--simple-advice-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
       (when (and (fboundp target)
                  (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox))))))
+        (emacsvox-magit--add-advice target :after function '((name . emacsvox))))))
   (when
       (fboundp 'magit-diff-show-or-scroll-up)
     (dolist
@@ -2476,7 +2493,7 @@ Help restores point only after Magit has finished setting up the view."
             emacsvox--advice-magit-diff-show-or-scroll-down-around)))
       (pcase-let ((`(,target ,function) entry))
         (unless (advice-member-p function target)
-          (advice-add
+          (emacsvox-magit--add-advice
            target :around function '((name . emacsvox)))))))
   (dolist (target (append emacsvox-magit--navigation-targets
                           emacsvox-magit--visibility-targets
@@ -2488,7 +2505,7 @@ Help restores point only after Magit has finished setting up the view."
           (and
            (fboundp target)
            (not (advice-member-p function target)))
-        (advice-add target :around function '((name . emacsvox))))))
+        (emacsvox-magit--add-advice target :around function '((name . emacsvox))))))
   (dolist (target emacsvox-magit--copy-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-around" target))))
@@ -2496,7 +2513,7 @@ Help restores point only after Magit has finished setting up the view."
           (and
            (fboundp target)
            (not (advice-member-p function target)))
-        (advice-add target :around function '((name . emacsvox))))))
+        (emacsvox-magit--add-advice target :around function '((name . emacsvox))))))
   (dolist (target emacsvox-magit--destination-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-around" target))))
@@ -2504,7 +2521,7 @@ Help restores point only after Magit has finished setting up the view."
           (and
            (fboundp target)
            (not (advice-member-p function target)))
-        (advice-add target :around function '((name . emacsvox))))))
+        (emacsvox-magit--add-advice target :around function '((name . emacsvox))))))
   (dolist (target emacsvox-magit--browse-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-around" target))))
@@ -2512,7 +2529,7 @@ Help restores point only after Magit has finished setting up the view."
           (and
            (fboundp target)
            (not (advice-member-p function target)))
-        (advice-add target :around function '((name . emacsvox))))))
+        (emacsvox-magit--add-advice target :around function '((name . emacsvox))))))
   (dolist
       (entry
        '((magit-refresh-buffer emacsvox-magit--refresh-status)
@@ -2557,7 +2574,7 @@ Help restores point only after Magit has finished setting up the view."
           (and
            (fboundp target)
            (not (advice-member-p function target)))
-        (advice-add target :around function)))))
+        (emacsvox-magit--add-advice target :around function)))))
 
 (dolist
     (feature
