@@ -80,6 +80,8 @@ Interactive PREFIX arg means toggle  global default value. "
           (default-value 'emacsvox-comint-autospeak)))
    (t (make-local-variable 'emacsvox-comint-autospeak)
       (setq emacsvox-comint-autospeak (not emacsvox-comint-autospeak))))
+  (when (and (derived-mode-p 'comint-mode) (not emacsvox-comint-autospeak))
+    (emacsvox-comint--discard-interrupted-output))
   (when (called-interactively-p 'interactive)
     (emacsvox-comint--present-feedback
      (emacsvox-comint-facts
@@ -291,6 +293,9 @@ Interactive PREFIX toggles the global default and applies it locally."
               (default-value 'emacsvox-comint-output-monitor)))
     (setq emacsvox-comint-output-monitor
           (not emacsvox-comint-output-monitor)))
+  ;; The foreground line is still audible when only monitoring changes.
+  (when (and (derived-mode-p 'comint-mode) (not (emacsvox-comint--automatic-feedback-p)))
+    (emacsvox-comint--discard-interrupted-output))
   (when
       (and
        (boundp 'tts-speaker-process)

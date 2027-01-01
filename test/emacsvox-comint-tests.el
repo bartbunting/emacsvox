@@ -2581,6 +2581,38 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
              (should-not emacsvox-comint--pending-buffer)
              (should-not emacsvox-comint--pending-start))))))))
 
+(ert-deftest emacsvox-comint-disabling-speech-drops-unfinished-output ()
+  "A silent interval must not join two commands or replay old output."
+  (dolist (case '(autospeak monitor foreground))
+    (ert-info ((symbol-name case))
+      (emacsvox-test--with-comint-output
+       'shell-mode nil
+       (lambda ()
+         (let* ((source (current-buffer))
+                (proc (get-buffer-process source))
+                (emacsvox-comint--pending-string-limit 3)
+                (emacsvox-comint-autospeak t)
+                (emacsvox-comint-output-monitor t)
+                (command (if (eq case 'autospeak) 'emacsvox-toggle-comint-autospeak
+                           'emacsvox-toggle-comint-output-monitor))
+                (out (emacsvox-test--command-output
+                      (lambda ()
+                        (interactive)
+                        (save-window-excursion
+                          (with-temp-buffer
+                            (when (eq case 'monitor)
+                              (set-window-buffer (selected-window) (current-buffer)))
+                            (with-current-buffer source
+                              (comint-output-filter proc "Pears")
+                              (funcall command)
+                              (funcall command))))
+                        (comint-output-filter proc "Fresh\nTest $ ")))))
+           (should (string-search "Fresh" (car out)))
+           (if (eq case 'foreground)
+               (should (string-search "PearsFresh" (car out)))
+             (should-not (string-search "Pears" (prin1-to-string out))))
+           (should-not emacsvox-comint--pending-buffer)))))))
+
 (ert-deftest emacsvox-comint-output-checks-folds-when-the-line-is-ready ()
   "A temporary fold can open or close while Comint waits for a newline."
   (dolist (case '(opened closed retained folded-mark secret marked replaced))
