@@ -161,18 +161,35 @@ ALLOW-EMPTY is for attribute lists that can legitimately be empty."
                 (re-search-forward "[^ \t\r\n\0]" nil t)))
     (user-error "XSLT transformation produced no output")))
 
+(defvar emacsvox-xslt--last-errors nil
+  "Last converter error buffer and its character modification tick.")
+
+(defun emacsvox-xslt--error-target ()
+  "Reuse unedited converter diagnostics or reserve a separate buffer name."
+  (let ((previous (car emacsvox-xslt--last-errors)))
+    (if (and (buffer-live-p previous)
+             (with-current-buffer previous
+               (and (not buffer-file-name) (not buffer-read-only)
+                    (not (buffer-narrowed-p))
+                    (equal (cdr emacsvox-xslt--last-errors)
+                           (buffer-chars-modified-tick)))))
+        previous
+      ;; Let the shell create it only if the converter writes diagnostics.
+      (generate-new-buffer-name "*xslt errors*"))))
+
 (defun emacsvox-xslt--convert (command &optional allow-empty)
   "Run COMMAND in a temporary buffer and check the result.
 Use ALLOW-EMPTY for attribute lists.  With an explicit output buffer,
 `shell-command' can return a buffer position instead of the exit code."
-  (let ((inhibit-message t) (emacsvox-speak-messages nil))
-    (emacsvox-xslt--check
-     (shell-command-on-region
-      (point-min) (point-max) command (current-buffer) 'replace
-      (when emacsvox-xslt-keep-errors "*xslt errors*"))
-     allow-empty))
-  (when (and emacsvox-xslt-keep-errors (get-buffer "*xslt errors*"))
-    (bury-buffer "*xslt errors*")))
+  (let* ((inhibit-message t) (emacsvox-speak-messages nil)
+         (target (and emacsvox-xslt-keep-errors (emacsvox-xslt--error-target)))
+         (status (shell-command-on-region
+                  (point-min) (point-max) command (current-buffer) 'replace target)))
+    (when-let* ((errors (and target (get-buffer target))))
+      (with-current-buffer errors
+        (setq emacsvox-xslt--last-errors (cons errors (buffer-chars-modified-tick))))
+      (bury-buffer errors))
+    (emacsvox-xslt--check status allow-empty)))
 
 (defun emacsvox-xslt--transform (xsl start end params no-comment &optional unique)
   "Transform START to END with XSL and PARAMS before replacing the input.

@@ -1720,5 +1720,36 @@
           (should-error (emacsvox-xslt-view-region style 1 (point-max)) :type 'user-error))
         (should (equal previews '("Fruit Pears|Été|A" "Fruit Pears|Été|A")))))))
 
+(ert-deftest emacsvox-xslt-diagnostics-avoid-drafts-and-edited-results ()
+  "Reuse unchanged converter diagnostics without appending to other work."
+  (skip-when (get-buffer "*xslt errors*"))
+  (emacsvox-test--bookshare-render
+   (lambda (_)
+     (let ((draft (get-buffer-create "*xslt errors*"))
+           (emacsvox-xslt-keep-errors t)
+           (emacsvox-xslt--last-errors nil)
+           first)
+       (unwind-protect
+           (progn
+             (with-current-buffer draft (insert "Unrelated work"))
+             (cl-labels ((fail ()
+                           (with-temp-buffer
+                             (insert "Sample")
+                             (should-error (emacsvox-xslt--convert "echo Failed >&2; exit 1")
+                                           :type 'user-error))
+                           (car emacsvox-xslt--last-errors)))
+               (setq first (fail))
+               (should-not (eq first draft))
+               (should (eq first (fail)))
+               (with-current-buffer first
+                 (should (= 2 (how-many "Failed" (point-min) (point-max))))
+                 (erase-buffer)
+                 (insert "My notes"))
+               (should-not (eq first (fail)))
+               (should (equal "My notes" (with-current-buffer first (buffer-string))))
+               (should (equal "Unrelated work" (with-current-buffer draft (buffer-string))))))
+         (dolist (buffer (list draft first (car emacsvox-xslt--last-errors)))
+           (when (buffer-live-p buffer) (kill-buffer buffer))))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here
