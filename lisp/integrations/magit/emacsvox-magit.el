@@ -63,6 +63,7 @@
 (defvar magit-buffer-diff-range)
 (defvar magit-buffer-locked-p)
 (defvar magit-buffer-revision)
+(defvar magit-buffer-revision-oid)
 (defvar magit-blob-mode)
 (defvar magit-diff-fontify-hunk)
 (defvar magit-diff-refine-hunk)
@@ -2315,11 +2316,74 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
           (list :vcs-operation target))
          'navigation 'open-object)))))
 
+(defvar emacsvox-magit--opening-row nil
+  "Commit ID and source row while Magit opens a revision.")
+
+(defvar-local emacsvox-magit--subject-marks nil
+  "Speech ranges for the revisions in this buffer's history.")
+
+;; Magit runs the mode again on every history move, even in the same buffer.
+(put 'emacsvox-magit--subject-marks 'permanent-local t)
+
+(defun emacsvox-magit--commit-row ()
+  "Read the commit row supplying a log or status visit."
+  (when-let* (((derived-mode-p 'magit-log-mode 'magit-status-mode))
+              (section (magit-current-section))
+              ((eq (emacsvox-magit--section-value section 'type) 'commit))
+              (id (emacsvox-magit--section-value section 'value))
+              ((stringp id)))
+    (cons id (emacsvox--protect-choice-text
+              (buffer-substring-no-properties (pos-bol) (pos-eol)) (pos-bol) (pos-eol)))))
+
+(defun emacsvox-magit--subject-start ()
+  "Return the position of the subject in the current revision."
+  (when-let* (((derived-mode-p 'magit-revision-mode))
+              ((bound-and-true-p magit-root-section))
+              (section (magit-get-section '((commit-message) (commitbuf))))
+              (start (emacsvox-magit--section-value section 'start))
+              ((<= (point-min) start (point-max))))
+    start))
+
+(defun emacsvox-magit--restore-subject ()
+  "Apply marks from the matching commit to its subject and later revisits."
+  (when-let* ((id (bound-and-true-p magit-buffer-revision-oid))
+              (start (emacsvox-magit--subject-start)))
+    (save-excursion
+      (goto-char start)
+      (let* ((size (- (pos-eol) start))
+             (row (cdr emacsvox-magit--opening-row))
+             (key (cons id size))
+             (ranges (cdr (assoc key emacsvox-magit--subject-marks))))
+        (when (and row (> size 0) (string-prefix-p (car emacsvox-magit--opening-row) id)
+                   (string-suffix-p (buffer-substring-no-properties start (pos-eol)) row))
+          (pcase-dolist (`(,from ,to ,props) (object-intervals (substring row (- size))))
+            (let ((mask (plist-get props 'emacsvox-aural--password-source))
+                  (mute (emacsvox-aural-voice-inaudible-p (plist-get props 'personality))))
+              (when (or mask mute)
+                (cl-pushnew (list from to mask mute) ranges :test #'equal)))))
+        (when ranges
+          ;; Save only the ranges.  Use the full ID because a branch can
+          ;; change commits.  Limit the list as Magit does for history.
+          (setf (alist-get key emacsvox-magit--subject-marks nil nil #'equal) ranges)
+          (when-let* ((tail (nthcdr 30 emacsvox-magit--subject-marks))) (setcdr tail nil))
+          (pcase-dolist (`(,from ,to ,mask ,mute) ranges)
+            (when mask (emacsvox--protect-yanked-range (+ start from) (+ start to) mask t))
+            (when mute
+              (with-silent-modifications
+                (put-text-property (+ start from) (+ start to) 'personality 'inaudible)))))))))
+
+(defun emacsvox-magit--refresh-revision (original &rest args)
+  "Keep marks when ORIGINAL draws the revision with ARGS."
+  (prog1 (apply original args)
+    (emacsvox-magit--restore-subject)))
+
 (defun emacsvox--advice-magit-setup-buffer-internal-around
     (original &rest arguments)
   "Present a fully refreshed Magit view created through the setup boundary."
   (let* ((target ems--interactive-fn-name)
          (emacsvox-magit--setting-up-buffer t)
+         (emacsvox-magit--opening-row
+          (and (eq (car arguments) 'magit-revision-mode) (emacsvox-magit--commit-row)))
          (buffer (apply original arguments)))
     (when
         (and
@@ -2412,6 +2476,7 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
       (entry
        '((magit-refresh-buffer emacsvox-magit--refresh-status)
          (magit-find-file-noselect emacsvox-magit--visit-file)
+         (magit-revision-refresh-buffer emacsvox-magit--refresh-revision)
          (magit-describe-section-briefly emacsvox-magit--describe-briefly)
          (magit-describe-section emacsvox-magit--describe-section)
          (magit-setup-buffer-internal
