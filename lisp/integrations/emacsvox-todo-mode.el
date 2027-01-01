@@ -114,6 +114,29 @@ Todo builds one string for all marked tasks in their original order."
 (dolist (command '(todo-set-item-priority todo-item-done todo-move-item))
   (advice-add command :around #'emacsvox-todo--relocate))
 
+(defun emacsvox-todo--archive-marks ()
+  "Keep archive marks local to the file, as in an ordinary Todo buffer."
+  (setq-local todo-categories-with-marks nil))
+
+(add-hook 'todo-archive-mode-hook #'emacsvox-todo--archive-marks)
+
+(defun emacsvox-todo--unarchive (original &rest args)
+  "Retire the category's marks when ORIGINAL restores its items with ARGS."
+  (if (not (eq major-mode 'todo-archive-mode))
+      (apply original args)
+    (let* ((archive (current-buffer))
+           (category (todo-current-category))
+           (before (todo-get-count 'done)))
+      (prog1 (apply original args)
+        (when (buffer-live-p archive)
+          (with-current-buffer archive
+            (when (or (not (assoc category todo-categories))
+                      (< (todo-get-count 'done category) before))
+              (setq todo-categories-with-marks
+                    (assoc-delete-all category todo-categories-with-marks)))))))))
+
+(advice-add 'todo-unarchive-items :around #'emacsvox-todo--unarchive)
+
 (defun emacsvox-todo--check-categories (&rest _)
   "Stop before Todo cycles through an entire file of archived categories."
   (when (and todo-skip-archived-categories

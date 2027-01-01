@@ -56,7 +56,11 @@
   (let* ((todo-directory (file-name-as-directory (make-temp-file "emacsvox-todo" t)))
          (file (expand-file-name "Tasks.todo" todo-directory))
          (todo-global-current-todo-file file)
-         (todo-files-function (lambda (&rest _) (list file)))
+         (archive (expand-file-name "Tasks.toda" todo-directory))
+         (todo-archives nil)
+         (todo-files-function
+          (lambda (&optional archived &rest _)
+            (if archived (and (file-exists-p archive) (list archive)) (list file))))
          (todo-skip-archived-categories nil)
          (todo-highlight-item nil)
          (todo-show-first 'first)
@@ -89,10 +93,11 @@
           (todo-category-select)
           (goto-char (point-min))
           (funcall function))
-      (when (buffer-live-p buffer)
-        (with-current-buffer buffer
-          (set-buffer-modified-p nil)
-          (kill-buffer)))
+      (dolist (visiting (list buffer (get-file-buffer archive)))
+        (when (buffer-live-p visiting)
+          (with-current-buffer visiting
+            (set-buffer-modified-p nil)
+            (kill-buffer))))
       (delete-directory todo-directory t))))
 
 (ert-deftest emacsvox-todo-navigation-stops-if-every-category-is-skipped ()
@@ -224,5 +229,46 @@
              (should (= (count-matches "Ripe" (point-min) (point-max))
                         (cond (omit 0) (marked 2) (t 1))))
              (emacsvox-todo-test--check-items (if marked 1 0)))))))))
+
+(defun emacsvox-todo-test--show-pair ()
+  "Complete two tasks and place point on the first completed task."
+  (todo-toggle-mark-item 2)
+  (todo-item-done)
+  (todo-toggle-view-done-items)
+  (goto-char (point-min))
+  (re-search-forward todo-done-string-start))
+
+(defun emacsvox-todo-test--archive (all)
+  "Archive completed tasks with prefix ALL and visit the first archived task."
+  (let ((archive (concat (file-name-sans-extension buffer-file-name) ".toda")))
+    (cl-letf (((symbol-function 'todo-y-or-n-p) (lambda (&rest _) t)))
+      (emacsvox-test--command-output #'todo-archive-done-item all))
+    (switch-to-buffer (get-file-buffer archive))
+    (goto-char (point-min))
+    (re-search-forward todo-done-string-start)))
+
+(ert-deftest emacsvox-todo-archive-marks-expire-with-the-items ()
+  "After restoring one marked item, restore the next item without marking it."
+  (let ((todo-categories-with-marks nil))
+    (emacsvox-todo-test--with-file
+     '(("Orchard" "Pears" "Apples" "Plums"))
+     (lambda ()
+       (let ((source (current-buffer)))
+         (emacsvox-todo-test--show-pair)
+         (emacsvox-todo-test--archive '(4))
+         (let ((archive (current-buffer)))
+           (todo-toggle-mark-item 1)
+           (should-not (default-value 'todo-categories-with-marks))
+           (emacsvox-test--command-output #'todo-unarchive-items)
+           (should (eq source (current-buffer)))
+           (should (= 1 (todo-get-count 'done)))
+           (switch-to-buffer archive)
+           (should-not todo-categories-with-marks)
+           (goto-char (point-min))
+           (re-search-forward todo-done-string-start)
+           (emacsvox-test--command-output #'todo-unarchive-items)
+           (should (eq source (current-buffer)))
+           (should (= 2 (todo-get-count 'done)))
+           (should (zerop (todo-get-count 'archived)))))))))
 
 (provide 'emacsvox-todo-mode-tests)
