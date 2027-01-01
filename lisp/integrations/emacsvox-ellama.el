@@ -175,7 +175,7 @@ Distinguish repeated words by their order within the selection."
              (setq reset (emacsvox-ellama--reset-fragment start limit before)))))))
     reset))
 
-(defun emacsvox-ellama--inserter (original buffer position filter)
+(defun emacsvox-ellama--marked-inserter (original buffer position filter)
   "Keep marks on words retained by an Ellama edit in BUFFER at POSITION.
 Run the inserter built by ORIGINAL with its normal FILTER.  A stream
 can keep the first letters of a word and insert only the remaining
@@ -198,6 +198,46 @@ letters, so restore marks on the complete word after each update."
                     (when (<= (point-min) beg end (point-max))
                       (setq reset (emacsvox-ellama--protect-edit marks beg end)))))))))
       insert-text)))
+
+(defvar emacsvox-ellama--edit-ticks (make-hash-table :test #'eq :weakness 'key)
+  "Last known edit in each interactive replacement.
+Ellama passes the same filter and error callbacks to subsequent
+requests.  Keep a shared buffer and tick for the lifetime of those
+callbacks, without storing the selected text.")
+
+(defun emacsvox-ellama--intervening-edit-p (state)
+  "Return non-nil if something outside this request changed STATE's buffer."
+  (and (cdr state) (buffer-live-p (car state))
+       (/= (cdr state) (buffer-modified-tick (car state)))))
+
+(defun emacsvox-ellama--inserter (original buffer position filter)
+  "Count only this request's insertions in BUFFER at POSITION.
+Wrap the inserter built by ORIGINAL with FILTER."
+  (let ((insert-text (emacsvox-ellama--marked-inserter original buffer position filter))
+        (state (gethash filter emacsvox-ellama--edit-ticks)))
+    (if (not (and state (eq (car state) (get-buffer buffer))))
+        insert-text
+      (lambda (text)
+        ;; Once we see an outside edit, later chunks must not hide it.
+        (let ((ours (not (emacsvox-ellama--intervening-edit-p state))))
+          (prog1 (funcall insert-text text)
+            (when (and ours (buffer-live-p (car state)))
+              (setcdr state (buffer-modified-tick (car state))))))))))
+
+(defvar ellama-undo-on-error)
+
+(defun emacsvox-ellama--error-handler (original buffer callback &rest args)
+  "Protect later edits before Ellama rolls back a replacement in BUFFER.
+Run the handler built by ORIGINAL with CALLBACK and ARGS unchanged."
+  (let ((handler (apply original buffer callback args))
+        (state (gethash callback emacsvox-ellama--edit-ticks)))
+    (if (not (and state (eq (car state) (get-buffer buffer))))
+        handler
+      (lambda (&rest error-args)
+        (if (emacsvox-ellama--intervening-edit-p state)
+            (with-current-buffer buffer
+              (let ((ellama-undo-on-error nil)) (apply handler error-args)))
+          (apply handler error-args))))))
 
 (defconst emacsvox-ellama--edit-commands
   '(ellama-change ellama-code-add ellama-code-complete ellama-code-edit
@@ -241,7 +281,6 @@ letters, so restore marks on the complete word after each update."
 
 (defvar ellama--change-group)
 (defvar ellama--request-context)
-(defvar ellama-undo-on-error)
 (defvar emacsvox--secret-overlays)
 (declare-function ellama--request-context-add-cancel-function "ext:ellama" (context function))
 (declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice" (start end &optional released))
@@ -251,7 +290,8 @@ letters, so restore marks on the complete word after each update."
   (when (and at-end (= (point) beg) (eq (mark t) beg))
     (goto-char end))
   (pcase-dolist (`(,overlay ,start ,end ,token) overlays)
-    (when (and (eq (overlay-buffer overlay) (current-buffer))
+    (when (and (or (eq (overlay-buffer overlay) (current-buffer))
+                   (and (not (overlay-buffer overlay)) (overlay-get overlay 'evaporate)))
                (<= (point-min) start end (point-max)))
       (move-overlay overlay start end)
       (when token (emacsvox--refresh-overlay-secrets start end token)))))
@@ -271,7 +311,7 @@ original selection when Ellama has already restored it.  Warn on ORIGIN."
                                        (alist-get ov (bound-and-true-p emacsvox--secret-overlays)))))
                (initial (bound-and-true-p ellama--change-group))
                (at-end (and (region-active-p) (= (point) end) (= (mark) beg))))
-    (let (group undo tick started)
+    (let ((state (cons buffer nil)) group undo tick started)
       (cl-labels
           ((deleted (start limit old)
              (when (and (not group) (= start limit beg) (= old (- end beg))
@@ -280,8 +320,9 @@ original selection when Ellama has already restored it.  Warn on ORIGIN."
                         (not (eq initial ellama--change-group)))
                (setq group ellama--change-group undo buffer-undo-list
                      ;; A new privacy mark can matter even if the words are unchanged.
-                     tick (buffer-modified-tick))))
-           (recover (&optional failed)
+                     tick (buffer-modified-tick))
+               (setcdr state tick)))
+           (recover (&optional outcome)
              (when (and group (buffer-live-p buffer))
                (with-current-buffer buffer
                  (when (eq group (bound-and-true-p ellama--change-group))
@@ -297,21 +338,31 @@ original selection when Ellama has already restored it.  Warn on ORIGIN."
                        (emacsvox-ellama--callback
                         origin #'emacsvox-ellama--warn "No replacement. Original text restored"))
                       ;; Ellama can undo its own edit on a provider error.
-                      ((and failed (bound-and-true-p ellama-undo-on-error)
+                      ((and (eq outcome 'failed) (bound-and-true-p ellama-undo-on-error)
                             (<= end (point-max))
                             (equal before (secure-hash 'sha256
                                                        (buffer-substring-no-properties beg end))))
-                       (emacsvox-ellama--restore-selection beg end at-end overlays))))))
+                       (emacsvox-ellama--restore-selection beg end at-end overlays))
+                      ((and (not (eq outcome 'complete))
+                            (emacsvox-ellama--intervening-edit-p state))
+                       (emacsvox-ellama--callback
+                        origin #'emacsvox-ellama--warn
+                        "Later edits kept. Review the original selection"))))))
                (setq group nil undo nil overlays nil))))
         (unwind-protect
-            (let ((after-change-functions (cons #'deleted after-change-functions)))
+            (let ((after-change-functions (cons #'deleted after-change-functions))
+                  (report (lambda (reason)
+                            (recover 'failed)
+                            (if failure (funcall failure reason)
+                              (error "Error calling the LLM: %s" reason)))))
+              (puthash (plist-get args :filter) state emacsvox-ellama--edit-ticks)
+              (puthash report state emacsvox-ellama--edit-ticks)
               (prog1
                   (apply original prompt
-                         :on-done (lambda (text) (recover) (funcall done text))
-                         :on-error (lambda (reason)
-                                     (recover t)
-                                     (if failure (funcall failure reason)
-                                       (error "Error calling the LLM: %s" reason)))
+                         :on-done (lambda (text)
+                                    (recover (and (not (string-empty-p (or text ""))) 'complete))
+                                    (funcall done text))
+                         :on-error report
                          args)
                 (setq started t)
                 (when (and group (bound-and-true-p ellama--request-context)
@@ -489,6 +540,9 @@ original selection when Ellama has already restored it.  Warn on ORIGIN."
   (when (and (fboundp 'ellama--insert)
              (not (advice-member-p #'emacsvox-ellama--inserter 'ellama--insert)))
     (advice-add 'ellama--insert :around #'emacsvox-ellama--inserter))
+  (when (and (fboundp 'ellama--error-handler)
+             (not (advice-member-p #'emacsvox-ellama--error-handler 'ellama--error-handler)))
+    (advice-add 'ellama--error-handler :around #'emacsvox-ellama--error-handler))
   (when (and (fboundp 'ellama-summarize-webpage)
              (not (advice-member-p #'emacsvox-ellama--summarize-webpage
                                    'ellama-summarize-webpage)))
