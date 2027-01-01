@@ -81,5 +81,56 @@
                   (should-not (string-match-p "Mute\\|Fold\\|Apricots" spoken))))
             (kill-buffer emacsvox-notifications-buffer)))))))
 
+(ert-deftest emacsvox-gptel-rereads-only-the-remaining-response ()
+  "Keep drafts outside either edge, honour narrowing and handle deletion."
+  (let ((emacsvox-gptel--last-response-buffer nil)
+        (emacsvox-gptel--last-response-start nil)
+        (emacsvox-gptel--last-response-end nil)
+        (emacsvox-speak-messages nil))
+    (cl-labels ((read-answer ()
+                  (let ((before (point)) (buffer (current-buffer))
+                        (wire (car (emacsvox-test--command-output
+                                    #'emacsvox-gptel-speak-response))))
+                    (should (eq buffer (current-buffer)))
+                    (should (= before (point)))
+                    wire)))
+      (with-temp-buffer
+        (insert "Prompt\n")
+        (let ((start (point)))
+          (insert "Apple Pears")
+          (cl-letf (((symbol-function 'emacsvox-pip) #'ignore))
+            (emacsvox-test--command-output
+             (lambda () (interactive) (emacsvox-gptel-post-response start (point-max))))
+            ;; An empty callback after a failed request is not another answer.
+            (let ((out (emacsvox-test--command-output
+                        (lambda ()
+                          (interactive)
+                          (emacsvox-gptel-post-response (point) (point))
+                          (emacsvox-gptel-post-response (make-marker) nil)))))
+              (should-not (cadr out))))
+          (insert " Draft")
+          (goto-char start)
+          (insert "New question ")
+          (let ((beg (point)))
+            (goto-char (point-min))
+            (insert "Intro ")
+            (cl-incf beg 6)
+            (let ((wire (with-temp-buffer (read-answer))))
+              (should (string-search "Apple Pears" wire))
+              (should-not (string-match-p "Prompt\\|Draft\\|question" wire)))
+            (save-restriction
+              (narrow-to-region (+ beg 6) (point-max))
+              (let ((wire (read-answer)))
+                (should (string-search "Pears" wire))
+                (should-not (string-match-p "Apple\\|Draft" wire))))
+            (save-restriction
+              (narrow-to-region (point-min) beg)
+              (should-not (string-match-p "Apple\\|Prompt\\|question" (read-answer))))
+            (delete-region beg (+ beg 11))
+            (goto-char beg)
+            (insert "Unrelated")
+            (should-not (string-match-p "Draft\\|Unrelated\\|question" (read-answer))))))
+      (should-not (string-match-p "Apple\\|Pears\\|Draft" (read-answer))))))
+
 (provide 'emacsvox-gptel-tests)
 ;;; emacsvox-gptel-tests.el ends here

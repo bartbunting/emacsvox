@@ -134,13 +134,31 @@
   "Provide streaming tick feedback during response generation."
   (emacsvox-icon 'tick-tick))
 
+(defun emacsvox-gptel--position (position)
+  "Return POSITION only when it belongs to the current buffer."
+  (cond
+   ((integerp position) position)
+   ((and (markerp position) (eq (marker-buffer position) (current-buffer)))
+    (marker-position position))))
+
+(defun emacsvox-gptel--response-text (start end)
+  "Read the accessible portion of a response from START to END."
+  (when-let* ((beg (emacsvox-gptel--position start))
+              (limit (emacsvox-gptel--position end))
+              ((<= 1 beg limit (1+ (buffer-size))))
+              (from (max (point-min) beg))
+              (to (min (point-max) limit))
+              ((< from to)))
+    (emacsvox-aural-source-substring from to)))
+
 (defun emacsvox-gptel-post-response (start end)
   "Announce completion and speak response between START and END."
-  (setq emacsvox-gptel--last-response-start start
-        emacsvox-gptel--last-response-end end
-        emacsvox-gptel--last-response-buffer (current-buffer))
-  (emacsvox-icon 'task-done)
-  (let ((text (emacsvox-aural-source-substring start end)))
+  (when-let* ((text (emacsvox-gptel--response-text start end)))
+    ;; Insertions at either boundary belong to the surrounding conversation.
+    (setq emacsvox-gptel--last-response-start (copy-marker start t)
+          emacsvox-gptel--last-response-end (copy-marker end nil)
+          emacsvox-gptel--last-response-buffer (current-buffer))
+    (emacsvox-icon 'task-done)
     ;; Piper receives plain text, so apply folds and mutes before dispatch.
     (emacsvox-pip (if (featurep 'pip) (tts--audible-preview-text text) text))))
 
@@ -150,17 +168,14 @@
 (defun emacsvox-gptel-speak-response ()
   "Re-read the last gptel response."
   (interactive)
-  (cond
-   ((and emacsvox-gptel--last-response-buffer
-         (buffer-live-p emacsvox-gptel--last-response-buffer)
-         emacsvox-gptel--last-response-start
-         emacsvox-gptel--last-response-end)
-    (with-current-buffer emacsvox-gptel--last-response-buffer
-      (tts-speak
-       (emacsvox-aural-source-substring
-        emacsvox-gptel--last-response-start
-        emacsvox-gptel--last-response-end))))
-   (t (message "No gptel response to speak"))))
+  (if-let* ((buffer emacsvox-gptel--last-response-buffer)
+            ((buffer-live-p buffer))
+            (text (with-current-buffer buffer
+                    (emacsvox-gptel--response-text
+                     emacsvox-gptel--last-response-start
+                     emacsvox-gptel--last-response-end))))
+      (with-current-buffer buffer (tts-speak text))
+    (message "No gptel response to speak")))
 
 ;;;  Setup:
 
