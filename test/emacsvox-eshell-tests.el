@@ -29,12 +29,6 @@
 
 (defconst emacsvox-test--eshell-selection-after-targets
   '(eshell
-    eshell-next-input
-    eshell-previous-input
-    eshell-next-matching-input
-    eshell-previous-matching-input
-    eshell-next-matching-input-from-input
-    eshell-previous-matching-input-from-input
     eshell-next-prompt
     eshell-previous-prompt
     eshell-forward-matching-input
@@ -44,8 +38,7 @@
     eshell-insert-envvar
     eshell-forward-argument
     eshell-backward-argument
-    eshell-copy-old-input
-    eshell-get-next-from-history)
+    eshell-copy-old-input)
   "Eshell selection and movement commands with direct after advice.")
 
 (defconst emacsvox-test--eshell-editing-advice
@@ -74,23 +67,59 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-eshell-history-feedback-is-target-aware ()
-  "Only matching interactive Eshell history movement gives feedback."
-  (let ((ems--interactive-fn-name 'eshell-next-input)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'eshell-skip-prompt)
-               (lambda () (push 'skip-prompt events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest arguments)
-                 (push (cons 'line arguments) events))))
-      (emacsvox--advice-eshell-previous-input-after)
-      (emacsvox--advice-eshell-next-input-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) skip-prompt (line 1))))))
+(ert-deftest emacsvox-eshell-history-reads-the-whole-recalled-command ()
+  "Read the final match across lines, including any suffix Eshell keeps."
+  (with-temp-buffer
+    (emacsvox-test--eshell-output "")
+    (setq-local eshell-history-ring (make-ring 4) eshell-history-index nil
+                eshell-save-history-index nil voice-lock-mode t)
+    (eshell-put-history (concat "echo Apple\n" (propertize "Pears" 'secret t)
+                                " " (propertize "Mute" 'personality 'inaudible)))
+    (eshell-put-history "echo Lime")
+    (let* ((emacsvox-speak-messages t) (inhibit-message nil)
+           (out (emacsvox-test--command-output 'eshell-previous-input nil 2))
+           (wire (car out)))
+      (should (= 1 (length (nth 1 out))))
+      (should (string-search "select-object" wire))
+      (should (string-search "Apple" wire))
+      (emacsvox-test--check-live-only out "Pears")
+      (should-not (string-match-p "Mute\\|Draft\\|Test\\|Lime\\|History item" wire)))
+    (delete-region eshell-last-output-end (point-max))
+    (insert "echo Trailing")
+    (goto-char (+ 5 eshell-last-output-end))
+    (let* ((last-command nil)
+           (out (emacsvox-test--command-output 'eshell-previous-matching-input-from-input 2))
+           (input (buffer-substring-no-properties eshell-last-output-end (point-max))))
+      (should (= 1 (length (nth 1 out))))
+      (should (string-search "Apple" (car out)))
+      (emacsvox-test--check-live-only out "Pears")
+      (should (eq (and (string-search "Trailing" input) t)
+                  (and (string-search "Trailing" (car out)) t))))
+    (let ((emacsvox-speak-messages nil))
+      (should-not (nth 1 (emacsvox-test--command-output
+                          (lambda () (interactive) (eshell-next-input 1))))))))
+
+(ert-deftest emacsvox-eshell-next-history-reports-only-the-result ()
+  "Announce an unavailable recall once without a paste sound or stale input."
+  (with-temp-buffer
+    (emacsvox-test--eshell-output "")
+    (setq-local eshell-history-ring (make-ring 4) eshell-history-index nil
+                eshell-save-history-index nil)
+    (eshell-put-history "echo Apple\necho Lime")
+    (dolist (messages '(nil t))
+      (let* ((emacsvox-speak-messages messages) (inhibit-message nil)
+             (out (emacsvox-test--command-output 'eshell-get-next-from-history)))
+        (should (string-search "No previous history command" (car out)))
+        (should-not (string-match-p "yank-object\\|Draft" (car out)))
+        (should (= 1 (length (nth 1 out))))))
+    (setq-local eshell-save-history-index 0)
+    (let ((out (emacsvox-test--command-output 'eshell-get-next-from-history)))
+      (should (= 1 (length (nth 1 out))))
+      (dolist (token '("yank-object" "Apple" "Lime"))
+        (should (string-search token (car out))))
+      (should-not (string-match-p "Test\\|Draft" (car out))))
+    (setq-local eshell-history-ring (make-ring 4))
+    (should-error (emacsvox-test--command-output 'eshell-next-input))))
 
 (ert-deftest emacsvox-eshell-copy-input-keeps-the-original-marks ()
   "Read only the copied input and leave the draft and command text alone."

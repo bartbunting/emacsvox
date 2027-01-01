@@ -40,6 +40,8 @@
 (defvar eshell-last-output-end)
 (defvar eshell-last-output-start)
 (defvar eshell-history-index)
+(defvar eshell-save-history-index)
+(defvar emacsvox--message-presenter)
 (defvar eshell--stored-incomplete-input)
 (defvar eat-terminal)
 (defvar emacsvox-eat--eshell-output-owned-p)
@@ -243,32 +245,54 @@ Take voices, folds and any new protection from the completed line."
           (emacsvox--restore-inserted-voices start (point-max) draft)
           (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords draft)))))))
 
+(defun emacsvox-eshell--history (target original &rest args)
+  "Read the input recalled by interactive TARGET after ORIGINAL runs with ARGS."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let* ((next (eq target 'eshell-get-next-from-history))
+           (missing (and next (null eshell-save-history-index)))
+           (source (current-buffer))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (arguments result)
+              (or (and (eq source (current-buffer))
+                       (member (car arguments)
+                               '("History item: %d" "No previous history command")))
+                  (and outer (funcall outer arguments result))))))
+      (prog1 (apply original args)
+        ;; A prefix search can leave part of the input after point.
+        (let ((text (if missing "No previous history command"
+                      (emacsvox-aural-source-substring eshell-last-output-end (point-max))))
+              (options
+               (list :module 'eshell :occasion 'navigation
+                     :facts (if missing
+                                '(:role command-interaction :command-interaction-kind shell
+                                  :command-operation history-navigation
+                                  :events (operation-failed))
+                              '(:role command-input :command-interaction-kind shell
+                                :command-input-origin history
+                                :command-operation history-navigation
+                                :events (focus-entered)))
+                     :compatibility-actions
+                     (unless missing
+                       (list (emacsvox-aural-compatibility-icon
+                              (if next 'yank-object 'select-object))))
+                     :delivery-policy 'replaceable :replacement-key 'eshell-history
+                     :interruption-policy 'lane)))
+          (if (string-empty-p text)
+              (apply #'emacsvox-aural-submit-actions options)
+            (apply #'emacsvox-aural-submit text options)))))))
+
 (with-eval-after-load 'em-hist
   (when (fboundp 'eshell-goto-history)
     (advice-add 'eshell-goto-history :around #'emacsvox-eshell--save-draft
                 '((name . emacsvox))))
-  (cl-loop
-   for target in
-   '(
-     eshell-next-input eshell-previous-input
-     eshell-next-matching-input eshell-previous-matching-input
-     eshell-next-matching-input-from-input
-     eshell-previous-matching-input-from-input)
-   for function =
-   (intern (format "emacsvox--advice-%s-after" target))
-   do
-   (eval
-    `(progn
-       (defun ,function (&rest _)
-         "Cue and speak after interactive Eshell input-history movement."
-         (when (ems-interactive-p ',target)
-           (emacsvox-icon 'select-object)
-           (save-excursion
-             (beginning-of-line)
-             (eshell-skip-prompt)
-             (emacsvox-speak-line 1))))
-       (advice-add
-        ',target :after #',function '((name . emacsvox)))))))
+  (dolist (target '(eshell-next-input eshell-previous-input
+                    eshell-next-matching-input eshell-previous-matching-input
+                    eshell-next-matching-input-from-input
+                    eshell-previous-matching-input-from-input
+                    eshell-get-next-from-history))
+    (advice-add target :around (apply-partially #'emacsvox-eshell--history target)
+                '((name . emacsvox)))))
 
 ;;;   advice em-ls
 
@@ -629,19 +653,6 @@ An empty Return draws another prompt without advancing the input markers."
  'eshell-copy-old-input :after
  #'emacsvox--advice-eshell-copy-old-input-after
  '((name . emacsvox)))
-
-(defun emacsvox--advice-eshell-get-next-from-history-after (&rest _)
-  "Speak what was inserted."
-  (when (ems-interactive-p 'eshell-get-next-from-history)
-    (let ((start (save-excursion (beginning-of-line) (point))))
-      (emacsvox-icon 'yank-object)
-      (emacsvox-speak-region start (point)))))
-
-(with-eval-after-load 'em-hist
-  (advice-add
-   'eshell-get-next-from-history :after
-   #'emacsvox--advice-eshell-get-next-from-history-after
-   '((name . emacsvox))))
 
 (provide 'emacsvox-eshell)
 
