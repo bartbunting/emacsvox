@@ -48,6 +48,8 @@
 (declare-function magit-region-values "magit-section" (&optional condition multiple))
 (declare-function magit-diff-scope "magit-diff" (&optional section strict))
 (declare-function magit-diff--file-section "magit-diff" ())
+(declare-function magit-diff--hunk-section "magit-diff" ())
+(declare-function magit-diff-on-removed-line-p "magit-diff" ())
 (declare-function emacsvox-speak--remember-visited-path "emacsvox-speak-status" (source))
 (declare-function emacsvox-speak--protect-path "emacsvox-speak-status" (path &optional basename))
 (declare-function emacsvox-speak--remember-name "emacsvox-speak-status" (source))
@@ -1254,25 +1256,59 @@ SCROLL-FUNCTION is nil for a command that only displays a revision."
     magit-add-change-log-entry-other-window)
   "Magit commands that select a non-Magit destination buffer.")
 
-(defun emacsvox-magit--selected-destination-content ()
-  "Return a summary and current line for the selected destination."
+(defun emacsvox-magit--visited-row (worktree)
+  "Read the diff row used for a visit to a blob or the WORKTREE."
+  (when-let* ((hunk (magit-diff--hunk-section))
+              (start (emacsvox-magit--section-value hunk 'content))
+              (end (emacsvox-magit--section-value hunk 'end))
+              ((<= (point-min) start end (point-max)))
+              ((not (emacsvox-magit--section-value hunk 'combined))))
+    (let ((old (and (not worktree) (magit-diff-on-removed-line-p))))
+      (save-excursion
+        ;; A heading leads to the first change.  On the new side,
+        ;; deleted lines don't count toward the destination line.
+        (when (< (point) start)
+          (goto-char start)
+          (re-search-forward "^[-+]" end 'move))
+        (beginning-of-line)
+        (unless old
+          (while (and (< (point) end) (eq (char-after) ?-)) (forward-line)))
+        (when (and (< (point) end) (memq (char-after) '(?+ ?- ?\s)))
+          (forward-char)
+          (emacsvox--protect-choice-text
+           (buffer-substring-no-properties (point) (pos-eol)) (point) (pos-eol)))))))
+
+(defun emacsvox-magit--selected-destination-content (&optional origin)
+  "Read the destination, carrying marks from a matching row at ORIGIN."
   (with-current-buffer (window-buffer (selected-window))
-    (concat
-     (emacsvox-magit--buffer-summary)
-     ". "
-     (emacsvox-magit--line-content))))
+    (let ((line (emacsvox-magit--line-content))
+          (worktree buffer-file-name))
+      (when-let* (((buffer-live-p origin))
+                  (row (with-current-buffer origin
+                         (save-match-data (emacsvox-magit--visited-row worktree))))
+                  ((= (length row) (- (pos-eol) (pos-bol))))
+                  ((string-prefix-p row line)))
+        (setq line (emacsvox-speak--copy-path-masks line row 0))
+        (pcase-dolist (`(,start ,end ,props) (object-intervals row))
+          (when (emacsvox-aural-voice-inaudible-p (plist-get props 'personality))
+            (put-text-property start end 'personality 'inaudible line))))
+      (concat (emacsvox-magit--buffer-summary) ". " line))))
 
 (defun emacsvox-magit--call-destination-command
     (original target arguments)
   "Call destination command ORIGINAL for TARGET with ARGUMENTS."
   (if (not (eq ems--interactive-fn-name target))
       (apply original arguments)
-    (let ((result (apply original arguments)))
+    (let ((origin (and (derived-mode-p 'magit-mode)
+                       (fboundp 'magit-diff--hunk-section)
+                       (string-prefix-p "magit-diff-visit-" (symbol-name target))
+                       (current-buffer)))
+          (result (apply original arguments)))
       ;; A Magit view selected through `magit-display-buffer' consumes the
       ;; marker and presents its more precise kind at that central boundary.
       (when (ems-interactive-p target)
         (emacsvox-magit--submit-text
-         (emacsvox-magit--selected-destination-content)
+         (emacsvox-magit--selected-destination-content origin)
          (append
           (emacsvox-magit-view-facts 'other 'vcs-view-opened)
           (list :vcs-operation target))

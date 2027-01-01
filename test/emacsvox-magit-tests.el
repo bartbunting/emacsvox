@@ -2611,6 +2611,56 @@
       (emacsvox-test--check-live-only out "Peach")
       (should (string-search "harvest" (nth 2 out))))))
 
+(ert-deftest emacsvox-magit-diff-visit-reads-the-selected-side ()
+  "Use the matching old or new diff row only for the spoken destination."
+  (emacsvox-magit-test--with-visit
+    (let ((text-mode-hook (cons (lambda () (setq-local voice-lock-mode t)) text-mode-hook))
+          (magit-diff-visit-previous-blob t))
+      (save-excursion
+        (dolist (word '("Lemon" "Red" "Pears"))
+          (search-forward word)
+          (if (equal word "Red")
+              (with-silent-modifications
+                (put-text-property (match-beginning 0) (point) 'personality 'inaudible))
+            (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))))
+      (pcase-dolist
+          (`(,needle ,command ,word ,rest)
+           '(("Pears" magit-diff-visit-file "Pears" "harvest")
+             ("Lemon" magit-diff-visit-file-other-window "Lemon" "tree")
+             ("Lemon" magit-diff-visit-worktree-file "Pears" "harvest")
+             ("@@" magit-diff-visit-file "Pears" "harvest")
+             ("Peach.txt" magit-diff-visit-file "Pears" "harvest")))
+        (switch-to-buffer status)
+        (delete-other-windows)
+        (goto-char (point-min))
+        (search-forward needle)
+        (let ((out (emacsvox-test--command-output command)))
+          (emacsvox-test--check-live-only out word)
+          (should (string-search rest (nth 2 out)))
+          (should-not (string-search "Red" (car out)))
+          (should (= 1 (length (nth 1 out))))
+          (should-not (buffer-modified-p))
+          (should-not (emacsvox-aural--masked-completion-p (pos-bol) (pos-eol))))))))
+
+(ert-deftest emacsvox-magit-diff-visit-respects-an-edited-destination ()
+  "Don't apply the diff's marks by column to a different source line."
+  (emacsvox-magit-test--with-visit
+    (search-forward "Pears")
+    (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+    (let ((file (find-file-noselect "Peach.txt")))
+      (with-current-buffer file
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (replace-match "Grape" t t)
+        (search-forward "harvest")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+      (let ((out (emacsvox-test--command-output 'magit-diff-visit-file)))
+        (should (eq (window-buffer) file))
+        (should (buffer-modified-p file))
+        (should (string-search "Grape" (nth 2 out)))
+        (should-not (string-search "Pears" (car out)))
+        (emacsvox-test--check-live-only out "harvest")))))
+
 (ert-deftest emacsvox-magit-real-staging-and-unstaging-identify-files ()
   (emacsvox-magit-test--with-repository
     (write-region "modified\n" nil "sample.txt" nil 'silent)
