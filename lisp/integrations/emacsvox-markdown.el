@@ -56,10 +56,12 @@
 ;;;  Silence byte-compiler:
 
 (defvar markdown-mode-map)
+(defvar markdown-command-needs-filename)
 (defvar markdown-live-preview-currently-exporting)
 (defvar markdown-live-preview-delete-export)
 (declare-function markdown-export-file-name "markdown-mode")
 (declare-function markdown-live-preview-get-filename "markdown-mode")
+(declare-function xml-escape-string "xml" (string &optional noerror))
 (declare-function emacsvox--generated-file-current-p "emacsvox-speak" (file))
 (defvar markdown-cycle-global-status)
 (defvar markdown-cycle-subtree-status)
@@ -1751,13 +1753,71 @@ ADDED distinguishes a new checkbox from a change to an existing one."
         (unless (emacsvox--generated-file-current-p file)
           (user-error "HTML destination changed on disk"))))))
 
+(defun emacsvox-markdown--conversion-source ()
+  "Capture explicit voices and privacy marks on the text Markdown converts."
+  (save-restriction
+    (when markdown-command-needs-filename (widen))
+    (let* ((region (and (not markdown-command-needs-filename) (use-region-p)))
+           (start (if region (region-beginning) (point-min)))
+           (end (if region (region-end) (point-max))))
+      (when (emacsvox-markdown--marked-range-p start end)
+        (emacsvox--protect-typed-text (buffer-substring-no-properties start end) start end)))))
+
+(defun emacsvox-markdown--mark-html-value (value kind voice)
+  "Restore privacy KIND and VOICE on occurrences of VALUE in HTML."
+  (let (found)
+    ;; The converter may escape a value differently in a URL and a label.
+    (dolist (rendered (delete-dups (list value (xml-escape-string value t))))
+      (goto-char (point-min))
+      (while (and (not (string-empty-p rendered)) (search-forward rendered nil t))
+        (setq found t)
+        (let ((start (- (point) (length rendered))))
+          (when kind
+            (emacsvox--protect-yanked-range start (point) kind t))
+          (when voice
+            (with-silent-modifications
+              (put-text-property start (point) 'personality voice)
+              (emacsvox--overlay-nonsticky start (point) '(personality)))))))
+    ;; A converter can rewrite the entire value.  Its original offsets
+    ;; no longer identify a safe excerpt for the history.
+    (when (and kind (not found))
+      (emacsvox--protect-yanked-range (point-min) (point-max) kind t))))
+
+(defun emacsvox-markdown--mark-html (source)
+  "Keep the speech properties of SOURCE on converted HTML in this buffer."
+  (save-excursion
+    (save-match-data
+      (let ((case-fold-search nil)
+            (text (string-trim source)))
+        (goto-char (point-min))
+        (if (and (not (string-empty-p text)) (search-forward text nil t)
+                 (not (save-excursion (search-forward text nil t))))
+            ;; A paragraph wrapped in tags still has its original offsets.
+            (emacsvox-markdown--restore-label
+             (- (point) (length text)) (cons text (emacsvox-aural--mask-passwords text)))
+          (require 'xml)
+          (pcase-dolist (`(,from ,to ,properties) (object-intervals source))
+            (let ((kind (plist-get properties 'emacsvox-aural--password-source))
+                  (voice (plist-get properties 'personality)))
+              (when (or kind voice)
+                (emacsvox-markdown--mark-html-value
+                 (substring-no-properties source from to) kind voice)))))))))
+
+(defun emacsvox-markdown--convert (original name)
+  "Run ORIGINAL with NAME and keep speech marks on the result."
+  (let* ((source (emacsvox-markdown--conversion-source))
+         (result (funcall original name)))
+    (when (and source result (get-buffer result))
+      (with-current-buffer result (emacsvox-markdown--mark-html source)))
+    result))
+
 (defun emacsvox--advice-markdown-around (original &optional name)
-  "Run ORIGINAL in a temporary output buffer before replacing NAME."
+  "Run ORIGINAL in a temporary buffer before replacing a file buffer named NAME."
   (let ((file emacsvox-markdown--export-file)
         (target (and name (get-buffer name)))
         (source (current-buffer)))
     (if (not (and file target (eq target (find-buffer-visiting file))))
-        (funcall original name)
+        (emacsvox-markdown--convert original name)
       ;; Markdown erases its output before running the converter.  A
       ;; failed command must leave the visiting buffer and its marks alone.
       (emacsvox-markdown--check-output file target)
@@ -1765,7 +1825,7 @@ ADDED distinguishes a new checkbox from a change to an existing one."
         (let ((staged (current-buffer))
               (emacsvox-markdown--export-file nil))
           (with-current-buffer source
-            (funcall original (buffer-name staged)))
+            (emacsvox-markdown--convert original (buffer-name staged)))
           (emacsvox-markdown--check-output file target)
           (with-current-buffer target
             (atomic-change-group
@@ -1815,6 +1875,22 @@ ADDED distinguishes a new checkbox from a change to an existing one."
     (setq emacsvox-markdown--live-output nil)
     (funcall original)))
 
+(defun emacsvox--advice-markdown-kill-ring-save-around (original)
+  "Confirm the HTML that ORIGINAL put on the kill ring."
+  (if (not (ems-interactive-p 'markdown-kill-ring-save))
+      (funcall original)
+    (pcase-let ((`(,result . ,saved) (emacsvox--observe-copy original nil t 'declined)))
+      (cond
+       ((stringp saved)
+        (emacsvox--speak-region-result
+         (format "Copied %d character%s" (length saved) (if (= (length saved) 1) "" "s"))
+         nil nil 'mark-object 'copy))
+       ((eq saved 'declined)
+        (emacsvox--speak-region-result "Nothing copied" nil nil nil 'copy-declined)))
+      result)))
+
+(push '(markdown-kill-ring-save :around emacsvox--advice-markdown-kill-ring-save-around)
+      emacsvox-markdown--advice)
 (push '(markdown :around emacsvox--advice-markdown-around)
       emacsvox-markdown--advice)
 (push '(markdown-export :around emacsvox--advice-markdown-export-around)

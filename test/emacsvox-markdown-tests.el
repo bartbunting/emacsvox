@@ -3371,5 +3371,66 @@
          (when (buffer-live-p markdown-live-preview-buffer)
            (kill-buffer markdown-live-preview-buffer)))))))
 
+(ert-deftest emacsvox-markdown-copy-html-uses-the-converted-text ()
+  "Speech marks survive conversion, copying, yanking and subsequent review."
+  (dolist (case '(paragraph markup escaped))
+    (save-window-excursion
+      (with-temp-buffer
+        (markdown-mode)
+        (switch-to-buffer (current-buffer))
+        (let* ((word (if (eq case 'escaped) "Pear&Apple" "PrivateWord"))
+               (value (if (eq case 'escaped) "Pear&amp;Apple" word))
+               (html (format "<p>Public %s Mute After</p>" value))
+               (markdown-command-needs-filename nil)
+               (markdown-command
+                (lambda (_from _to buffer) (with-current-buffer buffer (insert html))))
+               (markdown-output-buffer-name (generate-new-buffer-name " *HTML*"))
+               (kill-ring nil) (kill-ring-yank-pointer nil)
+               (interprogram-cut-function nil) (interprogram-paste-function nil))
+          (unwind-protect
+              (progn
+                (insert (if (eq case 'markup) "**Public** " "Public ") word " "
+                        (propertize "Mute" 'personality 'inaudible) " After\n")
+                (emacsvox-markdown-test--protect word 'overlay)
+                (let ((out (emacsvox-markdown-test--command (key-binding (kbd "C-c C-c w")))))
+                  (should (= (length (cadr out)) 1))
+                  (should (string-search (format "Copied %d characters" (length html)) (car out)))
+                  (should-not (string-search word (car out))))
+                (should (equal html (car kill-ring)))
+                (with-temp-buffer
+                  (switch-to-buffer (current-buffer))
+                  (setq-local voice-lock-mode t)
+                  (let ((yank (emacsvox-markdown-test--command 'yank)))
+                    (should (equal html (buffer-string)))
+                    (goto-char (point-min))
+                    (dolist (out (list yank (emacsvox-markdown-test--command 'emacsvox-speak-line)))
+                      (emacsvox-test--check-live-only out (if (eq case 'escaped) "Apple" word))
+                      (should-not (string-search "Mute" (car out)))
+                      (should (string-search "After" (nth 2 out)))))))
+            (when (get-buffer markdown-output-buffer-name)
+              (kill-buffer markdown-output-buffer-name))))))))
+
+(ert-deftest emacsvox-markdown-copy-html-reports-the-accepted-count ()
+  "Respect a copy filter that replaces or refuses the HTML."
+  (dolist (accepted '(nil "x"))
+    (with-temp-buffer
+      (markdown-mode)
+      (insert "Story\n")
+      (let ((markdown-command-needs-filename nil)
+            (markdown-command
+             (lambda (_from _to buffer) (with-current-buffer buffer (insert "<p>Story</p>"))))
+            (markdown-output-buffer-name (generate-new-buffer-name " *HTML*"))
+            (kill-ring '("Older")) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (kill-transform-function (lambda (_text) accepted)))
+        (unwind-protect
+            (let ((out (emacsvox-markdown-test--command 'markdown-kill-ring-save)))
+              (should (equal (car kill-ring) (or accepted "Older")))
+              (should (= 1 (length (cadr out))))
+              (should (string-search (if accepted "Copied 1 character" "Nothing copied")
+                                     (car out))))
+          (when (get-buffer markdown-output-buffer-name)
+            (kill-buffer markdown-output-buffer-name)))))))
+
 (provide 'emacsvox-markdown-tests)
 ;;; emacsvox-markdown-tests.el ends here
