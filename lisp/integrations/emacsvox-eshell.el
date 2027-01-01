@@ -325,10 +325,24 @@ personalities.")
 
 ;;;  Advice em-prompt
 
+(defvar emacsvox-eshell--search-start nil
+  "Starting position of the current matching input search.")
+
 (defun emacsvox-eshell--move (target original &rest args)
   "Read the destination of TARGET when ORIGINAL moves with ARGS."
-  (let ((start (point)))
+  (let* ((start (point))
+         (emacsvox-eshell--search-start
+          (if (memq target '(eshell-forward-matching-input eshell-backward-matching-input))
+              start
+            emacsvox-eshell--search-start)))
     (prog1 (apply original args)
+      ;; Eshell keeps trying the same input at the boundary.  Going
+      ;; backwards can also leave point before the first prompt.
+      (when (and emacsvox-eshell--search-start (eq target 'eshell-next-prompt)
+                 (or (if (< (or (car args) 1) 0) (>= (point) start) (<= (point) start))
+                     (bobp) (not (eq (get-text-property (1- (point)) 'field) 'prompt))))
+        (goto-char emacsvox-eshell--search-start)
+        (user-error "Not found"))
       (when (and (ems-interactive-p target) (/= start (point)))
         (let* ((argument (memq target '(eshell-forward-argument eshell-backward-argument)))
                (emacsvox-show-point (or argument emacsvox-show-point))

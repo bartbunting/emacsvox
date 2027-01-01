@@ -267,6 +267,48 @@
       (goto-char (point-min))
       (should-not (nth 1 (emacsvox-test--command-output 'eshell-previous-prompt))))))
 
+(ert-deftest emacsvox-eshell-matching-input-stops-at-either-end ()
+  "Search distinct command fields and leave point alone when the search fails."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (dolist (text '("echo Apple\n" "echo Lime\n" "echo Pears\n" "Draft"))
+        (insert (propertize "Garden$ " 'field 'prompt 'rear-nonsticky t))
+        (insert text))
+      (setq-local eshell-last-output-end (copy-marker (line-beginning-position)))
+      (save-excursion
+        (search-backward "Pears")
+        (overlay-put (make-overlay (point) (match-end 0)) 'secret t))
+      (pcase-dolist
+          (`(,command ,from-end ,prefix ,pattern ,expected)
+           '((eshell-forward-matching-input nil 1 "Missing" nil)
+             (eshell-backward-matching-input t 1 "Missing" nil)
+             (eshell-backward-matching-input t 1 "Garden" nil)
+             (eshell-forward-matching-input nil 2 "Draft" nil)
+             (eshell-backward-matching-input t 4 "echo" nil)
+             (eshell-forward-matching-input t 1 "Draft" nil)
+             (eshell-forward-matching-input nil 2 "echo" "Pears")
+             (eshell-backward-matching-input t 3 "echo" "Apple")
+             (eshell-forward-matching-input t -1 "echo" "Pears")
+             (eshell-backward-matching-input nil -1 "Lime" "Lime")))
+        (goto-char (if from-end (point-max) (point-min)))
+        (let ((start (point)) (steps 0) (move (symbol-function 'eshell-next-prompt)))
+          (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) pattern))
+                    ((symbol-function 'eshell-next-prompt)
+                     (lambda (n)
+                       (when (> (cl-incf steps) 5) (error "Search revisited a prompt"))
+                       (funcall move n))))
+            (if expected
+                (let ((out (emacsvox-test--command-output command prefix)))
+                  (should (string-search expected (field-string)))
+                  (should (length= (cadr out) 1))
+                  (should (string-search expected (car out)))
+                  (when (equal expected "Pears")
+                    (emacsvox-test--check-live-only out expected)))
+              (should (equal (should-error (emacsvox-test--command-output command prefix))
+                             '(user-error "Not found")))
+              (should (= start (point))))))))))
+
 (ert-deftest emacsvox-eshell-argument-cue-travels-with-the-line ()
   "Use one movement sound for the latest argument and keep the line's marks."
   (save-window-excursion
