@@ -1023,6 +1023,26 @@ the flush notice out of automatic speech."
   (advice-add target :around (apply-partially #'emacsvox-comint--move-input target)
               '((name . emacsvox))))
 
+(defun emacsvox-comint--next-prompt-change ()
+  "Find a Shell prompt assignment in the accessible command.
+Leave point before the value and match group 1 on the variable.
+Skip quoted and escaped command separators in ordinary arguments."
+  (let ((case-fold-search nil))
+    (catch 'found
+      (while (re-search-forward
+              (rx (or (seq "\\" anything)
+                      (seq "'" (* (not "'")) (opt "'"))
+                      (seq "\"" (* (or (not (any "\"\\")) (seq "\\" anything))) (opt "\""))
+                      (seq (or bol ";" "&&" "||") (* blank)
+                           (opt (or "builtin" "command") (+ blank))
+                           (or (seq (opt (seq (or "export" "declare" "typeset") (+ blank)
+                                              (opt "-" (+ alpha) (+ blank))))
+                                    (group-n 1 (or "PS1" "PROMPT_COMMAND") (opt "+") "="))
+                               (seq "printf" (+ blank) "-v" (+ blank)
+                                    (group-n 1 (or "PS1" "PROMPT_COMMAND")) (+ blank))))))
+              nil t)
+        (when (match-beginning 1) (throw 'found t))))))
+
 (defun emacsvox-comint--repeated-prompt-p (prompt)
   "Check that PROMPT also preceded the command whose output will be cleared.
 A changed shell prompt can still end with the old prompt."
@@ -1033,10 +1053,10 @@ A changed shell prompt can still end with the old prompt."
          (not (and (derived-mode-p 'shell-mode)
                    (save-match-data
                      (save-excursion
-                       (goto-char input)
-                       (re-search-forward
-                        "\\_<\\(?:PS1\\|PROMPT_COMMAND\\)\\+?="
-                        comint-last-input-end t))))))))
+                       (save-restriction
+                         (narrow-to-region input comint-last-input-end)
+                         (goto-char input)
+                         (emacsvox-comint--next-prompt-change)))))))))
 
 (defun emacsvox-comint--output-end (start &optional clearing)
   "Find the last output boundary at or after START, excluding a known prompt.
@@ -1352,12 +1372,9 @@ Otherwise learn the next recognized prompt."
           (narrow-to-region comint-last-input-start comint-last-input-end)
           (goto-char (point-min))
           (let ((case-fold-search nil))
-            (when (looking-at
-                   (rx (* blank) (opt "export" (+ blank))
-                       (group (or "PS1" "PROMPT_COMMAND") (opt "+") "=")))
-              (goto-char (match-end 0))
+            (while (emacsvox-comint--next-prompt-change)
               (setq emacsvox-comint--last-prompt
-                    (and (equal (match-string 1) "PS1=")
+                    (and (member (match-string 1) '("PS1=" "PS1"))
                          (looking-at (rx (group (any "'\""))
                                          (group (* (not (any "'\"\\\n"))))
                                          (backref 1) (* blank) (or eol ";")))

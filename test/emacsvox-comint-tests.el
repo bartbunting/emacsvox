@@ -658,7 +658,13 @@
 
 (ert-deftest emacsvox-shell-prompt-change-keeps-the-new-prefix ()
   "A longer prompt can end with the old one, even after a split write."
-  (dolist (limit '(8192 4))
+  (pcase-dolist (`(,limit ,change)
+                 '((8192 "export PS1='New Test $ '")
+                   (4 "export PS1='New Test $ '")
+                   (8192 "true; PS1='New Test $ '")
+                   (4 "true && declare -x PS1='New Test $ '")
+                   (8192 "builtin printf -v PS1 'New Test $ '")
+                   (4 "PS1='Test $ '; printf -v PS1 'New Test $ '")))
     (emacsvox-test--with-comint-output
      'shell-mode nil
      (lambda ()
@@ -682,7 +688,7 @@
                 (car (emacsvox-test--command-output (key-binding (kbd "C-c C-r")))))
               (clear ()
                 (car (emacsvox-test--command-output (key-binding (kbd "C-c C-o")) '(4)))))
-           (dolist (input '("export PS1='New Test $ '" ""))
+           (dolist (input (list change ""))
              (let* ((result (run input "New " "Test $ "))
                     (facts (mapcar #'emacsvox-aural-concrete-plan-facts (cadr result))))
                (should (string-match-p "New Test" (car result)))
@@ -692,12 +698,14 @@
                (should (string-search "No output" (clear)))
                (should (equal kill-ring '("old")))
                (should (string-suffix-p "New Test $ " (buffer-string)))))
-           (let ((wire (car (run "printf Pears" "PearsNew Test $ "))))
+           ;; Quoted assignments are ordinary output.
+           (let ((wire (car (run "printf '%s' 'Pears; PS1=Example'"
+                                 "Pears; PS1=ExampleNew Test $ "))))
              (should (string-search "Pears" wire))
              (should-not (string-search "New" wire)))
            (should-not (string-search "New" (review)))
            (should (string-search "Output cleared" (clear)))
-           (should (equal kill-ring '("Pears" "old")))
+           (should (equal kill-ring '("Pears; PS1=Example" "old")))
            (should (string-suffix-p "New Test $ " (buffer-string)))
            ;; Keep the changed prompt's line intact, but let the word
            ;; before it through to speech.  The next command is ordinary.
@@ -707,7 +715,7 @@
            (should (string-suffix-p "ApplesPink New Test $ " (buffer-string)))
            (run "printf 'PearsNew '" "PearsNew Pink New Test $ ")
            (should (string-search "Output cleared" (clear)))
-           (should (equal kill-ring '("PearsNew " "Pears" "old")))))))))
+           (should (equal kill-ring '("PearsNew " "Pears; PS1=Example" "old")))))))))
 
 (ert-deftest emacsvox-comint-clear-protects-an-uncertain-last-line ()
   "Keep the final line if the prompt was not repeated or could have changed."
