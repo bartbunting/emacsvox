@@ -5033,6 +5033,117 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
              (should (eq (current-buffer) source))
              (should (equal (org-table-get nil nil) "Pears Ginger")))))))))
 
+(ert-deftest emacsvox-org-table-formula-conflicts-keep-the-draft-and-source ()
+  "Do not replace newer definitions, reveal marked formulas or apply over newer cells."
+  (dolist (case '(changed marked removed added narrowed read-only protected data))
+    (ert-info ((format "Formula conflict %s" case))
+      (emacsvox-test--org-with-table-editor
+       'formula
+       (lambda (source editor)
+         (goto-char (point-min))
+         (if (eq case 'added)
+             (insert "$2 = 54+1\n")
+           (search-forward "32")
+           (replace-match "54"))
+         (with-current-buffer source
+           (save-excursion
+             (pcase case
+               ('changed (search-forward "32") (replace-match "88"))
+               ('marked (search-forward "32")
+                        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+               ('removed (search-forward "32") (delete-region (line-beginning-position) (point-max)))
+               ('added (goto-char (point-max)) (insert "#+TBLFM: $2=1200\n"))
+               ('narrowed (narrow-to-region (point-min) (line-beginning-position 3)))
+               ('read-only (setq buffer-read-only t))
+               ('protected (search-forward "32")
+                           (put-text-property (match-beginning 0) (point) 'read-only t))
+               ('data (search-forward "0") (replace-match "437")))))
+         (let* ((draft (buffer-string))
+                (before (with-current-buffer source
+                          (save-restriction (widen) (buffer-string))))
+                (out (emacsvox-test--org-warning
+                      #'org-table-fedit-finish (when (eq case 'data) '(4)))))
+           (should (length= (cadr out) 1))
+           (should (string-search "Formula draft kept" (car out)))
+           (should-not (string-search "/close-object." (car out)))
+           (should (eq (current-buffer) editor))
+           (should (eq (window-buffer) editor))
+           (should (equal draft (buffer-string)))
+           (with-current-buffer source
+             (save-restriction (widen) (should (equal before (buffer-string))))
+             (when (eq case 'marked)
+               (search-forward "32")
+               (should (eq (emacsvox-aural--word-protection (match-beginning 0) (point)) 'hidden))))
+           (when (eq case 'data)
+             ;; Installing without recalculating leaves the newer number alone.
+             (emacsvox-test--org-command-output #'org-table-fedit-finish)
+             (should (eq (current-buffer) source))
+             (should (equal (org-table-get 1 2) "437"))
+             (should (string-search "$2=54+7" (buffer-string))))))
+       (and (eq case 'added) "| Pears | 0 |\n| Nuts | 0 |\n")))))
+
+(ert-deftest emacsvox-org-table-formula-failure-rolls-back-both-buffers ()
+  "Keep spreadsheet notation, focus and the previous table until a retry succeeds."
+  (dolist (case '(store apply veto))
+    (ert-info ((format "Formula failure %s" case))
+      (emacsvox-test--org-with-table-editor
+       'formula
+       (lambda (source editor)
+         (emacsvox-test--org-command-output #'org-table-fedit-toggle-ref-type)
+         (goto-char (point-min))
+         (search-forward "32")
+         (replace-match "54")
+         (let* ((before (with-current-buffer source (buffer-string)))
+                (start (point))
+                (draft (buffer-string))
+                (target (if (eq case 'store) 'org-table-store-formulas 'org-table-recalculate))
+                (original (symbol-function target))
+                (out
+                 (let ((kill-buffer-query-functions
+                        (if (eq case 'veto) (list (lambda () nil)) kill-buffer-query-functions)))
+                   (cl-letf (((symbol-function target)
+                              (lambda (&rest args)
+                                (prog1 (apply original args)
+                                  (unless (eq case 'veto) (user-error "Update failed"))))))
+                     (emacsvox-test--org-warning #'org-table-fedit-finish '(4))))))
+           (should (length= (cadr out) 1))
+           (should (string-search (if (eq case 'veto) "could not close" "Update failed") (car out)))
+           (should-not (string-search "/close-object." (car out)))
+           (should (eq (window-buffer) editor))
+           (should (eq (current-buffer) editor))
+           (should (equal draft (buffer-string)))
+           (should org-table-buffer-is-an)
+           (should (= (point) start))
+           (should (equal before (with-current-buffer source (buffer-string))))
+           (emacsvox-test--org-command-output #'org-table-fedit-finish '(4))
+           (should-not (buffer-live-p editor))
+           (should (eq (current-buffer) source))
+           (should (equal (org-table-get 1 2) "61"))
+           (should (equal (org-table-get 2 2) "61"))))))))
+
+(ert-deftest emacsvox-org-table-formula-finish-never-closes-a-different-draft ()
+  "A renamed editor can finish after the other formula editor closes."
+  (emacsvox-test--org-with-table-editor
+   'formula
+   (lambda (source editor)
+     (unwind-protect
+         (progn
+           (rename-buffer " *Previous formula draft*" t)
+           (goto-char (point-min))
+           (search-forward "32")
+           (replace-match "54")
+           (with-temp-buffer
+             (rename-buffer "*Edit Formulas*")
+             (insert "$2 = 37+81")
+             (with-current-buffer editor
+               (should-error (org-table-fedit-finish) :type 'user-error))
+             (should (equal (buffer-string) "$2 = 37+81")))
+           (should (string-search "54+7" (buffer-string)))
+           (emacsvox-test--org-command-output #'org-table-fedit-finish)
+           (should (eq source (current-buffer)))
+           (should (string-search "$2=54+7" (buffer-string))))
+       (when (buffer-live-p editor) (kill-buffer editor))))))
+
 (ert-deftest emacsvox-org-table-field-editor-keeps-marked-words-separate ()
   "Carry the cell's speech marks through editing without muting added text."
   (skip-when (get-buffer "*Org Table Edit Field*"))

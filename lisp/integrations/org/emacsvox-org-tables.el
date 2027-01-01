@@ -837,6 +837,52 @@ Org marks even a freshly opened editor as modified."
         (setq emacsvox-org--field-paused t)
         (message "Follow Field paused. Finish or cancel the open field draft")))))
 
+(defvar-local emacsvox-org--formula-original nil
+  "Original definition and table contents for the active formula editor.")
+
+(defun emacsvox-org--formula-state (origin)
+  "Check the definition at ORIGIN and the cells an application can change.
+Org edits the first formula after a table unless the editor was
+opened on a specific definition line."
+  (save-excursion
+    (save-match-data
+      (when (<= (point-min) origin (point-max))
+        (goto-char origin)
+        (let ((direct (org-at-TBLFM-p)))
+          (when (if direct (re-search-backward "^[ \t]*|" nil t) (org-at-table-p))
+            (let ((start (org-table-begin)) (end (org-table-end))
+                  (case-fold-search t))
+              (goto-char (if direct origin end))
+              (list (and direct t)
+                    (when (looking-at "\\(?:[ \t]*\n\\)*[ \t]*#\\+TBLFM:.*")
+                      (emacsvox-org--table-value-check (match-beginning 0) (match-end 0)))
+                    (emacsvox-org--table-value-check start end)))))))))
+
+(defun emacsvox-org--check-formula-source (recalculate)
+  "Check for stale definitions or cells at risk from RECALCULATE.
+Return the live source buffer, keeping the editor selected on failure."
+  (let* ((original emacsvox-org--formula-original)
+         (origin org-table--fedit-source)
+         (source (marker-buffer origin)))
+    (unless (buffer-live-p source)
+      (user-error "Original table is closed. Formula draft kept"))
+    (with-current-buffer source
+      (let ((state (emacsvox-org--formula-state origin)))
+        (when (and (buffer-narrowed-p)
+                   (not (equal state (save-restriction
+                                       (widen) (emacsvox-org--formula-state origin)))))
+          (user-error "Table or formula is outside the narrowed section. Formula draft kept"))
+        (unless state
+          (user-error "Original table is missing. Formula draft kept"))
+        (when buffer-read-only
+          (user-error "Table is read-only. Formula draft kept"))
+        (unless (and (eq (car original) (car state))
+                     (equal (cadr original) (cadr state)))
+          (user-error "Formula changed since editing began. Formula draft kept"))
+        (when (and recalculate (not (equal (nth 2 original) (nth 2 state))))
+          (user-error "Table changed since editing began. Formula draft kept"))))
+    source))
+
 (defun emacsvox--advice-org-table-edit-formulas-around
     (original &rest arguments)
   "Open the interactive Org formula editor quietly and present its formula."
@@ -847,7 +893,11 @@ Org marks even a freshly opened editor as modified."
     (prog1
         (emacsvox-org--read-table-definitions original arguments (not report))
       (when (eq (current-buffer) (get-buffer "*Edit Formulas*"))
-        (setq emacsvox-org--table-draft (emacsvox-org--table-value-check)))
+        (let ((origin org-table--fedit-source))
+          (setq emacsvox-org--table-draft (emacsvox-org--table-value-check)
+                emacsvox-org--formula-original
+                (with-current-buffer (marker-buffer origin)
+                  (emacsvox-org--formula-state origin)))))
       (when report
         (emacsvox-org--present-table-editor-line
          'table-editor-opened 'navigation 'open-object)))))
@@ -988,6 +1038,47 @@ the table.  Keep the editor open until both operations succeed."
           (emacsvox-org--present-table-editor-line
            'table-editor-opened 'navigation 'open-object)))))))
 
+(defun emacsvox-org--store-formula (original arguments)
+  "Keep a formula draft until ORIGINAL finishes installing with ARGUMENTS.
+Org converts references in the editor and closes it before recalculating.
+Defer closing it until the table update succeeds.  On failure, restore
+the draft in its original notation, the table and the selected window."
+  (let* ((editor (current-buffer))
+         (source (emacsvox-org--check-formula-source (car arguments)))
+         (windows (current-window-configuration))
+         (start (point))
+         (position org-pos)
+         (origin org-table--fedit-source)
+         (draft (prepare-change-group))
+         done)
+    ;; Org closes the editor by name.  Never close a different open draft.
+    (when-let* ((other (get-buffer "*Edit Formulas*")) ((not (eq editor other))))
+      (user-error "Another formula editor is open. Both drafts kept"))
+    (unwind-protect
+        (with-current-buffer source
+          (atomic-change-group
+            (prog1
+                (with-current-buffer editor
+                  (let ((org-pos (copy-marker position))
+                        (org-table--fedit-source (copy-marker origin))
+                        (org-table-buffer-is-an org-table-buffer-is-an)
+                        (kill-buffer-query-functions
+                         (cons (lambda () (not (eq editor (current-buffer))))
+                               kill-buffer-query-functions)))
+                    (unwind-protect
+                        (progn
+                          (activate-change-group draft)
+                          (apply original arguments))
+                      (cancel-change-group draft))))
+              (unless (kill-buffer editor)
+                (user-error "Editor could not close. Formula draft kept"))
+              (set-marker position nil)
+              (set-marker origin nil)
+              (setq done t))))
+      (unless done
+        (set-window-configuration windows)
+        (when (eq editor (current-buffer)) (goto-char start))))))
+
 (defun emacsvox-org--finish-formula (target original arguments)
   "Run ORIGINAL with ARGUMENTS in the notation selected for TARGET.
 Even with spreadsheet input disabled, the editor can switch to A1
@@ -1000,10 +1091,15 @@ notation.  Org would then skip those formulas and empty the definition."
         (when (buffer-live-p editor)
           (with-current-buffer editor
             (setq emacsvox-org--table-draft (emacsvox-org--table-value-check)))))))
-   ((and org-table-buffer-is-an (not org-table-use-standard-references))
-    (let ((org-table-use-standard-references 'from))
-      (apply original arguments)))
-   (t (apply original arguments))))
+   (t
+    (let ((org-table-use-standard-references
+           (or org-table-use-standard-references (and org-table-buffer-is-an 'from))))
+      (if (not emacsvox-org--table-draft)
+          (apply original arguments)
+        (condition-case nil
+            (emacsvox-org--store-formula original arguments)
+          ((text-read-only buffer-read-only)
+           (user-error "Table is read-only. Formula draft kept"))))))))
 
 (defun emacsvox-org--close-formula-editor (target original arguments)
   "Report the result of closing the formula editor with TARGET.
