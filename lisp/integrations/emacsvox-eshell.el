@@ -625,16 +625,22 @@ An empty Return draws another prompt without advancing the input markers."
    #'emacsvox--advice-eshell-complete-lisp-symbol-around
    '((name . emacsvox))))
 
-(defun emacsvox-eshell--input-copy (text)
-  "Preserve marks on TEXT when copying a command to the prompt for editing."
-  (if (not (eq ems--interactive-fn-name 'eshell-copy-old-input)) text
-    (let* ((inhibit-field-text-motion t)
-           (end (line-end-position))
-           (start (- end (length text))))
-      (if (< start (point-min)) text
-        (emacsvox--protect-choice-text text start end)))))
+(defun emacsvox-eshell--input-copy (original &rest args)
+  "Keep marks on an old command copied by ORIGINAL with ARGS for editing or reuse."
+  (let ((text (apply original args)))
+    ;; A region already carries its properties.  Only the line reader
+    ;; strips them before inserting the command at the current prompt.
+    (if (or (car args)
+            (not (memq ems--interactive-fn-name
+                       '(eshell-copy-old-input eshell-send-input eshell-queue-input))))
+        text
+      (let* ((inhibit-field-text-motion t)
+             (end (line-end-position))
+             (start (- end (length text))))
+        (if (< start (point-min)) text
+          (emacsvox--protect-choice-text text start end))))))
 
-(advice-add 'eshell-get-old-input :filter-return #'emacsvox-eshell--input-copy
+(advice-add 'eshell-get-old-input :around #'emacsvox-eshell--input-copy
             '((name . emacsvox)))
 
 (defun emacsvox--advice-eshell-copy-old-input-after (&rest _)

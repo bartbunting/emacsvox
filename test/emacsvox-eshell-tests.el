@@ -150,6 +150,39 @@
       (should-not (nth 1 (emacsvox-test--command-output 'eshell-copy-old-input)))
       (should (equal text (buffer-string))))))
 
+(ert-deftest emacsvox-eshell-resubmitted-input-keeps-its-marks ()
+  "Return and Meta-Return copy the command and its marks into history."
+  (save-window-excursion
+    (dolist (command '(eshell-send-input eshell-queue-input))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let ((eshell-modules-list '(eshell-prompt eshell-hist))
+              (eshell-prompt-function (lambda () (copy-sequence "Test $ ")))
+              (eshell-history-file-name nil)
+              (tts-quiet t))
+          (with-environment-variables (("HISTFILE" nil))
+            (eshell-mode))
+          (setq-local voice-lock-mode t)
+          (let ((input "(ignore \"Pears\" \"Mute\")"))
+            (insert input)
+            (call-interactively 'eshell-send-input)
+            (goto-char eshell-last-input-start)
+            (search-forward "Pears")
+            (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+            (search-forward "Mute")
+            (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+            (let ((eshell-hist-ignoredups nil))
+              (call-interactively command))
+            (should (= 2 (ring-length eshell-history-ring)))
+            (should (equal (eshell-get-history 0) input))
+            (should (emacsvox-aural--marked-at-p (+ eshell-last-input-start 9)))
+            (goto-char (point-max))
+            (let ((out (emacsvox-test--command-output 'eshell-previous-input)))
+              (emacsvox-test--check-live-only out "Pears")
+              (should-not (string-search "Mute" (car out)))
+              (should (equal input (buffer-substring-no-properties
+                                    eshell-last-output-end (point-max)))))))))))
+
 (ert-deftest emacsvox-eshell-history-search-keeps-the-draft ()
   "Restore marked and muted draft text when Eshell supports history Isearch."
   (if (not (fboundp 'eshell-history-isearch-push-state))
