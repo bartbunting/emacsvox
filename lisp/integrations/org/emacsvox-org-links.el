@@ -224,6 +224,16 @@ Call MOVE with the original COUNT even when starting on a bracket."
             (emacsvox-org-speak-line-semantically
              'navigation 'focus-entered 'structure-navigation 'large-movement)))))))
 
+(defun emacsvox-org--link-display (target)
+  "Announce the link display selected by TARGET without reading a URL."
+  (when (ems-interactive-p target)
+    (let ((emacsvox-aural-submission-delivery-policy 'replaceable)
+          (emacsvox-aural-submission-interruption-policy 'lane))
+      (emacsvox-org--submit-text
+       (if org-link-descriptive "Descriptive links" "Literal links")
+       (emacsvox-org--feedback-facts 'org-content 'state-changed 'display-changed)
+       'state-change 'button))))
+
 ;;; Opening, inserting and storing links
 
 (defun emacsvox--advice-org-open-at-point-around

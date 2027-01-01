@@ -735,6 +735,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-backward-element org-forward-element
     org-next-block org-previous-block
     org-up-element org-down-element org-up-heading
+    org-toggle-link-display
     org-goto org-goto-ret org-goto-left org-goto-right org-goto-quit
     org-mark-element
     org-agenda-forward-block org-agenda-backward-block
@@ -6344,6 +6345,22 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (should (bobp))
           (emacsvox-test--command-output #'org-mark-ring-goto)
           (should (looking-at "\\* Three")))))))
+
+(ert-deftest emacsvox-org-link-display-announces-only-the-new-mode ()
+  "Confirm both display settings without repeating the label or target."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (setq-local org-link-descriptive t)
+    (insert "[[https://example.invalid/Mute][Pears]]")
+    (goto-char (point-min))
+    (font-lock-ensure)
+    (dolist (mode '("Literal links" "Descriptive links"))
+      (let* ((out (emacsvox-test--command-output #'org-toggle-link-display)) (wire (car out)))
+        (should (eq org-link-descriptive (equal mode "Descriptive links")))
+        (should (length= (cadr out) 1))
+        (should (string-search mode wire))
+        (should (string-search "button" wire))
+        (should-not (string-match-p "Mute\\|Pears" (prin1-to-string out)))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

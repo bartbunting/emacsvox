@@ -270,6 +270,7 @@ its argument list, then the literal ARG values from the entry."
 (emacsvox-org--advise :around emacsvox-org--move-link org-next-link org-previous-link)
 (emacsvox-org--advise :around emacsvox-org--return-to-mark org-mark-ring-goto)
 (emacsvox-org--advise :around emacsvox-org--save-mark org-mark-ring-push)
+(emacsvox-org--advise :after emacsvox-org--link-display org-toggle-link-display)
 
 (emacsvox-org--advise :after emacsvox-org--mark-element org-mark-element)
 (emacsvox-org--advise :around emacsvox-org--mark-subtree org-mark-subtree)
