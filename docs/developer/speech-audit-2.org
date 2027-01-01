@@ -50,7 +50,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Check Org captures and the return from Agenda. Listen to
+   Listen to [[*Storing and revisiting captures][capture and refile]], [[*Reading and changing Agenda marks][bulk actions]],
+   [[*Agenda navigation and outline paths][the return from Agenda]],
    [[*Org table edits and inspection][table edits and totals]] and [[*Editing a field or formula][field and formula editors]].
    Listen to [[*Agent Shell questions and answers][Agent Shell questions]], [[*Agent Shell session names and focus][session names and focus]], [[*Agent Shell completed replies][completed replies]],
    [[*Returning to a restored reply][restored history]], [[*Agent Shell tools and permission prompts][tools and permission prompts]], [[*Agent Shell tables and blocks][tables and blocks]],
@@ -133,7 +134,18 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    Cancel a refused Org subtree cut and warn. Stop and warn if
    opening an indirect subtree would loop on an unreachable parent.
    Stay in place and warn when a saved position is outside a
-   narrowed Org buffer.
+   narrowed Org buffer. Preserve field and formula drafts and warn
+   on a conflict. Keep lines starting with ~#~ below the field
+   instructions and cancel the edit on ~C-c C-k~.
+   In Ellama, keep unbalanced completions intact and warn. Restore
+   a selection and warn if a replacement produces no text and
+   nothing else has changed. With Shell autospeak on, read likely
+   questions after a short pause. Stop a failed Eshell matching
+   input search at the original position and say “Not found”.
+   Keep the first Notmuch thread visible when moving to it.
+   Explain how to save an attachment if its viewer did not open.
+   Stay on the change at either end of Magit Blame and use
+   Magit's boundary message.
    Leave Org's handling of zero-length sparse tree matches unchanged.
    Confirm new announcements, voices, tones, icons
    and rule fields outside that scope.
@@ -4681,16 +4693,25 @@ speech marks. Check both field and column formulas. A lookup or
 calculation using a cached constant now checks the matching local
 definition for current marks. (=e84e49fe6=)
 
-*** Stock editor behaviour to review
+*** Keeping field and formula drafts
 
-On both Emacs versions, starting another field or formula editor
-could replace an unfinished draft. Saving could overwrite a newer
-value in the source. When a field became read-only or disappeared,
-the failed save could discard the field editor. Finish or copy
-drafts before opening another editor and check the source before
-saving. The field editor treats lines starting with ~#~ as comments,
-even when the original value starts with that character. Those lines
-can disappear on save. These cases still use Org's behaviour.
+Opening another editor could replace an unfinished draft. Changes
+are checked against the text at entry because a new editor can
+already be marked modified. Follow Field pauses when you edit a
+draft. Opening another editor of the same kind or switching off
+Follow Field explains how to finish or cancel first. (=7d1f583aa=)
+
+In the field editor, ~C-c C-k~ used to store the draft. It now
+cancels the edit and returns to the cell. ~C-c C-c~ keeps lines
+beginning with ~#~ below the instructions. A missing, read-only,
+changed or inaccessible cell leaves the draft and source intact.
+Check a later privacy mark and a refused editor close. (=943a3ffaa=)
+
+Saving a formula checks for a newer definition. Applying it also
+checks the table contents. You can install a formula without
+recalculating newer cells. If installation fails, check the draft,
+notation, point, windows, undo and source. Restoring the buffers
+cannot undo external effects of Lisp in a formula. (=3b1c1ec4e=)
 
 ** Empty fields and table separators
 
@@ -4787,6 +4808,20 @@ When Org saves a new target before closing it, graphical Emacs
 can announce “Saving file” with the full path. Keep that progress
 notice on screen and confirm the actual save once. (=74ebff1fa=)
 
+Explicit mutes in the capture editor now follow the note into the
+base buffer. When Org closes a file and returns by bookmark, the
+latest capture's speech marks can be restored in the same session.
+Emacsvox keeps the marked ranges and a digest in memory. The
+file, position and text must still match. No marks are written to
+the Org file. Check an immediate jump, a later visit, a second
+reopening and a replacement note. (=6d9002094=, =cd15f8e2a=)
+
+Refiling could play Save before the move, then read a full path
+and a generic bookmark notice. Listen for one destination and, if
+Org jumps to the note, its first line. Declining the destination
+leaves the original capture in place. Check storage in memory and
+on disk separately. (=7e5fc11f9=)
+
 ** Refile results and destinations
 
 Clearing the refile cache twice could say a task moved. A visit
@@ -4805,6 +4840,13 @@ to the chosen heading. This changes interactive navigation for this
 prefix only. Org still handles moves, copies, numeric prefixes and
 noninteractive calls. (=7ff327964=)
 
+With Org 9.7.11, a copy filter that refused a refile could leave
+the previous kill at the destination and delete the source.
+Org 9.8.7 could discard the previous kill. Internal refile transfers
+now use the selected text and its speech marks independently of the
+clipboard. A separate copy in an insertion hook still uses the
+normal kill ring. (=5a4b80db2=)
+
 ** Reading and changing Agenda marks
 
 Org draws its mark before the row. A custom symbol could be spoken
@@ -4820,6 +4862,19 @@ A bulk change gives the final count and one sound. Inverting a mix
 of marks gives the change sound even if the total stays the same.
 Repeating an unchanged mark gives no success cue. A partial failure
 reports how many new marks remain before the error. (=ce08f7758=)
+
+With Emacsvox 2026.11.0, marking 177 DONE entries with ~% . RET~
+stopped after 30 on Emacs 30.2 and 31.0.90. Per-entry announcements
+exhausted the space for outstanding speech requests. The fix above
+shipped in 2026.12.0. With Omnivox 1.20.0 and silent audio output,
+the same test gave “177 marked” once and ~B $~ archived all 177.
+Archiving an already marked list also succeeded on the older release.
+
+Bulk actions could report only “Agenda changed”. Listen for Org's
+summary with the actual count, any skipped entries and retained
+marks. Skipping every entry gives no success sound. Tests cover
+the large list, partial success and a completely skipped action.
+(=1440a9de6=)
 
 ** Agenda task states
 
@@ -4949,6 +5004,12 @@ each error to the command loop. (=601f04ffa=, =e3e48ccf0=)
 The block commands read the destination heading once. At either
 end, you hear Org's boundary message without the selection sound
 or a repeat of the last block. (=839644c92=)
+
+Quitting a sticky agenda could read the buried agenda. Check the
+buffer now visible in the selected window, including protected
+and muted parts of its name. Quitting column view reads the task
+and, with message speech on, adds the refresh reminder once.
+A refused close gives no close sound. (=7fbae6464=)
 
 ** Agenda time grid
 

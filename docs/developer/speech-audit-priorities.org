@@ -63,8 +63,8 @@ Listen to [[file:speech-audit-2.org::*Moving through an outline][heading and par
 Listen to [[file:speech-audit-2.org::*Checkboxes and radio choices][checkboxes]], [[file:speech-audit-2.org::*Changing tasks][TODO states]], [[file:speech-audit-2.org::*Editing timestamps][date edits]] and [[file:speech-audit-2.org::*Agenda time grid][Agenda times]].
 Listen to the second completion of a repeating task. Check [[file:speech-audit-2.org::*Org table edits and inspection][table edits and totals]],
 [[file:speech-audit-2.org::*Editing a field or formula][field and formula editors]] and [[file:speech-audit-2.org::*Empty fields and table separators][empty cells and separators]] by ear. Review
-[[file:speech-audit-2.org::*Stock editor behaviour to review][unfinished drafts and comment lines]]. Check captures, agenda actions
-and return to the original window.
+[[file:speech-audit-2.org::*Keeping field and formula drafts][draft conflicts and cancellation]]. Listen to [[file:speech-audit-2.org::*Storing and revisiting captures][captures]],
+[[file:speech-audit-2.org::*Refile results and destinations][refiling]], [[file:speech-audit-2.org::*Reading and changing Agenda marks][bulk actions]] and [[file:speech-audit-2.org::*Agenda navigation and outline paths][leaving Agenda]].
 
 Recheck changes in =org=, =outline=.
 
