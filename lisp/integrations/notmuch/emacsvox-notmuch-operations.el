@@ -60,6 +60,9 @@
 (declare-function notmuch-show-move-to-message-top "notmuch-show" ())
 (declare-function notmuch-show-get-message-id "notmuch-show" (&optional bare))
 (declare-function notmuch-tree-get-message-id "notmuch-tree" (&optional bare))
+(declare-function notmuch-tree-get-message-properties "notmuch-tree" ())
+(declare-function notmuch-tree-thread-mapcar "notmuch-tree" (function))
+(declare-function emacsvox-notmuch--tree-summary "emacsvox-notmuch" (message &optional state))
 (declare-function notmuch-search-find-thread-id "notmuch" (&optional bare))
 (declare-function message-narrow-to-headers-or-head "message" ())
 (declare-function message-tokenize-header "message" (header &optional separator))
@@ -336,22 +339,23 @@ For a group, ITEM is nil.  Only changes to the group supply status cues."
     (tag-changes status-icons item &optional show-message-p)
   "Submit TAG-CHANGES and updated Notmuch ITEM as one transaction.
 
-STATUS-ICONS keeps represented statuses nonverbal.  When SHOW-MESSAGE-P is
-non-nil, ITEM is a Show message with attachment state.  Otherwise it is a
-search result."
+STATUS-ICONS keeps represented statuses nonverbal.  SHOW-MESSAGE-P
+selects a Show message with attachments.  In a list use the selected
+Tree message or Search result."
   (when tag-changes
-    (let* ((ordinary (emacsvox-notmuch--ordinary-tag-changes tag-changes status-icons))
+    (let* ((tree (eq major-mode 'notmuch-tree-mode))
+           (ordinary (emacsvox-notmuch--ordinary-tag-changes tag-changes status-icons))
            (change-summary (and ordinary (emacsvox-notmuch--tag-change-summary ordinary)))
            (item-summary
             (and item
-                 (if show-message-p
-                     (emacsvox-notmuch-format-show-message item)
-                   (emacsvox-notmuch-format-search-result item))))
+                 (cond (tree (emacsvox-notmuch--tree-summary item))
+                       (show-message-p (emacsvox-notmuch-format-show-message item))
+                       (t (emacsvox-notmuch-format-search-result item)))))
            (facts
             (append
              (emacsvox-notmuch-message-facts item 'message-marked)
              '(:mail-action-kind tag)
-             (emacsvox-notmuch--tag-targets show-message-p 1))))
+             (emacsvox-notmuch--tag-targets (or tree show-message-p) 1))))
       (emacsvox-notmuch--submit-content
        (string-join (delq nil (list change-summary item-summary)) "\n")
        facts 'state-change
@@ -362,7 +366,9 @@ search result."
   (emacsvox-notmuch--tag-operation-feedback
    tag-changes
    emacsvox-notmuch-search-status-icons
-   (notmuch-search-get-result)))
+   (if (eq major-mode 'notmuch-tree-mode)
+       (notmuch-tree-get-message-properties)
+     (notmuch-search-get-result))))
 
 (defun emacsvox-notmuch--show-tag-feedback (tag-changes)
   "Confirm TAG-CHANGES and speak the updated Notmuch message."
@@ -454,11 +460,28 @@ search result."
        :id (plist-get message :id)
        :tags (emacsvox-notmuch--tags-before-edit (plist-get message :tags))))))
 
+(defun emacsvox-notmuch--tree-tag-entries (thread)
+  "Return tag evidence for this Tree message or the displayed THREAD."
+  (when (notmuch-tree-get-message-properties)
+    (let ((collect
+           (lambda ()
+             (let ((message (notmuch-tree-get-message-properties)))
+               (list :id (plist-get message :id)
+                     :tags (emacsvox-notmuch--tags-before-edit (plist-get message :tags)))))))
+      (if thread (notmuch-tree-thread-mapcar collect)
+        (list (funcall collect))))))
+
 (defun emacsvox-notmuch--capture-tag-snapshot
-    (target arguments &optional all-show-messages)
+    (target arguments &optional all-messages)
   "Capture the items whose tags TARGET will change using ARGUMENTS.
-When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
+ALL-MESSAGES selects the whole displayed thread in Tree or Show."
   (pcase major-mode
+    ('notmuch-tree-mode
+     (let* ((thread (or all-messages (eq target 'notmuch-tree-tag-thread)))
+            (entries (emacsvox-notmuch--tree-tag-entries thread)))
+       (when entries
+         (list :buffer (current-buffer) :kind 'tree :group thread :entries entries
+               :identifiable (cl-every (lambda (entry) (plist-get entry :id)) entries)))))
     ('notmuch-search-mode
      (pcase-let ((`(,beginning . ,end)
                    (emacsvox-notmuch--search-tag-bounds target arguments))
@@ -485,7 +508,7 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
         :entries entries)))
     ('notmuch-show-mode
      (let (entries)
-       (if (or all-show-messages
+       (if (or all-messages
                (eq target 'notmuch-show-tag-all))
            (notmuch-show-mapc
             (lambda ()
@@ -510,6 +533,9 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
     (with-current-buffer buffer
       (let ((state (make-hash-table :test #'equal)))
         (pcase (plist-get snapshot :kind)
+          ('tree
+           (dolist (entry (emacsvox-notmuch--tree-tag-entries (plist-get snapshot :group)))
+             (puthash (plist-get entry :id) (plist-get entry :tags) state)))
           ('search
            (let ((collect (lambda (position)
                             (when-let* ((result (notmuch-search-get-result position))
@@ -573,6 +599,7 @@ nor its status cues describe the result of a group operation."
          (changes (plist-get outcome :changes))
          (uncertain (plist-get outcome :uncertain))
          (show (eq (plist-get snapshot :kind) 'show))
+         (messages (memq (plist-get snapshot :kind) '(show tree)))
          (count (length (plist-get snapshot :entries)))
          (group (or (plist-get snapshot :group) (> count 1))))
     (when (and (plist-get outcome :available) (> count 0))
@@ -589,11 +616,11 @@ nor its status cues describe the result of a group operation."
           (emacsvox-notmuch--submit-content
            (if group
                (format "%s. %d %s%s targeted" summary count
-                       (if show "message" "thread") (if (= count 1) "" "s"))
+                       (if messages "message" "thread") (if (= count 1) "" "s"))
              summary)
            (append (list :role (if (or group uncertain) 'message-thread 'message)
                          :mail-action-kind 'tag)
-                   (emacsvox-notmuch--tag-targets show count)
+                   (emacsvox-notmuch--tag-targets messages count)
                    (when changes '(:events (message-marked))))
            'state-change
            (when changes
@@ -608,7 +635,7 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
   (let ((owner ems--interactive-fn-name))
     (if (or (eq owner target)
             (and (eq owner 'notmuch-tag-jump)
-                 (memq target '(notmuch-search-tag notmuch-show-tag))))
+                 (memq target '(notmuch-search-tag notmuch-show-tag notmuch-tree-tag))))
         (let ((snapshot (emacsvox-notmuch--capture-tag-snapshot target arguments)))
           (prog1 (apply original arguments)
             (when (and (ems-interactive-p owner) snapshot)

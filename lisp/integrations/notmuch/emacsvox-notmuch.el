@@ -1258,32 +1258,34 @@ before its separate error process closes the diagnostics buffer."
   "Return the leading hidden-content cue for folded branch STATE."
   (when (member state '("collapsed" "partially expanded")) 'ellipses))
 
+(defun emacsvox-notmuch--tree-summary (message &optional state)
+  "Describe the displayed MESSAGE with optional fold STATE."
+  (let* ((headers (plist-get message :headers))
+         (sender (emacsvox-notmuch--tree-field
+                  (emacsvox-notmuch--tree-sender (plist-get headers :From)) 'authors))
+         (kind (plist-get message :emacsvox-reply-kind))
+         (parent (emacsvox-notmuch--tree-parent message))
+         (context
+          (cond
+           (parent
+            (concat (if (eq kind 'sibling) "another reply to " "replying to ") parent))
+           ((eq kind 'sibling) (if sender "another reply" "Another reply"))
+           (kind (if sender "reply" "Reply"))
+           ((memq 'subject emacsvox-notmuch-search-result-fields)
+            (emacsvox-notmuch--tree-field
+             (emacsvox-notmuch--format-show-field 'subject message) 'subject)))))
+    (string-join (delq nil (list (or sender (unless context "Message")) context state))
+                 emacsvox-notmuch-search-field-separator)))
+
 (defun emacsvox-notmuch--tree-feedback (&optional closed-preview)
   "Speak the selected row, with the close cue after a CLOSED-PREVIEW."
   (when (eq major-mode 'notmuch-tree-mode)
     (if-let* ((message (notmuch-tree-get-message-properties)))
-        (let* ((headers (plist-get message :headers))
-               (sender (emacsvox-notmuch--tree-field
-                        (emacsvox-notmuch--tree-sender (plist-get headers :From)) 'authors))
-               (kind (plist-get message :emacsvox-reply-kind))
-               (parent (emacsvox-notmuch--tree-parent message))
-               (state (unless notmuch-tree-unthreaded
+        (let* ((state (unless notmuch-tree-unthreaded
                         (emacsvox-notmuch--tree-branch-state message)))
-               (context
-                (cond
-                 (parent
-                  (concat (if (eq kind 'sibling) "another reply to " "replying to ") parent))
-                 ((eq kind 'sibling) (if sender "another reply" "Another reply"))
-                 (kind (if sender "reply" "Reply"))
-                 ((memq 'subject emacsvox-notmuch-search-result-fields)
-                  (emacsvox-notmuch--tree-field
-                   (emacsvox-notmuch--format-show-field 'subject message) 'subject))))
-               (row (string-join
-                     (delq nil (list (or sender (unless context "Message")) context state))
-                     emacsvox-notmuch-search-field-separator)))
+               (row (emacsvox-notmuch--tree-summary message state)))
           (emacsvox-notmuch--submit-content
-           (if notmuch-tree-unthreaded row
-             (emacsvox-notmuch--tree-describe row message))
+           (if notmuch-tree-unthreaded row (emacsvox-notmuch--tree-describe row message))
            (append (emacsvox-notmuch-message-facts
                     message (if closed-preview 'mail-view-closed 'focus-entered))
                    (when closed-preview '(:mail-action-kind close)))
@@ -2615,6 +2617,9 @@ use the save result instead of the requested ACTION."
    notmuch-search-add-tag
    notmuch-search-remove-tag
    notmuch-search-tag-all))
+
+(emacsvox-notmuch--register-direct-tag-group
+ '(notmuch-tree-tag notmuch-tree-add-tag notmuch-tree-remove-tag notmuch-tree-tag-thread))
 
 (emacsvox-notmuch--register-direct-tag-group
  '(notmuch-show-tag
