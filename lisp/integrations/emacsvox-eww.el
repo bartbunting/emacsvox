@@ -1500,6 +1500,9 @@ For a TRANSIENT buffer release its generated HTML file after use."
 
 (defun emacsvox-eww--clear-filter-choices ()
   "Discard the previous page's element and attribute choices."
+  (dolist (variable '(emacsvox-we-buffer-class-cache emacsvox-we-buffer-id-cache
+                      emacsvox-we-buffer-role-cache))
+    (kill-local-variable variable))
   (setq emacsvox-eww-cache-updated nil
         emacsvox-eww-el-cache nil
         eww-id-cache nil

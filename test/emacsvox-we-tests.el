@@ -164,15 +164,18 @@
                (emacsvox-speak-messages nil) (shr-width 68) (shr-use-fonts nil))
           (with-temp-file file
             (insert "<html><head><title>Fruit in Summer</title></head><body>"
-                    "<p role='main' class='Summer' id='Orchard'>Mango</p>"
-                    "<aside>Apple</aside><table><tr><td>Peach</td></tr></table>"
+                    "<p role='main' class='red Summer' id='Orchard'>Mango</p>"
+                    "<aside role='mainland' class='Summertime'>Apple</aside>"
+                    "<table><tr><td>Peach</td></tr></table>"
                     "</body></html>"))
           (switch-to-buffer (current-buffer))
           (eww-mode)
           (dolist (spec '(("i" "Orchard" "Mango") ("c" "Summer" "Mango")
                           ("r" "main" "Mango") ("t" "1" "Peach")
                           ("m" "Peach" "Peach") ("j" "//aside" "Mango")
-                          ("d" "Summer" "Apple") ("f" "//p" "Mango" (4))
+                          ("c" "red" "Mango") ("C" "Summer" "Mango")
+                          ("d" "Summer" "Apple") ("D" "Summer" "Apple")
+                          ("f" "//p" "Mango" (4))
                           ("f" "//p" "Fruit")))
             (let* ((term (nth 1 spec))
                    (value (propertize term 'secret t))
@@ -182,11 +185,16 @@
                 (erase-buffer)
                 (insert (propertize "Link" 'shr-url url))
                 (goto-char (point-min)))
-              (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) value))
+              (cl-letf (((symbol-function 'completing-read)
+                         (lambda (&rest _) (prog1 value (setq value ""))))
                         ((symbol-function 'read-from-minibuffer) (lambda (&rest _) value)))
                 (let* ((out (emacsvox-test--command-output command (nth 3 spec)))
                        (wire (car out)))
                   (should (string-search (nth 2 spec) wire))
+                  (when (member (car spec) '("c" "C" "r"))
+                    (should-not (string-search "Apple" wire)))
+                  (when (member (car spec) '("d" "D"))
+                    (should-not (string-search "Mango" wire)))
                   (if (equal (nth 2 spec) "Fruit")
                       (should-not (string-search "Mango" wire))
                     (should (= 1 (1- (length (split-string wire (regexp-quote "scroll.ogg"))))))
@@ -258,6 +266,31 @@
           (should (equal (sort emacsvox-we-buffer-id-cache #'string<) '("A" "B")))
           (should (equal (sort emacsvox-we-buffer-role-cache #'string<) '("main" "note"))))
         (should-not emacsvox-we-buffer-role-cache)))))
+
+(ert-deftest emacsvox-we-filter-prompts-use-the-current-page ()
+  "Offer the displayed page's attributes unless the filter supplied its own."
+  (require 'emacsvox-eww)
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((eww-mode-hook nil))
+        (switch-to-buffer (current-buffer))
+        (eww-mode)
+        (setq-local eww-data '(:dom (html nil (body nil (p ((class . "red box")
+                                                         (id . "Summer") (role . "main")))))))
+        (cl-labels ((choices (key)
+                      (catch 'prompt
+                        (cl-letf (((symbol-function 'completing-read)
+                                   (lambda (_ table &rest _) (throw 'prompt table))))
+                          (call-interactively (key-binding (kbd (concat "e " key))))))))
+          (dolist (key '("c" "d" "C" "D"))
+            (should (equal (sort (copy-sequence (choices key)) #'string<) '("box" "red"))))
+          (dolist (key '("i" "I")) (should (equal (choices key) '("Summer"))))
+          (should (equal (choices "r") '("main")))
+          (setq-local emacsvox-we-buffer-role-cache '("note"))
+          (should (equal (choices "r") '("note")))
+          (setq eww-data '(:dom (html nil (p ((role . "banner"))))))
+          (emacsvox-eww--clear-filter-choices)
+          (should (equal (choices "r") '("banner"))))))))
 
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here

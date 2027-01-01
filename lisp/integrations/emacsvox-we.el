@@ -540,6 +540,29 @@ Tables are specified by containing  match pattern
   "Build role cache and forward it to rendered page."
   (emacsvox-we--build-cache "role" 'emacsvox-we-buffer-role-cache))
 
+(defvar eww-class-cache)
+(defvar eww-id-cache)
+(defvar eww-role-cache)
+(declare-function emacsvox-eww-prepare-eww "emacsvox-eww")
+
+(defun emacsvox-we--choices (attribute)
+  "Offer ATTRIBUTE values from a preprocessor or the current EWW page."
+  (or (pcase attribute
+        ('class emacsvox-we-buffer-class-cache)
+        ('id emacsvox-we-buffer-id-cache)
+        ('role emacsvox-we-buffer-role-cache))
+      (when (and (derived-mode-p 'eww-mode) (plist-get eww-data :dom))
+        (emacsvox-eww-prepare-eww)
+        (pcase attribute
+          ('class eww-class-cache)
+          ('id eww-id-cache)
+          ('role eww-role-cache)))))
+
+(defun emacsvox-we--attribute-test (attribute value)
+  "Match VALUE as a whole name in a space-separated HTML ATTRIBUTE."
+  (format "contains(concat(' ',normalize-space(@%s),' '),%s)"
+          attribute (emacsvox-xslt--xpath-literal (concat " " value " "))))
+
 (defun emacsvox-we-extract-by-class (class    url &optional speak)
   "Extract elements having specified class attribute from HTML. Extracts
 specified elements from current WWW page and displays it in a separate
@@ -547,10 +570,10 @@ buffer. Interactive use provides list of class values as completion."
   (interactive
    (list
     (completing-read "Class: "
-                     emacsvox-we-buffer-class-cache)
+                     (emacsvox-we--choices 'class))
     (ems--read-url)
     t))
-  (let ((filter (format "//*[contains(@class,%s)]" (emacsvox-xslt--xpath-literal class))))
+  (let ((filter (format "//*[%s]" (emacsvox-we--attribute-test "class" class))))
     (emacsvox-we-xslt-filter filter
                              url
                              speak)))
@@ -570,10 +593,10 @@ buffer. Interactive use provides list of role values as completion."
   (interactive
    (list
     (completing-read "Role: "
-                     emacsvox-we-buffer-role-cache)
+                     (emacsvox-we--choices 'role))
     (ems--read-url)
     t))
-  (let ((filter (format "//*[contains(@role,%s)]" (emacsvox-xslt--xpath-literal role))))
+  (let ((filter (format "//*[%s]" (emacsvox-we--attribute-test "role" role))))
     (emacsvox-we-xslt-filter filter
                              url
                              speak)))
@@ -585,10 +608,10 @@ buffer. Interactive use provides list of class values as completion."
   (interactive
    (list
     (completing-read "Class: "
-                     emacsvox-we-buffer-class-cache)
+                     (emacsvox-we--choices 'class))
     (ems--read-url)
     t))
-  (let ((filter (format "//*[contains(@class,%s)]" (emacsvox-xslt--xpath-literal class))))
+  (let ((filter (format "//*[%s]" (emacsvox-we--attribute-test "class" class))))
     (emacsvox-we-xslt-junk filter
                            url
                            speak)))
@@ -597,7 +620,7 @@ buffer. Interactive use provides list of class values as completion."
   "Collect a list of ids by prompting repeatedly in the
 minibuffer.
 Empty value finishes the list."
-  (let ((ids emacsvox-we-buffer-id-cache)
+  (let ((ids (emacsvox-we--choices 'id))
         (result nil)
         (c nil)
         (done nil))
@@ -615,7 +638,7 @@ Empty value finishes the list."
   "Collect a list of classes by prompting repeatedly in the
 minibuffer.
 Empty value finishes the list."
-  (let ((classes emacsvox-we-buffer-class-cache)
+  (let ((classes (emacsvox-we--choices 'class))
         (result nil)
         (c nil)
         (done nil))
@@ -644,7 +667,7 @@ values as completion. "
   (let ((filter
          (mapconcat
           #'(lambda  (c)
-              (format "(@class=%s)" (emacsvox-xslt--xpath-literal c)))
+              (emacsvox-we--attribute-test "class" c))
           classes
           " or ")))
     (emacsvox-we-xslt-filter
@@ -666,7 +689,7 @@ values as completion. "
   (let ((filter
          (mapconcat
           #'(lambda  (c)
-              (format "(@class=%s)" (emacsvox-xslt--xpath-literal c)))
+              (emacsvox-we--attribute-test "class" c))
           classes
           " or ")))
     (emacsvox-we-xslt-junk
@@ -681,7 +704,7 @@ completion."
   (interactive
    (list
     (let ((completion-ignore-case t))
-      (completing-read "Id: " emacsvox-we-buffer-id-cache))
+      (completing-read "Id: " (emacsvox-we--choices 'id)))
     (ems--read-url)
     t))
   (emacsvox-we-xslt-filter
@@ -898,7 +921,7 @@ used as well."
       (setq emacsvox-we-recent-class-filter
             emacsvox-we-class-filter))
     (emacsvox-we-xslt-filter
-     (format "//*[@class=%s]" (emacsvox-xslt--xpath-literal emacsvox-we-class-filter))
+     (format "//*[%s]" (emacsvox-we--attribute-test "class" emacsvox-we-class-filter))
      (or redirect url)
      'speak)))
 
