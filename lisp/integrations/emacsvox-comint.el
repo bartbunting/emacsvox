@@ -951,25 +951,28 @@ the flush notice out of automatic speech."
  #'emacsvox--advice-comint-accumulate-after
  '((name . emacsvox)))
 
-(cl-loop
- for target in
- '(shell-forward-command shell-backward-command)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive shell command movement."
-       (when (ems-interactive-p ',target)
-         (let ((emacsvox-show-point t))
-           (emacsvox-comint--present-line-feedback
-            (emacsvox-comint-facts
-             'command-input 'focus-entered 'command-navigation
-             '(:command-input-origin current))
-            'navigation 'item 'before))))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-comint--move-input (target original &rest args)
+  "Read TARGET's destination when ORIGINAL moves point with ARGS."
+  (let ((start (point)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p target) (/= start (point)))
+        (if (memq target '(comint-previous-prompt comint-next-prompt))
+            (emacsvox-comint--present-line-feedback
+             (emacsvox-comint-facts 'command-prompt 'focus-entered 'prompt-navigation)
+             'navigation 'item 'before (unless (eolp) 1))
+          (let ((emacsvox-show-point t)
+                (boundary (eq target 'comint-bol-or-process-mark)))
+            (emacsvox-comint--present-line-feedback
+             (emacsvox-comint-facts
+              'command-input 'focus-entered
+              (if boundary 'input-boundary 'command-navigation)
+              '(:command-input-origin current))
+             'navigation (if boundary 'select-object 'item) 'before)))))))
+
+(dolist (target '(shell-forward-command shell-backward-command
+                  comint-bol-or-process-mark comint-previous-prompt comint-next-prompt))
+  (advice-add target :around (apply-partially #'emacsvox-comint--move-input target)
+              '((name . emacsvox))))
 
 (defun emacsvox-comint--repeated-prompt-p (prompt)
   "Check that PROMPT also preceded the command whose output will be cleared.
@@ -1059,21 +1062,6 @@ When CLEARING, keep an uncertain final line as Comint does."
 (advice-add
  'comint-show-maximum-output :after
  #'emacsvox--advice-comint-show-maximum-output-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-comint-bol-or-process-mark-after (&rest _)
-  "Cue and speak after moving to the Comint input boundary."
-  (when (ems-interactive-p 'comint-bol-or-process-mark)
-    (let ((emacsvox-show-point t))
-      (emacsvox-comint--present-line-feedback
-       (emacsvox-comint-facts
-        'command-input 'focus-entered 'input-boundary
-        '(:command-input-origin current))
-       'navigation 'select-object 'before))))
-
-(advice-add
- 'comint-bol-or-process-mark :after
- #'emacsvox--advice-comint-bol-or-process-mark-after
  '((name . emacsvox)))
 
 (defun emacsvox--advice-comint-copy-old-input-after (&rest _)
@@ -1348,24 +1336,6 @@ Otherwise learn the next recognized prompt."
  'comint-send-input :after
  #'emacsvox--advice-comint-send-input-after
  '((name . emacsvox)))
-
-(cl-loop
- for target in '(comint-previous-prompt comint-next-prompt)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive movement between Comint prompts."
-       (when (ems-interactive-p ',target)
-         (emacsvox-comint--present-line-feedback
-          (emacsvox-comint-facts
-           'command-prompt 'focus-entered 'prompt-navigation)
-          'navigation 'item 'before
-          (unless (eolp) 1))))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
 
 (defun emacsvox--advice-comint-dynamic-list-input-ring-around (original)
   "Call ORIGINAL with an accessible nonblocking history presentation."

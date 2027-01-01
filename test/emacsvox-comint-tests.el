@@ -109,14 +109,9 @@
 (defconst emacsvox-test--comint-navigation-history-after-targets
   '(comint-history-isearch-backward
     comint-history-isearch-backward-regexp
-    shell-forward-command
-    shell-backward-command
     comint-show-output
     comint-show-maximum-output
-    comint-bol-or-process-mark
-    comint-copy-old-input
-    comint-previous-prompt
-    comint-next-prompt)
+    comint-copy-old-input)
   "Comint navigation and history commands with direct after advice.")
 
 (defconst emacsvox-test--comint-history-around-targets
@@ -146,19 +141,57 @@
       (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-comint-navigation-feedback-is-target-aware ()
-  "Only matching interactive Comint navigation speaks and cues."
-  (let ((ems--interactive-fn-name 'shell-forward-command)
-        events)
-    (cl-letf
-        (((symbol-function 'emacsvox-comint--present-line-feedback)
-          (lambda (_facts _occasion icon phase &optional _argument)
-            (push (list 'line icon phase) events))))
-      (emacsvox--advice-shell-backward-command-after)
-      (emacsvox--advice-shell-forward-command-after))
-    (should
-     (equal
-      (nreverse events)
-      '((line item before))))))
+  "Do not speak for Lisp callers or for a Shell motion at the boundary."
+  (emacsvox-test--with-comint-output
+   'shell-mode "Apples\nTest $ "
+   (lambda ()
+     (insert "; echo Lime")
+     (should-not (nth 1 (emacsvox-test--command-output 'shell-forward-command)))
+     (let ((end (point)))
+       (should-not (nth 1 (emacsvox-test--command-output
+                           (lambda () (interactive) (shell-backward-command 1)))))
+       (should (< (point) end)))
+     (let ((out (emacsvox-test--command-output 'shell-backward-command)))
+       (should (= (point) (process-mark (get-buffer-process (current-buffer)))))
+       (should (= 1 (length (nth 1 out))))
+       (should (< (string-search "/item." (car out)) (string-search "Lime" (car out)))))
+     (should-not (nth 1 (emacsvox-test--command-output 'shell-backward-command)))
+     (let ((out (emacsvox-test--command-output 'shell-forward-command nil 2)))
+       (should (= (point) (point-max)))
+       (should (= 1 (length (nth 1 out)))))
+     (let* ((last-command nil)
+            (out (emacsvox-test--command-output 'comint-bol-or-process-mark)))
+       (should (string-search "select-object" (car out)))
+       (should-not (nth 1 (emacsvox-test--command-output 'comint-bol-or-process-mark)))))))
+
+(ert-deftest emacsvox-comint-prompt-feedback-follows-the-last-move ()
+  "Report the selected command once, with no cue on a repeated boundary."
+  (dolist (mode '(comint-mode shell-mode))
+    (emacsvox-test--with-comint-output
+     mode "Result\nTest $ "
+     (lambda ()
+       (let* ((process (get-buffer-process (current-buffer)))
+              (voice-lock-mode t)
+              (start (marker-position comint-last-input-start)))
+         (overlay-put (make-overlay start (+ start 8)) 'secret t)
+         (put-text-property (+ start 9) (+ start 16) 'personality 'inaudible)
+         (comint-send-input)
+         (comint-output-filter process "Next\nTest $ ")
+         (goto-char (point-max))
+         (should-not (nth 1 (emacsvox-test--command-output 'comint-next-prompt)))
+         (let* ((out (emacsvox-test--command-output 'comint-previous-prompt nil 2))
+                (wire (car out))
+                (facts (emacsvox-aural-concrete-plan-facts (car (nth 1 out)))))
+           (should (= start (point)))
+           (should (= 1 (length (nth 1 out))))
+           (should (eq 'prompt-navigation (plist-get facts :command-operation)))
+           (should (< (string-search "/item." wire) (string-search "Previous" wire)))
+           (should-not (string-match-p "Draft\\|Test\\|command" wire))
+           (emacsvox-test--check-live-only out "Previous"))
+         (should-not (nth 1 (emacsvox-test--command-output 'comint-previous-prompt)))
+         (let ((out (emacsvox-test--command-output 'comint-next-prompt 2)))
+           (should (= (point-max) (point)))
+           (should (string-search "Test" (car out)))))))))
 
 (ert-deftest emacsvox-comint-navigation-has-one-semantic-boundary ()
   "Shell command navigation queues its cue alongside speech in one transaction."
@@ -192,7 +225,10 @@
            ((symbol-function 'emacsvox-icon)
             (lambda (icon)
               (ert-fail (format "Escaped Comint icon: %S" icon)))))
-        (emacsvox--advice-shell-forward-command-after))
+        (insert "echo Pears; echo Lime")
+        (goto-char (point-min))
+        (shell-forward-command 1)
+        (should (looking-at " echo Lime")))
       (should
        (equal
         boundaries
@@ -302,35 +338,14 @@
     (should-not feedback)))
 
 (ert-deftest emacsvox-comint-navigation-keeps-line-cue-phases ()
-  "Navigation cues enter the same physical-line submission in order."
-  (dolist
-      (case
-       '((comint-show-maximum-output scroll before nil output-navigation)
-         (comint-bol-or-process-mark select-object before nil input-boundary)
-         (comint-previous-prompt item before 1 prompt-navigation)
-         (comint-next-prompt item before 1 prompt-navigation)))
-    (pcase-let ((`(,target ,icon ,phase ,argument ,operation) case))
-      (with-temp-buffer
-        (insert "prompt text")
-        (goto-char (point-min))
-        (let ((ems--interactive-fn-name target)
-              observed)
-          (cl-letf
-              (((symbol-function 'emacsvox-comint--present-line-feedback)
-                (lambda (facts occasion value action-phase &optional line-arg)
-                  (setq
-                   observed
-                   (list facts occasion value action-phase line-arg)))))
-            (funcall
-             (intern (format "emacsvox--advice-%s-after" target))))
-          (should (eq (nth 1 observed) 'navigation))
-          (should (eq (nth 2 observed) icon))
-          (should (eq (nth 3 observed) phase))
-          (should (equal (nth 4 observed) argument))
-          (should
-           (eq
-            (plist-get (car observed) :command-operation)
-            operation)))))))
+  "Maximum output puts the scroll cue before the destination line."
+  (let ((ems--interactive-fn-name 'comint-show-maximum-output) observed)
+    (cl-letf (((symbol-function 'emacsvox-comint--present-line-feedback)
+               (lambda (facts occasion icon phase &optional arg)
+                 (setq observed (list (plist-get facts :command-operation)
+                                      occasion icon phase arg)))))
+      (emacsvox--advice-comint-show-maximum-output-after))
+    (should (equal observed '(output-navigation navigation scroll before nil)))))
 
 (defun emacsvox-test--with-comint-output (mode output function)
   "Run FUNCTION in MODE with OUTPUT from the last command and a draft."
