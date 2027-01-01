@@ -666,30 +666,48 @@ Format is stationid+AM/FM."
      (emacsvox-empv-play-file url )))
 ;;; Url Shortener:
 
+(defun emacsvox-url-template--shorten (request)
+  "Copy a valid shortened link from REQUEST and insert it when writable."
+  (let* ((bounds (bounds-of-thing-at-point 'url))
+         (short (string-trim (g-get-result (g--curl-command request)))))
+    (unless (string-match-p
+             (rx string-start "http" (? "s") "://" (+ (any alnum ".-"))
+                 "/" (+ (not (any space cntrl))) string-end)
+             short)
+      (user-error "The URL shortener did not return a web address"))
+    (when (emacsvox-aural--marked-string-p request)
+      (setq short (propertize
+                   short 'emacsvox-aural--password-source
+                   (if (emacsvox-aural--private-printed-value-p request t t)
+                       'concealed t)
+                   'rear-nonsticky '(emacsvox-aural--password-source))))
+    (if buffer-read-only
+        (tts-speak
+         (emacsvox--copy-with-confirmation short "Saved shortened URL to kill ring"))
+      (atomic-change-group
+        (when bounds (delete-region (car bounds) (cdr bounds)))
+        (insert short)
+        (emacsvox--observe-copy #'kill-new (list short) t))
+      (emacsvox-speak-line))))
+
 (emacsvox-url-template-define
  "TinyURL"
  "http://tinyurl.com/api-create.php?url=%s"
  (list
-  #'(lambda nil
-      (or (thing-at-point 'url)
-          (shr-url-at-point nil)
-          (read-string "URL: "))))
- nil 
+  (lambda ()
+    (g--encode-parts
+     (or (when-let* ((url (thing-at-point 'url))
+                     (bounds (bounds-of-thing-at-point 'url)))
+           (emacsvox--protect-typed-text url (car bounds) (cdr bounds)))
+         (shr-url-at-point nil)
+         (let ((minibuffer-allow-text-properties t)) (read-string "URL: ")))
+     #'url-hexify-string)))
+ nil
  "URL Shortener via tinyurl.
 If on a URL, replace it with the shortened version. If on a link
 in EWW, use it. Otherwise prompt for a URL to shorten and insert
 the result at point."
- #'(lambda (u)
-     (let ((b (bounds-of-thing-at-point 'url))
-           (r (shell-command-to-string (format "curl -s '%s'" u))))
-       (cond
-        ((not buffer-read-only)
-         (when (thing-at-point 'url)
-           (kill-new r)
-           (when b (kill-region (car b) (cdr b))))
-         (insert r)
-         (emacsvox-speak-line))
-        (t (tts-speak "Saved shortened url to kill ring"))))))
+ #'emacsvox-url-template--shorten)
 
 ;;; Hoogle
 (declare-function emacsvox-eww-next-h1 "emacsvox-eww" (&optional speak))
@@ -803,8 +821,12 @@ the result at point."
         (url (emacsvox-url-template-url ut))
         (action (emacsvox-url-template-post-action ut)))
     (when action (add-hook 'emacsvox-eww-post-hook action))
-    (kill-new url)
-    (funcall fetcher url)))
+    (let ((previous kill-ring))
+      (prog1 (funcall fetcher url)
+        ;; A fetcher can copy its own result, such as a shortened link.
+        (when (and (eq previous kill-ring) (not (string-empty-p url))
+                   (not (eq fetcher #'emacsvox-url-template--shorten)))
+          (emacsvox--observe-copy #'kill-new (list url) t))))))
 
 (defun emacsvox-url-template-help-internal (name)
   "Display and speak help."

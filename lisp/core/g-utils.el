@@ -287,12 +287,15 @@ references, poor-man's xpath."
    (t
     (json-read-from-string (g-get-result command)))))
 
+(defun g--curl-command (url)
+  "Build a curl command that retrieves just URL and checks the HTTP status."
+  (unless emacsvox-curl (user-error "Curl is unavailable"))
+  (format "%s %s --fail --globoff -- %s" (shell-quote-argument emacsvox-curl)
+          g-curl-options (shell-quote-argument url)))
+
 (defun g-json-from-url (url)
   "Return JSON read from URL."
-  (unless emacsvox-curl (user-error "Curl is unavailable"))
-  (g-json-get-result
-   (format "%s %s --fail --globoff -- %s" (shell-quote-argument emacsvox-curl)
-           g-curl-options (shell-quote-argument url))))
+  (g-json-get-result (g--curl-command url)))
 
 (defun g-display-result (command style)
   "Display result retrieved by command using specified style.

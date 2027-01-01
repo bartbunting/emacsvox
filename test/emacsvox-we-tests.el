@@ -462,5 +462,72 @@
     (emacsvox-test--check-live-only out "Pears")
     (emacsvox-test--check-live-only out "apples")))
 
+(ert-deftest emacsvox-we-template-shortening-commits-only-valid-results ()
+  "Leave the original draft and clipboard intact when shortening fails."
+  (skip-unless (file-executable-p "/bin/sh"))
+  (require 'emacsvox-url-template)
+  (require 'emacsvox-test-speech)
+  (ert-with-temp-directory dir
+    (let ((emacsvox-curl (expand-file-name "Reader's curl" dir))
+          (entry (emacsvox-url-template-get "TinyURL"))
+          (original "https://example.invalid/O'Neil?fruit=Pears&season=Autumn#part")
+          (short "https://tinyurl.com/Plum")
+          (interprogram-cut-function nil) (interprogram-paste-function nil))
+      (dolist (mode '(empty malformed partial locked valid readonly declined))
+        (with-temp-file emacsvox-curl
+          (insert "#!/bin/sh\nfor last in \"$@\"; do :; done\n"
+                  "case $last in\n *O%27Neil%3Ffruit%3DPears%26season%3DAutumn%23part) ;;\n"
+                  " *) exit 55;;\nesac\n"
+                  (pcase mode
+                    ('empty "exit 0")
+                    ('malformed "printf 'Request failed'")
+                    (_ (format "echo %s\nexit %d" short (if (eq mode 'partial) 22 0))))))
+        (set-file-modes emacsvox-curl #o700)
+        (with-temp-buffer
+          (insert "Before " (propertize original 'secret t) " After")
+          (goto-char 20)
+          (when (eq mode 'locked) (put-text-property 10 20 'read-only t))
+          (buffer-enable-undo)
+          (let* ((draft (buffer-string))
+                 (kill-ring (list "Original"))
+                 (kill-ring-yank-pointer kill-ring)
+                 (kill-transform-function (when (eq mode 'declined) #'ignore))
+                 (buffer-read-only (memq mode '(readonly declined)))
+                 (open (lambda () (interactive) (emacsvox-url-template-open entry))))
+            (cond
+             ((memq mode '(empty malformed partial locked))
+              (should-error (funcall open) :type (if (eq mode 'locked) 'text-read-only 'user-error))
+              (should-not buffer-undo-list)
+              (should (= 20 (point))))
+             (t
+              (let ((out (emacsvox-test--command-output open)))
+                (pcase mode
+                  ('valid
+                   (should (equal (buffer-string) (concat "Before " short " After")))
+                   (emacsvox-test--check-live-only out "Plum")
+                   (undo-boundary)
+                   (undo))
+                  ('readonly (should (string-search "Saved shortened" (car out))))
+                  ('declined (should (string-search "Nothing copied" (car out))))))))
+            (should (equal-including-properties draft (buffer-string)))
+            (if (memq mode '(valid readonly))
+                (progn
+                  (should (equal kill-ring (list short "Original")))
+                  (should (emacsvox-aural--marked-string-p (car kill-ring))))
+              (should (equal kill-ring '("Original"))))))))))
+
+(ert-deftest emacsvox-we-template-does-not-copy-failed-or-empty-addresses ()
+  "A failed or addressless fetch leaves the previous copy available."
+  (require 'emacsvox-url-template)
+  (let* ((kill-ring (list "Original")) (kill-ring-yank-pointer kill-ring)
+         (interprogram-cut-function nil) (interprogram-paste-function nil))
+    (should-error
+     (emacsvox-url-template-open
+      (emacsvox-url-template-constructor :template "https://example.invalid/"
+                                         :fetcher (lambda (_) (error "Failed")))))
+    (emacsvox-url-template-open
+     (emacsvox-url-template-constructor :template "" :fetcher #'ignore))
+    (should (equal kill-ring '("Original")))))
+
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here
