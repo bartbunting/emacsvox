@@ -105,8 +105,9 @@ Also check =notmuch-events=, =notmuch-operations=, =notmuch-search=,
 
 ** Shell and assistant output
 
-Exercise Eshell and Comint, especially the prompt
-after empty input, silent commands and output arriving in pieces.
+Exercise Shell and Comint after changes of prompt and focus.
+Listen to [[file:speech-audit-2.org::*Eshell output in pieces][Eshell output]] after empty input and silent commands.
+Try [[file:speech-audit-2.org::*Eshell history and command references][Eshell history and argument edits]] with a marked draft.
 Check assistant text as it streams, focus changes, action prompts and
 table review. Coordinate changes to Agent Shell with other work.
 

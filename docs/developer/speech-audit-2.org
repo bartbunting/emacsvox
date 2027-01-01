@@ -50,7 +50,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Continue with Shell and Eshell. Listen to [[*Marked fields in Tree and the flat list][Tree and the flat list]],
+   Continue with Shell and Comint. Listen to [[*Eshell output in pieces][Eshell output]],
+   [[*Eshell history and command references][Eshell history and argument edits]], [[*Marked fields in Tree and the flat list][Tree and the flat list]],
    [[*Tagging and archiving in Tree][tagging and archiving]],
    [[*Marked fields in Search and Show][Search and Show]], [[*Keeping marks through tag edits and refreshes][tag edits]], [[*Notmuch reply headers and quoted text][replies]] and [[*Attachment names and sizes][attachment prompts]].
    In Magit, check [[*Visiting files and addresses in Magit][file visits]], [[*Magit menus and Blame][menus and Blame]] and
@@ -9873,6 +9874,51 @@ Confirmed output now drops that highlight while retaining its
 other voices. Prompts keep their voice. Tests covered 64 slow Bash
 cases and 90 graphical Shell and Comint checks on Emacs 30 and 31
 and compiled Emacs 31. (=c59587270=)
+
+** Eshell output in pieces
+
+Repeated commands and empty Returns could repeat a prompt. Later
+chunks could interrupt earlier ones. Eshell now reads each new output
+range once. A partial line waits up to 0.2 seconds from its first
+fragment for a newline or the prompt. This lets a filter mark an
+earlier fragment when it recognises the whole word. A later mark cannot
+recall text already sent. Test a program waiting for input without a
+newline. In the Bash check, the question reached speech after about
+0.21 seconds, before the program finished. (=902996669=, =14633b02c=)
+
+Check the first and last word on a frame with a separate speech
+connection. A split line finishes where it started. Detaching that
+connection discards its remaining text. Check the next line and
+the ready sound on the current connection. (=c52c79697=)
+
+** Eshell history and command references
+
+=C-c C-x= could read the draft and play the paste cue after a failed
+recall. A successful recall could read just the last line. Check a
+multiline command, a prefix match with text after point and the
+explanation when no earlier recall is available. A history search
+in Emacs 31 can also return to a saved draft. Check that the draft
+keeps its marks. (=3c7bb7fa4=, =e1339dd00=)
+
+Copying an old command or running it again with Return or Meta-Return
+could lose marked and muted words. Check the inserted text and recall
+it from the current session. Repeat an argument with =C-c C-y=, including
+a paste filter that changes or empties the argument. Check buffer,
+marker, process and variable references in front of a draft. Listen
+for just the inserted text and check the marks on quoted names with
+spaces. (=382150e1b=, =d2658d177=, =31cc8fa65=)
+
+For =C-M-i= compare a new Lisp symbol, an exact match, no match
+and a list of choices. Try repeated jumps between prompts and
+arguments. Check an empty prompt and another press at the same
+position. All 131 graphical Shell, Comint and Eshell tests passed
+on both versions and compiled Emacs 31. (=90202ccec=, =106c2159b=)
+
+In plain Eshell, =eshell-forward-matching-input= and
+=eshell-backward-matching-input= can keep searching the same
+position when there is no match. A bounded check stopped both
+after 129 steps on three commands in each Emacs version. Use
+=C-g= to interrupt a stalled search.
 
 ** History and input checks to finish
 
