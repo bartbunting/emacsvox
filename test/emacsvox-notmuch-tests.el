@@ -4846,6 +4846,33 @@ the original view and CHECK with the opening feedback in the draft."
         (should (string-search "Apple" (nth 2 out)))
         (should (string-search "Pears" (nth 2 out)))))))
 
+(ert-deftest emacsvox-notmuch-tree-refresh-identifies-the-selection-once ()
+  "Current-list refresh and order changes announce one row. A global refresh stays quiet."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (with-temp-buffer
+    (notmuch-tree-mode)
+    (let ((notmuch-tree-target-msg "found")
+          (emacsvox-notmuch-search-result-fields '(authors))
+          (notmuch-buffer-refresh-function #'notmuch-tree-refresh-view))
+      (cl-letf (((symbol-function 'notmuch-tree-worker)
+                 (lambda (&rest _)
+                   (notmuch-tree-insert-forest
+                    '((((:id "a" :match t :date_relative "today"
+                         :headers (:From "Amy Apple <a@example.org>" :Subject "Basket"))))))
+                   (goto-char (point-min)))))
+        (dolist (command '(notmuch-refresh-this-buffer notmuch-tree-refresh-view
+                           notmuch-tree-toggle-order notmuch-tree-toggle-hide-excluded))
+          (ert-info ((symbol-name command))
+            (let ((out (emacsvox-test--command-output command)))
+              (should (string-search "Apple" (car out)))
+              (should (= 1 (length (nth 1 out)))))))
+        (let ((this-command 'notmuch-refresh-all-buffers))
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (&rest _) (ert-fail "Unexpected row during global refresh"))))
+            (notmuch-refresh-this-buffer)
+            (notmuch-tree-refresh-view)))))))
+
 (ert-deftest emacsvox-notmuch-tree-unthreaded-navigation ()
   "The flat list uses actual status, sender and subject without tree levels."
   (require 'emacsvox-test-speech)

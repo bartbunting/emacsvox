@@ -1443,9 +1443,16 @@ before its separate error process closes the diagnostics buffer."
                   (process (get-buffer-process (current-buffer)))
                   ((processp process)))
         (process-put process 'emacsvox-notmuch--tree-marks emacsvox-notmuch--tree-marks))
-      (when (and (memq ems--interactive-fn-name
-                       '(notmuch-tree-from-unthreaded-current-query
-                         notmuch-unthreaded-from-tree-current-query))
+      ;; Global refresh and tag undo also call the current view's
+      ;; refresh function interactively.  They own their feedback.
+      (when (and (or (memq ems--interactive-fn-name
+                           '(notmuch-tree-from-unthreaded-current-query
+                             notmuch-unthreaded-from-tree-current-query
+                             notmuch-tree-toggle-order notmuch-tree-toggle-hide-excluded))
+                     (and (eq ems--interactive-fn-name 'notmuch-tree-refresh-view)
+                          (memq this-command
+                                '(notmuch-tree-refresh-view notmuch-refresh-this-buffer
+                                  notmuch-poll-and-refresh-this-buffer))))
                  (ems-interactive-p ems--interactive-fn-name))
         (emacsvox-notmuch--tree-entry)))))
 
