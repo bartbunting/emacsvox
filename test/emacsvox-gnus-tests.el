@@ -1581,5 +1581,29 @@
                                                  0 emacsvox-aural-facts-property line) :level)
                                      expected)))))))))))))
 
+(ert-deftest emacsvox-gnus-gmail-search-keeps-quotes-and-backslashes ()
+  "Pass one quoted Gmail expression through the Gnus search parser."
+  (require 'gnus-search)
+  (let ((gnus-group-marked nil)
+        (emacsvox-speak-messages nil)
+        (engine (gnus-search-imap))
+        submitted)
+    (cl-letf (((symbol-function 'gnus-group-group-name) (lambda () "INBOX"))
+              ((symbol-function 'gnus-server-server-name) (lambda () nil))
+              ((symbol-function 'gnus-group-native-p) (lambda (_) t))
+              ((symbol-function 'gnus-group-server) (lambda (_) "nnimap:local"))
+              ((symbol-function 'gnus-group-read-ephemeral-group)
+               (lambda (_group _method _activate _quit _number _select params &rest _)
+                 (let* ((spec (alist-get 'nnselect-specs params))
+                        (args (alist-get 'nnselect-args spec))
+                        (query (gnus-search-prepare-query (alist-get 'search-query-spec args))))
+                   (setq submitted (gnus-search-make-query-string engine query))
+                   nil))))
+      (gm-nnir-group-make-gmail-group "subject:\"red pears\" filename:folder\\draft")
+      (should (equal submitted
+                     "X-GM-RAW \"subject:\\\"red pears\\\" filename:folder\\\\draft\""))
+      (gm-nnir-group-make-gmail-group "subject:fruit")
+      (should (equal submitted "X-GM-RAW \"subject:fruit\"")))))
+
 (provide 'emacsvox-gnus-tests)
 ;;; emacsvox-gnus-tests.el ends here
