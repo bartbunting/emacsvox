@@ -878,6 +878,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (defconst emacsvox-test--org-table-editor-around-targets
   '(org-table-edit-formulas org-table-edit-field
+    org-table-follow-fields-with-editor
     org-table-fedit-finish org-table-fedit-abort
     org-table-fedit-ref-up org-table-fedit-ref-down
     org-table-fedit-ref-left org-table-fedit-ref-right
@@ -4857,6 +4858,90 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
             (search-backward "48675291")
             (should (eq (emacsvox-aural--word-protection (point) (+ (point) 8))
                         'hidden))))))))
+
+(defun emacsvox-test--org-with-table-editor (kind check &optional text)
+  "Open a KIND editor on a disposable table with TEXT and run CHECK."
+  (let* ((formula (eq kind 'formula))
+         (name (if formula "*Edit Formulas*" "*Org Table Edit Field*"))
+         (command (if formula #'org-table-edit-formulas #'org-table-edit-field)))
+    (when (get-buffer name) (ert-skip "An existing Org table editor is open"))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacsvox-test--activate-org-mode #'org-mode)
+            (let ((source (current-buffer)) (org-table-formula-debug nil)
+                  (org-table-use-standard-references nil) (emacsvox-speak-messages t)
+                  (org-mode-hook (remq #'emacsvox-org-mode-setup (copy-sequence org-mode-hook))))
+              (insert (or text "| Pears | 0 |\n| Nuts | 0 |\n#+TBLFM: $2=32+7\n"))
+              (goto-char 4)
+              (emacsvox-test--org-command-output command)
+              (should (eq (current-buffer) (get-buffer name)))
+              (funcall check source (current-buffer))))
+        (when-let* ((editor (get-buffer name)))
+          (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))))))
+
+(ert-deftest emacsvox-org-table-opening-another-editor-keeps-an-unfinished-draft ()
+  "Reuse a clean editor, keep an edited draft and allow reuse after undo."
+  (dolist (kind '(field formula))
+    (emacsvox-test--org-with-table-editor
+     kind
+     (lambda (source editor)
+       (let ((command (if (eq kind 'field) #'org-table-edit-field #'org-edit-special)))
+         (select-window (get-buffer-window source))
+         (search-forward "Nuts")
+         (emacsvox-test--org-command-output command)
+         (should (eq (current-buffer) editor))
+         (goto-char (point-max))
+         (let ((start (point)))
+           (insert " Ginger")
+           (select-window (get-buffer-window source))
+           (goto-char 4)
+           (let ((out (emacsvox-test--org-warning command)))
+             (should (length= (cadr out) 1))
+             (should (string-search (if (eq kind 'field) "field draft" "formula draft")
+                                    (car out)))
+             (should-not (string-search "/open-object." (car out))))
+           (should (eq (current-buffer) source))
+           (with-current-buffer editor
+             (should (string-suffix-p " Ginger" (buffer-string)))
+             (delete-region start (point-max)))
+           (emacsvox-test--org-command-output command)
+           (should (eq (current-buffer) editor))
+           (when (eq kind 'field) (should (looking-at-p "Pears")))))))))
+
+(ert-deftest emacsvox-org-table-follow-field-pauses-with-an-edited-draft ()
+  "Following point, leaving the table and switching off must keep the draft."
+  (emacsvox-test--org-with-table-editor
+   'field
+   (lambda (source editor)
+     (with-current-buffer source (org-table-follow-field-mode 1))
+     (goto-char (point-max))
+     (insert " Ginger")
+     (select-window (get-buffer-window source))
+     (let ((org-table-exit-follow-field-mode-when-leaving-table t))
+       (search-forward "Nuts")
+       (org-table-follow-fields-with-editor)
+       (should (eq (current-buffer) source))
+       (goto-char (point-max))
+       (org-table-follow-fields-with-editor)
+       (should-error (org-table-follow-field-mode -1) :type 'user-error)
+       (should org-table-follow-field-mode)
+       (with-current-buffer editor
+         (should (string-suffix-p "Pears Ginger" (buffer-string)))
+         (should (eq (marker-buffer org-field-marker) source)))))))
+
+(ert-deftest emacsvox-org-table-aborted-formula-does-not-block-another-edit ()
+  "An explicit abort discards the edit even when Org leaves its buffer alive."
+  (emacsvox-test--org-with-table-editor
+   'formula
+   (lambda (source _)
+     (insert "Changed")
+     (emacsvox-test--org-command-output #'org-table-fedit-abort)
+     (should (eq (current-buffer) source))
+     (emacsvox-test--org-command-output #'org-table-edit-formulas)
+     (should (string-search "32+7" (buffer-string)))
+     (should-not (string-search "Changed" (buffer-string))))))
 
 (ert-deftest emacsvox-org-table-field-editor-keeps-marked-words-separate ()
   "Carry the cell's speech marks through editing without muting added text."

@@ -421,6 +421,10 @@ Before doing so, re-align the table if necessary."
 (emacsvox-org--advise :around emacsvox-org--field-follow
   org-table-follow-field-mode)
 
+(advice-add 'org-table-follow-fields-with-editor :around
+            #'emacsvox--advice-org-table-follow-fields-with-editor-around
+            '((name . emacsvox)))
+
 (emacsvox-org--advise :around emacsvox-org--close-formula-editor
   org-table-fedit-finish org-table-fedit-abort)
 

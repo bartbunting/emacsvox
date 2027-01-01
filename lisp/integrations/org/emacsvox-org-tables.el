@@ -790,19 +790,54 @@ Use optional compatibility ICON before the line."
     action)
    occasion icon))
 
+(defvar-local emacsvox-org--table-draft nil
+  "Content check for a field or formula editor as Org opened it.")
+
+(defvar-local emacsvox-org--field-paused nil
+  "Non-nil after reporting that an edited field has paused automatic updates.")
+
+(defun emacsvox-org--draft-open-p (name)
+  "Return non-nil if reusing editor NAME would overwrite an unfinished draft.
+Org marks even a freshly opened editor as modified."
+  (when-let* ((editor (get-buffer name)))
+    (with-current-buffer editor
+      (if emacsvox-org--table-draft
+          (not (equal (buffer-hash) emacsvox-org--table-draft))
+        (and (buffer-modified-p) (> (buffer-size) 0))))))
+
+(defun emacsvox-org--check-field-draft ()
+  "Keep Org from replacing or killing an edited field."
+  (when (emacsvox-org--draft-open-p "*Org Table Edit Field*")
+    (user-error "Finish or cancel the open field draft first")))
+
+(defun emacsvox--advice-org-table-follow-fields-with-editor-around (original &rest arguments)
+  "Let ORIGINAL follow with ARGUMENTS unless the field editor has a draft."
+  (if (not (emacsvox-org--draft-open-p "*Org Table Edit Field*"))
+      (apply original arguments)
+    ;; This hook also runs when leaving the table, which can kill the draft.
+    (with-current-buffer "*Org Table Edit Field*"
+      (unless emacsvox-org--field-paused
+        (setq emacsvox-org--field-paused t)
+        (message "Follow Field paused. Finish or cancel the open field draft")))))
+
 (defun emacsvox--advice-org-table-edit-formulas-around
     (original &rest arguments)
   "Open the interactive Org formula editor quietly and present its formula."
-  (if (not (eq ems--interactive-fn-name 'org-table-edit-formulas))
-      (apply original arguments)
-    (let ((emacsvox-speak-messages nil))
-      (prog1
-          (emacsvox-org--read-table-definitions original arguments)
+  (when (emacsvox-org--draft-open-p "*Edit Formulas*")
+    (user-error "Finish or cancel the open formula draft first"))
+  (let* ((report (eq ems--interactive-fn-name 'org-table-edit-formulas))
+         (emacsvox-speak-messages (and (not report) emacsvox-speak-messages)))
+    (prog1
+        (emacsvox-org--read-table-definitions original arguments (not report))
+      (when (eq (current-buffer) (get-buffer "*Edit Formulas*"))
+        (setq emacsvox-org--table-draft (buffer-hash)))
+      (when report
         (emacsvox-org--present-table-editor-line
          'table-editor-opened 'navigation 'open-object)))))
 
 (defun emacsvox-org--field-follow (target original arguments)
   "Report the state reached by TARGET through ORIGINAL with ARGUMENTS."
+  (emacsvox-org--check-field-draft)
   (if (not (ems-interactive-p target))
       (apply original arguments)
     (let ((before org-table-follow-field-mode)
@@ -847,6 +882,7 @@ Use optional compatibility ICON before the line."
              (emacsvox-org--table-facts 'cell 'table-inspected) 'inspection))))))
    (t
     ;; Follow Field uses the same editor without asking for speech.
+    (emacsvox-org--check-field-draft)
     (let* ((report (ems-interactive-p 'org-table-edit-field))
            (emacsvox-speak-messages (and (not report) emacsvox-speak-messages)))
       (prog1
@@ -854,6 +890,8 @@ Use optional compatibility ICON before the line."
                      (apply-partially #'emacsvox-org--copy-field
                                       (symbol-function 'org-table-get-field) (current-buffer))))
             (apply original arguments))
+        (when (eq (current-buffer) (get-buffer "*Org Table Edit Field*"))
+          (setq emacsvox-org--table-draft (buffer-hash)))
         (when report
           (emacsvox-org--present-table-editor-line
            'table-editor-opened 'navigation 'open-object)))))))
@@ -862,11 +900,18 @@ Use optional compatibility ICON before the line."
   "Run ORIGINAL with ARGUMENTS in the notation selected for TARGET.
 Even with spreadsheet input disabled, the editor can switch to A1
 notation.  Org would then skip those formulas and empty the definition."
-  (if (and (eq target 'org-table-fedit-finish) org-table-buffer-is-an
-           (not org-table-use-standard-references))
-      (let ((org-table-use-standard-references 'from))
-        (apply original arguments))
-    (apply original arguments)))
+  (cond
+   ((eq target 'org-table-fedit-abort)
+    ;; Aborting leaves the editor buffer alive.  Its draft was discarded.
+    (let ((editor (current-buffer)))
+      (prog1 (apply original arguments)
+        (when (buffer-live-p editor)
+          (with-current-buffer editor
+            (setq emacsvox-org--table-draft (buffer-hash)))))))
+   ((and org-table-buffer-is-an (not org-table-use-standard-references))
+    (let ((org-table-use-standard-references 'from))
+      (apply original arguments)))
+   (t (apply original arguments))))
 
 (defun emacsvox-org--close-formula-editor (target original arguments)
   "Report the result of closing the formula editor with TARGET.
