@@ -1635,5 +1635,52 @@
                     (kill-buffer page)))))))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-bookshare-contents-link-reads-only-the-selected-section ()
+  "Follow an encoded chapter name and retain the boundaries between paragraphs."
+  (skip-unless (and emacsvox-xslt (executable-find emacsvox-xslt) (libxml-available-p)))
+  (require 'emacsvox-eww)
+  (require 'emacsvox-test-speech)
+  (let* ((directory (make-temp-file "bookshare-toc-" t))
+         (file (expand-file-name "Sue's book.xml" directory))
+         (emacsvox-bookshare-browser-function 'eww-browse-url)
+         (eww-retrieve-command nil) (eww-mode-hook nil) (emacsvox-we-xsl-p nil)
+         (emacsvox-eww-post-hook nil) (emacsvox-eww-rename-buffer nil)
+         (eww-browse-url-new-window-is-tab nil) (eww-auto-rename-buffer nil)
+         (browse-url-new-window-flag t) (browse-url-handlers nil)
+         (shr-width 70) (shr-use-fonts nil) (emacsvox-speak-messages nil)
+         (before (buffer-list)) toc page)
+    (save-window-excursion
+      (unwind-protect
+          (progn
+            (with-temp-file file
+              (insert "<dtb:dtbook xmlns:dtb='http://www.daisy.org/z3986/2005/dtbook/'>"
+                      "<dtb:book><dtb:bodymatter><dtb:level2 id='été'><dtb:h2>Summer</dtb:h2>"
+                      "<dtb:p>Red</dtb:p><dtb:p>Apples</dtb:p></dtb:level2>"
+                      "<dtb:level2 id='other'><dtb:h2>Autumn</dtb:h2></dtb:level2>"
+                      "</dtb:bodymatter></dtb:book></dtb:dtbook>"))
+            (emacsvox-bookshare-toc directory)
+            (setq toc (window-buffer))
+            (switch-to-buffer toc)
+            (goto-char (point-min))
+            (search-forward "Summer")
+            (goto-char (match-beginning 0))
+            (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+              (let ((wire (car (emacsvox-test--command-output (key-binding (kbd "RET"))))))
+                (setq page (window-buffer))
+                (should-not (eq page toc))
+                (should (string-search "Apples" wire))
+                (should-not (string-match-p "Autumn\\|Matching" wire))
+                (with-current-buffer page
+                  (should (equal "Summer Red Apples"
+                                 (string-join (split-string (buffer-string)) " "))))))
+            (let ((failure (should-error
+                            (emacsvox-bookshare-extract-xml
+                             (concat (browse-url-file-url file) "#missing"))
+                            :type 'user-error)))
+              (should (string-search "Section unavailable" (error-message-string failure)))))
+        (dolist (buffer (list page toc))
+          (when (and (buffer-live-p buffer) (not (memq buffer before))) (kill-buffer buffer)))
+        (delete-directory directory t)))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here

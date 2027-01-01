@@ -1235,20 +1235,23 @@ Make sure it's downloaded and unpacked first."
   "Extract content referred to by link under point, and return an XML buffer."
   (interactive "sURL: ")
   
-  (let ((fields (split-string url "#"))
-        (id nil)
-        (url nil))
-    (unless (= (length fields) 2)
-      (error "No fragment identifier in this link."))
-    (require 'emacsvox-we)
-    (setq url (cl-first fields)
-          id (cl-second fields))
-    (emacsvox-xslt-url
-     emacsvox-we-xsl-filter
-     url
-     (emacsvox-xslt-params-from-xpath
-      (format "//*[@id=%s]" (emacsvox-xslt--xpath-literal id)) url)
-     'no-comment)))
+  (let ((fields (split-string url "#")))
+    (unless (and (= (length fields) 2) (not (string-empty-p (cadr fields))))
+      (user-error "No fragment identifier in this link"))
+    (let ((document (car fields))
+          (id (decode-coding-string (url-unhex-string (cadr fields)) 'utf-8)))
+      (if (and (string-prefix-p "file:" document t) (string-suffix-p ".xml" document t))
+          (let ((emacsvox-xslt--termination-message "Section unavailable in this book"))
+            (emacsvox-xslt-xml-url
+             (emacsvox-xslt-get "dtb-page-range.xsl") document
+             (list (emacsvox-xslt--string-param "fragment" id)
+                   (emacsvox-xslt--string-param "base" document))))
+        (require 'emacsvox-we)
+        (emacsvox-xslt-url
+         emacsvox-we-xsl-filter document
+         (emacsvox-xslt-params-from-xpath
+          (format "//*[@id=%s]" (emacsvox-xslt--xpath-literal id)) document)
+         'no-comment)))))
 
 (declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
 (declare-function emacsvox-eww--read-first-window "emacsvox-eww")
@@ -1279,7 +1282,8 @@ Make sure it's downloaded and unpacked first."
                  "Page range unavailable. Enter two page numbers from this book in reading order"))
             (emacsvox-xslt-xml-url
              (emacsvox-xslt-get "dtb-page-range.xsl") url
-             (list (emacsvox-xslt--string-param "start" start)
+             (list (emacsvox-xslt--string-param "base" url)
+                   (emacsvox-xslt--string-param "start" start)
                    (emacsvox-xslt--string-param "end" end))))))
     (emacsvox-bookshare--browse-extract result)))
 

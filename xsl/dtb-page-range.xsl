@@ -3,6 +3,7 @@
 Extract the requested DAISY pages from the start marker up to
 the next page after the end marker, or the end of the book.
 Preserve paragraphs that span page markers and copy each passage once.
+For a contents link, extract the section identified by the fragment.
 -->
 
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
@@ -12,6 +13,7 @@ Preserve paragraphs that span page markers and copy each passage once.
   <xsl:param name="start" select="1"/>
   <xsl:param name="end" select="1"/>
   <xsl:param name="base" />
+  <xsl:param name="fragment" select="''"/>
   <xsl:param name="css">revstd.css</xsl:param>
   <xsl:output method="html" indent="yes" encoding="UTF-8"/>
   <xsl:key name="pageKey" match="pagenum|dtb:pagenum" use="number(text())"/>
@@ -22,6 +24,7 @@ Preserve paragraphs that span page markers and copy each passage once.
   <xsl:variable name="start-path" select="$first/ancestor-or-self::*"/>
   <xsl:variable name="stop-path" select="$stop/ancestor-or-self::*"/>
   <xsl:template match="/">
+    <xsl:variable name="section" select="(//*[@id=$fragment or @xml:id=$fragment])[1]"/>
     <html>
       <head>
         <link>
@@ -31,10 +34,18 @@ Preserve paragraphs that span page markers and copy each passage once.
           </xsl:attribute>
         </link>
         <title>
-          Pages
-          <xsl:value-of select="$start"/>
-          --<xsl:value-of select="$end"/>
-          from
+          <xsl:choose>
+            <xsl:when test="$fragment != ''">
+              <xsl:value-of select="$section/*[self::h1 or self::h2 or self::dtb:h1 or self::dtb:h2][1]"/>
+            </xsl:when>
+            <xsl:otherwise>
+              <xsl:text>Pages </xsl:text>
+              <xsl:value-of select="$start"/>
+              <xsl:text> -- </xsl:text>
+              <xsl:value-of select="$end"/>
+            </xsl:otherwise>
+          </xsl:choose>
+          <xsl:text> from </xsl:text>
           <xsl:value-of select="/dtbook3/head/title|dtb:dtbook/dtb:book/dtb:frontmatter/dtb:doctitle"/>
         </title>
         <xsl:element name="base">
@@ -46,6 +57,12 @@ Preserve paragraphs that span page markers and copy each passage once.
       <body>
         <xsl:variable name="pages" select="//pagenum|//dtb:pagenum"/>
         <xsl:choose>
+          <xsl:when test="$fragment != ''">
+            <xsl:if test="not($section)">
+              <xsl:message terminate="yes">Section unavailable in this book.</xsl:message>
+            </xsl:if>
+            <xsl:apply-templates select="$section" mode="content"/>
+          </xsl:when>
           <xsl:when test="$pages">
             <xsl:if test="not($first) or not($last) or number($start) &gt; number($end)
                           or generate-id(($first | $last)[1]) != generate-id($first)">
