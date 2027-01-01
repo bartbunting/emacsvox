@@ -71,6 +71,8 @@
 (declare-function emacsvox-notmuch--search-fields "emacsvox-notmuch" (&optional fields))
 (declare-function emacsvox-notmuch--tree-marked-fields "emacsvox-notmuch" (&optional keys))
 (declare-function emacsvox-notmuch--protect-field "emacsvox-notmuch" (text start end))
+(declare-function emacsvox-notmuch--marked-copy "emacsvox-notmuch" (beg end))
+(declare-function emacsvox-notmuch--mark-label "emacsvox-notmuch" (text beg end mask mute))
 (declare-function emacsvox-notmuch--restore-copy "emacsvox-notmuch" (text beg end))
 (declare-function emacsvox-speak--remember-name "emacsvox-speak-status" (source))
 (declare-function emacsvox-speak--copy-path-masks "emacsvox-speak-status" (target source offset))
@@ -406,6 +408,24 @@ search result."
                       (notmuch-interactive-region)))
           (cons region-beginning region-end))))))
 
+(defun emacsvox-notmuch--tags-before-edit (tags)
+  "Capture marks on TAGS before a removal can erase their display."
+  (save-restriction
+    (widen)
+    (if-let* (tags
+              (range (assq 'tags (if (eq major-mode 'notmuch-show-mode)
+                                     (emacsvox-notmuch--show-fields nil t)
+                                   (emacsvox-notmuch--search-fields '(tags)))))
+              (labels (emacsvox-notmuch--marked-copy (nth 1 range) (nth 2 range))))
+        ;; A longer tag can end in the complete name of a shorter one.
+        (let ((column (concat " " labels " ")))
+          (mapcar (lambda (tag)
+                    (if-let* ((offset (string-search (concat " " tag " ") column)))
+                        (substring column (1+ offset) (+ 1 offset (length tag)))
+                      tag))
+                  tags))
+      (copy-sequence tags))))
+
 (defun emacsvox-notmuch--search-tag-snapshot-entry (position operations only-matched)
   "Capture tag evidence at POSITION for OPERATIONS, respecting ONLY-MATCHED."
   (when-let* ((result (notmuch-search-get-result position)))
@@ -415,7 +435,8 @@ search result."
                          (not (and total (equal total (plist-get result :matched)))))))
       ;; Search displays the union across the thread.  A displayed tag can
       ;; belong to any message, including one outside a matched-only change.
-      (list :id (plist-get result :thread) :tags (copy-sequence tags)
+      (list :id (plist-get result :thread)
+            :tags (save-excursion (goto-char position) (emacsvox-notmuch--tags-before-edit tags))
             :partial partial
             :uncertain
             (and (not (equal total 1))
@@ -431,7 +452,7 @@ search result."
     (when-let* ((message (notmuch-show-get-message-properties)))
       (list
        :id (plist-get message :id)
-       :tags (copy-sequence (plist-get message :tags))))))
+       :tags (emacsvox-notmuch--tags-before-edit (plist-get message :tags))))))
 
 (defun emacsvox-notmuch--capture-tag-snapshot
     (target arguments &optional all-show-messages)
@@ -532,9 +553,14 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
               (when (plist-get entry :partial)
                 (setq delta (cl-remove-if (lambda (op) (string-prefix-p "-" op)) delta)))
               (dolist (op delta)
-                (unless (gethash op seen)
-                  (puthash op t seen)
-                  (push op changes))))))))
+                (if-let* ((earlier (gethash op seen)))
+                    ;; A later target can mark another part of the same tag.
+                    (pcase-dolist (`(,beg ,end ,props) (object-intervals op))
+                      (emacsvox-notmuch--mark-label
+                       (car earlier) beg end (plist-get props 'emacsvox-aural--password-source)
+                       (emacsvox-aural-voice-inaudible-p (plist-get props 'personality))))
+                  (push op changes)
+                  (puthash op changes seen))))))))
     (list :available available :changes (nreverse changes)
           :uncertain (cl-some (lambda (entry) (plist-get entry :uncertain))
                               (plist-get snapshot :entries)))))
@@ -593,7 +619,7 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
   "Report structured tag changes made by TARGET.
 Call ORIGINAL once with ARGUMENTS and preserve its result."
   (let ((mode major-mode)
-        (before (emacsvox-notmuch--current-tags))
+        (before (emacsvox-notmuch--tags-before-edit (emacsvox-notmuch--current-tags)))
         (result (apply original arguments)))
     (when (ems-interactive-p target)
       (let ((changes

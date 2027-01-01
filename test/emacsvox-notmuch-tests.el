@@ -5582,6 +5582,66 @@ the original view and CHECK with the opening feedback in the draft."
      '("+work" "+urgent" "-inbox"))
     "Added work, urgent; Removed inbox")))
 
+(ert-deftest emacsvox-notmuch-tag-removal-keeps-protection-from-the-old-row ()
+  "Keep the visible name in the live confirmation only, even after removal."
+  (require 'emacsvox-test-speech)
+  (dolist (view '(search show))
+    (ert-info ((symbol-name view))
+      (with-temp-buffer
+        (let ((inhibit-read-only t)
+              (emacsvox-notmuch-show-message-fields '(subject))
+              (emacsvox-notmuch-search-result-fields '(subject))
+              (tags '("agarden" "garden" "inbox" "summer")))
+          (if (eq view 'search)
+              (let ((row (copy-tree emacsvox-notmuch-test--search-result)))
+                (notmuch-search-mode)
+                (setf (plist-get row :thread) "one" (plist-get row :total) 1
+                      (plist-get row :tags) tags (plist-get row :orig-tags) tags)
+                (emacsvox-notmuch-test--insert-rendered-search-result row))
+            (notmuch-show-mode)
+            (notmuch-show-insert-msg
+             (list :id "one" :match t :tags tags :date_relative "today"
+                   :headers '(:From "Clare Olive <sender@example.invalid>" :Subject "Topic")
+                   :body '((:id 1 :content-type "text/plain" :content "Meeting"))) 1))
+          (goto-char (point-min))
+          (search-forward "garden" nil nil 2)
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+          (cl-letf (((symbol-function 'notmuch-read-tag-changes)
+                     (lambda (&rest _) '("-garden" "-summer")))
+                    ((symbol-function 'notmuch-tag) #'ignore)
+                    ((symbol-function 'notmuch-search-find-stable-query-region)
+                     (lambda (&rest _) "thread:one")))
+            (let ((out (emacsvox-test--command-output
+                        (if (eq view 'search) 'notmuch-search-remove-tag 'notmuch-show-remove-tag))))
+              (should (string-search "Removed" (car out)))
+              (emacsvox-test--check-live-only out "garden")
+              (should (string-search "summer" (nth 2 out)))
+              (should (equal '("agarden" "inbox") (emacsvox-notmuch--current-tags)))
+              (should-not (text-properties-at 0 (cadr tags))))))))))
+
+(ert-deftest emacsvox-notmuch-tag-removal-respects-marks-on-later-rows ()
+  "Combining the same change across threads preserves the second row's mark."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (notmuch-search-mode)
+    (let ((inhibit-read-only t))
+      (dolist (id '("one" "two"))
+        (let ((row (copy-tree emacsvox-notmuch-test--search-result)))
+          (setf (plist-get row :thread) id (plist-get row :query) (list (concat "thread:" id) nil)
+                (plist-get row :matched) 1 (plist-get row :total) 1
+                (plist-get row :tags) '("garden") (plist-get row :orig-tags) '("garden"))
+          (emacsvox-notmuch-test--insert-rendered-search-result row)))
+      (goto-char (point-min))
+      (search-forward "garden" nil nil 2)
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+      (goto-char (point-min))
+      (cl-letf (((symbol-function 'notmuch-read-tag-changes) (lambda (&rest _) '("-garden")))
+                ((symbol-function 'notmuch-tag) #'ignore))
+        (let ((out (emacsvox-test--command-output 'notmuch-search-tag-all)))
+          (should (string-search "2 threads targeted" (car out)))
+          (emacsvox-test--check-live-only out "garden")
+          (should (= 1 (length (nth 1 out)))))))))
+
 (ert-deftest emacsvox-notmuch-search-tag-reports-actual-change-once ()
   "A public interactive Search tag wrapper reports its actual delta once."
   (with-temp-buffer
