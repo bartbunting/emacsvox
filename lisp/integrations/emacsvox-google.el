@@ -50,6 +50,7 @@
 (require 'emacsvox-we)
 (require 'gweb)
 (require 'url-parse)
+(require 'xml)
 
 (defconst ems--google-filter
   '("main")
@@ -760,22 +761,37 @@ Use default voice for buffer."
            (g-json-get 'itemListElement
                        (emacsvox-google-kg-json-ld query limit))))
 
+(defun emacsvox-google--kg-text (value)
+  "Escape a nonempty text VALUE from a Knowledge Graph result."
+  (when (and (stringp value) (not (string-empty-p value)))
+    (xml-escape-string value t)))
+
 (defun emacsvox-google-kg-format-result (result)
   "Format result as HTML."
   (let-alist result
-    (format
-     "<p><a href='%s'>%s</a> is a <code>[%s]</code>.
-<strong>%s</strong></p>
-<p>%s</p>
-<p><a href='%s'>Id: %s</a>
-<img src='%s'/></p>\n"
-     (g-json-get 'url .detailedDescription) .name
-     (mapconcat #'identity .@type ", ")
-     .description
-     (or (g-json-get 'articleBody .detailedDescription) "")
-     (emacsvox-google-kg-id-uri .@id)
-     .@id
-     (g-json-get 'contentUrl .image))))
+    (let* ((detail (and (listp .detailedDescription) .detailedDescription))
+           (url (emacsvox-google--kg-text (g-json-get 'url detail)))
+           (name (emacsvox-google--kg-text .name))
+           (types (cond ((stringp .@type) (emacsvox-google--kg-text .@type))
+                        ((sequencep .@type)
+                         (mapconcat #'identity
+                                    (delq nil (mapcar #'emacsvox-google--kg-text .@type)) ", "))))
+           (description (emacsvox-google--kg-text .description))
+           (article (emacsvox-google--kg-text (g-json-get 'articleBody detail)))
+           (id (emacsvox-google--kg-text .@id))
+           (image (and (listp .image)
+                       (emacsvox-google--kg-text (g-json-get 'contentUrl .image)))))
+      (concat
+       "<p>" (if (and name url) (format "<a href='%s'>%s</a>" url name) name)
+       (when (and types (not (string-empty-p types)))
+         (format " is a <code>[%s]</code>." types))
+       (when description (format " <strong>%s</strong>" description))
+       "</p>\n"
+       (when article (format "<p>%s</p>\n" article))
+       ;; The API lookup URL includes the key.  Keep it out of the page,
+       ;; saved HTML, copied links and feedback.
+       (when id (format "<p>Id: %s</p>\n" id))
+       (when image (format "<img src='%s'/>\n" image))))))
 
 (defun emacsvox-google-knowledge-search (query &optional limit)
   "Perform a Google Knowledge Graph search.
@@ -789,7 +805,7 @@ results, default is 1."
   (let ((results (emacsvox-google-kg-results query limit)))
     (unless results (error "No results"))
     (with-temp-buffer
-      (insert (format "<html><head><title>%s</title></head><body>\n" query))
+      (insert "<html><head><title>" (xml-escape-string query t) "</title></head><body>\n")
       (cond
        ((> limit 1)
         (insert "<ol>\n")
