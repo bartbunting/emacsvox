@@ -328,18 +328,52 @@ Let a delegated edit report its own result."
     (emacsvox-org-speak-line-semantically
      'edit 'object-changed 'heading-edited 'open-object)))
 
+(defun emacsvox-org--copy-before-cut (original arguments declined)
+  "Let the kill filter accept the subtree before ORIGINAL deletes it.
+Pass ARGUMENTS through to Org.  Throw to DECLINED on refusal."
+  ;; Undo cannot recover every overlay.  Ask Org for the copy without
+  ;; deleting it, then delete the range only once the filter has run.
+  (let* ((extract filter-buffer-substring-function)
+         (transform kill-transform-function)
+         (source (current-buffer))
+         (tick (buffer-chars-modified-tick))
+         pending
+         (filter-buffer-substring-function
+          (lambda (beg end &optional delete)
+            (let ((filter-buffer-substring-function extract))
+              (if (or (not delete) buffer-read-only (not (eq source (current-buffer))))
+                  (funcall extract beg end delete)
+                (setq pending (cons beg end))
+                (or (funcall extract beg end nil) (throw declined nil))))))
+         (kill-transform-function
+          (lambda (text)
+            (let ((range pending) (kill-transform-function transform))
+              (setq pending nil)
+              (let ((saved (funcall transform text)))
+                (unless (stringp saved) (throw declined nil))
+                (when range
+                  (unless (and (eq source (current-buffer))
+                               (= tick (buffer-chars-modified-tick)))
+                    (throw declined nil))
+                  (delete-region (car range) (cdr range)))
+                saved)))))
+    (emacsvox--observe-copy #'funcall-interactively (cons original arguments))))
+
 (defun emacsvox-org--copy-subtree (target original arguments)
   "Report the actual kill accepted by interactive TARGET running ORIGINAL with ARGUMENTS."
   (if (not (ems-interactive-p target))
       (apply original arguments)
-    (let* ((folded org-subtree-clip-folded)
+    (let* ((cut (eq target 'org-cut-subtree))
+           (size (buffer-size))
+           (folded org-subtree-clip-folded)
+           (markers org-markers-to-move)
            (declined (make-symbol "declined"))
            (transform kill-transform-function)
            (kill-transform-function
-            (and transform
-                 (lambda (text)
-                   (let ((kill-transform-function transform))
-                     (or (funcall transform text) (throw declined nil))))))
+            (if (or cut (not transform)) transform
+              (lambda (text)
+                (let ((kill-transform-function transform))
+                  (or (funcall transform text) (throw declined nil))))))
            ;; Older Org calls current-kill to identify the copied tree.
            ;; Only the optional import before kill-new may read the clipboard.
            (read-clipboard interprogram-paste-function)
@@ -348,18 +382,32 @@ Let a delegated edit report its own result."
                  (lambda ()
                    (when read-clipboard
                      (prog1 (funcall read-clipboard) (setq read-clipboard nil))))))
-           (copy
-            (catch declined
-              (let ((emacsvox-speak-messages nil))
-                (emacsvox--observe-copy #'funcall-interactively (cons original arguments)))))
-           (saved (cdr copy)))
+           copy)
+      (unwind-protect
+          (setq copy
+                (catch declined
+                  (let ((emacsvox-speak-messages nil))
+                    (if (and cut transform)
+                        (emacsvox-org--copy-before-cut original arguments declined)
+                      (emacsvox--observe-copy #'funcall-interactively (cons original arguments))))))
+        (when (and cut (= size (buffer-size)))
+          (setq org-markers-to-move markers))
+        (unless copy (setq org-subtree-clip-folded folded)))
       (cond
+       ((and cut (null copy))
+        (user-error "Subtree cut cancelled. Nothing copied"))
        ((null copy)
-        (setq org-subtree-clip-folded folded)
         (emacsvox--speak-region-result "Nothing copied" nil nil nil 'copy-declined))
-       ((stringp saved)
+       ((and cut (< (buffer-size) size))
+        (let ((count (- size (buffer-size))))
+          (emacsvox--speak-region-result
+           (format "Cut %d character%s" count (if (= count 1) "" "s"))
+           'edit 'deletion 'delete-object 'cut)))
+       ((stringp (cdr copy))
         (emacsvox--speak-region-result
-         (format "Copied %d character%s" (length saved) (if (= (length saved) 1) "" "s"))
+         (if cut "Read only text copied to kill ring"
+           (let ((count (length (cdr copy))))
+             (format "Copied %d character%s" count (if (= count 1) "" "s"))))
          nil nil 'mark-object 'copy)))
       (car copy))))
 
@@ -386,15 +434,6 @@ Org's special paste delegates here outside tables."
                    (emacsvox-org--line-content))
            (emacsvox-org--feedback-facts 'org-content 'object-changed 'subtree-changed)
            'edit 'yank-object))))))
-
-(defun emacsvox-org--subtree-edited (target)
-  "Read the result of interactive subtree command TARGET."
-  (when (ems-interactive-p target)
-    (emacsvox-org--submit-text
-     (emacsvox-org--line-content)
-     (emacsvox-org--feedback-facts
-      'org-content 'object-changed 'subtree-changed)
-     'edit 'yank-object)))
 
 ;;; Visibility and outline search
 

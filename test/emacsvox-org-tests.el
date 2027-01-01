@@ -768,7 +768,6 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-promote-subtree org-demote-subtree org-do-promote org-do-demote
     org-move-subtree-up org-move-subtree-down
     org-convert-to-odd-levels org-convert-to-oddeven-levels
-    org-cut-subtree
     org-toggle-archive-tag org-toggle-comment
     end-of-line
     org-beginning-of-item org-beginning-of-item-list
@@ -806,7 +805,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-paste-special org-increase-number-at-point
     org-decrease-number-at-point org-footnote-action
     org-latex-preview org-narrow-to-block org-narrow-to-element
-    org-copy-subtree org-paste-subtree org-narrow-to-subtree org-toggle-narrow-to-subtree
+    org-cut-subtree org-copy-subtree org-paste-subtree
+    org-narrow-to-subtree org-toggle-narrow-to-subtree
     org-ctrl-c-ctrl-c)
   "Quiet native around-advice targets for Org document state changes.")
 
@@ -5805,6 +5805,111 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
              (when (buffer-live-p org-last-indirect-buffer)
                (kill-buffer org-last-indirect-buffer)))))
        (concat (unless (eq case 'missing) "* Pears\n") "** TODO Apples\nMore\n")))))
+
+(ert-deftest emacsvox-org-subtree-refused-cuts-preserve-the-draft-and-clipboard ()
+  "Check both cut commands with folded text, active marks and no usable undo."
+  (dolist (style '(text-properties overlays))
+    (dolist (case '(older empty append error invalid))
+      (with-temp-buffer
+        (let ((org-fold-core-style style))
+          (emacsvox-test--activate-org-mode #'org-mode)
+          (insert "* First\n** Pears\nDraft\n*** Child\nMore\n** Orange\n")
+          (goto-char (point-min))
+          (search-forward "Pears")
+          (let* ((here (point)) (secret (make-overlay (- here 5) here))
+                 (org-log-note-marker (copy-marker (1- here)))
+                 (org-markers-to-move (list (cons org-log-note-marker 1)))
+                 (previous org-markers-to-move)
+                 (org-subtree-clip "* Older\n") (org-subtree-clip-folded nil)
+                 (kill-ring (unless (eq case 'empty) (list org-subtree-clip)))
+                 (kill-ring-yank-pointer kill-ring)
+                 (interprogram-paste-function (lambda () (ert-fail "Read clipboard")))
+                 (interprogram-cut-function (lambda (_) (ert-fail "Wrote clipboard")))
+                 (save-interprogram-paste-before-kill t)
+                 (last-command (and (eq case 'append) 'kill-region))
+                 (command (if (eq case 'empty) #'org-cut-subtree #'org-cut-special))
+                 (calls 0) (transient-mark-mode t)
+                 (kill-transform-function
+                  (lambda (_)
+                    (cl-incf calls)
+                    (when (eq case 'error) (error "Filter interrupted"))
+                    (eq case 'invalid))))
+            (overlay-put secret 'secret t)
+            (overlay-put secret 'evaporate t)
+            (org-fold-hide-subtree)
+            (set-mark (1- here))
+            (activate-mark)
+            (set-buffer-modified-p nil)
+            (when (eq case 'older) (buffer-enable-undo))
+            (let ((tick (buffer-chars-modified-tick)) (undo buffer-undo-list))
+              (if (eq case 'error)
+                  (should-error (emacsvox-test--command-output command))
+                (let ((out (emacsvox-test--org-warning command)))
+                  (should (length= (cadr out) 1))
+                  (should (string-search "warn-user" (car out)))
+                  (should (string-search "Subtree cut cancelled" (car out)))
+                  (should-not (string-match-p "delete-object\\|yank-object\\|Pears" (car out)))))
+              (should (= calls 1))
+              (should (= tick (buffer-chars-modified-tick)))
+              (should (eq undo buffer-undo-list))
+              (should-not (buffer-modified-p))
+              (should (= here (point)))
+              (should (and mark-active (= (mark) (1- here))))
+              (should (equal (overlay-start secret) (- here 5)))
+              (should (org-invisible-p (line-end-position)))
+              (should (eq org-markers-to-move previous))
+              (should (= org-log-note-marker (1- here)))
+              (should (equal org-subtree-clip "* Older\n"))
+              (should-not org-subtree-clip-folded)
+              (should (equal kill-ring (unless (eq case 'empty) '("* Older\n")))))))))))
+
+(ert-deftest emacsvox-org-subtree-cut-reports-the-actual-edit ()
+  "Check a normal cut, acceptance, replacement and read-only copying."
+  (dolist (case '(normal accepted replace read-only))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let* ((tree "** Red Pears\nBody\n")
+             (org-subtree-clip nil) (org-subtree-clip-folded nil)
+             (org-markers-to-move nil)
+             (kill-ring (list "Old")) (kill-ring-yank-pointer kill-ring)
+             (interprogram-cut-function nil)
+             (interprogram-paste-function (lambda () (ert-fail "Read clipboard")))
+             (save-interprogram-paste-before-kill nil)
+             (last-command nil) (emacsvox-speak-messages t)
+             (kill-read-only-ok t) (calls 0)
+             (kill-transform-function
+              (unless (eq case 'normal)
+                (lambda (text)
+                  (cl-incf calls)
+                  (if (eq case 'replace) "* Plum\n" text)))))
+        (insert "* First\n" tree "** Orange\n")
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (set-buffer-modified-p nil)
+        (buffer-enable-undo)
+        (setq buffer-read-only (eq case 'read-only))
+        (let* ((out (emacsvox-test--command-output #'org-cut-special)) (wire (car out)))
+          (should (length= (cadr out) 1))
+          (should-not (string-match-p "yank-object\\|Pears\\|Orange" wire))
+          (should (= calls (if (eq case 'normal) 0 1)))
+          (should (equal kill-ring (list (if (eq case 'replace) "* Plum\n" tree) "Old")))
+          (if buffer-read-only
+              (progn
+                (should-not (buffer-modified-p))
+                (should (string-search "mark-object" wire))
+                (should-not (string-search "delete-object" wire)))
+            (should (equal (buffer-string) "* First\n** Orange\n"))
+            (should (string-search (format "Cut %d characters" (length tree)) wire))
+            (should (string-search "delete-object" wire))
+            (undo-boundary)
+            (undo 1)
+            (should (equal (buffer-string) (concat "* First\n" tree "** Orange\n")))
+            (when (eq case 'accepted)
+              (let ((interprogram-paste-function nil))
+                (goto-char (point-max))
+                (emacsvox-test--check-live-only
+                 (emacsvox-test--command-output #'org-paste-subtree) "Pears")))))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here
