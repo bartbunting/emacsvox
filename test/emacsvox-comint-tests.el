@@ -717,6 +717,59 @@
            (should (string-search "Output cleared" (clear)))
            (should (equal kill-ring '("PearsNew " "Pears; PS1=Example" "old")))))))))
 
+(ert-deftest emacsvox-shell-directory-name-is-part-of-the-prompt ()
+  "A longer directory can end with the old directory's name."
+  (pcase-dolist (`(,limit ,speak) '((8192 t) (4 t) (8192 nil)))
+    (emacsvox-test--with-comint-output
+     'shell-mode nil
+     (lambda ()
+       (let ((proc (get-buffer-process (current-buffer)))
+             (emacsvox-comint-autospeak speak)
+             (emacsvox-comint--pending-string-limit limit)
+             (comint-prompt-regexp "^[^$\n]*[$] *")
+             (kill-ring '("old"))
+             (interprogram-cut-function nil)
+             (dirtrack-procfs-mode nil)
+             (shell-dirtrack-mode nil))
+         (delete-region (process-mark proc) (point-max))
+         (cl-labels
+             ((run (input directory &rest chunks)
+                (goto-char (point-max))
+                (insert input)
+                (emacsvox-test--command-output
+                 (lambda ()
+                   (interactive)
+                   (call-interactively (key-binding (kbd "RET")))
+                   (setq default-directory directory)
+                   (dolist (chunk chunks) (comint-output-filter proc chunk)))))
+              (clear ()
+                (emacsvox-test--command-output (key-binding (kbd "C-c C-o")) '(4))))
+           (run "cd Garden" "/Garden/" "Garden$ ")
+           (let ((wire (car (run "cd ../RoseGarden" "/RoseGarden/" "Rose" "Garden$ "))))
+             (if speak (should (string-search "RoseGarden" wire))
+               (should-not (string-search "RoseGarden" wire))))
+           (clear)
+           (should (equal kill-ring '("old")))
+           (should (string-suffix-p "RoseGarden$ " (buffer-string)))
+           (run "printf Apple" "/RoseGarden/" "AppleRoseGarden$ ")
+           (clear)
+           (should (equal kill-ring '("Apple" "old")))
+           (should (string-suffix-p "RoseGarden$ " (buffer-string)))
+           ;; A filter can recognise a marked name only on the last write.
+           (let* ((comint-output-filter-functions
+                   (list (lambda (_)
+                           (save-excursion
+                             (goto-char comint-last-input-end)
+                             (when (looking-at "PearsRoseGarden")
+                               (overlay-put (make-overlay (point) (+ (point) 5))
+                                            'secret t))))))
+                  (out (run "cd .." "/PearsRoseGarden/" "Pears" "RoseGarden$ ")))
+             (when speak (emacsvox-test--check-live-only out "Pears"))
+             (should-not (string-search "Pears" emacsvox-comint--last-prompt))
+             (clear)
+             (should (equal kill-ring '("Apple" "old")))
+             (should (string-suffix-p "PearsRoseGarden$ " (buffer-string))))))))))
+
 (ert-deftest emacsvox-comint-clear-protects-an-uncertain-last-line ()
   "Keep the final line if the prompt was not repeated or could have changed."
   (dolist (case '(new-prompt reset-prompt unfinished))

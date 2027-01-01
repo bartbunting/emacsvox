@@ -544,6 +544,52 @@ the corresponding output is still in the buffer."
      origin #'emacsvox-comint--submit text
      (emacsvox-comint-facts 'command-output 'command-output-received) 'continuous)))
 
+(defvar-local emacsvox-comint--prompt-directory-width nil
+  "Length of the directory name at the start of the last Shell prompt.")
+
+(defun emacsvox-comint--earlier-prompt-prefix (prefix prompt)
+  "Check PREFIX before PROMPT when autospeak discarded a partial write."
+  (when-let* ((process (get-buffer-process (current-buffer)))
+              (mark (marker-position (process-mark process)))
+              (end (- mark (length prompt)))
+              (start (- end (length prefix)))
+              ((<= (point-min) start mark (point-max)))
+              ((equal (concat prefix prompt) (buffer-substring-no-properties start mark))))
+    (emacsvox-aural-source-substring start end)))
+
+(defun emacsvox-comint--track-shell-directory (partition known)
+  "Update the directory at a Shell prompt and correct PARTITION if needed.
+When the new name ends with the old one, matching the KNOWN prompt can
+leave the beginning of the new name in the output.  Use the actual text
+from the process so that marks and voices survive."
+  (when-let* ((prompt (plist-get partition :prompt))
+              ((derived-mode-p 'shell-mode)))
+    (when (bound-and-true-p dirtrack-procfs-mode)
+      (emacsvox-shell-dirtrack-procfs))
+    (let* ((name (file-name-nondirectory (directory-file-name default-directory)))
+           (width emacsvox-comint--prompt-directory-width)
+           (output (plist-get partition :output)))
+      (when-let* ((extra (and width (- (length name) width)))
+                  ((and (> extra 0) (equal prompt known)))
+                  ((string-prefix-p (substring name extra) prompt))
+                  (expected (substring name 0 extra))
+                  (prefix (cond ((string-suffix-p expected output)
+                                 (substring output (- extra)))
+                                ((< (length output) extra)
+                                 (emacsvox-comint--earlier-prompt-prefix expected prompt)))))
+        (setq prompt (concat prefix prompt)
+              emacsvox-comint--last-prompt (emacsvox-comint--prompt-copy prompt))
+        (setf (plist-get partition :prompt) prompt
+              (plist-get partition :output)
+              (if (< (length output) extra) "" (substring output 0 (- extra)))))
+      (setq emacsvox-comint--prompt-directory-width
+            (and (not (string-empty-p name))
+                 (string-prefix-p name prompt)
+                 (string-match-p (rx string-start (any " #$%>:"))
+                                 (substring prompt (length name)))
+                 (length name)))))
+  partition)
+
 (defun emacsvox-comint--present-process-output (text raw-output &optional start)
   "Present normalized inserted TEXT corresponding to RAW-OUTPUT.
 START marks the new chunk in the process buffer.  Check earlier chunks
@@ -556,7 +602,9 @@ replace pending progress output."
                      'desktop))
          (previous (and (not replace) emacsvox-comint--pending-origin))
          (prefix-size (and previous (emacsvox-comint--pending-size)))
-         (partition (emacsvox-comint--partition-output text replace))
+         (known emacsvox-comint--last-prompt)
+         (partition (emacsvox-comint--track-shell-directory
+                     (emacsvox-comint--partition-output text replace) known))
          (output (plist-get partition :output))
          (prompt (plist-get partition :prompt))
          (present-p (emacsvox-comint--automatic-feedback-p))
@@ -581,12 +629,6 @@ replace pending progress output."
         (setq prompt (emacsvox-comint--check-pending-masks
                       prompt (+ begin (length output)) start)
               emacsvox-comint--last-prompt (emacsvox-comint--prompt-copy prompt))))
-    (when
-        (and
-         prompt
-         (derived-mode-p 'shell-mode)
-         (bound-and-true-p dirtrack-procfs-mode))
-      (emacsvox-shell-dirtrack-procfs))
     (if (not present-p)
         ;; Never announce output later merely because autospeak or monitoring
         ;; was enabled after it arrived.
@@ -1373,7 +1415,8 @@ Otherwise learn the next recognized prompt."
           (goto-char (point-min))
           (let ((case-fold-search nil))
             (while (emacsvox-comint--next-prompt-change)
-              (setq emacsvox-comint--last-prompt
+              (setq emacsvox-comint--prompt-directory-width nil
+                    emacsvox-comint--last-prompt
                     (and (member (match-string 1) '("PS1=" "PS1"))
                          (looking-at (rx (group (any "'\""))
                                          (group (* (not (any "'\"\\\n"))))
