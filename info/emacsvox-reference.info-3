@@ -5864,7 +5864,7 @@ browse-url to handle Web pages.
  -- Command: emacsvox-we-xsl-toggle
      ‘C-e x e o’
 
-     Toggle  application of XSL transformations.
+     Toggle automatic XSL transformations using the selected stylesheet.
 
 2.468.1.30 emacsvox-we-xslt-apply
 .................................
@@ -5882,8 +5882,8 @@ browse-url to handle Web pages.
  -- Command: emacsvox-we-xslt-filter (path url &optional speak)
      ‘C-e x e f’
 
-     Extract elements matching specified XPath path locator
-     from Web page - default is the current page being viewed.
+     Display elements matching XPath PATH at URL.
+     With a prefix argument or non-nil SPEAK, read the first windowful.
 
      (fn PATH URL &optional SPEAK)
 
@@ -5903,7 +5903,7 @@ browse-url to handle Web pages.
  -- Command: emacsvox-we-xslt-select (xsl)
      ‘C-e x e s’
 
-     Select XSL transformation applied to Web pages before they are displayed .
+     Select stylesheet XSL for HTML pages without changing whether XSL is enabled.
 
      (fn XSL)
 

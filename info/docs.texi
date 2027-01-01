@@ -27916,7 +27916,7 @@ used as well.
 @findex emacsvox-we-xsl-toggle
 
 @format
-Toggle  application of XSL transformations.
+Toggle automatic XSL transformations using the selected stylesheet.
 @end format
 @end deffn
 
@@ -27946,8 +27946,8 @@ Apply specified transformation to current Web page.
 @findex emacsvox-we-xslt-filter
 
 @format
-Extract elements matching specified XPath path locator
-from Web page -- default is the current page being viewed.
+Display elements matching XPath PATH at URL.
+With a prefix argument or non-nil SPEAK, read the first windowful.
 
 (fn PATH URL &optional SPEAK)
 @end format
@@ -27979,7 +27979,7 @@ Junk elements matching specified locator.
 @findex emacsvox-we-xslt-select
 
 @format
-Select XSL transformation applied to Web pages before they are displayed .
+Select stylesheet XSL for HTML pages without changing whether XSL is enabled.
 
 (fn XSL)
 @end format
