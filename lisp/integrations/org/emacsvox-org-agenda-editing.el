@@ -348,7 +348,6 @@ REPORT receives the change count and the old and new values."
 
 ;;; Planning in a document or agenda
 
-(declare-function emacsvox-org--date-protection "emacsvox-org-tasks")
 (declare-function emacsvox-org--present-source-task "emacsvox-org-tasks")
 
 (defvar emacsvox-org--planning-entry nil
@@ -376,7 +375,7 @@ REPORT receives the change count and the old and new values."
            (deadline (eq (cadr arguments) 'deadline))
            (old (emacsvox-org--planning-bounds deadline))
            (before (and old (buffer-substring-no-properties (car old) (cdr old))))
-           (protection (and old (emacsvox-org--date-protection (car old) (cdr old)))))
+           (protection (and old (emacsvox-org--field-protection (car old) (cdr old)))))
       (prog1 (apply original arguments)
         (let ((now (emacsvox-org--planning-bounds deadline)))
           (when-let* (now (mask (plist-get protection 'emacsvox-aural--password-source)))

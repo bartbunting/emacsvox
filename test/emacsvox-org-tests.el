@@ -6960,5 +6960,83 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
          (should (string-search "2027-01-05" (nth 2 out))))))
    "* TODO Apples\n<2027-01-02 Sat 09:30>--<2027-01-04 Mon 12:00>\n"))
 
+(ert-deftest emacsvox-org-agenda-source-protection-on-generated-rows ()
+  "Check late marks, generated times, character review and an independent row."
+  (dolist (case '(marked late concealed muted stronger))
+    (emacsvox-test--org-with-tasks
+     nil
+     (lambda (source)
+       (let ((org-agenda-use-time-grid nil) (org-agenda-show-outline-path nil)
+             (org-agenda-timegrid-use-ampm nil) (emacsvox-speak-messages nil))
+         (cl-flet ((protect ()
+                     (with-current-buffer source
+                       (setq-local voice-lock-mode t)
+                       (goto-char 1)
+                       (dolist (word '("Pears" "09:30"))
+                         (search-forward word)
+                         (let ((start (match-beginning 0)))
+                           (pcase case
+                             ('concealed
+                              (put-text-property start (point)
+                                                 'emacsvox-aural--password-source 'concealed-text))
+                             ('muted (overlay-put (make-overlay start (point)) 'personality 'inaudible))
+                             (_ (overlay-put (make-overlay start (point)) 'secret t))))))))
+           (unless (memq case '(late stronger)) (protect))
+           (org-agenda-list nil "2027-01-02" 1)
+           (when (memq case '(late stronger)) (protect)))
+         (setq-local voice-lock-mode t)
+         (goto-char 1)
+         (search-forward "9:30")
+         (backward-char 4)
+         (when (eq case 'stronger)
+           (with-silent-modifications
+             (put-text-property (point) (+ (point) 4) 'emacsvox-aural--password-source 'concealed)))
+         (let* ((text (buffer-substring-no-properties 1 (point-max)))
+                (modified (buffer-modified-p)) (undo buffer-undo-list)
+                (out (emacsvox-test--command-output #'emacsvox-speak-char)))
+           (pcase case
+             ('muted (should-not (cadr out)))
+             ((or 'concealed 'stronger) (should (string-search "dot" (car out))))
+             (_ (emacsvox-test--check-live-only out "nine")))
+           (forward-line -1)
+           (let* ((out (emacsvox-test--command-output #'org-agenda-next-line))
+                  (wire (car out)))
+             (should (string-search "Apples" wire))
+             (if (memq case '(muted concealed stronger))
+                 (should-not (string-search "9:30" wire))
+               (emacsvox-test--check-live-only out "9:30"))
+             (if (memq case '(muted concealed))
+                 (should-not (string-search "Pears" wire))
+               (emacsvox-test--check-live-only out "Pears")))
+           (should (equal (buffer-substring-no-properties 1 (point-max)) text))
+           (should (eq (buffer-modified-p) modified))
+           (should (eq buffer-undo-list undo))
+           (let ((out (emacsvox-test--command-output #'org-agenda-next-line)))
+             (should (string-search "Yellow" (car out)))
+             (should (string-search "12:00" (nth 2 out)))))))
+     (concat "* TODO Red Pears Apples\nSCHEDULED: <2027-01-02 Sat 09:30>\n"
+             "* TODO Yellow\nSCHEDULED: <2027-01-02 Sat 12:00>\n"))))
+
+(ert-deftest emacsvox-org-agenda-protection-is-limited-to-the-matching-field ()
+  "Keep a duplicate tag and a clock in the title distinct from the marked fields."
+  (emacsvox-test--org-with-tasks
+   nil
+   (lambda (source)
+     (let ((org-agenda-use-time-grid nil) (org-agenda-timegrid-use-ampm nil))
+       (org-agenda-list nil "2027-01-02" 1)
+       (with-current-buffer source
+         (goto-char 1)
+         (dolist (word '("Pears" "09:30"))
+           (search-forward word)
+           (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)))
+       (goto-char 1)
+       (dolist (pair '(("9:30" t) ("Pears" t) ("9:30" nil) ("Pears" nil)))
+         (search-forward (car pair))
+         (let* ((start (match-beginning 0))
+                (text (emacsvox-aural-source-substring (point) start)))
+           (should (equal text (car pair)))
+           (should (eq (and (emacsvox-aural--marked-string-p text) t) (cadr pair)))))))
+   "* TODO Red Pears Apples 9:30 :Pears:\nSCHEDULED: <2027-01-02 Sat 09:30>\n"))
+
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

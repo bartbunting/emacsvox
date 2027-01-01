@@ -619,6 +619,10 @@ Before doing so, re-align the table if necessary."
               #'emacsvox-org--agenda-reading-text))
 
 (add-hook 'org-agenda-mode-hook #'emacsvox-org--agenda-mode-setup)
+(add-hook 'org-agenda-finalize-hook #'emacsvox-org--protect-generated-agenda)
+(advice-add 'emacsvox-aural-source-substring :before #'emacsvox-org--protect-agenda)
+(advice-add 'emacsvox-speak--character-placeholder :before
+            #'emacsvox-org--protect-agenda-character)
 
 ;; An agenda can predate speech activation.  Preserve its reading setup.
 (when (featurep 'org-agenda)

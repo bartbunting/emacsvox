@@ -38,7 +38,6 @@
 (require 'emacsvox-aural-source)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-input-protection)
-(require 'emacsvox-speak-characters)
 (require 'emacsvox-org-presentation)
 (require 'emacsvox-org-outline)
 (require 'emacsvox-org-context)
@@ -199,22 +198,12 @@ Between range dates the date PROMPT can replace the second one."
                      (progn (skip-chars-forward "-") (org-at-timestamp-p 'lax))))
         (cons (match-beginning 0) (match-end 0))))))
 
-(defun emacsvox-org--date-protection (start end)
-  "Return speech properties to carry through a date edit from START to END."
-  (append
-   (when-let* ((mask (emacsvox-aural--word-protection start end)))
-     (list 'emacsvox-aural--password-source mask))
-   (when (cl-loop for pos = start then (next-char-property-change pos end)
-                  while (< pos end)
-                  thereis (emacsvox-speak--muted-character-p pos))
-     '(personality inaudible))))
-
 (defun emacsvox-org--preserve-timestamp (original &rest arguments)
   "Keep speech protection when ORIGINAL replaces a date using ARGUMENTS.
 Org deletes the entire timestamp, including its speech marks.  It also
 copies the new date into the message for a repeating task."
   (let* ((bounds (and (derived-mode-p 'org-mode) (emacsvox-org--timestamp-bounds t)))
-         (protection (and bounds (emacsvox-org--date-protection (car bounds) (cdr bounds))))
+         (protection (and bounds (emacsvox-org--field-protection (car bounds) (cdr bounds))))
          (previous org-last-changed-timestamp))
     (prog1 (apply original arguments)
       ;; Repeating the insert command can append the other end of a range.
@@ -244,7 +233,7 @@ copies the new date into the message for a repeating task."
                     (memq target '(org-timestamp org-time-stamp
                                    org-timestamp-inactive org-time-stamp-inactive))))
            (before (and bounds (buffer-substring-no-properties (car bounds) (cdr bounds))))
-           (protection (and bounds (emacsvox-org--date-protection (car bounds) (cdr bounds))))
+           (protection (and bounds (emacsvox-org--field-protection (car bounds) (cdr bounds))))
            (outer emacsvox--message-presenter)
            (emacsvox--message-presenter
             (lambda (args result)
