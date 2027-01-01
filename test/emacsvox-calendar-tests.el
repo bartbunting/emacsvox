@@ -36,36 +36,40 @@
      emacsvox--advice-calendar-mark-visible-date-after)
     (calendar-unmark :after emacsvox-calendar--clear-mark-voices)
     (calendar :after emacsvox--advice-calendar-after)
-    (calendar-goto-date :after emacsvox--advice-calendar-goto-date-after)
-    (calendar-goto-today :after emacsvox--advice-calendar-goto-today-after)
-    (calendar-backward-day :after
-     emacsvox--advice-calendar-backward-day-after)
-    (calendar-forward-day :after
-     emacsvox--advice-calendar-forward-day-after)
-    (calendar-backward-week :after
-     emacsvox--advice-calendar-backward-week-after)
-    (calendar-forward-week :after
-     emacsvox--advice-calendar-forward-week-after)
-    (calendar-backward-month :after
-     emacsvox--advice-calendar-backward-month-after)
-    (calendar-forward-month :after
-     emacsvox--advice-calendar-forward-month-after)
-    (calendar-backward-year :after
-     emacsvox--advice-calendar-backward-year-after)
-    (calendar-forward-year :after
-     emacsvox--advice-calendar-forward-year-after)
-    (calendar-beginning-of-week :after
-     emacsvox--advice-calendar-beginning-of-week-after)
-    (calendar-beginning-of-month :after
-     emacsvox--advice-calendar-beginning-of-month-after)
-    (calendar-beginning-of-year :after
-     emacsvox--advice-calendar-beginning-of-year-after)
-    (calendar-end-of-week :after
-     emacsvox--advice-calendar-end-of-week-after)
-    (calendar-end-of-month :after
-     emacsvox--advice-calendar-end-of-month-after)
-    (calendar-end-of-year :after
-     emacsvox--advice-calendar-end-of-year-after)
+    (calendar-goto-date :around emacsvox--advice-calendar-goto-date-around)
+    (calendar-goto-today :around emacsvox--advice-calendar-goto-today-around)
+    (calendar-backward-day :around
+     emacsvox--advice-calendar-backward-day-around)
+    (calendar-forward-day :around
+     emacsvox--advice-calendar-forward-day-around)
+    (calendar-backward-week :around
+     emacsvox--advice-calendar-backward-week-around)
+    (calendar-forward-week :around
+     emacsvox--advice-calendar-forward-week-around)
+    (calendar-backward-month :around
+     emacsvox--advice-calendar-backward-month-around)
+    (calendar-forward-month :around
+     emacsvox--advice-calendar-forward-month-around)
+    (calendar-backward-year :around
+     emacsvox--advice-calendar-backward-year-around)
+    (calendar-forward-year :around
+     emacsvox--advice-calendar-forward-year-around)
+    (calendar-beginning-of-week :around
+     emacsvox--advice-calendar-beginning-of-week-around)
+    (calendar-beginning-of-month :around
+     emacsvox--advice-calendar-beginning-of-month-around)
+    (calendar-beginning-of-year :around
+     emacsvox--advice-calendar-beginning-of-year-around)
+    (calendar-end-of-week :around
+     emacsvox--advice-calendar-end-of-week-around)
+    (calendar-end-of-month :around
+     emacsvox--advice-calendar-end-of-month-around)
+    (calendar-end-of-year :around
+     emacsvox--advice-calendar-end-of-year-around)
+    (calendar-scroll-left :around emacsvox--advice-calendar-scroll-left-around)
+    (calendar-scroll-right :around emacsvox--advice-calendar-scroll-right-around)
+    (calendar-other-month :around emacsvox--advice-calendar-other-month-around)
+
     (calendar-exit :after emacsvox--advice-calendar-exit-after)
     (diary-insert-block-entry :before
      emacsvox--advice-diary-insert-block-entry-before)
@@ -145,19 +149,35 @@
                                    'default)))))))))
 
 (ert-deftest emacsvox-calendar-movement-feedback-is-target-aware ()
-  "Only the matching interactive Calendar movement produces feedback."
-  (let ((ems--interactive-fn-name 'calendar-forward-month)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-calendar-speak-date)
-               (lambda () (push 'speak-date events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-calendar-backward-month-after)
-      (emacsvox--advice-calendar-forward-month-after))
-    (should
-     (equal
-      (nreverse events)
-      '(speak-date (icon section))))))
+  "Only the interactive movement reports the final date and a single cue."
+  (emacsvox-test--with-calendar
+   (lambda ()
+     (calendar-set-mark nil)
+     (calendar-forward-month 1)
+     (let* ((result (emacsvox-test--command-output #'calendar-exchange-point-and-mark))
+            (text (car result)))
+       (should (equal (calendar-cursor-to-date) '(1 2 2025)))
+       (should (string-search "January 2" text))
+       (should (= (length (cadr result)) 2)))
+     (let ((result (emacsvox-test--command-output #'calendar-forward-month 0)))
+       (should (= (length (cadr result)) 1))
+       (should (string-search "January 2" (car result)))))))
+
+(ert-deftest emacsvox-calendar-scroll-announces-months-and-destination ()
+  "Report a changed view even when scrolling keeps the selected date."
+  (emacsvox-test--with-calendar
+   (lambda ()
+     (let ((last-nonmenu-event nil))
+       (calendar-other-month 1 2025)
+       (let ((text (car (emacsvox-test--command-output #'calendar-scroll-left))))
+         (should (equal (calendar-cursor-to-date) '(1 2 2025)))
+         (should (string-search "March 2025" text))
+         (should (string-search "January 2" text)))
+       (let* ((page (key-binding (kbd "C-v")))
+              (text (car (emacsvox-test--command-output page)))
+              (date (calendar-cursor-to-date)))
+         (should-not (equal date '(1 2 2025)))
+         (should (string-search (calendar-month-name (car date)) text)))))))
 
 (ert-deftest emacsvox-calendar-read-calls-original-once-and-records-result ()
   "Calendar input is read once, cached, and returned unchanged."

@@ -80,17 +80,17 @@
                    (overlay-get overlay 'face))
                (overlays-at (point))))))
 
+(defun emacsvox-calendar--date ()
+  "Return the date at point with its diary voice."
+  (let ((date (calendar-date-string (calendar-cursor-to-date t))))
+    (if (emacsvox-calendar-entry-marked-p)
+        (propertize date 'personality emacsvox-calendar-mark-personality)
+      date)))
+
 (defun emacsvox-calendar-speak-date()
   "Speak the date under point when called in Calendar Mode. "
   (interactive)
-  (let ((date (calendar-date-string (calendar-cursor-to-date t))))
-    (tts-with-punctuations
-     'some
-     (cond
-      ((emacsvox-calendar-entry-marked-p)
-       (tts-speak (propertize date 'personality
-                              emacsvox-calendar-mark-personality)))
-      (t (tts-speak date))))))
+  (tts-with-punctuations 'some (tts-speak (emacsvox-calendar--date))))
 
 ;;;   Advice:
 
@@ -249,29 +249,47 @@ and comments are stripped for display."
  'calendar :after #'emacsvox--advice-calendar-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-calendar-goto-date-after (&rest _)
-  "Speak after interactively going to a date."
-  (when (ems-interactive-p 'calendar-goto-date)
-    (emacsvox-calendar-speak-date))
-  (emacsvox-icon 'select-object))
+(defun emacsvox-calendar--months ()
+  "Return the first and last visible (MONTH . YEAR) pairs."
+  (list (calendar-increment-month-cons -1)
+        (calendar-increment-month-cons (- (or (bound-and-true-p calendar-total-months) 3) 2))))
 
-(advice-add
- 'calendar-goto-date :after #'emacsvox--advice-calendar-goto-date-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-calendar-goto-today-after (&rest _)
-  "Speak after interactively going to today."
-  (when (ems-interactive-p 'calendar-goto-today)
-    (emacsvox-calendar-speak-date))
-  (emacsvox-icon 'select-object))
-
-(advice-add
- 'calendar-goto-today :after #'emacsvox--advice-calendar-goto-today-after
- '((name . emacsvox)))
+(defun emacsvox-calendar--move (command icon original args)
+  "Read the resulting date of COMMAND, using ICON only after movement.
+Pass ARGS through to ORIGINAL.  Scrolling can change the visible
+months while keeping the same date selected."
+  (if (not (ems-interactive-p command))
+      (apply original args)
+    (let* ((event (car (last args)))
+           (buffer (if (and (consp event) (symbolp (car event)) (event-start event))
+                       (calendar-event-buffer event)
+                     (current-buffer)))
+           (start (with-current-buffer buffer (calendar-cursor-to-date)))
+           (months (with-current-buffer buffer (emacsvox-calendar--months))))
+      (prog1 (apply original args)
+        (with-current-buffer buffer
+          (let* ((now (emacsvox-calendar--months))
+                 (scrolled (not (equal months now)))
+                 (moved (not (equal start (calendar-cursor-to-date)))))
+            (cond
+             ((and scrolled (not moved))
+              (tts-with-punctuations 'some
+                (tts-speak
+                 (concat
+                  (mapconcat (lambda (pair)
+                               (format "%s %d" (calendar-month-name (car pair)) (cdr pair)))
+                             now " to ")
+                  ". " (emacsvox-calendar--date)))))
+             ((or moved (not (memq command '(calendar-show-more-months
+                                             calendar-show-fewer-months))))
+              (emacsvox-calendar-speak-date)))
+            (when (or moved scrolled) (emacsvox-icon icon))))))))
 
 (cl-loop
  for (target icon) in
- '((calendar-backward-day select-object)
+ '((calendar-goto-date select-object)
+   (calendar-goto-today select-object)
+   (calendar-backward-day select-object)
    (calendar-forward-day select-object)
    (calendar-backward-week paragraph)
    (calendar-forward-week paragraph)
@@ -284,18 +302,25 @@ and comments are stripped for display."
    (calendar-beginning-of-year large-movement)
    (calendar-end-of-week paragraph)
    (calendar-end-of-month section)
-   (calendar-end-of-year large-movement))
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
+   (calendar-end-of-year large-movement)
+   (calendar-other-month section)
+   (calendar-scroll-left section)
+   (calendar-scroll-right section)
+   (calendar-scroll-left-three-months large-movement)
+   (calendar-scroll-right-three-months large-movement)
+   (calendar-scroll-calendar-left large-movement)
+   (calendar-scroll-calendar-right large-movement)
+   (calendar-show-more-months section)
+   (calendar-show-fewer-months section))
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ when (fboundp target) do
  (eval
   `(progn
-     (defun ,function (&rest _)
+     (defun ,function (original &rest args)
        "Speak and cue an interactive Calendar movement."
-       (when (ems-interactive-p ',target)
-         (emacsvox-calendar-speak-date)
-         (emacsvox-icon ',icon)))
+       (emacsvox-calendar--move ',target ',icon original args))
      (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+      ',target :around #',function '((name . emacsvox))))))
 
 (defun emacsvox--advice-calendar-exit-after (&rest _)
   "Cue an interactive Calendar exit and speak the resulting mode line."
