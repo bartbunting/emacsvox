@@ -161,7 +161,7 @@
         (cl-letf (((symbol-function 'emacsvox-icon)
                    (lambda (icon &rest _)
                      (when (eq icon 'open-object) (push 'open events))))
-                  ((symbol-function 'emacsvox-speak-windowful)
+                  ((symbol-function 'emacsvox-aural--submit-passage)
                    (lambda (&rest _) (push (eww-current-url) events)))
                   ((symbol-function 'emacsvox-xslt-region)
                    (lambda (&rest _)

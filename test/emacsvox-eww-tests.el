@@ -277,10 +277,39 @@
     (with-temp-buffer
       (setq major-mode 'eww-mode)
       (let ((tts-speaker-process nil))
-        (cl-letf (((symbol-function 'emacsvox-speak-windowful) #'ignore))
-          (funcall post-action))
+        (funcall post-action)
         (should (eq tts-punctuation-mode 'some))
         (should-not tts-punctuation-mode-override)))))
+
+(ert-deftest emacsvox-eww-autospeak-keeps-the-layout-and-follows-focus ()
+  "Read the first screen in place.  A late page cannot interrupt another window."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((other (split-window-below))
+             (page (current-buffer))
+             (major-mode 'eww-mode)
+             (tts-speaker-process nil)
+             (emacsvox-we-xpath-filter nil)
+             heard)
+        (insert "First line\n")
+        (dotimes (_ (frame-height)) (insert "Middle\n"))
+        (insert "Last line")
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'emacsvox-aural--submit-passage)
+                   (lambda (text icon) (push (list text icon) heard))))
+          (emacsvox-eww--read-first-window)
+          (should (window-live-p other))
+          (should (eq (window-buffer) page))
+          (should (= (point) (point-min)))
+          (should (eq (cadar heard) 'scroll))
+          (should (string-search "First line" (caar heard)))
+          (should-not (string-search "Last line" (caar heard)))
+          (set-window-buffer other (get-buffer-create "*scratch*"))
+          (select-window other)
+          (with-current-buffer page (emacsvox-eww--read-first-window))
+          (should (length= heard 1)))))))
 
 (ert-deftest emacsvox-eww-url-navigation-feedback-is-target-aware ()
   "Only matching EWW URL navigation cues and speaks the header."

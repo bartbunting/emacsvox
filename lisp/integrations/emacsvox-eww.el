@@ -1178,7 +1178,9 @@ A row can disappear from an old display while the bookmark remains."
   "Apply the reading policy and speak the first windowful."
   (setq emacsvox-we-xpath-filter emacsvox-we-paragraphs-xpath-filter)
   (tts-apply-punctuation-mode-policy)
-  (emacsvox-speak-windowful))
+  (when (eq (window-buffer) (current-buffer))
+    (let ((emacsvox-aural-module 'eww))
+      (emacsvox-speak--windowful-in-range (point) (point-max)))))
 
 ;;;###autoload
 (defun emacsvox-eww-autospeak()
