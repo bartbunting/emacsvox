@@ -769,17 +769,18 @@ the flush notice out of automatic speech."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
-(defun emacsvox--advice-comint-clear-buffer-after (&rest _)
-  "Cue and speak after interactively clearing a Comint buffer."
-  (when (ems-interactive-p 'comint-clear-buffer)
-    (emacsvox-comint--present-line-feedback
-     (emacsvox-comint-facts
-      'command-interaction 'object-changed 'clear-buffer)
-     'state-change 'delete-object 'before)))
+(defun emacsvox--advice-comint-clear-buffer-around (original &rest args)
+  "Confirm a clear only when ORIGINAL removes text with ARGS."
+  (let ((size (buffer-size)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p 'comint-clear-buffer) (< (buffer-size) size))
+        (emacsvox-comint--present-line-feedback
+         (emacsvox-comint-facts 'command-interaction 'object-changed 'clear-buffer)
+         'state-change 'delete-object 'before)))))
 
 (advice-add
- 'comint-clear-buffer :after
- #'emacsvox--advice-comint-clear-buffer-after
+ 'comint-clear-buffer :around
+ #'emacsvox--advice-comint-clear-buffer-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-comint-magic-space-around

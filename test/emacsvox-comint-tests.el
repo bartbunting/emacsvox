@@ -421,6 +421,25 @@
            (emacsvox-test--check-live-only out "Previous")
            (should-not (string-search "command" (car out)))))))))
 
+(ert-deftest emacsvox-comint-clear-cues-only-a-real-deletion ()
+  "Read the surviving command line with one cue after a successful clear."
+  (dolist (mode '(shell-mode comint-mode))
+    (emacsvox-test--with-comint-output
+     mode "Apples\nTest $ "
+     (lambda ()
+       (overlay-put (make-overlay (- (point-max) 10) (- (point-max) 5)) 'secret t)
+       (let* ((out (emacsvox-test--command-output 'comint-clear-buffer))
+              (wire (car out))
+              (facts (emacsvox-aural-concrete-plan-facts (car (nth 1 out)))))
+         (should (equal "Test $ Draft text" (buffer-string)))
+         (should (eq 'clear-buffer (plist-get facts :command-operation)))
+         (should (= 1 (length (nth 1 out))))
+         (should (< (string-search "delete-object" wire) (string-search "Draft" wire)))
+         (should-not (string-search "Apples" wire))
+         (emacsvox-test--check-live-only out "Draft"))
+       (should-not (nth 1 (emacsvox-test--command-output 'comint-clear-buffer)))
+       (should (equal "Test $ Draft text" (buffer-string)))))))
+
 (ert-deftest emacsvox-comint-review-reads-only-the-last-output ()
   "Use the result boundaries even when the old point is inside the output."
   (dolist (case '(draft previous repeat protected regexp))
@@ -798,31 +817,6 @@
        (should (string-suffix-p "Draft text" (buffer-string)))
        (should-not presented)))))
 
-(ert-deftest emacsvox-comint-editing-keeps-line-cues-atomic ()
-  "Editing and state-change cues precede speech in one line submission."
-  (dolist
-      (case
-       '((comint-clear-buffer state-change delete-object nil clear-buffer)))
-    (pcase-let ((`(,target ,occasion ,icon ,argument ,operation) case))
-      (let ((ems--interactive-fn-name target)
-            observed)
-        (cl-letf
-            (((symbol-function 'comint-bol) #'ignore)
-             ((symbol-function 'emacsvox-comint--present-line-feedback)
-              (lambda (facts value action action-phase &optional line-arg)
-                (setq
-                 observed
-                 (list facts value action action-phase line-arg)))))
-          (funcall (intern (format "emacsvox--advice-%s-after" target))))
-        (should (eq (nth 1 observed) occasion))
-        (should (eq (nth 2 observed) icon))
-        (should (eq (nth 3 observed) 'before))
-        (should (equal (nth 4 observed) argument))
-        (should
-         (eq
-          (plist-get (car observed) :command-operation)
-          operation))))))
-
 (ert-deftest emacsvox-comint-output-process-advice-is-directly-registered ()
   "Comint output and subprocess advice uses native advice directly."
   (dolist
@@ -830,7 +824,7 @@
        '((comint-delete-output
           :around emacsvox--advice-comint-delete-output-around)
          (comint-clear-buffer
-          :after emacsvox--advice-comint-clear-buffer-after)
+          :around emacsvox--advice-comint-clear-buffer-around)
          (shell-dirstack-message
           :around emacsvox--advice-shell-dirstack-message-around)
          (comint-output-filter
