@@ -686,11 +686,9 @@ Provide an auditory icon if possible."
         (setq text (string-trim (substring text 1 -1))))
       text)))
 
-(defun emacsvox-agent-shell--permission-button-positions-on-line ()
-  "Return permission button marker positions on the current line."
-  (let ((position (line-beginning-position))
-        (end (line-end-position))
-        positions)
+(defun emacsvox-agent-shell--permission-button-positions (position end)
+  "Return permission button marker positions between POSITION and END."
+  (let (positions)
     (while (and (< position end)
                 (setq position
                       (text-property-any
@@ -720,7 +718,8 @@ For ENTRY-OCCASION, identify the operation too.  A state change queues
 behind its confirmation while an explicit jump interrupts old speech."
   (when-let* ((text (emacsvox-agent-shell--permission-button-text-at-point))
               (positions
-               (emacsvox-agent-shell--permission-button-positions-on-line))
+               (emacsvox-agent-shell--permission-button-positions
+                (line-beginning-position) (line-end-position)))
               (offset (cl-position (point) positions :test #'=)))
     (let* ((permission (emacsvox-agent-shell--permission-at-point))
            (action (seq-find (lambda (item) (equal (map-elt item :label) text))
@@ -740,7 +739,9 @@ behind its confirmation while an explicit jump interrupts old speech."
           (concat "Permission request. "
                   (emacsvox-agent-shell--permission-operation (cdr permission) (car permission))
                   ". "))
-        (format "%s, choice %d of %d. " label (1+ offset) (length positions))
+        (format "%s, choice %d of %d. "
+                (emacsvox-agent-shell--event-text (emacsvox-agent-shell--button-option label))
+                (1+ offset) (length positions))
         (cond
          ((equal key "C-c C-c")
           "Press Return to reject. C-c C-c cancels instead. Both stop the turn and cancel other requests.")
@@ -753,21 +754,81 @@ behind its confirmation while an explicit jump interrupts old speech."
        (or entry-occasion 'navigation) 'item)
       t)))
 
-(defun emacsvox-agent-shell--permission-response-after (&rest args)
-  "Describe the next pending control after an approval in ARGS.
-Agent Shell emits the response event before moving point. Rejection
-and cancellation can remove all remaining controls during interruption."
-  (when-let* (emacsvox-agent-shell-speak-permissions
-              (option (plist-get args :option-id))
-              (state (plist-get args :state))
-              (shell (map-elt state :buffer))
-              ((emacsvox-agent-shell--session-in-window-p shell (selected-window)))
-              (actions (map-nested-elt state (list :tool-calls (plist-get args :tool-call-id)
-                                                   :permission-actions)))
-              (action (seq-find (lambda (item) (equal (map-elt item :option-id) option)) actions))
-              ((member (map-elt action :kind) '("allow_once" "allow_always"))))
-    (with-current-buffer (window-buffer (selected-window))
-      (emacsvox-agent-shell--pending-control-feedback))))
+(defun emacsvox-agent-shell--button-option (option)
+  "Copy current speech marks from the button at point to OPTION."
+  (let* ((start (button-start (point)))
+         (offset (string-search option (buffer-substring-no-properties
+                                        start (button-end (point))))))
+    (if (not offset) option
+      (let ((beg (+ start offset)))
+        (emacsvox-agent-shell--permission-copy
+         option (emacsvox-aural-source-substring beg (+ beg (length option))) t)))))
+
+(defun emacsvox-agent-shell--rendered-choice (state id action)
+  "Read ACTION's current marks in the permission for tool ID in STATE.
+A shortcut or a diff buffer can answer without point on the button."
+  (let* ((shell (map-elt state :buffer))
+         (view (when (and (derived-mode-p 'agent-shell-viewport-view-mode)
+                          (eq shell (emacsvox-agent-shell--viewport-session-buffer
+                                     (current-buffer))))
+                 (current-buffer)))
+         (qualified (format "%s-permission-%s" (map-elt state :request-count) id))
+         (option (map-elt action :option)))
+    (dolist (buffer (list shell view))
+      (when (buffer-live-p buffer)
+        (with-current-buffer buffer
+          (save-excursion
+            (save-restriction
+              (widen)
+              (when-let* ((row (emacsvox-agent-shell--fragment-location-by-id
+                                qualified (point-max)))
+                          (buttons (emacsvox-agent-shell--permission-button-positions
+                                    (plist-get row :position) (plist-get row :end))))
+                (dolist (pos buttons)
+                  (goto-char pos)
+                  (when (equal (map-elt action :label)
+                               (emacsvox-agent-shell--permission-button-text-at-point))
+                    (setq option (emacsvox-agent-shell--button-option option))))))))))
+    option))
+
+(defvar emacsvox--message-presenter)
+
+(defun emacsvox-agent-shell--permission-response-around (original &rest args)
+  "Protect the selected choice across ORIGINAL and describe the next control.
+Agent Shell removes the buttons before emitting the response event.
+Keep the echo-area confirmation from interrupting that event.  On
+rejection or cancellation other controls can disappear too."
+  (let* ((state (plist-get args :state))
+         (shell (map-elt state :buffer))
+         (id (plist-get args :tool-call-id))
+         (request (plist-get args :request-id))
+         (option (plist-get args :option-id))
+         (tool (map-nested-elt state (list :tool-calls id)))
+         (action (and option (equal request (map-elt tool :permission-request-id))
+                      (seq-find (lambda (item) (equal (map-elt item :option-id) option))
+                                (map-elt tool :permission-actions))))
+         (choice (and (stringp (map-elt action :option))
+                      (emacsvox-agent-shell--rendered-choice state id action)))
+         (emacsvox-agent-shell--responding-choice
+          (and choice (cons (list shell request option) choice)))
+         (confirmation (emacsvox-agent-shell--permission-copy
+                        (plist-get args :message-text) choice))
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (arguments result)
+            (or (and confirmation (eq (current-buffer) shell)
+                     emacsvox-agent-shell-speak-permissions
+                     emacsvox-agent-shell--permission-response-subscription
+                     (eq (cadr arguments) confirmation) (equal result confirmation))
+                (and outer (funcall outer arguments result))))))
+    (when confirmation
+      (setq args (plist-put (copy-sequence args) :message-text confirmation)))
+    (prog1 (apply original args)
+      (when (and emacsvox-agent-shell-speak-permissions
+                 (member (map-elt action :kind) '("allow_once" "allow_always"))
+                 (emacsvox-agent-shell--session-in-window-p shell (selected-window)))
+        (with-current-buffer (window-buffer (selected-window))
+          (emacsvox-agent-shell--pending-control-feedback))))))
 
 (defun emacsvox-agent-shell--item-label-at (property position)
   "Return concise visible text for PROPERTY's run at POSITION."
@@ -1497,7 +1558,7 @@ split constructs at overlay boundaries, including chat prompts."
     (agent-shell--on-notification :around
      emacsvox-agent-shell--on-notification-around)
     (agent-shell--send-request :around emacsvox-agent-shell--send-request-around)
-    (agent-shell--send-permission-response :after emacsvox-agent-shell--permission-response-after)
+    (agent-shell--send-permission-response :around emacsvox-agent-shell--permission-response-around)
     (agent-shell-experimental--on-session-push-request :around
      emacsvox-agent-shell--push-request-around)
     (agent-shell-experimental--on-session-push-end :around

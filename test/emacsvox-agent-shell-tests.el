@@ -14501,8 +14501,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                    ((symbol-function 'acp-send-response) #'ignore))
            ,@body)))))
 
-(defun emacsvox-agent-shell-test--request-permission (id title input)
-  "Render a real permission with request ID, TITLE and structured INPUT."
+(defun emacsvox-agent-shell-test--request-permission (id title input &optional choice)
+  "Render a permission with ID, TITLE, structured INPUT and approval CHOICE."
   (let ((agent-shell-permission-responder-function nil))
     (agent-shell--on-request
      :state agent-shell--state
@@ -14511,7 +14511,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
        (params (sessionId . "test-session")
                (toolCall (toolCallId . ,(format "call-%d" id)) (title . ,title)
                          (status . "pending") (kind . "execute") (rawInput . ,input))
-               (options . [((optionId . "allow") (kind . "allow_once") (name . "Allow"))
+               (options . [((optionId . "allow") (kind . "allow_once") (name . ,(or choice "Allow")))
                            ((optionId . "reject") (kind . "reject_once") (name . "Reject"))]))))))
 
 (defun emacsvox-agent-shell-test--question-goto (action &optional key value)
@@ -14627,6 +14627,43 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                  (agent-shell--flush-stream-render agent-shell--state)
                  (agent-shell--emit-event
                   :event 'turn-complete :data '((:stop-reason . "end_turn"))))))))))))
+
+(ert-deftest emacsvox-agent-shell-permission-button-keeps-current-marks ()
+  "Check a real choice before and after Agent Shell removes the request."
+  (require 'emacsvox-test-speech)
+  (dolist (source '(rendered supplied))
+    (emacsvox-agent-shell-test--with-question
+      (let* ((voice-lock-mode t)
+             (emacsvox-speak-messages t)
+             (inhibit-message nil)
+             (emacsvox-agent-shell-speak-permissions t)
+             (choice (emacsvox-agent-shell-test--marked-event-text))
+             response)
+        (emacsvox-agent-shell--table-navigation-setup)
+        (setq-local emacsvox-agent-shell-speech-level 'response)
+        (emacsvox-agent-shell-test--request-permission
+         3 "Read" '((command . "view"))
+         (if (eq source 'rendered) (substring-no-properties choice) choice))
+        (when (eq source 'rendered)
+          (emacsvox-agent-shell-test--mark-words))
+        (goto-char (point-min))
+        (dolist (command '(agent-shell-jump-to-latest-permission-button-row
+                           agent-shell-previous-permission-button))
+          (when (eq command 'agent-shell-previous-permission-button)
+            (call-interactively #'agent-shell-next-permission-button))
+          (should (string-search "choice 1 of 2"
+                                 (emacsvox-agent-shell-test--check-response-marks
+                                  (lambda () (interactive) (call-interactively command))))))
+        (cl-letf (((symbol-function 'acp-send-response)
+                   (lambda (&rest args) (setq response (plist-get args :response)))))
+          (let ((wire (emacsvox-agent-shell-test--check-response-marks
+                       (lambda () (interactive)
+                         (call-interactively (key-binding (kbd "RET")))))))
+            (should (string-search "Permission granted" wire))
+            (should (= 2 (length (split-string wire "Apple"))))
+            (should (equal (map-elt response :request-id) 3))
+            (should (equal (map-nested-elt response '(:result outcome optionId)) "allow"))
+            (should-not (gethash 3 emacsvox-agent-shell--permission-action-cache))))))))
 
 (ert-deftest emacsvox-agent-shell-permission-initial-input ()
   "Distinguish focused requests without reading arbitrary input or repeating it."

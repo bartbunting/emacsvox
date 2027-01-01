@@ -143,6 +143,9 @@ available so a timer created by an older loaded version can finish safely.")
 (defvar-local emacsvox-agent-shell--permission-action-cache nil
   "Hash table mapping pending permission requests to normalized actions.")
 
+(defvar emacsvox-agent-shell--responding-choice nil
+  "Shell, request and option key paired with the choice before removal.")
+
 (defvar-local emacsvox-agent-shell--lifecycle-subscription nil
   "Subscription token for lifecycle events in this shell.")
 
@@ -637,10 +640,11 @@ replace raw input while leaving an older command or location in place."
         (if raw (and (listp raw) (map-elt raw 'description))
           (map-elt tool :description)))))
 
-(defun emacsvox-agent-shell--permission-copy (text other)
+(defun emacsvox-agent-shell--permission-copy (text other &optional aligned)
   "Keep speech marks where the permission fields TEXT and OTHER overlap.
 Only match a complete field.  An operation can already appear in the
-title, sometimes more than once.  Never change the request itself."
+title, sometimes more than once.  When ALIGNED, the button matched TEXT
+before the source reader masked its password fields in OTHER."
   (if (not (and (stringp text) (stringp other)
                 (> (length text) 0) (> (length other) 0)
                 (or (text-properties-at 0 other) (next-property-change 0 other))))
@@ -650,13 +654,17 @@ title, sometimes more than once.  Never change the request itself."
            (source (emacsvox-aural--mask-passwords other nil t))
            (short (< (length text) (length other)))
            (pos 0))
-      (while (setq pos (if short (string-search text other pos)
-                         (string-search other text pos)))
+      (while (setq pos (cond (aligned (and (zerop pos) (= (length text) (length other)) 0))
+                             (short (string-search text other pos))
+                             (t (string-search other text pos))))
         (let* ((start (if short pos 0))
                (end (+ start size))
                (delta (if short (- pos) pos)))
           (while (< start end)
-            (let ((next (next-property-change start source end))
+            (let ((next (next-property-change
+                         start source
+                         (if aligned (next-single-property-change start 'personality copy end)
+                           end)))
                   (voice (get-text-property start 'personality source)))
               (cond
                ((get-text-property start 'emacsvox-aural--masked-password source)
@@ -667,7 +675,9 @@ title, sometimes more than once.  Never change the request itself."
               (when (emacsvox-aural--string-invisible-p source start)
                 (put-text-property (+ delta start) (+ delta next)
                                    emacsvox-aural-source-invisible-property t copy))
-              (when (and voice (emacsvox-aural-voice-inaudible-p voice))
+              (when (and voice
+                         (or (emacsvox-aural-voice-inaudible-p voice)
+                             (and aligned (not (get-text-property start 'personality copy)))))
                 (put-text-property (+ delta start) (+ delta next) 'personality voice copy))
               (setq start next))))
         (setq pos (+ pos size)))
@@ -772,8 +782,11 @@ title, sometimes more than once.  Never change the request itself."
                   (lambda (candidate)
                     (equal option-id (map-elt candidate :option-id)))
                   actions))
+         (choice (when (equal (car emacsvox-agent-shell--responding-choice)
+                              (list (current-buffer) key option-id))
+                   (cdr emacsvox-agent-shell--responding-choice)))
          (option (emacsvox-agent-shell--permission-field-text
-                  (map-elt action :option) "permission choice"))
+                  (or choice (map-elt action :option)) "permission choice"))
          (kind (map-elt action :kind)))
     (when (and key
                (hash-table-p emacsvox-agent-shell--permission-action-cache))
