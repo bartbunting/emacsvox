@@ -1059,21 +1059,48 @@ A row can disappear from an old display while the bookmark remains."
 
 ;; Emacs 31 exits EWW through `quit-window'; `eww-quit' no longer exists.
 
+(defun emacsvox--advice-eww-submit-after (&rest _)
+  "Cue an interactive form submission after dispatch."
+  (when (ems-interactive-p 'eww-submit)
+    (emacsvox-icon 'button)))
+
+(advice-add 'eww-submit :after #'emacsvox--advice-eww-submit-after
+            '((name . emacsvox)))
+
+(defun emacsvox-eww--control-value (input)
+  "Return the selection or boolean checked state of INPUT."
+  (if (member (plist-get input :type) '("checkbox" "radio"))
+      (and (plist-get input :checked) t)
+    (plist-get input :value)))
+
+(defun emacsvox-eww--change-control (original arguments)
+  "Run ORIGINAL with ARGUMENTS and read the control only if it changed."
+  (let* ((event (car arguments))
+         (click (and event (mouse-event-p event) (event-start event)))
+         (window (and click (posn-window click)))
+         (buffer (if (window-live-p window) (window-buffer window) (current-buffer)))
+         (pos (if click (posn-point click) (point)))
+         (input (and (integer-or-marker-p pos) (get-text-property pos 'eww-form buffer)))
+         (before (emacsvox-eww--control-value input)))
+    (prog1 (apply original arguments)
+      (when (and input (eq buffer (current-buffer))
+                 (not (equal before (emacsvox-eww--control-value input))))
+        ;; A radio change can redraw several fields and move point.
+        (when-let* ((start (text-property-any (point-min) (point-max) 'eww-form input)))
+          (emacsvox-shr--speak-control start 'button))))))
+
 (cl-loop
- for target in
- '(eww-change-select
-   eww-toggle-checkbox
-   eww-submit)
- for function = (intern (format "emacsvox--advice-%s-after" target))
+ for target in '(eww-change-select eww-toggle-checkbox)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
-     (defun ,function (&rest _)
-       "Cue after an interactive EWW form operation."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'button)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+     (defun ,function (original &rest arguments)
+       "Read the result of an interactive EWW form change."
+       (if (ems-interactive-p ',target)
+           (emacsvox-eww--change-control original arguments)
+         (apply original arguments)))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
 ;; Handle emacsvox-we-url-executor
 
 (defun emacsvox--advice-eww-follow-link-around (original &rest arguments)

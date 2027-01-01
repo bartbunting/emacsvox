@@ -68,7 +68,7 @@
     eww-add-bookmark eww-beginning-of-text eww-end-of-text
     eww-bookmark-browse eww-bookmark-yank
     eww-list-bookmarks eww-next-bookmark eww-previous-bookmark
-    eww-change-select eww-toggle-checkbox eww-submit
+    eww-submit
     shr-next-link shr-previous-link
     eww-list-buffers
     eww-buffer-show-next eww-buffer-show-previous
@@ -79,6 +79,8 @@
   "EWW navigation and UI advice uses native advice directly."
   (should (advice-member-p #'emacsvox--advice-eww-buffer-kill-around 'eww-buffer-kill))
   (should (advice-member-p #'emacsvox--advice-eww-bookmark-kill-around 'eww-bookmark-kill))
+  (should (advice-member-p #'emacsvox--advice-eww-toggle-checkbox-around 'eww-toggle-checkbox))
+  (should (advice-member-p #'emacsvox--advice-eww-change-select-around 'eww-change-select))
   (should (advice-member-p #'emacsvox--advice-eww-buffer-select-around 'eww-buffer-select))
   (should (advice-member-p #'emacsvox-eww--preview-after-close 'eww-buffer-show))
   (dolist (target emacsvox-test--eww-ui-after-targets)
@@ -3327,6 +3329,76 @@ With MULTI, supply a universal prefix.  Return speech and plans."
                 (eww-read-bookmarks)
                 (should-not eww-bookmarks))
             (when-let* ((buf (get-buffer "*eww bookmarks*"))) (kill-buffer buf))))))))
+
+(defun emacsvox-test--eww-form-page ()
+  "Render a local form with real EWW input properties."
+  (let ((shr-external-rendering-functions
+         '((form . eww-tag-form) (input . eww-tag-input) (select . eww-tag-select))))
+    (emacsvox-test--eww-page
+     '(div nil (p nil "First")
+           (form nil
+                 (input ((type . "hidden") (name . "token") (value . "Internal")))
+                 (input ((type . "checkbox") (name . "notice"))) "Notify" (br nil)
+                 (input ((type . "radio") (name . "fruit") (value . "a") (checked . "checked")))
+                 "Apples" (br nil)
+                 (input ((type . "radio") (name . "fruit") (value . "b"))) "Plums" (br nil)
+                 (select ((name . "pick"))
+                         (option ((value . "1")) "Melon") (option ((value . "2")) "Lemon"))
+                 (input ((type . "text") (value . "Red Pears") (size . "14")))
+                 (input ((type . "password") (value . "Private") (size . "10")))
+                 (input ((type . "submit") (value . "Save"))))
+           (p nil "Following")))))
+
+(ert-deftest emacsvox-eww-tab-reads-one-control-and-protects-field-values ()
+  "Move both ways through controls without reading adjacent or hidden values."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (emacsvox-test--eww-form-page)
+    (save-excursion
+      (search-forward "Pears")
+      (overlay-put (make-overlay (match-beginning 0) (match-end 0)) 'secret t))
+    (let ((labels '("Notify unchecked" "Apples checked" "Plums unchecked" "Melon"
+                    "Red Pears" "hidden password" "Save")))
+      (dolist (cmd '(shr-next-link shr-previous-link))
+        (dolist (label (if (eq cmd 'shr-next-link) labels (cdr (reverse labels))))
+          (let* ((out (emacsvox-test--command-output cmd)) (wire (car out)))
+            (should (string-search label wire))
+            (should-not (string-match-p "Internal\\|Private\\|Following" (prin1-to-string out)))
+            (when (equal label "Red Pears")
+              (emacsvox-test--check-live-only out "Pears"))
+            (dolist (other (remove label labels))
+              (should-not (string-search other wire)))))))))
+
+(ert-deftest emacsvox-eww-form-actions-confirm-only-changes ()
+  "Read a changed control once.  Leave cancellation and reselection quiet."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--eww-form-page)
+      (let ((last-nonmenu-event nil) (emacsvox-speak-messages nil))
+        (dolist (label '("Notify checked" "Notify unchecked" nil "Plums checked"))
+          (unless (equal label "Notify unchecked") (shr-next-link))
+          (let ((out (emacsvox-test--command-output 'eww-toggle-checkbox)))
+            (if (null label)
+                (should-not (cadr out))
+              (should (= 1 (length (cadr out))))
+              (should (string-search "button" (car out)))
+              (should (string-search label (car out))))))
+        (shr-next-link)
+        (dolist (choice '(nil 1 2 2))
+          (let* ((before (plist-get (get-text-property (point) 'eww-form) :value))
+                 (out (cl-letf (((symbol-function 'popup-menu)
+                                 (lambda (menu &rest _)
+                                   (when choice (call-interactively (aref (nth choice menu) 1))))))
+                        (emacsvox-test--command-output 'eww-change-select))))
+            (if (and (equal choice 2) (equal before "1"))
+                (progn
+                  (should (= 1 (length (cadr out))))
+                  (should (string-search "button" (car out)))
+                  (should (string-search "Lemon" (car out))))
+              (should-not (cadr out)))))
+        (should (looking-at "Lemon"))))))
 
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
