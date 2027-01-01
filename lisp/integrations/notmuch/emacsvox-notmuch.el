@@ -679,6 +679,29 @@ Keep the positions, without copying message data or display properties."
           (put-text-property beg next 'emacsvox-aural--password-source mask text))
         (setq beg next)))))
 
+(defun emacsvox-notmuch--marked-lines (beg end)
+  "Find lines with marks or mutes between BEG and END in display order.
+Skip ordinary faces and mail properties on long results and quoted text."
+  (save-excursion
+    (let ((lines (make-hash-table :test #'eql)))
+      (cl-labels ((record (from to)
+                    (goto-char from)
+                    (while (< (point) to)
+                      (puthash (max beg (pos-bol)) t lines)
+                      (forward-line 1))))
+        (dolist (prop '(secret emacsvox--overlay-secret emacsvox-aural--password-source personality))
+          (let ((pos beg) from)
+            (while (setq from (text-property-not-all pos end prop nil))
+              (setq pos (next-single-property-change from prop nil end))
+              (when (or (not (eq prop 'personality))
+                        (emacsvox-aural-voice-inaudible-p (get-text-property from prop)))
+                (record from pos)))))
+        (dolist (overlay (overlays-in beg end))
+          (when (or (overlay-get overlay 'secret)
+                    (emacsvox-aural-voice-inaudible-p (overlay-get overlay 'personality)))
+            (record (max beg (overlay-start overlay)) (min end (overlay-end overlay))))))
+      (sort (hash-table-keys lines) #'<))))
+
 (defun emacsvox-notmuch--marked-copy (beg end)
   "Copy BEG through END only if a mark or mute needs to follow the text."
   (when-let* ((marks (emacsvox-notmuch--display-marks beg end)))
@@ -866,6 +889,34 @@ contains a named MIME attachment, add an attachment cue alongside speech."
                 (emacsvox-notmuch--keep-tags
                  (emacsvox-notmuch--marked-items text " +") beg end)))))))))
 
+(defvar-local emacsvox-notmuch--pending-search-marks nil
+  "Marked fields still waiting for a matching thread during one search.")
+
+(defun emacsvox-notmuch--remember-search-marks ()
+  "Capture marked rows before Notmuch clears the buffer on re-entering Search."
+  (setq emacsvox-notmuch--pending-search-marks nil)
+  (save-excursion
+    (dolist (pos (emacsvox-notmuch--marked-lines (point-min) (point-max)))
+      (goto-char pos)
+      (when-let* ((id (plist-get (notmuch-search-get-result) :thread))
+                  (fields (emacsvox-notmuch--marked-fields (emacsvox-notmuch--search-fields))))
+        (unless emacsvox-notmuch--pending-search-marks
+          (setq emacsvox-notmuch--pending-search-marks (make-hash-table :test #'equal)))
+        (puthash id fields emacsvox-notmuch--pending-search-marks)))))
+
+(defun emacsvox-notmuch--restore-search-marks (result pos)
+  "Restore RESULT's matching fields at POS before any new row feedback."
+  (when-let* ((table emacsvox-notmuch--pending-search-marks)
+              (id (plist-get result :thread))
+              (fields (gethash id table))
+              ((equal id (plist-get (notmuch-search-get-result pos) :thread))))
+    (remhash id table)
+    (when (zerop (hash-table-count table))
+      (setq emacsvox-notmuch--pending-search-marks nil))
+    (save-excursion
+      (goto-char pos)
+      (emacsvox-notmuch--restore-fields fields (emacsvox-notmuch--search-fields)))))
+
 (defun emacsvox-notmuch--redraw-search-result (original result &optional pos)
   "Keep field marks when ORIGINAL replaces the same thread with RESULT at POS."
   (let* ((start (and (eq major-mode 'notmuch-search-mode)
@@ -944,6 +995,9 @@ contains a named MIME attachment, add an attachment cue alongside speech."
   "Current Notmuch targets and their native advice functions.")
 (setq emacsvox-notmuch--advice nil)
 
+(add-hook 'notmuch-search-mode-hook #'emacsvox-notmuch--remember-search-marks)
+(push '(notmuch-search-show-result :after emacsvox-notmuch--restore-search-marks)
+      emacsvox-notmuch--advice)
 (push '(notmuch-search-update-result :around emacsvox-notmuch--redraw-search-result)
       emacsvox-notmuch--advice)
 (push '(notmuch-show-update-tags :around emacsvox-notmuch--redraw-show-tags)

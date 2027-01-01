@@ -3144,6 +3144,78 @@ Return the beginning of the inserted row."
         (should (string-search "archive" (nth 2 out)))
         (should-not (string-search "Tuesday" (prin1-to-string out)))))))
 
+(ert-deftest emacsvox-notmuch-refresh-marks-follow-reordered-search-threads ()
+  "Keep the same field on its thread when the refreshed search arrives in parts."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (notmuch-search-mode)
+    (let ((inhibit-read-only t)
+          (voice-lock-mode t)
+          (emacsvox-notmuch-search-result-fields '(authors subject tags)))
+      (cl-labels
+          ((append-row (id &optional changed)
+             (let ((row (copy-tree emacsvox-notmuch-test--search-result)))
+               (setf (plist-get row :thread) id
+                     (plist-get row :authors) "Clare Olive"
+                     (plist-get row :subject) (if changed "Recent Apricots" "Orchard Pears")
+                     (plist-get row :tags) (if changed '("archive" "garden") '("garden")))
+               (notmuch-search-append-result row))))
+        (dolist (id '("one" "two" "three")) (append-row id))
+        (let ((start (emacsvox-notmuch-test--find-text "Pears")))
+          (overlay-put (make-overlay start (+ start 5)) 'secret t))
+        (forward-line 1)
+        (dolist (word '("Olive" "Pears" "garden"))
+          (search-forward word)
+          (let ((start (match-beginning 0)))
+            (if (equal word "Olive")
+                (put-text-property start (point) 'personality 'inaudible)
+              (put-text-property start (point) 'secret t))))
+        ;; Notmuch re-enters the mode before clearing and refilling the buffer.
+        (notmuch-search-mode)
+        (erase-buffer)
+        (append-row "three")
+        (goto-char (point-min))
+        (let ((out (emacsvox-test--command-output 'emacsvox-notmuch-speak-search-result)))
+          (should (string-search "Pears" (nth 2 out)))
+          (should (string-search "Olive" (car out))))
+        (append-row "two" t)
+        (forward-line 1)
+        (let ((out (emacsvox-test--command-output 'emacsvox-notmuch-speak-search-result)))
+          (should-not (string-search "Olive" (car out)))
+          (should (string-search "Apricots" (nth 2 out)))
+          (emacsvox-test--check-live-only out "garden"))
+        (append-row "one")
+        (forward-line 1)
+        (let ((out (emacsvox-test--command-output 'emacsvox-notmuch-speak-search-result)))
+          (should (string-search "Olive" (car out)))
+          (emacsvox-test--check-live-only out "Pears"))))))
+
+(ert-deftest emacsvox-notmuch-refresh-marks-expire-with-their-search ()
+  "Forget unmatched fields on exit or failure, even for a silent search."
+  (dolist (status '(exit signal))
+    (with-temp-buffer
+      (notmuch-search-mode)
+      (let* ((inhibit-read-only t)
+             (row (copy-tree emacsvox-notmuch-test--search-result))
+             (buffer (current-buffer))
+             properties)
+        (setf (plist-get row :thread) "one" (plist-get row :subject) "Orchard Pears")
+        (notmuch-search-append-result row)
+        (let ((start (emacsvox-notmuch-test--find-text "Pears")))
+          (put-text-property start (+ start 5) 'secret t))
+        (notmuch-search-mode)
+        (erase-buffer)
+        (emacsvox-notmuch-test--with-fake-search-process
+            ('current buffer properties status 0)
+          (should emacsvox-notmuch--pending-search-marks)
+          (emacsvox--advice-notmuch-search-process-sentinel-after 'old "")
+          (should emacsvox-notmuch--pending-search-marks)
+          (emacsvox--advice-notmuch-search-process-sentinel-after 'current "")
+          (should-not emacsvox-notmuch--pending-search-marks))
+        (notmuch-search-append-result row)
+        (should-not (emacsvox-aural--marked-at-p
+                     (emacsvox-notmuch-test--find-text "Pears")))))))
+
 (ert-deftest emacsvox-notmuch-headers-with-only-a-subject ()
   "When the one header stays visible, neither toggle claims to hide it."
   (with-temp-buffer
