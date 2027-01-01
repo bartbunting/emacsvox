@@ -1680,6 +1680,37 @@
           :vcs-operation magit-browse-thing)
          state-change open-object))))))
 
+(ert-deftest emacsvox-magit-browse-keeps-address-marks ()
+  "The browser gets Magit's URL.  Speech respects marks on the displayed part."
+  (dolist (command '(magit-browse-thing magit-visit-thing))
+    (dolist (scheme '("https://" ""))
+      (with-temp-buffer
+        (magit-section-mode)
+        (let* ((inhibit-read-only t) (voice-lock-mode t)
+               (path "www.example.invalid/Pears/Peach/Mute/report")
+               (url (concat "https://" path))
+               opened)
+          (insert "See <URL:" scheme path ">")
+          (goto-char (point-min))
+          (search-forward "Pears")
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+          (save-excursion
+            (search-forward "Peach")
+            (put-text-property (match-beginning 0) (point)
+                               'emacsvox-aural--password-source 'concealed-text)
+            (search-forward "Mute")
+            (put-text-property (match-beginning 0) (point) 'personality 'inaudible))
+          (cl-letf (((symbol-function 'browse-url)
+                     (lambda (address &rest _) (push address opened))))
+            (let ((out (emacsvox-test--command-output command)))
+              (should (equal opened (list url)))
+              (should (= 1 (length (cadr out))))
+              (emacsvox-test--check-live-only out "Pears")
+              (should-not (string-search "Peach" (prin1-to-string out)))
+              (should-not (string-search "Mute" (car out)))
+              (should (string-search "https://" (car out)))
+              (should (string-search "report" (nth 2 out))))))))))
+
 (ert-deftest emacsvox-magit-log-selection-identifies-commit ()
   "A log selection without a downstream operation reports its commit."
   (let ((ems--interactive-fn-name 'magit-log-select-pick)

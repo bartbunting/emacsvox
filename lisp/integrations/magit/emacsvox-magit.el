@@ -1289,12 +1289,24 @@ SCROLL-FUNCTION is nil for a command that only displays a revision."
   '(magit-visit-thing magit-browse-thing)
   "Magit commands that can open a URL from the current view.")
 
+(defun emacsvox-magit--spoken-url ()
+  "Read the link at point with its speech marks and any inferred scheme."
+  (when-let* ((url (thing-at-point 'url t)))
+    (pcase (bounds-of-thing-at-point 'url)
+      (`(,start . ,end)
+       ;; Emacs can add a scheme to the displayed address.  Only that
+       ;; prefix needs to come from the copy without text properties.
+       (concat (when (string-suffix-p (buffer-substring-no-properties start end) url)
+                 (substring url 0 (- (length url) (- end start))))
+               (emacsvox-aural-source-substring start end)))
+      (_ url))))
+
 (defun emacsvox-magit--call-browse-command
     (original target arguments)
   "Call browse command ORIGINAL for TARGET with ARGUMENTS."
   (if (not (eq ems--interactive-fn-name target))
       (apply original arguments)
-    (let* ((url (thing-at-point 'url t))
+    (let* ((url (emacsvox-magit--spoken-url))
            (result (apply original arguments)))
       (when (and url (ems-interactive-p target))
         (emacsvox-magit--submit-text
