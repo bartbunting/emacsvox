@@ -209,12 +209,19 @@ Call MOVE with the original COUNT even when starting on a bracket."
                             (nthcdr (1- count) org-mark-ring)))
            (entry (if repeated
                       (nthcdr count (or org-mark-ring-last-goto org-mark-ring))
-                    org-mark-ring)))
-      (unless (marker-buffer (car entry))
+                    org-mark-ring))
+           (mark (car entry)))
+      (unless (marker-buffer mark)
         ;; Keep Org's ring traversal and error, but avoid displaying an
         ;; unrelated buffer when the target of the jump would be nil.
         (setq org-mark-ring-last-goto entry)
         (error "Marker does not point anywhere"))
+      ;; Jumping to an inaccessible mark silently stops at the nearer
+      ;; boundary.  Check before Org switches buffers or unfolds a heading.
+      (unless (with-current-buffer (marker-buffer mark)
+                (<= (point-min) (marker-position mark) (point-max)))
+        (setq org-mark-ring-last-goto entry)
+        (user-error "Saved Org position is outside the narrowed section"))
       (prog1 (apply original arguments)
         (let ((emacsvox-aural-submission-delivery-policy 'replaceable)
               (emacsvox-aural-submission-interruption-policy 'lane))

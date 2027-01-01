@@ -6347,6 +6347,49 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (emacsvox-test--command-output #'org-mark-ring-goto)
           (should (looking-at "\\* Three")))))))
 
+(ert-deftest emacsvox-org-mark-ring-respects-the-narrowed-destination ()
+  "Stay in place when a saved mark is on either side of the visible section."
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Pears\n* Middle\nBody\n* Last\n")
+      (let ((target (current-buffer))
+            (before (copy-marker (point-min))) (after (copy-marker (point-max))))
+        (goto-char (point-min))
+        (forward-line)
+        (org-narrow-to-subtree)
+        (forward-line)
+        (let ((start (point-min)) (end (point-max)) (pos (point)))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacsvox-test--activate-org-mode #'org-mode)
+            (insert "* Origin\n")
+            (let ((origin (current-buffer)) (here (point)) (window (selected-window))
+                  (org-mark-ring (list before after))
+                  (org-mark-ring-last-goto nil) (last-command nil))
+              (dotimes (_ 2)
+                (let ((out (emacsvox-test--org-warning #'org-mark-ring-goto)))
+                  (should (length= (cadr out) 1))
+                  (should (string-search "warn-user" (car out)))
+                  (should (string-search "outside the narrowed section" (car out)))
+                  (should-not (string-search "large-movement" (car out)))
+                  (should (eq window (selected-window)))
+                  (should (eq origin (window-buffer)))
+                  (should (eq origin (current-buffer)))
+                  (should (= here (point)))
+                  (with-current-buffer target
+                    (should (= start (point-min)))
+                    (should (= end (point-max)))
+                    (should (= pos (point))))
+                  (setq last-command 'org-mark-ring-goto)))
+              (should (eq after (car org-mark-ring-last-goto)))
+              (with-current-buffer target (widen))
+              (setq last-command nil)
+              (let ((out (emacsvox-test--command-output #'org-mark-ring-goto)))
+                (should (eq target (window-buffer)))
+                (should (= before (point)))
+                (should (string-search "Pears" (car out)))))))))))
+
 (ert-deftest emacsvox-org-link-display-announces-only-the-new-mode ()
   "Confirm both display settings without repeating the label or target."
   (with-temp-buffer
