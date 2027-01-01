@@ -3,6 +3,7 @@
 ;;; Code:
 (require 'cl-lib)
 (require 'ert)
+(require 'ert-x)
 (require 'package)
 (package-initialize)
 (require 'notmuch)
@@ -3295,6 +3296,86 @@ Return the beginning of the inserted row."
          (emacsvox-test--command-output 'emacsvox-notmuch-speak-show-message) "Olive")
         (should (emacsvox-aural--marked-at-p
                  (emacsvox-notmuch-test--find-text "Mango")))))))
+
+(ert-deftest emacsvox-notmuch-reply-keeps-displayed-header-marks ()
+  "Keep marks on the matching draft headers, attribution and recipient label."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-mua)
+  (require 'emacsvox-message)
+  (ert-with-temp-directory directory
+    (let* ((message-directory directory)
+           (message-auto-save-directory nil)
+           (message-signature nil)
+           (message-citation-line-function #'message-insert-citation-line)
+           (message-cite-style nil)
+           (message-cite-reply-position 'below)
+           (message-setup-hook nil)
+           (notmuch-mua-user-agent-function nil)
+           (notmuch-mua-cite-function #'message-cite-original)
+           (notmuch-message-replied-tags nil)
+           (notmuch-show-process-crypto nil)
+           (notmuch-message-headers '("Subject" "To" "Date"))
+           (user-mail-address "reader@example.invalid")
+           (user-full-name "Test Reader")
+           (sender "Clare Olive <sender@example.invalid>")
+           (other "Julia Apricot <julia@example.invalid>")
+           (date "Tue, 8 Dec 2026 12:00:00 +1100")
+           (source (list :id "one" :match t :tags '("inbox") :date_relative "today"
+                         :headers (list :From sender :Subject "Orchard Pears" :Date date
+                                        :To (concat "Reader <reader@example.invalid>, " other))
+                         :body '((:id 1 :content-type "text/plain" :content "Unmarked text.")))))
+      (dolist (search '(nil t))
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (let ((draft (generate-new-buffer " *reply*"))
+                  (inhibit-read-only t))
+              (unwind-protect
+                  (progn
+                    (if search
+                        (let ((row (copy-tree emacsvox-notmuch-test--search-result)))
+                          (notmuch-search-mode)
+                          (setf (plist-get row :thread) "example"
+                                (plist-get row :subject) "Orchard Pears"
+                                (plist-get row :authors) "Clare Olive")
+                          (emacsvox-notmuch-test--insert-rendered-search-result row))
+                      (notmuch-show-mode)
+                      (notmuch-show-insert-msg (copy-tree source) 1))
+                    (dolist (word (if search '("Olive" "Pears") '("Olive" "Pears" "Apricot")))
+                      (let ((beg (emacsvox-notmuch-test--find-text word)))
+                        (overlay-put (make-overlay beg (+ beg (length word))) 'secret t)))
+                    (cl-letf (((symbol-function 'notmuch-call-notmuch-sexp)
+                               (lambda (&rest _)
+                                 (list :reply-headers
+                                       (list :From "Test Reader <reader@example.invalid>"
+                                             :To sender :Cc other :Subject "Re: Orchard Pears")
+                                       :original (copy-tree source))))
+                              ((symbol-function 'notmuch-mua-pop-to-buffer)
+                               (lambda (name _)
+                                 (switch-to-buffer draft)
+                                 (rename-buffer name t)
+                                 (notmuch-message-mode)))
+                              ((symbol-function 'notmuch-address-setup) #'ignore)
+                              ((symbol-function 'notmuch-fcc-header-setup) #'ignore)
+                              ((symbol-function 'notmuch-mua-maybe-set-window-dedicated) #'ignore))
+                      (let ((out (emacsvox-test--command-output
+                                  (if search 'notmuch-search-reply-to-thread 'notmuch-show-reply))))
+                        (should (eq (current-buffer) draft))
+                        (should (looking-at "Clare Olive .* writes:"))
+                        (should-not (buffer-modified-p))
+                        (emacsvox-test--check-live-only out "Olive"))
+                      (dolist (word (if search '("Olive" "Pears") '("Olive" "Pears" "Apricot")))
+                        (emacsvox-notmuch-test--find-text word)
+                        (emacsvox-test--check-live-only
+                         (emacsvox-test--command-output 'move-beginning-of-line) word))
+                      (should (string-search "Re: Orchard Pears" (buffer-string)))
+                      (should (string-search sender (buffer-string)))
+                      (should (string-search "> Unmarked text." (buffer-string)))))
+                (when (buffer-live-p draft)
+                  (with-current-buffer draft
+                    (setq-local message-kill-buffer-query nil)
+                    (set-buffer-modified-p nil)
+                    (kill-buffer draft)))))))))))
 
 (ert-deftest emacsvox-notmuch-headers-with-only-a-subject ()
   "When the one header stays visible, neither toggle claims to hide it."

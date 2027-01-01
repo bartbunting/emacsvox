@@ -2338,6 +2338,9 @@ use the save result instead of the requested ACTION."
 
 (require 'emacsvox-notmuch-operations)
 
+(push '(notmuch-mua-reply :around emacsvox-notmuch--reply)
+      emacsvox-notmuch--advice)
+
 (defun emacsvox-notmuch--register-direct-tag-group (targets)
   "Register actual-state tag feedback around direct TARGETS."
   (dolist (target targets)
@@ -2450,7 +2453,8 @@ When OBSERVE-STATE is non-nil, each target directly changes tags."
                     '((name . emacsvox-notmuch)))))))
 
 (dolist (feature
-         '(notmuch notmuch-hello notmuch-lib notmuch-search notmuch-show notmuch-tag notmuch-tree outline))
+         '(notmuch notmuch-hello notmuch-lib notmuch-mua notmuch-search notmuch-show
+           notmuch-tag notmuch-tree outline))
   (eval `(with-eval-after-load ',feature
            (emacsvox-notmuch--install-advice))))
 

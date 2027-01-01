@@ -58,10 +58,117 @@
 (declare-function notmuch-show-get-message-properties "notmuch-show" ())
 (declare-function notmuch-show-mapc "notmuch-show" (function))
 (declare-function notmuch-show-move-to-message-top "notmuch-show" ())
+(declare-function notmuch-show-get-message-id "notmuch-show" (&optional bare))
+(declare-function notmuch-search-find-thread-id "notmuch" (&optional bare))
+(declare-function message-narrow-to-headers-or-head "message" ())
+(declare-function message-tokenize-header "message" (header &optional separator))
+(declare-function emacsvox-notmuch--marked-fields "emacsvox-notmuch" (ranges))
+(declare-function emacsvox-notmuch--marked-items "emacsvox-notmuch" (text separator))
+(declare-function emacsvox-notmuch--show-fields "emacsvox-notmuch-show" (message &optional summary-only))
+(declare-function emacsvox-notmuch--search-fields "emacsvox-notmuch" (&optional fields))
+(declare-function emacsvox-notmuch--protect-field "emacsvox-notmuch" (text start end))
+(declare-function emacsvox-notmuch--restore-copy "emacsvox-notmuch" (text beg end))
+(declare-function emacsvox-speak--remember-name "emacsvox-speak-status" (source))
+(declare-function emacsvox-speak--copy-path-masks "emacsvox-speak-status" (target source offset))
 ;; End cross-module declarations.
 (require 'subr-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
+
+(defvar notmuch-mua-cite-function)
+
+(defun emacsvox-notmuch--reply-fields (query duplicate)
+  "Get marked headers from the message or thread selected by QUERY and DUPLICATE."
+  (save-restriction
+    (widen)
+    (pcase major-mode
+      ('notmuch-show-mode
+       (when (and (or (get-text-property (point) :notmuch-message-extent)
+                      (and (eobp) (not (bobp))
+                           (get-text-property (1- (point)) :notmuch-message-extent)))
+                  (equal query (notmuch-show-get-message-id))
+                  (equal (or duplicate 1)
+                         (or (plist-get (notmuch-show-get-message-properties) :duplicate) 1)))
+         (emacsvox-notmuch--marked-fields (emacsvox-notmuch--show-fields nil))))
+      ('notmuch-search-mode
+       (when (equal query (notmuch-search-find-thread-id))
+         (let* ((fields (emacsvox-notmuch--marked-fields
+                         (emacsvox-notmuch--search-fields '(authors subject))))
+                (names (emacsvox-notmuch--marked-items (alist-get 'authors fields) ", *")))
+           (dolist (name names fields) (push (cons 'from name) fields))))))))
+
+(defun emacsvox-notmuch--reply-title (beg end)
+  "Protect the recipient in the draft title using the To field from BEG to END."
+  (when (fboundp 'emacsvox-speak--remember-name)
+    (let ((name (emacsvox-aural--source-name nil t)))
+      (when (string-match " to \\(.+\\)\\*\\(?:<[0-9]+>\\)?\\'" name)
+        (let* ((offset (match-beginning 1))
+               (label (emacsvox-notmuch--protect-field (match-string 1 name) beg end)))
+          (when (emacsvox-aural--marked-string-p label)
+            (emacsvox-speak--remember-name
+             (emacsvox-speak--copy-path-masks name label offset))))))))
+
+(defun emacsvox-notmuch--copy-reply-field (field start end)
+  "Keep FIELD on matching copies between START and END.
+Reply All can omit the reader or move a recipient between To and Cc."
+  (dolist (text (if (memq (car field) '(to cc))
+                    (mapcar #'string-trim (message-tokenize-header (cdr field)))
+                  (list (cdr field))))
+    (unless (string-empty-p text)
+      (save-excursion
+        (goto-char start)
+        (while (search-forward text end t)
+          (emacsvox-notmuch--restore-copy text (match-beginning 0) (point)))))))
+
+(defun emacsvox-notmuch--mark-reply-headers (fields attribution)
+  "Restore FIELDS in matching draft headers or the temporary ATTRIBUTION headers."
+  (goto-char (point-min))
+  (let ((case-fold-search t) (search-spaces-regexp nil))
+    (while (re-search-forward "^[ \t]*\\(From\\|To\\|Cc\\|Subject\\|Date\\):[ \t]*" nil t)
+      (let* ((key (intern (downcase (match-string-no-properties 1))))
+             (start (point))
+             (allowed (cond (attribution (list key))
+                            ((memq key '(to cc)) '(from to cc))
+                            ((eq key 'subject) '(subject))))
+             (case-fold-search nil))
+        (end-of-line)
+        (while (looking-at "\n[ \t]") (end-of-line 2))
+        (let ((end (point)))
+          (dolist (field fields)
+            (when (memq (car field) allowed)
+              (emacsvox-notmuch--copy-reply-field field start end)))
+          (when (eq key 'to)
+            (emacsvox-notmuch--reply-title start end)))))))
+
+(defun emacsvox-notmuch--prepare-citation (fields)
+  "Keep FIELDS on the reply and the raw headers Notmuch gives to Message."
+  (save-match-data
+    (save-excursion
+      (save-excursion
+        (save-restriction
+          (widen)
+          (message-narrow-to-headers-or-head)
+          (emacsvox-notmuch--mark-reply-headers fields nil)))
+      (save-restriction
+        (narrow-to-region (point) (mark))
+        (when (re-search-forward "^$" nil t)
+          (narrow-to-region (point-min) (point))
+          (emacsvox-notmuch--mark-reply-headers fields t))))))
+
+(defun emacsvox-notmuch--reply (original query &rest arguments)
+  "Keep speech marks when ORIGINAL rereads QUERY from disk with ARGUMENTS."
+  (let ((fields (emacsvox-notmuch--reply-fields query (nth 2 arguments)))
+        (cite notmuch-mua-cite-function))
+    (if (not fields)
+        (apply original query arguments)
+      (let ((notmuch-mua-cite-function
+             (lambda (&rest args)
+               (when (and (derived-mode-p 'notmuch-message-mode)
+                          (mark t) (<= (point) (mark)))
+                 (emacsvox-notmuch--prepare-citation fields))
+               (let ((notmuch-mua-cite-function cite))
+                 (apply cite args)))))
+        (apply original query arguments)))))
 
 (defvar emacsvox-notmuch--tag-undo-buffer nil
   "Buffer whose undo confirmation covers the accompanying refresh.")
