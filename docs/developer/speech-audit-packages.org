@@ -4,8 +4,8 @@
 
 * How much is left
 
-At =690fa0b9f=, 37 integration files still need command checks.
-Another 48 have specific follow-ups and 152 need listening, live
+At =7fa4e9008=, 37 integration files still need command checks.
+Another 47 have specific follow-ups and 153 need listening, live
 tools or checks after upgrades. These groups describe the next
 step for each file. Work on shared speech behaviour and settings
 can affect many packages at once.
@@ -82,10 +82,10 @@ answers and focus. Include Shell with Comint.
 
 ** [[file:speech-audit-priorities.org::*Mail, contacts and chat][Mail, contacts and chat]]
 
-Check pasted subject lines, marks and search.
+Check pasted subject lines and multiline Gmail queries.
 Gmail search through Gnus needs a test account.
 
-[[file:../../lisp/integrations/emacsvox-message.el][message]], [[file:../../lisp/integrations/emacsvox-mu4e.el][mu4e]], [[file:../../lisp/integrations/gm-nnir.el][gm-nnir]].
+[[file:../../lisp/integrations/emacsvox-message.el][message]], [[file:../../lisp/integrations/gm-nnir.el][gm-nnir]].
 
 ** [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][Web pages, feeds, reading and libraries]]
 
@@ -192,10 +192,11 @@ Check Texinfo insertions, table edits, SES movement and formulas.
 ** [[file:speech-audit-priorities.org::*Mail, contacts and chat][Mail, contacts and chat]]
 
 Listen to article buttons, address choices, chat senders, nested
-quotations, draft edits and Rmail searches, summary rows and flags.
+quotations, draft edits, Rmail searches, summary rows, mu4e
+marks, folds and restored selections.
 
 [[file:../../lisp/integrations/emacsvox-gnus.el][gnus]], [[file:../../lisp/integrations/emacsvox-bbdb.el][bbdb]], [[file:../../lisp/integrations/emacsvox-eudc.el][eudc]], [[file:../../lisp/integrations/emacsvox-erc.el][erc]], [[file:../../lisp/integrations/emacsvox-supercite.el][supercite]], [[file:../../lisp/integrations/emacsvox-rmail.el][rmail]],
-[[file:../../lisp/integrations/emacsvox-mail-quotes.el][mail-quotes]].
+[[file:../../lisp/integrations/emacsvox-mail-quotes.el][mail-quotes]], [[file:../../lisp/integrations/emacsvox-mu4e.el][mu4e]].
 
 ** [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][Web pages, feeds, reading and libraries]]
 

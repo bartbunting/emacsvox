@@ -9,7 +9,7 @@ by the next check for each package. Use the priorities below for
 the order of work and the remaining listening checks.
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 1 January 2027][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Continue [[*Mail, contacts and chat][mail and chat]] in group 3.
+Continue [[*Web pages, feeds, reading and libraries][web pages and reading tools]] in group 3.
 
 - [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Check editing, search,
   [[*Interruption, replay and engine support][interruption and replay]], presentation rules, voices and sounds.
@@ -310,8 +310,9 @@ including a reference style that inserts nothing.
 Listen to [[file:speech-audit-2.org::*Editing a draft and its recipients][recipient edits]], [[file:speech-audit-2.org::*Keeping the selection in Message][Delete Outside Region]] and [[file:speech-audit-2.org::*Reviewing a draft][Message draft summaries]].
 Compare [[file:speech-audit-2.org::*Quotation depth][marked quotations]] with and without links. Review the
 options for [[file:speech-audit-2.org::*Changing a subject with pasted lines][pasted subject lines]] before changing how Message handles them.
-Follow up [[file:speech-audit-2.org::*Reading mu4e headers and messages][mu4e]] marks, boundaries and search. Check [[file:speech-audit-2.org::*Gmail searches from Gnus][Gnus mail searches]]
-with =gm-nnir= when a test account is available.
+Listen to [[file:speech-audit-2.org::*Reading mu4e headers and messages][mu4e]] rows, [[file:speech-audit-2.org::*Marking a message from a linked view][marks]], [[file:speech-audit-2.org::*Moving in mu4e and folding threads][folds]], [[file:speech-audit-2.org::*Search results in mu4e][searches]] and [[file:speech-audit-2.org::*Drafts and resends in mu4e][drafts]].
+Check [[file:speech-audit-2.org::*Gmail searches from Gnus][Gnus mail searches]] with =gm-nnir= when a test account
+is available. Review multiline query handling first.
 
 ** Web pages, feeds, reading and libraries
 

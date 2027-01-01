@@ -49,7 +49,9 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Mail, contacts and chat][group 3]] with [[*Reading mu4e headers and messages][mu4e]] and [[*Gmail searches from Gnus][Gnus mail searches]].
+1. Continue [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][group 3]] with EWW, SHR, web searches, libraries and feeds.
+   Listen to [[*Reading mu4e headers and messages][mu4e]], [[*Marking a message from a linked view][marks]], [[*Moving in mu4e and folding threads][folding and scrolling]],
+   [[*Search results in mu4e][searches]] and [[*Drafts and resends in mu4e][drafts]]. Check [[*Gmail searches from Gnus][Gnus mail searches]].
    Check [[*Changing a subject with pasted lines][pasted subject lines]] separately. Listen to [[*Editing a draft and its recipients][recipient edits]],
    [[*Keeping the selection in Message][Delete Outside Region]], [[*Quoting, naming and closing drafts][quoting and closing drafts]], [[*Reviewing a draft][draft summaries]]
    and [[*Quotation depth][mail quotations]].
@@ -60,7 +62,7 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    Listen to [[*Evil motion][Evil paging]], [[*Evil search][word searches]], [[*Leaving incremental search][Isearch]], [[*Ispell completion and message checks][Ispell]] and
    [[*Templates, typing and keyboard macros][Tempo templates]].
    See the [[file:speech-audit-packages.org][package index]] for the full list. Listen to
-   [[*Checking the only Vertico match][Vertico]], [[*Reading Consult choices and destinations][Consult previews]], [[*Partly protected fields][widget Help]] and [[*Search fields in Notmuch Hello][Notmuch Hello]].
+   [[*Checking the only Vertico match][Vertico]], [[*Reading Consult choices and destinations][Consult previews]], [[*Partly protected fields][widget Help]], [[*Search fields in Notmuch Hello][Notmuch Hello]] and [[*Zero-width spaces in speech][zero-width spaces]].
    Listen to
    [[*Keeping the selected book][EPUB selections]], [[*Virtual Dired and mouse permission changes][Virtual Dired and Wdired]], the
    [[*The Emacsvox file clipboard][file clipboard]], [[*Voice samples and recorded choices][voice samples]], [[*Changed Settings and private values][changed settings]],
@@ -96,7 +98,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    after dispatch succeeds. Reuse existing cues for successful
    window and tab changes, edits and toggles, including formatting
    and folding. In Message, cancel and warn if Delete Outside
-   Region would remove selected text or a header.
+   Region would remove selected text or a header. In mu4e,
+   cancel a mark and warn if the displayed message is missing
+   from the linked list.
    Confirm new announcements, voices, tones, icons
    and rule fields outside that scope.
 2. Return to [[*Flashcard checks to finish][Org SRS]] and listen to [[*Orgalist in text and mail][Orgalist]] in drafts.
@@ -8441,6 +8445,14 @@ and the destination together. Otherwise, leave the explanation to
 Gnus. The tests used a local replacement for group selection. They
 did not contact a mail service. (=adbd683e4=)
 
+Quoted phrases and backslashes could break the Gmail expression
+inside the IMAP search. Gnus now quotes the expression before
+submitting it. Both Emacs versions passed the query through the
+Gnus parser and IMAP search code with a local substitute for
+the connection. Check a quoted phrase against a test account.
+Decide how to handle pasted line breaks and null characters
+before trying them with a service. (=291fd9fa1=)
+
 ** Reading mu4e headers and messages
 
 With mu4e 1.12.14 a summary could speak a muted word and save a
@@ -8463,9 +8475,67 @@ return. The tests used synthetic messages and local actions. They
 check dispatch, without waiting for a server to update the mailbox.
 (=9de025586=)
 
-Decide what to say at list boundaries and how to identify a message
-when marking it also moves point. Compare no change, a single flag
-and a region. Check quitting, search and draft entry separately.
+** Marking a message from a linked view
+
+In mu4e 1.12.14 you can attach a message to a search which
+excludes it. In the test, =D= from Apples marked Orange Blossom
+for deletion. The same thing happened with Emacsvox off. If the
+list cannot find the displayed message, Emacsvox now cancels the
+mark and explains why. Check both document numbers and message IDs.
+Test a row elsewhere in the list as well as an absent message.
+(=e81009793=)
+
+A pending deletion could sound as though it applied to the next
+message. Now you hear the action and the affected message before
+the new selection. A thread or region reports how many marks
+actually changed. Repeating a mark can still advance the cursor.
+Check marked senders and subjects in both the view and the list.
+(=10ffafc0a=)
+
+** Moving in mu4e and folding threads
+
+Try Next Unread, Previous Unread, the thread keys and both ends
+of the list. A folded row should give its displayed count. Tab
+can change visibility, advance, or do both. Check a thread with
+no replies and a repeated Fold All. Listen to the list selection
+separately from the message which can stay open in the other
+window. (=3679839b1=, =dd134cd3a=)
+
+Return and Backspace now read just the new text after a line
+scroll. Space reads the visible page, the next message or the
+boundary reached. Try with automatic advance off and on.
+(=7c093f726=)
+
+Check a cold start and a switch between the list and the message.
+Declining Quit or keeping a buffer open should leave out the
+close cue. Repeated mail retrieval gives a start cue only for a
+new process. Tests used a disposable local mail store and a
+substitute retrieval command. (=b519b3855=)
+
+** Search results in mu4e
+
+A search used to read the position in an empty list while waiting
+for results. A search with no matches could stay silent. Try a new
+search, an edit, narrowing, history in both directions and a rerun.
+Compare a bookmark with a mail folder. Listen for the selected row
+after mu4e restores point, or the empty list notice. With message
+speech on, the match count should share the announcement. A reply
+for the old query or a list you left should stay quiet. Tests on
+Emacs 30.2 and 31 used a local mu server and five synthetic messages.
+(=4fe7f771f=)
+
+** Drafts and resends in mu4e
+
+Reply and Forward could announce the temporary draft and then
+record a private word from the final title. Listen for one opening
+cue, the draft and the line where editing starts. Read the title
+and the draft summary again. Check a marked sender and subject,
+including a shortened title. The draft text should be unchanged.
+
+Resend used to announce a draft even though Message sends directly.
+Two notices could record a marked address. Check the send result
+and an interrupted or failed send. The tests replaced mail delivery
+with a local function. (=c142cf804=)
 
 ** Editing a draft and its recipients
 
@@ -8983,6 +9053,18 @@ tree passed all 1,215 tests in =make integration-test= and all 35 in
 =make graphical-integration-test=. The separate compiled Notmuch run
 passed 185 and skipped seven that require a graphical frame. All seven
 ran in the graphical integration suite.
+
+** Zero-width spaces in speech
+
+A zero-width space (U+200B) after an at sign in Notmuch made
+Omnivox switch part of a line from DECtalk Paul to eSpeak.
+Speech now uses a regular space at that boundary. Check the
+same words in normal speech, a notification and a voice preview,
+with emoji names on and off. The buffer still contains the
+original character and you can identify it with the character
+reader. A muted Windows comparison kept Paul for the corrected
+phrase. Listen to the whole line with the original voices.
+(=730e6559d=)
 
 ** Notmuch checks to finish
 
