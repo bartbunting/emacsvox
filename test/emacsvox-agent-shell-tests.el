@@ -14860,6 +14860,47 @@ Return speech events plus the target character.  DIRECTION is `forward' or
             (should (string-search "Question expired" wire))
             (should (= 2 (length (split-string wire "Apple"))))))))))
 
+(ert-deftest emacsvox-agent-shell-question-reads-current-marks ()
+  "Read overlays added after rendering, without changing the form."
+  (require 'emacsvox-test-speech)
+  (dolist (slot '(prompt description heading option toggle))
+    (emacsvox-agent-shell-test--with-question
+      (let ((voice-lock-mode t)
+            (words "Apple Pears Muted Mask Fern Lime"))
+        (emacsvox-agent-shell-test--word-question slot words)
+        (emacsvox-agent-shell-test--mark-words)
+        (emacsvox-agent-shell-test--read-marked-question slot)
+        (unless (eq slot 'prompt)
+          (should (equal (map-nested-elt (cadr (emacsvox-agent-shell--question-at-point))
+                                         '(:values "destination")) "remote"))
+          (setf (map-elt agent-shell--state :elicitations) nil)
+          (should (string-search "Question expired"
+                                 (emacsvox-agent-shell-test--read-marked-question slot))))))))
+
+(ert-deftest emacsvox-agent-shell-question-reads-marked-answer-at-its-own-control ()
+  "Do not borrow the visibility or masks of identical text in another field."
+  (require 'emacsvox-test-speech)
+  (emacsvox-agent-shell-test--with-question
+    (let ((voice-lock-mode t)
+          (words "Apple Pears Muted Mask Fern Lime"))
+      (emacsvox-agent-shell-test--word-question 'option words)
+      (emacsvox-agent-shell-test--question-goto 'read "note")
+      (cl-letf (((symbol-function 'agent-shell-elicitation--read-value) (lambda (&rest _) words)))
+        (call-interactively #'agent-shell-elicitation-act))
+      (save-restriction
+        (narrow-to-region (line-beginning-position) (line-end-position))
+        (emacsvox-agent-shell-test--mark-words))
+      (emacsvox-agent-shell-test--question-goto 'read "note")
+      (backward-char)
+      (emacsvox-agent-shell-test--check-response-marks
+       (lambda () (interactive) (call-interactively #'agent-shell-elicitation-next-field)))
+      (emacsvox-agent-shell-test--question-goto 'select "destination" "local")
+      (backward-char)
+      (let ((out (emacsvox-test--command-output #'agent-shell-elicitation-next-field)))
+        (should (string-search words (car out))))
+      (should (equal (map-nested-elt (cadr (emacsvox-agent-shell--question-at-point))
+                                     '(:values "note")) words)))))
+
 (ert-deftest emacsvox-agent-shell-jump-to-pending-question ()
   "Skip settled forms, preserve the draft, and speak once for each jump."
   (emacsvox-agent-shell-test--with-question
