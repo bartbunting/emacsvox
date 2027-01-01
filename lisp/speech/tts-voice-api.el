@@ -497,9 +497,11 @@ completion.")
     (error "Preview requires exactly one of :selector or :selectors")))
 
 (defun tts--normalize-speech-spaces (text)
-  "Avoid engine fallback for narrow and zero-width no-break spaces in TEXT.
-Keep word boundaries for narrow spaces and omit zero-width markers.
-Leave the source intact for character inspection."
+  "Normalize word breaks in TEXT for speech and keep the source intact.
+Read a zero-width space or narrow no-break space as a space.
+Omit a zero-width no-break space without splitting the word."
+  (when (string-search "\u200b" text)
+    (setq text (subst-char-in-string ?\u200b ?\s text)))
   (when (string-search "\u202f" text)
     (setq text (subst-char-in-string ?\u202f ?\s text)))
   (string-replace "\ufeff" "" text))
