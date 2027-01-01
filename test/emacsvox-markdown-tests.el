@@ -3707,5 +3707,85 @@
          (delete-overlay mute)
          (should-not (emacsvox-aural--word-protection (+ line 7) (+ line 18))))))))
 
+(ert-deftest emacsvox-markdown-export-saves-the-complete-narrowed-source ()
+  "Convert the visible part of a draft and save the complete document."
+  (dolist (case '(buffer filename clean fail))
+    (emacsvox-markdown-test--export
+     (lambda (file _target)
+       (erase-buffer)
+       (insert "Before\nFruit\nAfter\n")
+       (save-buffer)
+       (let* ((source buffer-file-name)
+              (mark (make-overlay 14 19))
+              (markdown-command-needs-filename (memq case '(filename clean fail)))
+              (seen nil)
+              (markdown-before-export-hook
+               (list (lambda () (setq seen (buffer-substring-no-properties
+                                            (point-min) (point-max))))))
+              (copy nil)
+              (markdown-command
+               (lambda (beg end output &optional input-file)
+                 (let ((text (if input-file
+                                 (with-temp-buffer
+                                   (setq copy input-file)
+                                   (insert-file-contents input-file)
+                                   (buffer-string))
+                               (buffer-substring-no-properties beg end))))
+                   (with-current-buffer output (insert "<p>" text "</p>"))
+                   (when (eq case 'fail) (user-error "No conversion"))))))
+         (overlay-put mark 'secret t)
+         (narrow-to-region 8 14)
+         (goto-char 13)
+         (unless (eq case 'clean) (insert " salad"))
+         (let* ((here (point))
+                (visible (buffer-substring-no-properties (point-min) (point-max)))
+                (whole (concat "Before\n" visible "After\n")))
+           (if (eq case 'fail)
+               (should-error (markdown-export) :type 'user-error)
+             (markdown-export))
+           (should (equal seen visible))
+           (should (equal (buffer-string) visible))
+           (should (= (point) here))
+           (should (eq (buffer-modified-p) (eq case 'fail)))
+           (save-restriction
+             (widen)
+             (should (equal (buffer-string) whole))
+             (should (equal (buffer-substring (overlay-start mark) (overlay-end mark)) "After")))
+           (with-temp-buffer
+             (insert-file-contents source)
+             (should (equal (buffer-string)
+                            (if (eq case 'fail) "Before\nFruit\nAfter\n" whole))))
+           (with-temp-buffer
+             (insert-file-contents file)
+             (if (eq case 'fail)
+                 (should (equal (buffer-string) "Original\n"))
+               (should (string-search (concat "<p>" visible "</p>") (buffer-string)))
+               (should-not (string-match-p "Before\\|After" (buffer-string)))))
+           (when markdown-command-needs-filename
+             (should copy)
+             (should-not (file-exists-p copy)))))))))
+
+(ert-deftest emacsvox-markdown-export-follows-source-save-hooks ()
+  "Track a narrowed draft through changes and failures during the source save."
+  (dolist (refuse '(nil t))
+    (emacsvox-markdown-test--export
+     (lambda (_file _target)
+       (goto-char (point-max))
+       (insert "Section\nAfter\n")
+       (narrow-to-region 9 17)
+       (goto-char 12)
+       (if refuse
+           (add-hook 'write-contents-functions (lambda () (user-error "No save")) nil t)
+         (add-hook 'before-save-hook (lambda () (goto-char (point-min)) (insert "Title\n")) nil t))
+       (if refuse
+           (should-error (markdown-export) :type 'user-error)
+         (markdown-export))
+       (should (equal (buffer-string) "Section\n"))
+       (should (= (- (point) (point-min)) 3))
+       (should (eq (buffer-modified-p) refuse))
+       (widen)
+       (should (equal (buffer-string)
+                      (concat (unless refuse "Title\n") "# Fruit\nSection\nAfter\n")))))))
+
 (provide 'emacsvox-markdown-tests)
 ;;; emacsvox-markdown-tests.el ends here

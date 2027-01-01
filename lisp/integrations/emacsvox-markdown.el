@@ -59,6 +59,7 @@
 (defvar emacsvox--secret-overlays)
 (declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice" (start end &optional released))
 (defvar markdown-command-needs-filename)
+(defvar markdown-before-export-hook)
 (defvar markdown-live-preview-currently-exporting)
 (defvar markdown-live-preview-delete-export)
 (declare-function markdown-export-file-name "markdown-mode")
@@ -1824,10 +1825,11 @@ ADDED distinguishes a new checkbox from a change to an existing one."
         (unless (emacsvox--generated-file-current-p file)
           (user-error "HTML destination changed on disk"))))))
 
-(defun emacsvox-markdown--conversion-source ()
-  "Capture explicit voices and privacy marks on the text Markdown converts."
+(defun emacsvox-markdown--conversion-source (&optional visible-file)
+  "Capture speech marks on the text Markdown converts.
+For a VISIBLE-FILE copy use the current restriction."
   (save-restriction
-    (when markdown-command-needs-filename (widen))
+    (when (and markdown-command-needs-filename (not visible-file)) (widen))
     (let* ((region (and (not markdown-command-needs-filename) (use-region-p)))
            (start (if region (region-beginning) (point-min)))
            (end (if region (region-end) (point-max))))
@@ -1874,10 +1876,24 @@ ADDED distinguishes a new checkbox from a change to an existing one."
                 (emacsvox-markdown--mark-html-value
                  (substring-no-properties source from to) kind voice)))))))))
 
-(defun emacsvox-markdown--convert (original name)
-  "Run ORIGINAL with NAME and keep speech marks on the result."
-  (let* ((source (emacsvox-markdown--conversion-source))
-         (result (funcall original name)))
+(defun emacsvox-markdown--convert (original name &optional exporting)
+  "Run ORIGINAL with NAME and keep speech marks on the result.
+While EXPORTING a narrowed document, give file readers just the
+visible text, including unsaved changes."
+  (let* ((copy (and exporting markdown-command-needs-filename
+                    buffer-file-name (buffer-narrowed-p)))
+         (source (emacsvox-markdown--conversion-source copy))
+         (result
+          (if (not copy)
+              (funcall original name)
+            (let ((file (make-temp-file
+                         (expand-file-name ".markdown-input-" (file-name-directory buffer-file-name))
+                         nil (file-name-extension buffer-file-name t))))
+              (unwind-protect
+                  (progn
+                    (write-region (point-min) (point-max) file nil 'silent)
+                    (let ((buffer-file-name file)) (funcall original name)))
+                (when (file-exists-p file) (delete-file file)))))))
     (when (and source result (get-buffer result))
       (with-current-buffer result (emacsvox-markdown--mark-html source)))
     result))
@@ -1896,7 +1912,7 @@ ADDED distinguishes a new checkbox from a change to an existing one."
         (let ((staged (current-buffer))
               (emacsvox-markdown--export-file nil))
           (with-current-buffer source
-            (emacsvox-markdown--convert original (buffer-name staged)))
+            (emacsvox-markdown--convert original (buffer-name staged) t))
           (emacsvox-markdown--check-output file target)
           (with-current-buffer target
             (atomic-change-group
@@ -1910,22 +1926,43 @@ ADDED distinguishes a new checkbox from a change to an existing one."
     (cons (expand-file-name file) (nthcdr 5 attributes))))
 
 (defun emacsvox-markdown--export (original file)
-  "Keep speech overlays through the source save by ORIGINAL for FILE."
-  (if-let* ((overlays (emacsvox-markdown--speech-overlays))
-            ((not (buffer-narrowed-p))))
-      ;; Markdown erases and reinserts the initial text before saving
-      ;; a modified source.  Restore marks before the save hooks run.
-      (let* ((source (current-buffer))
-             (text (buffer-substring-no-properties (point-min) (point-max)))
-             (restore (lambda (beg end old)
-                        (when (and overlays (zerop old) (eq source (current-buffer))
-                                   (= beg (point-min)) (= end (point-max))
-                                   (equal text (buffer-substring-no-properties beg end)))
-                          (emacsvox-markdown--restore-overlays overlays)
-                          (setq overlays nil))))
-             (after-change-functions (cons restore after-change-functions)))
-        (funcall original file))
-    (funcall original file)))
+  "Export the visible text to FILE and let ORIGINAL save the complete source."
+  (let* ((source (current-buffer))
+         (narrowed (buffer-narrowed-p))
+         (start (point-min)) (end (point-max)) (here (point))
+         ;; Markdown takes its source snapshot before the export hooks
+         ;; run.  Its later erase-buffer widens before reinserting it.
+         (markdown-before-export-hook
+          (if narrowed
+              (cons (lambda () (narrow-to-region start end)) markdown-before-export-hook)
+            markdown-before-export-hook))
+         bounds)
+    (unwind-protect
+        (save-restriction
+          (when narrowed (widen))
+          (let* ((overlays (emacsvox-markdown--speech-overlays))
+                 (text (when (or narrowed overlays)
+                         (buffer-substring-no-properties (point-min) (point-max))))
+                 (restore
+                  (lambda (beg limit old)
+                    (when (and text (zerop old) (eq source (current-buffer))
+                               (= beg (point-min)) (= limit (point-max))
+                               (equal text (buffer-substring-no-properties beg limit)))
+                      (setq text nil)
+                      (emacsvox-markdown--restore-overlays overlays)
+                      ;; Recreate the restriction markers before save hooks
+                      ;; can change offsets in the restored document.
+                      (when narrowed
+                        (setq bounds (list (copy-marker start) (copy-marker end t)
+                                           (copy-marker here)))))))
+                 (after-change-functions (if text (cons restore after-change-functions)
+                                           after-change-functions)))
+            (funcall original file)))
+      (when (and bounds (buffer-live-p source))
+        (with-current-buffer source
+          (widen)
+          (narrow-to-region (car bounds) (cadr bounds))
+          (goto-char (nth 2 bounds)))))))
 
 (defun emacsvox--advice-markdown-export-around (original &optional output)
   "Check the HTML destination and announce an actual export by ORIGINAL."
