@@ -1814,5 +1814,42 @@
       (let ((last-command nil)) (undo 1))
       (should (equal before (buffer-string))))))
 
+(ert-deftest emacsvox-posting-message-resend-skips-temporary-draft ()
+  "Report a resend once without reading the internal draft or recording the address."
+  (dolist (fail '(nil t))
+    (with-temp-buffer
+      (insert "From: fruit@example.invalid\nTo: reader@example.invalid\n"
+              "Subject: Apples\nMessage-Id: <first@example.invalid>\n\nA message\n")
+      (let* ((source (current-buffer))
+             (user-full-name "Reader") (user-mail-address "reader@example.invalid")
+             (message-sent-hook nil) (message-setup-hook nil)
+             (message-auto-save-directory nil)
+             (address "PrivateName@example.invalid")
+             temporary out)
+        (unwind-protect
+            (cl-letf (((symbol-function 'message-send-mail)
+                       (lambda (&rest _)
+                         (setq temporary (current-buffer))
+                         (when fail (error "Transport unavailable"))
+                         t)))
+              (setq out
+                    (emacsvox-test--posting-output
+                     (lambda ()
+                       (let ((emacsvox-speak-messages t) (inhibit-message nil))
+                         (if fail
+                             (should-error (funcall-interactively #'message-resend address))
+                           (funcall-interactively #'message-resend address)))))))
+          (when (and (buffer-live-p temporary) (not (eq source temporary)))
+            (with-current-buffer temporary
+              (setq-local buffer-file-name nil message-kill-buffer-query nil)
+              (set-buffer-modified-p nil))
+            (kill-buffer temporary)))
+        (should temporary)
+        (should (string-search "Sending message" (car out)))
+        (should (string-search (if fail "Send failed" "Message sent") (car out)))
+        (when fail (should-not (string-search "Message sent" (car out))))
+        (should-not (string-search "Compose message" (car out)))
+        (should-not (string-search "PrivateName" (prin1-to-string out)))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

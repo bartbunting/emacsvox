@@ -503,18 +503,103 @@ A confirmation or buffer query can keep the window open."
 (dolist (target emacsvox-mu4e--window-commands)
   (push (list target :around #'emacsvox-mu4e--window-around) emacsvox-mu4e--advice))
 
-(defun emacsvox-mu4e--compose-feedback (target)
-  "Announce Mu4e compose command TARGET."
-  (emacsvox-icon 'open-object)
-  (tts-speak
-   (format "Compose %s"
-           (substring (symbol-name target) (length "mu4e-compose-"))))
-  (emacsvox-speak-mode-line))
+(defvar emacsvox-message--pending-reply)
+(declare-function emacsvox-message--announce-draft "emacsvox-message" (&optional label))
+(declare-function emacsvox--protect-source-copy "emacsvox-advice-completion" (text beg end))
+(declare-function emacsvox--protect-yanked-range "emacsvox-input-protection"
+                  (start end kind &optional incoming))
 
-(emacsvox-mu4e--register-after-group
- '(mu4e-compose-new mu4e-compose-reply mu4e-compose-forward
-   mu4e-compose-edit mu4e-compose-resend)
- #'emacsvox-mu4e--compose-feedback)
+(defun emacsvox-mu4e--draft-fields (msg)
+  "Collect the subject and sender of MSG from the view and its matching row."
+  (let* ((view (and (derived-mode-p 'mu4e-view-mode) (current-buffer)))
+         (headers (and view (bound-and-true-p mu4e-linked-headers-buffer)
+                       (emacsvox-mu4e--headers)))
+         (fields (lambda () (list (emacsvox-mu4e--subject msg) (emacsvox-mu4e--sender msg)))))
+    (or (and (buffer-live-p headers)
+             (with-current-buffer headers
+               (save-restriction
+                 (widen)
+                 (save-excursion
+                   (save-match-data
+                     (when (and (mu4e~headers-goto-docid (plist-get msg :docid))
+                                (equal (plist-get msg :message-id)
+                                       (plist-get (mu4e-message-at-point t) :message-id)))
+                       (let ((emacsvox-mu4e--mark-origin view))
+                         (funcall fields))))))))
+        (funcall fields))))
+
+(defvar mu4e--draft-buffer-max-name-length)
+(declare-function message-narrow-to-headers-or-head "message")
+(declare-function emacsvox--plain-yank-choice "emacsvox-input-protection" (text))
+
+(defun emacsvox-mu4e--protect-title (subject)
+  "Keep masks and voices on the portion of SUBJECT used in the buffer name."
+  (let* ((name (buffer-name))
+         (short (if (bound-and-true-p mu4e--draft-buffer-max-name-length)
+                    (truncate-string-to-width subject mu4e--draft-buffer-max-name-length 0 nil t)
+                  subject))
+         (offset (string-search short name)))
+    (if offset
+        (pcase-dolist (`(,start ,end ,props) (object-intervals short))
+          (dolist (key '(emacsvox-aural--password-source personality))
+            (when-let* ((value (plist-get props key)))
+              (emacsvox-mu4e--merge-mark name (+ offset start) (+ offset end) key value))))
+      (when (emacsvox-aural--marked-string-p subject)
+        (put-text-property 0 (length name) 'emacsvox-aural--password-source
+                           (emacsvox-aural--printed-mask subject t) name)))))
+
+(defun emacsvox-mu4e--protect-draft (fields)
+  "Keep speech marks on FIELDS copied from a message mu4e rereads from disk."
+  (save-match-data
+    (save-restriction
+      (widen)
+      (save-excursion
+        (dolist (field fields)
+          (when (and (not (string-empty-p field))
+                     (or (emacsvox-aural--marked-string-p field)
+                         (text-property-not-all 0 (length field) 'personality nil field)))
+            (let ((case-fold-search nil))
+              (goto-char (point-min))
+              (while (search-forward field nil t)
+                (emacsvox--protect-source-copy field (- (point) (length field)) (point))))))
+        (message-narrow-to-headers-or-head)
+        (goto-char (point-min))
+        (when (re-search-forward "^Subject:[ \t]*" nil t)
+          (let ((start (point)) (subject (car fields)))
+            (while (and (zerop (forward-line 1)) (looking-at "[ \t]")))
+            (let ((end (if (eq (char-before) ?\n) (1- (point)) (point))))
+              ;; Rewriting or folding the subject can break the exact match.
+              (when (and (emacsvox-aural--marked-string-p subject)
+                         (not (string-search subject (buffer-substring-no-properties start end))))
+                (emacsvox--protect-yanked-range start end (emacsvox-aural--printed-mask subject t) t))
+              (emacsvox-mu4e--protect-title
+               (emacsvox--plain-yank-choice (emacsvox-aural-source-substring start end))))))))))
+
+(defconst emacsvox-mu4e--draft-commands
+  '(mu4e-compose-new mu4e-compose-mail mu4e-compose-reply mu4e-compose-wide-reply
+    mu4e-compose-reply-to mu4e-compose-forward mu4e-compose-edit mu4e-compose-supersede))
+
+(defun emacsvox-mu4e--draft (original type &rest args)
+  "Announce the finished draft of TYPE after ORIGINAL processes ARGS."
+  (if (not (cl-some #'ems-interactive-p emacsvox-mu4e--draft-commands))
+      (apply original type args)
+    (let* ((msg (unless (eq type 'new) (mu4e-message-at-point t)))
+           (fields (and msg (emacsvox-mu4e--draft-fields msg)))
+           (draft (let ((emacsvox-message--pending-reply 'mu4e))
+                    (apply original type args))))
+      (when (buffer-live-p draft)
+        (with-current-buffer draft
+          (when fields (emacsvox-mu4e--protect-draft fields))
+          (when (and (eq draft (window-buffer)) (derived-mode-p 'mu4e-compose-mode))
+            (let ((label (if fields
+                             (format "Compose %s. %s" type (emacsvox-aural--spoken-buffer-name))
+                           "Compose message")))
+              (if (fboundp 'emacsvox-message--announce-draft)
+                  (emacsvox-message--announce-draft label)
+                (emacsvox-mu4e--present label 'open-object 'navigation))))))
+      draft)))
+
+(push '(mu4e--draft :around emacsvox-mu4e--draft) emacsvox-mu4e--advice)
 
 (defun emacsvox-mu4e--search-feedback (_target)
   "Speak a newly displayed or edited Mu4e search."

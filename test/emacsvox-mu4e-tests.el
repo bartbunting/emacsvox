@@ -517,5 +517,60 @@
            (should (string-search "Pears" (car out)))
            (should-not (string-search "Apples" (car out)))))))))
 
+(ert-deftest emacsvox-mu4e-reply-inherits-marks-after-display ()
+  "Wait for the finished reply and protect its fields and shortened title."
+  (dolist (width '(48 15))
+    (emacsvox-mu4e-test--with-headers
+     'full
+     (lambda ()
+       (forward-line)
+       (let* ((headers (current-buffer))
+              (user-mail-address "reader@example.invalid")
+              (user-full-name "Reader")
+              (mu4e--draft-buffer-max-name-length width)
+              (mu4e-compose-switch 'display-buffer)
+              (mu4e-compose-crypto-policy nil)
+              (mu4e-compose-signature-auto-include nil)
+              (message-auto-save-directory nil)
+              (message-kill-buffer-query nil)
+              (message-cite-reply-position 'above)
+              (path (make-temp-name (expand-file-name "mu-draft-" temporary-file-directory)))
+              out title summary
+              (text (concat "From: Bella Banana Sweetly <fruit@example.invalid>\n"
+                            "To: reader@example.invalid\nSubject: Red Pears Mint\n"
+                            "Date: Tue, 29 Dec 2026 06:00:01 +0000\n"
+                            "Message-Id: <synthetic2@example.invalid>\n\nA message\n")))
+         (save-excursion
+           (let ((inhibit-read-only t))
+             (search-forward "Bella")
+             (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+             (search-forward "Pears")
+             (put-text-property (match-beginning 0) (point) 'secret t)))
+         (cl-letf (((symbol-function 'mu4e--prepare-draft) #'ignore)
+                   ((symbol-function 'mu4e-personal-addresses) (lambda (&rest _) (list user-mail-address)))
+                   ((symbol-function 'mu4e--draft-message-path) (lambda (&rest _) path))
+                   ((symbol-function 'mu4e--fcc-path) #'ignore)
+                   ((symbol-function 'mu4e--decoded-message) (lambda (&rest _) text))
+                   ((symbol-function 'mu4e--compose-cite) (lambda (_) "Bella Banana Sweetly writes:\n> A message\n")))
+           (unwind-protect
+               (progn
+                 (setq out (emacsvox-test--command-output 'mu4e-compose-reply))
+                 (should (derived-mode-p 'mu4e-compose-mode))
+                 (should-not (buffer-modified-p))
+                 (should (string-search "Compose reply" (car out)))
+                 (should-not (string-search "Compose message" (car out)))
+                 (should-not (string-search "Pears" (emacsvox-aural--feedback-buffer-name)))
+                 (setq title (emacsvox-test--command-output 'emacsvox-speak-mode-line)
+                       summary (emacsvox-test--command-output 'emacsvox-message-speak-compose-status))
+                 (should (equal "Re: Red Pears Mint" (message-field-value "subject"))))
+             (when (and (not (eq headers (current-buffer))) (derived-mode-p 'mu4e-compose-mode))
+               (setq-local buffer-file-name nil message-kill-buffer-query nil)
+               (set-buffer-modified-p nil)
+               (let ((kill-buffer-hook nil)) (kill-buffer (current-buffer)))))
+           ;; The live buffer reference itself prints the current title until closed.
+           (dolist (report (list out title summary))
+             (emacsvox-test--check-live-only report "Pears"))
+           (emacsvox-test--check-live-only summary "Bella")))))))
+
 (provide 'emacsvox-mu4e-tests)
 ;;; emacsvox-mu4e-tests.el ends here

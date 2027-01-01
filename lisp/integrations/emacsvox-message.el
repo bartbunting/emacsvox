@@ -140,6 +140,9 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
             'filed
           'unknown)))))
 
+(defvar emacsvox-message--pending-reply nil
+  "Non-nil while Notmuch, mu4e or Resend prepares a draft out of view.")
+
 (defun emacsvox--advice-message-send-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and report the complete send outcome."
   (if emacsvox-message--send-active
@@ -152,6 +155,11 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
             (lambda (args value)
               (or (and (eq draft (current-buffer))
                        (member args '(("Sending...") ("Sending...done"))))
+                  ;; Resend kills its temporary draft before the final echo.
+                  (and (eq emacsvox-message--pending-reply 'resend)
+                       (equal (cdr args) arguments)
+                       (member (car args) '("Resending message to %s..."
+                                            "Resending message to %s...done")))
                   (and outer (funcall outer args value)))))
            result)
       (emacsvox-message--send-feedback 'operation-started 'progress "Sending message")
@@ -166,7 +174,8 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
           'operation-failed 'warn-user "Send failed or incomplete" error-data)
          (signal (car error-data) (cdr error-data))))
       (if result
-          (pcase (ignore-errors (emacsvox-message--copy-outcome draft previous))
+          (pcase (unless (eq emacsvox-message--pending-reply 'resend)
+                   (ignore-errors (emacsvox-message--copy-outcome draft previous)))
             ('filed
              (emacsvox-message--send-feedback
               'operation-completed 'task-done "Copy only. No message sent" nil 'save))
@@ -184,13 +193,20 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
 
 (defvar emacsvox--mail-composition)
 
-(defvar emacsvox-message--pending-reply nil
-  "Non-nil during Notmuch reply setup, then the draft awaiting its citation.")
+(defun emacsvox-message--resend (original &rest args)
+  "Use send feedback for an interactive resend through ORIGINAL with ARGS.
+Message prepares a temporary buffer and reports the address twice."
+  (if (or (ems-interactive-p 'message-resend) (ems-interactive-p 'mu4e-compose-resend))
+      (let ((emacsvox-message--pending-reply 'resend))
+        (apply #'emacsvox--advice-message-send-around original args))
+    (apply original args)))
 
-(defun emacsvox-message--announce-draft ()
-  "Announce the draft and the line where you can start editing."
+(advice-add 'message-resend :around #'emacsvox-message--resend)
+
+(defun emacsvox-message--announce-draft (&optional label)
+  "Announce the draft with LABEL and the line where you can start editing."
   (emacsvox-message--present
-   "Compose message"
+   (or label "Compose message")
    '(:role mail-view :mail-view-kind compose :mail-action-kind compose
      :events (mail-view-opened))
    'open-object)
@@ -204,11 +220,12 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
     (setq emacsvox--mail-composition (current-buffer))))
 
 (defun emacsvox--advice-message-setup-1-after (&rest _)
-  "Announce a draft when ready, or remember it until Notmuch finishes."
-  (if (and (eq emacsvox-message--pending-reply t)
-           (derived-mode-p 'notmuch-message-mode))
-      (setq emacsvox-message--pending-reply (current-buffer))
-    (emacsvox-message--announce-draft)))
+  "Announce a draft when ready, allowing Notmuch and mu4e to finish setup."
+  (cond ((memq emacsvox-message--pending-reply '(mu4e resend)) nil)
+        ((and (eq emacsvox-message--pending-reply t)
+              (derived-mode-p 'notmuch-message-mode))
+         (setq emacsvox-message--pending-reply (current-buffer)))
+        (t (emacsvox-message--announce-draft))))
 
 (defun emacsvox--advice-notmuch-mua-reply-around (original &rest arguments)
   "Read the reply after ORIGINAL inserts the citation and positions point."
