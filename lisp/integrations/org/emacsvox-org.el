@@ -314,9 +314,11 @@ its argument list, then the literal ARG values from the entry."
  '((name . emacsvox)))
 
 (advice-add
- 'org-tree-to-indirect-buffer :after
- #'emacsvox--advice-org-tree-to-indirect-buffer-after
- '((name . emacsvox)))
+ 'org-tree-to-indirect-buffer :before #'emacsvox-org--check-indirect-level
+ '((name . emacsvox-org-indirect-level)))
+
+(emacsvox-org--advise :after emacsvox-org--indirect-opened
+  org-tree-to-indirect-buffer org-agenda-tree-to-indirect-buffer)
 
 (emacsvox-org--advise :around emacsvox-org--search-outline
   org-occur org-sparse-tree org-match-sparse-tree)
@@ -620,7 +622,7 @@ Before doing so, re-align the table if necessary."
 (emacsvox-org--advise :after emacsvox-org--agenda-opened
   org-agenda org-agenda-goto org-agenda-switch-to
   org-agenda-open-link org-agenda-clock-goto
-  org-agenda-tree-to-indirect-buffer org-agenda-goto-calendar
+  org-agenda-goto-calendar
   org-agenda-holidays org-agenda-phases-of-moon
   org-agenda-sunrise-sunset)
 

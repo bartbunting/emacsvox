@@ -448,20 +448,42 @@ Keep the existing fallback ICON for commands away from headings."
       'org-content 'state-changed 'contents-shown)
      'state-change nil "Showing table of contents.")))
 
-(defun emacsvox--advice-org-tree-to-indirect-buffer-after (&rest _)
-  "Announce a subtree cloned interactively into an indirect buffer."
-  (when (ems-interactive-p 'org-tree-to-indirect-buffer)
-    (emacsvox-org--submit-message-feedback
-     (emacsvox-org--feedback-facts
-      'org-content 'focus-entered 'indirect-buffer-opened)
-     'navigation nil
-     (format
-      "Cloned %s"
-      (with-current-buffer org-last-indirect-buffer
-        (save-excursion
-          (goto-char (point-min))
-          (buffer-substring
-           (line-beginning-position) (line-end-position))))))))
+(defun emacsvox-org--check-indirect-level (&optional arg)
+  "Check that Org can climb to the level requested by numeric ARG."
+  (when (and (numberp arg)
+             (memq ems--interactive-fn-name
+                   '(org-tree-to-indirect-buffer org-agenda-tree-to-indirect-buffer)))
+    ;; Org 9.7 and 9.8 retry a failed ascent indefinitely.  Use the
+    ;; accessible parent chain, including when the first level is skipped.
+    (save-excursion
+      (save-match-data
+        (org-back-to-heading t)
+        (let ((limit (if (< arg 0) (+ (org-outline-level) arg) arg)))
+          (while (> (org-outline-level) limit)
+            (let ((from (point)))
+              (unless (and (org-up-heading-safe) (< (point) from))
+                (user-error "No accessible parent heading at that level")))))))))
+
+(defun emacsvox-org--indirect-opened (target)
+  "Read the heading cloned by TARGET, including a parent opened from Agenda."
+  (when (and (ems-interactive-p target) (buffer-live-p org-last-indirect-buffer))
+    (let ((title
+           (with-current-buffer org-last-indirect-buffer
+             (save-excursion
+               (goto-char (point-min))
+               (let ((start (point)) (end (line-end-position)))
+                 ;; An indirect buffer need not share the source overlays.
+                 (with-current-buffer (or (buffer-base-buffer) (current-buffer))
+                   (save-restriction
+                     (widen)
+                     (emacsvox-aural-source-substring start end))))))))
+      (if (eq target 'org-agenda-tree-to-indirect-buffer)
+          (emacsvox-org--submit-text
+           title (emacsvox-org--feedback-facts 'org-agenda-entry 'focus-entered 'agenda-opened)
+           'navigation 'open-object)
+        (emacsvox-org--submit-message-feedback
+         (emacsvox-org--feedback-facts 'org-content 'focus-entered 'indirect-buffer-opened)
+         'navigation nil (concat "Cloned " title))))))
 
 (defun emacsvox-org--search-outline (target original arguments)
   "Read the destination of TARGET after calling ORIGINAL with ARGUMENTS."

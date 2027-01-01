@@ -5746,5 +5746,65 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
       (should (string-search "Children" (car out)))
       (should-not (string-search "Orange" (car out))))))
 
+(defun emacsvox-test--org-warning (command &optional prefix)
+  "Run COMMAND with PREFIX and report its user error through Emacsvox."
+  (emacsvox-test--command-output
+   (lambda ()
+     (interactive)
+     (let ((current-prefix-arg prefix) (this-command command))
+       (condition-case data
+           (call-interactively command)
+         (user-error (emacsvox-error-handler data nil command)))))))
+
+(ert-deftest emacsvox-org-indirect-parent-requests-stop-at-the-accessible-root ()
+  "Keep the earlier buffer, selection and position when a parent is unreachable."
+  (dolist (case '(source agenda narrowed missing))
+    (let* ((agenda (eq case 'agenda))
+           (command (if agenda #'org-agenda-tree-to-indirect-buffer
+                      #'org-tree-to-indirect-buffer))
+           (limited (memq case '(narrowed missing)))
+           (org-indirect-buffer-display 'other-window)
+           (org-last-indirect-buffer nil)
+           (org-agenda-last-indirect-buffer nil)
+           (up (symbol-function 'org-up-heading-safe))
+           (visits 0))
+      (emacsvox-test--org-with-tasks
+       agenda
+       (lambda (source)
+         (let ((origin (current-buffer)) (pos (point)))
+           (when (eq case 'narrowed) (org-narrow-to-subtree))
+           (with-current-buffer source
+             (save-excursion
+               (goto-char (point-min))
+               (search-forward (if limited "Apples" "Pears"))
+               (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)))
+           (unwind-protect
+               (cl-letf (((symbol-function 'org-up-heading-safe)
+                          (lambda ()
+                            ;; Bound a regression in Org's parent loop.
+                            (when (> (cl-incf visits) 12) (error "Parent loop"))
+                            (funcall up))))
+                 (let* ((out (emacsvox-test--command-output command (if limited 2 -1)))
+                        (clone org-last-indirect-buffer))
+                   (should (buffer-live-p clone))
+                   (should (eq (buffer-base-buffer clone) source))
+                   (should (length= (cadr out) 1))
+                   (emacsvox-test--check-live-only out (if limited "Apples" "Pears"))
+                   (switch-to-buffer origin)
+                   (dolist (arg (if limited '(0 1 -1) '(0 -2 -3)))
+                     (setq visits 0)
+                     (let ((warning (emacsvox-test--org-warning command arg)))
+                       (should (length= (cadr warning) 1))
+                       (should (string-search "warn-user" (car warning)))
+                       (should (string-search "No accessible parent heading" (car warning)))
+                       (should-not (string-search "Cloned" (car warning)))
+                       (should (eq (current-buffer) origin))
+                       (should (= pos (point)))
+                       (should (eq clone org-last-indirect-buffer))
+                       (should (buffer-live-p clone))))))
+             (when (buffer-live-p org-last-indirect-buffer)
+               (kill-buffer org-last-indirect-buffer)))))
+       (concat (unless (eq case 'missing) "* Pears\n") "** TODO Apples\nMore\n")))))
+
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here
