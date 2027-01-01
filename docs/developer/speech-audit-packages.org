@@ -122,7 +122,9 @@ text.
 
 ** [[file:speech-audit-priorities.org::*Notmuch][Notmuch]]
 
-Listen to result counts, thread movement and reply attribution.
+Listen to result counts, thread movement, archive results and
+reply attribution. Recheck =M-p= and the link to Search after
+refreshing a single thread.
 
 [[file:../../lisp/integrations/notmuch/emacsvox-notmuch.el][notmuch]], [[file:../../lisp/integrations/notmuch/emacsvox-notmuch-events.el][notmuch-events]], [[file:../../lisp/integrations/notmuch/emacsvox-notmuch-operations.el][notmuch-operations]],
 [[file:../../lisp/integrations/notmuch/emacsvox-notmuch-search.el][notmuch-search]], [[file:../../lisp/integrations/notmuch/emacsvox-notmuch-show.el][notmuch-show]].

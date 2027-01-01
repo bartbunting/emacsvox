@@ -50,7 +50,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Continue with Notmuch Tree and the flat list, then Shell. Listen to
+   Continue with Shell and Eshell. Listen to [[*Marked fields in Tree and the flat list][Tree and the flat list]],
+   [[*Tagging and archiving in Tree][tagging and archiving]],
    [[*Marked fields in Search and Show][Search and Show]], [[*Keeping marks through tag edits and refreshes][tag edits]], [[*Notmuch reply headers and quoted text][replies]] and [[*Attachment names and sizes][attachment prompts]].
    In Magit, check [[*Visiting files and addresses in Magit][file visits]], [[*Magit menus and Blame][menus and Blame]] and
    [[*Reading a revision after a refresh][revision history and refreshes]]. Listen to
@@ -9628,6 +9629,53 @@ cases. Checks with a disposable mail database compared 333 commands
 per run with their speech plans. A rule muted the subject only
 in the unthreaded list. Listen for interruption when switching
 threads quickly and closing or scrolling the preview.
+
+** Marked fields in Tree and the flat list
+
+Put a visible protection mark on part of a sender and on part of
+the subject in Search. Open the thread with =M-RET=. Check the
+initial row, a reply, a preview, a full message and a draft reply.
+The matching words stay audible live and out of Recent Feedback
+and diagnostics, including the selected thread's buffer name.
+Try a clipped sender and a name repeated in two threads.
+(=d5545ee32=, =ac0b228ca=, =fb562cb09=)
+
+With the reply selected, refresh, change the order and switch to
+the flat list with =U=. Check that the full subject has the same
+protection as the subject above the abbreviation in Tree. Mark
+a reply in the flat list and use =Z= to return. Only the replies
+that share a printed subject share its marks. A different thread
+with the same subject remains independent. Check the selected row
+after a local refresh, then switch buffers before it finishes.
+(=d2a0dfa54=, =742994e74=, =c772258ae=)
+
+** Tagging and archiving in Tree
+
+Try =+=, =-= and the =k= menu. Repeat a change, reverse it and
+cancel the menu. A change reports the message, a repeated tag
+gives “Tags unchanged” and cancellation stays quiet. With =*=
+check the number of messages targeted in that thread. Mark a
+tag on just one reply and remove it from the thread. Its name
+should stay out of records even after it disappears from the
+list. (=396bb4a48=, =8ed1869b0=)
+
+Try =a= and =x= for a message and =A= and =X= for a thread.
+Listen for one archive result and the new location. With =A=
+from a single thread, the next thread can arrive later. Another
+command should cancel the pending reading. Try an unchanged
+archive and an empty archive tag setting. Neither should give
+a success cue. (=eaa53a5f8=)
+
+All 286 graphical Notmuch and Message checks passed on Emacs 30.2
+and 31.0.90. The compiled Emacs 31 run included five additional
+speech checks and passed all 291. Separate checks used Notmuch
+=20261128.1533= and a disposable mail database with Notmuch 0.40.
+
+With that Notmuch version, =M-p= in a standalone Tree can close
+the list when you move from the second thread to the first.
+Refreshing a single thread can also clear its link to Search.
+Reopen the thread from Search to restore that link. Both behaviours
+remain unchanged.
 
 ** Polling in Search
 

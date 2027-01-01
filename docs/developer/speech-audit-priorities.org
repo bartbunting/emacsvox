@@ -94,7 +94,9 @@ saved searches in both widget load orders.
 
 Listen to [[file:speech-audit-2.org::*Marked fields in Search and Show][Search and Show]], [[file:speech-audit-2.org::*Keeping marks through tag edits and refreshes][tag edits and refreshes]],
 [[file:speech-audit-2.org::*Notmuch reply headers and quoted text][reply headers and quotations]] and [[file:speech-audit-2.org::*Attachment names and sizes][attachment names]]. Include
-an overwrite refusal and check both the speech and Recent Feedback.
+an overwrite refusal. In [[file:speech-audit-2.org::*Marked fields in Tree and the flat list][Tree and the flat list]], compare speech
+with Recent Feedback before and after switching layouts. Check the
+destination after [[file:speech-audit-2.org::*Tagging and archiving in Tree][tagging and archiving]].
 
 Recheck changes in =notmuch-show=, =notmuch=.
 
