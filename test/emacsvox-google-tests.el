@@ -292,5 +292,42 @@ Return the protocol writes and semantic plans for the result."
       (g-html-unescape-region (+ 5 (length escaped)) 5)
       (should (equal (buffer-string) (concat "&gt;" plain "&lt;"))))))
 
+(ert-deftest emacsvox-google-search-uses-utf8-for-completion-and-submission ()
+  "Suggestions and search receive the same UTF-8 form value."
+  (with-temp-buffer
+    (let ((query "日本語 café + & #🌲")
+          (value "%E6%97%A5%E6%9C%AC%E8%AA%9E+caf%C3%A9+%2B+%26+%23%F0%9F%8C%B2")
+          (gweb-history nil)
+          (gweb-g-suggest-url "https://example.invalid/?ds=%s&q=%s")
+          address)
+      (cl-letf (((symbol-function 'g-json-from-url)
+                 (lambda (url) (setq address url) ["" ["<b>日本語</b>"]]))
+                ((symbol-function 'completing-read) (lambda (&rest _) query))
+                ((symbol-function 'tts-stop) #'ignore))
+        (should (equal '("日本語") (gweb-suggest query "yt")))
+        (should (equal address (concat "https://example.invalid/?ds=yt&q=" value)))
+        (should (equal value (gweb-google-autocomplete)))
+        (should (equal value emacsvox-google-query))))))
+
+(ert-deftest emacsvox-google-encoded-search-keeps-marks-on-whole-escapes ()
+  "Protected terms stay live only. Silent terms include their escapes."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (setq-local voice-lock-mode t)
+    (let* ((query (concat (propertize "Pearsé" 'secret t 'keymap 'ignored)
+                          " " (propertize "Mute日" 'personality 'inaudible)
+                          " Apple"))
+           (value (g-url-encode query))
+           (out (emacsvox-test--command-output
+                 (lambda () (interactive) (emacsvox-aural-submit value)))))
+      (should (equal value "Pears%C3%A9+Mute%E6%97%A5+Apple"))
+      (should-not (get-text-property 0 'keymap value))
+      (emacsvox-test--check-live-only out "Pears")
+      (emacsvox-test--check-live-only out "%C3%A9")
+      (should-not (string-search "Mute" (car out)))
+      (should-not (string-search "%E6" (car out)))
+      (should (string-search "Apple" (car out)))
+      (should (string-search "Apple" (prin1-to-string (cdr out)))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

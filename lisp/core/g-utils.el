@@ -120,17 +120,36 @@ Customize this to live on your local disk."
 
 ;;;  url encode:
 
+(declare-function emacsvox--plain-yank-choice "emacsvox-input-protection")
+
+(defun g--encode-parts (str encoder)
+  "Encode STR with ENCODER, keeping speech marks on each escape."
+  (let ((parts (when (object-intervals str)
+                 (require 'emacsvox-input-protection)
+                 (object-intervals (emacsvox--plain-yank-choice str)))))
+    (if (null parts)
+        (funcall encoder (substring-no-properties str))
+      (mapconcat
+       (pcase-lambda (`(,start ,end ,props))
+         (apply #'propertize
+                (funcall encoder (substring-no-properties str start end))
+                props))
+       parts))))
+
 (defun g-url-encode (str)
-  "URL encode  string."
-  (mapconcat #'(lambda (c)
-                 (cond ((= c 32) "+")
-                       ((or (and (>= c ?a) (<= c ?z))
-                            (and (>= c ?A) (<= c ?Z))
-                            (and (>= c ?0) (<= c ?9)))
-                        (char-to-string c))
-                       (t (upcase (format "%%%02x" c)))))
-             str
-             ""))
+  "Encode STR as UTF-8 form data, using plus for spaces."
+  (g--encode-parts
+   str
+   (lambda (part)
+     (mapconcat
+      (lambda (byte)
+        (cond ((= byte ?\s) "+")
+              ((or (<= ?a byte ?z) (<= ?A byte ?Z) (<= ?0 byte ?9))
+               (char-to-string byte))
+              (t (format "%%%02X" byte))))
+      (if (multibyte-string-p part)
+          (encode-coding-string part 'utf-8-unix)
+        part)))))
 
 ;;;  transform region
 
