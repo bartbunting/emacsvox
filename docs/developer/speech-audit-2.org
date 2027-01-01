@@ -50,7 +50,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Check Agent Shell questions and focus. Listen to [[*Agent Shell completed replies][completed replies]],
+   Check Org tables, captures and the return from Agenda.
+   Listen to [[*Agent Shell questions and answers][Agent Shell questions]], [[*Agent Shell session names and focus][session names and focus]], [[*Agent Shell completed replies][completed replies]],
    [[*Returning to a restored reply][restored history]], [[*Agent Shell tools and permission prompts][tools and permission prompts]], [[*Agent Shell tables and blocks][tables and blocks]],
    [[*Agent Shell item navigation and copying][links and copies]], [[*GPTel submissions and interrupted replies][GPTel sends]],
    [[*GPTel review and speech connections][reply review]] and [[*Ellama chat and edits][Ellama chat]]. Review [[*Ellama checks to finish][Ellama editing risks]]
@@ -10135,6 +10136,49 @@ just before removal. With permission speech enabled, listen for one
 confirmation. The echo-area message could interrupt it and repeat the
 choice. The tests intercepted the response and checked its request and
 option without connecting to an agent. (=7cc15d4fa=)
+
+** Agent Shell questions and answers
+
+Use =C-c q= on a pending form, then Tab across fields and through
+choices. A question description and the heading of an expired question
+could lose protection. Check the prompt, field name, an editable
+answer and the same words in a separate choice. Each control now uses
+its current marks. A checkbox no longer repeats its label on entry.
+(=4152e8964=, =883701c2e=)
+
+Choose an option with a preview, edit an answer and submit the form.
+Return replaces the controls, and Submit can replace the whole form
+with a summary. Both could expose the old protected words. A separate
+display copy keeps explicit speech marks on matching fields and uses
+the new visibility. A different answer of the same length keeps its
+own marks. The tests checked the result in the transcript and intercepted
+the outgoing response without contacting an agent. (=b55b3b122=, =babe042d0=)
+
+** Agent Shell session names and focus
+
+Compare the short focus announcement with the full header. Check
+the project, title, session number, model and an unsuccessful rename.
+The spoken fields could lose masks when converted to plain strings.
+Check a background notification separately. Its session label should
+still omit a title taken from a prompt. (=3210f3798=)
+
+In Agent Shell 1.1.16 open the list of shells. Select a title, review
+the row and mark it with =m=. The title cell could respect a mark
+while the row and mark confirmation ignored it. Check two identical
+titles after sorting, automatic and manual refresh, and a switch to full
+names. The marks now follow the same shell and unchanged text. A new
+title and another shell keep their own marks. (=274af1b69=, =54931646b=)
+
+Subscribe two frames, then change focus in one. Try separate speech
+connections and a shared speaker. Check completion, permissions,
+reconnection and unsubscribing. The graphical tests exercised both
+subscription orders. Local Omnivox 1.20.0 workers and loopback services
+with null audio passed the routing and recovery checks. Listen on two
+outputs to confirm the result.
+
+Emacs 30.2 and 31 each passed 548 graphical checks. The fresh Emacs 31
+run loaded byte-code. The pinned packages passed 541 on Emacs 31.
+The older Agent Shell does not have the new list of shells.
 
 ** GPTel submissions and interrupted replies
 
