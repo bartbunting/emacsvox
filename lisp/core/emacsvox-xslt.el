@@ -144,9 +144,15 @@ Keep the original on failure.  Pass NO-COMMENT to the final stage."
   (or (and emacsvox-xslt (executable-find emacsvox-xslt))
       (user-error "This transformation needs xsltproc")))
 
+(defvar emacsvox-xslt--termination-message nil
+  "Explanation when the current stylesheet explicitly terminates processing.")
+
 (defun emacsvox-xslt--check (status &optional allow-empty)
   "Check STATUS and the current output before using a transformation.
 ALLOW-EMPTY is for attribute lists that can legitimately be empty."
+  ;; xsltproc returns 10 for an xsl:message with terminate="yes".
+  (when (and (equal 10 status) emacsvox-xslt--termination-message)
+    (user-error "%s" emacsvox-xslt--termination-message))
   (unless (equal 0 status)
     (user-error "XSLT transformation failed. Check the document and stylesheet"))
   (unless (or allow-empty

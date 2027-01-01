@@ -1275,12 +1275,12 @@ Make sure it's downloaded and unpacked first."
   (let* ((start (read-from-minibuffer "Start Page: "))
          (end (read-from-minibuffer "End Page: "))
          (result
-          (emacsvox-xslt-xml-url
-           (emacsvox-xslt-get "dtb-page-range.xsl")
-           (substring url 7)
-           (list
-            (emacsvox-xslt--string-param "start" start)
-            (emacsvox-xslt--string-param "end" end)))))
+          (let ((emacsvox-xslt--termination-message
+                 "Page range unavailable. Enter two page numbers from this book in reading order"))
+            (emacsvox-xslt-xml-url
+             (emacsvox-xslt-get "dtb-page-range.xsl") url
+             (list (emacsvox-xslt--string-param "start" start)
+                   (emacsvox-xslt--string-param "end" end))))))
     (emacsvox-bookshare--browse-extract result)))
 
 (defun emacsvox-bookshare-view (directory)

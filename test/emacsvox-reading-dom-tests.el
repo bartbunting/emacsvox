@@ -1582,5 +1582,58 @@
                      (should-not emacsvox-we-url-executor))))
              (when (buffer-live-p page) (kill-buffer page)))))))))
 
+(ert-deftest emacsvox-bookshare-ranges-stop-at-the-next-marker-or-book-end ()
+  "Keep inline page breaks, nested text and the final page in reading order."
+  (skip-unless (and emacsvox-xslt (executable-find emacsvox-xslt) (libxml-available-p)))
+  (require 'emacsvox-eww)
+  (let* ((directory (make-temp-file "bookshare-pages-" t))
+         (file (expand-file-name "Sue's pages.xml" directory))
+         (link (concat (browse-url-file-url file) "?"))
+         (emacsvox-bookshare-browser-function 'eww-browse-url)
+         (eww-retrieve-command nil) (eww-mode-hook nil) (emacsvox-we-xsl-p nil)
+         (emacsvox-eww-post-hook nil) (emacsvox-eww-rename-buffer nil)
+         (eww-browse-url-new-window-is-tab nil) (eww-auto-rename-buffer nil)
+         (browse-url-new-window-flag t) (browse-url-handlers nil)
+         (shr-width 70) (shr-use-fonts nil) (tts-quiet t))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (edition '(legacy modern prefixed))
+            (with-temp-file file
+              (insert (pcase edition
+                        ('legacy "<dtbook3>")
+                        ('modern "<dtbook xmlns='http://www.daisy.org/z3986/2005/dtbook/'>")
+                        ('prefixed "<dtbook xmlns:dtb='http://www.daisy.org/z3986/2005/dtbook/'>"))
+                      "<book><p>Before <pagenum>1</pagenum>Yellow <em>Mango "
+                      "<pagenum>2</pagenum>Green</em> Apple</p><p>Then "
+                      "<pagenum>5</pagenum>Last <strong>Rose</strong></p></book>"
+                      (if (eq edition 'legacy) "</dtbook3>" "</dtbook>"))
+              (when (eq edition 'prefixed)
+                (goto-char (point-min))
+                (while (re-search-forward "</?" nil t) (insert "dtb:"))))
+            (dolist (range '(("1" "1" "Yellow Mango") ("2" "2" "Green Apple Then")
+                             ("5" "5" "Last Rose") ("1" "5" "Yellow Mango 2 Green Apple Then 5 Last Rose")
+                             ("9" "9" nil) ("2" "1" nil)))
+              (let ((numbers (copy-sequence range)) (expected (nth 2 range))
+                    (before (buffer-list)) spoken page)
+                (unwind-protect
+                    (cl-letf (((symbol-function 'read-from-minibuffer)
+                               (lambda (&rest _) (pop numbers)))
+                              ((symbol-function 'emacsvox-eww--read-first-window)
+                               (lambda ()
+                                 (setq page (current-buffer))
+                                 (push (string-join (split-string (buffer-string)) " ") spoken))))
+                      (if expected
+                          (progn
+                            (emacsvox-bookshare-url-executor link)
+                            (should (equal spoken (list expected))))
+                        (let ((failure (should-error (emacsvox-bookshare-url-executor link)
+                                                     :type 'user-error)))
+                          (should (string-search "Page range" (error-message-string failure)))
+                          (should-not spoken)))
+                      (should-not emacsvox-eww-post-hook))
+                  (when (and (buffer-live-p page) (not (memq page before)))
+                    (kill-buffer page)))))))
+      (delete-directory directory t))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here
