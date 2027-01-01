@@ -42,6 +42,7 @@
 
 (defvar emacsvox-speak-messages)
 (declare-function emacsvox--restriction-description "emacsvox-advice")
+(declare-function emacsvox--marked-lines-after "emacsvox-advice")
 (declare-function emacsvox--observe-copy "emacsvox-advice-editing")
 (declare-function emacsvox--speak-region-result "emacsvox-advice-editing")
 
@@ -227,6 +228,25 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
     (emacsvox-org-speak-line-semantically
      'navigation 'focus-entered
      'structure-navigation 'large-movement)))
+
+(defvar emacsvox-org--marking-subtree nil
+  "Non-nil while Org marks an element for a subtree selection.")
+
+(defun emacsvox-org--mark-element (target)
+  "Report the current selection after an interactive TARGET."
+  (unless emacsvox-org--marking-subtree
+    (emacsvox--marked-lines-after target "element")))
+
+(defun emacsvox-org--mark-subtree (target original arguments)
+  "Report the selection once after TARGET runs ORIGINAL with ARGUMENTS."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original arguments)
+    ;; Org compares the raw prefix with zero.  Its interactive call to
+    ;; org-mark-element also needs to recognize repeated selections.
+    (let ((emacsvox-org--marking-subtree t)
+          (up (car arguments)))
+      (prog1 (funcall-interactively original (and up (prefix-numeric-value up)))
+        (emacsvox--marked-lines-after target "subtree")))))
 
 (defun emacsvox-org--move-or-edit (target original arguments)
   "Call ORIGINAL with ARGUMENTS and read the result of TARGET.

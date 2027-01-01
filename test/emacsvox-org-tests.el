@@ -738,7 +738,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-up-element org-down-element org-up-heading
     org-next-link org-previous-link
     org-goto org-goto-ret org-goto-left org-goto-right org-goto-quit
-    org-mark-element org-mark-subtree
+    org-mark-element
     org-backward-paragraph org-forward-paragraph
     org-agenda-forward-block org-agenda-backward-block
     org-cycle-list-bullet
@@ -930,7 +930,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (ert-deftest emacsvox-org-structure-advice-is-directly-registered ()
   "Org structure advice uses native advice directly."
-  (dolist (target '(org-next-visible-heading org-previous-visible-heading
+  (dolist (target '(org-mark-subtree org-next-visible-heading org-previous-visible-heading
                     org-forward-heading-same-level org-backward-heading-same-level
                     org-metaleft org-metaright org-metaup org-metadown org-meta-return
                     org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown))
@@ -5661,6 +5661,31 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
       (should (string-search "Orange" (car out)))
       (should-not (string-search "Hidden" (car out)))
       (should (string-search "large-movement" (car out))))))
+
+(ert-deftest emacsvox-org-mark-reports-the-growing-selection-once ()
+  "Check the extent, actual text and cue for nested and repeated marks."
+  (pcase-dolist
+      (`(,command ,prefix ,counts)
+       '((org-mark-subtree nil (4 6 8)) (org-mark-element nil (1 3 5))
+         (org-mark-subtree (4) (8)) (org-mark-subtree - (4))))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* First\nBody\n** Red Pears\nFirst Peach\n*** Child\nChildren\n** Orange\nMore\n* Last\nEnd\n")
+      (goto-char (point-min))
+      (search-forward "Peach")
+      (let ((last-command nil) (transient-mark-mode t) (mark-active nil)
+            (select-enable-clipboard nil) (emacsvox-speak-messages t))
+        (dolist (lines counts)
+          (let* ((out (emacsvox-test--command-output command prefix))
+                 (wire (car out)))
+            (should mark-active)
+            (should (= lines (count-lines (region-beginning) (region-end))))
+            (should (string-search (format "containing %d line" lines) wire))
+            (should (string-search "mark-object" wire))
+            (should-not (string-search "large-movement" wire))
+            (should (length= (cadr out) 1))
+            (should (= (cl-count "s" (split-string wire "\n") :test #'equal) 1))
+            (setq prefix nil last-command command)))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here
