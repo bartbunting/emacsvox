@@ -133,5 +133,14 @@
             (dolist (text (cons (car out) (cddr out)))
               (should-not (string-search "Reed" text)))))))))
 
+(ert-deftest emacsvox-empv-youtube-receives-original-search-words ()
+  "Leave URL encoding to EMPV and preserve the human-readable query."
+  (let ((gweb-history nil) term)
+    (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "Spring + 日"))
+              ((symbol-function 'empv-youtube)
+               (lambda (query) (interactive "sQuery: ") (setq term query))))
+      (call-interactively #'emacsvox-empv-yt-search)
+      (should (equal term "Spring + 日")))))
+
 (provide 'emacsvox-empv-tests)
 ;;; emacsvox-empv-tests.el ends here

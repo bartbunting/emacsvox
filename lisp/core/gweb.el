@@ -118,9 +118,9 @@ n == News.")
                               (gweb-suggest string gweb-completion-corpus)
                               string predicate))))))
 
-(defun gweb--autocomplete-helper (&optional prompt)
-  "Helper: Read user input using Google Suggest for auto-completion.
-Uses corpus found in gweb-completion-corpus"
+(defun gweb--autocomplete-helper (&optional prompt raw)
+  "Read a query with PROMPT and suggestions from the current corpus.
+If RAW is non-nil, leave encoding to the caller."
   (let ((gweb-completion-flag t)
         (completion-ignore-case t)
         (query nil))
@@ -132,7 +132,7 @@ Uses corpus found in gweb-completion-corpus"
            nil nil                      ; predicate required-match
            (and mark-active (thing-at-point 'word))
            'gweb-history))
-    (g-url-encode query)))
+    (if raw query (g-url-encode query))))
 
 (defun gweb-google-autocomplete (&optional prompt)
   "Autocomplete using Google Search corpus."
@@ -142,10 +142,14 @@ Uses corpus found in gweb-completion-corpus"
     (setq-local emacsvox-google-query
                 (gweb--autocomplete-helper (or prompt "Google: ")))))
 
+(defun gweb--read-youtube-query (&optional prompt)
+  "Read a YouTube search with PROMPT and return the original words."
+  (let ((gweb-completion-corpus "yt"))
+    (gweb--autocomplete-helper (or prompt "YouTube: ") t)))
+
 (defun gweb-youtube-autocomplete (&optional prompt)
   "Autocomplete using Youtube Search corpus."
-  (let ((gweb-completion-corpus "yt"))
-    (gweb--autocomplete-helper (or prompt "YouTube: "))))
+  (g-url-encode (gweb--read-youtube-query prompt)))
 
 (defun gweb-news-autocomplete (&optional prompt)
   "Autocomplete using News Search corpus."

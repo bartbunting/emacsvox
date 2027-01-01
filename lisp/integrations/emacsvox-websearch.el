@@ -318,9 +318,9 @@ Use URL Template `wikipedia at point' to advantage in the results buffer."
 
 (defun emacsvox-websearch-youtube-search (query)
   "YouTube search."
-  (interactive (list (gweb-youtube-autocomplete)))
+  (interactive (list (gweb--read-youtube-query)))
   (emacsvox-websearch-google
-   (url-hexify-string (format "site:youtube.com  %s"query))))
+   (g--encode-parts (concat "site:youtube.com " query) #'url-hexify-string)))
 
 ;;;  Shopping at Amazon
 

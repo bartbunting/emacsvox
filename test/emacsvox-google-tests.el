@@ -350,5 +350,18 @@ Return the protocol writes and semantic plans for the result."
         (should (equal "Green Lane" (omaps-reverse-geocode point)))
         (should (equal request "https://example.invalid/reverse?lat=1&lon=2&format=json"))))))
 
+(ert-deftest emacsvox-google-youtube-search-encodes-the-complete-query-once ()
+  "Treat a literal plus and spaces separately with and without completion."
+  (require 'emacsvox-websearch)
+  (let ((gweb-history nil) (query "Spring + 日") requests)
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (&rest _) (should (equal "yt" gweb-completion-corpus)) query))
+              ((symbol-function 'emacsvox-websearch-google)
+               (lambda (value &rest _) (push value requests))))
+      (should (equal "Spring+%2B+%E6%97%A5" (gweb-youtube-autocomplete)))
+      (call-interactively #'emacsvox-websearch-youtube-search)
+      (emacsvox-websearch-youtube-search query)
+      (should (equal requests (make-list 2 "site%3Ayoutube.com%20Spring%20%2B%20%E6%97%A5"))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

@@ -270,7 +270,7 @@ If already playing, then read an empv key and invoke its command."
 
 (defun emacsvox-empv-yt-search (query)
   "Tabulated results from Youtube search but with completion."
-  (interactive (list (gweb-youtube-autocomplete)))
+  (interactive (list (gweb--read-youtube-query)))
   (funcall-interactively #'empv-youtube query))
 
 (defun emacsvox-empv-accumulate-to-register ()
