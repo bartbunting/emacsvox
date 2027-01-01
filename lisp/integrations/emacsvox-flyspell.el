@@ -326,6 +326,7 @@ Announce each misspelling at most once during an ordinary editing pass."
 
 (declare-function emacsvox--correction-voice "emacsvox-advice-editing")
 (declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")
+(declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice" (start end &optional released))
 
 (defun emacsvox-flyspell--muted-p (position)
   "Check both the correction highlight and the original voice at POSITION."
