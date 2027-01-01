@@ -1,14 +1,14 @@
 #+title: Remaining work in the second speech audit
-#+date: 2026-12-31
+#+date: 2027-01-01
 #+startup: overview
 
 * How to use this list
 
-The [[file:speech-audit-packages.org][package index for 31 December]] groups the current source files
+The [[file:speech-audit-packages.org][package index for 1 January]] groups the current source files
 by the next check for each package. Use the priorities below for
 the order of work and the remaining listening checks.
 
-Start with the [[file:speech-audit-2.org::*Restart checkpoint for 31 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
+Start with the [[file:speech-audit-2.org::*Restart checkpoint for 1 January 2027][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
 Continue [[*Mail, contacts and chat][mail and chat]] in group 3.
 
 - [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Check editing, search,
@@ -24,7 +24,7 @@ Then return to [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][gro
 Follow with [[*5. Specialist tools][specialist tools]] and [[*6. Final verification and listening][final verification]]. Move any risk
 to data or privacy to the top. Run focused tests with each fix.
 
-/Estimated progress on 31 December 2026/
+/Estimated progress on 1 January 2027/
 
 Allow roughly a quarter of the work for the remaining command
 checks, listening and manual review. This estimate gives more
@@ -307,8 +307,9 @@ with the displayed message. Try [[file:speech-audit-2.org::*Rmail search and sum
 in a disposable folder. Listen to [[file:speech-audit-2.org::*Supercite edits][Supercite]] with short and long selections,
 including a reference style that inserts nothing.
 
-Listen to [[file:speech-audit-2.org::*Reviewing a draft][Message draft summaries]] and [[file:speech-audit-2.org::*Quotation depth][marked quotations]].
-Check =message=, =mail-quotes= and =mail-quote-settings= together.
+Listen to [[file:speech-audit-2.org::*Editing a draft and its recipients][recipient edits]], [[file:speech-audit-2.org::*Keeping the selection in Message][Delete Outside Region]] and [[file:speech-audit-2.org::*Reviewing a draft][Message draft summaries]].
+Compare [[file:speech-audit-2.org::*Quotation depth][marked quotations]] with and without links. Review the
+options for [[file:speech-audit-2.org::*Changing a subject with pasted lines][pasted subject lines]] before changing how Message handles them.
 Follow up [[file:speech-audit-2.org::*Reading mu4e headers and messages][mu4e]] marks, boundaries and search. Check [[file:speech-audit-2.org::*Gmail searches from Gnus][Gnus mail searches]]
 with =gm-nnir= when a test account is available.
 

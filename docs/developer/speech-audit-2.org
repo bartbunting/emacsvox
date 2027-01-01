@@ -1,5 +1,5 @@
 #+title: Second speech output audit
-#+date: 2026-12-31
+#+date: 2027-01-01
 #+startup: overview
 
 * Scope and evidence
@@ -28,7 +28,7 @@ Use a fresh Emacs with source or verified byte-code. Check the final
 point, selection or edit against the presentation facts, delivery and
 replay. Use only synthetic data for speech captures.
 
-** Restart checkpoint for 31 December 2026
+** Restart checkpoint for 1 January 2027
 
 Use =git worktree list= to locate =fix/speech-audit-2=. The
 [[*How to interpret hidden content][visibility review]] started from =16d388ac6=. The audit branch
@@ -49,7 +49,10 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Mail, contacts and chat][group 3]] with [[*Reviewing a draft][Message]] and [[*Quotation depth][mail quotations]].
+1. Continue [[file:speech-audit-priorities.org::*Mail, contacts and chat][group 3]] with [[*Reading mu4e headers and messages][mu4e]] and [[*Gmail searches from Gnus][Gnus mail searches]].
+   Check [[*Changing a subject with pasted lines][pasted subject lines]] separately. Listen to [[*Editing a draft and its recipients][recipient edits]],
+   [[*Keeping the selection in Message][Delete Outside Region]], [[*Quoting, naming and closing drafts][quoting and closing drafts]], [[*Reviewing a draft][draft summaries]]
+   and [[*Quotation depth][mail quotations]].
    Listen to [[*Rmail search and summary rows][Rmail search and summary rows]] and check [[*Empty Rmail summaries][empty summaries]].
    Listen to [[*Texinfo insertions][Texinfo insertions]], [[*Gridtext and the table browser][Gridtext and table filters]] and
    [[*Editable text tables and spreadsheets][editable tables and spreadsheets]].
@@ -92,7 +95,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    the existing send cues for equivalent interactive submissions
    after dispatch succeeds. Reuse existing cues for successful
    window and tab changes, edits and toggles, including formatting
-   and folding. Confirm new announcements, voices, tones, icons
+   and folding. In Message, cancel and warn if Delete Outside
+   Region would remove selected text or a header.
+   Confirm new announcements, voices, tones, icons
    and rule fields outside that scope.
 2. Return to [[*Flashcard checks to finish][Org SRS]] and listen to [[*Orgalist in text and mail][Orgalist]] in drafts.
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
@@ -8462,6 +8467,83 @@ Decide what to say at list boundaries and how to identify a message
 when marking it also moves point. Compare no change, a single flag
 and a region. Check quitting, search and draft entry separately.
 
+** Editing a draft and its recipients
+
+On Emacs 30.2 and 31, changing a folded subject can leave part
+of the old subject as a second field. Replacing a folded To
+field from Cc or Bcc can leave an old recipient. Both interactive
+commands now replace the whole first field, leave existing duplicates
+alone and retain explicit speech marks. Check the actual recipients,
+the subject prompt, the draft summary and Undo.
+(=fd216b7ce=, =149473530=)
+
+With =C-c C-l=, To List Only could choose a list in a forwarded
+note and remove the note's own To and Cc lines. The command now
+uses just the draft headers. Check a real list in Cc and a list
+mentioned only in the body. Missing addresses, declined copies
+and missing groups should leave point and the draft unchanged.
+Listen for changes to recipients, newsgroups, importance and
+receipt requests. (=11cfb7059=, =4a360162a=)
+
+Review the actual Expires field after =C-c C-f C-e=. Inserting
+a second date appends it to the first in both Emacs versions.
+Check the header boundary and the start of the widened draft.
+Listen for a single cue when sorting, marking inserted text,
+cutting an address, eliding a selection, splitting or filling.
+Repeat a sort or fill without changing the text. (=9811ce849=)
+
+A prefix on =C-c C-f a= makes the No-Archive explanation the
+default for later drafts. Emacsvox keeps a marked answer in this
+draft alone. An ordinary answer still becomes the next default.
+Check the actual header when it already says No and a note says
+Yes. Review a marked note live and in Recent Feedback. (=4a360162a=)
+
+** Keeping the selection in Message
+
+With =C-c C-v=, Delete Outside Region could remove the selection.
+The first two lines of the body and the line just above a signature
+were especially vulnerable. Emacsvox now cancels the whole edit
+if either cut would remove a header or selected text. Listen for
+one warning. Check point, mark and the modified flag. For a safe
+cut, compare the result and Undo with the ordinary Message edit.
+
+On each of Emacs 30.2 and 31, the check tried every nonempty
+selection in three short synthetic drafts. It preserved the 426
+safe results and cancelled the 7,849 unsafe edits. This included
+selections inside headers. (=9fda171b5=)
+
+** Changing a subject with pasted lines
+
+Use disposable drafts. In stock Message on Emacs 30.2 and 31, an
+unindented line pasted into Change Subject can become a new header.
+Decide whether to reject such input, join lines or preserve Message's
+behaviour. Check indented continuations separately.
+
+** Quoting, naming and closing drafts
+
+With =message-cite-reply-position= set to =above=, Message removes
+the body while inserting the quotation. A failing hook or a single
+Undo could leave the reply missing. Interactive quotation now rolls
+back on error. With replies above the quote, one Undo restores the
+draft. Inline and below retain Message's separate undo steps.
+Compare =C-c C-y=, its prefix and =C-c C-M-y=. Check the sender's
+marks in simple and formatted attributions. (=f5e93f5e5=)
+
+A refused =C-c C-k= could clear the visited file and run close
+actions even though a buffer query had kept the draft open. Check
+that the query runs once and no cleanup runs after a refusal. Listen
+to the destination after a confirmed close and after =C-c C-d=
+writes a draft. Test renaming with =C-c M-r=, a typed name and a
+duplicate name. Review the mode line and recorded buffer label.
+(=df68ca7f9=)
+
+Message can strip marks when it extracts a name, and Emacs removes
+properties on newly created buffer names. Compare the first draft
+announcement, mode line and summary for new mail, Reply, Reply All,
+a newsgroup follow-up and a forwarded message. A visible marked
+word stays in live speech and out of recorded buffer labels.
+(=f7c2ecd0b=)
+
 ** Reviewing a draft
 
 Message can drop text properties as it combines repeated fields
@@ -8625,6 +8707,18 @@ sound like your own text. Check the depth with a text property
 and with an overlay on the second marker. Both should retain the
 second voice. A marker concealed by a password field should not
 increase the depth. (=7a7adeaea=)
+
+Reply to a rendered HTML message from Gnus. With =C-c C-y=, the
+new quotation marker adds one level to each nested passage. With
+a prefix, only the original levels remain. Compare reading a word
+and the whole line, including a link. Check a draft with the mail
+separator on the first line. (=0b3bbea5d=)
+
+Choose a tone or earcon. In a quotation with two links, listen for
+one quotation sound and two button cues. Read a link alone to hear
+both the button and the quotation sound. Check replay with current
+rules as well as the first reading. The graphical tests covered
+513 mail and speech cases on Emacs 30.2 and 31. (=690fa0b9f=)
 
 ** Shared choices and exceptions
 
