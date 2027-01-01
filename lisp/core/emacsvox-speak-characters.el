@@ -150,7 +150,8 @@ Speech flushes as you type."
                       ;; Some electric keys pass the count straight through.
                       ;; Others delegate interactively under their own name.
                       ((or (memq this-command
-                                 '(self-insert-command org-self-insert-command texinfo-insert-quote
+                                 '(self-insert-command comint-magic-space
+                                   org-self-insert-command texinfo-insert-quote
                                    haskell-indentation-common-electric-command
                                    haskell-interactive-mode-space
                                    yaml-electric-bar-and-angle yaml-electric-dash-and-dot))

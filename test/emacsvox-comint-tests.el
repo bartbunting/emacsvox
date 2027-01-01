@@ -1815,11 +1815,96 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
            shell notification)
           (icon item)))))))
 
+(ert-deftest emacsvox-comint-magic-space-obeys-typing-echo ()
+  "An ordinary space reads at most one word and stays inside the input."
+  (emacsvox-test--with-comint-output
+   'shell-mode nil
+   (lambda ()
+     (let ((mark (process-mark (get-buffer-process (current-buffer))))
+           (noninteractive nil)
+           (post-self-insert-hook '(emacsvox-post-self-insert-hook))
+           (last-command-event ?\s))
+       (dolist (word '(nil t))
+         (dolist (character '(nil t))
+           (dolist (input '("" "Apple" "Apple "))
+             (let ((emacsvox-word-echo word) (emacsvox-character-echo character))
+               (delete-region mark (point-max))
+               (insert input)
+               (let* ((out (emacsvox-test--command-output #'comint-magic-space 2))
+                      (wire (car out))
+                      (completed (and word (equal input "Apple"))))
+                 (should (string-suffix-p (concat input "  ") (buffer-string)))
+                 (should-not (string-search "Test" wire))
+                 (should (= (if completed 1 0) (- (length (split-string wire "Apple")) 1)))
+                 (should (= (if (and character (not completed)) 1 0)
+                            (- (length (split-string wire "space")) 1))))))))))))
+
+(ert-deftest emacsvox-comint-history-expansion-reports-the-edit-once ()
+  "A replacement can be the same length as its history reference."
+  (emacsvox-test--with-comint-output
+   'shell-mode nil
+   (lambda ()
+     (let ((mark (process-mark (get-buffer-process (current-buffer))))
+           (comint-input-autoexpand t)
+           (comint-input-ring (make-ring 4))
+           (noninteractive nil)
+           (post-self-insert-hook '(emacsvox-post-self-insert-hook))
+           (last-command-event ?\s)
+           (emacsvox-word-echo t) (emacsvox-character-echo t))
+       (dolist (input '("id" "echo Pears"))
+         (ring-insert comint-input-ring
+                      (if (equal input "id") input
+                        (concat "echo " (propertize "Pears" 'secret t))))
+         (dolist (command '(comint-replace-by-expanded-history comint-magic-space))
+           (delete-region mark (point-max))
+           (insert "!!")
+           (let* ((out (emacsvox-test--command-output command))
+                  (wire (car out)))
+             (should (equal (buffer-substring-no-properties mark (point-max))
+                            (if (eq command 'comint-magic-space) (concat input " ") input)))
+             (should (string-search "complete" wire))
+             (should (= 1 (- (length (split-string wire input)) 1)))
+             (should-not (string-match-p "space\\|History item" wire))
+             (when (equal input "echo Pears")
+               (emacsvox-test--check-live-only out "Pears"))
+             (should (and emacsvox-word-echo emacsvox-character-echo)))))))))
+
+(ert-deftest emacsvox-comint-history-expansion-keeps-the-native-failure ()
+  "Do not claim completion or echo the failed reference over the result."
+  (emacsvox-test--with-comint-output
+   'shell-mode nil
+   (lambda ()
+     (let ((mark (process-mark (get-buffer-process (current-buffer))))
+           (comint-input-autoexpand t)
+           (comint-input-ring (make-ring 4))
+           (noninteractive nil) (inhibit-message nil)
+           (post-self-insert-hook '(emacsvox-post-self-insert-hook))
+           (last-command-event ?\s)
+           (emacsvox-word-echo t) (emacsvox-character-echo t))
+       (ring-insert comint-input-ring "Apple")
+       (dolist (input '("!Pears" "!! !Pears"))
+         (dolist (speak '(t nil))
+           (delete-region mark (point-max))
+           (insert input)
+           (let* ((emacsvox-last-message nil)
+                  (emacsvox-speak-messages speak)
+                  (out (emacsvox-test--command-output #'comint-magic-space))
+                  (wire (car out)))
+             (should (string-suffix-p "!Pears " (buffer-string)))
+             (should-not (string-search "complete" wire))
+             (if speak
+                 (progn (should (= 2 (length (split-string wire "Not found"))))
+                        (should-not (string-search "Pears" wire)))
+               (should-not (string-search "Not found" wire))))))))))
+
 (ert-deftest emacsvox-comint-magic-space-calls-original-once ()
   "Interactive magic space preserves one original call and its result."
   (with-temp-buffer
     (insert "word")
     (let ((ems--interactive-fn-name 'comint-magic-space)
+          (post-self-insert-hook '(emacsvox-post-self-insert-hook))
+          (noninteractive nil) (last-command-event ?\s)
+          (emacsvox-word-echo t)
           (calls 0)
           events)
       (cl-letf (((symbol-function 'emacsvox-speak-word)
@@ -1829,7 +1914,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
           (emacsvox--advice-comint-magic-space-around
            (lambda (argument)
              (cl-incf calls)
-             (insert (make-string argument ?\s))
+             (self-insert-command argument)
              'magic-result)
            1)
           'magic-result)))

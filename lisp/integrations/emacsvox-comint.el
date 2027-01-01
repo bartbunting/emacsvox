@@ -874,31 +874,70 @@ the flush notice out of automatic speech."
  #'emacsvox--advice-comint-clear-buffer-around
  '((name . emacsvox)))
 
+(defvar emacsvox-comint--expanding nil
+  "While inserting a magic space, either pending or expanded.")
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-word-echo)
+(defvar emacsvox-character-echo)
+(declare-function emacsvox--announce-new-message "emacsvox-advice-messages" (text))
+
+(defun emacsvox-comint--expansion-feedback (original arguments space)
+  "Call ORIGINAL with ARGUMENTS and read an expanded input once.
+When SPACE is non-nil, Comint inserts spaces after the expansion.
+Leave ordinary spaces to the normal typing echo."
+  (let* ((emacsvox-comint--expanding (and space 'pending))
+         (emacsvox-word-echo emacsvox-word-echo)
+         (emacsvox-character-echo emacsvox-character-echo)
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         failure
+         (emacsvox--message-presenter
+          (lambda (args text)
+            (cond
+             ((and (stringp (car args)) (string-prefix-p "History item:" (car args))) t)
+             ((member (car args) '("Not found" "Absolute reference cannot be expanded"
+                                   "Relative reference exceeds input history size"))
+              (setq failure text)
+              (when (and space emacsvox-speak-messages (not inhibit-message))
+                (setq emacsvox-word-echo nil emacsvox-character-echo nil))
+              t)
+             (outer (funcall outer args text)))))
+         (result (apply original arguments)))
+    (cond
+     (failure
+      (when (and emacsvox-speak-messages (not inhibit-message))
+        (emacsvox--announce-new-message failure)))
+     ((if space (eq emacsvox-comint--expanding 'expanded) result)
+      (emacsvox-comint--present-feedback
+       (emacsvox-comint-facts
+        'command-input 'object-changed 'completion
+        '(:command-input-origin completion))
+       'edit 'complete #'emacsvox-speak-region
+       (comint-line-beginning-position) (point))))
+    result))
+
+(defun emacsvox-comint--expand-history (original &rest arguments)
+  "Use the result of ORIGINAL with ARGUMENTS even on equal-length edits."
+  (cond
+   ((eq emacsvox-comint--expanding 'pending)
+    (let ((result (apply original arguments)))
+      (when result
+        ;; Suppress typing echo for the space after the expanded input.
+        (setq emacsvox-comint--expanding 'expanded
+              emacsvox-word-echo nil emacsvox-character-echo nil))
+      result))
+   ((ems-interactive-p 'comint-replace-by-expanded-history)
+    (emacsvox-comint--expansion-feedback original arguments nil))
+   (t (apply original arguments))))
+
+(advice-add 'comint-replace-by-expanded-history :around
+            #'emacsvox-comint--expand-history '((name . emacsvox)))
+
 (defun emacsvox--advice-comint-magic-space-around
     (original argument)
   "Call ORIGINAL once with ARGUMENT, then speak its interactive result."
-  (let ((interactive-p (ems-interactive-p 'comint-magic-space)))
-    (if (not interactive-p)
-        (funcall original argument)
-      (ems-with-messages-silenced
-       (let ((origin (point))
-             (count (or argument 1)))
-         (let ((result (funcall original argument)))
-           (if (= (point) (+ origin count))
-               (save-excursion
-                 (forward-word -1)
-                 (emacsvox-comint--call-with-aural-presentation
-                  (emacsvox-comint-facts
-                   'command-input 'object-changed 'completion
-                   '(:command-input-origin current))
-                  'edit #'emacsvox-speak-word))
-             (emacsvox-comint--present-feedback
-              (emacsvox-comint-facts
-               'command-input 'object-changed 'completion
-               '(:command-input-origin completion))
-              'edit 'complete #'emacsvox-speak-region
-              (comint-line-beginning-position) (point)))
-           result))))))
+  (if (ems-interactive-p 'comint-magic-space)
+      (emacsvox-comint--expansion-feedback original (list argument) t)
+    (funcall original argument)))
 
 (advice-add
  'comint-magic-space :around
