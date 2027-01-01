@@ -49,6 +49,7 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-we)
 (require 'gweb)
+(require 'url-parse)
 
 (defconst ems--google-filter
   '("main")
@@ -367,11 +368,13 @@ current page."
 (defun emacsvox-google-on-this-site ()
   "Perform a google search restricted to the current WWW site."
   (interactive)
-  (emacsvox-websearch-google
-   (format "site:%s %s"
-           (aref
-            (url-generic-parse-url (eww-current-url)) 3)
-           (read-from-minibuffer "Search this site for: "))))
+  (when-let* ((url (eww-current-url))
+              (host (url-host (url-generic-parse-url url)))
+              ((not (string-empty-p host))))
+    (let ((minibuffer-allow-text-properties t))
+      (emacsvox-websearch-google
+       (g-url-encode
+        (concat "site:" host " " (read-from-minibuffer "Search this site for: ")))))))
 
 (defvar emacsvox-google-related-uri
   "http://www.google.com/search?hl=en&num=25&q=related:")

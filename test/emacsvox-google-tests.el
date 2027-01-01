@@ -494,5 +494,25 @@ Return the protocol writes and semantic plans for the result."
         (should (equal received '(3 fruit)))
         (should-not emacsvox-eww-post-hook)))))
 
+(ert-deftest emacsvox-google-site-search-uses-only-the-host ()
+  "Keep credentials, paths and fragments out of a site search."
+  (require 'emacsvox-websearch)
+  (let ((term (propertize "Pears + 日&#" 'secret t))
+        requests)
+    (dolist (url '("https://example.invalid/path?x=1#part"
+                   "https://reader:sample@example.invalid:8443/text"
+                   "file:///tmp/page.html" nil))
+      (cl-letf (((symbol-function 'eww-current-url) (lambda () url))
+                ((symbol-function 'read-from-minibuffer) (lambda (&rest _) term))
+                ((symbol-function 'emacsvox-websearch-google)
+                 (lambda (query) (push query requests))))
+        (call-interactively #'emacsvox-google-on-this-site)))
+    (should (= 2 (length requests)))
+    (dolist (request requests)
+      (should (equal "site:example.invalid Pears + 日&#"
+                     (g--decode-url-value (subst-char-in-string ?+ ?\s request))))
+      (should-not (string-match-p "[&#]" request))
+      (should (emacsvox-aural--marked-string-p request)))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here
