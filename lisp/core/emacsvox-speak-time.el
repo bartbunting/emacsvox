@@ -184,11 +184,24 @@ With two, also set the time zone for Emacs."
                    (when-let* ((span (bounds-of-thing-at-point 'number)))
                      (buffer-substring (car span) (cdr span)))))
 
+(defun emacsvox-speak-time--conversion (text)
+  "Display and return TEXT, reading it once for an interactive conversion."
+  (let ((emacsvox-speak-messages nil))
+    (message "%s" text))
+  (when (and (fboundp 'ems-interactive-p)
+             (or (ems-interactive-p 'emacsvox-speak-seconds-since-epoch)
+                 (ems-interactive-p 'emacsvox-speak-milliseconds-since-epoch)
+                 (ems-interactive-p 'emacsvox-speak-microseconds-since-epoch)
+                 (ems-interactive-p 'emacsvox-speak-date-as-seconds)))
+    (emacsvox-aural-submit text :module 'core :occasion 'inspection
+                           :facts '(:role field :field-kind summary)))
+  text)
+
 (defun emacsvox-speak-seconds-since-epoch (seconds)
   "Read the date and time SECONDS after the Unix epoch."
   (interactive
    (list (emacsvox-speak-time--read-number "Seconds: ")))
-  (message "%s" (format-time-string emacsvox-speak-time-format seconds)))
+  (emacsvox-speak-time--conversion (format-time-string emacsvox-speak-time-format seconds)))
 
 (defun emacsvox-speak-time--seconds (ticks frequency)
   "Convert TICKS at FREQUENCY to seconds, keeping exact fractions."
@@ -215,7 +228,7 @@ Enter a date and optional time.  A date alone means local midnight."
   (let* ((result (float-time (date-to-time time)))
          (text (number-to-string result)))
     (kill-new text)
-    (message "%s" text)
+    (emacsvox-speak-time--conversion text)
     result))
 
 ;;;   speak message at time

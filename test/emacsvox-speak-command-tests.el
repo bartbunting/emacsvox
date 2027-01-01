@@ -300,6 +300,29 @@
       (emacsvox-speak-microseconds-since-epoch 3000000)
       (should (equal seconds '(3 2))))))
 
+(ert-deftest emacsvox-speak-epoch-reports-interactive-results-once ()
+  "Read the requested conversion once even with automatic message speech off."
+  (require 'emacsvox-test-speech)
+  (let* ((kill-ring nil) (kill-ring-yank-pointer nil)
+         (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (emacsvox-speak-time-format "Moment %s")
+         (inhibit-message nil))
+    (dolist (messages '(nil t))
+      (let ((emacsvox-speak-messages messages))
+        (pcase-dolist
+            (`(,command ,value ,expected)
+             '((emacsvox-speak-seconds-since-epoch 123 "Moment 123")
+               (emacsvox-speak-milliseconds-since-epoch 123000 "Moment 123")
+               (emacsvox-speak-microseconds-since-epoch 123000000 "Moment 123")
+               (emacsvox-speak-date-as-seconds "1970-01-01 00:02:03 +0000" "123.0")))
+          (let ((speech (emacsvox-test--command-output
+                         (lambda () (interactive)
+                           (funcall-interactively command value)) nil 2))
+                (quiet (emacsvox-test--command-output
+                        (lambda () (interactive) (funcall command value)))))
+            (should (length= (split-string (car speech) (regexp-quote expected)) 3))
+            (should-not (string-search expected (car quiet)))))))))
+
 (ert-deftest emacsvox-speak-epoch-offers-the-full-number ()
   "Keep a leading minus sign and both sides of the decimal point in the prompt."
   (dolist (call '(emacsvox-speak-seconds-since-epoch
