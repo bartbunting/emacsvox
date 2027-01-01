@@ -14372,7 +14372,7 @@ Now, some specialized searches, e.g. blog search are tbm=
 @findex emacsvox-google-extract-from-cache
 
 @format
-Extract current  page from the Google cache.
+Request the Google cache entry for the web link at point.
 @end format
 @end deffn
 
@@ -14381,9 +14381,8 @@ Extract current  page from the Google cache.
 @findex emacsvox-google-knowledge-search
 
 @format
-Perform a Google Knowledge Graph search.
-Optional interactive prefix arg ‘limit’ prompts for number of
-results, default is 1.
+Search Google Knowledge Graph for QUERY, requesting up to LIMIT results.
+The default is five.  With a prefix argument, prompt for the limit.
 
 (fn QUERY &optional LIMIT)
 @end format
@@ -14412,7 +14411,7 @@ Open Google link under point.
 @findex emacsvox-google-search-after
 
 @format
-Google from calendar --- add after:date-at-point.
+Search Google for results after the date at point in Calendar.
 @end format
 @end deffn
 
@@ -14421,7 +14420,7 @@ Google from calendar --- add after:date-at-point.
 @findex emacsvox-google-search-before
 
 @format
-Google from calendar --- add before:date-at-point.
+Search Google for results before the date at point in Calendar.
 @end format
 @end deffn
 
@@ -14457,7 +14456,7 @@ Sign out to Google.
 @findex emacsvox-google-similar-to-this-page
 
 @format
-Ask Google to find documents similar to this one.
+Ask Google to find web pages similar to URL.
 
 (fn URL)
 @end format
@@ -14484,8 +14483,7 @@ Command to change values in the toolbelt and execute the query.
 @findex emacsvox-google-tts-line
 
 @format
-TTS line using network TTS.
-Use default voice for buffer.
+Read the current line with Google Network TTS in language LANG.
 
 (fn &optional LANG)
 @end format
@@ -14503,8 +14501,7 @@ Use default voice for buffer.
 @findex emacsvox-google-tts-next-line
 
 @format
-TTS next line using network TTS.
-Use default voice for buffer.
+Read the next line containing a word with Google Network TTS.
 @end format
 @end deffn
 
@@ -14520,8 +14517,7 @@ Use default voice for buffer.
 @findex emacsvox-google-tts-previous-line
 
 @format
-TTS previous line using network TTS.
-Use default voice for buffer.
+Read the previous line containing a word with Google Network TTS.
 @end format
 @end deffn
 
@@ -14537,7 +14533,8 @@ Use default voice for buffer.
 @findex emacsvox-google-tts-region
 
 @format
-Speak region using Google Network TTS.
+Speak the visible region from START to END using Google Network TTS.
+With a prefix argument ASK-LANG, prompt for the language.
 
 (fn START END &optional ASK-LANG)
 @end format
@@ -14555,9 +14552,9 @@ Speak region using Google Network TTS.
 @findex emacsvox-google-tts-speak
 
 @format
-Google Network TTS.
-Optional interactive prefix arg ‘lang’ specifies  language identifier
-which becomes buffer-local.
+Start Google Network TTS for TEXT in language LANG and copy the URL.
+With a prefix argument, ask for the language and use it in this buffer.
+Stop before sending or copying a request that contains protected text.
 
 (fn TEXT &optional LANG)
 @end format
@@ -14577,8 +14574,7 @@ Show my public IP
 @findex emacsvox-google-who-links-to-this-page
 
 @format
-Perform a google search to locate documents that link to the
-current page.
+Search Google for links to the current web page.
 @end format
 @end deffn
 
@@ -14592,7 +14588,7 @@ current page.
 @findex emacsvox-google-yt-feed
 
 @format
-Turn YT Channel or Playlist url into an RSS feed and open it.
+Open the YouTube channel or playlist feed for URL and copy its address.
 
 (fn URL)
 @end format
@@ -30607,7 +30603,7 @@ Implements the Google Maps API
 @findex gmaps
 
 @format
-Google Maps Interaction.
+Open Google Maps in its own buffer, keeping unrelated drafts intact.
 
 This function has :after advice: ‘emacsvox--advice-gmaps-after’.
 
@@ -30634,6 +30630,8 @@ This function has :after advice: ‘emacsvox--advice-gmaps-bicycling-directions-
 
 @format
 Display  directions obtained from Google Maps.
+
+This function has :after advice: ‘emacsvox--advice-gmaps-directions-after’.
 
 (fn ORIGIN DESTINATION MODE)
 @end format
@@ -30772,7 +30770,7 @@ Optional interactive prefix arg prompts for all filter fields.
 @findex gmaps-set-current-location
 
 @format
- Set current location.
+Set the current map’s location to ADDRESS.
 
 This function has :after advice: ‘emacsvox--advice-gmaps-set-current-location-after’.
 

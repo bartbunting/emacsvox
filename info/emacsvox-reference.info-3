@@ -7845,7 +7845,7 @@ Implements the Google Maps API
 
  -- Command: gmaps
 
-     Google Maps Interaction.
+     Open Google Maps in its own buffer, keeping unrelated drafts intact.
 
      This function has :after advice: ‘emacsvox-advice-gmaps-after’.
 
@@ -7868,6 +7868,8 @@ Implements the Google Maps API
  -- Command: gmaps-directions (origin destination mode)
 
      Display  directions obtained from Google Maps.
+
+     This function has :after advice: ‘emacsvox-advice-gmaps-directions-after’.
 
      (fn ORIGIN DESTINATION MODE)
 
@@ -7985,7 +7987,7 @@ Implements the Google Maps API
 
  -- Command: gmaps-set-current-location (address)
 
-      Set current location.
+     Set the current map’s location to ADDRESS.
 
      This function has :after advice: ‘emacsvox-advice-gmaps-set-current-location-after’.
 
@@ -9122,27 +9124,3 @@ File: emacsvox-reference.info,  Node: swiftmac-voices,  Next: tetris,  Prev: sox
 
 This module defines the various voices used in voice-lock mode by
 SwiftMac.
-
-
-File: emacsvox-reference.info,  Node: tetris,  Next: tts-lifecycle,  Prev: swiftmac-voices,  Up: Emacsvox Commands And Options
-
-2.524 tetris
-============
-
-
-File: emacsvox-reference.info,  Node: tts-lifecycle,  Next: tts-queue-state,  Prev: tetris,  Up: Emacsvox Commands And Options
-
-2.525 tts-lifecycle
-===================
-
-Keep speech preparation, dispatch tracking, output observation,
-interruption and retirement together.  These operations share process
-generations, cancellation epochs, queue guards and callback ownership.
-
-   The existing handoff with aural transport is retained: transport
-captures packets and binds semantic owners; this module reserves, sends,
-publishes and retires dispatches.  The public 'tts-speak' entry point
-still owns speech configuration, process creation, text preparation and
-notification commands.  Load through 'tts-speak'.  Loading definitions
-does not start speech or install process filters; the existing runtime
-entry points do that.

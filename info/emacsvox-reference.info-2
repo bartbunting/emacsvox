@@ -4086,16 +4086,15 @@ e.g.  blog search are tbm=
 
  -- Command: emacsvox-google-extract-from-cache
 
-     Extract current  page from the Google cache.
+     Request the Google cache entry for the web link at point.
 
 2.191.1.2 emacsvox-google-knowledge-search
 ..........................................
 
  -- Command: emacsvox-google-knowledge-search (query &optional limit)
 
-     Perform a Google Knowledge Graph search.
-     Optional interactive prefix arg ‘limit’ prompts for number of
-     results, default is 1.
+     Search Google Knowledge Graph for QUERY, requesting up to LIMIT results.
+     The default is five.  With a prefix argument, prompt for the limit.
 
      (fn QUERY &optional LIMIT)
 
@@ -4118,14 +4117,14 @@ e.g.  blog search are tbm=
 
  -- Command: emacsvox-google-search-after
 
-     Google from calendar -- add after:date-at-point.
+     Search Google for results after the date at point in Calendar.
 
 2.191.1.6 emacsvox-google-search-before
 .......................................
 
  -- Command: emacsvox-google-search-before
 
-     Google from calendar -- add before:date-at-point.
+     Search Google for results before the date at point in Calendar.
 
 2.191.1.7 emacsvox-google-show-toolbelt
 .......................................
@@ -4153,7 +4152,7 @@ e.g.  blog search are tbm=
 
  -- Command: emacsvox-google-similar-to-this-page (url)
 
-     Ask Google to find documents similar to this one.
+     Ask Google to find web pages similar to URL.
 
      (fn URL)
 
@@ -4171,8 +4170,7 @@ e.g.  blog search are tbm=
      ‘C-. g l’
      ‘C-x @ s g l’
 
-     TTS line using network TTS.
-     Use default voice for buffer.
+     Read the current line with Google Network TTS in language LANG.
 
      (fn &optional LANG)
 
@@ -4183,8 +4181,7 @@ e.g.  blog search are tbm=
      ‘C-. g n’
      ‘C-x @ s g n’
 
-     TTS next line using network TTS.
-     Use default voice for buffer.
+     Read the next line containing a word with Google Network TTS.
 
 2.191.1.14 emacsvox-google-tts-previous-line
 ............................................
@@ -4193,8 +4190,7 @@ e.g.  blog search are tbm=
      ‘C-. g p’
      ‘C-x @ s g p’
 
-     TTS previous line using network TTS.
-     Use default voice for buffer.
+     Read the previous line containing a word with Google Network TTS.
 
 2.191.1.15 emacsvox-google-tts-region
 .....................................
@@ -4203,7 +4199,8 @@ e.g.  blog search are tbm=
      ‘C-. g r’
      ‘C-x @ s g r’
 
-     Speak region using Google Network TTS.
+     Speak the visible region from START to END using Google Network TTS.
+     With a prefix argument ASK-LANG, prompt for the language.
 
      (fn START END &optional ASK-LANG)
 
@@ -4214,9 +4211,9 @@ e.g.  blog search are tbm=
      ‘C-. g s’
      ‘C-x @ s g s’
 
-     Google Network TTS.
-     Optional interactive prefix arg ‘lang’ specifies  language identifier
-     which becomes buffer-local.
+     Start Google Network TTS for TEXT in language LANG and copy the URL.
+     With a prefix argument, ask for the language and use it in this buffer.
+     Stop before sending or copying a request that contains protected text.
 
      (fn TEXT &optional LANG)
 
@@ -4232,8 +4229,7 @@ e.g.  blog search are tbm=
 
  -- Command: emacsvox-google-who-links-to-this-page
 
-     Perform a google search to locate documents that link to the
-     current page.
+     Search Google for links to the current web page.
 
 2.191.1.19 emacsvox-google-yt-feed
 ..................................
@@ -4241,7 +4237,7 @@ e.g.  blog search are tbm=
  -- Command: emacsvox-google-yt-feed (url)
      ‘C-' y’
 
-     Turn YT Channel or Playlist url into an RSS feed and open it.
+     Open the YouTube channel or playlist feed for URL and copy its address.
 
      (fn URL)
 
