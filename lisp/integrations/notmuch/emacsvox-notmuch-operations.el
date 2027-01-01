@@ -63,6 +63,8 @@
 (declare-function notmuch-tree-get-message-properties "notmuch-tree" ())
 (declare-function notmuch-tree-thread-mapcar "notmuch-tree" (function))
 (declare-function emacsvox-notmuch--tree-summary "emacsvox-notmuch" (message &optional state))
+(declare-function emacsvox-notmuch--tree-entry "emacsvox-notmuch" (&optional feedback))
+(declare-function emacsvox-speak--destination-text "emacsvox-speak-status" ())
 (declare-function notmuch-search-find-thread-id "notmuch" (&optional bare))
 (declare-function message-narrow-to-headers-or-head "message" ())
 (declare-function message-tokenize-header "message" (header &optional separator))
@@ -679,6 +681,7 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
      :id
      (ignore-errors
        (pcase mode
+         ('notmuch-tree-mode (notmuch-tree-get-message-id t))
          ('notmuch-show-mode
           (plist-get (notmuch-show-get-message-properties) :id))
          ('notmuch-search-mode
@@ -719,15 +722,17 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
     'unchanged)))
 
 (defun emacsvox-notmuch--archive-feedback
-    (object unarchive outcome moved)
+    (object unarchive outcome moved &optional tree-kind)
   "Report OUTCOME for archiving OBJECT and any destination MOVED to.
-When UNARCHIVE is non-nil, report the reverse operation."
+When UNARCHIVE is non-nil, report the reverse operation.
+TREE-KIND identifies a source Tree or unthreaded list, even after exit."
   (let* ((show-message-p (eq major-mode 'notmuch-show-mode))
          (part (and moved show-message-p (emacsvox-notmuch--move-to-message-body)))
          (item
           (and
            (or (eq outcome 'changed) moved)
            (pcase major-mode
+             ('notmuch-tree-mode (notmuch-tree-get-message-properties))
              ('notmuch-show-mode
               (notmuch-show-get-message-properties))
              ('notmuch-search-mode
@@ -745,22 +750,25 @@ When UNARCHIVE is non-nil, report the reverse operation."
          (item-summary
           (and
            item
-           (if show-message-p
-               (emacsvox-notmuch-format-show-message item)
-             (emacsvox-notmuch-format-search-result item))))
+           (pcase major-mode
+             ('notmuch-tree-mode (emacsvox-notmuch--tree-summary item))
+             ('notmuch-show-mode (emacsvox-notmuch-format-show-message item))
+             (_ (emacsvox-notmuch-format-search-result item)))))
          (destination-summary
           (or
            item-summary
            (and moved
-                (if (eq major-mode 'notmuch-search-mode)
-                    "End of search results"
-                  (emacsvox-notmuch--view-summary)))))
+                (cond ((memq major-mode '(notmuch-search-mode notmuch-tree-mode))
+                       "End of search results")
+                      (tree-kind (emacsvox-speak--destination-text))
+                      (t (emacsvox-notmuch--view-summary))))))
          (facts
           (append
            (if (eq object 'thread)
                '(:role message-thread)
              '(:role message))
            '(:mail-action-kind archive)
+           (when tree-kind (list :mail-view-kind tree-kind))
            (and (eq outcome 'changed)
                 '(:events (operation-completed)))))
          (actions
@@ -787,10 +795,10 @@ When UNARCHIVE is non-nil, report the reverse operation."
        facts 'state-change actions))))
 
 (defun emacsvox-notmuch--archive-state-around
-    (target object original arguments all-show-messages observe-state)
+    (target object original arguments all-messages observe-state)
   "Report the actual archive state change made by TARGET on OBJECT.
-Call ORIGINAL once with ARGUMENTS.  ALL-SHOW-MESSAGES means OBJECT spans the
-whole Show buffer.  When OBSERVE-STATE is non-nil, compare the targeted tags.
+Call ORIGINAL once with ARGUMENTS.  ALL-MESSAGES selects the displayed
+thread in Show or Tree.  When OBSERVE-STATE is non-nil, compare the tags.
 Nested archive commands contribute state to the outer interactive owner
 instead of producing their own feedback."
   (let* ((owner
@@ -815,7 +823,9 @@ instead of producing their own feedback."
               (and
                configured observe-state
                (emacsvox-notmuch--capture-tag-snapshot
-                target arguments all-show-messages)))
+                target arguments all-messages)))
+             (tree-kind (and owner (eq major-mode 'notmuch-tree-mode)
+                             (emacsvox-notmuch--view-kind)))
              (before-location
               (and owner (emacsvox-notmuch--archive-location)))
              (emacsvox-notmuch--archive-context context)
@@ -828,11 +838,16 @@ instead of producing their own feedback."
               (not (alist-get 'observed context))))
           (emacsvox-notmuch--record-archive-snapshot snapshot))
         (when (and owner (ems-interactive-p target))
-          (emacsvox-notmuch--archive-feedback
-           object (car arguments)
-           (emacsvox-notmuch--archive-outcome context)
-           (emacsvox-notmuch--archive-location-changed-p
-            before-location (emacsvox-notmuch--archive-location))))
+          (let* ((moved (emacsvox-notmuch--archive-location-changed-p
+                         before-location (emacsvox-notmuch--archive-location)))
+                 (feedback (apply-partially #'emacsvox-notmuch--archive-feedback
+                                            object (car arguments)
+                                            (emacsvox-notmuch--archive-outcome context)
+                                            moved tree-kind)))
+            (if (and tree-kind (eq major-mode 'notmuch-tree-mode)
+                     (not (eq (current-buffer) (plist-get before-location :buffer))))
+                (emacsvox-notmuch--tree-entry feedback)
+              (funcall feedback))))
         result))))
 
 (defun emacsvox--advice-notmuch-search-archive-thread-around

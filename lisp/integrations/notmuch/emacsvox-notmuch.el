@@ -1404,31 +1404,38 @@ before its separate error process closes the diagnostics buffer."
 (defvar-local emacsvox-notmuch--tree-entry-process nil
   "Notmuch process rendering the Tree view opened interactively.")
 
+(defvar-local emacsvox-notmuch--tree-entry-function nil
+  "Optional feedback for the command that opened the pending Tree view.")
+
 (defun emacsvox-notmuch--cancel-tree-entry ()
   "Stop waiting to announce the initially selected Tree row."
-  (setq emacsvox-notmuch--tree-entry-process nil)
+  (setq emacsvox-notmuch--tree-entry-process nil
+        emacsvox-notmuch--tree-entry-function nil)
   (remove-hook 'pre-command-hook #'emacsvox-notmuch--cancel-tree-entry t)
   (remove-hook 'notmuch-tree-process-exit-functions #'emacsvox-notmuch--finish-tree-entry t))
 
 (defun emacsvox-notmuch--finish-tree-entry (process)
   "Speak the initial Tree row after PROCESS renders the selected view."
   (when (eq process emacsvox-notmuch--tree-entry-process)
-    (emacsvox-notmuch--cancel-tree-entry)
-    (when (and (eq (process-status process) 'exit) (zerop (process-exit-status process))
-               (eq (current-buffer) (window-buffer (selected-window)))
-               (not (input-pending-p)))
-      (emacsvox-notmuch--tree-entry-feedback))))
+    (let ((feedback emacsvox-notmuch--tree-entry-function))
+      (emacsvox-notmuch--cancel-tree-entry)
+      (when (and (eq (process-status process) 'exit) (zerop (process-exit-status process))
+                 (eq (current-buffer) (window-buffer (selected-window)))
+                 (not (input-pending-p)))
+        (funcall (or feedback #'emacsvox-notmuch--tree-entry-feedback))))))
 
-(defun emacsvox-notmuch--tree-entry ()
-  "Read the selected message once the new thread or list is ready."
+(defun emacsvox-notmuch--tree-entry (&optional feedback)
+  "Read the selected message once the new thread or list is ready.
+Use FEEDBACK to combine an archive result with the selected message."
   (when (eq major-mode 'notmuch-tree-mode)
     (if-let* ((process (get-buffer-process (current-buffer))))
         (progn
-          (setq emacsvox-notmuch--tree-entry-process process)
+          (setq emacsvox-notmuch--tree-entry-process process
+                emacsvox-notmuch--tree-entry-function feedback)
           (add-hook 'notmuch-tree-process-exit-functions
                     #'emacsvox-notmuch--finish-tree-entry 90 t)
           (add-hook 'pre-command-hook #'emacsvox-notmuch--cancel-tree-entry nil t))
-      (emacsvox-notmuch--tree-entry-feedback))))
+      (funcall (or feedback #'emacsvox-notmuch--tree-entry-feedback)))))
 
 (emacsvox-notmuch--register-after-group
  '(notmuch-tree notmuch-tree-from-search-thread notmuch-tree-from-search-current-query
@@ -2636,7 +2643,7 @@ use the save result instead of the requested ACTION."
    :around emacsvox--advice-notmuch-show-mark-read-around)
  emacsvox-notmuch--advice)
 
-(defun emacsvox-notmuch--register-show-archive-group
+(defun emacsvox-notmuch--register-archive-group
     (targets object observe-state)
   "Register archive feedback for TARGETS operating on OBJECT.
 When OBSERVE-STATE is non-nil, each target directly changes tags."
@@ -2651,22 +2658,26 @@ When OBSERVE-STATE is non-nil, each target directly changes tags."
            ,observe-state)))
       (push (list target :around advice-function) emacsvox-notmuch--advice))))
 
-(emacsvox-notmuch--register-show-archive-group
- '(notmuch-show-archive-message)
+(emacsvox-notmuch--register-archive-group
+ '(notmuch-show-archive-message notmuch-tree-archive-message)
  'message t)
 
-(emacsvox-notmuch--register-show-archive-group
+(emacsvox-notmuch--register-archive-group
  '(notmuch-show-archive-message-then-next-or-exit
-   notmuch-show-archive-message-then-next-or-next-thread)
+   notmuch-show-archive-message-then-next-or-next-thread
+   notmuch-tree-archive-message-then-next
+   notmuch-tree-archive-message-then-next-or-exit)
  'message nil)
 
-(emacsvox-notmuch--register-show-archive-group
- '(notmuch-show-archive-thread)
+(emacsvox-notmuch--register-archive-group
+ '(notmuch-show-archive-thread notmuch-tree-archive-thread)
  'thread t)
 
-(emacsvox-notmuch--register-show-archive-group
+(emacsvox-notmuch--register-archive-group
  '(notmuch-show-archive-thread-then-next
-   notmuch-show-archive-thread-then-exit)
+   notmuch-show-archive-thread-then-exit
+   notmuch-tree-archive-thread-then-next
+   notmuch-tree-archive-thread-then-exit)
  'thread nil)
 
 (push
