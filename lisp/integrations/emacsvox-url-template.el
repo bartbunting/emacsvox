@@ -477,7 +477,7 @@ Press `y' on Episode links to play them with MPV."
  "Yahoo Finance"
  "https://finance.yahoo.com/quote/%s/"
  (list "Ticker:")
- 'emacsvox-eww-h2
+ #'emacsvox-eww-next-h2
  "Yahoo Finance Stock News")
 
 ;;; CNBC Quotes
@@ -489,6 +489,7 @@ Press `y' on Episode links to play them with MPV."
     (mapc
      #'(lambda (s) (flush-lines s (point-min) (point-max)))
      '("WATCHLIST" "^52 High" "^Last " "RT Quote " "^quote price arrow "
+       "^Price Quote Arrow Quote "
        "^Volume" "^$"))
     (goto-char (point-min))
     (forward-line 1)
@@ -524,7 +525,6 @@ Press `y' on Episode links to play them with MPV."
  #'(lambda (u)
      (emacsvox-we-extract-by-id "MainContentContainer" u )))
 
-(flush-lines "^Price Quote Arrow Quote " (point-min) (point-max))
 ;;; Seeking Alpha
 
 (emacsvox-url-template-define

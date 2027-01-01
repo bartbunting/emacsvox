@@ -712,5 +712,42 @@
         (when (buffer-live-p editor)
           (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))))))
 
+(ert-deftest emacsvox-we-template-cleanup-only-touches-the-result ()
+  "Loading templates must not filter a draft or fail in a read-only buffer."
+  (require 'emacsvox-url-template)
+  (require 'emacsvox-test-speech)
+  (let ((draft "Fruit\nPrice Quote Arrow Quote old\nMarket\n")
+        (emacsvox-url-template-table (make-hash-table :test #'equal)))
+    (with-temp-buffer
+      (insert draft)
+      (dolist (buffer-read-only '(nil t))
+        (load (symbol-file 'emacsvox-url-template-get 'defun) nil t t)
+        (should (equal draft (buffer-string)))))
+    (with-temp-buffer
+      (insert draft)
+      (let ((buffer-read-only t))
+        (emacsvox-test--command-output
+         (lambda () (interactive)
+           (funcall (emacsvox-url-template-post-action
+                     (emacsvox-url-template-get "CNBC Quotes")))))
+        (should (equal (buffer-string) "Fruit\nMarket\n"))))))
+
+(ert-deftest emacsvox-we-template-finance-finds-the-second-level-heading ()
+  "Use the ordinary EWW heading reader when the quote page arrives."
+  (require 'emacsvox-url-template)
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let ((eww-mode-hook nil) (inhibit-read-only t) (shr-use-fonts nil)
+          (emacsvox-eww-autospeak t) (emacsvox-eww-el-nav-history nil))
+      (eww-mode)
+      (shr-insert-document '(div nil (h1 nil "Fruit") (h2 nil "Market news")))
+      (goto-char (point-min))
+      (let ((out (emacsvox-test--command-output
+                  (lambda () (interactive)
+                    (funcall (emacsvox-url-template-post-action
+                              (emacsvox-url-template-get "Yahoo Finance")))))))
+        (should (looking-at "Market news"))
+        (should (string-search "Market news" (car out)))))))
+
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here
