@@ -747,13 +747,15 @@ When BODY-LINE is non-nil, speak it after the semantic message summary."
 
 (defun emacsvox-notmuch--part-control (part)
   "Find the control for PART when point is on its button or in its body."
-  (or (emacsvox-notmuch--part-button-on-row)
-      (when (eq (get-text-property (point) :notmuch-part) part)
-        (save-excursion
-          (goto-char (previous-single-property-change
-                      (1+ (point)) :notmuch-part nil (point-min)))
-          (skip-chars-forward " \t" (line-end-position))
-          (button-at (point))))))
+  (save-restriction
+    (widen)
+    (or (emacsvox-notmuch--part-button-on-row)
+        (when (eq (get-text-property (point) :notmuch-part) part)
+          (save-excursion
+            (goto-char (previous-single-property-change
+                        (1+ (point)) :notmuch-part nil (point-min)))
+            (skip-chars-forward " \t" (line-end-position))
+            (button-at (point)))))))
 
 (defun emacsvox-notmuch--part-for-feedback (part &optional button)
   "Keep marks from PART's BUTTON on a speech copy of its name and type."

@@ -2395,6 +2395,98 @@ Return the beginning of the inserted row."
     (emacsvox-test--check-live-only
      (emacsvox-test--command-output 'notmuch-show-next-button) "cherries")))
 
+(ert-deftest emacsvox-notmuch-part-save-and-overwrite-prompts-protect-the-name ()
+  "Use the actual default and decline both kinds of overwrite question."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (let* ((button (emacsvox-notmuch-test--insert-part-row 2))
+             (folder (make-temp-file "notmuch-save" t))
+             (mm-default-directory (file-name-as-directory folder))
+             (file (expand-file-name "report.pdf" folder))
+             (emacsvox-notmuch-automatic-field-character-limit 4)
+             (emacsvox-speak-messages t)
+             (inhibit-message nil)
+             (use-dialog-box nil) (use-file-dialog nil)
+             (last-nonmenu-event ?s))
+        (unwind-protect
+            (cl-letf (((symbol-function 'notmuch-show-current-part-handle)
+                       (lambda (&rest _)
+                         (let ((content (generate-new-buffer " *Attachment*")))
+                           (with-current-buffer content (insert "Contents"))
+                           (mm-make-handle content '("application/pdf") nil nil
+                                           '(attachment (filename . "report.pdf")))))))
+              (switch-to-buffer (current-buffer))
+              (goto-char (button-start button))
+              (search-forward "report")
+              (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+              (let* ((unread-command-events '(?\r ?\C-g))
+                     (out (emacsvox-test--command-output 'notmuch-show-save-part)))
+                (should (file-exists-p file))
+                (should (string-search "Saved" (car out)))
+                (emacsvox-test--check-live-only out "report"))
+              (write-region "Keep" nil file nil 'silent)
+              (dolist (short '(nil t))
+                (let* ((use-short-answers short) (y-or-n-p-use-read-key short)
+                       (unread-command-events
+                        (if short '(?\r ?n ?\C-g) '(?\r ?n ?o ?\r ?\C-g)))
+                       (out (emacsvox-test--command-output 'notmuch-show-save-part)))
+                  (emacsvox-test--check-live-only out "report")
+                  (should (string-search "overwrite" (car out)))
+                  (should-not (string-search "Saved" (car out)))
+                  (with-temp-buffer
+                    (insert-file-contents-literally file)
+                    (should (equal "Keep" (buffer-string)))))))
+          (delete-directory folder t))))))
+
+(ert-deftest emacsvox-notmuch-part-save-all-keeps-marked-names-on-questions ()
+  "Decline the first file and save the second under its rewritten name."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (let* ((folder (make-temp-file "notmuch-save" t))
+             (mm-default-directory (file-name-as-directory folder))
+             (emacsvox-speak-messages t) (inhibit-message nil)
+             (use-dialog-box nil) (use-file-dialog nil)
+             (last-nonmenu-event ?w) (y-or-n-p-use-read-key nil)
+             (mail (concat "MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=sample\n\n"
+                           "--sample\nContent-Type: text/plain\n"
+                           "Content-Disposition: attachment; filename=report.pdf\n\nOne\n"
+                           "--sample\nContent-Type: text/plain\n"
+                           "Content-Disposition: attachment; filename=-pear.txt\n\nTwo\n"
+                           "--sample--\n"))
+             (first (emacsvox-notmuch-test--insert-part-row 2))
+             (second (notmuch-show-insert-part-header 2 "text/plain" "text/plain" "-pear.txt"))
+             (message (list :headers-overlay (make-overlay (point-min) (point-min)))))
+        (unwind-protect
+            (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
+                       (lambda () message))
+                      ((symbol-function 'notmuch-show-message-extent)
+                       (lambda () (cons (point-min) (point-max))))
+                      ((symbol-function 'notmuch-show-get-message-id)
+                       (lambda (&rest _) "id:sample@example.test"))
+                      ((symbol-function 'notmuch--call-process)
+                       (lambda (&rest _) (insert mail) 0)))
+              (switch-to-buffer (current-buffer))
+              (put-text-property (button-start second) (button-end second)
+                                 :notmuch-part '(:filename "-pear.txt"))
+              (goto-char (button-start first))
+              (dolist (name '("report" "pear"))
+                (search-forward name)
+                (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+              (let* ((unread-command-events '(?n ?y ?\r ?\C-g))
+                     (out (emacsvox-test--command-output 'notmuch-show-save-attachments)))
+                (dolist (name '("report" "pear"))
+                  (emacsvox-test--check-live-only out name))
+                (should (string-search "1 attachment saved" (car out)))
+                (should-not (file-exists-p (expand-file-name "report.pdf" folder)))
+                (with-temp-buffer
+                  (insert-file-contents (expand-file-name "pear.txt" folder))
+                  (should (equal "Two" (string-trim (buffer-string)))))))
+          (delete-directory folder t))))))
+
 (ert-deftest emacsvox-notmuch-part-row-enter-toggles-from-whitespace ()
   "Arrow navigation and Enter toggle the part from either side of its control."
   (save-window-excursion

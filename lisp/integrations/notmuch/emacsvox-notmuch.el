@@ -1917,6 +1917,81 @@ BACKWARD means to start from the top of the current message."
 (push '(mm-save-part :filter-return emacsvox--advice-notmuch-part-save-result)
       emacsvox-notmuch--advice)
 
+(defun emacsvox-notmuch--marked-part-name (button)
+  "Return the full filename on BUTTON if it has a mark or mute."
+  (when (and button (eq (button-type button) 'notmuch-show-part-button-type))
+    (save-match-data
+      (save-excursion
+        (save-restriction
+          (widen)
+          (goto-char (button-start button))
+          (let ((case-fold-search nil) (search-spaces-regexp nil))
+            (when-let* ((name (plist-get (get-text-property (point) :notmuch-part) :filename))
+                        ((not (string-empty-p name)))
+                        ((search-forward name (button-end button) t)))
+              (emacsvox-notmuch--marked-copy (match-beginning 0) (point)))))))))
+
+(defun emacsvox-notmuch--marked-attachments (message)
+  "Collect marked names in the displayed MESSAGE before Notmuch rereads it."
+  (save-restriction
+    (widen)
+    (when-let* ((bounds (emacsvox-notmuch--show-body-bounds message)))
+      (save-excursion
+        (let (names)
+          (dolist (start (emacsvox-notmuch--marked-lines (car bounds) (cdr bounds)))
+            (goto-char start)
+            (skip-chars-forward " \t" (line-end-position))
+            (when-let* ((name (emacsvox-notmuch--marked-part-name (button-at (point)))))
+              (push name names)))
+          names)))))
+
+(defun emacsvox-notmuch--part-question (prompt names)
+  "Keep marks and mutes on copies of NAMES in a MIME question PROMPT."
+  (let (copy)
+    (dolist (name names)
+      (when (and name (not (string-empty-p name)))
+        (let ((pos 0))
+          (while (setq pos (string-search name prompt pos))
+            (unless copy (setq copy (copy-sequence prompt)))
+            (pcase-dolist (`(,start ,end ,props) (object-intervals name))
+              (emacsvox-notmuch--mark-label
+               copy (+ pos start) (+ pos end)
+               (plist-get props 'emacsvox-aural--password-source)
+               (emacsvox-aural-voice-inaudible-p (plist-get props 'personality))))
+            (cl-incf pos (length name))))))
+    (or copy prompt)))
+
+(defvar mm-file-name-rewrite-functions)
+
+(defun emacsvox-notmuch--part-prompts (original arguments names)
+  "Call ORIGINAL with ARGUMENTS, respecting marked attachment NAMES in prompts."
+  (if (not names)
+      (apply original arguments)
+    (let* ((short (symbol-function 'y-or-n-p))
+           (long (symbol-function 'yes-or-no-p))
+           (files (mapcar (lambda (name)
+                            (substring name (- (length (file-name-nondirectory name)))))
+                          names))
+           matching
+           ;; MIME first strips the directory and then rewrites the name.
+           ;; Keep the normal rewrite functions and their order.  Expanding
+           ;; the path before the overwrite question drops properties again.
+           (mm-file-name-rewrite-functions
+            (append (list (lambda (name)
+                            (setq matching (seq-filter (lambda (file) (equal file name)) files))
+                            (emacsvox-notmuch--part-question name matching)))
+                    mm-file-name-rewrite-functions
+                    (list (lambda (name)
+                            (when matching (push name names))
+                            name)))))
+      (cl-letf (((symbol-function 'y-or-n-p)
+                 (lambda (prompt)
+                   (funcall short (emacsvox-notmuch--part-question prompt names))))
+                ((symbol-function 'yes-or-no-p)
+                 (lambda (prompt)
+                   (funcall long (emacsvox-notmuch--part-question prompt names)))))
+        (apply original arguments)))))
+
 (defun emacsvox-notmuch--part-action-around
     (target action original arguments &optional button)
   "Confirm what TARGET did to the current part or BUTTON.
@@ -1925,16 +2000,18 @@ use the save result instead of the requested ACTION."
   (if (or emacsvox-notmuch--observe-part-save
           (not (eq ems--interactive-fn-name target)))
       (apply original arguments)
-    (let* ((part (if button (emacsvox-notmuch--part-at-point button)
-                   (emacsvox-notmuch--part-for-feedback
-                    (ignore-errors (notmuch-show-get-part-properties)))))
+    (let* ((raw (if button (get-text-property (button-start button) :notmuch-part)
+                  (ignore-errors (notmuch-show-get-part-properties))))
+           (control (or button (and raw (emacsvox-notmuch--part-control raw))))
+           (part (emacsvox-notmuch--part-for-feedback raw control))
+           (name (emacsvox-notmuch--marked-part-name control))
            (before (and button (button-get button :notmuch-part-hidden)))
            (save-result nil)
            ;; A button may call the view or save command interactively.
            ;; Keep the outer command responsible for one confirmation.
            (emacsvox-notmuch--observe-part-save
             (lambda (written) (setq save-result (if written 'save 'declined))))
-           (result (apply original arguments))
+           (result (emacsvox-notmuch--part-prompts original arguments (and name (list name))))
            (after (and button (button-get button :notmuch-part-hidden))))
       ;; On the button, consume the generic activation only when the
       ;; part supplies its own result.  A lazy part can lose its hidden
@@ -2076,7 +2153,8 @@ use the save result instead of the requested ACTION."
                        (or (> saved 0) (integerp emacsvox-notmuch--saving-attachments)))
                   (and outer (funcall outer args value)))))
            (result (condition-case err
-                       (apply original arguments)
+                       (emacsvox-notmuch--part-prompts
+                        original arguments (emacsvox-notmuch--marked-attachments message))
                      ((quit error) (emacsvox-notmuch--save-interrupted err saved)))))
       (when (or (> saved 0) (integerp emacsvox-notmuch--saving-attachments))
         (let* ((empty (and (zerop saved) (eq emacsvox-notmuch--saving-attachments 0)))
