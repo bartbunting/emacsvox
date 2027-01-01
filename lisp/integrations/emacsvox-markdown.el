@@ -1915,21 +1915,49 @@ ADDED distinguishes a new checkbox from a change to an existing one."
         'notification))))
  (push (list target :after advice-function) emacsvox-markdown--advice))
 
+(defvar emacsvox-markdown--completion nil
+  "Marker for the last change during interactive markup completion.")
+
+(defun emacsvox--advice-markdown-completion-change-around (original)
+  "Remember where ORIGINAL completed a heading or horizontal rule."
+  (if (not emacsvox-markdown--completion)
+      (funcall original)
+    (let ((tick (buffer-chars-modified-tick)))
+      (prog1 (funcall original)
+        (unless (= tick (buffer-chars-modified-tick))
+          (set-marker emacsvox-markdown--completion (point)))))))
+
+(dolist (target '(markdown-complete-atx markdown-complete-setext markdown-complete-hr))
+  (push (list target :around #'emacsvox--advice-markdown-completion-change-around)
+        emacsvox-markdown--advice))
+
+(defun emacsvox-markdown--complete (target original arguments)
+  "Read the last change ORIGINAL made with ARGUMENTS for interactive TARGET."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    ;; Region completion scans to the end after the last edit.  Each
+    ;; heading formatter leaves point on its title, even for Setext.
+    (let ((emacsvox-markdown--completion (make-marker)))
+      (unwind-protect
+          (prog1 (apply original arguments)
+            (when (eq (marker-buffer emacsvox-markdown--completion) (current-buffer))
+              (save-excursion
+                (goto-char emacsvox-markdown--completion)
+                (emacsvox-markdown--present-current-line
+                 (emacsvox-markdown-facts-at-point 'markdown-completion-completed)
+                 'edit))))
+        (set-marker emacsvox-markdown--completion nil)))))
+
 (cl-loop
- for target in
- '(markdown-complete-region markdown-complete-buffer
-   markdown-complete-at-point markdown-complete)
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
+ for target in '(markdown-complete-region markdown-complete-buffer
+                 markdown-complete-at-point markdown-complete)
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
- `(defun ,advice-function (&rest _)
-     "Present completed Markdown content."
-     (when (ems-interactive-p ',target)
-       (emacsvox-markdown--present-current-line
-        (emacsvox-markdown-facts-at-point
-         'markdown-completion-completed)
-        'edit))))
- (push (list target :after advice-function) emacsvox-markdown--advice))
+  `(defun ,advice-function (original &rest arguments)
+     "Present the changed Markdown content from ORIGINAL and ARGUMENTS."
+     (emacsvox-markdown--complete ',target original arguments)))
+ (push (list target :around advice-function) emacsvox-markdown--advice))
 
 (defconst emacsvox-markdown--removed-targets
   '(markdown-beginning-of-block

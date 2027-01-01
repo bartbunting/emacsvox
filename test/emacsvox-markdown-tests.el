@@ -3432,5 +3432,47 @@
           (when (get-buffer markdown-output-buffer-name)
             (kill-buffer markdown-output-buffer-name)))))))
 
+(ert-deftest emacsvox-markdown-complete-reads-the-edited-heading ()
+  "Announce the changed title once, keeping Markdown's final point."
+  (dolist (command '(markdown-complete-buffer markdown-complete-region
+                     markdown-complete-at-point markdown-complete))
+    (dolist (heading '("#   Public PrivateWord Mute After"
+                       "Public  PrivateWord Mute After\n---"))
+      (with-temp-buffer
+        (markdown-mode)
+        (setq-local voice-lock-mode t)
+        (let ((markdown-asymmetric-header nil) (transient-mark-mode t)
+              (region (memq command '(markdown-complete-region markdown-complete))))
+          (insert heading "\n\nUnrelated")
+          (emacsvox-markdown-test--protect "PrivateWord" 'overlay)
+          (goto-char (point-min))
+          (search-forward "Mute")
+          (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+          (goto-char 3)
+          (when region (goto-char 1) (push-mark (point-max) t t))
+          (let ((out (emacsvox-markdown-test--command command)))
+            (should (= 1 (length (cadr out))))
+            (should (string-search "complete" (car out)))
+            (emacsvox-test--check-live-only out "PrivateWord")
+            (should-not (string-search "Mute" (car out)))
+            (should-not (string-search "Unrelated" (car out)))
+            (when (or region (eq command 'markdown-complete-buffer))
+              (ert-info ((format "%s with %s" command heading))
+                (should (= (point) (point-max)))))))))))
+
+(ert-deftest emacsvox-markdown-complete-does-not-claim-unchanged-text ()
+  "A rule can be completed once.  A second pass has no edit to announce."
+  (with-temp-buffer
+    (markdown-mode)
+    (let ((markdown-hr-strings '("--------")))
+      (insert "Title\n\n----\n\nUnrelated")
+      (let ((out (emacsvox-markdown-test--command 'markdown-complete-buffer)))
+        (should (string-search "--------" (buffer-string)))
+        (should (= 1 (length (cadr out))))
+        (should-not (string-search "Unrelated" (car out))))
+      (should-not (cadr (emacsvox-markdown-test--command 'markdown-complete-buffer)))
+      (goto-char (point-min))
+      (should-error (call-interactively #'markdown-complete-at-point) :type 'user-error))))
+
 (provide 'emacsvox-markdown-tests)
 ;;; emacsvox-markdown-tests.el ends here
