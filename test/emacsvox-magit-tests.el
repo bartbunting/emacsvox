@@ -2843,6 +2843,75 @@
                 (accept-process-output nil 0.05)))
             (magit-blame-quit)))))))
 
+(ert-deftest emacsvox-magit-refresh-keeps-log-subject-on-the-same-commit ()
+  "Moving the branch changes the decorations and the position of the subject."
+  (emacsvox-magit-test--with-visit
+    (let ((magit-log-auto-show nil))
+      (switch-to-buffer (magit-log-setup-buffer '("HEAD") nil nil))
+      (goto-char (point-min))
+      (search-forward "Second harvest")
+      (overlay-put (make-overlay (- (point) 7) (point)) 'secret t)
+      (beginning-of-line)
+      (emacsvox-magit-test--git "commit" "--allow-empty" "-qm" "Another harvest")
+      (emacsvox-test--check-live-only (emacsvox-test--command-output 'magit-refresh) "harvest")
+      (should (string-search "Second" (emacsvox-magit--line-content)))
+      (should-not (buffer-modified-p))
+      (emacsvox-test--check-live-only (emacsvox-test--command-output 'magit-refresh) "harvest")
+      (goto-char (point-min))
+      (search-forward "Another harvest")
+      (should (string-search "Another harvest"
+                             (nth 2 (emacsvox-test--command-output 'move-beginning-of-line)))))))
+
+(ert-deftest emacsvox-magit-refresh-keeps-revision-diff-and-ref-marks ()
+  "Refresh each view and read the same row again after Magit recreates it."
+  (emacsvox-magit-test--with-visit
+    (cl-labels ((check (word)
+                  (goto-char (point-min))
+                  (search-forward word)
+                  (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+                  (beginning-of-line)
+                  (emacsvox-test--check-live-only
+                   (emacsvox-test--command-output 'magit-refresh) word)
+                  (should-not (buffer-modified-p))
+                  (end-of-line)
+                  (emacsvox-test--check-live-only
+                   (emacsvox-test--command-output 'move-beginning-of-line) word)))
+      (magit-show-commit "HEAD")
+      (set-buffer (window-buffer))
+      (should (derived-mode-p 'magit-revision-mode))
+      (check "First")
+      (check "Second")
+      (switch-to-buffer status)
+      (magit-diff-unstaged)
+      (set-buffer (window-buffer))
+      (should (derived-mode-p 'magit-diff-mode))
+      (check "Pears")
+      (emacsvox-magit-test--git "branch" "Grape")
+      (switch-to-buffer (magit-refs-setup-buffer "HEAD" nil))
+      (check "Grape"))))
+
+(ert-deftest emacsvox-magit-refresh-keeps-concealed-and-muted-words-out-of-speech ()
+  "Respect private, muted and concealed words sharing a single changed line."
+  (emacsvox-magit-test--with-visit
+    (magit-diff-unstaged)
+    (set-buffer (window-buffer))
+    (let ((voice-lock-mode t))
+      (goto-char (point-min))
+      (search-forward "Red")
+      (with-silent-modifications
+        (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (search-forward "harvest")
+        (put-text-property (match-beginning 0) (point)
+                           'emacsvox-aural--password-source 'concealed-text))
+      (beginning-of-line)
+      (dolist (command '(magit-refresh magit-refresh-all))
+        (let ((out (emacsvox-test--command-output command)))
+          (emacsvox-test--check-live-only out "Pears")
+          (should-not (string-search "Red" (car out)))
+          (should-not (string-search "harvest" (car out))))))))
+
 (ert-deftest emacsvox-magit-real-staging-and-unstaging-identify-files ()
   (emacsvox-magit-test--with-repository
     (write-region "modified\n" nil "sample.txt" nil 'silent)
