@@ -4208,6 +4208,30 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
+(ert-deftest emacsvox-org-table-blank-field-respects-the-selected-rectangle ()
+  "Clear the selected cells and leave the rest of the table and clipboard alone."
+  (dolist (active '(nil t))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let ((transient-mark-mode t) (org-table-clip '(("Old"))))
+        (insert "|       | ColG | ColV |\n|-------+------+------|\n"
+                "| Apple | 1234 | 6881 |\n| Pears | 3467 | 2900 |\n")
+        (goto-char (point-min))
+        (search-forward "1234")
+        (backward-char)
+        (when active
+          (push-mark (point) t t)
+          (search-forward "2900")
+          (backward-char))
+        (let ((out (emacsvox-test--command-output #'org-table-blank-field)))
+          (should (equal (org-table-to-lisp)
+                         (list '("" "ColG" "ColV") 'hline
+                               (list "Apple" "" (if active "" "6881"))
+                               (if active '("Pears" "" "") '("Pears" "3467" "2900")))))
+          (should (equal org-table-clip '(("Old"))))
+          (should (length= (cadr out) 1))
+          (should (string-search "/delete-object." (car out))))))))
+
 (ert-deftest emacsvox-org-table-formula-reports-resulting-cell ()
   "Formula evaluation submits the resulting cell and coordinates once."
   (with-temp-buffer

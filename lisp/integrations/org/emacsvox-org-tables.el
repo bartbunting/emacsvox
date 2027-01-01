@@ -269,8 +269,9 @@ Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
     (let ((emacsvox-speak-messages nil))
       (prog1
           ;; Copy Down visits the old cell before replacing its contents.
+          ;; Blank Field only clears a selection on an interactive call.
           (let ((emacsvox-org-table-after-movement-function #'ignore))
-            (apply original arguments))
+            (apply #'funcall-interactively original arguments))
         (emacsvox-org--present-table-change action icon)))))
 
 (defun emacsvox-org--inspect-table (target original arguments fallback)
