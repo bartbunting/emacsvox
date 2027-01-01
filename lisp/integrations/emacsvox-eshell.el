@@ -58,9 +58,12 @@
 ;;;   setup various EShell hooks
 
 ;; Play an auditory icon as you display the prompt
+(defvar-local emacsvox-eshell--started-output nil
+  "Non-nil after beginning speech for the current Eshell result.")
+
 (defun emacsvox-eshell-prompt-function ()
   "Play auditory icon for prompt."
-  
+  (setq emacsvox-eshell--started-output nil)
   (cond
    ((= 0 eshell-last-command-status)
     (emacsvox-icon 'item))
@@ -86,7 +89,15 @@ the final generic output-filter pass cannot repeat already presented text."
   ;; retain an explicit guard in case a user adds this function buffer-locally.
   ;; The EAT screen observer owns that rendered output transaction.
   (unless (emacsvox-eshell--eat-owns-output-p)
-    (emacsvox-speak-region eshell-last-input-end eshell-last-output-end)))
+    ;; Eshell also runs the filter for the prompt.  The last input may
+    ;; still refer to an earlier command after an empty Return.
+    (let ((start (max (point-min) eshell-last-output-start))
+          (end (min (point-max) eshell-last-output-end))
+          (tts-stop-immediately (and tts-stop-immediately
+                                     (not emacsvox-eshell--started-output))))
+      (when (< start end)
+        (emacsvox-speak-region start end)
+        (setq emacsvox-eshell--started-output t)))))
 
 (add-hook 
  'eshell-output-filter-functions

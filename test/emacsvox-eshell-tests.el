@@ -558,9 +558,64 @@
         (should-not (string-search "Apples" (buffer-string)))
         (should (string-search "output flushed" (buffer-string)))))))
 
+(defun emacsvox-test--eshell-stream (chunks &optional status filter)
+  "Run CHUNKS through Eshell with STATUS, FILTER and an unfinished draft."
+  (emacsvox-test--eshell-output "")
+  (delete-region eshell-last-output-start eshell-last-output-end)
+  (let ((eshell-prompt-function (lambda () (copy-sequence "Garden$ ")))
+        (eshell-last-command-status (or status 0))
+        (eshell-after-prompt-hook '(emacsvox-eshell-prompt-function))
+        (eshell-before-prompt-hook nil)
+        (eshell-preoutput-filter-functions nil)
+        (eshell-output-filter-functions
+         (append (and filter (list filter)) '(emacsvox-eshell-speak-output))))
+    (emacsvox-test--command-output
+     (lambda ()
+       (interactive)
+       (dolist (text chunks) (eshell-interactive-filter (current-buffer) text))
+       (eshell-emit-prompt)))))
+
+(ert-deftest emacsvox-eshell-output-announces-new-lines-and-prompt-once ()
+  "Repeated output filters should neither replay nor interrupt earlier lines."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((out (emacsvox-test--eshell-stream
+                   '("Pears\n" "Olive\n" "Cherry\n") 0
+                   (lambda ()
+                     (when (equal (buffer-substring-no-properties
+                                   eshell-last-output-start eshell-last-output-end) "Olive\n")
+                       (overlay-put (make-overlay eshell-last-output-start
+                                                  (1- eshell-last-output-end))
+                                    'secret t)))))
+             (wire (car out)))
+        (should (string-suffix-p "Pears\nOlive\nCherry\nGarden$ Draft" (buffer-string)))
+        (dolist (word '("Pears" "Olive" "Cherry" "Garden" "item.ogg"))
+          (should (= 2 (length (split-string wire (regexp-quote word))))))
+        (should (< (string-search "Pears" wire) (string-search "Olive" wire)
+                   (string-search "Cherry" wire) (string-search "Garden" wire)))
+        (should (= 1 (cl-count "s" (split-string wire "\n") :test #'equal)))
+        (should-not (string-match-p "Draft\\|Previous" wire))
+        (emacsvox-test--check-live-only out "Olive")))))
+
+(ert-deftest emacsvox-eshell-empty-return-does-not-repeat-the-prompt ()
+  "A new prompt after empty input keeps only its own status sound."
+  (dolist (status '(0 1))
+    (with-temp-buffer
+      (let* ((out (emacsvox-test--eshell-stream nil status
+                   (lambda ()
+                     ;; Empty Return does not advance the last input marker.
+                     (when (eq (get-text-property eshell-last-output-start 'field) 'prompt)
+                       (set-marker eshell-last-input-end (point-min))))))
+             (wire (car out)))
+        (should-not (string-match-p "Test\\|Previous\\|Draft" wire))
+        (should (= 2 (length (split-string wire "Garden"))))
+        (should (string-search (if (zerop status) "item.ogg" "warn-user.ogg") wire))))))
+
 (ert-deftest emacsvox-eshell-output-defers-to-active-eat-terminal ()
   "Generic Eshell output never duplicates an active EAT screen observer."
   (with-temp-buffer
+    (emacsvox-test--eshell-output "Result")
     (let ((eat-terminal 'embedded-terminal)
           (emacsvox-eat--eshell-output-owned-p nil)
           calls)
@@ -583,6 +638,7 @@
 (ert-deftest emacsvox-eshell-dead-eat-terminal-restores-generic-output ()
   "A stale EAT terminal value cannot suppress ordinary Eshell output."
   (with-temp-buffer
+    (emacsvox-test--eshell-output "Result")
     (let ((eat-terminal 'dead-terminal)
           (emacsvox-eat--eshell-output-owned-p nil)
           checked calls)
