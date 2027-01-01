@@ -82,6 +82,18 @@ See the documentation for function
   "/usr/share/zoneinfo/"
   "Directory containing timezone data.")
 
+(defun emacsvox-speak-time--zone-file-p (file time)
+  "Return non-nil if FILE contains time zone data Emacs can use at TIME."
+  ;; An unreadable or invalid zone can silently format as UTC.
+  (and (not (file-remote-p file))
+       (file-regular-p file)
+       (condition-case nil
+           (and (with-temp-buffer
+                  (insert-file-contents-literally file nil 0 4)
+                  (equal (buffer-string) "TZif"))
+                (not (string-empty-p (format-time-string "%Z" time file))))
+         (file-error nil))))
+
 (defun emacsvox-speak-world-clock (zone &optional set)
   "Speak the current date, time and UTC offset in ZONE.
 Choose a file under `emacsvox-speak-zoneinfo-directory' or supply
@@ -92,12 +104,18 @@ universal prefixes, also use ZONE as the time zone for Emacs."
     (let ((completion-ignore-case t)
           (ido-case-fold t)
           (read-file-name-completion-ignore-case t))
-      (read-file-name "Timezone: " emacsvox-speak-zoneinfo-directory))
+      (expand-file-name
+       (read-file-name "Timezone: " emacsvox-speak-zoneinfo-directory)
+       emacsvox-speak-zoneinfo-directory))
     current-prefix-arg))
   (let* ((now (current-time))
          (directory (file-name-as-directory
                      (expand-file-name emacsvox-speak-zoneinfo-directory)))
-         (zone (if (file-name-absolute-p zone) (expand-file-name zone) zone))
+         (zone (if (not (file-name-absolute-p zone)) zone
+                 (let ((file (expand-file-name zone)))
+                   (unless (emacsvox-speak-time--zone-file-p file now)
+                     (user-error "Select a valid time zone file"))
+                   file)))
          (name (cond ((string-prefix-p directory zone) (substring zone (length directory)))
                      ((file-name-absolute-p zone) (file-name-nondirectory zone))
                      (t zone)))

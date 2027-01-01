@@ -61,9 +61,10 @@
       (kill-buffer clock-buffer))))
 
 (ert-deftest emacsvox-world-clock-completion-is-case-insensitive ()
-  "Read the selected zone once, with case folding in the file prompt."
+  "Read a relative name from the zone directory with case folding."
   (let ((emacsvox-speak-time-format "%H:%M 100%%")
         observed spoken)
+    (skip-unless (file-readable-p (expand-file-name "UTC" emacsvox-speak-zoneinfo-directory)))
     (cl-progv '(ido-case-fold) '(outer)
       (cl-letf (((symbol-function 'read-file-name)
                  (lambda (&rest _)
@@ -72,13 +73,22 @@
                           completion-ignore-case
                           (symbol-value 'ido-case-fold)
                           read-file-name-completion-ignore-case))
-                   "UTC0"))
+                   "UTC"))
                 ((symbol-function 'current-time) (lambda () 1704067200))
                 ((symbol-function 'tts-speak) (lambda (text) (push text spoken)))
                 ((symbol-function 'emacsvox-icon) #'ignore))
         (call-interactively #'emacsvox-speak-world-clock)))
     (should (equal observed '(t t t)))
-    (should (equal spoken '("00:00 100% in UTC0, UTC, +0000")))))
+    (should (equal spoken '("00:00 100% in UTC, UTC, +0000")))))
+
+(ert-deftest emacsvox-world-clock-accepts-a-zone-rule ()
+  "A Lisp caller can supply a time zone rule without a file prompt."
+  (let ((emacsvox-speak-time-format "%H:%M") spoken)
+    (cl-letf (((symbol-function 'current-time) (lambda () 1704067200))
+              ((symbol-function 'tts-speak) (lambda (text) (push text spoken)))
+              ((symbol-function 'emacsvox-icon) #'ignore))
+      (emacsvox-speak-world-clock "UTC0"))
+    (should (equal spoken '("00:00 in UTC0, UTC, +0000")))))
 
 (ert-deftest emacsvox-world-clock-filenames-and-prefixes ()
   "Read names containing spaces literally and set TZ only for two universal prefixes."
@@ -104,6 +114,31 @@
                 (should (equal (getenv "TZ") (if (equal prefix '(16)) zone "UTC0"))))))
         (setenv "TZ" original-zone)
         (delete-directory dir t)))))
+
+(ert-deftest emacsvox-world-clock-rejects-invalid-files-before-changing-zone ()
+  "Directories, metadata and truncated files must not set TZ or read a fallback time."
+  (let* ((original-zone (getenv "TZ"))
+         (process-environment (copy-sequence process-environment))
+         (dir (make-temp-file "world-clock-" t))
+         (meta (expand-file-name "zone.tab" dir))
+         (short (expand-file-name "Incomplete" dir))
+         spoken)
+    (unwind-protect
+        (progn
+          (with-temp-file meta (insert "AU Australia/Sydney\n"))
+          (with-temp-file short (insert "TZif"))
+          (dolist (zone (list (file-name-as-directory dir) meta short "zone.tab"
+                              (expand-file-name "Missing" dir)))
+            (cl-letf (((symbol-function 'read-file-name) (lambda (&rest _) zone))
+                      ((symbol-function 'emacsvox-icon) (lambda (cue) (push cue spoken)))
+                      ((symbol-function 'tts-speak) (lambda (text) (push text spoken))))
+              (let ((current-prefix-arg '(16)))
+                (should-error (call-interactively #'emacsvox-speak-world-clock)
+                              :type 'user-error)))
+            (should (equal (getenv "TZ") original-zone))
+            (should-not spoken)))
+      (setenv "TZ" original-zone)
+      (delete-directory dir t))))
 
 (provide 'emacsvox-display-tests)
 ;;; emacsvox-display-tests.el ends here
