@@ -567,11 +567,48 @@ properties.  Compare the internal formulas in either reference style."
               (when (text-property-any 0 len 'personality 'inaudible text)
                 '(personality inaudible))))))
 
+(defun emacsvox-org--table-constants ()
+  "Copy Org's cached constants with marks on matching local definitions.
+Do not reread setup files or change the values Org has already parsed."
+  (when org-table-formula-constants-local
+    (save-excursion
+      (save-restriction
+        (save-match-data
+          (widen)
+          (goto-char (point-min))
+          (let ((entries (copy-alist org-table-formula-constants-local))
+                (case-fold-search t))
+            (while (re-search-forward "^[ \t]*#\\+CONSTANTS:[ \t]*" nil t)
+              (let ((end (line-end-position)))
+                (while (re-search-forward "\\([^ \t=\n]+\\)=\\([^ \t\n]+\\)" end t)
+                  (when-let* ((pair (assoc (match-string-no-properties 1) entries))
+                              ((equal (cdr pair) (match-string-no-properties 2))))
+                    (setcdr pair (emacsvox-org--table-marked-copy
+                                  (match-string-no-properties 2)
+                                  (match-beginning 2) (match-end 2)))))))
+            entries))))))
+
+(defun emacsvox-org--inspect-with-constants (target original arguments)
+  "Use the source table's marked constants during TARGET via ORIGINAL and ARGUMENTS."
+  (let* ((editor (current-buffer))
+         (source (and (eq target 'org-table-show-reference)
+                      (if (car arguments) editor
+                        (and (markerp org-pos) (marker-buffer org-pos))))))
+    (if (not (and source (buffer-local-value 'org-table-formula-constants-local source)
+                  (save-match-data (org-in-regexp "\\$[a-zA-Z][a-zA-Z0-9]*"))))
+        (apply original arguments)
+      (with-current-buffer source
+        (let ((org-table-formula-constants-local (emacsvox-org--table-constants)))
+          (with-current-buffer editor (apply original arguments)))))))
+
 (defun emacsvox-org--evaluate-table-field (original arguments &optional interactive)
   "Let ORIGINAL evaluate ARGUMENTS and protect each resulting field.
 Preserve an INTERACTIVE call.  Observe Org's references without putting
 properties on the values passed to Calc or to a Lisp formula."
   (let ((source (current-buffer))
+        (org-table-formula-constants-local
+         (if (nth 3 arguments) org-table-formula-constants-local
+           (emacsvox-org--table-constants)))
         (expand (symbol-function 'org-table-remote-reference-indirection))
         (read-field (symbol-function 'org-table-get-field))
         (justify (symbol-function 'org-table-justify-field-maybe))
@@ -628,7 +665,8 @@ properties on the values passed to Calc or to a Lisp formula."
 Skip tracking individual fields when both the table and its formulas
 are unmarked and only use local values.  Lisp and remote references
 can bring marks in from elsewhere."
-  (let ((emacsvox-org--plain-table
+  (let ((org-table-formula-constants-local (emacsvox-org--table-constants))
+        (emacsvox-org--plain-table
          (save-match-data
            (save-excursion
              (when (org-at-table-p)
@@ -835,12 +873,22 @@ Use optional compatibility ICON before the line."
           (emacsvox-org--present-table-editor-line
            'table-editor-opened 'navigation 'open-object)))))))
 
+(defun emacsvox-org--finish-formula (target original arguments)
+  "Run ORIGINAL with ARGUMENTS in the notation selected for TARGET.
+Even with spreadsheet input disabled, the editor can switch to A1
+notation.  Org would then skip those formulas and empty the definition."
+  (if (and (eq target 'org-table-fedit-finish) org-table-buffer-is-an
+           (not org-table-use-standard-references))
+      (let ((org-table-use-standard-references 'from))
+        (apply original arguments))
+    (apply original arguments)))
+
 (defun emacsvox-org--close-formula-editor (target original arguments)
   "Report the result of closing the formula editor with TARGET.
 ORIGINAL with ARGUMENTS returns to the row start on installation, and
 to the exact field on cancellation.  A prefix also applies the formulas."
   (if (not (ems-interactive-p target))
-      (apply original arguments)
+      (emacsvox-org--finish-formula target original arguments)
     (let* ((emacsvox-speak-messages nil)
            (install (eq target 'org-table-fedit-finish))
            (column (when-let* (install ((car arguments))
@@ -851,7 +899,7 @@ to the exact field on cancellation.  A prefix also applies the formulas."
                          (when (<= (point-min) origin (point-max))
                            (goto-char origin)
                            (when (org-at-table-p) (org-table-current-column)))))))
-           (result (apply original arguments)))
+           (result (emacsvox-org--finish-formula target original arguments)))
       (if (and install (not (car arguments)) (stringp result))
           (emacsvox-org--submit-text
            result (emacsvox-org--feedback-facts 'org-table 'state-changed 'table-editor-closed)
@@ -862,27 +910,159 @@ to the exact field on cancellation.  A prefix also applies the formulas."
           (emacsvox-org--present-table-change 'table-editor-closed 'close-object)))
       result)))
 
+(defun emacsvox-org--reference-spans (text)
+  "Locate column and cell references in either notation in TEXT."
+  (let ((start 0) spans)
+    (while (string-match
+            "@[0-9]+\\$[0-9]+\\|\\$[0-9]+\\|[a-zA-Z]+\\(?:[0-9]+\\|&\\)" text start)
+      (push (cons (match-beginning 0) (match-end 0)) spans)
+      (setq start (match-end 0)))
+    (nreverse spans)))
+
+(defun emacsvox-org--convert-references (convert text)
+  "Keep the marks on each reference when CONVERT rewrites line TEXT.
+Org changes reference notation in place and leaves literals alone."
+  (let* ((line (emacsvox-org--table-marked-copy text (point) (line-end-position)))
+         (result (funcall convert line)))
+    (when-let* (((not (equal result line)))
+                (protection (emacsvox-org--formula-protection line)))
+      (save-match-data
+        (let ((before (emacsvox-org--reference-spans line))
+              (after (emacsvox-org--reference-spans result)))
+          ;; If the correspondence is ambiguous, protect the formula.
+          (if (/= (length before) (length after))
+              (add-text-properties 0 (length result) protection result)
+            (cl-loop for (a . b) in before for (c . d) in after
+                     for old = (substring line a b)
+                     unless (equal old (substring result c d))
+                     do (when-let* ((marks (emacsvox-org--formula-protection old)))
+                          (add-text-properties c d marks result)
+                          (emacsvox--overlay-nonsticky
+                           c d '(emacsvox-aural--password-source personality) result)))))))
+    result))
+
+(defun emacsvox--advice-org-table-fedit-convert-buffer-around (original convert)
+  "Let ORIGINAL apply CONVERT with speech marks on the translated references."
+  (funcall original (apply-partially #'emacsvox-org--convert-references convert)))
+
+(defun emacsvox-org--move-formula-row (original arguments)
+  "Read the source cell reached by ORIGINAL with ARGUMENTS.
+Org switches windows before moving and can signal a boundary error
+before switching back.  Leave both points intact in that case."
+  (let* ((origin org-pos)
+         (source (and (markerp origin) (marker-buffer origin)))
+         (window (and source (get-buffer-window source)))
+         (before (and source (marker-position origin)))
+         finished)
+    (unwind-protect
+        (prog1 (save-selected-window
+                 ;; Org calls line motions interactively, including on
+                 ;; separators it skips.  Only report the final field.
+                 (cl-letf (((symbol-function 'emacsvox-speak-line) #'ignore)
+                           ((symbol-function 'emacsvox-speak-visual-line) #'ignore))
+                   (apply original arguments)))
+          (setq finished t)
+          (when (and source (eq source (marker-buffer origin)))
+            (with-current-buffer source
+              (save-excursion
+                (goto-char origin)
+                (if (= before (point))
+                    (emacsvox-org--submit-text
+                     (emacsvox-org--table-cell-content)
+                     (emacsvox-org--table-facts 'cell 'table-navigation 'operation-failed)
+                     'navigation)
+                  (emacsvox-org--present-table-after-movement))))))
+      (when (and (not finished) (window-live-p window)
+                 (eq (window-buffer window) source))
+        (set-window-point window before)))))
+
+(defun emacsvox-org--shift-reference (shift ref &rest args)
+  "Apply SHIFT to REF with ARGS, keeping marks on the changed part."
+  (let* ((protection
+          (save-match-data
+            (when (and (match-beginning 0) (equal ref (match-string-no-properties 0)))
+              (emacsvox-org--field-protection (match-beginning 0) (match-end 0)))))
+         (result (apply shift ref args)))
+    (if (not protection) result
+      (setq result (apply #'propertize result protection))
+      (emacsvox--overlay-nonsticky
+       0 (length result) '(emacsvox-aural--password-source personality) result)
+      result)))
+
 (defun emacsvox-org--edit-formula-reference (target original arguments)
-  "Read the formula line after interactive TARGET calls ORIGINAL with ARGUMENTS."
+  "Report the source row or formula after TARGET runs ORIGINAL with ARGUMENTS."
   (if (not (eq ems--interactive-fn-name target))
       (apply original arguments)
     (let ((emacsvox-speak-messages nil))
-      (prog1 (apply original arguments)
-        (emacsvox-org--present-table-editor-line
-         'table-reference-changed 'state-change 'button)))))
+      (if (memq target '(org-table-fedit-line-up org-table-fedit-line-down))
+          (emacsvox-org--move-formula-row original arguments)
+        (let ((before (buffer-substring-no-properties (line-beginning-position)
+                                                      (line-end-position))))
+          (prog1 (cl-letf (((symbol-function 'org-table-shift-refpart)
+                            (apply-partially #'emacsvox-org--shift-reference
+                                             (symbol-function 'org-table-shift-refpart))))
+                   (apply original arguments))
+            (if (equal before (buffer-substring-no-properties (line-beginning-position)
+                                                              (line-end-position)))
+                (emacsvox-org--present-table-editor-line 'table-inspected 'inspection)
+              (emacsvox-org--present-table-editor-line
+               'table-reference-changed 'state-change 'button))))))))
+
+(defun emacsvox-org--highlighted-reference (source fallback)
+  "Read the field highlighted in SOURCE, or use FALLBACK for a range.
+Org also highlights the formula destination, even on a literal.  Use
+only the secondary selection in the source table."
+  (let ((fields (cl-loop for ov in org-table-rectangle-overlays
+                         when (and (eq (overlay-buffer ov) source)
+                                   (eq (overlay-get ov 'face) 'secondary-selection))
+                         collect ov)))
+    (when (and fields (buffer-live-p source))
+      (with-current-buffer source
+        (save-excursion
+          (let ((start (overlay-start (car fields))) (end (overlay-end (car fields))))
+            (when (<= (point-min) start end (point-max))
+              (goto-char start)
+              (if (or (cdr fields) (search-forward "|" end t))
+                  fallback
+                (emacsvox-org--table-cell-content)))))))))
 
 (defun emacsvox-org--inspect-formula (target original arguments fallback)
-  "Read TARGET's message or FALLBACK after calling ORIGINAL with ARGUMENTS."
-  (if (not (eq ems--interactive-fn-name target))
-      (apply original arguments)
-    (let ((prior-message (current-message))
-          (emacsvox-speak-messages nil))
-      (prog1 (apply original arguments)
+  "Read TARGET's message or selected field after ORIGINAL with ARGUMENTS.
+Use FALLBACK for a highlighted range or a toggle without a message."
+  (let* ((show (eq target 'org-table-show-reference))
+         (muted (and show (save-match-data
+                            (and (org-in-regexp "\\$[0-9]+")
+                                 (plist-get (emacsvox-org--field-protection
+                                             (match-beginning 0) (match-end 0))
+                                            'personality))))))
+    (if (not (ems-interactive-p target))
+        ;; The editor highlights the reference again after each command.
+        ;; Keep automatic highlighting quiet after an explicit lookup.
+        (let ((emacsvox-speak-messages
+               (and emacsvox-speak-messages (not muted)
+                    (not (and show (eq this-command target)
+                              (bound-and-true-p org-table--fedit-source))))))
+          (emacsvox-org--inspect-with-constants target original arguments))
+      (let* ((source (and show (markerp org-pos) (marker-buffer org-pos)))
+             (emacsvox-speak-messages nil)
+             notice
+             (emacsvox--message-presenter
+              (lambda (_args text)
+                (when (and (stringp text) (not (string-empty-p text)))
+                  (setq notice text))))
+             (result (save-selected-window
+                       (emacsvox-org--inspect-with-constants target original arguments))))
         (emacsvox-org--submit-text
-         (or (emacsvox-org--new-current-message prior-message) fallback)
+         (or (and muted notice (string-prefix-p "Column " notice)
+                  (propertize notice 'personality 'inaudible))
+             notice (and (stringp result) result)
+             (if show (or (emacsvox-org--highlighted-reference source fallback)
+                          (emacsvox-org--line-content))
+               fallback))
          (emacsvox-org--feedback-facts
           'org-edit-buffer 'focus-entered 'table-inspected)
-         'inspection)))))
+         'inspection)
+        result))))
 
 ;;; Explicit table reading, separate from native editing feedback:
 

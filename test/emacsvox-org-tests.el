@@ -4898,6 +4898,193 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                    (should (equal (emacsvox-test--org-queued-words (car closed)) '("44"))))))))
         (when-let* ((editor (get-buffer "*Edit Formulas*"))) (kill-buffer editor))))))
 
+(ert-deftest emacsvox-org-table-formula-navigates-the-source ()
+  "Keep focus in the formula editor and read the cell in the source window."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (save-window-excursion
+    (unwind-protect
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (emacsvox-test--activate-org-mode #'org-mode)
+          (let ((source (current-buffer)) (org-table-use-standard-references nil)
+                (org-table-overlay-coordinates nil)
+                (emacsvox-org-table-after-movement-function
+                 #'emacsvox-org-table-speak-current-element))
+            (insert "| Fruit | Kind |\n|-------+------|\n| Pears | 1234 |\n"
+                    "| Berry | 6881 |\n#+TBLFM: $2=@1$1+$1+13\n")
+            (goto-char (point-min))
+            (search-forward "6881")
+            (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+            (search-backward "1234")
+            (forward-char 2)
+            (emacsvox-test--command-output #'org-edit-special)
+            (let ((editor (selected-window)) (start (point)) (table (get-buffer-window source)))
+              (dolist (step '((org-table-fedit-line-down "6881")
+                              (org-table-fedit-line-down "6881")
+                              (org-table-fedit-line-up "1234")
+                              (org-table-fedit-line-up "Kind")))
+                (let ((out (emacsvox-test--command-output (car step))))
+                  (should (length= (cadr out) 1))
+                  (if (equal (cadr step) "6881")
+                      (emacsvox-test--check-live-only out "6881")
+                    (should (string-search (cadr step) (car out))))
+                  (should-not (string-search "Pears" (prin1-to-string (cdr out))))
+                  (should-not (string-search "/button." (car out)))
+                  (should (= (window-point table) (marker-position org-pos)))
+                  (should (eq editor (selected-window)))
+                  (should (= start (point)))))
+              (let ((before (window-point table)))
+                (should-error (emacsvox-test--command-output #'org-table-fedit-line-up)
+                              :type 'beginning-of-buffer)
+                (should (eq editor (selected-window)))
+                (should (= (window-point table) before))
+                (should (= start (point)))))
+            (emacsvox-test--command-output #'org-table-fedit-abort)))
+      (when-let* ((editor (get-buffer "*Edit Formulas*"))) (kill-buffer editor)))))
+
+(ert-deftest emacsvox-org-table-formula-references-and-toggles ()
+  "Read the actual reference or toggle result, even on a repeated request."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (save-window-excursion
+    (unwind-protect
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (emacsvox-test--activate-org-mode #'org-mode)
+          (let ((org-table-use-standard-references nil)
+                (org-table-overlay-coordinates nil) (org-table-coordinate-overlays nil))
+            (insert "| Fruit | Kind |\n|-------+------|\n| Pears | 1234 |\n"
+                    "#+TBLFM: $2=@1$1+$1+13\n")
+            (goto-char (point-min))
+            (search-forward "Fruit")
+            (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+            (search-forward "123")
+            (emacsvox-test--command-output #'org-edit-special)
+            (search-forward "@1$1")
+            (backward-char)
+            (dotimes (_ 2)
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output #'org-table-show-reference) "Fruit"))
+            (search-forward "+$1")
+            (backward-char)
+            (dotimes (_ 2)
+              (let* ((inhibit-message nil) (emacsvox-speak-messages t)
+                     (out (emacsvox-test--command-output
+                           (lambda ()
+                             (interactive)
+                             (let ((this-command 'org-table-show-reference))
+                               (call-interactively this-command)
+                               (org-table-fedit-post-command))))))
+                (should (length= (cadr out) 1))
+                (should (string-search "Column 1" (car out)))))
+            (let ((quiet (make-overlay (1- (point)) (1+ (point))))
+                  (voice-lock-mode t))
+              (overlay-put quiet 'personality 'inaudible)
+              (should-not (string-search
+                           "Column 1" (car (emacsvox-test--command-output #'org-table-show-reference))))
+              (delete-overlay quiet))
+            (search-forward "13")
+            (backward-char)
+            (should-not (string-search
+                         "highlighted" (car (emacsvox-test--command-output #'org-table-show-reference))))
+            (search-backward "@1$1")
+            (forward-char)
+            (should-not (string-search
+                         "/button." (car (emacsvox-test--command-output #'org-table-fedit-ref-up))))
+            (let ((out (emacsvox-test--command-output #'org-table-fedit-ref-down)))
+              (should (string-search "@2$1" (car out)))
+              (should (string-search "/button." (car out))))
+            (dolist (step '((org-table-fedit-toggle-ref-type "A1")
+                            (org-table-fedit-toggle-ref-type "@row$column")
+                            (org-table-fedit-toggle-coordinates "turned on")
+                            (org-table-fedit-toggle-coordinates "turned off")))
+              (let ((out (emacsvox-test--command-output (car step))))
+                (should (length= (cadr out) 1))
+                (should (string-search (cadr step) (car out)))))
+            (emacsvox-test--command-output #'org-table-fedit-abort)))
+      (when-let* ((editor (get-buffer "*Edit Formulas*"))) (kill-buffer editor)))))
+
+(ert-deftest emacsvox-org-table-formula-saves-the-selected-notation ()
+  "Keep cell and column formulas when the editor explicitly switches to A1."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (dolist (lhs '("$2" "@2$2"))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacsvox-test--activate-org-mode #'org-mode)
+            (let ((org-table-use-standard-references nil)
+                  (org-table-overlay-coordinates nil) (org-table-formula-debug nil))
+              (insert "| Fruit | Qty |\n|-------+-----|\n| 48675291 | 5   |\n"
+                      "#+TBLFM: " lhs "=@1$1+12\n")
+              (goto-char (point-min))
+              (search-forward "@1$1")
+              (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+              (search-backward "5")
+              (emacsvox-test--command-output #'org-table-edit-formulas)
+              (search-forward "@1$1")
+              (backward-char)
+              (emacsvox-test--command-output #'org-table-fedit-ref-down)
+              (emacsvox-test--command-output #'org-table-fedit-toggle-ref-type)
+              (search-forward "A2")
+              (should (eq (emacsvox-aural--word-protection (match-beginning 0) (point)) 'hidden))
+              (search-forward "12")
+              (should-not (emacsvox-org--field-protection (match-beginning 0) (point)))
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output #'org-table-fedit-finish '(4)) "48675303")
+              (should-not org-table-use-standard-references)
+              (should (equal (org-table-get 2 2) "48675303"))
+              (goto-char (point-min))
+              (search-forward (concat "#+TBLFM: " lhs "=@2$1"))
+              (should (eq (emacsvox-aural--word-protection (- (point) 4) (point)) 'hidden))
+              (search-forward "12")
+              (should-not (emacsvox-org--field-protection (match-beginning 0) (point)))))
+        (when-let* ((editor (get-buffer "*Edit Formulas*"))) (kill-buffer editor))))))
+
+(ert-deftest emacsvox-org-table-formula-respects-later-marks-on-constants ()
+  "Use current marks for a cached constant without changing Org's cache."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (dolist (kind '(marked muted concealed))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "#+CONSTANTS: price=48675291 cost=80438726\n\n"
+                    "| Item | Qty | Extra |\n|---+---+---|\n| 14 | 1234 | 0 |\n"
+                    "#+TBLFM: $2=$price::$3=$cost\n")
+            (emacsvox-test--activate-org-mode #'org-mode)
+            (let ((org-table-use-standard-references nil) (voice-lock-mode t)
+                  (org-table-formula-debug nil) (cache org-table-formula-constants-local))
+              (goto-char (point-min))
+              (search-forward "48675291")
+              (let ((beg (match-beginning 0)))
+                (pcase kind
+                  ('marked (overlay-put (make-overlay beg (point)) 'secret t))
+                  ('muted (overlay-put (make-overlay beg (point)) 'personality 'inaudible))
+                  ('concealed (put-text-property beg (point) 'emacsvox-aural--password-source
+                                                 'concealed))))
+              (search-forward "123")
+              (emacsvox-test--command-output #'org-table-edit-formulas)
+              (search-forward "$price")
+              (backward-char 2)
+              (let ((reference (emacsvox-test--command-output #'org-table-show-reference)))
+                (emacsvox-test--command-output #'org-table-fedit-abort)
+                (dolist (out (list reference
+                                   (emacsvox-test--command-output #'org-table-recalculate '(4))))
+                  (pcase kind
+                    ('marked (emacsvox-test--check-live-only out "48675291"))
+                    ('muted (should-not (string-search "48675291" (car out))))
+                    ('concealed (should-not (string-search "48675291" (prin1-to-string out)))))))
+              (should (eq cache org-table-formula-constants-local))
+              (should-not (text-properties-at 0 (cdr (assoc "price" cache))))
+              (should (equal (org-table-get 2 2) "48675291"))
+              (should (equal (org-table-get 2 3) "80438726"))
+              (org-table-goto-column 3)
+              (should (string-search
+                       "80438726"
+                       (nth 2 (emacsvox-test--command-output
+                               #'emacsvox-org-table-speak-current-element))))))
+        (when-let* ((editor (get-buffer "*Edit Formulas*"))) (kill-buffer editor))))))
+
 (ert-deftest emacsvox-org-table-editor-lifecycle-is-semantic ()
   "Opening and closing a formula editor identifies both lifecycle states."
   (let ((source (generate-new-buffer " *Org table source*"))

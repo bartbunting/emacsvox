@@ -424,6 +424,10 @@ Before doing so, re-align the table if necessary."
 (emacsvox-org--advise :around emacsvox-org--close-formula-editor
   org-table-fedit-finish org-table-fedit-abort)
 
+(advice-add 'org-table-fedit-convert-buffer :around
+            #'emacsvox--advice-org-table-fedit-convert-buffer-around
+            '((name . emacsvox)))
+
 (emacsvox-org--advise :around emacsvox-org--edit-formula-reference
   org-table-fedit-ref-up org-table-fedit-ref-down
   org-table-fedit-ref-left org-table-fedit-ref-right
