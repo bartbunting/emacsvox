@@ -130,6 +130,8 @@ See https://support.google.com/mail/answer/7190?hl=en for syntax.
  note: nnimap-address etc are available as local vars if needed
  in these functions."
   (interactive "sGMail Query: ")
+  (when (string-match-p "[\0\r\n]" query)
+    (user-error "Gmail search uses one IMAP command. Enter one line without null characters"))
   (require 'nnimap)
   (let ((nnir-imap-default-search-key "imap")
         (q (format "X-GM-RAW \"%s\"" (nnimap-quote-specials query))))

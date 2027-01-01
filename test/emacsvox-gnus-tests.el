@@ -1605,5 +1605,21 @@
       (gm-nnir-group-make-gmail-group "subject:fruit")
       (should (equal submitted "X-GM-RAW \"subject:fruit\"")))))
 
+(ert-deftest emacsvox-gnus-gmail-search-rejects-incomplete-command-lines ()
+  "Reject a line break or null before selecting a group or submitting the query."
+  (let (submitted)
+    (cl-letf (((symbol-function 'gnus-group-group-name) (lambda () "INBOX"))
+              ((symbol-function 'gnus-group-read-ephemeral-search-group)
+               (lambda (&rest _) (setq submitted t))))
+      (dolist (separator '("\r" "\n" "\r\n" "\0"))
+        (let* ((query (concat "subject:PrivateName" separator "more"))
+               (err (should-error (funcall-interactively #'gm-nnir-group-make-gmail-group query)
+                                  :type 'user-error))
+               (notice (error-message-string err)))
+          (should (string-search "one line" notice))
+          (should (string-search "null" notice))
+          (should-not (string-search "PrivateName" notice))
+          (should-not submitted))))))
+
 (provide 'emacsvox-gnus-tests)
 ;;; emacsvox-gnus-tests.el ends here
