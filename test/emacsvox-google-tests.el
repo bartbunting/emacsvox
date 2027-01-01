@@ -751,5 +751,47 @@ Return the protocol writes and semantic plans for the result."
       (should (string-search "Orchard" partial))
       (should-not (string-match-p "nil\\|href=\\|src=" partial)))))
 
+(ert-deftest emacsvox-google-knowledge-search-keeps-the-browser-and-limit ()
+  "Use the requesting buffer's browser and keep marked terms out of records."
+  (skip-unless (libxml-available-p))
+  (require 'emacsvox-eww)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (ert-with-temp-directory directory
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let ((eww-mode-hook nil) (eww-retrieve-command nil)
+              (emacsvox-eww-rename-buffer nil) (eww-auto-rename-buffer nil)
+              (emacsvox-eww-post-hook nil) (emacsvox-eww-pre-process-hook nil)
+              (emacsvox-speak-messages nil) (tts-quiet t)
+              (browse-url-handlers nil) (browse-url-default-handlers nil)
+              (browse-url-temp-dir directory)
+              (browse-url-new-window-flag nil) (page (current-buffer))
+              (term (propertize "Pears" 'secret t)) requests prompts)
+          (eww-mode)
+          (setq-local browse-url-browser-function
+                      (lambda (url &rest _)
+                        (with-current-buffer page (eww-browse-url url))))
+          (cl-letf (((default-value 'browse-url-browser-function) #'ignore)
+                    ((symbol-function 'emacsvox-google-kg-results)
+                     (lambda (query limit)
+                       (push (list query limit) requests)
+                       '(((name . "Pears") (description . "Fruit")))))
+                    ((symbol-function 'read-from-minibuffer) (lambda (&rest _) term))
+                    ((symbol-function 'read-number) (lambda (prompt) (push prompt prompts) 2)))
+            (dolist (prefix '(nil (4) lisp))
+              (let ((out (emacsvox-test--command-output
+                          (if (eq prefix 'lisp)
+                              (lambda () (interactive) (emacsvox-google-knowledge-search term 3))
+                            #'emacsvox-google-knowledge-search)
+                          prefix)))
+                (emacsvox-test--check-live-only out "Pears")
+                (should (string-search "Fruit" (buffer-string)))
+                (should (emacsvox-aural--marked-string-p (emacsvox-eww-current-title)))
+                (should-not (directory-files directory nil "\\.html\\'"))
+                (should-not emacsvox-eww-post-hook)))
+            (should (equal requests '(("Pears" 3) ("Pears" 2) ("Pears" 5))))
+            (should (= 1 (length prompts)))))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

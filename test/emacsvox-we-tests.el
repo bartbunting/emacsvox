@@ -749,5 +749,60 @@
         (should (looking-at "Market news"))
         (should (string-search "Market news" (car out)))))))
 
+(ert-deftest emacsvox-we-template-atom-reader-belongs-to-the-preview ()
+  "A failed request or a custom HTML handler must not arm the next EWW page."
+  (skip-unless (and (file-executable-p "/bin/sh") (libxml-available-p)))
+  (require 'emacsvox-url-template)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (ert-with-temp-directory dir
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((eww-mode-hook nil) (eww-retrieve-command nil)
+               (emacsvox-eww-rename-buffer nil) (eww-auto-rename-buffer nil)
+               (emacsvox-eww-post-hook nil) (emacsvox-eww-pre-process-hook nil)
+               (emacsvox-speak-messages nil) (tts-quiet t)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               (kill-ring nil) (kill-ring-yank-pointer nil)
+               (browse-url-temp-dir dir) (browse-url-new-window-flag nil)
+               (browse-url-handlers nil) (browse-url-default-handlers nil)
+               (page (current-buffer)) (emacsvox-curl (expand-file-name "Reader's curl" dir))
+               (url (concat "https://example.invalid/One's+feed?q="
+                            (propertize "%50ears" 'secret t)))
+               (g-html-handler #'browse-url-of-buffer) custom)
+          (eww-mode)
+          (setq-local browse-url-browser-function
+                      (lambda (address &rest _)
+                        (with-current-buffer page (eww-browse-url address))))
+          (cl-letf (((default-value 'browse-url-browser-function) #'ignore)
+                    ((symbol-function 'g-xsl-transform-region)
+                     (lambda (_from _to style)
+                       (should (equal style emacsvox-atom-xsl))
+                       (should (equal (buffer-string) url))
+                       (erase-buffer)
+                       (insert "<html><title>Pears</title><body>New Pears</body></html>"))))
+            (with-temp-file emacsvox-curl (insert "#!/bin/sh\necho partial\nexit 9\n"))
+            (set-file-modes emacsvox-curl #o700)
+            (should-error (emacsvox-url-template-google-atom-news-display url) :type 'user-error)
+            (should-not emacsvox-eww-post-hook)
+            (with-temp-file emacsvox-curl
+              (insert "#!/bin/sh\nfor last in \"$@\"; do :; done\nprintf %s \"$last\"\n"))
+            (let ((g-html-handler (lambda (buf) (setq custom (with-current-buffer buf (buffer-string))))))
+              (emacsvox-url-template-google-atom-news-display url))
+            (should (string-search "New Pears" custom))
+            (should-not emacsvox-eww-post-hook)
+            (let ((out (emacsvox-test--command-output
+                        (lambda ()
+                          (interactive)
+                          (emacsvox-url-template-open
+                           (emacsvox-url-template-constructor
+                            :name "Reader" :template "%s" :generators (list (lambda () url))
+                            :fetcher #'emacsvox-url-template-google-atom-news-display))))))
+              (emacsvox-test--check-live-only out "Pears")
+              (should (equal "Reader" emacsvox-eww-url-template))
+              (should (emacsvox-aural--marked-string-p (emacsvox-eww-current-title)))
+              (should-not (directory-files dir nil "\\.html\\'"))
+              (should-not emacsvox-eww-post-hook))))))))
+
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here

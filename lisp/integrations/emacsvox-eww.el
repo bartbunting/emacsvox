@@ -1306,10 +1306,28 @@ For a TRANSIENT buffer release its generated HTML file after use."
 ;;;  xslt transform on request:
 
 (defvar emacsvox-eww--requested-transform nil
-  "Address and transformation for the current call to `browse-url'.")
+  "Address and transformation for the current call to `browse-url'.
+Use t for the address when the browser generates the file name.")
 
 (defvar emacsvox-eww--post-url nil
   "Address awaiting page actions, or t for a custom fetcher that chooses it.")
+
+(defun emacsvox-eww--browse-search-results (browser terms)
+  "Open generated HTML with BROWSER, protecting repeated search TERMS."
+  (let* ((browse-url-browser-function browser)
+         (actions (and (eq emacsvox-eww--post-url t) emacsvox-eww-post-hook))
+         (emacsvox-eww--post-url nil)
+         (emacsvox-eww-post-hook nil)
+         (emacsvox-we-xsl-p nil)
+         (emacsvox-eww--requested-transform
+          (when (emacsvox-aural--marked-string-p terms)
+            (cons t (lambda () (emacsvox-we--remember-filter terms))))))
+    (emacsvox-eww--browse-with-reader
+     (lambda ()
+       (let ((emacsvox-eww-post-hook (copy-sequence actions)))
+         (emacsvox-eww-autospeak)
+         (emacsvox-eww-run-post-process-hook)))
+     nil 'transient)))
 
 (defun emacsvox-eww--call-with-page-actions (url actions function &rest arguments)
   "Run ACTIONS on the page FUNCTION opens for URL with ARGUMENTS.
@@ -1330,6 +1348,8 @@ A custom fetcher may hand its page to another reader or to a feed."
 
 (defun emacsvox-eww--scope-transform (original url &rest arguments)
   "Keep another URL opened by ORIGINAL free of pending page actions."
+  (when (eq t (car emacsvox-eww--requested-transform))
+    (setcar emacsvox-eww--requested-transform url))
   (cl-flet ((open-page ()
               (if (and (stringp emacsvox-eww--post-url)
                        (not (equal url emacsvox-eww--post-url)))

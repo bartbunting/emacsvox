@@ -40,10 +40,8 @@
 ;;; Forward variable declarations:
 
 (defvar emacsvox-atom-xsl)
-(defvar emacsvox-curl)
 (defvar emacsvox-we-paragraphs-xpath-filter)
 (defvar emacsvox-we-xpath-filter)
-(defvar g-curl-options)
 
 ;;  required modules
 (eval-when-compile (require 'cl-lib))
@@ -430,13 +428,15 @@ Press `y' on Episode links to play them with MPV."
  "Search Google news.")
 
 (defun emacsvox-url-template-google-atom-news-display (feed-url)
-  "View Google Atom news feed pulled using Curl."
-  (emacsvox-eww-autospeak)
-  (g-display-result
-   (format
-    "%s %s    '%s' 2>/dev/null"
-    emacsvox-curl g-curl-options feed-url)
-   emacsvox-atom-xsl))
+  "Fetch FEED-URL with curl and display the converted Google Atom feed."
+  (let* ((browser browse-url-browser-function)
+         (g-html-handler
+          (if (not (eq g-html-handler #'browse-url-of-buffer)) g-html-handler
+            (lambda (page)
+              (with-current-buffer page
+                (emacsvox-eww--browse-search-results
+                 browser (g--decode-url-value (subst-char-in-string ?+ ?\s feed-url))))))))
+    (g-display-result (g--curl-command feed-url) emacsvox-atom-xsl)))
 
 (emacsvox-url-template-define
  "Google News Search"

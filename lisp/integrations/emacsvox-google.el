@@ -477,6 +477,7 @@
     (emacsvox-websearch-google emacsvox-google-query)))
 
 (declare-function emacsvox-eww--call-with-page-actions "emacsvox-eww")
+(declare-function emacsvox-eww--browse-search-results "emacsvox-eww")
 (declare-function emacsvox-eww--present-element "emacsvox-eww")
 (declare-function emacsvox-eww--read-first-window "emacsvox-eww")
 (declare-function shr-url-at-point "shr" (image-url))
@@ -805,15 +806,16 @@ Use default voice for buffer."
        (when image (format "<img src='%s'/>\n" image))))))
 
 (defun emacsvox-google-knowledge-search (query &optional limit)
-  "Perform a Google Knowledge Graph search.
-Optional interactive prefix arg `limit' prompts for number of
-results, default is 1."
-  (interactive "sQuery:\nP")
-  (setq limit
-        (cond
-         (limit  (read-number "Number of results: "))
-         (t  5)))
-  (let ((results (emacsvox-google-kg-results query limit)))
+  "Search Google Knowledge Graph for QUERY, requesting up to LIMIT results.
+The default is five.  With a prefix argument, prompt for the limit."
+  (interactive
+   (let ((minibuffer-allow-text-properties t))
+     (list (g--query-text (read-from-minibuffer "Query: "))
+           (when current-prefix-arg (read-number "Number of results: ")))))
+  (require 'emacsvox-eww)
+  (let* ((limit (or limit 5))
+         (browser browse-url-browser-function)
+         (results (emacsvox-google-kg-results query limit)))
     (unless results (error "No results"))
     (with-temp-buffer
       (insert "<html><head><title>" (xml-escape-string query t) "</title></head><body>\n")
@@ -828,8 +830,7 @@ results, default is 1."
         (insert "</ol>\n"))
        (t(insert  (emacsvox-google-kg-format-result (cl-first results)))))
       (insert "</body></html>\n")
-      (emacsvox-eww-autospeak)
-      (browse-url-of-buffer))))
+      (emacsvox-eww--browse-search-results browser query))))
 ;;; Google from Calendar:
 (declare-function calendar-cursor-to-date "calendar" (&optional error event))
 
