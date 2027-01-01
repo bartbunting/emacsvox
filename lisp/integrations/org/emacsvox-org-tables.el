@@ -361,6 +361,110 @@ Only matching fields contribute to a step inferred by Copy Down."
                               (symbol-function 'org-table--increment-field))))
     (apply #'funcall-interactively original arguments)))
 
+(defvar emacsvox--secret-overlays)
+(declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice")
+
+(defun emacsvox-org--table-speech-overlay-p (overlay)
+  "Return non-nil for an OVERLAY used only to mark or mute speech."
+  (and (or (overlay-get overlay 'secret)
+           (emacsvox-aural-voice-inaudible-p (overlay-get overlay 'personality)))
+       (cl-loop for (property _) on (overlay-properties overlay) by #'cddr
+                always (memq property '(personality priority secret)))))
+
+(defun emacsvox-org--place-table-mark (entry)
+  "Move the live speech overlay described by ENTRY with its text."
+  (pcase-let ((`(,overlay ,start ,end ,token) entry))
+    (when (<= (point-min) start end (point-max))
+      (when (and (eq (overlay-buffer overlay) (current-buffer))
+                 (emacsvox-org--table-speech-overlay-p overlay))
+        (move-overlay overlay start end))
+      ;; The moved overlay has a new token.  Also release the old copy
+      ;; when the overlay has since been removed, leaving other marks alone.
+      (when token (emacsvox--refresh-overlay-secrets start end token)))))
+
+(defun emacsvox-org--undo-table-marks (entries restore)
+  "Restore ENTRIES after a table move is undone, or prepare its inverse.
+The two undo entries bracket Org's text change.  Before the change,
+record the current mask tokens for redo.  After it, RESTORE the overlays."
+  (if restore (mapc #'emacsvox-org--place-table-mark entries)
+    (setq entries
+          (cl-loop for (overlay start end) in entries
+                   collect (list overlay start end
+                                 (alist-get overlay emacsvox--secret-overlays)))))
+  (when (and entries (listp buffer-undo-list))
+    (push (list 'apply #'emacsvox-org--undo-table-marks entries (not restore))
+          buffer-undo-list)))
+
+(defun emacsvox-org--table-overlay-offset (start)
+  "Return the row, column and offset of START from the unpadded cell."
+  (save-excursion
+    (goto-char start)
+    (let ((col (org-table-current-column)))
+      (skip-chars-backward "^|\n")
+      (skip-chars-forward " \t")
+      (list (copy-marker (line-beginning-position)) col (- start (point))))))
+
+(defun emacsvox-org--table-destination (where old new)
+  "Locate WHERE after swapping columns OLD and NEW and aligning the table."
+  (pcase-let ((`(,line ,column ,offset) where))
+    (save-excursion
+      (goto-char line)
+      (org-table-goto-column (cond ((= column old) new) ((= column new) old) (t column)))
+      (skip-chars-backward "^|\n")
+      (skip-chars-forward " \t")
+      (+ (point) offset))))
+
+(defun emacsvox-org--move-table-cells (row original arguments)
+  "Keep standalone speech overlays on cells moved by ORIGINAL with ARGUMENTS.
+Org deletes and reinserts a ROW.  A column swap leaves overlays behind
+and alignment can replace entire rows.  Verify the final cell text."
+  (let* ((start (if row (line-beginning-position) (org-table-begin)))
+         (end (if row (line-end-position) (org-table-end)))
+         (column (unless row (org-table-current-column)))
+         (tick (buffer-chars-modified-tick))
+         (marks
+          (cl-loop for ov in (overlays-in start end)
+                   for a = (overlay-start ov) for b = (overlay-end ov)
+                   when (and (<= start a b end) (< a b)
+                             (emacsvox-org--table-speech-overlay-p ov))
+                   collect (list ov a b (alist-get ov emacsvox--secret-overlays)
+                                 (unless row (emacsvox-org--table-overlay-offset a))
+                                 (buffer-substring-no-properties a b))))
+         (entry (when (and marks (listp buffer-undo-list))
+                  (list 'apply #'emacsvox-org--undo-table-marks nil t)))
+         before after)
+    (when entry (push entry buffer-undo-list))
+    (unwind-protect
+        (prog1
+            (if (or row (not marks) (not emacsvox--secret-overlays))
+                (apply #'funcall-interactively original arguments)
+              ;; During the swap, the marks travel with the characters.
+              ;; Avoid mirroring them onto the cells passing underneath.
+              (let ((emacsvox--secret-overlays
+                     (mapcar (lambda (pair)
+                               (if (assq (car pair) marks) (list (car pair)) pair))
+                             emacsvox--secret-overlays)))
+                (apply #'funcall-interactively original arguments)))
+          (when (and marks (/= tick (buffer-chars-modified-tick)))
+            (let ((delta (- (line-beginning-position) start))
+                  (new (unless row (org-table-current-column))))
+              (cl-loop for (ov a b token where text) in marks
+                       for from = (if row (+ a delta)
+                                  (emacsvox-org--table-destination where column new))
+                       for to = (+ from (- b a))
+                       when (and (<= (point-min) from to (point-max))
+                                 (equal text (buffer-substring-no-properties from to)))
+                       do (push (list ov a b token) before)
+                       (push (list ov from to token) after)
+                       (emacsvox-org--place-table-mark (car after))))))
+      (cl-loop for (_ _ _ _ where) in marks when where do (set-marker (car where) nil))
+      (when (and entry (listp buffer-undo-list))
+        (cond ((eq entry (car buffer-undo-list)) (pop buffer-undo-list))
+              (after
+               (setf (nth 2 entry) before)
+               (push (list 'apply #'emacsvox-org--undo-table-marks after nil)
+                     buffer-undo-list)))))))
+
 (defun emacsvox-org--edit-table (target original arguments action icon)
   "Report ACTION and ICON at the final cell after interactive TARGET.
 Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
@@ -371,9 +475,14 @@ Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
            ;; Copy Down visits the old cell before replacing its contents.
            ;; Blank Field only clears a selection on an interactive call.
            (result (let ((emacsvox-org-table-after-movement-function #'ignore))
-                     (if (eq target 'org-table-copy-down)
-                         (emacsvox-org--copy-down original arguments)
-                       (apply #'funcall-interactively original arguments)))))
+                     (pcase target
+                       ('org-table-copy-down (emacsvox-org--copy-down original arguments))
+                       ((or 'org-table-move-row 'org-table-move-row-up 'org-table-move-row-down)
+                        (emacsvox-org--move-table-cells t original arguments))
+                       ((or 'org-table-move-column 'org-table-move-column-left
+                            'org-table-move-column-right)
+                        (emacsvox-org--move-table-cells nil original arguments))
+                       (_ (apply #'funcall-interactively original arguments))))))
       (if (or (= tick (buffer-chars-modified-tick))
               ;; Blank Field replaces even empty cells with fresh spaces.
               (and (eq target 'org-table-blank-field)
