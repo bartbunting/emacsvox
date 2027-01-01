@@ -162,7 +162,7 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
 
 (defun emacsvox-org--submit-line (occasion event action fallback-icon &optional notice)
   "Read NOTICE and the current line for OCCASION, EVENT and ACTION.
-Use FALLBACK-ICON away from headings."
+Use FALLBACK-ICON away from headings or alongside an explicit NOTICE."
   (let ((facts (emacsvox-org-heading-facts event action)))
     (when facts
       (emacsvox-org-refresh-aural-heading))
@@ -173,7 +173,7 @@ Use FALLBACK-ICON away from headings."
       (emacsvox-org--feedback-facts
        'org-content event action))
      occasion
-     (unless facts fallback-icon))
+     (when (or (not facts) notice) fallback-icon))
     facts))
 
 ;;; Movement and structural edits
@@ -514,21 +514,71 @@ Keep NOTICE with the line and use ICON away from headings."
                      'org-heading-visibility-changes))
          notice))))))
 
-(defun emacsvox--advice-org-overview-after (&rest _)
-  "Announce an interactively requested Org overview."
-  (when (ems-interactive-p 'org-overview)
-    (emacsvox-org--submit-message-feedback
-     (emacsvox-org--feedback-facts
-      'org-content 'state-changed 'overview-shown)
-     'state-change nil "Showing top-level overview.")))
+(defun emacsvox-org--outline-view (target original arguments)
+  "Describe the view TARGET chose via ORIGINAL and its actual ARGUMENTS."
+  (prog1 (apply original arguments)
+    (when (ems-interactive-p target)
+      (let ((overview (memq target '(org-overview org-cycle-overview)))
+            (level (car arguments))
+            (emacsvox-aural-submission-delivery-policy 'replaceable)
+            (emacsvox-aural-submission-interruption-policy 'lane))
+        (emacsvox-org--submit-message-feedback
+         (emacsvox-org--feedback-facts
+          'org-content 'state-changed (if overview 'overview-shown 'contents-shown))
+         'state-change nil
+         (cond (overview "Showing top-level overview.")
+               ((and (wholenump level) (> level 0))
+                (format "Content view to level %d" level))
+               (t "Showing table of contents.")))))))
 
-(defun emacsvox--advice-org-content-after (&rest _)
-  "Announce interactively requested Org contents."
-  (when (ems-interactive-p 'org-content)
-    (emacsvox-org--submit-message-feedback
-     (emacsvox-org--feedback-facts
-      'org-content 'state-changed 'contents-shown)
-     'state-change nil "Showing table of contents.")))
+(defun emacsvox-org--show-all (target original arguments)
+  "Check for folds before TARGET expands them through ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((emacsvox-aural-submission-delivery-policy 'replaceable)
+           (emacsvox-aural-submission-interruption-policy 'lane)
+           (types '(outline block drawer))
+           (changed (or (org-fold-folded-p (point-min) types)
+                        (< (org-fold-next-folding-state-change types (point-min))
+                           (point-max)))))
+      (prog1 (apply original arguments)
+        (emacsvox-org--submit-text
+         "Showing all headings, blocks and drawers"
+         (emacsvox-org--feedback-facts
+          'org-content (and changed 'state-changed) (and changed 'visibility-changed))
+         (if changed 'state-change 'inspection) (and changed 'open-object))))))
+
+(defun emacsvox-org--fold-area (target original arguments notice icon)
+  "Add NOTICE and ICON when TARGET changes folds via ORIGINAL and ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((entry (memq target '(org-fold-hide-entry org-fold-show-entry)))
+           (start (save-excursion (org-back-to-heading-or-point-min t) (point)))
+           (end (save-excursion
+                  (goto-char start)
+                  (if (or entry (not (org-at-heading-p))) (outline-next-heading)
+                    (org-end-of-subtree t t))
+                  (point)))
+           (before (save-excursion (goto-char start) (emacsvox-org--heading-visibility)))
+           (folds (org-fold-core-get-regions :from start :to end :specs 'outline))
+           (emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (save-excursion
+          (goto-char start)
+          (let* ((changed (not (equal folds (org-fold-core-get-regions
+                                            :from start :to end :specs 'outline))))
+                 (heading (and changed (not entry)
+                               (not (equal before (emacsvox-org--heading-visibility)))))
+                 (emacsvox-aural-submission-delivery-policy 'replaceable)
+                 (emacsvox-aural-submission-interruption-policy 'lane))
+            (emacsvox-org--submit-line
+             (if changed 'state-change 'inspection) (and changed 'state-changed)
+             (and heading 'visibility-changed) (and changed icon)
+             (and changed
+                  (not (and heading (member notice '("Opened" "Folded"))
+                            (emacsvox-aural-feature-fragment-enabled-p
+                             'org-heading-visibility-changes)))
+                  notice))))))))
 
 (defun emacsvox-org--check-indirect-level (&optional arg)
   "Check that Org can climb to the level requested by numeric ARG."

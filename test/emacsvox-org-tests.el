@@ -741,7 +741,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-mark-element
     org-agenda-forward-block org-agenda-backward-block
     org-cycle-list-bullet
-    org-overview org-content org-tree-to-indirect-buffer)
+    org-tree-to-indirect-buffer)
   "Native after-advice targets in the Org structure and folding slice.")
 
 (defconst emacsvox-test--org-agenda-table-after-targets
@@ -918,7 +918,9 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 (defconst emacsvox-test--org-visibility-around-targets
   '(org-cycle org-shifttab org-cycle-global org-global-cycle org-force-cycle-archived
     org-fold-hide-block-toggle org-fold-hide-drawer-toggle
-    org-fold-reveal org-fold-show-children org-fold-show-subtree
+    org-overview org-cycle-overview org-content org-cycle-content
+    org-fold-hide-entry org-fold-show-entry org-fold-hide-subtree org-fold-show-subtree
+    org-fold-reveal org-fold-show-children org-fold-show-branches org-fold-show-all
     org-cycle-force-archived org-ctrl-c-tab org-occur org-sparse-tree
     org-match-sparse-tree)
   "Org visibility and outline-search commands with native feedback.")
@@ -2480,9 +2482,9 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                   (lambda (facts occasion icon text)
                     (push (list facts occasion icon text) submissions))))
               (let ((ems--interactive-fn-name 'org-overview))
-                (emacsvox--advice-org-overview-after))
+                (emacsvox--advice-org-overview-around #'ignore))
               (let ((ems--interactive-fn-name 'org-content))
-                (emacsvox--advice-org-content-after))
+                (emacsvox--advice-org-content-around #'ignore))
               (let ((ems--interactive-fn-name
                      'org-tree-to-indirect-buffer))
                 (emacsvox--advice-org-tree-to-indirect-buffer-after)))))
@@ -6039,6 +6041,63 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
               (should (string-search (if fold "Folded" "Opened") wire))
               (should (string-search (if fold "close-object" "open-object") wire))
               (should-not (string-match-p "Peach\\|Pears" (prin1-to-string out))))))))))
+
+(ert-deftest emacsvox-org-fold-direct-commands-report-only-real-changes ()
+  "Distinguish a hidden body from hidden children and a repeated command."
+  (dolist (style '(overlays text-properties))
+    (with-temp-buffer
+      (let ((org-fold-core-style style)
+            (emacsvox-aural-enabled-feature-fragments nil))
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert "* Red Pears\nFirst Peach\n** Child\nBody\n*** Deep\nLast\n* Next\n")
+        (goto-char (point-min))
+        (overlay-put (make-overlay 7 12) 'secret t)
+        (font-lock-ensure)
+        (org-fold-show-all)
+        (search-forward "First")
+        (dolist (step '((org-fold-hide-entry "Body hidden" close-object t nil)
+                        (org-fold-show-entry "Body shown" open-object nil nil)
+                        (org-fold-hide-subtree "Folded" close-object t t)
+                        (org-fold-show-children "Children" open-object t nil)
+                        (org-fold-show-branches "Branches" open-object t nil)
+                        (org-fold-show-subtree "Opened" open-object nil nil)))
+          (ert-info ((format "%s %s" style step))
+            (dolist (repeat '(nil t))
+              (let* ((out (emacsvox-test--command-output (car step))) (wire (car out)))
+                (should (length= (cadr out) 1))
+                (should (eq (and (org-fold-folded-p (point) 'outline) t) (nth 3 step)))
+                (should (eq (save-excursion
+                              (search-forward "Child")
+                              (and (org-fold-folded-p (match-beginning 0) 'outline) t))
+                            (nth 4 step)))
+                (emacsvox-test--check-live-only out "Pears")
+                (should-not (string-search "Peach" wire))
+                (if repeat
+                    (should-not (string-match-p "open-object\\|close-object" wire))
+                  (should (string-search (nth 1 step) wire))
+                  (should (string-search (symbol-name (nth 2 step)) wire)))))))
+        (org-fold-hide-entry)
+        (dotimes (n 2)
+          (let ((wire (car (emacsvox-test--command-output #'org-fold-show-all))))
+            (should (string-search "Showing all" wire))
+            (should (eq (zerop n) (and (string-search "open-object" wire) t)))))))))
+
+(ert-deftest emacsvox-org-fold-contents-uses-the-requested-depth ()
+  "Check the actual depth of direct requests, including the implicit one."
+  (dolist (command '(org-content org-cycle-content))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Parent\nBody\n** Child\nMore\n*** Deep\nLast\n")
+      (goto-char (point-min))
+      (search-forward "Chi")
+      (dolist (level '(nil 2 0))
+        (let* ((out (emacsvox-test--command-output command level)) (wire (car out)))
+          (should (length= (cadr out) 1))
+          (should (eq (null level) (and (org-fold-folded-p (point) 'outline) t)))
+          (should (string-search (pcase level
+                                   ('nil "to level 1") (2 "to level 2")
+                                   (0 "table of contents"))
+                                 wire)))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

@@ -304,13 +304,18 @@ its argument list, then the literal ARG values from the entry."
   org-narrow-to-subtree org-toggle-narrow-to-subtree
   org-narrow-to-block org-narrow-to-element)
 
-(advice-add
- 'org-overview :after #'emacsvox--advice-org-overview-after
- '((name . emacsvox)))
+(emacsvox-org--advise :around emacsvox-org--outline-view
+  org-overview org-cycle-overview org-content org-cycle-content)
 
-(advice-add
- 'org-content :after #'emacsvox--advice-org-content-after
- '((name . emacsvox)))
+(emacsvox-org--advise :around emacsvox-org--show-all org-fold-show-all)
+
+(emacsvox-org--advise :around emacsvox-org--fold-area
+  (org-fold-hide-entry "Body hidden" close-object)
+  (org-fold-show-entry "Body shown" open-object)
+  (org-fold-hide-subtree "Folded" close-object)
+  (org-fold-show-subtree "Opened" open-object)
+  (org-fold-show-children "Children" open-object)
+  (org-fold-show-branches "Branches" open-object))
 
 (advice-add
  'org-tree-to-indirect-buffer :before #'emacsvox-org--check-indirect-level
@@ -413,8 +418,7 @@ Before doing so, re-align the table if necessary."
   org-fold-hide-block-toggle org-fold-hide-drawer-toggle)
 
 (emacsvox-org--advise :around emacsvox-org--show-outline
-  org-fold-reveal org-fold-show-children org-fold-show-subtree
-  org-ctrl-c-tab)
+  org-fold-reveal org-ctrl-c-tab)
 
 (emacsvox-org--advise :after emacsvox-org--option-toggled
   org-toggle-archive-tag org-toggle-comment)
