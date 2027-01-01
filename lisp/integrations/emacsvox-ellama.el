@@ -239,6 +239,87 @@ letters, so restore marks on the complete word after each update."
                                                  (buffer-substring-no-properties beg end))))))
       (emacsvox-icon 'task-done))))
 
+(defvar ellama--change-group)
+(defvar ellama--request-context)
+(defvar ellama-undo-on-error)
+(defvar emacsvox--secret-overlays)
+(declare-function ellama--request-context-add-cancel-function "ext:ellama" (context function))
+(declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice" (start end &optional released))
+
+(defun emacsvox-ellama--restore-selection (beg end at-end overlays)
+  "Restore speech OVERLAYS and an AT-END selection from BEG to END after undo."
+  (when (and at-end (= (point) beg) (eq (mark t) beg))
+    (goto-char end))
+  (pcase-dolist (`(,overlay ,start ,end ,token) overlays)
+    (when (and (eq (overlay-buffer overlay) (current-buffer))
+               (<= (point-min) start end (point-max)))
+      (move-overlay overlay start end)
+      (when token (emacsvox--refresh-overlay-secrets start end token)))))
+
+(defun emacsvox-ellama--replace (original origin before prompt &rest args)
+  "Run ORIGINAL on PROMPT and ARGS and recover an unanswered replacement.
+Use Ellama's undo record for the deletion alone.  BEFORE identifies the
+original selection when Ellama has already restored it.  Warn on ORIGIN."
+  (pcase-let* ((`(,buffer ,beg ,end) emacsvox-ellama--replacement)
+               (done (plist-get args :on-done))
+               (failure (plist-get args :on-error))
+               (overlays
+                (cl-loop for ov in (overlays-in beg end)
+                         when (or (overlay-get ov 'secret)
+                                  (emacsvox-aural-voice-inaudible-p (overlay-get ov 'personality)))
+                         collect (list ov (overlay-start ov) (overlay-end ov)
+                                       (alist-get ov (bound-and-true-p emacsvox--secret-overlays)))))
+               (initial (bound-and-true-p ellama--change-group))
+               (at-end (and (region-active-p) (= (point) end) (= (mark) beg))))
+    (let (group undo tick started)
+      (cl-labels
+          ((deleted (start limit old)
+             (when (and (not group) (= start limit beg) (= old (- end beg))
+                        (eq buffer (current-buffer))
+                        (bound-and-true-p ellama--change-group)
+                        (not (eq initial ellama--change-group)))
+               (setq group ellama--change-group undo buffer-undo-list
+                     ;; A new privacy mark can matter even if the words are unchanged.
+                     tick (buffer-modified-tick))))
+           (recover (&optional failed)
+             (when (and group (buffer-live-p buffer))
+               (with-current-buffer buffer
+                 (when (eq group (bound-and-true-p ellama--change-group))
+                   (save-restriction
+                     (widen)
+                     (cond
+                      ((= tick (buffer-modified-tick))
+                       ;; Accepting the group disables undo again in temporary buffers.
+                       (if (eq buffer-undo-list t)
+                           (let ((buffer-undo-list undo)) (cancel-change-group group))
+                         (cancel-change-group group))
+                       (emacsvox-ellama--restore-selection beg end at-end overlays)
+                       (emacsvox-ellama--callback
+                        origin #'emacsvox-ellama--warn "No replacement. Original text restored"))
+                      ;; Ellama can undo its own edit on a provider error.
+                      ((and failed (bound-and-true-p ellama-undo-on-error)
+                            (<= end (point-max))
+                            (equal before (secure-hash 'sha256
+                                                       (buffer-substring-no-properties beg end))))
+                       (emacsvox-ellama--restore-selection beg end at-end overlays))))))
+               (setq group nil undo nil overlays nil))))
+        (unwind-protect
+            (let ((after-change-functions (cons #'deleted after-change-functions)))
+              (prog1
+                  (apply original prompt
+                         :on-done (lambda (text) (recover) (funcall done text))
+                         :on-error (lambda (reason)
+                                     (recover t)
+                                     (if failure (funcall failure reason)
+                                       (error "Error calling the LLM: %s" reason)))
+                         args)
+                (setq started t)
+                (when (and group (bound-and-true-p ellama--request-context)
+                           (fboundp 'ellama--request-context-add-cancel-function))
+                  (ellama--request-context-add-cancel-function
+                   ellama--request-context #'recover))))
+          (unless started (recover)))))))
+
 (defun emacsvox-ellama--stream (original prompt &rest args)
   "Track the speech connection and displayed reply for PROMPT and ARGS."
   (let* ((origin (emacsvox-ellama--origin))
@@ -270,8 +351,13 @@ letters, so restore marks on the complete word after each update."
                           (and (fboundp 'ellama--default-stream-filter)
                                (ellama--default-stream-filter
                                 (or (plist-get args :buffer) (current-buffer)))))))
-        (let (end input rendered)
-          (apply original prompt
+        (let ((run (if (and before emacsvox-ellama--replacement
+                            (< (nth 1 emacsvox-ellama--replacement)
+                               (nth 2 emacsvox-ellama--replacement)))
+                       (apply-partially #'emacsvox-ellama--replace original origin before)
+                     original))
+              end input rendered)
+          (apply run prompt
                  :filter (lambda (value)
                            ;; The filter runs at the insertion point for each
                            ;; update.  It may have side effects, so run it once.
