@@ -63,6 +63,7 @@
 
 (defun emacsvox-eshell-prompt-function ()
   "Play auditory icon for prompt."
+  (emacsvox-eshell--flush-output)
   (setq emacsvox-eshell--started-output nil)
   (cond
    ((= 0 eshell-last-command-status)
@@ -83,21 +84,113 @@ the final generic output-filter pass cannot repeat already presented text."
            (fboundp 'eat-term-live-p)
            (eat-term-live-p eat-terminal))))
 
+(defvar-local emacsvox-eshell--pending-output nil
+  "Unfinished line, with its bounds, earlier protection and one short timer.")
+
+(declare-function emacsvox-frame-speech--with-origin "emacsvox-frame-speech" (owner function &rest args))
+(declare-function emacsvox-frame-speech--origin "emacsvox-frame-speech" ())
+(declare-function emacsvox-frame-speech-endpoint "emacsvox-frame-speech" (&optional frame))
+(defvar ems--large-text-size)
+
+(defun emacsvox-eshell--cancel-output ()
+  "Stop waiting for the rest of the current line."
+  (when emacsvox-eshell--pending-output
+    (cancel-timer (plist-get emacsvox-eshell--pending-output :timer))
+    (setq emacsvox-eshell--pending-output nil)
+    (remove-hook 'pre-command-hook #'emacsvox-eshell--cancel-output t)))
+
+(defun emacsvox-eshell--read-output (start end &optional masks)
+  "Read new output from START to END, retaining earlier MASKS.
+Take voices, folds and any new protection from the completed line."
+  (when (< start end)
+    (let ((tts-stop-immediately (and tts-stop-immediately
+                                     (not emacsvox-eshell--started-output))))
+      (if (not masks)
+          (emacsvox-speak-region start end)
+        (let ((text (or (emacsvox-speak-region-content start end)
+                        (emacsvox-aural-source-substring start end))))
+          (pcase-dolist (`(,beg ,limit ,kind) masks)
+            (let ((from (max start beg)) (to (min end limit)))
+              (when (< from to)
+                (put-text-property (- from start) (- to start)
+                                   'emacsvox-aural--password-source kind text))))
+          (emacsvox-aural--submit-passage text)))
+      (setq emacsvox-eshell--started-output t))))
+
+(defun emacsvox-eshell--flush-output ()
+  "Finish pending output before a prompt or while a program awaits input."
+  (when-let* ((line emacsvox-eshell--pending-output))
+    (emacsvox-eshell--cancel-output)
+    (unless (or tts-quiet (emacsvox-eshell--eat-owns-output-p))
+      (emacsvox-eshell--read-output
+       (max (point-min) (plist-get line :start))
+       (min (point-max) (plist-get line :end)) (plist-get line :masks)))))
+
+(defun emacsvox-eshell--wait-for-line (start end)
+  "Add START through END to the pending line without retaining its text."
+  (unless emacsvox-eshell--pending-output
+    (let* ((buffer (current-buffer))
+           (origin (when (featurep 'emacsvox-frame-speech)
+                     (or (emacsvox-frame-speech--origin)
+                         (and (eq buffer (window-buffer))
+                              (emacsvox-frame-speech-endpoint)))))
+           (line (list :start (copy-marker start) :end (copy-marker end)
+                       :masks nil :timer nil)))
+      ;; An interactive program can wait for input without a newline.
+      ;; Bound the wait from the first fragment even if more keep arriving.
+      (setf (plist-get line :timer)
+            (run-at-time
+             0.2 nil
+             (lambda ()
+               (when (buffer-live-p buffer)
+                 (with-current-buffer buffer
+                   (when (eq line emacsvox-eshell--pending-output)
+                     (if (featurep 'emacsvox-frame-speech)
+                         (emacsvox-frame-speech--with-origin origin #'emacsvox-eshell--flush-output)
+                       (emacsvox-eshell--flush-output))))))))
+      (setq emacsvox-eshell--pending-output line)
+      (add-hook 'pre-command-hook #'emacsvox-eshell--cancel-output nil t)))
+  (set-marker (plist-get emacsvox-eshell--pending-output :end) end)
+  (while (< start end)
+    (let ((next (next-char-property-change start end))
+          (mask (cond ((emacsvox-aural--concealed-at-p start) 'concealed)
+                      ((emacsvox-aural--marked-at-p start) t))))
+      (when mask
+        (push (list (copy-marker start) (copy-marker next) mask)
+              (plist-get emacsvox-eshell--pending-output :masks)))
+      (setq start next))))
+
 (defun emacsvox-eshell-speak-output ()
   "Speak eshell output."
   ;; EAT replaces Eshell's output-filter list while it owns a subprocess, but
   ;; retain an explicit guard in case a user adds this function buffer-locally.
   ;; The EAT screen observer owns that rendered output transaction.
-  (unless (emacsvox-eshell--eat-owns-output-p)
-    ;; Eshell also runs the filter for the prompt.  The last input may
-    ;; still refer to an earlier command after an empty Return.
-    (let ((start (max (point-min) eshell-last-output-start))
-          (end (min (point-max) eshell-last-output-end))
-          (tts-stop-immediately (and tts-stop-immediately
-                                     (not emacsvox-eshell--started-output))))
+  (cond
+   ((or tts-quiet (emacsvox-eshell--eat-owns-output-p))
+    (emacsvox-eshell--cancel-output))
+   (t
+    (let* ((start (max (point-min) eshell-last-output-start))
+           (end (min (point-max) eshell-last-output-end))
+           (line emacsvox-eshell--pending-output)
+           (prompt (and (< start end) (eq (get-text-property start 'field) 'prompt))))
+      (when (and line (/= (plist-get line :end) start))
+        (emacsvox-eshell--cancel-output))
+      (when (and line (or prompt (>= (- end (plist-get line :start)) ems--large-text-size)))
+        (emacsvox-eshell--flush-output))
       (when (< start end)
-        (emacsvox-speak-region start end)
-        (setq emacsvox-eshell--started-output t)))))
+        (let* ((pending emacsvox-eshell--pending-output)
+               (begin (max (point-min) (or (plist-get pending :start) start)))
+               (ready (if (or prompt (>= (- end begin) ems--large-text-size))
+                          end
+                        (save-excursion
+                          (save-match-data
+                            (goto-char end)
+                            (if (search-backward "\n" start t) (1+ (point)) begin))))))
+          (when (> ready begin)
+            (emacsvox-eshell--cancel-output)
+            (emacsvox-eshell--read-output begin ready (plist-get pending :masks)))
+          (when (< ready end)
+            (emacsvox-eshell--wait-for-line (max start ready) end))))))))
 
 (add-hook 
  'eshell-output-filter-functions

@@ -612,6 +612,77 @@
         (should (= 2 (length (split-string wire "Garden"))))
         (should (string-search (if (zerop status) "item.ogg" "warn-user.ogg") wire))))))
 
+(ert-deftest emacsvox-eshell-checks-protection-on-fragmented-output ()
+  "Join a word once, retaining early marks and checking later folds and masks."
+  (dolist (case '(plain marked early concealed folded opened))
+    (ert-info ((symbol-name case))
+      (with-temp-buffer
+        (let* (overlay
+               (out (emacsvox-test--eshell-stream
+                     '("First\nPine" "ap" "ple\nOlive") 0
+                     (lambda ()
+                       (save-excursion
+                         (goto-char eshell-last-input-end)
+                         (when (search-forward "Pine" eshell-last-output-end t)
+                           (let ((start (match-beginning 0)))
+                             (cond
+                              ((and (memq case '(early opened)) (not overlay))
+                               (setq overlay (make-overlay start (point)))
+                               (overlay-put overlay (if (eq case 'early) 'secret 'invisible) t))
+                              (overlay (delete-overlay overlay))
+                              ((search-forward "ple" eshell-last-output-end t)
+                               (pcase case
+                                 ('concealed
+                                  (put-text-property start (point) 'emacsvox-aural--password-source
+                                                     'concealed))
+                                 ('marked (overlay-put (make-overlay start (point)) 'secret t))
+                                 ('folded (overlay-put (make-overlay start (point)) 'invisible t)))))))))))
+               (wire (car out)))
+          (dolist (word '("First" "Olive" "Garden"))
+            (should (= 2 (length (split-string wire word)))))
+          (if (memq case '(folded concealed))
+              (should-not (string-match-p "Pine\\|apple" wire))
+            (should (= 2 (length (split-string wire "Pineapple")))))
+          (if (memq case '(plain opened))
+              (should (string-search "Pineapple" (nth 2 out)))
+            (dolist (record (cdr out))
+              (should-not (string-search "Pine" (prin1-to-string record))))))))))
+
+(ert-deftest emacsvox-eshell-no-newline-and-interruption ()
+  "Read an incomplete prompt once unless the reader loses ownership."
+  (save-window-excursion
+    (dolist (case '(waiting interrupted cleared terminal))
+      (ert-info ((symbol-name case))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (emacsvox-test--eshell-output "")
+          (delete-region eshell-last-output-start eshell-last-output-end)
+          (let* ((eshell-preoutput-filter-functions nil)
+                 (eshell-output-filter-functions '(emacsvox-eshell-speak-output))
+                 (emacsvox-eat--eshell-output-owned-p nil)
+                 (out (emacsvox-test--command-output
+                       (lambda ()
+                         (interactive)
+                         (eshell-interactive-filter nil "Ready")
+                         (should emacsvox-eshell--pending-output)
+                         (pcase case
+                           ('interrupted (run-hooks 'pre-command-hook))
+                           ('cleared (delete-region eshell-last-output-start
+                                                    eshell-last-output-end))
+                           ('terminal (setq emacsvox-eat--eshell-output-owned-p t)))
+                         (let ((limit (+ 2 (float-time))))
+                           (while (and emacsvox-eshell--pending-output (< (float-time) limit))
+                             (accept-process-output nil 0.02)))
+                         (should-not emacsvox-eshell--pending-output)
+                         (setq emacsvox-eat--eshell-output-owned-p nil)
+                         (eshell-interactive-filter nil "Done\n"))))
+                 (wire (car out)))
+            (if (eq case 'waiting)
+                (should (= 2 (length (split-string wire "Ready"))))
+              (should-not (string-search "Ready" wire)))
+            (should (= 2 (length (split-string wire "Done"))))
+            (should-not (string-search "Draft" wire))))))))
+
 (ert-deftest emacsvox-eshell-output-defers-to-active-eat-terminal ()
   "Generic Eshell output never duplicates an active EAT screen observer."
   (with-temp-buffer
