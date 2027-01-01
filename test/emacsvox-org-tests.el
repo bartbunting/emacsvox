@@ -793,6 +793,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-list-make-subtree org-clone-subtree-with-time-shift
     org-transpose-element org-sort
     org-date-from-calendar org-timestamp org-timestamp-inactive
+    org-time-stamp org-time-stamp-inactive
     org-timestamp-down-day org-timestamp-up-day
     org-timestamp-down org-timestamp-up org-toggle-timestamp-type
     org-shiftleft org-shiftright org-shiftup org-shiftdown
@@ -6853,6 +6854,48 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                         (should (string-search "/select-object." wire)))
                (should-not (string-search "/select-object." wire)))))))
      "* TODO Apples\n* TODO Bananas\n* DONE Apricots\n")))
+
+(ert-deftest emacsvox-org-timestamp-prompt-and-range ()
+  "Read each inserted date once without transferring a mark to a new range end."
+  (dolist (command '(org-timestamp org-timestamp-inactive org-time-stamp org-time-stamp-inactive))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Plan\n")
+      (let ((emacsvox-speak-messages t) (last-command nil) (day 2)
+            (inactive (memq command '(org-timestamp-inactive org-time-stamp-inactive))))
+        (cl-letf (((symbol-function 'org-read-date)
+                   (lambda (&rest _) (encode-time 0 0 0 day 1 2027))))
+          (let ((out (emacsvox-test--command-output command)))
+            (should (length= (cadr out) 1))
+            (should (string-search "2027-01-02" (car out)))
+            (should (= (char-before) (if inactive ?\] ?>))))
+          (overlay-put (make-overlay (- (point) 12) (- (point) 8)) 'secret t)
+          (setq day 8)
+          (let ((out (emacsvox-test--command-output command)))
+            (should (length= (cadr out) 1))
+            (emacsvox-test--check-live-only out "2027-01-08"))
+          (setq last-command command day 14)
+          (let ((out (emacsvox-test--command-output command)))
+            (should (length= (cadr out) 1))
+            (should (string-search "2027-01-14" (car out)))
+            (should (string-search "2027-01-14" (nth 2 out)))
+            (should-not (string-search "2027-01-08" (prin1-to-string out)))
+            (should (org-at-date-range-p t))))))))
+
+(ert-deftest emacsvox-org-timestamp-prompt-between-range-dates ()
+  "Keep the mark on the date replaced from the middle of a range separator."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "<2027-01-01 Fri>--<2027-01-02 Sat>")
+    (search-backward "2027-01-02")
+    (overlay-put (make-overlay (point) (+ 10 (point))) 'secret t)
+    (backward-char 2)
+    (let ((last-command nil))
+      (cl-letf (((symbol-function 'org-read-date) (lambda (&rest _) (encode-time 0 0 0 19 1 2027))))
+        (let ((out (emacsvox-test--command-output #'org-timestamp)))
+          (should (equal (buffer-string) "<2027-01-01 Fri>--<2027-01-19 Tue>"))
+          (emacsvox-test--check-live-only out "2027-01-19")
+          (should-not (string-search "2027-01-01" (car out))))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

@@ -189,11 +189,15 @@ Call ORIGINAL once with ARGUMENTS in either case."
 
 ;;; Dates and clock navigation
 
-(defun emacsvox-org--timestamp-bounds ()
-  "Return the bounds of the timestamp Org can edit at point."
+(defun emacsvox-org--timestamp-bounds (&optional prompt)
+  "Return the bounds of the timestamp Org can edit at point.
+Between range dates the date PROMPT can replace the second one."
   (save-match-data
-    (when (org-at-timestamp-p 'lax)
-      (cons (match-beginning 0) (match-end 0)))))
+    (save-excursion
+      (when (or (org-at-timestamp-p 'lax)
+                (and prompt (org-at-date-range-p t)
+                     (progn (skip-chars-forward "-") (org-at-timestamp-p 'lax))))
+        (cons (match-beginning 0) (match-end 0))))))
 
 (defun emacsvox-org--date-protection (start end)
   "Return speech properties to carry through a date edit from START to END."
@@ -209,11 +213,13 @@ Call ORIGINAL once with ARGUMENTS in either case."
   "Keep speech protection when ORIGINAL replaces a date using ARGUMENTS.
 Org deletes the entire timestamp, including its speech marks.  It also
 copies the new date into the message for a repeating task."
-  (let* ((bounds (and (derived-mode-p 'org-mode) (emacsvox-org--timestamp-bounds)))
+  (let* ((bounds (and (derived-mode-p 'org-mode) (emacsvox-org--timestamp-bounds t)))
          (protection (and bounds (emacsvox-org--date-protection (car bounds) (cdr bounds))))
          (previous org-last-changed-timestamp))
     (prog1 (apply original arguments)
-      (when-let* (protection (now (emacsvox-org--timestamp-bounds)))
+      ;; Repeating the insert command can append the other end of a range.
+      (when-let* (protection (now (emacsvox-org--timestamp-bounds))
+                  ((= (car bounds) (car now))))
         (when-let* ((mask (plist-get protection 'emacsvox-aural--password-source)))
           (emacsvox--protect-yanked-range (car now) (cdr now) mask t))
         (when (and (not (eq previous org-last-changed-timestamp))
@@ -224,6 +230,9 @@ copies the new date into the message for a repeating task."
 
 (defun emacsvox-org--adjust-timestamp (target original arguments)
   "Read the date edited by TARGET after ORIGINAL runs with ARGUMENTS."
+  ;; Agenda and inactive timestamps also use this command to replace a date.
+  (when (eq target 'org-timestamp)
+    (setq original (apply-partially #'emacsvox-org--preserve-timestamp original)))
   (cond
    ((not (ems-interactive-p target)) (apply original arguments))
    ((and (memq target '(org-timestamp-up-day org-timestamp-down-day))
@@ -231,23 +240,29 @@ copies the new date into the message for a repeating task."
     ;; Away from a date, the day commands switch a heading's TODO state.
     (let ((ems--interactive-fn-name 'org-todo)) (apply original arguments)))
    (t
-    (let* ((bounds (emacsvox-org--timestamp-bounds))
+    (let* ((bounds (emacsvox-org--timestamp-bounds
+                    (memq target '(org-timestamp org-time-stamp
+                                   org-timestamp-inactive org-time-stamp-inactive))))
            (before (and bounds (buffer-substring-no-properties (car bounds) (cdr bounds))))
            (protection (and bounds (emacsvox-org--date-protection (car bounds) (cdr bounds))))
            (outer emacsvox--message-presenter)
            (emacsvox--message-presenter
             (lambda (args result)
-              (or (equal (car args) "Timestamp is now %sactive")
+              (or (member (car args) '("Timestamp is now %sactive" "Timestamp updated"))
                   (and outer (funcall outer args result))))))
       (prog1 (apply original arguments)
-        (when-let* (before (now (emacsvox-org--timestamp-bounds)))
+        (when-let* ((now (emacsvox-org--timestamp-bounds)))
           ;; Toggling brackets leaves Org's last changed timestamp untouched.
           (let* ((date (emacsvox-org--agenda-source-text (car now) (cdr now)))
-                 (changed (not (equal date before)))
-                 (text (if (/= (aref date 0) (aref before 0))
-                           (if (= (aref date 0) ?<) "Timestamp is now active"
-                             "Timestamp is now inactive")
-                         (apply #'propertize date protection))))
+                 (same (and bounds (= (car bounds) (car now))))
+                 (changed (not (and same (equal date before))))
+                 (text (cond
+                        ((and same (/= (aref date 0) (aref before 0))
+                              (equal (substring date 1 -1) (substring before 1 -1)))
+                         (if (= (aref date 0) ?<) "Timestamp is now active"
+                           "Timestamp is now inactive"))
+                        (same (apply #'propertize date protection))
+                        (t date))))
             (setq emacsvox-org--context-feedback-pending nil)
             (emacsvox-org--submit-text
              text (emacsvox-org--feedback-facts

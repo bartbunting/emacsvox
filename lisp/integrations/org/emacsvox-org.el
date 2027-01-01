@@ -459,8 +459,6 @@ Before doing so, re-align the table if necessary."
   (org-transpose-element subtree-changed button)
   (org-sort subtree-changed button)
   (org-date-from-calendar timestamp-changed select-object)
-  (org-timestamp timestamp-changed select-object)
-  (org-timestamp-inactive timestamp-changed select-object)
   (org-shiftleft context-action button)
   (org-shiftright context-action button)
   (org-shiftup context-action button)
@@ -566,6 +564,7 @@ Before doing so, re-align the table if necessary."
             '((name . emacsvox)))
 
 (emacsvox-org--advise :around emacsvox-org--adjust-timestamp
+  org-timestamp org-timestamp-inactive org-time-stamp org-time-stamp-inactive
   org-timestamp-down-day org-timestamp-up-day
   org-timestamp-down org-timestamp-up org-toggle-timestamp-type)
 
