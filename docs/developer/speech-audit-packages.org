@@ -59,8 +59,8 @@ Tetris files support one game.
 
 ** [[file:speech-audit-priorities.org::*Org][Org]]
 
-Start with hidden answers, hints and table blanks in Org SRS. Recheck
-edits, folds and returns from Agenda.
+Check lists, task states and returns from Agenda. Listen to Org SRS
+questions, hints and table blanks, outline folds and link destinations.
 
 [[file:../../lisp/integrations/org/emacsvox-org.el][org]], [[file:../../lisp/integrations/org/emacsvox-org-babel.el][org-babel]], [[file:../../lisp/integrations/org/emacsvox-org-agenda-editing.el][org-agenda-editing]], [[file:../../lisp/integrations/org/emacsvox-org-agenda-navigation.el][org-agenda-navigation]],
 [[file:../../lisp/integrations/org/emacsvox-org-agenda-reading.el][org-agenda-reading]], [[file:../../lisp/integrations/org/emacsvox-org-capture.el][org-capture]], [[file:../../lisp/integrations/org/emacsvox-org-checkboxes.el][org-checkboxes]],

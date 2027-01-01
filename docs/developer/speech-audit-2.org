@@ -50,8 +50,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Continue with folding, links, checkboxes and task states. Listen
-   to [[*Moving through an outline][outline movement]], [[*Selecting, copying and cutting a subtree][subtree edits]] and [[*Opening an indirect subtree][indirect views]].
+   Continue with checkboxes, task states and Agenda. Listen
+   to [[*Folding and opening entries][folds]], [[*Sparse trees and search results][sparse tree results]], [[*Visiting Org links and returning][links and saved positions]],
+   [[*Moving through an outline][outline movement]], [[*Selecting, copying and cutting a subtree][subtree edits]] and [[*Opening an indirect subtree][indirect views]].
    Defer further checks of Bookshare, CalibreDB, Feeds, Nov and Webspace.
    See [[file:speech-audit-priorities.org][the current priorities]] for the remaining areas.
    Listen to [[*Google searches and generated results][Google results]], [[*Google Network TTS][Google Network TTS]] and [[*Locations, filters and directions][Maps searches]].
@@ -118,6 +119,7 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    sending protected text to Google Network TTS or copying its URL.
    Cancel a refused Org subtree cut and warn. Stop and warn if
    opening an indirect subtree would loop on an unreachable parent.
+   Leave Org's handling of zero-length sparse tree matches unchanged.
    Confirm new announcements, voices, tones, icons
    and rule fields outside that scope.
 2. Listen to [[*Flashcard checks to finish][Org SRS]]. Try [[*Orgalist in text and mail][Orgalist]] in drafts.
@@ -4444,6 +4446,64 @@ child. The parent title should keep its speech marks. (=a071f7ec5=)
 Through =86bd8414e= both Emacs versions passed 291 graphical Org
 and table tests. A fresh Emacs 31 passed the same checks with the
 compiled modules.
+
+** Folding and opening entries
+
+~TAB~ on a heading and ~S-TAB~ across the buffer now keep the
+result and title together. Repeat either key quickly and check the
+last state. If the optional heading announcement gives the new
+state, it should say it just once. Direct cycle feedback also works
+with message speech off. Try a block and a drawer from either end
+with both Org folding styles. (=0f0f3c6a1=, =0a2415638=)
+
+Hiding an entry can leave child headings visible. Listen for “Body
+hidden” and the title. Folding the whole subtree says “Folded”.
+~C-c TAB~ reports the parent when a compact view hides the current
+line. The contents command names the actual depth. Direct commands
+give a change cue only when a fold changes. Check repeated commands
+and bulk folding of blocks and drawers. (=e44336216=, =98b4ce009=)
+
+** Sparse trees and search results
+
+~C-c /~ can retain earlier matches or leave highlighting off. Listen
+for one count for the current search, including zero, after the menu
+or a direct command. Try a pattern, tags, TODO entries and deadlines.
+The starting line can be hidden or unrelated to the hits. (=d2edd7a8f=)
+
+First Error could go to the second match. Adjacent matches could
+act like one. Next Error now visits distinct starts, including the
+first position when restarting. A preview shows the source line
+and keeps the original window selected. Try a folded source, then
+repeat from another buffer with and without Compile loaded.
+
+Pasting protected words into a regexp prompt could put the matches
+into Recent Feedback and diagnostics. Navigation now carries their
+speech protection with the corresponding highlights. Check a public
+and a protected result after keeping both searches. Both Emacs
+versions passed 65 graphical search and navigation tests. (=b5d194807=)
+
+Org 9.7.11 and 9.8.7 can repeat a zero-length match indefinitely.
+Avoid patterns such as ~^~, ~$~ or ~\b~ in sparse trees. A bounded
+callback confirmed repeated visits at the same position. Keep Org's
+search behaviour unchanged.
+
+** Visiting Org links and returning
+
+~C-' n~ and ~C-' p~ read the selected link, even when two links share
+a line or one label spans several lines. A miss and a wrap have
+different feedback. Descriptive mode omits the target even before
+fontification. Changing the display announces the new mode without
+reading an address. (=f461d8f88=, =3ccc60cb5=)
+
+~C-c C-o~ reads the heading selected in another Org file with the
+opening sound. ~C-c &~ reads the original link label on return. A
+numeric prefix counts saved positions on the first jump as well as
+on repeats. An empty or dead mark now gives the existing error in
+place. A live mark outside a narrowed target still lands at the edge
+of the restriction. (=815488744=, =0f87a9d2a=)
+
+Through =0f87a9d2a= a fresh graphical Emacs 31 passed 369 checks
+with verified byte-code for Org, tables and search navigation.
 
 ** Cancelling a capture
 

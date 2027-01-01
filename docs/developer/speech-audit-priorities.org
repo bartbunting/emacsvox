@@ -59,8 +59,8 @@ with =2c27b7204=. At that point 86 Lisp files differed, including
 ** Org
 
 Listen to [[file:speech-audit-2.org::*Moving through an outline][heading and paragraph movement]], [[file:speech-audit-2.org::*Selecting, copying and cutting a subtree][subtree edits]] and
-[[file:speech-audit-2.org::*Opening an indirect subtree][indirect views]]. Check folds and visibility, links, lists, TODO
-states and timestamps. Trace table movement and edits, row and
+[[file:speech-audit-2.org::*Opening an indirect subtree][indirect views]]. Check [[file:speech-audit-2.org::*Folding and opening entries][folding]], [[file:speech-audit-2.org::*Sparse trees and search results][search results]] and [[file:speech-audit-2.org::*Visiting Org links and returning][link destinations]] by ear.
+Check lists, TODO states and timestamps. Trace table movement and edits, row and
 column names, formulas, empty cells and repeated keys. Check captures,
 agenda actions and return to the original window.
 
