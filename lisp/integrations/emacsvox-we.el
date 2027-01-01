@@ -207,17 +207,37 @@ a rewrite rule even if one is already defined."
     (message "Turned %s XSL"
              (if emacsvox-we-xsl-p 'on 'off))))
 
+(declare-function emacsvox-aural-submit "emacsvox-aural-submission")
+
 (defun emacsvox-we-count-matches (url locator)
   "Count matches for locator  in Web page."
   (interactive
    (list
     (ems--read-url)
     (read-from-minibuffer "XPath locator: ")))
-  (let ((result (emacsvox-xslt-url
-                 (emacsvox-xslt-get "count-matches.xsl") url
-                 (emacsvox-xslt-params-from-xpath locator url) 'no-comment)))
-    (unwind-protect (read result)
-      (kill-buffer result))))
+  (let* ((result (emacsvox-xslt-url
+                  (emacsvox-xslt-get "count-matches.xsl") url
+                  (emacsvox-xslt-params-from-xpath locator url) 'no-comment))
+         (text (unwind-protect
+                   (with-current-buffer result (string-trim (buffer-string)))
+                 (kill-buffer result))))
+    (unless (string-match-p (rx string-start (+ (in "0-9")) string-end) text)
+      (user-error "The page did not return a count"))
+    (let* ((count (string-to-number text))
+           (one (= count 1))
+           (unit (cond
+                  ((ems-interactive-p 'emacsvox-we-count-matches)
+                   (if one "match" "matches"))
+                  ((ems-interactive-p 'emacsvox-we-count-nested-tables)
+                   (if one "nested table" "nested tables"))
+                  ((ems-interactive-p 'emacsvox-we-count-tables)
+                   (if one "table" "tables")))))
+      (when unit
+        (require 'emacsvox-aural-submission)
+        (emacsvox-aural-submit
+         (format "%d %s" count unit) :module 'eww :occasion 'inspection
+         :facts '(:role field :field-kind summary)))
+      count)))
 
 (defun emacsvox-we-count-nested-tables (url)
   "Count nested tables in Web page."

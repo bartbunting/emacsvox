@@ -54,15 +54,15 @@
 
 (ert-deftest emacsvox-we-count-releases-the-transform-on-success-and-error ()
   "Reading a count consumes its result, even when a count is missing."
-  (dolist (text '("3" ""))
+  (dolist (text '("3" "" "0 error" "unknown"))
     (let ((result (generate-new-buffer " *sample count*")))
       (unwind-protect
           (progn
             (with-current-buffer result (insert text) (goto-char (point-min)))
             (cl-letf (((symbol-function 'emacsvox-xslt-url) (lambda (&rest _) result)))
-              (if (string-empty-p text)
-                  (should-error (emacsvox-we-count-tables "file:///test"))
-                (should (= 3 (emacsvox-we-count-tables "file:///test")))))
+              (if (equal "3" text)
+                  (should (= 3 (emacsvox-we-count-tables "file:///test")))
+                (should-error (emacsvox-we-count-tables "file:///test") :type 'user-error)))
             (should-not (buffer-live-p result)))
         (when (buffer-live-p result) (kill-buffer result))))))
 
@@ -626,6 +626,37 @@
             (should (eq (window-buffer) page))
             (should (equal (buffer-string) "Old page"))
             (should-not emacsvox-eww-post-hook)))))))
+
+(ert-deftest emacsvox-we-count-speaks-only-the-interactive-result ()
+  "Speak zero, one or more results once and preserve the numeric return."
+  (require 'emacsvox-test-speech)
+  (let ((emacsvox-speak-messages t) (url "https://example.invalid/"))
+    (pcase-dolist (`(,command ,value ,unit)
+                   '((emacsvox-we-count-tables 2 "tables")
+                     (emacsvox-we-count-tables 1 "table")
+                     (emacsvox-we-count-nested-tables 1 "nested table")
+                     (emacsvox-we-count-nested-tables 0 "nested tables")
+                     (emacsvox-we-count-matches 0 "matches")
+                     (emacsvox-we-count-matches 1 "match")))
+      (cl-letf (((symbol-function 'ems--read-url) (lambda (&rest _) url))
+                ((symbol-function 'read-from-minibuffer) (lambda (&rest _) "//h1"))
+                ((symbol-function 'emacsvox-xslt-url)
+                 (lambda (&rest _)
+                   (let ((response (generate-new-buffer " *test count*")))
+                     (with-current-buffer response (insert (format "%d\n" value)))
+                     response))))
+        (let ((out (emacsvox-test--command-output command)))
+          (should (= 1 (length (cadr out))))
+          (should (string-search (format "%d %s }" value unit) (car out))))
+        (let (count)
+          (should-not
+           (cadr (emacsvox-test--command-output
+                  (lambda ()
+                    (interactive)
+                    (setq count (if (eq command 'emacsvox-we-count-matches)
+                                    (funcall command url "//h1")
+                                  (funcall command url)))))))
+          (should (eql value count)))))))
 
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here
