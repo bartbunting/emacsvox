@@ -200,5 +200,49 @@
           (should (eq (eq command 'from-lisp) (not (null finish)))))
         (when finish (funcall finish '(:text "Fruit")))))))
 
+(ert-deftest emacsvox-ellama-web-summary-preserves-the-clipboard ()
+  "Discard the response privately and preserve normal cuts on error and success."
+  (require 'url)
+  (require 'shr)
+  (dolist (case '(normal error))
+    (with-temp-buffer
+      (let* ((page (current-buffer))
+             (ellama-summarization-provider (make-llm-fake))
+             (last-command 'kill-region)
+             (this-command 'ellama-summarize-webpage)
+             (kill-ring (list "My copy"))
+             (kill-ring-yank-pointer kill-ring)
+             (cut (symbol-function 'kill-region))
+             (select-enable-clipboard nil)
+             (interprogram-paste-function nil)
+             clipboard summary
+             (interprogram-cut-function
+              (lambda (text &rest _) (push (substring-no-properties text) clipboard))))
+        (insert "HTTP/1.1 200 OK\r\nSet-Cookie: synthetic=Apricot\r\n\r\n"
+                "<!DOCTYPE html><html><head><title>Fruit</title></head>"
+                "<body><p>Peach</p></body></html>")
+        (cl-letf (((symbol-function 'url-retrieve-synchronously) (lambda (&rest _) page))
+                  ((symbol-function 'ellama-instant)
+                   (lambda (prompt &rest _)
+                     (setq summary prompt)
+                     (when (eq case 'error) (error "No provider")))))
+          (with-temp-buffer
+            (setq-local kill-transform-function #'identity)
+            (if (eq case 'error)
+                (should-error (ellama-summarize-webpage "https://example.invalid"))
+              (ellama-summarize-webpage "https://example.invalid"))))
+        (should (string-search "Peach" summary))
+        (should-not (string-match-p "Apricot\\|<html>" summary))
+        (should (eq this-command 'ellama-summarize-webpage))
+        (should (equal kill-ring '("My copy")))
+        (should (eq kill-ring-yank-pointer kill-ring))
+        (should-not clipboard)
+        (should (eq cut (symbol-function 'kill-region)))
+        (let ((last-command nil))
+          (erase-buffer)
+          (insert "Next")
+          (kill-region (point-min) (point-max))
+          (should (equal clipboard '("Next"))))))))
+
 (provide 'emacsvox-ellama-tests)
 ;;; emacsvox-ellama-tests.el ends here

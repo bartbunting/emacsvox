@@ -222,8 +222,35 @@
   (cons 'ellama-chat-done emacsvox-ellama--request-targets)
   "Current Ellama targets that receive native after advice.")
 
+(defun emacsvox-ellama--summarize-webpage (original url)
+  "Keep HTTP headers and raw HTML out of the clipboard while summarizing URL."
+  (require 'url)
+  (let* ((fetch (symbol-function 'url-retrieve-synchronously))
+         response
+         ;; Ellama uses two cuts to discard the original response around
+         ;; the rendered page.  Leave unrelated cuts and selections alone.
+         (discard (lambda (cut beg end &optional region)
+                    (if (and (eq response (current-buffer)) (not region))
+                        (delete-region beg end)
+                      (funcall cut beg end region)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'url-retrieve-synchronously)
+                   (lambda (address &rest args)
+                     (let ((buffer (apply fetch address args)))
+                       (when (and (equal url address) (not response) (bufferp buffer))
+                         (setq response buffer)
+                         (advice-add 'kill-region :around discard))
+                       buffer))))
+          (funcall original url))
+      (when response (advice-remove 'kill-region discard)))))
+
 (defun emacsvox-ellama--install-advice ()
   "Install native advice after the optional Ellama package loads."
+  (when (and (fboundp 'ellama-summarize-webpage)
+             (not (advice-member-p #'emacsvox-ellama--summarize-webpage
+                                   'ellama-summarize-webpage)))
+    (advice-add 'ellama-summarize-webpage :around
+                #'emacsvox-ellama--summarize-webpage))
   (when (and (fboundp 'ellama-stream)
              (not (advice-member-p #'emacsvox-ellama--stream 'ellama-stream)))
     (advice-add 'ellama-stream :around #'emacsvox-ellama--stream))
