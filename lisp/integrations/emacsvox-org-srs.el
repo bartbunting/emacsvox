@@ -75,6 +75,8 @@
 (defvar org-srs-item-before-confirm-hook)
 (defvar org-srs-item-after-confirm-hook)
 (defvar org-srs-item-confirm)
+(defvar org-srs-item-cloze-function)
+(defvar org-srs-item-uncloze-function)
 (defvar org-srs-review-after-rate-hook)
 (defvar org-srs-review-continue-hook)
 (defvar org-srs-review-finish-hook)
@@ -371,8 +373,8 @@ When ANSWER-P is non-nil, return the revealed answer."
   "Return the semantic Org-srs item kind for TYPE."
   (if (eq type 'cloze) 'cloze 'card))
 
-(defun emacsvox-org-srs--submit (content facts occasion)
-  "Present CONTENT with semantic FACTS for OCCASION."
+(defun emacsvox-org-srs--submit (content facts occasion &optional icon)
+  "Present CONTENT with semantic FACTS for OCCASION and optional ICON."
   (when (and (stringp content) (not (string-empty-p content)))
     ;; A title can serve as either side of a card.  Its heading level
     ;; and fold state apply only when reading the Org document.
@@ -385,6 +387,7 @@ When ANSWER-P is non-nil, return the revealed answer."
      :facts facts
      :module 'org-srs
      :occasion occasion
+     :compatibility-actions (and icon (list (emacsvox-aural-compatibility-icon icon)))
      :delivery-policy 'ordered)))
 
 (defun emacsvox-org-srs--pending-count ()
@@ -648,10 +651,49 @@ a later question.  Postpone needs an interactive call to advance at all."
    'learning-rating-redone "Rating restored." original args))
 
 (defun emacsvox-org-srs--around-log-edit (original &rest args)
-  "Skip typing and cell feedback while ORIGINAL writes a review log with ARGS."
+  "Skip typing and cell feedback while ORIGINAL edits a study table with ARGS."
   (let ((emacsvox--newline-echo-count 0)
         (emacsvox-org-table-after-movement-function #'ignore))
     (apply original args)))
+
+(defun emacsvox-org-srs--edit-blanks (original &rest args)
+  "Report the blanks changed by ORIGINAL with ARGS as a single edit."
+  (if (not (or (ems-interactive-p 'org-srs-item-cloze-dwim)
+               (ems-interactive-p 'org-srs-item-uncloze-dwim)))
+      (apply original args)
+    ;; The package calls these functions for each nonempty selection.
+    ;; A table first removes the previous blanks, then makes new ones.
+    (let* ((create org-srs-item-cloze-function)
+           (remove-blanks org-srs-item-uncloze-function)
+           (created 0) (removed 0)
+           (org-srs-item-cloze-function
+            (lambda (&rest fields)
+              (let ((tick (buffer-chars-modified-tick)))
+                (prog1 (apply create fields)
+                  (unless (= tick (buffer-chars-modified-tick))
+                    (cl-incf created))))))
+           (org-srs-item-uncloze-function
+            (lambda (start end)
+              (let ((count (length (if (fboundp 'org-srs-item-cloze-collect-1)
+                                       (org-srs-item-cloze-collect-1 start end)
+                                     (org-srs-item-cloze-collect start end))))
+                    (tick (buffer-chars-modified-tick)))
+                (prog1 (funcall remove-blanks start end)
+                  (unless (= tick (buffer-chars-modified-tick))
+                    (cl-incf removed count)))))))
+      (prog1 (apply original args)
+        (when (or (> created 0) (> removed 0))
+          (emacsvox-org-srs--submit
+           (string-join
+            (delq nil
+                  (list (when (> removed 0)
+                          (format "%d blank%s removed." removed (if (= 1 removed) "" "s")))
+                        (when (> created 0)
+                          (format "%d blank%s created." created (if (= 1 created) "" "s")))))
+            " ")
+           '(:role learning-item :events (learning-cloze-updated)
+             :learning-phase result :learning-item-kind cloze)
+           'edit 'modified-object))))))
 
 (defun emacsvox-org-srs--after-create (&rest _)
   "Announce interactive creation of an Org-srs item."
@@ -692,6 +734,9 @@ a later question.  Postpone needs an interactive call to advance at all."
              (org-srs-review-postpone . emacsvox-org-srs--around-postpone)
              (org-srs-item-confirm-command . emacsvox-org-srs--around-confirm)
              (org-srs-item-new . emacsvox-org-srs--around-log-edit)
+             (org-srs-item-cloze-table-fields . emacsvox-org-srs--around-log-edit)
+             (org-srs-item-cloze-dwim . emacsvox-org-srs--edit-blanks)
+             (org-srs-item-uncloze-dwim . emacsvox-org-srs--edit-blanks)
              (org-srs-table-forward-star . emacsvox-org-srs--around-log-edit)
              (org-srs-review-quit . emacsvox-org-srs--around-quit)
              (org-srs-review-suspend . emacsvox-org-srs--around-suspend)

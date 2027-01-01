@@ -663,5 +663,52 @@
           (should (string-search "Canberra" (car (emacsvox-test--command-output
                                                    #'emacsvox-speak-line)))))))))
 
+(ert-deftest emacsvox-org-srs-blank-edits-count-changed-fields-once ()
+  "Count completed edits without reading answers or intermediate table cells."
+  (skip-unless (locate-library "org-srs-item-cloze"))
+  (require 'org-srs-item-cloze)
+  (require 'emacsvox-org)
+  (require 'emacsvox-test-speech)
+  (dolist (table '(nil t))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-srs-mode)
+      (insert "* Test\n" (if table
+                            "| Place | City | Fruit |\n|---+---+---|\n| One | Canberra | Pears |\n| Two | London | |\n"
+                          "Pears and apples\n"))
+      (goto-char (point-min))
+      (forward-line)
+      (when table (org-table-align) (beginning-of-line))
+      (let ((emacsvox-speak-messages t)
+            (emacsvox-org-table-after-movement-function
+             (lambda () (ert-fail "Announced an internal table move"))))
+        (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "@<<$<<..@>$>")))
+          (dolist (action '(create remove repeat))
+            (goto-char (point-min))
+            (forward-line)
+            (unless table (search-forward "Pe"))
+            (let* ((new (eq 'create action))
+                   (out (emacsvox-test--command-output
+                         (if new #'org-srs-item-cloze-dwim #'org-srs-item-uncloze-dwim)))
+                   (wire (car out)))
+              (should (= (length (org-srs-item-cloze-collect))
+                         (if new (if table 3 1) 0)))
+              (should-not (string-match-p "Canberra\\|Pears\\|London" (prin1-to-string out)))
+              (if (eq 'repeat action)
+                  (should-not (cadr out))
+                (should (length= (cadr out) 1))
+                (should (string-search "modified-object" wire))
+                (should (string-search (concat (if table "3 blanks " "1 blank ")
+                                               (if new "created" "removed"))
+                                       wire)))))
+          (goto-char (point-min))
+          (forward-line)
+          (unless table (search-forward "Pe"))
+          (let ((org-srs-item-cloze-function #'ignore))
+            (should-not (cadr (emacsvox-test--command-output #'org-srs-item-cloze-dwim))))
+          (let ((out (emacsvox-test--command-output
+                      (lambda () (interactive) (org-srs-item-cloze-dwim)))))
+            (should (org-srs-item-cloze-collect))
+            (should-not (cadr out))))))))
+
 (provide 'emacsvox-org-srs-tests)
 ;;; emacsvox-org-srs-tests.el ends here
