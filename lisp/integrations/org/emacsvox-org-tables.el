@@ -351,6 +351,35 @@ Only matching fields contribute to a step inferred by Copy Down."
           (emacsvox--overlay-nonsticky 0 (length result) (list key 'personality) result))
         result))))
 
+(defun emacsvox-org--copy-table-region (target original arguments)
+  "Keep marks on the rectangle copied by interactive TARGET.
+Use ORIGINAL and ARGUMENTS to populate Org's separate table clipboard."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((cut (or (eq target 'org-table-cut-region) (nth 2 arguments)))
+           (messages (and emacsvox-speak-messages (not inhibit-message)))
+           (emacsvox-speak-messages nil)
+           notice
+           (emacsvox--message-presenter
+            (lambda (_args text)
+              (when (and messages (stringp text) (string-prefix-p "Cells in the region copied" text))
+                (setq notice text))))
+           (clip
+            (cl-letf (((symbol-function 'org-table-get-field)
+                       (apply-partially #'emacsvox-org--copy-field
+                                        (symbol-function 'org-table-get-field) (current-buffer))))
+              (apply #'funcall-interactively original arguments))))
+      (when (and (consp clip) (eq clip org-table-clip))
+        (let* ((deleted (and cut (cl-some (lambda (row) (not (cl-every #'string-blank-p row)))
+                                         clip)))
+               (icon (if deleted 'delete-object 'mark-object))
+               (facts (emacsvox-org--feedback-facts
+                       'org-table (and deleted 'object-changed) (and deleted 'table-changed))))
+          (if notice
+              (emacsvox-org--submit-text notice facts 'edit icon)
+            (emacsvox-org--submit-actions facts 'edit icon))))
+      clip)))
+
 (defun emacsvox-org--copy-down (original arguments)
   "Let ORIGINAL copy or increment the field with ARGUMENTS and its marks."
   (cl-letf (((symbol-function 'org-table-get-field)
@@ -468,7 +497,10 @@ and alignment can replace entire rows.  Verify the final cell text."
 (defun emacsvox-org--edit-table (target original arguments action icon)
   "Report ACTION and ICON at the final cell after interactive TARGET.
 Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
-  (if (not (eq ems--interactive-fn-name target))
+  (if (not (or (eq ems--interactive-fn-name target)
+               (and (eq target 'org-table-paste-rectangle)
+                    emacsvox-org--context-feedback-pending
+                    (eq ems--interactive-fn-name 'org-paste-special))))
       (apply original arguments)
     (let* ((emacsvox-speak-messages nil)
            (tick (buffer-chars-modified-tick))

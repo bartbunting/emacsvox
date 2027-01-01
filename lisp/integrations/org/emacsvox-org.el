@@ -370,6 +370,9 @@ Before doing so, re-align the table if necessary."
             #'emacsvox--advice-org-table-previous-row-around
             '((name . emacsvox)))
 
+(emacsvox-org--advise :around emacsvox-org--copy-table-region
+  org-table-copy-region org-table-cut-region)
+
 (emacsvox-org--advise :around emacsvox-org--edit-table
   (org-table-delete-column table-changed delete-object)
   (org-table-move-column table-changed button)
