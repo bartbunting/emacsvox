@@ -10751,6 +10751,295 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (should (equal (string-trim (substring-no-properties spoken))
                      "elisp")))))
 
+(defconst emacsvox-agent-shell-test--diagram
+  "Emacspeak
+    │
+    ▼
+win-hybrid-ss.exe
+    │
+    ├── NVDA Controller Client DLL
+    │       │
+    │       ▼
+    │      NVDA
+    │       └── Selected synthesiser
+    │           ├── Open JTalk
+    │           ├── eSpeak NG
+    │           └── Other NVDA synthesisers
+    │
+    └── Windows SAPI5 (fallback)"
+  "A pipeline with an open outer branch, a nested flow and a fallback.")
+
+(defun emacsvox-agent-shell-test--diagram-setup (mode)
+  "Activate the usual speech settings for a temporary transcript in MODE."
+  (if (eq mode 'agent-shell-mode)
+      (progn
+        (setq major-mode mode)
+        (use-local-map agent-shell-mode-map)
+        (setq-local agent-shell--state
+                    (list (cons :buffer (current-buffer))
+                          (cons :event-subscriptions nil)
+                          (cons :agent-config '((:mode-line-name . "Codex")))))
+        (emacsvox-agent-shell--buffer-setup))
+    ;; Only the header needs a running session.
+    (require 'agent-shell-viewport)
+    (cl-letf (((symbol-function 'agent-shell-viewport--update-header) #'ignore))
+      (agent-shell-viewport-view-mode))))
+
+(ert-deftest emacsvox-agent-shell-diagram-viewport-lifecycle ()
+  "Transform view speech, restore local settings and leave editors alone."
+  (dolist (mode '(agent-shell-viewport-view-mode agent-shell-viewport-edit-mode))
+    (with-temp-buffer
+      (setq major-mode mode)
+      (setq-local emacsvox-aural-source-transform-function #'identity)
+      (dotimes (_ 2) (emacsvox-agent-shell--table-navigation-setup))
+      (should (eq emacsvox-aural-source-transform-function
+                  (if (eq mode 'agent-shell-viewport-view-mode)
+                      #'emacsvox-agent-shell--prepare-speech-text
+                    #'identity)))
+      (emacsvox-agent-shell--table-navigation-cleanup)
+      (should (eq emacsvox-aural-source-transform-function #'identity))
+      (emacsvox-agent-shell--table-navigation-setup)
+      (setq-local emacsvox-aural-source-transform-function #'ignore)
+      (emacsvox-agent-shell--table-navigation-cleanup)
+      (should (eq emacsvox-aural-source-transform-function #'ignore)))))
+
+(ert-deftest emacsvox-agent-shell-diagram-reading-and-copy ()
+  "Read the connections once and preserve the original drawing on copy."
+  (dolist (mode '(agent-shell-mode agent-shell-viewport-view-mode))
+    (with-temp-buffer
+      (let* ((body emacsvox-agent-shell-test--diagram)
+             (markdown (concat "```text\n" body "\n```\n"))
+             (kill-ring nil) (kill-ring-yank-pointer nil))
+        (insert (agent-shell-markdown-convert markdown))
+        (emacsvox-agent-shell-test--diagram-setup mode)
+        (goto-char (point-min))
+        (search-forward "Open JTalk")
+        (let ((source (buffer-string)) (origin (point)) block-speech)
+          (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                    ((symbol-function 'emacsvox-icon) #'ignore)
+                    ((symbol-function 'tts-speak) (lambda (text) (setq block-speech text))))
+            (emacsvox-agent-shell-speak-source-block))
+          (dolist (speech (list (emacsvox-agent-shell--prepare-speech-text source)
+                                (emacsvox-agent-shell--visible-block-text (point-min) (point-max))
+                                block-speech))
+            (should-not (string-match-p "[│├└─▼]" speech))
+            (should (string-search "Flows to NVDA" speech))
+            (should (string-search "Branch 1 of 3. Open JTalk" speech))
+            (should (string-search (concat "Returning to win-hybrid-ss.exe. Branch 2 of 2. "
+                                           "Windows SAPI5 (fallback)") speech))
+            (should-not (string-search "(fallback)End" speech))
+            (should (= 1 (1- (length (split-string speech "Returning to"))))))
+          (emacsvox-agent-shell-test--capture-events (emacsvox-agent-shell-copy-source-block))
+          (should (equal (current-kill 0) body))
+          (should (equal-including-properties source (buffer-string)))
+          (should (= origin (point))))))))
+
+(ert-deftest emacsvox-agent-shell-diagram-completed-answer ()
+  "A completed diagram retains its structure through both response readers."
+  (with-temp-buffer
+    (emacsvox-agent-shell-test--diagram-setup 'agent-shell-mode)
+    (setq-local emacsvox-comint-autospeak t
+                emacsvox-agent-shell-signal-processing nil
+                emacsvox-agent-shell-speech-level 'response
+                agent-shell-section-functions '(emacsvox-agent-shell--record-response-section))
+    (let ((emacsvox-aural-session-rules
+           '((:id diagram-test :match (:role tree-indicator :event diagram-flow)
+              :render (:before (:append ((:id flow :kind cue :cue right)))))))
+          speeches)
+      (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                ((symbol-function 'emacsvox-icon) #'ignore)
+                ((symbol-function 'tts-speak)
+                 (lambda (text) (push text speeches))))
+        (emacsvox-agent-shell--handle-lifecycle-event '((:event . input-submitted)))
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "diagram" :block-id "1-agent_message_chunk"
+         :body "```\nInput\n  │\n  ▼\nProcess\n  │\n  ▼\nOutput\n```\n")
+        (emacsvox-agent-shell--handle-lifecycle-event
+         '((:event . turn-complete) (:data (:stop-reason . "end_turn"))))
+        (should (= 1 (length speeches)))
+        (emacsvox-agent-shell-speak-last-response)
+        (should (= 2 (length speeches)))
+        (dolist (speech speeches)
+          (should (string-match-p "Pipeline, 3 stages\\. Input\nFlows to Process\nFlows to Output" speech))
+          (should-not (string-match-p "[│▼⧉]" speech))
+          (should (string-suffix-p "Output\nEnd of pipeline." (string-trim-right speech)))
+          (dolist (target '("Flows to Process" "Flows to Output"))
+            (let ((plan (emacsvox-aural-concrete-plan-at (string-search target speech) speech)))
+              (should (eq 'right (emacsvox-aural-concrete-action-cue
+                                  (car (emacsvox-aural-concrete-plan-before plan)))))))
+          (let ((steps (cl-loop for plan in (emacsvox-aural--submission-plans-in speech)
+                                append (mapcar #'emacsvox-aural-concrete-action-cue
+                                               (emacsvox-aural-concrete-plan-before plan)))))
+            (should (= 2 (cl-count 'right steps)))))
+        (emacsvox-agent-shell-speak-response-overview)
+        (should (string-search "1 diagram" (car speeches)))
+        (should-not (string-match-p "[│▼⧉]" (car speeches)))
+        (should (string-search "▼" emacsvox-agent-shell--last-completed-answer))))))
+
+(ert-deftest emacsvox-agent-shell-diagram-explicit-connector-review ()
+  "Read a drawing row reached by search and inspect its original character."
+  (with-temp-buffer
+    (emacsvox-agent-shell-test--diagram-setup 'agent-shell-mode)
+    (insert (agent-shell-markdown-convert "```text\nStart\n │\n ▼\nFinish\n```\n"))
+    (goto-char (point-min))
+    (let (spoken)
+      (cl-letf (((symbol-function 'tts-speak)
+                 (lambda (text &rest _) (setq spoken (string-trim (substring-no-properties text)))))
+                ((symbol-function 'emacsvox-icon) #'ignore)
+                ((symbol-function 'tts-stop) #'ignore))
+        (search-forward "│")
+        (call-interactively #'emacsvox-speak-line)
+        (should (equal "Vertical connector." spoken))
+        (search-forward "▼")
+        (backward-char)
+        (call-interactively #'emacsvox-speak-line)
+        (should (equal "Down arrow." spoken))
+        (call-interactively #'emacsvox-speak-char)
+        (should (equal (char-after) ?▼))
+        (should (string-match-p "triangle" spoken))))))
+
+(ert-deftest emacsvox-agent-shell-diagram-split-preview ()
+  "Splitting one stage across bounded speech spans never repeats an arrow."
+  (with-temp-buffer
+    (setq major-mode 'agent-shell-mode)
+    (insert (agent-shell-markdown-convert
+             (concat "```text\nStart\n↓\n" (make-string 4100 ?x) "\n↓\nFinish\n```\n")))
+    (let* ((bounds (cons (point-min) (point-max)))
+           (emacsvox-agent-shell-block-navigation-max-characters 5000)
+           (bounded (emacsvox-agent-shell--block-navigation-body-text bounds))
+           (emacsvox-agent-shell-block-navigation-max-characters nil)
+           (complete (emacsvox-agent-shell--block-navigation-body-text bounds)))
+      (should (equal bounded complete))
+      (should (= 2 (1- (length (split-string bounded "Flows to")))))
+      (should-not (string-search "↓" bounded)))))
+
+(ert-deftest emacsvox-agent-shell-diagram-complete-text-panels-only ()
+  "Do not interpret source code, prose, unclosed panels or broken diagrams."
+  (dolist (markdown '("```python\nA\n│\n▼\nB\n```\n" "A\n│\n▼\nB\n"
+                      "```text\nA\n│\n▼\nB\n" "```\nA\n│\n▼\nB\n├── C\n```\n"))
+    (with-temp-buffer
+      (setq major-mode 'agent-shell-mode)
+      (let ((rendered (agent-shell-markdown-convert markdown)))
+        (should (string-search "▼" (emacsvox-agent-shell--prepare-speech-text rendered)))
+        (should-not (text-property-not-all
+                     0 (length rendered) 'emacsvox-text-tree-id nil rendered))))))
+
+(ert-deftest emacsvox-agent-shell-diagram-joins-tree-navigation ()
+  "Jump between drawings and find the correct stage above nested branches."
+  (with-temp-buffer
+    (emacsvox-agent-shell-test--diagram-setup 'agent-shell-mode)
+    (insert (agent-shell-markdown-convert
+             (concat "Before\n\n```text\nA\n↓\nB\n\n" emacsvox-agent-shell-test--diagram "\n```\n")))
+    (goto-char (point-min))
+    (let (speech)
+      (cl-letf (((symbol-function 'tts-speak)
+                 (lambda (text) (setq speech (string-trim (substring-no-properties text)))))
+                ((symbol-function 'tts-stop) #'ignore)
+                ((symbol-function 'set-transient-map) #'ignore))
+        (emacsvox-agent-shell-next-tree)
+        (should (equal speech "Pipeline, 2 stages. A"))
+        (emacsvox-agent-shell-repeat-next-block)
+        (should (equal speech "End of pipeline. Diagram. Emacspeak"))
+        (search-forward "Windows SAPI5")
+        (emacsvox-agent-shell-tree-parent)
+        (should (looking-at "win-hybrid-ss.exe"))
+        (search-forward "Open JTalk")
+        (emacsvox-agent-shell-tree-parent)
+        (should (string-search "Selected synthesiser" speech))
+        (emacsvox-agent-shell-tree-parent)
+        (should (equal "Back to NVDA" speech))))))
+
+(ert-deftest emacsvox-agent-shell-diagram-hidden-label ()
+  "A snapshot must not expose a hidden part of another stage."
+  (with-temp-buffer
+    (setq major-mode 'agent-shell-mode)
+    (insert (agent-shell-markdown-convert "```\nFirst\n↓\nSecond stage\n```\n"))
+    (goto-char (point-min))
+    (search-forward "Second")
+    (overlay-put (make-overlay (point) (pos-eol)) 'invisible t)
+    (search-backward "First")
+    (should-error (emacsvox-agent-shell-explore-diagram) :type 'user-error)))
+
+(ert-deftest emacsvox-agent-shell-diagram-explorer ()
+  "Explore a snapshot, follow both branches and return to unchanged input."
+  (dolist (mode '(agent-shell-mode agent-shell-viewport-view-mode))
+    (save-window-excursion
+      (with-temp-buffer
+        (insert (agent-shell-markdown-convert
+                 (concat "```text\n" emacsvox-agent-shell-test--diagram "\n```\n")))
+        (insert "draft")
+        (emacsvox-agent-shell-test--diagram-setup mode)
+        (switch-to-buffer (current-buffer))
+        (should-error (emacsvox-agent-shell-explore-diagram) :type 'user-error)
+        (goto-char (point-min))
+        (search-forward "Open JTalk")
+        (let ((source (current-buffer)) (position (point)) (original (buffer-string))
+              (keys (mapcar #'key-binding '("p" "s" "q" "]"))) speech viewer)
+          (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                    ((symbol-function 'tts-speak)
+                     (lambda (text) (setq speech (substring-no-properties text)))))
+            (unwind-protect
+                (progn
+                  (emacsvox-agent-shell-explore-diagram)
+                  (should (derived-mode-p 'emacsvox-agent-shell-diagram-mode))
+                  (setq viewer (current-buffer))
+                  (should buffer-read-only)
+                  (should (looking-at "Open JTalk"))
+                  (should-not (string-match-p "[├└│▼]" (buffer-string)))
+                  (dolist (step '(("p" . "Emacspeak, win-hybrid-ss.exe, NVDA Controller Client DLL, NVDA, Selected synthesiser, Open JTalk")
+                                  ("]" . "Branch 2 of 3. eSpeak NG")
+                                  ("[" . "Branch 1 of 3. Open JTalk")
+                                  ("<left>" . "Back to Selected synthesiser")
+                                  ("<right>" . "Branch 1 of 3. Open JTalk")
+                                  ("<home>" . "Emacspeak")
+                                  ("<down>" . "Flows to win-hybrid-ss.exe")
+                                  ("<right>" . "Branch 1 of 2. NVDA Controller Client DLL")
+                                  ("]" . "Branch 2 of 2. Windows SAPI5 (fallback)")
+                                  ("SPC" . "Windows SAPI5 (fallback)")
+                                  ("<up>" . "Back under Selected synthesiser. Branch 3 of 3. Other NVDA synthesisers")
+                                  ("<down>" . "Returning to win-hybrid-ss.exe. Branch 2 of 2. Windows SAPI5 (fallback)")
+                                  ("s" . "Diagram, 9 items. 2 branch points. Starts at Emacspeak.")))
+                    (execute-kbd-macro (kbd (car step)))
+                    (should (equal (cdr step) speech)))
+                  (execute-kbd-macro (kbd "q"))
+                  (should-not (buffer-live-p viewer))
+                  (should (eq source (current-buffer)))
+                  (should (= position (point)))
+                  (should (equal-including-properties original (buffer-string)))
+                  (should (equal keys (mapcar #'key-binding '("p" "s" "q" "]")))))
+              (when (buffer-live-p viewer) (kill-buffer viewer)))))))))
+
+(ert-deftest emacsvox-agent-shell-diagram-graphical-motion ()
+  "Skip drawing rows in both directions and say each destination once."
+  (skip-unless (display-graphic-p))
+  (dolist (mode '(agent-shell-mode agent-shell-viewport-view-mode))
+    (save-window-excursion
+      (with-temp-buffer
+        (insert (agent-shell-markdown-convert
+                 "```plaintext\nInput\n    │\n    ▼\nProcess\n    │\n    ▼\nOutput\n\nAfter\n```\n"))
+        (emacsvox-agent-shell-test--diagram-setup mode)
+        (visual-line-mode 1)
+        (switch-to-buffer (current-buffer))
+        (goto-char (point-min))
+        (search-forward "Input")
+        (forward-line -1)
+        (redisplay t)
+        (dolist (step '(("<down>" . "Pipeline, 3 stages. Input")
+                        ("<down>" . "Flows to Process")
+                        ("<down>" . "Flows to Output")
+                        ("<up>" . "Back to Process")
+                        ("<up>" . "Back to Input")
+                        ("<down>" . "Flows to Process")
+                        ("<down>" . "Flows to Output")
+                        ("<down>" . "End of pipeline.")
+                        ("<down>" . "After")))
+          (let (speech)
+            (cl-letf (((symbol-function 'tts-speak)
+                       (lambda (text) (push (string-trim (substring-no-properties text)) speech)))
+                      ((symbol-function 'emacsvox-icon) #'ignore))
+              (execute-kbd-macro (kbd (car step))))
+            (should (equal speech (list (cdr step))))))))))
+
 (ert-deftest emacsvox-agent-shell-tree-speech-keeps-source-and-depth ()
   "Completed text trees speak labels, including when copied into a viewport."
   (dolist (language '("text" "plaintext" ""))

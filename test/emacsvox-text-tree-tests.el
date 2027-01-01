@@ -125,5 +125,118 @@
                            (emacsvox-text-tree--indicator event "Boundary. " 0))
                           :tree-tone-pitch))))
 
+(ert-deftest emacsvox-text-tree-diagram-pipelines ()
+  "Read the stages in order, retaining labels, source text and its properties."
+  (dolist (pipeline '(("Japanese Unicode text
+        │
+        ▼
+MeCab morphological analysis
+        │
+        ▼
+Japanese pronunciation dictionary
+        │
+        ▼
+Reading and pitch accent rules
+        │
+        ▼
+HTS statistical speech synthesis
+        │
+        ▼
+PCM audio" . 6)
+                      ("NVDA
+    │
+    ▼
+Emacs AppModule (Python)
+    │
+    ▼
+JSON over localhost TCP
+    │
+    ▼
+Emacs Lisp bridge
+    │
+    ▼
+Actual Emacs buffer" . 5)))
+    (with-temp-buffer
+      (insert (propertize (car pipeline) 'personality 'voice-bolden))
+      (let* ((nodes (emacsvox-text-tree--mark-region (point-min) (point-max)))
+             (source (buffer-string))
+             (spoken (car (emacsvox-text-tree--describe source)))
+             (labels (seq-remove (lambda (line) (string-match-p "[│▼]" line))
+                                 (split-string (car pipeline) "\n"))))
+        (should (= (cdr pipeline) (length nodes)))
+        (should (equal (concat (format "Pipeline, %d stages. " (cdr pipeline))
+                               (string-join labels "\nFlows to "))
+                       (substring-no-properties spoken)))
+        (should (eq (get-text-property (1- (length spoken)) 'personality spoken)
+                    'voice-bolden))
+        (should (equal-including-properties source (buffer-string)))
+        (should (equal (car pipeline) (substring-no-properties source)))))))
+
+(ert-deftest emacsvox-text-tree-diagram-branches ()
+  "A flow can enter a group of children and continue from its last item."
+  (with-temp-buffer
+    (insert "Omnivox
+    │
+    ▼
+omnivox-openjtalk-helper
+    ├── Japanese dictionary
+    ├── Open JTalk linguistic processing
+    ├── HTS engine
+    └── HTS voice models
+            │
+            ▼
+        PCM audio
+            │
+            ▼
+    Omnivox audio pipeline")
+    (emacsvox-text-tree--mark-region (point-min) (point-max))
+    (should (equal (substring-no-properties (car (emacsvox-text-tree--describe (buffer-string))))
+                   (concat "Diagram. Omnivox\nFlows to omnivox-openjtalk-helper\n"
+                           "Branch 1 of 4. Japanese dictionary\n"
+                           "Branch 2 of 4. Open JTalk linguistic processing\n"
+                           "Branch 3 of 4. HTS engine\nBranch 4 of 4. HTS voice models\n"
+                           "Flows to PCM audio\nFlows to Omnivox audio pipeline")))))
+
+(ert-deftest emacsvox-text-tree-diagram-offsets-and-reparse ()
+  "Keep offsets across blank lines and clear stale marks on a broken arrow."
+  (with-temp-buffer
+    (insert " \n  First\n    |\n    v\nSecond\n\n\nThird\n↓\nFourth\n")
+    (let* ((nodes (emacsvox-text-tree--mark-region (point-min) (point-max)))
+           (speech (car (emacsvox-text-tree--describe (buffer-string)))))
+      (should (equal '("First" "Second" "Third" "Fourth")
+                     (mapcar (lambda (node)
+                               (buffer-substring-no-properties
+                                (1+ (plist-get node :label-start)) (1+ (plist-get node :end))))
+                             nodes)))
+      (should (string-search "Pipeline, 2 stages. First\nFlows to Second" speech))
+      (should (string-search "Pipeline, 2 stages. Third\nFlows to Fourth" speech))
+      (goto-char (point-min))
+      (search-forward "↓")
+      (replace-match "↑")
+      (emacsvox-text-tree--mark-region (point-min) (point-max))
+      (should-not (text-property-not-all (point) (point-max) 'emacsvox-text-tree-diagram nil))
+      (should (string-search "Third\n↑\nFourth"
+                             (car (emacsvox-text-tree--describe (buffer-string))))))))
+
+(ert-deftest emacsvox-text-tree-diagram-private-label ()
+  "Keep protected labels out of return announcements on other lines."
+  (with-temp-buffer
+    (insert "A\n↓\n" (propertize "Private" 'secret t)
+            "\n├─ Primary\n│  ↓\n│  Result\n└─ Other")
+    (emacsvox-text-tree--mark-region (point-min) (point-max))
+    (should-not (get-text-property (pos-bol) 'emacsvox-text-tree-diagram))))
+
+(ert-deftest emacsvox-text-tree-diagram-uncertain-layouts-stay-literal ()
+  "Require connected labels and unambiguous, complete downward arrows."
+  (dolist (text '("A\n  │\n  ▼" "A\n  │\n    ▼\nB" "A\n  │\n  ▲\nB"
+                  "A\n  │\n  ▼\nB\nunrelated" "A\n  │\n  ▼\nB\n├── C"
+                  "A\n  │\n  ▼\nB\n├── C\n   │\n   ▼\n   D\n└── E"
+                  "A\n  │  │\n  ▼  ▼\nB  C" "A\n↓\n↓\nB" "A\nv\nB"
+                  "A\n\t│\n\t▼\nB" "A\n│\nB" "text ▼\nnext"))
+    (with-temp-buffer
+      (insert text)
+      (should-not (emacsvox-text-tree--mark-region (point-min) (point-max)))
+      (should (equal text (car (emacsvox-text-tree--describe (buffer-string))))))))
+
 (provide 'emacsvox-text-tree-tests)
 ;;; emacsvox-text-tree-tests.el ends here

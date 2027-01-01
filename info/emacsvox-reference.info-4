@@ -1932,98 +1932,102 @@ Function Index
                                                              (line   39)
 * emacsvox-agent-shell-enable <1>:       emacsvox-agent-shell.
                                                              (line   40)
+* emacsvox-agent-shell-explore-diagram:  emacsvox-agent-shell-navigation.
+                                                             (line   26)
+* emacsvox-agent-shell-explore-diagram <1>: emacsvox-agent-shell-navigation.
+                                                             (line   27)
 * emacsvox-agent-shell-jump-to-pending-question: emacsvox-agent-shell-interaction.
                                                              (line   30)
 * emacsvox-agent-shell-jump-to-pending-question <1>: emacsvox-agent-shell-interaction.
                                                              (line   31)
 * emacsvox-agent-shell-next-block-at-point: emacsvox-agent-shell-navigation.
-                                                             (line   26)
-* emacsvox-agent-shell-next-block-at-point <1>: emacsvox-agent-shell-navigation.
-                                                             (line   27)
-* emacsvox-agent-shell-next-block-of-type: emacsvox-agent-shell-navigation.
-                                                             (line   34)
-* emacsvox-agent-shell-next-block-of-type <1>: emacsvox-agent-shell-navigation.
                                                              (line   35)
+* emacsvox-agent-shell-next-block-at-point <1>: emacsvox-agent-shell-navigation.
+                                                             (line   36)
+* emacsvox-agent-shell-next-block-of-type: emacsvox-agent-shell-navigation.
+                                                             (line   43)
+* emacsvox-agent-shell-next-block-of-type <1>: emacsvox-agent-shell-navigation.
+                                                             (line   44)
 * emacsvox-agent-shell-next-error:       emacsvox-agent-shell-navigation.
-                                                             (line   41)
-* emacsvox-agent-shell-next-error <1>:   emacsvox-agent-shell-navigation.
-                                                             (line   42)
-* emacsvox-agent-shell-next-heading:     emacsvox-agent-shell-navigation.
-                                                             (line   49)
-* emacsvox-agent-shell-next-heading <1>: emacsvox-agent-shell-navigation.
                                                              (line   50)
-* emacsvox-agent-shell-next-link:        emacsvox-agent-shell-navigation.
-                                                             (line   57)
-* emacsvox-agent-shell-next-link <1>:    emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-next-error <1>:   emacsvox-agent-shell-navigation.
+                                                             (line   51)
+* emacsvox-agent-shell-next-heading:     emacsvox-agent-shell-navigation.
                                                              (line   58)
-* emacsvox-agent-shell-next-response:    emacsvox-agent-shell-navigation.
-                                                             (line   65)
-* emacsvox-agent-shell-next-response <1>: emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-next-heading <1>: emacsvox-agent-shell-navigation.
+                                                             (line   59)
+* emacsvox-agent-shell-next-link:        emacsvox-agent-shell-navigation.
                                                              (line   66)
-* emacsvox-agent-shell-next-source-block: emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-next-link <1>:    emacsvox-agent-shell-navigation.
+                                                             (line   67)
+* emacsvox-agent-shell-next-response:    emacsvox-agent-shell-navigation.
                                                              (line   74)
-* emacsvox-agent-shell-next-source-block <1>: emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-next-response <1>: emacsvox-agent-shell-navigation.
                                                              (line   75)
-* emacsvox-agent-shell-next-table:       emacsvox-agent-shell-navigation.
-                                                             (line   82)
-* emacsvox-agent-shell-next-table <1>:   emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-next-source-block: emacsvox-agent-shell-navigation.
                                                              (line   83)
-* emacsvox-agent-shell-next-tree:        emacsvox-agent-shell-navigation.
-                                                             (line   90)
-* emacsvox-agent-shell-next-tree <1>:    emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-next-source-block <1>: emacsvox-agent-shell-navigation.
+                                                             (line   84)
+* emacsvox-agent-shell-next-table:       emacsvox-agent-shell-navigation.
                                                              (line   91)
-* emacsvox-agent-shell-next-user-prompt: emacsvox-agent-shell-navigation.
-                                                             (line   98)
-* emacsvox-agent-shell-next-user-prompt <1>: emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-next-table <1>:   emacsvox-agent-shell-navigation.
+                                                             (line   92)
+* emacsvox-agent-shell-next-tree:        emacsvox-agent-shell-navigation.
                                                              (line   99)
-* emacsvox-agent-shell-previous-block-at-point: emacsvox-agent-shell-navigation.
-                                                             (line  106)
-* emacsvox-agent-shell-previous-block-at-point <1>: emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-next-tree <1>:    emacsvox-agent-shell-navigation.
+                                                             (line  100)
+* emacsvox-agent-shell-next-user-prompt: emacsvox-agent-shell-navigation.
                                                              (line  107)
-* emacsvox-agent-shell-previous-block-of-type: emacsvox-agent-shell-navigation.
-                                                             (line  114)
-* emacsvox-agent-shell-previous-block-of-type <1>: emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-next-user-prompt <1>: emacsvox-agent-shell-navigation.
+                                                             (line  108)
+* emacsvox-agent-shell-previous-block-at-point: emacsvox-agent-shell-navigation.
                                                              (line  115)
+* emacsvox-agent-shell-previous-block-at-point <1>: emacsvox-agent-shell-navigation.
+                                                             (line  116)
+* emacsvox-agent-shell-previous-block-of-type: emacsvox-agent-shell-navigation.
+                                                             (line  123)
+* emacsvox-agent-shell-previous-block-of-type <1>: emacsvox-agent-shell-navigation.
+                                                             (line  124)
 * emacsvox-agent-shell-previous-error:   emacsvox-agent-shell-navigation.
-                                                             (line  121)
-* emacsvox-agent-shell-previous-error <1>: emacsvox-agent-shell-navigation.
-                                                             (line  122)
-* emacsvox-agent-shell-previous-heading: emacsvox-agent-shell-navigation.
-                                                             (line  129)
-* emacsvox-agent-shell-previous-heading <1>: emacsvox-agent-shell-navigation.
                                                              (line  130)
-* emacsvox-agent-shell-previous-link:    emacsvox-agent-shell-navigation.
-                                                             (line  137)
-* emacsvox-agent-shell-previous-link <1>: emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-previous-error <1>: emacsvox-agent-shell-navigation.
+                                                             (line  131)
+* emacsvox-agent-shell-previous-heading: emacsvox-agent-shell-navigation.
                                                              (line  138)
-* emacsvox-agent-shell-previous-response: emacsvox-agent-shell-navigation.
-                                                             (line  145)
-* emacsvox-agent-shell-previous-response <1>: emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-previous-heading <1>: emacsvox-agent-shell-navigation.
+                                                             (line  139)
+* emacsvox-agent-shell-previous-link:    emacsvox-agent-shell-navigation.
                                                              (line  146)
-* emacsvox-agent-shell-previous-source-block: emacsvox-agent-shell-navigation.
-                                                             (line  153)
-* emacsvox-agent-shell-previous-source-block <1>: emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-previous-link <1>: emacsvox-agent-shell-navigation.
+                                                             (line  147)
+* emacsvox-agent-shell-previous-response: emacsvox-agent-shell-navigation.
                                                              (line  154)
-* emacsvox-agent-shell-previous-table:   emacsvox-agent-shell-navigation.
-                                                             (line  161)
-* emacsvox-agent-shell-previous-table <1>: emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-previous-response <1>: emacsvox-agent-shell-navigation.
+                                                             (line  155)
+* emacsvox-agent-shell-previous-source-block: emacsvox-agent-shell-navigation.
                                                              (line  162)
-* emacsvox-agent-shell-previous-tree:    emacsvox-agent-shell-navigation.
-                                                             (line  169)
-* emacsvox-agent-shell-previous-tree <1>: emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-previous-source-block <1>: emacsvox-agent-shell-navigation.
+                                                             (line  163)
+* emacsvox-agent-shell-previous-table:   emacsvox-agent-shell-navigation.
                                                              (line  170)
-* emacsvox-agent-shell-previous-user-prompt: emacsvox-agent-shell-navigation.
-                                                             (line  177)
-* emacsvox-agent-shell-previous-user-prompt <1>: emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-previous-table <1>: emacsvox-agent-shell-navigation.
+                                                             (line  171)
+* emacsvox-agent-shell-previous-tree:    emacsvox-agent-shell-navigation.
                                                              (line  178)
-* emacsvox-agent-shell-repeat-next-block: emacsvox-agent-shell-navigation.
-                                                             (line  185)
-* emacsvox-agent-shell-repeat-next-block <1>: emacsvox-agent-shell-navigation.
+* emacsvox-agent-shell-previous-tree <1>: emacsvox-agent-shell-navigation.
+                                                             (line  179)
+* emacsvox-agent-shell-previous-user-prompt: emacsvox-agent-shell-navigation.
                                                              (line  186)
+* emacsvox-agent-shell-previous-user-prompt <1>: emacsvox-agent-shell-navigation.
+                                                             (line  187)
+* emacsvox-agent-shell-repeat-next-block: emacsvox-agent-shell-navigation.
+                                                             (line  194)
+* emacsvox-agent-shell-repeat-next-block <1>: emacsvox-agent-shell-navigation.
+                                                             (line  195)
 * emacsvox-agent-shell-repeat-previous-block: emacsvox-agent-shell-navigation.
-                                                             (line  192)
+                                                             (line  201)
 * emacsvox-agent-shell-repeat-previous-block <1>: emacsvox-agent-shell-navigation.
-                                                             (line  193)
+                                                             (line  202)
 * emacsvox-agent-shell-select-background-speech-level: emacsvox-agent-shell-interaction.
                                                              (line   39)
 * emacsvox-agent-shell-select-background-speech-level <1>: emacsvox-agent-shell-interaction.
@@ -2037,17 +2041,17 @@ Function Index
 * emacsvox-agent-shell-speak-header <1>: emacsvox-agent-shell-presentation.
                                                              (line   20)
 * emacsvox-agent-shell-speak-last-response: emacsvox-agent-shell-navigation.
-                                                             (line  199)
+                                                             (line  208)
 * emacsvox-agent-shell-speak-last-response <1>: emacsvox-agent-shell-navigation.
-                                                             (line  200)
+                                                             (line  209)
 * emacsvox-agent-shell-speak-response-overview: emacsvox-agent-shell-navigation.
-                                                             (line  206)
+                                                             (line  215)
 * emacsvox-agent-shell-speak-response-overview <1>: emacsvox-agent-shell-navigation.
-                                                             (line  207)
+                                                             (line  216)
 * emacsvox-agent-shell-speak-source-block: emacsvox-agent-shell-navigation.
-                                                             (line  213)
+                                                             (line  222)
 * emacsvox-agent-shell-speak-source-block <1>: emacsvox-agent-shell-navigation.
-                                                             (line  214)
+                                                             (line  223)
 * emacsvox-agent-shell-subscribe-frame:  emacsvox-agent-shell-frames.
                                                              (line   15)
 * emacsvox-agent-shell-subscribe-frame <1>: emacsvox-agent-shell-frames.
@@ -2121,9 +2125,9 @@ Function Index
 * emacsvox-agent-shell-table-speak-row <1>: emacsvox-agent-shell-tables.
                                                              (line  152)
 * emacsvox-agent-shell-tree-parent:      emacsvox-agent-shell-navigation.
-                                                             (line  220)
+                                                             (line  229)
 * emacsvox-agent-shell-tree-parent <1>:  emacsvox-agent-shell-navigation.
-                                                             (line  221)
+                                                             (line  230)
 * emacsvox-agent-shell-unsubscribe-frame: emacsvox-agent-shell-frames.
                                                              (line   28)
 * emacsvox-agent-shell-unsubscribe-frame <1>: emacsvox-agent-shell-frames.

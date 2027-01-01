@@ -8,6 +8,13 @@ Maintained by Emacsvox Contributors.
 
 Released notes are preserved in [[file:NEWS-2026.12.0][NEWS for Emacsvox 2026.12.0]].
 
+** Follow diagrams in Agent Shell
+
+Up and Down skip drawing lines in recognised pipelines and branching
+diagrams. Press ~C-e S Y d~ to try a sample and choose speech, earcons
+or both for connections. Use ~M-x emacsvox-agent-shell-explore-diagram~
+on a diagram to trace a path or skip between branches.
+
 ** Choose how to start Emacsvox on Windows
 
 The standalone Windows desktop now remembers Customize settings in its

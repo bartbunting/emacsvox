@@ -38,6 +38,8 @@
 
 (declare-function agent-shell--point-in-live-input-p "agent-shell-prompt" ())
 
+(declare-function emacsvox-agent-shell--activate-buffer-values "emacsvox-agent-shell" ())
+(declare-function emacsvox-agent-shell--restore-buffer-values "emacsvox-agent-shell" ())
 (declare-function emacsvox-agent-shell--vertical-toggle-hint-setup
                   "emacsvox-agent-shell-motion" ())
 (declare-function emacsvox-agent-shell--vertical-toggle-hint-cleanup
@@ -940,7 +942,10 @@ Streaming elsewhere in the transcript must not interrupt table navigation."
       (setq emacsvox-agent-shell--table-navigation-active t)))))
 
 (defun emacsvox-agent-shell--table-navigation-setup ()
-  "Install contextual Markdown table navigation in the current buffer."
+  "Install contextual navigation and speech in the current buffer."
+  ;; A read-only viewport has the shell's rendered text but no shell hook.
+  (when (derived-mode-p 'agent-shell-viewport-view-mode)
+    (emacsvox-agent-shell--activate-buffer-values))
   (unless (or emacsvox-agent-shell--table-navigation-owns-aural-module-p
               (and (local-variable-p 'emacsvox-aural-module)
                    (eq emacsvox-aural-module 'agent-shell)))
@@ -973,7 +978,10 @@ Streaming elsewhere in the transcript must not interrupt table navigation."
           emacsvox-agent-shell--table-navigation-table-start nil)))
 
 (defun emacsvox-agent-shell--table-navigation-cleanup ()
-  "Remove contextual Markdown table navigation from the current buffer."
+  "Remove contextual navigation and speech from the current buffer."
+  (when (derived-mode-p 'agent-shell-viewport-view-mode)
+    (setq emacsvox-agent-shell--tree-speech-context nil)
+    (emacsvox-agent-shell--restore-buffer-values))
   (emacsvox-agent-shell--table-track-region nil)
   (setq emacsvox-agent-shell--rendered-table-cache nil)
   (emacsvox-agent-shell--vertical-toggle-hint-cleanup)

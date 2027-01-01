@@ -9825,8 +9825,8 @@ speech level.
 
 @kbd{T} opens the shared Tables settings page described in
 @ref{Reading Markdown And Org Tables, , Reading Markdown and Org tables}. It has separate buffer Apply@comma{} common Save
-and mode Save actions. @kbd{Y} opens Trees for entry@comma{} exit and level feedback@comma{}
-described under @ref{agent-shell-text-trees, , Read and customise text trees}.
+and mode Save actions. @kbd{Y} opens the shared settings for @ref{agent-shell-text-trees, , text trees}
+and @ref{agent-shell-diagrams, , diagram connections}. You can try either sample before applying a change.
 
 The @kbd{a}@comma{} @kbd{n} and @kbd{k} controls set automatic-content@comma{} line-navigation and
 block-navigation character limits. @kbd{@key{RET}} accepts an exact positive integer or
@@ -9922,9 +9922,9 @@ point. If the agent is still working@comma{} Emacsvox says so before reading
 the previous answer. The automatic speech limit does not apply to
 @code{emacsvox-agent-shell-speak-last-response}.
 @item C-c R
-Hear the line count and the number of headings@comma{} source blocks and
-tables present. Then you hear the opening sentence or a short phrase
-of up to 120 characters. The command is
+Hear the line count and the number of headings@comma{} source blocks@comma{} tables
+and diagrams. Then you hear the opening sentence or a short phrase of
+up to 120 characters. The command is
 @code{emacsvox-agent-shell-speak-response-overview}.
 @end table
 
@@ -9948,7 +9948,7 @@ and tell you how many more they skipped. To change this limit@comma{} use
 @kbd{k} in the @ref{Agent Shell Speech And Privacy, , Agent Shell settings menu}.
 
 You can also jump between prompts@comma{} thoughts@comma{} activities@comma{} tool calls@comma{}
-plans@comma{} permissions@comma{} errors@comma{} source blocks@comma{} tables and recognised trees.
+plans@comma{} permissions@comma{} errors@comma{} source blocks@comma{} tables@comma{} trees and diagrams.
 You hear the type of block@comma{} its visibility and a preview where available.
 
 Up and Down play the ellipses cue when you enter a collapsed heading@comma{} such as
@@ -10070,13 +10070,12 @@ the code a line at a time@comma{} the separate line reading limit still applies.
 @cindex text trees, Agent Shell
 @cindex tree feedback
 
-Navigation diagrams can use drawing characters to show parents and children.
-Emacsvox recognises complete trees in unlabelled@comma{} @code{text} and @code{plaintext}
-fenced blocks. Each tree needs a root and at least two branch lines with
-consistent indentation. Separate prose paragraphs do not prevent recognition;
-unfinished fences@comma{} programming-language blocks and ambiguous layouts remain
-literal. Recognition happens when the block is rendered@comma{} and navigation uses
-its stored structure.
+Emacsvox recognises trees and @ref{agent-shell-diagrams, , diagrams with downward arrows} in complete
+fenced blocks with no language label or with the label @code{text} or @code{plaintext}.
+A tree needs a root and at least two branch lines with consistent indentation.
+Separate prose paragraphs can share the block. Unfinished fences@comma{} programming
+examples marked with a language and ambiguous layouts remain literal.
+Emacsvox recognises the structure when Agent Shell renders the block.
 
 Ordinary line reading omits recognised drawing prefixes and retains item
 labels and annotations. By default@comma{} entering says “Tree”@comma{} changing depth says
@@ -10085,9 +10084,9 @@ do not repeat the level. Leaving says “End of tree”@comma{} including when t
 line is blank. Independent reading begins with entry feedback again. Copying
 and character inspection retain the original drawing characters.
 
-Use @kbd{C-c ]} or @kbd{C-c [} and choose @emph{Tree} to move between trees and hear the
-destination root. @kbd{]} and @kbd{[} repeat these jumps and infer tree movement when
-point is within a recognised tree. You can also invoke
+Use @kbd{C-c ]} or @kbd{C-c [} and choose @emph{Tree} to move between trees and diagrams
+and hear the first item. @kbd{]} and @kbd{[} repeat these jumps. Inside a tree or
+diagram@comma{} the brackets infer the type from your position. You can also invoke
 @kbd{M-x emacsvox-agent-shell-next-tree} and
 @kbd{M-x emacsvox-agent-shell-previous-tree}. Up and Down read the nodes in order.
 To hear which branch contains the current node@comma{} use
@@ -10096,9 +10095,10 @@ an @emph{Overview} node@comma{} the command moves to and reads the parent of the
 are on. Repeat it to reach the root.
 
 Open @kbd{C-e S Y} from Agent Shell@comma{} or @kbd{C-e H s Y} from Speech settings@comma{} for the
-shared Trees page. @kbd{e} chooses entry feedback and @kbd{x} chooses exit feedback:
-speech@comma{} an earcon@comma{} both@comma{} a fixed tone@comma{} no indication@comma{} or existing rules.
-@kbd{l} opens level feedback@comma{} where @kbd{s} toggles spoken levels@comma{} @kbd{v} chooses their
+shared Trees page. Use @kbd{e} for entry and @kbd{x} for exit. Each applies to
+trees and diagrams. Choose speech@comma{} an earcon@comma{} both@comma{} a fixed tone@comma{} no
+indication or existing rules. Tree depth has separate controls. Press
+@kbd{l} to open level feedback@comma{} where @kbd{s} toggles spoken levels@comma{} @kbd{v} chooses their
 voice@comma{} @kbd{t} toggles a tone whose pitch follows depth@comma{} and @kbd{e} chooses an earcon.
 You can combine these level components. They affect the indication rather
 than the item label. Earcons require auditory icons to be enabled.
@@ -10132,6 +10132,59 @@ override saved settings@comma{} including a buffer trial followed by Save. @emph
 existing rules} removes this page's override at the chosen scope and leaves
 other rules intact. @kbd{D} discards pending choices; closing the page also discards
 unapplied choices. Already applied or saved preferences remain in effect.
+
+@subsection Follow a pipeline or branching diagram
+
+@anchor{agent-shell-diagrams}
+
+@cindex pipelines, Agent Shell
+@cindex diagrams, Agent Shell
+@findex emacsvox-agent-shell-explore-diagram
+
+When a response shows a sequence of stages connected by downward arrows@comma{}
+you hear “Pipeline” and the number of stages at the start. Down skips the
+drawing and reads the next label with “Flows to”. Up takes you back a
+stage. Leaving the diagram announces its end. If a search takes you to
+a drawing line@comma{} @kbd{C-e l} identifies the connector. You can still inspect
+the original characters or copy the whole drawing with @kbd{C-c C-y}.
+
+A diagram can also have branches. To try one without starting an agent@comma{}
+press @kbd{C-e H s Y d}. From Agent Shell you can use @kbd{C-e S Y d}. Press Down
+to enter the sample at @emph{Text}@comma{} then Down again to follow the arrow to
+@emph{Engine}. Press Down twice more for @emph{Primary voice} and then @emph{Audio}.
+Press Down once more to hear “Returning to Engine. Branch 2 of 2.
+Fallback voice.” This tells you where the two paths split. Press @kbd{@key{SPC}}
+to replay the cues and label. Up takes you back to @emph{Audio} and names
+the branch you are rejoining. Press @kbd{q} to return to the menu.
+
+Choose @kbd{f} for forward steps@comma{} @kbd{b} for branches or @kbd{r} for returns. Each
+defaults to speech. For example@comma{} press @kbd{f 3} for speech and an earcon@comma{}
+then @kbd{d} to try the sample again. The preset sounds are @code{right} for a
+forward step@comma{} @code{select-object} for a branch and @code{left} for a return.
+With earcons alone you still hear each label@comma{} but you need speech on the
+indication to hear branch numbers or the name of the branch point.
+Enable auditory icons to hear the sounds. Use the same Apply and Save
+controls as for @ref{agent-shell-text-trees, , trees} or press @kbd{D} to discard pending choices.
+
+To explore a longer diagram in the shell or viewport@comma{} move to an item and
+run @kbd{M-x emacsvox-agent-shell-explore-diagram @key{RET}}. A read-only snapshot
+opens at that item. It keeps your place in the transcript while the agent
+continues working.
+
+@itemize
+@item
+Use Up and Down to read in order. Press @kbd{@key{SPC}} to repeat the label.
+@item
+Right follows the first outgoing connection. Left goes to the parent
+or preceding stage. Use @kbd{]} and @kbd{[} to move between items with the
+same parent@comma{} skipping their descendants.
+@item
+Press @kbd{p} to hear the path from the start to the current item.
+@kbd{s} summarises the diagram and Home returns to its first item.
+@item
+Press @kbd{?} to hear the keys or @kbd{q} to close the snapshot. Reopen it
+to include later changes to the response.
+@end itemize
 
 @subsection Review proposed changes
 

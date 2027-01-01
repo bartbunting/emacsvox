@@ -12,6 +12,22 @@ START-INFO-DIR-ENTRY
 END-INFO-DIR-ENTRY
 
 
+File: emacsvox-reference.info,  Node: emacsvox-company,  Next: emacsvox-compile,  Prev: emacsvox-comint,  Up: Emacsvox Commands And Options
+
+2.112 emacsvox-company
+======================
+
+COMPANY -mode: Complete Anything Support for emacs.  This module
+provides an Emacsvox Company Front-end, And advises the needed
+interactive commands in Company.  It adds an emacsvox-specific front-end
+‘emacsvox-company-frontend’ to the value of company-frontends.  Note
+that COMPANY-FRONTENDS is a user-customizable option and ends up getting
+saved by emacs along with other custom settings.  Function
+‘emacsvox-company-frontend’ handles providing spoken feedback, and
+leaves it to other frontends on COMPANY-FRONTENDS to generate their own
+feedback.
+
+
 File: emacsvox-reference.info,  Node: emacsvox-compile,  Next: emacsvox-completion-field,  Prev: emacsvox-company,  Up: Emacsvox Commands And Options
 
 2.113 emacsvox-compile

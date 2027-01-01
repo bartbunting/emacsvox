@@ -35,17 +35,20 @@
 (require 'emacsvox-aural-provider-workflows)
 
 (defconst emacsvox-tree-settings--events
-  '((tree-entered "Entering a tree" "Tree. " open-object 660)
-    (tree-exited "Leaving a tree" "End of tree. " close-object 330)
-    (tree-level-changed "Changing level" "Level 1. " item 440))
+  '((tree-entered "Entering a tree or diagram" "Tree. " open-object 660)
+    (tree-exited "Leaving a tree or diagram" "End of tree. " close-object 330)
+    (tree-level-changed "Changing level" "Level 1. " item 440)
+    (diagram-flow "Following an arrow" "Flows to " right 550)
+    (diagram-branch "Reaching a branch" "Branch 1 of 2. " select-object 440)
+    (diagram-returned "Returning" "Returning to the engine. " left 330))
   "Event, label, sample speech, preset earcon and preset tone pitch.")
 
 (defconst emacsvox-tree-settings--choices
-  '((speech "Speech" "Speak the tree boundary or the new level. Item labels keep their own feedback.")
+  '((speech "Speech" "Speak the boundary or connection separately from the item label.")
     (earcon "Earcon" "Play the event's preset sound instead of its spoken indication. Requires enabled auditory icons; item labels remain spoken.")
-    (both "Speech and earcon" "Play the preset sound and speak the boundary or new level. Auditory icons must be enabled for the sound.")
-    (tone "Tone" "Play a short preset tone instead of the spoken indication. The level-change tone signals movement but does not encode the depth.")
-    (none "No indication" "Omit this tree indication while retaining item labels and tree navigation.")
+    (both "Speech and earcon" "Play the preset sound and speak the boundary or connection. Requires enabled auditory icons for the sound.")
+    (tone "Tone" "Play a short fixed tone for this event. The tone conveys neither depth nor branch number.")
+    (none "No indication" "Omit this indication while retaining item labels and navigation.")
     (inherit "Use existing rules" "Remove only this page's rule at the applied or saved scope. Other feedback rules and narrower overrides remain; without overrides the indication uses speech."))
   "Ordered presets, with explanations for browsing and Help.")
 
@@ -327,7 +330,15 @@ SCOPE defaults to buffer for previews."
         (let* ((index (1- (string-to-number (oref object key))))
                (choice (nth index emacsvox-tree-settings--choices)))
           (princ (format "%s. %s\n\n" (cadr choice) (nth 2 choice)))))
-      (princ "Trees\n\nEntering, leaving and changing level have independent feedback. Item labels remain separate. Drawn trees in documents and Agent Shell use all three settings. Notmuch reply trees use the entry and level settings.\n\nBrowse an event's choices with arrows. Return selects a pending value; q cancels the selection. Space opens a sample tree. Up and Down move through entry, levels one and two, siblings, shallower levels and exit. Space or Return repeats the current line; s stops speech; q returns to this menu. The sample uses pending choices without changing source text or live settings. A applies to this buffer, E applies across this Emacs session, and W saves personal rules for future sessions. Only changed events are written. Session and buffer rules can override saved choices; more specific feedback rules may also win. Saving after a buffer trial keeps that local override.\n\nPresets replace the selected indication's speech and before/after actions. Entry uses open-object and exit uses close-object. Their fixed tones are 70 milliseconds at 660 and 330 Hz. Level changes have separate controls for spoken level, its named voice, a depth tone and an optional earcon. These components can be combined. The factory depth tone rises three semitones per level from 220 Hz at the root, capped at 1760 Hz. Returning to a shallower level lowers the pitch. Its duration is 50 milliseconds. T opens the shared tone editor. Pitch is the root frequency; Rise per level sets semitones and Maximum pitch caps deeper levels. Duration, volume, waveform, sweep and envelope describe the sound. Shift arrows adjust numbers; Return enters an exact value. Space plays the root tone; P opens the sample with this draft tone enabled privately. A or W keeps the tone in the Trees draft; q returns. Apply or Save in Trees makes it effective. Keeping the edited tone enables it in the pending Trees draft; live settings change only when you apply or save in Trees. Choose a voice or earcon from the completion list; selecting only stages a change. Earcons require auditory icons to be enabled. No indication suppresses only the cue; tree labels and navigation remain.\n\nUse existing rules removes only this page's rule from the scope you apply or save. It leaves unrelated and more specific rules intact. With no overrides, all three indications use speech. Discard clears the draft, not already applied settings.\n\nFor another recording, a different tone, a voice or custom spoken label, use Change this feedback on the indicator in Recent feedback, C-e H f h. Choose its tree event as a matching condition. The same feedback-rule system stores these presets and finer changes.\n"))
+      (princ "Trees and diagrams\n\nEntering, leaving and changing level have independent feedback. Item labels remain separate. Drawn trees in documents and Agent Shell use all three settings. Notmuch reply trees use the entry and level settings.\n\n")
+      (princ (concat "Agent Shell diagrams share tree entry and exit. "
+                     "Choose f for forward arrows, b for branches or r for a step back "
+                     "or a return to a branch point. The preset sounds are right, "
+                     "select-object and left respectively. Speech gives branch numbers "
+                     "and names the branch point when a nested path ends. "
+                     "Only the labels remain if you turn off every indication. "
+                     "Press d to try a diagram with a fallback branch.\n\n"))
+      (princ "Browse an event's choices with arrows. Return selects a pending value; q cancels the selection. Space opens a sample tree. Up and Down move through entry, levels one and two, siblings, shallower levels and exit. Space or Return repeats the current line; s stops speech; q returns to this menu. The sample uses pending choices without changing source text or live settings. A applies to this buffer, E applies across this Emacs session, and W saves personal rules for future sessions. Only changed events are written. Session and buffer rules can override saved choices; more specific feedback rules may also win. Saving after a buffer trial keeps that local override.\n\nPresets replace the selected indication's speech and before/after actions. Entry uses open-object and exit uses close-object. Their fixed tones are 70 milliseconds at 660 and 330 Hz. Level changes have separate controls for spoken level, its named voice, a depth tone and an optional earcon. These components can be combined. The factory depth tone rises three semitones per level from 220 Hz at the root, capped at 1760 Hz. Returning to a shallower level lowers the pitch. Its duration is 50 milliseconds. T opens the shared tone editor. Pitch is the root frequency; Rise per level sets semitones and Maximum pitch caps deeper levels. Duration, volume, waveform, sweep and envelope describe the sound. Shift arrows adjust numbers; Return enters an exact value. Space plays the root tone; P opens the sample with this draft tone enabled privately. A or W keeps the tone in the Trees draft; q returns. Apply or Save in Trees makes it effective. Keeping the edited tone enables it in the pending Trees draft; live settings change only when you apply or save in Trees. Choose a voice or earcon from the completion list; selecting only stages a change. Earcons require auditory icons to be enabled. No indication suppresses only the cue; tree labels and navigation remain.\n\nUse existing rules removes only this page's rule from the scope you apply or save. It leaves unrelated and more specific rules intact. With no overrides, indications use speech. Discard clears the draft, not already applied settings.\n\nFor another recording, a different tone, a voice or custom spoken label, use Change this feedback on the indicator in Recent feedback, C-e H f h. Choose its tree event as a matching condition. The same feedback-rule system stores these presets and finer changes.\n"))
     (pop-to-buffer (help-buffer))))
 
 (defun emacsvox-tree-settings--restore-help-focus (&rest _)
@@ -583,6 +594,8 @@ comparison changes live rules, the parent draft or saved preferences."
 (defvar-local emacsvox-tree-settings--preview-context nil)
 (defvar-local emacsvox-tree-settings--preview-rules nil)
 (defvar-local emacsvox-tree-settings--preview-position nil)
+(defvar-local emacsvox-tree-settings--preview-last nil
+  "Last sample line beginning and its full feedback, for Space or Return.")
 
 (defvar emacsvox-tree-settings-preview-mode-map
   (let ((map (make-sparse-keymap)))
@@ -595,18 +608,23 @@ comparison changes live rules, the parent draft or saved preferences."
     map))
 
 (define-derived-mode emacsvox-tree-settings-preview-mode special-mode "Tree preview"
-  "Browse draft tree feedback with Up and Down; Space repeats and q returns.
-The sample uses captured source settings. It changes no source or preferences.")
+  "Use Up and Down to hear sample feedback for a tree or diagram.
+Space repeats the last cue and label.  Press q to return to the menu.
+The sample uses pending choices and leaves live settings unchanged.")
 
 (defun emacsvox-tree-settings--preview-read ()
   "Read this sample line with tree feedback relative to the last sample line."
   (interactive)
   (let* ((context emacsvox-tree-settings--preview-context)
          (rules emacsvox-tree-settings--preview-rules)
-         (description (emacsvox-text-tree--describe
-                       (buffer-substring (line-beginning-position) (line-end-position))
-                       emacsvox-tree-settings--preview-position)))
-    (setq emacsvox-tree-settings--preview-position (cdr description))
+         (line (pos-bol))
+         (description
+          (if (eql line (car emacsvox-tree-settings--preview-last))
+              (cdr emacsvox-tree-settings--preview-last)
+            (emacsvox-text-tree--describe
+             (buffer-substring line (pos-eol)) emacsvox-tree-settings--preview-position))))
+    (setq emacsvox-tree-settings--preview-last (cons line description)
+          emacsvox-tree-settings--preview-position (cdr description))
     (with-current-buffer (emacsvox-aural-menu--source context)
       (let* ((emacsvox-aural-buffer-rules rules)
              (emacsvox-aural--current-rules-cache (make-hash-table :test #'equal))
@@ -618,6 +636,8 @@ The sample uses captured source settings. It changes no source or preferences.")
   "Move DIRECTION lines in the sample and read the resulting tree feedback."
   (let ((origin (point)))
     (forward-line direction)
+    (while (and (not (eobp)) (eq (get-text-property (point) 'emacsvox-text-tree-prefix) 'connector))
+      (forward-line direction))
     (when (or (eobp) (= origin (point)))
       (goto-char origin) (user-error "End of sample")))
   (emacsvox-tree-settings--preview-read))
@@ -628,8 +648,8 @@ The sample uses captured source settings. It changes no source or preferences.")
   "Read the previous sample line, including movement to shallower levels."
   (interactive) (emacsvox-tree-settings--preview-move -1))
 
-(defun emacsvox-tree-settings--browse (context)
-  "Browse a private sample with pending choices from CONTEXT."
+(defun emacsvox-tree-settings--browse (context &optional diagram)
+  "Browse a private tree or DIAGRAM with pending choices from CONTEXT."
   (let* ((captured (copy-tree context))
          (rules (with-current-buffer (emacsvox-aural-menu--source captured)
                   (emacsvox-tree-settings--rules
@@ -641,24 +661,41 @@ The sample uses captured source settings. It changes no source or preferences.")
          (pop-to-buffer (get-buffer-create "*Tree feedback preview*"))
          (let ((inhibit-read-only t))
            (erase-buffer)
-           (insert "Outside the tree.\n")
-           (let ((start (point)))
-             (insert "Finance\n├─ Cash forecast\n│  ├─ Overview\n│  └─ Expected receipts\n└─ Planning\n")
-             (emacsvox-text-tree--mark-region start (point)))
-           (insert "Outside the tree.\n"))
+           (let ((outside (if diagram "Outside the diagram.\n" "Outside the tree.\n")))
+             (insert outside)
+             (let ((start (point)))
+               (insert (if diagram
+                           "Text\n   │\n   ▼\nEngine\n├─ Primary voice\n│  ↓\n│  Audio\n└─ Fallback voice\n"
+                         "Finance\n├─ Cash forecast\n│  ├─ Overview\n│  └─ Expected receipts\n└─ Planning\n"))
+               (emacsvox-text-tree--mark-region start (point)))
+             (insert outside)))
          (emacsvox-tree-settings-preview-mode)
          (setq emacsvox-tree-settings--preview-context captured
                emacsvox-tree-settings--preview-rules rules
                emacsvox-tree-settings--preview-position nil)
          (goto-char (point-min))) nil))
-    (emacsvox-tree-settings--say "Tree sample. Up and Down browse; Space repeats; q returns. Outside the tree.")))
+    (emacsvox-tree-settings--say
+     (if diagram "Diagram sample. Up and Down browse. Space repeats. q returns. Outside the diagram."
+       "Tree sample. Up and Down browse; Space repeats; q returns. Outside the tree."))))
 
 (defun emacsvox-tree-settings--tree-entered ()
-  "Choose feedback on entry; item labels remain separate."
+  "Choose how to mark entry to a tree or diagram. Labels stay audible."
   (interactive) (emacsvox-tree-settings--choose 'tree-entered))
 (defun emacsvox-tree-settings--tree-exited ()
-  "Choose feedback when reading leaves a tree, including onto a blank line."
+  "Mark the end of a tree or diagram, even on a blank line."
   (interactive) (emacsvox-tree-settings--choose 'tree-exited))
+(defun emacsvox-tree-settings--diagram-flow ()
+  "Choose how to signal a forward step between stages in Agent Shell."
+  (interactive) (emacsvox-tree-settings--choose 'diagram-flow))
+(defun emacsvox-tree-settings--diagram-branch ()
+  "Choose how to signal a fork. Speech gives the branch number and total."
+  (interactive) (emacsvox-tree-settings--choose 'diagram-branch))
+(defun emacsvox-tree-settings--diagram-returned ()
+  "Signal a step back. Speech names the fork on return from a branch."
+  (interactive) (emacsvox-tree-settings--choose 'diagram-returned))
+(defun emacsvox-tree-settings--diagram-preview ()
+  "Browse a sample with arrows and a fallback branch using pending choices."
+  (interactive) (emacsvox-tree-settings--browse (emacsvox-tree-settings--context) t))
 (defun emacsvox-tree-settings--tree-level-changed ()
   "Choose feedback when depth changes; siblings do not repeat it."
   (interactive)
@@ -710,16 +747,24 @@ The sample uses captured source settings. It changes no source or preferences.")
 
 ;;;###autoload
 (transient-define-prefix emacsvox-tree-settings ()
-                         "Browse and preview shared tree feedback for a captured source buffer.
+                         "Preview tree and diagram feedback for the captured source buffer.
 Apply to that buffer or this session, or save personal rules explicitly."
                          :refresh-suffixes t
-                         ["Trees: indications, separate from item labels"
+                         ["Tree and diagram feedback"
                           ("e" (lambda () (emacsvox-tree-settings--label 'tree-entered))
                            emacsvox-tree-settings--tree-entered :transient transient--do-suspend)
                           ("x" (lambda () (emacsvox-tree-settings--label 'tree-exited))
                            emacsvox-tree-settings--tree-exited :transient transient--do-suspend)
                           ("l" (lambda () (emacsvox-tree-settings--label 'tree-level-changed))
                            emacsvox-tree-settings--tree-level-changed :transient transient--do-suspend)]
+                         ["Diagram connections in Agent Shell"
+                          ("f" (lambda () (emacsvox-tree-settings--label 'diagram-flow))
+                           emacsvox-tree-settings--diagram-flow :transient transient--do-suspend)
+                          ("b" (lambda () (emacsvox-tree-settings--label 'diagram-branch))
+                           emacsvox-tree-settings--diagram-branch :transient transient--do-suspend)
+                          ("r" (lambda () (emacsvox-tree-settings--label 'diagram-returned))
+                           emacsvox-tree-settings--diagram-returned :transient transient--do-suspend)
+                          ("d" "Browse sample diagram" emacsvox-tree-settings--diagram-preview :transient transient--do-suspend)]
                          ["Try and apply"
                           ("SPC" "Browse sample tree" emacsvox-tree-settings--preview :transient transient--do-suspend)
                           ("s" "Stop preview" emacsvox-tree-settings--stop :transient t)
