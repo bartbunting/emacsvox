@@ -38,6 +38,30 @@
 
 ;;;   Advice interactive commands:
 
+(defun emacsvox-todo--check-categories (&rest _)
+  "Stop before Todo cycles through an entire file of archived categories."
+  (when (and todo-skip-archived-categories
+             (seq-every-p
+              (lambda (entry)
+                (let ((name (car entry)))
+                  (and (zerop (todo-get-count 'todo name))
+                       (zerop (todo-get-count 'done name))
+                       (> (todo-get-count 'archived name) 0))))
+              todo-categories))
+    (user-error "No category to visit while skipping archived items")))
+
+;; The previous-category command also calls this function.
+(advice-add 'todo-forward-category :before #'emacsvox-todo--check-categories)
+
+(defun emacsvox-todo--check-numbering (&rest _)
+  "Reject an empty view before Todo looks up its first item number."
+  (unless (save-excursion
+            (goto-char (point-min))
+            (todo-get-overlay 'prefix))
+    (user-error "No items to number in this view")))
+
+(advice-add 'todo-toggle-prefix-numbers :before #'emacsvox-todo--check-numbering)
+
 (cl-loop
  for target in
  '(todo-forward-item
