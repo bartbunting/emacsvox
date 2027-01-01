@@ -397,8 +397,9 @@ Geiser session and a project with Go tools installed.
 
 ** Version control and package management
 
-Follow a change from Status to the file, Log and a revision. Compare
-the selected window and line with speech and the retained text.
+Follow a change from Status to [[file:speech-audit-2.org::*Visiting files and addresses in Magit][the file]], Log and [[file:speech-audit-2.org::*Reading a revision after a refresh][a revision]].
+Compare the selected window and line with speech and the retained
+text. Try [[file:speech-audit-2.org::*Magit menus and Blame][menus and Blame]] with compiled Transient.
 
 Listen to [[file:speech-audit-2.org::*Repository lists and status][repository lists and status]], [[file:speech-audit-2.org::*Commit drafts and revisions][commit drafts and revisions]]
 and [[file:speech-audit-2.org::*Rebase edits and revision windows][rebase edits and revision windows]]. Include [[file:speech-audit-2.org::*Section descriptions and folds][section descriptions and folds]],

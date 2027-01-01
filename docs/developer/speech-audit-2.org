@@ -50,7 +50,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Continue with Magit Status, Log, diffs and revisions. Listen to
+   Continue with Notmuch Search, Show, Tree and replies, then Shell.
+   In Magit, check [[*Visiting files and addresses in Magit][file visits]], [[*Magit menus and Blame][menus and Blame]] and
+   [[*Reading a revision after a refresh][revision history and refreshes]]. Listen to
    [[*Checkboxes and radio choices][checkboxes]], [[*Editing timestamps][timestamps]], [[*Scheduling and deadlines][planning edits]] and [[*Agenda navigation and outline paths][Agenda navigation]].
    Check [[*Folding and opening entries][folds]], [[*Sparse trees and search results][sparse tree results]], [[*Visiting Org links and returning][links and saved positions]],
    [[*Moving through an outline][outline movement]], [[*Selecting, copying and cutting a subtree][subtree edits]] and [[*Opening an indirect subtree][indirect views]].
@@ -6176,6 +6178,52 @@ descriptors and simulated failures without changing installed
 packages. (=18a5f3ab1=)
 
 * Magit
+
+** Visiting files and addresses in Magit
+
+Open a web address from a commit. Compare a full URL and a bare
+host name. Check a marked or muted word when the browser command
+adds a scheme. The tests intercepted the request. (=5fa190449=)
+
+Follow an added line and a removed line to the file. Try both
+sides of a rename and the other window. Listen for the line at
+point, including after editing the destination. Check a marked
+file name in the title, then go back to the working tree. For a
+regular diff, a mark on matching text follows the selected side.
+Check combined diffs separately. (=8e374a029=, =f97349fe0=)
+
+** Reading a revision after a refresh
+
+Open a commit with the hash muted. Listen for its subject and
+the line you reach. Move back and forward with keys and buttons.
+The initial position used to interrupt the final one. Check a
+marked subject on the same commit after another visit.
+(=0d63bfb38=, =dfebfc39d=)
+
+Refresh Log, a revision, a diff and Refs. Check marks, concealed
+words and muted text on the same row. Compare another commit with
+the same words. Include a branch label that moved after a refresh.
+(=15da46f94=)
+
+** Magit menus and Blame
+
+In Status, try =l l=, =l a=, =d u= and =d w=. With compiled
+Transient, opening the view could signal a speech rule error.
+The command now keeps its name through the compiled argument
+reader. Try an anonymous binding too. Git could finish before
+the error appeared. Check both its result and the feedback.
+(=d720d7632=, =81de1a72e=)
+
+Check Help in Log and Diff. Open the Blame menu, cancel, then
+try =b= and =m=. Listen for the mode change only on selection.
+Try =n=, =p=, =N= and =P= at each end. Listen for a cue only
+when you reach another change. Magit can move past the last change
+on =n= and signal a Lisp error on =P=. A boundary warning is
+still open. (=ef42199ef=, =e3fedfab0=)
+
+Checks used temporary repositories and both source and compiled
+Transient on Emacs 30.2 and 31.0.90. The graphical tests allow
+redisplay while waiting for a Git callback. (=0b2f31222=)
 
 ** Repository lists and status
 
