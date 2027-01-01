@@ -560,6 +560,9 @@ Before doing so, re-align the table if necessary."
 
 ;;; Dates, clocks and timers
 
+(advice-add 'org-timestamp-change :around #'emacsvox-org--preserve-timestamp
+            '((name . emacsvox)))
+
 (emacsvox-org--advise :after emacsvox-org--day-changed
   org-timestamp-down-day org-timestamp-up-day)
 

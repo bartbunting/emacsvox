@@ -37,6 +37,8 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-source)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-input-protection)
+(require 'emacsvox-speak-characters)
 (require 'emacsvox-org-presentation)
 (require 'emacsvox-org-outline)
 (require 'emacsvox-org-context)
@@ -175,6 +177,39 @@ Call ORIGINAL once with ARGUMENTS in either case."
    (t (emacsvox-org--change-priority original arguments))))
 
 ;;; Dates and clock navigation
+
+(defun emacsvox-org--timestamp-bounds ()
+  "Return the bounds of the timestamp Org can edit at point."
+  (save-match-data
+    (when (org-at-timestamp-p 'lax)
+      (cons (match-beginning 0) (match-end 0)))))
+
+(defun emacsvox-org--date-protection (start end)
+  "Return speech properties to carry through a date edit from START to END."
+  (append
+   (when-let* ((mask (emacsvox-aural--word-protection start end)))
+     (list 'emacsvox-aural--password-source mask))
+   (when (cl-loop for pos = start then (next-char-property-change pos end)
+                  while (< pos end)
+                  thereis (emacsvox-speak--muted-character-p pos))
+     '(personality inaudible))))
+
+(defun emacsvox-org--preserve-timestamp (original &rest arguments)
+  "Keep speech protection when ORIGINAL replaces a date using ARGUMENTS.
+Org deletes the entire timestamp, including its speech marks.  It also
+copies the new date into the message for a repeating task."
+  (let* ((bounds (and (derived-mode-p 'org-mode) (emacsvox-org--timestamp-bounds)))
+         (protection (and bounds (emacsvox-org--date-protection (car bounds) (cdr bounds))))
+         (previous org-last-changed-timestamp))
+    (prog1 (apply original arguments)
+      (when-let* (protection (now (emacsvox-org--timestamp-bounds)))
+        (when-let* ((mask (plist-get protection 'emacsvox-aural--password-source)))
+          (emacsvox--protect-yanked-range (car now) (cdr now) mask t))
+        (when (and (not (eq previous org-last-changed-timestamp))
+                   (equal org-last-changed-timestamp
+                          (buffer-substring-no-properties (car now) (cdr now))))
+          (setq org-last-changed-timestamp
+                (apply #'propertize org-last-changed-timestamp protection)))))))
 
 (defun emacsvox-org--day-changed (target)
   "Read the date line changed by interactive TARGET."

@@ -6641,5 +6641,59 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
             (should (string-search "button" wire))
             (should-not (string-search "Pears" (prin1-to-string out)))))))))
 
+(ert-deftest emacsvox-org-timestamp-protection-follows-the-edited-date ()
+  "Only the edited date inherits speech protection, even after a second edit."
+  (dolist (case '(overlay property concealed muted))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (setq-local voice-lock-mode t)
+      (insert "* Meeting\n<2027-01-02 Sat 09:30> to <2027-01-03 Sun>\n")
+      (goto-char (point-min))
+      (search-forward "09")
+      (let* ((start (match-beginning 0)) (end (point))
+             (overlay (make-overlay start end)))
+        (pcase case
+          ('overlay (overlay-put overlay 'secret t))
+          ('property (put-text-property start end 'secret t))
+          ('concealed (put-text-property start end 'emacsvox-aural--password-source 'concealed-text))
+          ('muted (overlay-put overlay 'personality 'inaudible)))
+        (goto-char start)
+        (dolist (hour '("10:30" "11:30"))
+          (let ((out (emacsvox-test--command-output #'org-timestamp-up)))
+            (should (looking-at hour))
+            (should (length= (cadr out) 1))
+            (pcase case
+              ('muted (should-not (string-search hour (car out))))
+              ('concealed (should-not (string-search hour (prin1-to-string out))))
+              (_ (emacsvox-test--check-live-only out hour))))
+          ;; Org discards the old overlay range when it replaces the timestamp.
+          (when (eq case 'muted) (move-overlay overlay (point) (+ 2 (point)))))
+        (search-forward " to ")
+        (should-not (emacsvox-aural--word-protection (point) (line-end-position)))))))
+
+(ert-deftest emacsvox-org-todo-keeps-repeat-dates-out-of-records ()
+  "Keep a repeating task's new date private in Org and Agenda."
+  (dolist (agenda '(nil t))
+    (emacsvox-test--org-with-tasks
+     agenda
+     (lambda (source)
+       (let ((org-use-fast-todo-selection nil) (org-log-repeat nil)
+             (org-log-done nil) (emacsvox-speak-messages t))
+         (with-current-buffer source
+           (save-excursion
+             (goto-char (point-min))
+             (search-forward "2027-01-02")
+             (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)))
+         (dolist (next '("2027-01-09" "2027-01-16"))
+           (let ((out (emacsvox-test--command-output
+                       (if agenda #'org-agenda-todo #'org-todo) 2)))
+             (should (length= (cadr out) 1))
+             (emacsvox-test--check-live-only out next)
+             (with-current-buffer source
+               (save-excursion
+                 (goto-char (point-min))
+                 (should (search-forward next nil t))))))))
+     "* TODO Apples\nSCHEDULED: <2027-01-02 Sat +1w>\n")))
+
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here
