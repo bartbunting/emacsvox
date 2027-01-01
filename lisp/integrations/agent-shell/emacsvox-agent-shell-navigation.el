@@ -139,13 +139,17 @@ kind."
      event nil
      (append (list :agent-block-kind kind) attributes))))
 
+(defun emacsvox-agent-shell--source-language-facts (location)
+  "Keep protected language labels in live speech only for LOCATION."
+  (when-let* ((language (plist-get location :language))
+              ((not (text-property-not-all
+                     0 (length language) 'emacsvox-aural--password-source nil language))))
+    (list :agent-source-language (substring-no-properties language))))
+
 (defun emacsvox-agent-shell--block-location-facts (location &optional event)
   "Return semantic facts for block LOCATION and optional EVENT."
   (let ((type (or (plist-get location :type) 'other))
-        attributes)
-    (when-let* ((language (plist-get location :language)))
-      (setq attributes
-            (append attributes (list :agent-source-language language))))
+        (attributes (emacsvox-agent-shell--source-language-facts location)))
     (when-let* ((visibility (plist-get location :visibility)))
       (setq attributes
             (append attributes (list :visibility visibility))))
@@ -710,13 +714,26 @@ When METADATA-ONLY is non-nil, do not copy its labels or body."
           :type 'table
           :state (get-text-property cell 'agent-shell-ui-state))))
 
-(defun emacsvox-agent-shell--source-block-language (source)
-  "Return the fenced code language recorded in Markdown SOURCE."
+(defun emacsvox-agent-shell--source-block-language (source start body)
+  "Read the fenced language from SOURCE as displayed between START and BODY."
   (when (and (stringp source)
              (string-match
               "\\`[ \t]*`\\{3,\\}[ \t]*\\([[:alnum:]+#-]*\\)"
               source))
-    (emacsvox-agent-shell--nonempty-text (match-string 1 source))))
+    (when-let* ((language (emacsvox-agent-shell--nonempty-text (match-string 1 source))))
+      (save-excursion
+        (goto-char start)
+        (if (search-forward language body t)
+            (let ((text (emacsvox-aural-source-substring
+                         (- (point) (length language)) (point))))
+              (unless (or (text-property-not-all 0 (length text)
+                                                 'emacsvox-aural--masked-password nil text)
+                          (text-property-not-all 0 (length text)
+                                                 emacsvox-aural-source-invisible-property nil text))
+                (emacsvox-agent-shell--plain-text-with-facts text)))
+          ;; Older renderers can supply a fence without a displayed label.
+          (unless (get-text-property body 'agent-shell-markdown-source-block-rendered)
+            language))))))
 
 (defun emacsvox-agent-shell--source-block-panel-start (body-start)
   "Return the rendered panel start preceding BODY-START."
@@ -751,7 +768,8 @@ When METADATA-ONLY is non-nil, do not copy its labels or body."
                    nil (point-max))
                   (point-max))))
         (when body-p
-          (let* ((source
+          (let* ((start (emacsvox-agent-shell--source-block-panel-start position))
+                 (source
                   (get-text-property
                    position 'agent-shell-markdown-source))
                  (body
@@ -759,13 +777,12 @@ When METADATA-ONLY is non-nil, do not copy its labels or body."
             (push
              (list
               :position position
-              :start
-              (emacsvox-agent-shell--source-block-panel-start position)
+              :start start
               :end (emacsvox-agent-shell--source-block-panel-end next)
               :type 'source-block
               :state (get-text-property position 'agent-shell-ui-state)
               :language
-              (emacsvox-agent-shell--source-block-language source)
+              (emacsvox-agent-shell--source-block-language source start position)
               :line-count
               (emacsvox-agent-shell--source-block-line-count body)
               :body body)
@@ -780,6 +797,7 @@ When METADATA-ONLY is non-nil, do not copy its labels or body."
                 'agent-shell-markdown-source-block-body position))
               (body-start (car range))
               (body-end (cdr range))
+              (start (emacsvox-agent-shell--source-block-panel-start body-start))
               (source
                (get-text-property
                 body-start 'agent-shell-markdown-source))
@@ -787,11 +805,11 @@ When METADATA-ONLY is non-nil, do not copy its labels or body."
                (agent-shell-markdown-source-block-at-point body-start)))
     (list
      :position body-start
-     :start (emacsvox-agent-shell--source-block-panel-start body-start)
+     :start start
      :end (emacsvox-agent-shell--source-block-panel-end body-end)
      :type 'source-block
      :state (get-text-property body-start 'agent-shell-ui-state)
-     :language (emacsvox-agent-shell--source-block-language source)
+     :language (emacsvox-agent-shell--source-block-language source start body-start)
      :line-count (emacsvox-agent-shell--source-block-line-count body)
      :body body)))
 
@@ -1370,14 +1388,15 @@ the legacy fallback when its local boundary metadata is incomplete."
 
 (defun emacsvox-agent-shell--source-block-speech (location)
   "Return full voiced speech for source block LOCATION."
-  (concat
-   (propertize
-    (emacsvox-agent-shell--source-block-summary location)
-    'face 'agent-shell-markdown-source-block-language)
-   " "
-   (propertize
-    (or (plist-get location :body) "")
-    'face 'agent-shell-markdown-source-block)))
+  (let* ((start (plist-get location :position))
+         (end (+ start (length (plist-get location :body))))
+         (body (emacsvox-agent-shell--plain-text-with-facts
+                (emacsvox-agent-shell--block-span start end))))
+    (concat
+     (propertize
+      (emacsvox-agent-shell--source-block-summary location)
+      'face 'agent-shell-markdown-source-block-language)
+     " " (propertize body 'face 'agent-shell-markdown-source-block))))
 
 (defun emacsvox-agent-shell--activity-group-speech-label (label)
   "Return a semantic activity-group heading for rendered LABEL."
@@ -1658,8 +1677,7 @@ RECURSIVE selects the enclosing group when the command toggles its children."
      (emacsvox-agent-shell--source-block-speech location)
      (emacsvox-agent-shell--block-facts
       'source-block 'agent-content-inspected
-      (when-let* ((language (plist-get location :language)))
-        (list :agent-source-language language)))
+      (emacsvox-agent-shell--source-language-facts location))
      'inspection 'item)))
 
 (defun emacsvox-agent-shell--source-block-copy-command ()
@@ -1680,8 +1698,7 @@ RECURSIVE selects the enclosing group when the command toggles its children."
        "Copied source block"
        (emacsvox-agent-shell--block-facts
         'source-block 'agent-content-copied
-        (when-let* ((language (plist-get location :language)))
-          (list :agent-source-language language)))
+        (emacsvox-agent-shell--source-language-facts location))
        'state-change 'yank-object))))
 
 (defun emacsvox-agent-shell--yank-dwim-around (original &rest arguments)

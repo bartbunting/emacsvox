@@ -7050,6 +7050,38 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (icon open-object)
           (speak "elisp source block, 2 lines.")))))))
 
+(ert-deftest emacsvox-agent-shell-source-block-speech-protects-language-and-code ()
+  "Read the current code and language without saving protected words."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "before\n```orchid\nApple Pears Muted Mask Fern Lime\n```\nafter\n")
+      (agent-shell-markdown-replace-markup)
+      (setq major-mode 'agent-shell-mode)
+      (emacsvox-agent-shell-test--mark-words)
+      (goto-char (point-min))
+      (search-forward "orchid")
+      (let ((label (make-overlay (- (point) 6) (point)))
+            (voice-lock-mode t))
+        (overlay-put label 'secret t)
+        (search-forward "Apple")
+        (let* ((out (emacsvox-test--command-output #'emacsvox-agent-shell-speak-source-block))
+               (wire (car out)))
+          (emacsvox-test--check-live-only out "orchid")
+          (emacsvox-test--check-live-only out "Pears")
+          (should (string-search "Apple" wire))
+          (should (string-search "hidden password" wire))
+          (should-not (string-match-p "Muted\\|Mask\\|Fern" wire)))
+        (overlay-put label 'invisible t)
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'set-transient-map) #'ignore)
+                  ((symbol-function 'emacsvox-agent-shell--read-block-type)
+                   (lambda (&rest _) 'source-block)))
+          (let ((out (emacsvox-test--command-output #'emacsvox-agent-shell-next-block-of-type)))
+            (should (string-search "Source block" (car out)))
+            (should-not (string-search "orchid" (prin1-to-string out)))))))))
+
 (ert-deftest emacsvox-agent-shell-source-block-read-and-copy-use-public-body ()
   "Explicit source commands should read voiced code and copy its plain body."
   (emacsvox-agent-shell-test--with-rendered-source-blocks
