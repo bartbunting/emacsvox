@@ -2343,6 +2343,58 @@ Return the beginning of the inserted row."
         (button-put button 'overlay (make-overlay begin (point)))))
     button))
 
+(ert-deftest emacsvox-notmuch-part-feedback-keeps-marks-on-the-button ()
+  "Tab, position, save and view respect the marked label of this part."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let* ((button (emacsvox-notmuch-test--insert-part-row 2 "Contents"))
+           (body (button-get button 'overlay))
+           (part (get-text-property (button-start button) :notmuch-part))
+           (voice-lock-mode t))
+      (put-text-property (button-start button) (point-max) :notmuch-part part)
+      (goto-char (button-start button))
+      (search-forward "report")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+      (search-forward "application")
+      (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+      (goto-char (point-min))
+      (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
+                 (lambda () emacsvox-notmuch-test--show-message))
+                ((symbol-function 'emacsvox-notmuch--show-message-position)
+                 (lambda () '(1 . 1)))
+                ((symbol-function 'notmuch-show-apply-to-current-part-handle)
+                 (lambda (&rest _)
+                   (should (eq (notmuch-show-get-part-properties) part))
+                   'done)))
+        (dolist (command '(notmuch-show-next-button emacsvox-notmuch-speak-show-position
+                           notmuch-show-save-part notmuch-show-view-part))
+          (pcase command
+            ('notmuch-show-save-part (beginning-of-line))
+            ('notmuch-show-view-part
+             (goto-char (overlay-start body))
+             (narrow-to-region (point) (overlay-end body))))
+          (ert-info ((symbol-name command))
+            (let ((out (emacsvox-test--command-output command)))
+              (emacsvox-test--check-live-only out "report")
+              (should (string-search ".pdf" (nth 2 out)))
+              (should-not (string-search "application" (car out)))))))
+      (should (buffer-narrowed-p))
+      (should-not (text-properties-at 0 (plist-get part :filename)))
+      (should-not (text-properties-at 0 (plist-get part :computed-type))))))
+
+(ert-deftest emacsvox-notmuch-part-feedback-keeps-marks-on-other-buttons ()
+  "A non-MIME button keeps protection from its displayed label."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (setq major-mode 'notmuch-show-mode)
+    (insert "Before\n")
+    (let ((button (insert-button "Fetch cherries")))
+      (overlay-put (make-overlay (+ 6 (button-start button)) (button-end button))
+                   'secret t))
+    (goto-char (point-min))
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output 'notmuch-show-next-button) "cherries")))
+
 (ert-deftest emacsvox-notmuch-part-row-enter-toggles-from-whitespace ()
   "Arrow navigation and Enter toggle the part from either side of its control."
   (save-window-excursion

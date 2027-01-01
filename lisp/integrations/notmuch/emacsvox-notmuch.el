@@ -1926,8 +1926,8 @@ use the save result instead of the requested ACTION."
           (not (eq ems--interactive-fn-name target)))
       (apply original arguments)
     (let* ((part (if button (emacsvox-notmuch--part-at-point button)
-                   (or (ignore-errors (notmuch-show-get-part-properties))
-                       (emacsvox-notmuch--part-at-point (button-at (point))))))
+                   (emacsvox-notmuch--part-for-feedback
+                    (ignore-errors (notmuch-show-get-part-properties)))))
            (before (and button (button-get button :notmuch-part-hidden)))
            (save-result nil)
            ;; A button may call the view or save command interactively.

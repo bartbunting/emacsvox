@@ -745,12 +745,41 @@ When BODY-LINE is non-nil, speak it after the semantic message summary."
               (goto-char fallback)
               (emacsvox-notmuch--part-at-point))))))))
 
+(defun emacsvox-notmuch--part-control (part)
+  "Find the control for PART when point is on its button or in its body."
+  (or (emacsvox-notmuch--part-button-on-row)
+      (when (eq (get-text-property (point) :notmuch-part) part)
+        (save-excursion
+          (goto-char (previous-single-property-change
+                      (1+ (point)) :notmuch-part nil (point-min)))
+          (skip-chars-forward " \t" (line-end-position))
+          (button-at (point))))))
+
+(defun emacsvox-notmuch--part-for-feedback (part &optional button)
+  "Keep marks from PART's BUTTON on a speech copy of its name and type."
+  (save-restriction
+    (widen)
+    (if-let* (part
+              (control (or button (emacsvox-notmuch--part-control part)))
+              ((eq (button-type control) 'notmuch-show-part-button-type))
+              (start (button-start control))
+              (end (button-end control))
+              ((eq part (get-text-property start :notmuch-part)))
+              ((emacsvox-notmuch--display-marks start end)))
+        (let ((copy (copy-sequence part)))
+          (dolist (key '(:filename :computed-type :content-type))
+            (when-let* ((text (emacsvox-notmuch--prepare-field-text
+                               (plist-get part key)
+                               (if (eq key :filename) "filename" "content type"))))
+              (plist-put copy key (emacsvox-notmuch--protect-field text start end))))
+          copy)
+      part)))
+
 (defun emacsvox-notmuch--part-at-point (&optional button)
-  "Return the Notmuch MIME part at point or on BUTTON."
-  (ignore-errors
-    (get-text-property
-     (if button (button-start button) (point))
-     :notmuch-part)))
+  "Return speech metadata for the Notmuch MIME part at point or on BUTTON."
+  (emacsvox-notmuch--part-for-feedback
+   (get-text-property (if button (button-start button) (point)) :notmuch-part)
+   button))
 
 (defun emacsvox-notmuch--part-button-on-row ()
   "Return the sole visible MIME control beside point on a whitespace-only row.
@@ -867,8 +896,8 @@ or infer a control from MIME metadata covering a rendered body."
          '(:role message-part :message-part-kind button
            :mail-action-kind select :events (focus-entered))
          'navigation 'large-movement
-         (emacsvox-notmuch--prepare-field-text
-          (button-label button) "button label"))))))
+         (emacsvox-notmuch--bounded-source-substring
+          (button-start button) (button-end button) "button label"))))))
 
 (defun emacsvox-notmuch--part-action-feedback (action part)
   "Confirm ACTION on Notmuch MIME PART."
