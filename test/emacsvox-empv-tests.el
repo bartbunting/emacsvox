@@ -142,5 +142,21 @@
       (call-interactively #'emacsvox-empv-yt-search)
       (should (equal term "Spring + 日")))))
 
+(ert-deftest emacsvox-empv-calendar-search-uses-the-selected-date ()
+  "Check the date before prompting, then preserve the original search terms."
+  (require 'calendar)
+  (with-temp-buffer
+    (let ((major-mode 'calendar-mode) terms)
+      (cl-letf (((symbol-function 'calendar-cursor-to-date)
+                 (lambda (&optional check _event) (should check) '(2 9 2025)))
+                ((symbol-function 'read-from-minibuffer)
+                 (lambda (&rest _) (should minibuffer-allow-text-properties) "Spring + 日"))
+                ((symbol-function 'empv--youtube)
+                 (lambda (term type) (should (eq type 'video)) (push term terms))))
+        (call-interactively #'emacsvox-empv-yt-before)
+        (call-interactively #'emacsvox-empv-yt-after)
+        (should (equal terms '("Spring + 日 after:2025/02/09"
+                               "Spring + 日 before:2025/02/09")))))))
+
 (provide 'emacsvox-empv-tests)
 ;;; emacsvox-empv-tests.el ends here
