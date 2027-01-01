@@ -50,7 +50,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Continue with headings, folding, links, checkboxes and task states.
+   Continue with folding, links, checkboxes and task states. Listen
+   to [[*Moving through an outline][outline movement]], [[*Selecting, copying and cutting a subtree][subtree edits]] and [[*Opening an indirect subtree][indirect views]].
    Defer further checks of Bookshare, CalibreDB, Feeds, Nov and Webspace.
    See [[file:speech-audit-priorities.org][the current priorities]] for the remaining areas.
    Listen to [[*Google searches and generated results][Google results]], [[*Google Network TTS][Google Network TTS]] and [[*Locations, filters and directions][Maps searches]].
@@ -115,6 +116,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    Stop whole-page Google searches and explain when the URL
    includes login details or a local path. Stop and warn before
    sending protected text to Google Network TTS or copying its URL.
+   Cancel a refused Org subtree cut and warn. Stop and warn if
+   opening an indirect subtree would loop on an unreachable parent.
    Confirm new announcements, voices, tones, icons
    and rule fields outside that scope.
 2. Listen to [[*Flashcard checks to finish][Org SRS]]. Try [[*Orgalist in text and mail][Orgalist]] in drafts.
@@ -4375,6 +4378,72 @@ the tool. The error now uses the masked name once and omits output
 that could reveal it in speech, replay or diagnostics.  (=18b43e639=)
 
 * Org
+
+** Moving through an outline
+
+When ~C-c C-n~ ran out of headings it played a movement sound
+on an empty line. ~C-c C-f~ could read the current heading as its
+own sibling. Listen for the boundary in both directions. A large
+count that reaches a different sibling still reads that heading.
+Moving back from a body to its visible heading is also a real move.
+(=81e4b356a=)
+
+Paragraph motion could read the same later paragraph from a heading,
+table and list, or fall silent on a folded heading. Check the heading
+and row at each stop, the next element after a blank separator, and
+a paragraph spanning the narrowed portion of a buffer. At the end
+of the buffer ~M-}~ now reports the boundary. (=586b4a50c=)
+
+Narrow to a subtree, block or element. The confirmation describes
+the accessible lines. The change sound plays only for a different
+restriction. Toggle subtree narrowing again to hear when the whole
+buffer is accessible. (=0730c82e4=)
+
+** Selecting, copying and cutting a subtree
+
+Repeated ~C-c @~ read the first heading even as the selection grew
+from four to six to eight lines. Listen for one selection cue and
+the current line count. A universal prefix now supplies a numeric
+parent count. (=426d7ac76=)
+
+~C-c C-x M-w~ could read the body with a paste sound after a copy
+filter refused the subtree. In Org 9.7 an extra clipboard read could
+also replace the copy with unrelated text. The confirmation reports
+the accepted size, including replacements and duplicates. Enabling
+~save-interprogram-paste-before-kill~ still saves the previous
+clipboard contents. (=0ca959275=)
+
+A filter returning nil during ~C-c C-x C-w~ left the old kill in
+place and deleted the subtree. Undo could lose folding and temporary
+speech marks. Emacsvox waits for the filter before deleting. Check
+the warning, a folded selection and a subsequent paste. Also try a
+read-only copy, consecutive cuts and a cut with undo disabled.
+(=86bd8414e=)
+
+~C-c C-x C-y~ lost the paste cue and ~M-x org-paste-subtree~ spoke
+twice. Both now report the actual level and heading together.
+A request for level zero or a level below minus one could insert
+text before raising an error. The check now precedes insertion.
+Minus one keeps the original level. (=2a4907ed8=)
+
+~M-x org-copy-visible~ could loop at the end of a selection inside
+a fold. The copy stops at the last visible text. An empty or fully
+hidden selection leaves the old kill intact. Check a shorter filtered
+copy with a speech mark, including its paste and recorded feedback.
+Both versions passed 38 focused graphical tests. (=b7cdf48ac=)
+
+** Opening an indirect subtree
+
+In Org 9.7.11 and 9.8.7, ~C-c C-x b~ could search indefinitely for a
+parent above the accessible root. This includes a zero prefix and a
+heading whose parents are outside the restriction. The command now
+warns once and keeps the earlier view. Agenda checks the same parent
+chain and reads the opened heading. Try a negative prefix from a
+child. The parent title should keep its speech marks. (=a071f7ec5=)
+
+Through =86bd8414e= both Emacs versions passed 291 graphical Org
+and table tests. A fresh Emacs 31 passed the same checks with the
+compiled modules.
 
 ** Cancelling a capture
 
