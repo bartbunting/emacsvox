@@ -4719,6 +4719,71 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
             (should (string-search "follow" (downcase (car out))))
             (should-not (string-search "North" (car out)))))))))
 
+(ert-deftest emacsvox-org-table-formula-keeps-its-inputs-private ()
+  "Test unchanged values, chains, relative ranges and explicit rows."
+  (dolist (case '(("$1+1;N" "48675292" marked)
+                  ("$-2+1" "48675292" muted)
+                  ("vsum($1..$2)" "48675303" concealed)
+                  ("@2$1" "48675291" marked)
+                  ("vsum(@2$1..@3$1)" "48675300" muted)
+                  ("@3$1" "9" public)
+                  ("$2+1" "13" public)))
+    (pcase-let ((`(,formula ,answer ,kind) case))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (let ((voice-lock-mode t) (org-table-formula-debug nil))
+          (insert "| Row | Qty | Sum | Next |\n|---+---+---+---|\n"
+                  "| 48675291 | 12 | 48675292 | 0 |\n| 9 | 8 | 3 | 4 |\n"
+                  "#+TBLFM: $3=" formula "::$4=$3+1\n")
+          (goto-char (point-min))
+          (search-forward "48675291")
+          (let ((start (match-beginning 0)))
+            (pcase kind
+              ('muted (overlay-put (make-overlay start (point)) 'personality 'inaudible))
+              ('concealed (put-text-property start (point) 'emacsvox-aural--password-source
+                                             'concealed))
+              (_ (overlay-put (make-overlay start (point)) 'secret t))))
+          (search-forward "48675292")
+          (backward-char)
+          (let ((out (emacsvox-test--command-output #'org-table-recalculate '(4))))
+            (should (equal (org-table-get 2 3) answer))
+            (pcase kind
+              ('marked (emacsvox-test--check-live-only out answer))
+              ('muted (should-not (string-search answer (car out))))
+              ('concealed (should-not (string-search answer (prin1-to-string out))))
+              ('public (should (string-search answer (car out)))
+                       (should (string-search answer (nth 2 out)))))
+            (when (equal formula "$1+1;N")
+              (should (equal (org-table-get 2 4) "48675293"))
+              (org-table-goto-line 2)
+              (org-table-goto-column 4)
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output #'emacsvox-org-table-speak-current-element)
+               "48675293")
+              (org-table-goto-line 3)
+              (org-table-goto-column 4)
+              (should-not (emacsvox-aural--word-protection (point) (1+ (point)))))))))))
+
+(ert-deftest emacsvox-org-table-formula-from-another-table ()
+  "Follow a remote value into a local calculation and its dependent cell."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "#+NAME: fruit\n| 48675291 |\n\n"
+            "| Row | Sum | Next |\n|---+---+---|\n| 14 | 1234 | 0 |\n"
+            "#+TBLFM: $2=remote(fruit,@1$1)+1::$3=$2+1\n")
+    (goto-char (point-min))
+    (search-forward "48675291")
+    (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+    (search-forward "123")
+    (let ((org-table-formula-debug nil))
+      (emacsvox-test--check-live-only
+       (emacsvox-test--command-output #'org-table-recalculate '(4))
+       "48675292")
+      (org-table-goto-column 3)
+      (emacsvox-test--check-live-only
+       (emacsvox-test--command-output #'emacsvox-org-table-speak-current-element)
+       "48675293"))))
+
 (ert-deftest emacsvox-org-table-editor-lifecycle-is-semantic ()
   "Opening and closing a formula editor identifies both lifecycle states."
   (let ((source (generate-new-buffer " *Org table source*"))

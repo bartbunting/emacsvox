@@ -494,6 +494,141 @@ and alignment can replace entire rows.  Verify the final cell text."
                (push (list 'apply #'emacsvox-org--undo-table-marks after nil)
                      buffer-undo-list)))))))
 
+(defun emacsvox-org--same-row-marks (form)
+  "Collect marks from local dollar references in the expanded FORM.
+Org reads the whole row without properties before converting numbers
+and durations.  It reads remote and explicit row ranges separately."
+  (save-excursion
+    (save-match-data
+      (let ((column (org-table-current-column))
+            (offset 0) marks)
+        (setq form (replace-regexp-in-string "\\<remote([^\n)]*)" " " form)
+              form (replace-regexp-in-string org-table-range-regexp " " form))
+        (cl-labels
+            ((resolve (n)
+               (let* ((s (match-string n form))
+                      (i (+ (string-to-number s)
+                            (if (memq (aref s 0) '(?+ ?-)) column 0))))
+                 (if (zerop i) column (max 1 i)))))
+          (while (string-match
+                  "\\$\\([-+]?[0-9]+\\)\\(?:\\.\\.\\$\\([-+]?[0-9]+\\)\\)?" form offset)
+            (setq offset (match-end 0))
+            (let* ((first (resolve 1))
+                   (last (if (match-end 2) (resolve 2) first)))
+              (org-table-goto-column first)
+              (skip-chars-backward "^|\n")
+              (let ((beg (point)))
+                (when (> last first) (org-table-goto-column last))
+                (skip-chars-forward "^|\n")
+                (when-let* (((< beg (point)))
+                            (protection (emacsvox-org--field-protection beg (point))))
+                  (push protection marks))))))
+        marks))))
+
+(defun emacsvox-org--read-formula (read-formula args)
+  "Call READ-FORMULA with ARGS, retaining marks on an accepted default.
+The minibuffer can return plain text even when the initial value had
+properties.  Compare the internal formulas in either reference style."
+  (let ((display (symbol-function 'org-table-formula-to-user))
+        (convert (symbol-function 'org-table-formula-from-user))
+        initial)
+    (cl-letf (((symbol-function 'org-table-formula-to-user)
+               (lambda (text)
+                 (setq initial text)
+                 (funcall display text)))
+              ((symbol-function 'org-table-formula-from-user)
+               (lambda (text)
+                 (let ((answer (funcall convert text)))
+                   (if (equal initial answer) initial answer)))))
+      (emacsvox-org--read-table-definitions read-formula args t))))
+
+(defun emacsvox-org--formula-protection (text)
+  "Collect speech properties on the internal formula TEXT."
+  (when (stringp text)
+    (let ((key 'emacsvox-aural--password-source) (len (length text)))
+      (append (cond ((text-property-any 0 len key 'concealed-text text)
+                     (list key 'concealed-text))
+                    ((text-property-not-all 0 len key nil text) (list key 'hidden)))
+              (when (text-property-any 0 len 'personality 'inaudible text)
+                '(personality inaudible))))))
+
+(defun emacsvox-org--evaluate-table-field (original arguments &optional interactive)
+  "Let ORIGINAL evaluate ARGUMENTS and protect each resulting field.
+Preserve an INTERACTIVE call.  Observe Org's references without putting
+properties on the values passed to Calc or to a Lisp formula."
+  (let ((source (current-buffer))
+        (expand (symbol-function 'org-table-remote-reference-indirection))
+        (read-field (symbol-function 'org-table-get-field))
+        (justify (symbol-function 'org-table-justify-field-maybe))
+        (read-formula (symbol-function 'org-table-get-formula))
+        (equation (cadr arguments))
+        marks)
+    (cl-letf
+        (((symbol-function 'org-table-get-formula)
+          (lambda (&rest args)
+            (setq equation (emacsvox-org--read-formula read-formula args))))
+         ((symbol-function 'org-table-remote-reference-indirection)
+          (lambda (form)
+            (when (eq source (current-buffer))
+              (setq marks (emacsvox-org--same-row-marks form))
+              (dolist (text (list equation form))
+                (when-let* ((protection (emacsvox-org--formula-protection text)))
+                  (push protection marks))))
+            (funcall expand form)))
+         ((symbol-function 'org-table-get-field)
+          (lambda (&rest args)
+            ;; Both a single row reference and a rectangular range use this reader.
+            (let* ((field (apply read-field args))
+                   (beg (1- (point))) (end (+ beg (length field))))
+              (when-let* (((not (cadr args))) ((< beg end))
+                          ((<= (point-min) beg end (point-max)))
+                          (protection (save-match-data (emacsvox-org--field-protection beg end))))
+                (push protection marks))
+              field)))
+         ((symbol-function 'org-table-justify-field-maybe)
+          (lambda (&optional new)
+            (if (not (and new marks (eq source (current-buffer))))
+                (funcall justify new)
+              (let ((column (org-table-current-column)))
+                (prog1 (funcall justify new)
+                  ;; The old and new text may be identical.  Org can skip
+                  ;; replacing it, so mark the field in its final position.
+                  (save-excursion
+                    (save-match-data
+                      (org-table-goto-column column)
+                      (skip-chars-backward "^|\n")
+                      (let ((beg (point)))
+                        (skip-chars-forward "^|\n")
+                        (dolist (protection marks)
+                          (emacsvox-org--protect-agenda-field beg (point) protection)))))
+                  (setq marks nil)))))))
+      (if interactive (apply #'funcall-interactively original arguments)
+        (apply original arguments)))))
+
+(defvar emacsvox-org--plain-table nil
+  "Buffer recalculating a plain local table, if any.")
+
+(defun emacsvox-org--recalculate-table (original arguments &optional indirect)
+  "Recalculate using ORIGINAL and ARGUMENTS, preserving an INDIRECT call.
+Skip tracking individual fields when both the table and its formulas
+are unmarked and only use local values.  Lisp and remote references
+can bring marks in from elsewhere."
+  (let ((emacsvox-org--plain-table
+         (save-match-data
+           (save-excursion
+             (when (org-at-table-p)
+               (let ((start (org-table-begin)))
+                 (goto-char (org-table-end))
+                 (skip-chars-forward " \t\n")
+                 (when (and (looking-at-p "#\\+TBLFM:")
+                            (not (re-search-forward "\\<remote(\\|'(" (line-end-position) t))
+                            (not (emacsvox-org--field-protection start (line-end-position))))
+                   (current-buffer))))))))
+    (cond ((not emacsvox-org--plain-table)
+           (emacsvox-org--read-table-definitions original arguments indirect))
+          (indirect (apply original arguments))
+          (t (apply #'funcall-interactively original arguments)))))
+
 (defun emacsvox-org--edit-table (target original arguments action icon)
   "Report ACTION and ICON at the final cell after interactive TARGET.
 Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
@@ -501,13 +636,24 @@ Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
                (and (eq target 'org-table-paste-rectangle)
                     emacsvox-org--context-feedback-pending
                     (eq ems--interactive-fn-name 'org-paste-special))))
-      (apply original arguments)
+      (pcase target
+        ('org-table-recalculate (emacsvox-org--recalculate-table original arguments t))
+        ('org-table-eval-formula
+         (if (and (eq emacsvox-org--plain-table (current-buffer))
+                  (nth 5 arguments) (stringp (cadr arguments))
+                  (not (emacsvox-org--formula-protection (cadr arguments))))
+             (apply original arguments)
+           (when emacsvox-org--plain-table (setq emacsvox-org--plain-table nil))
+           (emacsvox-org--evaluate-table-field original arguments)))
+        (_ (apply original arguments)))
     (let* ((emacsvox-speak-messages nil)
            (tick (buffer-chars-modified-tick))
            ;; Copy Down visits the old cell before replacing its contents.
            ;; Blank Field only clears a selection on an interactive call.
            (result (let ((emacsvox-org-table-after-movement-function #'ignore))
                      (pcase target
+                       ('org-table-recalculate (emacsvox-org--recalculate-table original arguments))
+                       ('org-table-eval-formula (emacsvox-org--evaluate-table-field original arguments t))
                        ('org-table-copy-down (emacsvox-org--copy-down original arguments))
                        ((or 'org-table-move-row 'org-table-move-row-up 'org-table-move-row-down)
                         (emacsvox-org--move-table-cells t original arguments))
@@ -543,8 +689,9 @@ Only transfer the marks.  Org needs the original characters for editing."
         (setq pos next)))
     (or copy text)))
 
-(defun emacsvox-org--read-table-definitions (original arguments)
+(defun emacsvox-org--read-table-definitions (original arguments &optional indirect)
   "Let ORIGINAL read names and formulas with speech marks using ARGUMENTS.
+Keep INDIRECT calls from Lisp noninteractive.
 Org splits the matched definition line into fields or equations.  Formula
 text has already lost its properties, and names can lack overlay voices."
   (let ((source (current-buffer)) (split (symbol-function 'org-split-string)))
@@ -562,7 +709,8 @@ text has already lost its properties, and names can lack overlay voices."
                        (setq text (emacsvox-org--table-marked-copy
                                    text (match-beginning group) (match-end group))))))
                  (funcall split text separator))))
-      (apply #'funcall-interactively original arguments))))
+      (if indirect (apply original arguments)
+        (apply #'funcall-interactively original arguments)))))
 
 (defun emacsvox-org--inspect-table (target original arguments fallback)
   "Call ORIGINAL with ARGUMENTS for TARGET and read its result or FALLBACK."
