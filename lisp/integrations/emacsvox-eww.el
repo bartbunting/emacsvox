@@ -825,16 +825,22 @@ are available are cued by an auditory icon on the header line."
 ;;;  Advice Interactive Commands:
 
 (defconst emacsvox-eww--related-commands
-  '(eww-up-url eww-top-url eww-next-url eww-previous-url)
+  '(eww-up-url eww-top-url eww-next-url eww-previous-url
+    eww-bookmark-browse eww-next-bookmark eww-previous-bookmark)
   "Commands that open a related page through the render hook.")
 
 (defvar-local emacsvox-eww--opening-page nil
-  "Page awaiting a navigation announcement after retrieval.")
+  "Pair of the pending page and its navigation cue.")
 
-(defun emacsvox-eww--announce-page (&optional untitled)
-  "Announce the destination, including the page tone when UNTITLED."
+(defun emacsvox-eww--navigation-icon (command)
+  "Return the existing destination cue for COMMAND."
+  (if (memq command '(eww-next-bookmark eww-previous-bookmark))
+      'select-object 'open-object))
+
+(defun emacsvox-eww--announce-page (icon &optional untitled)
+  "Announce the destination with ICON and the page tone when UNTITLED."
   (let ((emacsvox-speak--header-leading-icon
-         (if untitled '(eww-page open-object) 'open-object)))
+         (if untitled (list 'eww-page icon) icon)))
     (emacsvox-aural-call-with-submission
      #'emacsvox-speak-header-line
      :facts '(:events (focus-entered)) :module 'eww :occasion 'navigation
@@ -843,7 +849,7 @@ are available are cued by an auditory icon on the header line."
 
 (cl-loop
  for target in
- (append emacsvox-eww--related-commands '(eww-back-url eww-forward-url))
+ (append emacsvox-eww--related-commands '(eww-back-url eww-forward-url eww-history-browse))
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
@@ -853,8 +859,9 @@ are available are cued by an auditory icon on the header line."
        (when (ems-interactive-p ',target)
          (if (or (memq ',target emacsvox-eww--related-commands)
                  (and eww-data (eq eww-data emacsvox-eww--reload-page)))
-             (setq emacsvox-eww--opening-page eww-data)
-           (emacsvox-eww--announce-page))))
+             (setq emacsvox-eww--opening-page
+                   (cons eww-data (emacsvox-eww--navigation-icon ',target)))
+           (emacsvox-eww--announce-page 'open-object))))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
@@ -962,10 +969,13 @@ speech rate and any explicit punctuation override."
         (reload (and eww-data (eq eww-data emacsvox-eww--reload-page)))
         ;; Inline rendering runs before the command's after advice.  Later
         ;; callbacks can only claim the page that the command opened.
-        (opening (or (and eww-data (eq eww-data emacsvox-eww--opening-page))
-                     (and (eq (current-buffer) (window-buffer))
-                          (memq ems--interactive-fn-name emacsvox-eww--related-commands)
-                          (ems-interactive-p ems--interactive-fn-name))))
+        (opening (let ((command ems--interactive-fn-name))
+                   (or (and (eq (current-buffer) (window-buffer))
+                            (memq command emacsvox-eww--related-commands)
+                            (ems-interactive-p command)
+                            (emacsvox-eww--navigation-icon command))
+                       (and eww-data (eq eww-data (car emacsvox-eww--opening-page))
+                            (cdr emacsvox-eww--opening-page)))))
         (alt (dom-alternate-links (emacsvox-eww-current-dom)))
         untitled)
     (setq emacsvox-eww--reload-page nil
@@ -984,9 +994,9 @@ speech rate and any explicit punctuation override."
     (cond
      (emacsvox-eww-post-hook
       (when untitled (emacsvox-icon 'eww-page))
-      (when opening (emacsvox-icon 'open-object))
+      (when opening (emacsvox-icon opening))
       (emacsvox-eww-run-post-process-hook))
-     (opening (emacsvox-eww--announce-page untitled))
+     (opening (emacsvox-eww--announce-page opening untitled))
      ((not reload)
       (let ((emacsvox-speak--header-leading-icon
              (if untitled 'eww-page emacsvox-speak--header-leading-icon)))
@@ -999,10 +1009,8 @@ speech rate and any explicit punctuation override."
  '((eww-add-bookmark mark-object)
    (eww-beginning-of-text large-movement)
    (eww-end-of-text mark-object)
-   (eww-bookmark-browse open-object)
    (eww-bookmark-kill delete-object)
-   (eww-bookmark-yank yank-object)
-   (eww-list-bookmarks open-object))
+   (eww-bookmark-yank yank-object))
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
@@ -1016,16 +1024,15 @@ speech rate and any explicit punctuation override."
 
 (cl-loop
  for target in
- '(eww-next-bookmark eww-previous-bookmark)
+ '(eww-list-bookmarks eww-list-histories)
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
   `(progn
      (defun ,function (&rest _)
-       "Speak after EWW bookmark movement and cue interactive movement."
+       "Read the first entry in the displayed EWW list."
        (when (ems-interactive-p ',target)
-         (emacsvox-icon 'select-object))
-       (emacsvox-speak-line))
+         (emacsvox-eww--saved-row)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
@@ -2378,19 +2385,40 @@ Emacs 30 puts it on the first character.  Emacs 31 uses a Vtable."
         (and (fboundp 'vtable-current-object)
              (nth 2 (vtable-current-object))))))
 
-(defun emacsvox-eww--listed-title (page)
-  "Return the title of PAGE with the speech marks on its row."
-  (let* ((data (buffer-local-value 'eww-data page))
-         (title (plist-get data :title))
-         (text (if (string-blank-p (or title "")) (plist-get data :url) title)))
+(defun emacsvox-eww--row-title (data &optional page)
+  "Return the title in DATA with its row marks, falling back to PAGE."
+  (let* ((title (plist-get data :title))
+         (text (if (string-blank-p (or title "")) (plist-get data :url) title))
+         (case-fold-search nil))
     (cond
-     ((string-blank-p (or text "")) (emacsvox-aural--spoken-buffer-name page))
-     ((and (<= (+ (pos-bol) (length text)) (pos-eol))
-           (equal text (buffer-substring-no-properties (pos-bol) (+ (pos-bol) (length text)))))
-      (let ((row (emacsvox-aural-source-substring (pos-bol) (+ (pos-bol) (length text)))))
-        (remove-list-of-text-properties 0 (length row) '(eww-buffer vtable vtable-object) row)
-        row))
-     (t (emacsvox-aural--feedback-copy text t)))))
+     ((string-blank-p (or text "")) (and page (emacsvox-aural--spoken-buffer-name page)))
+     (t
+      (save-excursion
+        (goto-char (pos-bol))
+        (if (search-forward text (pos-eol) t)
+            (let ((row (emacsvox-aural-source-substring (- (point) (length text)) (point))))
+              (remove-list-of-text-properties
+               0 (length row) '(eww-buffer eww-bookmark eww-history vtable vtable-object) row)
+              row)
+          (emacsvox-aural--feedback-copy text t)))))))
+
+(defun emacsvox-eww--listed-title (page)
+  "Return the title of PAGE in the buffer list."
+  (emacsvox-eww--row-title (buffer-local-value 'eww-data page) page))
+
+(defun emacsvox-eww--saved-row ()
+  "Announce the selected bookmark or history entry without its saved page."
+  (let* ((data (or (get-text-property (pos-bol) 'eww-history)
+                   (get-text-property (pos-bol) 'eww-bookmark)
+                   (and (derived-mode-p 'eww-bookmark-mode)
+                        (fboundp 'vtable-current-object)
+                        (nth 3 (vtable-current-object)))))
+         (label (and data (emacsvox-eww--row-title data))))
+    (if label
+        (emacsvox-aural-submit
+         label :module 'eww :occasion 'navigation :facts '(:events (focus-entered))
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'open-object)))
+      (emacsvox-icon 'open-object))))
 
 (defun emacsvox-eww--buffer-row (&optional icon)
   "Present the selected page and optional ICON together."

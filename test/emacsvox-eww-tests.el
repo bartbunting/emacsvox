@@ -63,7 +63,7 @@
 
 (defconst emacsvox-test--eww-ui-after-targets
   '(eww-up-url eww-top-url eww-next-url eww-previous-url
-    eww-back-url eww-forward-url
+    eww-back-url eww-forward-url eww-list-histories eww-history-browse
     eww eww-open-in-new-buffer eww-reload eww-open-file
     eww-add-bookmark eww-beginning-of-text eww-end-of-text
     eww-bookmark-browse eww-bookmark-kill eww-bookmark-yank
@@ -362,21 +362,6 @@
       (emacsvox--advice-eww-after "https://example.test")
       (emacsvox--advice-eww-open-file-after "page.html"))
     (should (equal events '(open-object)))))
-
-(ert-deftest emacsvox-eww-bookmark-movement-keeps-unconditional-speech ()
-  "Bookmark movement always speaks, but only interactive movement cues."
-  (let ((ems--interactive-fn-name 'eww-next-bookmark)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events))))
-      (emacsvox--advice-eww-previous-bookmark-after)
-      (emacsvox--advice-eww-next-bookmark-after))
-    (should
-     (equal
-      (nreverse events)
-      '(speak-line (icon select-object) speak-line)))))
 
 (ert-deftest emacsvox-eww-link-navigation-preserves-feedback ()
   "Interactive link movement speaks the link without an earcon."
@@ -1101,7 +1086,7 @@
                                :title (and (eq case 'titled) "News")))
                (emacsvox-eww-rename-buffer nil)
                (emacsvox-eww-post-hook (when (eq case 'post-hook) (list #'ignore)))
-               (emacsvox-eww--opening-page (and (eq case 'opening) eww-data))
+               (emacsvox-eww--opening-page (and (eq case 'opening) (cons eww-data 'open-object)))
                (header-line-format "Page header")
                (wire
                 (car
@@ -3232,6 +3217,83 @@ With MULTI, supply a universal prefix.  Return speech and plans."
               (should (equal (buffer-string) ";; Manual edits\n"))))
         (when (buffer-live-p editor)
           (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))))))
+
+(ert-deftest emacsvox-eww-bookmarks-and-history-announce-destinations-once ()
+  "Read list entries and finished pages, including deferred bookmark visits."
+  (skip-unless (and (display-graphic-p) (libxml-available-p)))
+  (require 'emacsvox-test-speech)
+  (let ((lists '("*eww bookmarks*" "*eww history*")))
+    (when (cl-some #'get-buffer lists)
+      (ert-skip "This check needs unused EWW lists"))
+    (ert-with-temp-directory eww-bookmarks-directory
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (let* ((eww-mode-hook nil) (eww-header-line-format "%t ")
+                 (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+                 (eww-retrieve-command nil) (emacsvox-eww-post-hook nil)
+                 (emacsvox-speak-messages nil)
+                 (eww-bookmarks
+                  (cl-loop for title in '("Apples" "Mango")
+                           for path = (expand-file-name (concat title ".html")
+                                                        eww-bookmarks-directory)
+                           do (with-temp-file path
+                                (insert "<html><head><title>" title "</title></head>"
+                                        "<body>Chapter contents</body></html>"))
+                           collect (list :url (concat "file://" path) :title title))))
+            (unwind-protect
+                (progn
+                  (eww-write-bookmarks)
+                  (eww-mode)
+                  (emacsvox-test--eww-output
+                   (lambda () (eww-browse-url (plist-get (car eww-bookmarks) :url))))
+                  (dolist (delay '(nil t))
+                    (let ((row (emacsvox-test--command-output 'eww-list-bookmarks)))
+                      (should (string-search "Apples" (car row)))
+                      (should (= 1 (length (cadr row)))))
+                    (dolist (cmd '(eww-bookmark-browse eww-next-bookmark eww-previous-bookmark))
+                      (let ((fetch (symbol-function 'eww-retrieve)) pending out)
+                        (cl-letf (((symbol-function 'eww-retrieve)
+                                   (lambda (&rest args)
+                                     (if delay (setq pending args) (apply fetch args)))))
+                          (setq out (emacsvox-test--command-output cmd)))
+                        (when delay
+                          (should pending)
+                          (should-not (cadr out))
+                          (setq out (emacsvox-test--eww-output (lambda () (apply fetch pending)))))
+                        (should (= 1 (length (cadr out))))
+                        (should (string-search (if (eq cmd 'eww-bookmark-browse)
+                                                   "open-object" "select-object")
+                                               (car out)))
+                        (should (string-search (if (eq cmd 'eww-next-bookmark)
+                                                   "Mango" "Apples")
+                                               (car out)))
+                        (should-not (string-search "Chapter" (car out)))))
+                    (let ((row (emacsvox-test--command-output 'eww-list-histories)))
+                      (should (string-search "Mango" (car row)))
+                      (should (= 1 (length (cadr row))))
+                      (should-not (string-search "Chapter" (prin1-to-string row))))
+                    (forward-line 1)
+                    (emacsvox-test--eww-check-page-title
+                     (emacsvox-test--command-output 'eww-history-browse) "Apples")))
+              (dolist (name lists)
+                (when-let* ((list-buffer (get-buffer name))) (kill-buffer list-buffer))))))))))
+
+(ert-deftest emacsvox-eww-history-list-keeps-private-titles-live-only ()
+  "Leave marked text and the saved page out of records for the history list."
+  (require 'emacsvox-test-speech)
+  (skip-unless (not (get-buffer "*eww history*")))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eww-mode)
+      (setq-local eww-history (list (list :title (concat "Red " (propertize "Pears" 'secret t))
+                                          :text "Saved page contents" :url "https://example.test/")))
+      (unwind-protect
+          (let ((out (emacsvox-test--command-output 'eww-list-histories)))
+            (emacsvox-test--check-live-only out "Pears")
+            (should-not (string-search "Saved page contents" (prin1-to-string out))))
+        (when-let* ((buf (get-buffer "*eww history*"))) (kill-buffer buf))))))
 
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
