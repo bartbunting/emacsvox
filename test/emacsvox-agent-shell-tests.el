@@ -12166,6 +12166,50 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (agent-shell--emit-event :event 'session-restored)
         (should (equal words emacsvox-agent-shell--last-completed-answer))))))
 
+(ert-deftest emacsvox-agent-shell-full-level-keeps-all-response-fragments ()
+  "Deliver adjacent answer sections once and keep intervening detail in order."
+  (require 'emacsvox-test-speech)
+  (dolist (method '(nil speak icon))
+    (save-window-excursion
+      (emacsvox-agent-shell-test--with-current-session
+        (switch-to-buffer (current-buffer))
+        (let ((emacsvox-agent-shell-signal-processing nil)
+              (emacsvox-agent-shell-speak-thought-process method)
+              (original (symbol-function 'emacsvox-aural-submit))
+              policies)
+          (agent-shell--emit-event :event 'input-submitted)
+          (pcase-dolist (`(,id ,text)
+                         '(("1-agent_message_chunk" "Apple Pears.")
+                           ("2-agent_thought_chunk" "Orchid.")
+                           ("3-agent_message_chunk" "Second.")
+                           ("4-agent_message_chunk" "Third.")))
+            (emacsvox-agent-shell-test--render-response-section
+             :namespace-id "full" :block-id id :body text :create-new t))
+          (emacsvox-agent-shell-test--mark-words)
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest args)
+                       (when (eq (plist-get (plist-get args :facts) :role) 'agent-response)
+                         (push (plist-get args :delivery-policy) policies))
+                       (apply original text args))))
+            (let* ((out (emacsvox-test--command-output
+                         (lambda () (interactive)
+                           (agent-shell--emit-event
+                            :event 'turn-complete :data '((:stop-reason . "end_turn"))))))
+                   (wire (car out)))
+              (emacsvox-test--check-live-only out "Pears")
+              (dolist (word '("Apple" "Second" "Third"))
+                (should (= 2 (length (split-string wire word)))))
+              (should (< (string-search "Apple" wire)
+                         (string-search "Second" wire)
+                         (string-search "Third" wire)))
+              (if (eq method 'speak)
+                  (should (< (string-search "Apple" wire)
+                             (string-search "Orchid" wire)
+                             (string-search "Second" wire)))
+                (should-not (string-search "Orchid" wire)))
+              (should (equal (nreverse policies)
+                             (if method '(ordered replaceable) '(replaceable)))))))))))
+
 (ert-deftest emacsvox-agent-shell-tool-only-turn-after-cancellation ()
   "A successful tool call cannot turn earlier partial text into an answer."
   (dolist (previous '(nil "Previous answer"))

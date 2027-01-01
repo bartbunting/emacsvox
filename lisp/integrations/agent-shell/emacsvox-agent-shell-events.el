@@ -62,6 +62,7 @@
 (defvar emacsvox-agent-shell-tool-output-verbosity)
 (defvar emacsvox-agent-shell-speak-permissions)
 (defvar emacsvox-agent-shell-speak-tool-calls)
+(defvar emacsvox-agent-shell-speak-thought-process)
 (defvar emacsvox-agent-shell-signal-processing)
 (defvar agent-shell--state)
 (defvar emacsvox-speak-messages)
@@ -1009,13 +1010,30 @@ status and terminal-output history so late updates remain deduplicated."
 (defun emacsvox-agent-shell--speak-rendered-blocks (blocks answer)
   "Present ordered BLOCKS and their combined ANSWER at this frame's speech level."
   (when (emacsvox-agent-shell--should-speak-p (current-buffer))
-    (let ((response-only (eq (emacsvox-agent-shell--effective-speech-level) 'response)))
+    (let ((response-only (eq (emacsvox-agent-shell--effective-speech-level) 'response))
+          parts)
       (dolist (item blocks)
-        (unless (and response-only (eq (cdr item) 'agent-message))
-          (emacsvox-agent-shell--speak-content (car item) (cdr item))))
-      ;; Response level applies its unsolicited-content budget once per turn.
-      (when (and response-only answer)
-        (emacsvox-agent-shell--speak-content answer 'agent-message)))))
+        (cond
+         ((eq (cdr item) 'agent-message)
+          (unless response-only (push (car item) parts)))
+         ((and (eq (cdr item) 'thought)
+               (not (memq emacsvox-agent-shell-speak-thought-process '(speak icon))))
+          nil)
+         (t
+          ;; A later answer would replace earlier speech on the same key.
+          ;; Preserve the order of text around a thought or plan.
+          (when parts
+            (emacsvox-agent-shell--submit-automatic-text-feedback
+             (string-join (nreverse parts) "\n")
+             (emacsvox-agent-shell-content-facts 'agent-message)
+             'continuous nil nil 'ordered)
+            (setq parts nil))
+          (emacsvox-agent-shell--speak-content (car item) (cdr item)))))
+      ;; Response uses one budget for the turn.  In Full, join consecutive
+      ;; answer sections so the last one cannot displace its neighbours.
+      (when-let* ((text (if response-only answer
+                          (and parts (string-join (nreverse parts) "\n")))))
+        (emacsvox-agent-shell--speak-content text 'agent-message)))))
 
 (defun emacsvox-agent-shell--pending-block (qualified-id pair)
   "Read the final body and type of QUALIFIED-ID from its marker PAIR.
