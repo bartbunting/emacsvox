@@ -50,8 +50,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Continue with checkboxes, task states and Agenda. Listen
-   to [[*Folding and opening entries][folds]], [[*Sparse trees and search results][sparse tree results]], [[*Visiting Org links and returning][links and saved positions]],
+   Continue with Magit Status, Log, diffs and revisions. Listen to
+   [[*Checkboxes and radio choices][checkboxes]], [[*Editing timestamps][timestamps]], [[*Scheduling and deadlines][planning edits]] and [[*Agenda navigation and outline paths][Agenda navigation]].
+   Check [[*Folding and opening entries][folds]], [[*Sparse trees and search results][sparse tree results]], [[*Visiting Org links and returning][links and saved positions]],
    [[*Moving through an outline][outline movement]], [[*Selecting, copying and cutting a subtree][subtree edits]] and [[*Opening an indirect subtree][indirect views]].
    Defer further checks of Bookshare, CalibreDB, Feeds, Nov and Webspace.
    See [[file:speech-audit-priorities.org][the current priorities]] for the remaining areas.
@@ -119,6 +120,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    sending protected text to Google Network TTS or copying its URL.
    Cancel a refused Org subtree cut and warn. Stop and warn if
    opening an indirect subtree would loop on an unreachable parent.
+   Stay in place and warn when a saved position is outside a
+   narrowed Org buffer.
    Leave Org's handling of zero-length sparse tree matches unchanged.
    Confirm new announcements, voices, tones, icons
    and rule fields outside that scope.
@@ -4499,8 +4502,10 @@ reading an address. (=f461d8f88=, =3ccc60cb5=)
 opening sound. ~C-c &~ reads the original link label on return. A
 numeric prefix counts saved positions on the first jump as well as
 on repeats. An empty or dead mark now gives the existing error in
-place. A live mark outside a narrowed target still lands at the edge
-of the restriction. (=815488744=, =0f87a9d2a=)
+place. A saved position outside a narrowed target now gives one
+warning without switching buffers, moving point or widening. Repeat
+to check the next mark or widen the target and try the return again.
+(=815488744=, =0f87a9d2a=, =ee9c80898=)
 
 Through =0f87a9d2a= a fresh graphical Emacs 31 passed 369 checks
 with verified byte-code for Org, tables and search navigation.
@@ -4609,6 +4614,21 @@ children can still change. A recurring task counts once. With message
 speech on, the final state and new date share one announcement.
 The date retains its own voice. (=ebe127a8a=)
 
+** Editing timestamps
+
+Shift arrows could read the date twice. Changing the brackets
+could repeat a previous date. An edit now reads the affected
+timestamp once. A bracket change says whether it is active. A
+zero adjustment that leaves the date unchanged omits the edit
+sound. On a heading the day commands can change the TODO state.
+Listen for that state instead. (=7f2095a9e=)
+
+Org replaces a whole timestamp during an edit. A visible speech
+mark now keeps its replacement out of the records, including
+when a task repeats in Org or Agenda. Try ~C-c .~ and ~C-c !~
+on a protected date and between two dates. Adding the second
+date of a range leaves it independent. (=4441e2138=, =eb0d488f9=)
+
 ** Optional heading visibility announcements
 
 Changing a task or its priority could say “Heading 2 is now opened”.
@@ -4633,6 +4653,12 @@ states of the items Org targeted and gives a separate unchanged count.
 There is one sound if anything changed. Tests cover nested lists,
 reversed selections, an item at the end of a selection and prefixes
 that change all siblings at the start of a list. (=1d46a3d0f=)
+
+Resetting a subtree counts child headings and skips examples.
+Try the reset twice. An ordered list now gives the blocking
+line and the actual count together. A folded item gives the new
+state without opening it or reading the hidden label.
+(=93a93014d=, =afbe51727=)
 
 ** Storing and revisiting captures
 
@@ -4701,6 +4727,11 @@ or says “Priority removed”, then reads the task title. Setting the
 same value again gives no change cue. The tests edit real headings
 and compare their priorities with the spoken results. (=e30fdb075=)
 
+In the source, change priority from the body of a task, then
+use Shift Up and Shift Down on the folded heading. The direct
+priority commands and arrow keys give the new priority or its
+removal and the title once. (=83503e717=)
+
 ** Agenda title voices
 
 Visiting a file could replace the voice of an Agenda task with
@@ -4733,6 +4764,17 @@ same as setting it. The confirmation now reads the date from the task,
 including any repeat interval, or says which date was removed.
 A planning line can stay folded in the source file. A selection gives
 totals for changed and unchanged tasks. (=b14eaa605=)
+
+The same confirmation now applies from a heading or its body.
+Try removing three schedules when only two are set. Cancelling
+the second date prompt includes the first successful edit.
+Rescheduling keeps a protected date out of saved feedback in
+both views. (=19e6333fd=)
+
+In Agenda, Shift Left and Shift Right could read the old time.
+The day, hour and minute commands and ~>~ now use the timestamp
+of the selected occurrence. Check two dates under one heading
+and a range with only one end marked. (=676c671ab=)
 
 ** Interrupted selections
 
@@ -4791,6 +4833,10 @@ sound. Holding ~n~ or ~p~ used to queue an urgent error on each
 repeat. A rapid series now gives the boundary once. Org still signals
 each error to the command loop. (=601f04ffa=, =e3e48ccf0=)
 
+The block commands read the destination heading once. At either
+end, you hear Org's boundary message without the selection sound
+or a repeat of the last block. (=839644c92=)
+
 ** Agenda time grid
 
 A scheduled task at 10 am could say the name of a drawing character
@@ -4799,6 +4845,17 @@ from the generated time field. Dotted and 12-hour grid rows use the
 usual clock reading. A time range, a custom word after the time and
 symbols in the title survive. Partial reads retain the display text.
 (=a7b2ece00=)
+
+The generated clock could bypass protection on the source time.
+Reading a row now respects marked, concealed or muted times and
+title words, including marks added after the view opened. Review
+one digit, a word, the line and a second row. Try the same word
+in a tag and the same time in the title. Marks stay with the
+copied fields until the view is rebuilt. (=32b661663=)
+
+Both Emacs versions passed 386 graphical checks covering Org,
+tables, search and navigation. A fresh graphical Emacs 31 passed all
+386 with the compiled files verified. (=a4ff65520=)
 
 ** Reading an entry from Agenda
 

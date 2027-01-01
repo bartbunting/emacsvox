@@ -60,7 +60,8 @@ with =2c27b7204=. At that point 86 Lisp files differed, including
 
 Listen to [[file:speech-audit-2.org::*Moving through an outline][heading and paragraph movement]], [[file:speech-audit-2.org::*Selecting, copying and cutting a subtree][subtree edits]] and
 [[file:speech-audit-2.org::*Opening an indirect subtree][indirect views]]. Check [[file:speech-audit-2.org::*Folding and opening entries][folding]], [[file:speech-audit-2.org::*Sparse trees and search results][search results]] and [[file:speech-audit-2.org::*Visiting Org links and returning][link destinations]] by ear.
-Check lists, TODO states and timestamps. Trace table movement and edits, row and
+Listen to [[file:speech-audit-2.org::*Checkboxes and radio choices][checkboxes]], [[file:speech-audit-2.org::*Changing tasks][TODO states]], [[file:speech-audit-2.org::*Editing timestamps][date edits]] and [[file:speech-audit-2.org::*Agenda time grid][Agenda times]].
+Try a marked date in a repeating task. Trace table movement and edits, row and
 column names, formulas, empty cells and repeated keys. Check captures,
 agenda actions and return to the original window.
 
@@ -395,6 +396,9 @@ Listen to [[file:speech-audit-2.org::*Source edits and movement][source edits an
 Geiser session and a project with Go tools installed.
 
 ** Version control and package management
+
+Follow a change from Status to the file, Log and a revision. Compare
+the selected window and line with speech and the retained text.
 
 Listen to [[file:speech-audit-2.org::*Repository lists and status][repository lists and status]], [[file:speech-audit-2.org::*Commit drafts and revisions][commit drafts and revisions]]
 and [[file:speech-audit-2.org::*Rebase edits and revision windows][rebase edits and revision windows]]. Include [[file:speech-audit-2.org::*Section descriptions and folds][section descriptions and folds]],
