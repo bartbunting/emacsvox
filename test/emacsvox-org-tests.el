@@ -6487,5 +6487,37 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
         (org-occur "Pears")
         (should (string-search "Pears" (nth 2 (emacsvox-test--command-output #'first-error))))))))
 
+(ert-deftest emacsvox-org-link-to-another-org-file-reads-the-destination ()
+  "Visit a marked Org heading in either window, then return to the label."
+  (dolist (open '(find-file find-file-other-window))
+    (emacsvox-test--org-with-tasks
+     nil
+     (lambda (destination)
+       (let ((file (buffer-file-name destination))
+             (org-link-frame-setup (cons (cons 'file open) org-link-frame-setup))
+             (org-mark-ring-length 2) (last-command nil))
+         (save-excursion
+           (search-forward "Pears")
+           (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+         (with-temp-buffer
+           (switch-to-buffer (current-buffer))
+           (emacsvox-test--activate-org-mode #'org-mode)
+           (insert (format "See [[file:%s::*Red Pears][Red fruit]] today." file))
+           (goto-char (point-min))
+           (search-forward "Red fruit")
+           (let* ((source (current-buffer))
+                  (out (emacsvox-test--command-output #'org-open-at-point))
+                  (wire (car out)))
+             (should (eq (window-buffer) destination))
+             (should (length= (cadr out) 1))
+             (should (string-search "open-object" wire))
+             (should-not (string-search "Apples" wire))
+             (emacsvox-test--check-live-only out "Pears")
+             (let ((back (emacsvox-test--command-output #'org-mark-ring-goto)))
+               (should (eq (window-buffer) source))
+               (should (string-search "Red fruit" (car back)))
+               (should-not (string-search file (car back))))))))
+     "* Apples\n** Red Pears\nBody\n")))
+
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

@@ -44,6 +44,7 @@
 (require 'org-element)
 
 (defvar emacsvox-speak-messages)
+(declare-function emacsvox-org-speak-line-semantically "emacsvox-org-outline")
 
 ;;; Navigation through descriptive links
 
@@ -240,8 +241,9 @@ Call MOVE with the original COUNT even when starting on a bracket."
     (original &rest arguments)
   "Open an Org link with destination content and one transition cue.
 
-When the link changes buffers, the destination integration owns its content
-while Org owns the single `open-object' cue confirming the transition."
+When a link selects another Org buffer, read its destination.
+Other integrations supply their own content.  Org confirms a buffer
+change with one `open-object' cue."
   (if (not (eq ems--interactive-fn-name 'org-open-at-point))
       (apply original arguments)
     (let ((source-buffer (current-buffer))
@@ -254,7 +256,11 @@ while Org owns the single `open-object' cue confirming the transition."
                (emacsvox-org--feedback-facts
                 'org-link 'focus-entered 'link-opened)))
           (if (not (eq source-buffer (current-buffer)))
-              (emacsvox-org--submit-actions
+              (emacsvox-org--submit-text
+               (when (and (derived-mode-p 'org-mode)
+                          (eq (current-buffer) (window-buffer)))
+                 (font-lock-ensure (line-beginning-position) (line-end-position))
+                 (emacsvox-org--line-content))
                facts 'navigation 'open-object)
             (let ((message
                    (emacsvox-org--new-current-message prior-message)))
