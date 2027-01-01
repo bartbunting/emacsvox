@@ -57,7 +57,22 @@
 
 ;;;   setup various EShell hooks
 
-;; Play an auditory icon as you display the prompt
+(declare-function emacsvox-frame-speech-call "emacsvox-frame-speech" (endpoint function &rest args))
+(declare-function emacsvox-frame-speech--origin "emacsvox-frame-speech" ())
+(declare-function emacsvox-frame-speech-endpoint "emacsvox-frame-speech" (&optional frame))
+
+(defun emacsvox-eshell--output-origin ()
+  "Respect explicit speech destinations and the selected frame between commands."
+  (when (featurep 'emacsvox-frame-speech)
+    (or (emacsvox-frame-speech--origin)
+        (and (eq (current-buffer) (window-buffer)) (emacsvox-frame-speech-endpoint))
+        'desktop)))
+
+(defun emacsvox-eshell--at-origin (origin function &rest args)
+  "Call FUNCTION with ARGS at ORIGIN, dropping an expired attachment."
+  (if (featurep 'emacsvox-frame-speech)
+      (apply #'emacsvox-frame-speech-call origin function args)
+    (apply function args)))
 (defvar-local emacsvox-eshell--started-output nil
   "Non-nil after beginning speech for the current Eshell result.")
 
@@ -65,10 +80,9 @@
   "Play auditory icon for prompt."
   (emacsvox-eshell--flush-output)
   (setq emacsvox-eshell--started-output nil)
-  (cond
-   ((= 0 eshell-last-command-status)
-    (emacsvox-icon 'item))
-   (t (emacsvox-icon 'warn-user))))
+  (emacsvox-eshell--at-origin (emacsvox-eshell--output-origin)
+                              #'emacsvox-icon
+                              (if (zerop eshell-last-command-status) 'item 'warn-user)))
 
 (add-hook 'eshell-after-prompt-hook 'emacsvox-eshell-prompt-function)
 
@@ -87,9 +101,6 @@ the final generic output-filter pass cannot repeat already presented text."
 (defvar-local emacsvox-eshell--pending-output nil
   "Unfinished line, with its bounds, earlier protection and one short timer.")
 
-(declare-function emacsvox-frame-speech--with-origin "emacsvox-frame-speech" (owner function &rest args))
-(declare-function emacsvox-frame-speech--origin "emacsvox-frame-speech" ())
-(declare-function emacsvox-frame-speech-endpoint "emacsvox-frame-speech" (&optional frame))
 (defvar ems--large-text-size)
 
 (defun emacsvox-eshell--cancel-output ()
@@ -117,37 +128,32 @@ Take voices, folds and any new protection from the completed line."
           (emacsvox-aural--submit-passage text)))
       (setq emacsvox-eshell--started-output t))))
 
-(defun emacsvox-eshell--flush-output ()
-  "Finish pending output before a prompt or while a program awaits input."
+(defun emacsvox-eshell--flush-output (&optional end)
+  "Read the pending line through END or through its last fragment."
   (when-let* ((line emacsvox-eshell--pending-output))
     (emacsvox-eshell--cancel-output)
     (unless (or tts-quiet (emacsvox-eshell--eat-owns-output-p))
-      (emacsvox-eshell--read-output
+      (emacsvox-eshell--at-origin
+       (plist-get line :origin) #'emacsvox-eshell--read-output
        (max (point-min) (plist-get line :start))
-       (min (point-max) (plist-get line :end)) (plist-get line :masks)))))
+       (min (point-max) (or end (plist-get line :end))) (plist-get line :masks)))))
+
+(defun emacsvox-eshell--finish-line (buffer line)
+  "Release LINE after a short wait if BUFFER is still collecting it."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (when (eq line emacsvox-eshell--pending-output)
+        (emacsvox-eshell--flush-output)))))
 
 (defun emacsvox-eshell--wait-for-line (start end)
   "Add START through END to the pending line without retaining its text."
   (unless emacsvox-eshell--pending-output
-    (let* ((buffer (current-buffer))
-           (origin (when (featurep 'emacsvox-frame-speech)
-                     (or (emacsvox-frame-speech--origin)
-                         (and (eq buffer (window-buffer))
-                              (emacsvox-frame-speech-endpoint)))))
-           (line (list :start (copy-marker start) :end (copy-marker end)
-                       :masks nil :timer nil)))
+    (let ((line (list :start (copy-marker start) :end (copy-marker end)
+                      :origin (emacsvox-eshell--output-origin) :masks nil :timer nil)))
       ;; An interactive program can wait for input without a newline.
       ;; Bound the wait from the first fragment even if more keep arriving.
       (setf (plist-get line :timer)
-            (run-at-time
-             0.2 nil
-             (lambda ()
-               (when (buffer-live-p buffer)
-                 (with-current-buffer buffer
-                   (when (eq line emacsvox-eshell--pending-output)
-                     (if (featurep 'emacsvox-frame-speech)
-                         (emacsvox-frame-speech--with-origin origin #'emacsvox-eshell--flush-output)
-                       (emacsvox-eshell--flush-output))))))))
+            (run-at-time 0.2 nil #'emacsvox-eshell--finish-line (current-buffer) line))
       (setq emacsvox-eshell--pending-output line)
       (add-hook 'pre-command-hook #'emacsvox-eshell--cancel-output nil t)))
   (set-marker (plist-get emacsvox-eshell--pending-output :end) end)
@@ -160,37 +166,43 @@ Take voices, folds and any new protection from the completed line."
               (plist-get emacsvox-eshell--pending-output :masks)))
       (setq start next))))
 
+(defun emacsvox-eshell--present-chunk (start end)
+  "Finish any pending line and read complete lines between START and END."
+  (save-match-data
+    (save-excursion
+      (let ((prompt (eq (get-text-property start 'field) 'prompt)))
+        (when-let* ((line emacsvox-eshell--pending-output))
+          (goto-char start)
+          (cond
+           ((/= (plist-get line :end) start) (emacsvox-eshell--cancel-output))
+           ((or prompt (>= (- end (plist-get line :start)) ems--large-text-size))
+            (emacsvox-eshell--flush-output))
+           ;; A new frame can own later lines in the same chunk.
+           ((search-forward "\n" end t)
+            (setq start (point))
+            (emacsvox-eshell--flush-output start))))
+        (goto-char end)
+        (let ((ready (cond
+                      ((or prompt (>= (- end start) ems--large-text-size)) end)
+                      ((search-backward "\n" start t) (1+ (point)))
+                      (t start))))
+          (when (< start ready)
+            (emacsvox-eshell--at-origin (emacsvox-eshell--output-origin)
+                                        #'emacsvox-eshell--read-output start ready))
+          (when (< ready end)
+            (emacsvox-eshell--wait-for-line ready end)))))))
+
 (defun emacsvox-eshell-speak-output ()
   "Speak eshell output."
   ;; EAT replaces Eshell's output-filter list while it owns a subprocess, but
   ;; retain an explicit guard in case a user adds this function buffer-locally.
   ;; The EAT screen observer owns that rendered output transaction.
-  (cond
-   ((or tts-quiet (emacsvox-eshell--eat-owns-output-p))
-    (emacsvox-eshell--cancel-output))
-   (t
-    (let* ((start (max (point-min) eshell-last-output-start))
-           (end (min (point-max) eshell-last-output-end))
-           (line emacsvox-eshell--pending-output)
-           (prompt (and (< start end) (eq (get-text-property start 'field) 'prompt))))
-      (when (and line (/= (plist-get line :end) start))
-        (emacsvox-eshell--cancel-output))
-      (when (and line (or prompt (>= (- end (plist-get line :start)) ems--large-text-size)))
-        (emacsvox-eshell--flush-output))
+  (if (or tts-quiet (emacsvox-eshell--eat-owns-output-p))
+      (emacsvox-eshell--cancel-output)
+    (let ((start (max (point-min) eshell-last-output-start))
+          (end (min (point-max) eshell-last-output-end)))
       (when (< start end)
-        (let* ((pending emacsvox-eshell--pending-output)
-               (begin (max (point-min) (or (plist-get pending :start) start)))
-               (ready (if (or prompt (>= (- end begin) ems--large-text-size))
-                          end
-                        (save-excursion
-                          (save-match-data
-                            (goto-char end)
-                            (if (search-backward "\n" start t) (1+ (point)) begin))))))
-          (when (> ready begin)
-            (emacsvox-eshell--cancel-output)
-            (emacsvox-eshell--read-output begin ready (plist-get pending :masks)))
-          (when (< ready end)
-            (emacsvox-eshell--wait-for-line (max start ready) end))))))))
+        (emacsvox-eshell--present-chunk start end)))))
 
 (add-hook 
  'eshell-output-filter-functions
