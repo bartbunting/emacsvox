@@ -49,7 +49,11 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][group 3]] with Google, Websearch, maps, libraries and feeds.
+1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
+   Continue with headings, folding, links, checkboxes and task states.
+   Defer further checks of Bookshare, CalibreDB, Feeds, Nov and Webspace.
+   See [[file:speech-audit-priorities.org][the current priorities]] for the remaining areas.
+   Listen to [[*Google searches and generated results][Google results]], [[*Google Network TTS][Google Network TTS]] and [[*Locations, filters and directions][Maps searches]].
    Check [[*Search terms and result links][search terms]], [[*Opening a URL template][URL templates]] and [[*Exporting to an open file][export conflicts]].
    Check [[*Reading filtered pages][web filters]] and [[*DAISY contents, chapters and page ranges][DAISY chapters and ranges]].
    Listen to [[*EWW page lists and saved pages][EWW lists]], [[*Form controls and links][controls and links]], [[*Reading marks in EWW][reading marks]] and [[*Transforming a page or selection][XML previews]].
@@ -108,9 +112,12 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    missing tool or failed transformation. Stop exports and explain
    when a visiting buffer has unsaved edits or its file changed on
    disk. Speak interactive counts once. Leave calls from Lisp silent.
+   Stop whole-page Google searches and explain when the URL
+   includes login details or a local path. Stop and warn before
+   sending protected text to Google Network TTS or copying its URL.
    Confirm new announcements, voices, tones, icons
    and rule fields outside that scope.
-2. Return to [[*Flashcard checks to finish][Org SRS]] and listen to [[*Orgalist in text and mail][Orgalist]] in drafts.
+2. Listen to [[*Flashcard checks to finish][Org SRS]]. Try [[*Orgalist in text and mail][Orgalist]] in drafts.
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
    listening checks. Then work through the specialist tools.
 3. Reconcile the manual with the Vertico sole match setting, Shell,
@@ -4405,6 +4412,11 @@ now compare positions and report which headers they used. Different
 cells containing the same word still read separately. Blank headers
 can no longer trigger an empty speech submission. (=e50e8ffa8=)
 
+The native table commands lost marks on overlays and could read
+a study answer through its hint. The cell and both headers now
+use their own source positions and speech marks. Try removing a
+mark and reading again without moving point. (=afe989fb7=)
+
 ** Meta keys that edit a heading or table
 
 Moving a heading with Meta Down read it twice. Deleting a table row
@@ -4750,25 +4762,26 @@ displayed answer, point, queued speech and recorded events.
 
 ** Flashcard checks to finish
 
-Start from [[file:../../test/emacsvox-org-srs-tests.el][the Org SRS test]]
-=emacsvox-org-srs-repeat-stays-with-the-reviewed-entry=. Load Org SRS
-and check that the card and blank tests run in a graphical frame.
+Start a review with message speech on. The “Continue with” prompt
+used to interrupt the question. It now follows the first question
+in the same submission and stays on screen on subsequent cards.
+Try a different binding for the reveal command. (=649755e23=)
 
-1. Start a disposable Org SRS review with a study blank such as
-   =The capital is {{1}{Canberra}{city}}.=. Before reveal, ~C-e l~
-   can read “Canberra” through the display overlay. Check line, region,
-   word and character review on a blank and on a hidden card side.
-   Read the blank and hint until reveal, then the displayed answer.
-   Check the queue and Recent Feedback. Leave the source readable
-   outside review. Study blanks are independent of secret marks.
-2. With message speech on, start a fresh review. The “Continue with”
-   hint can interrupt the question. A cached message can hide this
-   on repeats. Keep the display and speak the actual binding once,
-   after the first question. Leave other messages alone.
-3. Run =org-srs-item-cloze-dwim= on several table cells. The internal
-   visit to the last field can take over speech. Check the edits from
-   =org-srs-item-cloze-table-fields= and give the number of blanks
-   created with one change sound.
+Use =The capital is {{1}{Canberra}{city}}.=. Line, word, spelling
+and region commands could read the answer behind the blank. Check
+the hint with ~C-e l~ and character review. After ~C-c C-c~, read the
+answer at the same position. Other hidden blanks should remain
+hidden. Try both sides of a card, a table, a partial selection
+and a marked hint. Outside review the source is readable again.
+The [[file:../../test/emacsvox-org-srs-tests.el][Org SRS tests]] compare live speech with the saved records.
+(=f1c4d0384=)
+
+Create three study blanks in a table with an empty final cell.
+The last field used to take over speech. Listen for one change
+sound and the count on creation and removal. An empty selection
+should give no success cue. With Org SRS 20260628.1143, both Emacs
+versions passed 280 graphical Org and table tests. A fresh Emacs 31
+passed the same checks with compiled modules. (=ba7eb71b3=)
 
 * Markdown
 
@@ -7564,6 +7577,43 @@ and its speech marks separately. In both Emacs versions, 892
 combinations of text, redirect suffix and mark position preserved
 the destination and its protection. (=39bc69dcc=)
 
+** Google searches and generated results
+
+The first EWW page could consume feedback for another search.
+Test the first matching FOLDOC, Gutenberg and Ask result and an
+unrelated page. Check the first Google result, a page without a
+heading, search options, cancellation and Back. The query and
+options should follow each page. (=e0fe63fde=, =f3fad8c98=)
+
+Search This Site uses just the hostname. Commands for incoming
+links, similar pages and the cache stop before submitting an
+address with login details or a local filename. Test them by
+intercepting requests with synthetic URLs. In Calendar, compare
+~g g~ and ~g G~ on the same date. Check that a range in reverse
+order uses the earlier date first. (=a937e2cd4=, =eb3f4cfec=,
+=4f0876bed=)
+
+Knowledge Graph used a link containing the API key for each
+identifier. The identifier is now plain text. The article link
+still opens. Check five results by default and a limit with a
+prefix. Local fixtures covered literal markup, missing fields
+and marked words. Check an Atom preview in the selected browser
+and a failed transform followed by an unrelated page. Try a
+YouTube playlist and a channel with extra URL parameters. The
+feed address is copied after dispatch. (=fdd2be0d0=, =1654db1ee=,
+=11c654a96=)
+
+** Google Network TTS
+
+This separate command puts its text in a player URL and copies
+the URL. It now rejects protected text before either step.
+Checks used a local substitute for the player, including a real
+paste at the text and language prompts. Test a missing player
+and both ends of the buffer. A failed start should leave point,
+the chosen language and clipboard intact. Previous Line should
+read the nearest preceding line with a word. (=4e8bdd8f0=,
+=8c4c251f1=)
+
 ** Opening a URL template
 
 Start two requests, finish the second first and follow a redirect
@@ -8499,6 +8549,33 @@ only the active filter.  (=46b1590b5=)
 Maps joined field values and labels into words such as “booksName”.
 The description now separates the active filters, omits empty fields
 and leaves the search parameters alone.  (=db5a80de2=)
+
+** Locations, filters and directions
+
+The Maps key could appear in saved Help feedback. Changing the key
+also left an old copy in the directions URL template. Requests now
+use the current key and retain its marks. Test with a synthetic key
+and local responses. (=a19522db6=, =3d831a849=)
+
+Open Maps with an unrelated draft of the same name. Start a place
+search from the draft and keep both buffers. Set a home location,
+choose a different current location in one map, then clear home.
+Only maps following home should change. A marked address should
+stay out of the saved locations and recorded speech, including
+when a lookup reuses a public entry. (=7f72a3c93=, =f2a1bbafa=)
+
+A failed search moved point and could leave the proposed filter
+or radius in effect. Changing the radius with a prefix could
+clear the filter. Check the previous result after failure and
+listen for the complete list on success. Include spaces, an
+ampersand and a literal plus in a filter. The general directions
+command now asks for a travel mode and separates each step from
+its distance and duration. (=588535e6e=)
+
+Both versions passed 54 graphical Google and Calendar tests.
+A fresh Emacs 31 passed 409 graphical checks with the compiled
+web and reading integrations. The generated reference and
+documentation checks passed. (=f8f3982e6=)
 
 * Reading and writing mail
 

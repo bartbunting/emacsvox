@@ -9,7 +9,9 @@ by the next check for each package. Use the priorities below for
 the order of work and the remaining listening checks.
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 1 January 2027][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Continue [[*Web pages, feeds, reading and libraries][web pages and reading tools]] in group 3.
+Prioritise [[*Org][Org]], [[*Version control and package management][Magit]], [[*Notmuch][Notmuch]] and [[*Shell and assistant output][shell interaction]].
+Defer further checks of Bookshare, CalibreDB, Feeds, Nov
+and Webspace. Keep their remaining checks in [[*Web pages, feeds, reading and libraries][group 3]].
 
 - [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Check editing, search,
   [[*Interruption, replay and engine support][interruption and replay]], presentation rules, voices and sounds.
@@ -20,7 +22,7 @@ Continue [[*Web pages, feeds, reading and libraries][web pages and reading tools
   through startup is complete. Check actual devices, installed tools
   and speech on the supported systems.
 
-Then return to [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][group 1]], especially the [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS]] checks.
+Then check Markdown and Flyspell in [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][group 1]].
 Follow with [[*5. Specialist tools][specialist tools]] and [[*6. Final verification and listening][final verification]]. Move any risk
 to data or privacy to the top. Run focused tests with each fix.
 
@@ -62,6 +64,9 @@ column names, formulas, empty cells and repeated keys. Check captures,
 agenda actions and return to the original window.
 
 Recheck changes in =org=, =outline=.
+
+Listen to [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS]] in a heading, paragraph and table. Try a
+marked hint and an unmarked answer, then reverse the marks.
 
 Listen to [[file:speech-audit-2.org::*Orgalist in text and mail][Orgalist]] with a checkbox and a new item in a draft.
 Also check =org-srs=, =muggle-org-navigation=,
@@ -327,6 +332,8 @@ Try [[file:speech-audit-2.org::*Transforming a page or selection][page and selec
 Check [[file:speech-audit-2.org::*Reading filtered pages][web filters]] across redirects and [[file:speech-audit-2.org::*DAISY contents, chapters and page ranges][DAISY page ranges]] at the end of a book.
 Check [[file:speech-audit-2.org::*Opening pages and books without losing drafts][book pages and Calibre results]] with two books open.
 Check [[file:speech-audit-2.org::*Search terms and result links][search terms and result links]], [[file:speech-audit-2.org::*Opening a URL template][URL templates]] and [[file:speech-audit-2.org::*Exporting to an open file][export conflicts]].
+Listen to [[file:speech-audit-2.org::*Google searches and generated results][Google results and previews]] and check [[file:speech-audit-2.org::*Google Network TTS][Network TTS]]
+with public sample text. Keep private data out of live requests.
 
 Listen to [[file:speech-audit-2.org::*Feed titles and saved subscriptions][feed titles and subscriptions]], [[file:speech-audit-2.org::*Feed requests and EWW history][feed reloads]], [[file:speech-audit-2.org::*Webspace lists][Webspace]] and [[file:speech-audit-2.org::*Nov chapter turns and links][Nov chapter changes]].
 Check Nov history and listen to [[file:speech-audit-2.org::*Copying links in Nov and Elpher][link copying in Nov and Elpher]].
@@ -479,7 +486,8 @@ Also check =preamble=, =autoload=, =paths=, =version=, =.skeleton=,
 Check time, date and unit announcements, arithmetic, mathematical
 notation, plots, diagrams, OCR, locations and map search results.
 
-Recheck changes in =gmaps=.
+Listen to [[file:speech-audit-2.org::*Locations, filters and directions][Maps searches and directions]]. Check place
+details, reviews and opening hours separately.
 
 Also check =calendar=, =speak-time=, =todo-mode=, =calc=,
 =calculator=, =maths=, =gnuplot=, =mermaid=, =ocr=, =omaps=.
