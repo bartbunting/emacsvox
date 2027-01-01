@@ -376,7 +376,7 @@ Leave FIRST and any transformed field values to Message."
        'modified-object))))
 
 (defun emacsvox-message--headers-only (original args)
-  "Run ORIGINAL with ARGS on the headers, keeping the separator for field insertion."
+  "Run ORIGINAL with ARGS on the headers and keep the field separator."
   (let ((before (buffer-chars-modified-tick)) destination)
     (prog1
         (save-excursion
@@ -453,7 +453,7 @@ Leave FIRST and any transformed field values to Message."
 (defvar emacsvox--batch-save-observer)
 
 (defun emacsvox-message--rename (original &rest args)
-  "Preserve recipient and input markings on the name assigned by ORIGINAL with ARGS."
+  "Keep recipient and input marks on the name set by ORIGINAL with ARGS."
   (if (not (ems-interactive-p 'message-rename-buffer))
       (apply original args)
     (let ((emacsvox-message--field-source (current-buffer))
@@ -827,7 +827,7 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
 (advice-add 'message-kill-to-signature :around #'emacsvox-message--kill)
 
 (defun emacsvox-message--delete-outside (original beg end)
-  "Protect the headers and the selection from BEG to END while ORIGINAL trims the body."
+  "Protect headers and text from BEG to END while ORIGINAL trims the body."
   (if (not (ems-interactive-p 'message-delete-not-region))
       (funcall original beg end)
     (let* ((body (save-excursion (save-restriction (widen) (message-goto-body))))
