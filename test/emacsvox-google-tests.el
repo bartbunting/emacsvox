@@ -329,5 +329,26 @@ Return the protocol writes and semantic plans for the result."
       (should (string-search "Apple" (car out)))
       (should (string-search "Apple" (prin1-to-string (cdr out)))))))
 
+(ert-deftest emacsvox-google-map-lookups-encode-an-address-once ()
+  "Submit the complete address once and handle an empty location list."
+  (require 'omaps)
+  (dolist (base '("https://example.invalid/" "https://example.invalid"))
+    (let ((omaps-geocoder-base base)
+          (reply [((lat . "1") (lon . "2")) ((lat . "3") (lon . "4"))])
+          (point '((lat . "1") (lng . "2")))
+          request)
+      (cl-letf (((symbol-function 'g-json-from-url)
+                 (lambda (url) (setq request url) reply)))
+        (should (equal point (omaps-geocode "日 + &")))
+        (should (equal request
+                       "https://example.invalid/search?q=%E6%97%A5+%2B+%26&format=json&extratags=1"))
+        (should (eq reply (omaps-geocode "日 + &" t)))
+        (setq reply [])
+        (should-not (omaps-geocode "Missing"))
+        (should (eq reply (omaps-geocode "Missing" t)))
+        (setq reply '((display_name . "Green Lane")))
+        (should (equal "Green Lane" (omaps-reverse-geocode point)))
+        (should (equal request "https://example.invalid/reverse?lat=1&lon=2&format=json"))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here
