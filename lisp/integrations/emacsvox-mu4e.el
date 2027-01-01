@@ -50,6 +50,7 @@
 (declare-function mu4e-contact-name "mu4e-contacts" (contact))
 (declare-function mu4e-contact-email "mu4e-contacts" (contact))
 (declare-function mu4e-get-headers-buffer "mu4e-window" (&optional buffer-name create))
+(declare-function mu4e~headers-goto-docid "mu4e-headers" (docid &optional to-mark))
 
 ;;;  Map Faces:
 
@@ -305,6 +306,44 @@ the request.  Check the returned document number against the list."
 (push '(mu4e-search-narrow :after
         emacsvox--advice-mu4e-search-narrow-after)
       emacsvox-mu4e--advice)
+
+(defconst emacsvox-mu4e--view-mark-commands
+  '(mu4e-view-mark-for-delete mu4e-view-mark-for-trash mu4e-view-mark-for-untrash
+    mu4e-view-mark-for-move mu4e-view-mark-for-refile mu4e-view-mark-for-flag
+    mu4e-view-mark-for-unflag mu4e-view-mark-for-unmark mu4e-view-mark-for-read
+    mu4e-view-mark-for-unread mu4e-view-mark-for-something mu4e-view-mark-for-label
+    mu4e-view-mark-for-unlabel mu4e-view-unmark mu4e-view-unmark-all
+    mu4e-view-mark-thread mu4e-view-mark-subthread mu4e-view-mark-pattern
+    mu4e-view-mark-custom mu4e-view-marked-execute))
+
+(defun emacsvox-mu4e--check-view-message ()
+  "Require the viewed message in the list that will receive a mark.
+After reattaching a view, mu4e can fall back to the selected row
+when the new search excludes the message being read."
+  (when (and (derived-mode-p 'mu4e-view-mode)
+             (bound-and-true-p mu4e-linked-headers-buffer))
+    (let* ((headers (emacsvox-mu4e--headers))
+           (msg (mu4e-message-at-point t))
+           (id (plist-get msg :docid))
+           (mid (plist-get msg :message-id))
+           (row (when (and id (buffer-live-p headers))
+                  (with-current-buffer headers
+                    (save-excursion
+                      (save-match-data
+                        (when (mu4e~headers-goto-docid id)
+                          (mu4e-message-at-point t))))))))
+      (unless (and row (equal id (plist-get row :docid))
+                   (or (not mid) (equal mid (plist-get row :message-id))))
+        (user-error "Cancelled. This message is missing from the headers list")))))
+
+(defun emacsvox-mu4e--mark-from-view (original &rest args)
+  "Check the target of interactive marking before ORIGINAL runs with ARGS."
+  (when (cl-some #'ems-interactive-p emacsvox-mu4e--view-mark-commands)
+    (emacsvox-mu4e--check-view-message))
+  (apply original args))
+
+(dolist (target emacsvox-mu4e--view-mark-commands)
+  (push (list target :around #'emacsvox-mu4e--mark-from-view) emacsvox-mu4e--advice))
 
 (defun emacsvox-mu4e--delete-mark-feedback (_target)
   "Speak a destructive Mu4e header mark."

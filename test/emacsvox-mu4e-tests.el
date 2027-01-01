@@ -162,5 +162,39 @@
            (should (string-search "Bella" (car out)))
            (emacsvox-test--check-live-only out "Pears")))))))
 
+(ert-deftest emacsvox-mu4e-mark-requires-the-viewed-message-in-the-linked-list ()
+  "Reattaching a missing message must not put a mark on the selected row."
+  (emacsvox-mu4e-test--with-headers
+   'full
+   (lambda ()
+     (let ((headers (current-buffer)) (first (mu4e-message-at-point))
+           (mu4e-headers-advance-after-mark nil) (mu4e-split-view 'horizontal))
+       (setq-local mu4e-headers-leave-behavior 'ignore)
+       (mu4e-mark-set 'flag)
+       (with-temp-buffer
+         (setq-local major-mode 'mu4e-view-mode
+                     mu4e-linked-headers-buffer headers
+                     mu4e--view-message (list :docid 4 :message-id "other@example.invalid"))
+         (switch-to-buffer (current-buffer))
+         (dolist (cmd '(mu4e-view-mark-for-delete mu4e-view-mark-for-flag mu4e-view-unmark))
+           (let ((err (should-error (emacsvox-test--command-output cmd) :type 'user-error)))
+             (should (string-search "missing from the headers" (error-message-string err))))
+           (with-current-buffer headers
+             (should (eq (mu4e-message-at-point) first))
+             (should (= 1 (mu4e-mark-marks-num)))
+             (should (eq 'flag (car (gethash 1 mu4e--mark-map))))))
+         ;; A new index can use an old number for another message.
+         (setq-local mu4e--view-message (list :docid 1 :message-id "other@example.invalid"))
+         (should-error (emacsvox-test--command-output 'mu4e-view-mark-for-delete)
+                       :type 'user-error)
+         ;; A matching message is safe even if the headers cursor moved.
+         (setq-local mu4e--view-message first)
+         (with-current-buffer headers (forward-line))
+         (emacsvox-test--command-output 'mu4e-view-mark-for-delete)
+         (with-current-buffer headers
+           (should (eq 'delete (car (gethash 1 mu4e--mark-map))))
+           (should-not (gethash 2 mu4e--mark-map))
+           (mu4e-mark-unmark-all t)))))))
+
 (provide 'emacsvox-mu4e-tests)
 ;;; emacsvox-mu4e-tests.el ends here
