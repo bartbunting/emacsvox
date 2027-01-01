@@ -266,13 +266,24 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
 Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
   (if (not (eq ems--interactive-fn-name target))
       (apply original arguments)
-    (let ((emacsvox-speak-messages nil))
-      (prog1
-          ;; Copy Down visits the old cell before replacing its contents.
-          ;; Blank Field only clears a selection on an interactive call.
-          (let ((emacsvox-org-table-after-movement-function #'ignore))
-            (apply #'funcall-interactively original arguments))
-        (emacsvox-org--present-table-change action icon)))))
+    (let* ((emacsvox-speak-messages nil)
+           (tick (buffer-chars-modified-tick))
+           ;; Copy Down visits the old cell before replacing its contents.
+           ;; Blank Field only clears a selection on an interactive call.
+           (result (let ((emacsvox-org-table-after-movement-function #'ignore))
+                     (apply #'funcall-interactively original arguments))))
+      (if (or (= tick (buffer-chars-modified-tick))
+              ;; Blank Field replaces even empty cells with fresh spaces.
+              (and (eq target 'org-table-blank-field)
+                   (if (stringp result) (string-blank-p result)
+                     (cl-every (lambda (row) (cl-every #'string-blank-p row)) result))))
+          (progn
+            (setq emacsvox-org--context-feedback-pending nil)
+            (emacsvox-org--submit-text
+             (emacsvox-org--table-cell-content)
+             (emacsvox-org--table-facts 'cell 'table-inspected) 'inspection))
+        (emacsvox-org--present-table-change action icon))
+      result)))
 
 (defun emacsvox-org--inspect-table (target original arguments fallback)
   "Call ORIGINAL with ARGUMENTS for TARGET and read its result or FALLBACK."

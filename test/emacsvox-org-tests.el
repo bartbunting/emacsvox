@@ -4232,6 +4232,26 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (should (length= (cadr out) 1))
           (should (string-search "/delete-object." (car out))))))))
 
+(ert-deftest emacsvox-org-table-unchanged-fields-use-inspection-feedback ()
+  "Read the cell without an edit cue when there is nothing to change."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Pears |       |\n| Apple |  Plum |\n")
+    (goto-char (point-min))
+    (search-forward "Pea")
+    (dolist (step '((org-table-recalculate "Pears")
+                    (org-table-blank-field "space")))
+      (when (eq (car step) 'org-table-blank-field)
+        (search-forward "|  "))
+      (let* ((out (emacsvox-test--command-output (car step)))
+             (wire (car out))
+             (plan (car (cadr out))))
+        (should (length= (cadr out) 1))
+        (should (equal (emacsvox-test--org-queued-words wire) (cdr step)))
+        (should-not (string-match-p "/\\(button\\|delete-object\\)\\." wire))
+        (should (eq (plist-get (emacsvox-aural-concrete-plan-facts plan) :org-action)
+                    'table-inspected))))))
+
 (ert-deftest emacsvox-org-table-formula-reports-resulting-cell ()
   "Formula evaluation submits the resulting cell and coordinates once."
   (with-temp-buffer
