@@ -1129,6 +1129,68 @@ Return non-nil when point represents one of those semantic items."
              (derived-mode-p 'agent-shell-buffer-list-mode))
     (emacsvox-agent-shell--shell-list-summary)))
 
+(defun emacsvox-agent-shell--title-offset (name title)
+  "Locate the complete TITLE suffix of a full shell NAME."
+  (let ((case-fold-search nil))
+    (when (and (not (string-empty-p title))
+               (string-match (concat ": " (regexp-quote title)
+                                     "\\(?:<[0-9]+>\\)?\\'") name))
+      (+ 2 (match-beginning 0)))))
+
+(defun emacsvox-agent-shell--shell-list-field (row column start end)
+  "Keep marks in ROW from the previous COLUMN at START through END.
+The title can move into the full name and back.  Ignore changed values."
+  (let* ((raw (buffer-substring-no-properties start end))
+         (value (string-trim raw))
+         (beg (+ start (string-search value raw))))
+    (unless (string-empty-p value)
+      (cl-loop for spec across tabulated-list-format for index from 0
+               for name = (car spec) for next = (aref row index)
+               when (and (stringp next) (not (string-empty-p next)))
+               do
+               (let* ((offset
+                       (cond
+                        ((and (equal column name) (equal value next)) 0)
+                        ((and (equal column "Title") (equal name "Name")
+                              agent-shell-buffer-list--full-names)
+                         (emacsvox-agent-shell--title-offset next value))
+                        ((and (equal column "Name") (equal name "Title")
+                              (equal value (buffer-name (tabulated-list-get-id))))
+                         (when-let* ((pos (emacsvox-agent-shell--title-offset value next)))
+                           (- pos))))))
+                 (when offset
+                   (let* ((copy (copy-sequence next))
+                          (old (- beg (min 0 offset)))
+                          (finish (+ old (min (length value) (length next)))))
+                     (emacsvox-agent-shell--carry-speech-marks old finish copy (- offset beg))
+                     (unless (equal-including-properties copy next)
+                       (aset row index copy)))))))))
+
+(defun emacsvox-agent-shell--shell-list-reprint (&rest _)
+  "Carry speech marks to the same sessions before replacing printed rows.
+The new columns can already be in a different order.  Use the printed
+column names to locate the old fields."
+  (when (and (derived-mode-p 'agent-shell-buffer-list-mode)
+             (not (= (point-min) (point-max))))
+    (save-match-data
+      (save-excursion
+        (let ((rows (make-hash-table :test #'eq))
+              (inhibit-field-text-motion t))
+          (dolist (entry tabulated-list-entries)
+            (puthash (car entry) (cadr entry) rows))
+          (goto-char (point-min))
+          (while (< (point) (point-max))
+            (when-let* ((row (gethash (tabulated-list-get-id) rows)))
+              (let ((pos (point)) (end (line-end-position)))
+                (while (< pos end)
+                  (let* ((key 'tabulated-list-column-name)
+                         (name (get-text-property pos key))
+                         (next (next-single-property-change pos key nil end)))
+                    (when (and name (not (equal name "")))
+                      (emacsvox-agent-shell--shell-list-field row name pos next))
+                    (setq pos next)))))
+            (forward-line)))))))
+
 (defun emacsvox-agent-shell--shell-list-refreshed (&rest _)
   "Announce an explicit refresh while keeping timer updates quiet."
   (when (and (derived-mode-p 'agent-shell-buffer-list-mode)
@@ -1627,6 +1689,7 @@ split constructs at overlay boundaries, including chat prompts."
      emacsvox-agent-shell--agent-shell-other-buffer-after)
     ,@(when (featurep 'agent-shell-buffer-list)
         '((agent-shell-list-buffers :after emacsvox-agent-shell--shell-list-opened)
+          (tabulated-list-print :before emacsvox-agent-shell--shell-list-reprint)
           (tabulated-list-revert :after emacsvox-agent-shell--shell-list-refreshed)
           (emacsvox-tabulated-list--submit-cell :filter-args emacsvox-agent-shell--shell-list-cell)
           (agent-shell-buffer-list-visit :after emacsvox-agent-shell--agent-shell-other-buffer-after)

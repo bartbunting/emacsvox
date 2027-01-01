@@ -16037,6 +16037,64 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                    (should (eq (tabulated-list-get-id) second)))))
              (should (equal agent-shell-buffer-list--marked (list first)))))))))
 
+  (ert-deftest emacsvox-agent-shell-buffer-list-refresh-follows-the-session ()
+    "Protect the same shell through sorting and refresh, even with equal titles."
+    (require 'emacsvox-test-speech)
+    (let ((words "Apple Pears Muted Mask Fern Lime"))
+      (emacsvox-agent-shell-test--with-shell-list
+       words
+       (lambda (first second)
+         (with-current-buffer second
+           (setf (map-elt (map-elt agent-shell--state :session) :title) words))
+         (call-interactively #'agent-shell-list-buffers)
+         (setq-local voice-lock-mode t)
+         (save-restriction
+           (narrow-to-region (line-beginning-position) (line-end-position))
+           (emacsvox-agent-shell-test--mark-words))
+         (setq tabulated-list-sort-key '("Name" . t))
+         (let* ((out (emacsvox-test--command-output #'revert-buffer))
+                (wire (car out)))
+           (should (eq (tabulated-list-get-id) first))
+           (should (= 2 (line-number-at-pos)))
+           (emacsvox-test--check-live-only out "Pears")
+           (should (string-search "hidden password" wire))
+           (should (string-search "Fern" wire))
+           (should-not (string-match-p "Mask\\|Muted" wire)))
+         (call-interactively #'agent-shell-buffer-list-toggle-marks)
+         (let ((read-row (lambda () (interactive) (execute-kbd-macro "."))))
+           (should (string-search "hidden password" (car (emacsvox-test--command-output read-row))))
+           (goto-char (point-min))
+           (should (eq (tabulated-list-get-id) second))
+           (should (string-search words (car (emacsvox-test--command-output read-row))))
+           (with-current-buffer first
+             (setf (map-elt (map-elt agent-shell--state :session) :title)
+                   "Apple Pears Muted Mint Fern Lime"))
+           (agent-shell-buffer-list--refresh)
+           (goto-char (point-min))
+           (forward-line)
+           (should (string-search "Muted Mint" (car (emacsvox-test--command-output read-row)))))))))
+
+  (ert-deftest emacsvox-agent-shell-buffer-list-protects-title-in-full-name ()
+    "Check the title when it joins and leaves the full buffer name."
+    (require 'emacsvox-test-speech)
+    (let ((words "Apple Pears Muted Mask Fern Lime"))
+      (emacsvox-agent-shell-test--with-shell-list
+       words
+       (lambda (first _second)
+         (with-current-buffer first
+           (map-put! agent-shell--state :base-buffer-name "Claude @ alpha")
+           (rename-buffer (concat "Claude @ alpha: " words) t))
+         (call-interactively #'agent-shell-list-buffers)
+         (setq-local voice-lock-mode t)
+         (emacsvox-agent-shell-test--mark-words)
+         (dotimes (_ 2)
+           (let* ((out (emacsvox-test--command-output #'agent-shell-buffer-list-toggle-full-names))
+                  (wire (car out)))
+             (emacsvox-test--check-live-only out "Pears")
+             (should (string-search "hidden password" wire))
+             (should-not (string-match-p "Mask\\|Muted" wire))
+             (should (eq (tabulated-list-get-id) first))))))))
+
   (ert-deftest emacsvox-agent-shell-buffer-list-actions ()
     "Read the affected session and preserve native actions across refreshes."
     (save-window-excursion

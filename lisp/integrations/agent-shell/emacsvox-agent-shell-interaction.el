@@ -164,7 +164,7 @@ will supply its own visibility and highlights."
                   (beg (- pos (length value))))
               (if redraw
                   (progn
-                    (emacsvox-agent-shell--question-carry-marks beg pos copy (- beg))
+                    (emacsvox-agent-shell--carry-speech-marks beg pos copy (- beg))
                     copy)
                 (remove-list-of-text-properties
                  0 (length copy) (list 'invisible emacsvox-aural-source-invisible-property) copy)
@@ -183,9 +183,9 @@ will supply its own visibility and highlights."
       (emacsvox-agent-shell--question-text (map-elt field :title) part)
       (emacsvox-agent-shell--question-text key part) "Question"))
 
-(defun emacsvox-agent-shell--question-carry-marks (start end text offset)
+(defun emacsvox-agent-shell--carry-speech-marks (start end text offset)
   "Keep deliberate speech marks from START to END in TEXT at OFFSET.
-Take visibility and temporary highlighting from the redrawn form."
+Take visibility and temporary highlighting from the new display."
   (while (< start end)
     (let* ((dest (+ start offset))
            (next (min (next-char-property-change start end)
