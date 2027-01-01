@@ -943,5 +943,107 @@ Return the protocol writes and semantic plans for the result."
         (gmaps-directions-base "https://example.invalid/?a=%s&b=%s&m=%s&t=%d"))
     (should-not (string-search "MapKey" (gmaps-directions-url "Start" "End" "transit")))))
 
+(ert-deftest emacsvox-google-tts-stops-before-exposing-protected-input ()
+  "Block the whole request and avoid repeating any part of it in the warning."
+  (require 'emacsvox-test-speech)
+  (let ((kill-ring (list "Old")) (kill-ring-yank-pointer nil)
+        (interprogram-cut-function nil) (interprogram-paste-function nil)
+        (emacsvox-google-tts-default-language "en-us")
+        (term (propertize "Pears" 'secret t))
+        launched copied)
+    (cl-letf (((symbol-function 'start-process) (lambda (&rest _) (setq launched t)))
+              ((symbol-function 'tts-notify) (lambda (&rest _) (ert-fail "No line was sent"))))
+      (setq interprogram-cut-function (lambda (&rest _) (setq copied t)))
+      (dolist (kind '(text overlay password pasted masked))
+        (with-temp-buffer
+          (insert "First\nRed Pears\nLast")
+          (pcase kind
+            ('text (put-text-property 11 16 'secret t))
+            ('overlay (overlay-put (make-overlay 11 16) 'secret t))
+            ('password (put-text-property 11 16 'eww-form '(:type "password")))
+            ('pasted (put-text-property 11 16 'emacsvox-aural--password-source 'concealed))
+            ('masked (put-text-property 11 16 'emacsvox-aural--masked-password t)))
+          (goto-char 2)
+          (let ((out
+                 (emacsvox-test--command-output
+                  (lambda ()
+                    (interactive)
+                    (emacsvox--present-command-error
+                     (should-error (call-interactively #'emacsvox-google-tts-next-line)
+                                   :type 'user-error))))))
+            (should (string-search "protected text" (car out)))
+            (should-not (string-search "Pears" (prin1-to-string out)))
+            (should (= 2 (point))))
+          (should-error (emacsvox-google-tts-region 16 10) :type 'user-error)))
+      (should-error (emacsvox-google-tts-speak term) :type 'user-error)
+      (should-error (emacsvox-google-tts-speak "Public" term) :type 'user-error)
+      (should-not launched)
+      (should-not copied)
+      (should (equal kill-ring '("Old"))))))
+
+(ert-deftest emacsvox-google-tts-skips-folds-and-muted-words ()
+  "Follow visibility in the source and keep the buffer unchanged."
+  (with-temp-buffer
+    (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+          (interprogram-cut-function nil) (interprogram-paste-function nil)
+          (buffer-invisibility-spec '(closed)) (voice-lock-mode t)
+          (emacsvox-google-tts-rest-uri "https://example.invalid/?lang=%s&text=%s")
+          (emacsvox-mpv "test-player") requests)
+      (insert "Begin\n" (propertize "Muted" 'personality 'inaudible) "\n"
+              "Folded\n" (propertize "Open" 'invisible 'other) " End")
+      (overlay-put (make-overlay 13 19) 'invisible 'closed)
+      (goto-char 1)
+      (let ((old (buffer-string)))
+        (cl-letf (((symbol-function 'start-process)
+                   (lambda (_ _buffer _program url) (push url requests) 'started))
+                  ((symbol-function 'tts-notify) #'ignore))
+          (should (eq 'started (call-interactively #'emacsvox-google-tts-next-line)))
+          (should (= (line-number-at-pos) 4))
+          (should (string-suffix-p "&text=Open%20End" (car requests)))
+          (should (eq 'started (emacsvox-google-tts-region 1 (point-max))))
+          (should (= (length requests) 2))
+          (should-not (string-match-p "Muted\\|Folded" (prin1-to-string requests)))
+          (should (equal-including-properties old (buffer-string))))))))
+
+(ert-deftest emacsvox-google-tts-guards-the-text-and-language-prompts ()
+  "Check marked pastes and overlay-only marks before the minibuffer closes."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "Public")
+      (let* ((kill-ring (list (propertize "Pears" 'secret t)))
+             (kill-ring-yank-pointer kill-ring)
+             (interprogram-cut-function nil) (interprogram-paste-function nil)
+             (command-history nil) (minibuffer-history nil) (unread-command-events nil)
+             (emacsvox-google-tts-default-language "en-us"))
+        (cl-letf (((symbol-function 'start-process)
+                   (lambda (&rest _) (ert-fail "Unexpected player launch"))))
+          (dolist (kind '(text overlay language))
+            (let ((out
+                   (emacsvox-test--command-output
+                    (lambda ()
+                      (interactive)
+                      (minibuffer-with-setup-hook
+                          (lambda ()
+                            (if (eq kind 'overlay)
+                                (progn
+                                  (insert "Pears")
+                                  (overlay-put (make-overlay (minibuffer-prompt-end) (point))
+                                               'secret t)
+                                  (setq unread-command-events '(13)))
+                              (setq unread-command-events '(25 13))))
+                        (let ((current-prefix-arg (and (eq kind 'language) '(4))))
+                          (should-error
+                           (call-interactively (if current-prefix-arg #'emacsvox-google-tts-line
+                                                 #'emacsvox-google-tts-speak))
+                           :type 'user-error)))))))
+              (should-not (string-search "Pears" (prin1-to-string (cdr out))))
+              (should-not (string-search "Pears" (prin1-to-string command-history)))
+              (should-not (string-search "Pears" (prin1-to-string minibuffer-history)))
+              (should (equal "en-us" emacsvox-google-tts-default-language))
+              (should (equal kill-ring '("Pears"))))))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

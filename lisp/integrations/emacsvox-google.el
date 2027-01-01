@@ -631,53 +631,107 @@
 (defvar emacsvox-google-tts-rest-uri
   "https://www.google.com/speech-api/v1/synthesize?lang=%s&text=%s"
   "REST endpoint for network speech synthesis.")
+
+(defun emacsvox-google--tts-check (text)
+  "Stop before protected TEXT can reach a network request or a copy."
+  (when (or (emacsvox-aural--marked-string-p text)
+            (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text))
+    (user-error "Google Network TTS stopped. The request contains protected text"))
+  text)
+
+(defun emacsvox-google--tts-text (text)
+  "Check TEXT for network speech and omit folded and muted words."
+  (emacsvox-google--tts-check text)
+  (let ((voices (emacsvox-aural-voice-lock-enabled-p))
+        (start 0) (size (length text)) parts)
+    (while (< start size)
+      (let ((end (next-property-change start text size)))
+        (push (if (or (emacsvox-aural--string-invisible-p text start)
+                      (and voices
+                           (emacsvox-aural-voice-inaudible-p
+                            (emacsvox-aural--string-style
+                             text start (emacsvox-aural--string-face-snapshot text start)))))
+                  " "
+                (substring-no-properties text start end))
+              parts)
+        (setq start end)))
+    (string-trim (apply #'concat (nreverse parts)))))
+
+(defun emacsvox-google--tts-input (prompt &optional default)
+  "Read network speech input with PROMPT, checking before saving history.
+With DEFAULT, read a language.  Capture overlays while the prompt is open."
+  (let* ((minibuffer-allow-text-properties t)
+         (depth (1+ (minibuffer-depth)))
+         (source nil)
+         (minibuffer-exit-hook
+          (cons (lambda ()
+                  (when (= (minibuffer-depth) depth)
+                    (setq source (emacsvox-aural-source-substring
+                                  (minibuffer-prompt-end) (point-max)))))
+                minibuffer-exit-hook))
+         (answer (if default (read-string prompt nil t default)
+                   (read-from-minibuffer prompt nil nil nil t))))
+    (when source (emacsvox-google--tts-check source))
+    (emacsvox-google--tts-check answer)
+    (let ((public (emacsvox-google--tts-text (if (equal source answer) source answer))))
+      (when (and history-add-new-input (not (string-empty-p public)))
+        (add-to-history 'minibuffer-history public))
+      public)))
+
 ;;;###autoload
 (defun emacsvox-google-tts-speak (text &optional lang)
   "Start Google Network TTS for TEXT in language LANG and copy the URL.
-With a prefix argument, ask for the language and use it in this buffer."
-  (interactive (list (read-from-minibuffer "Text: ") current-prefix-arg))
-  (let* ((ask (and current-prefix-arg (not (stringp lang))))
-         (language (if ask (read-string "Lang: " nil nil emacsvox-google-tts-default-language)
-                     (or lang emacsvox-google-tts-default-language)))
-         (url (format emacsvox-google-tts-rest-uri
-                      (url-hexify-string language) (url-hexify-string text))))
-    ;; A nil program starts a pipe even when the player is missing.
-    (prog1 (start-process "google-tts" nil (or emacsvox-mpv "mpv") url)
-      (when ask (setq emacsvox-google-tts-default-language language))
-      (kill-new url))))
+With a prefix argument, ask for the language and use it in this buffer.
+Stop before sending or copying a request that contains protected text."
+  (interactive (list (emacsvox-google--tts-input "Text: ") current-prefix-arg))
+  (let ((public (emacsvox-google--tts-text text)))
+    (unless (string-empty-p public)
+      (let* ((ask (and current-prefix-arg (not (stringp lang))))
+             (language (emacsvox-google--tts-check
+                        (if (stringp lang) lang emacsvox-google-tts-default-language)))
+             (choice (if ask (emacsvox-google--tts-input "Lang: " language) language))
+             (url (format emacsvox-google-tts-rest-uri
+                          (url-hexify-string choice) (url-hexify-string public))))
+        ;; A nil program starts a pipe even when the player is missing.
+        (prog1 (start-process "google-tts" nil (or emacsvox-mpv "mpv") url)
+          (when ask (setq emacsvox-google-tts-default-language choice))
+          (kill-new url))))))
 
 ;;;###autoload
 (defun emacsvox-google-tts-region (start end &optional ask-lang)
-  "Speak region using Google Network TTS."
+  "Speak the visible region from START to END using Google Network TTS.
+With a prefix argument ASK-LANG, prompt for the language."
   (interactive
    (list (region-beginning) (region-end) current-prefix-arg))
   (emacsvox-google-tts-speak
-   (buffer-substring-no-properties start end) ask-lang))
+   (emacsvox-aural-source-substring start end) ask-lang))
 
 ;;;###autoload
 (defun emacsvox-google-tts-line (&optional lang)
   "Read the current line with Google Network TTS in language LANG."
   (interactive "P")
-  (prog1 (emacsvox-google-tts-region (pos-bol) (pos-eol) lang)
-    (tts-notify (number-to-string (line-number-at-pos)))))
+  (when-let* ((player (emacsvox-google-tts-region (pos-bol) (pos-eol) lang)))
+    (tts-notify (number-to-string (line-number-at-pos)))
+    player))
 
 (defun emacsvox-google--tts-move (forward)
   "Read the next line with a word if FORWARD, otherwise the previous one."
-  (let (target)
-    (prog1
-        (save-excursion
-          (if forward
-              (progn
-                (forward-line 1)
-                (skip-syntax-forward "^w_")
-                (when (eobp) (signal 'end-of-buffer nil)))
-            (goto-char (pos-bol))
-            (skip-syntax-backward "^w_")
-            (when (bobp) (signal 'beginning-of-buffer nil))
-            (goto-char (pos-bol)))
-          (setq target (point))
-          (emacsvox-google-tts-line))
-      (goto-char target))))
+  (let (target player)
+    (save-excursion
+      (while (not player)
+        (if forward
+            (progn
+              (forward-line 1)
+              (skip-syntax-forward "^w_")
+              (when (eobp) (signal 'end-of-buffer nil)))
+          (goto-char (pos-bol))
+          (skip-syntax-backward "^w_")
+          (when (bobp) (signal 'beginning-of-buffer nil))
+          (goto-char (pos-bol)))
+        (setq target (point)
+              player (emacsvox-google-tts-line))))
+    (goto-char target)
+    player))
 
 ;;;###autoload
 (defun emacsvox-google-tts-next-line ()
