@@ -155,9 +155,10 @@ The source can be folded.  Keep independent hiding and password masks."
         (setq pos next)))
     text))
 
-(defun emacsvox-org--agenda-source-title ()
-  "Return the title of the task at point without its state or tags."
-  (when-let* ((entry (org-get-at-bol 'org-hd-marker))
+(defun emacsvox-org--agenda-source-title (&optional heading)
+  "Read the title at HEADING or the current agenda row's source marker.
+Omit the task state, priority and tags."
+  (when-let* ((entry (or heading (org-get-at-bol 'org-hd-marker)))
               ((marker-buffer entry)))
     (org-with-point-at entry
       (beginning-of-line)

@@ -780,7 +780,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Native after-advice targets in the Org capture slice.")
 
 (defconst emacsvox-test--org-document-state-around-targets
-  '(org-todo org-priority org-set-tags-command org-schedule org-deadline
+  '(org-todo org-priority org-priority-up org-priority-down
+    org-set-tags-command org-schedule org-deadline
     org-set-effort org-inc-effort org-set-property
     org-set-property-and-value org-toggle-ordered-property
     org-update-statistics-cookies org-toggle-checkbox org-toggle-radio-button
@@ -6743,6 +6744,36 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
       (should (eq (plist-get (emacsvox-aural-concrete-plan-facts (caadr out)) :org-action)
                   'todo-changed))
       (should-not (string-search "/select-object." (car out))))))
+
+(ert-deftest emacsvox-org-priority-from-body-and-shift-arrows ()
+  "Confirm the priority and protected title, wherever the command started."
+  (dolist (emacsvox-speak-messages '(nil t))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* TODO Red Pears :shop:\nBody\n")
+      (goto-char (point-min))
+      (search-forward "Pears")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+      (let ((org-priority-start-cycle-with-default t)
+            (org-support-shift-select nil) (last-command nil))
+        (dolist (step '((org-priority-down nil "B") (org-priority ?B "B")
+                        (org-priority-up nil "A") (org-shiftup nil "removed")
+                        (org-shiftdown nil "B")))
+          (goto-char 1)
+          (if (memq (car step) '(org-shiftup org-shiftdown))
+              (org-fold-hide-subtree)
+            (forward-line))
+          (let* ((out (emacsvox-test--command-output (car step) (cadr step)))
+                 (wire (car out)) (expected (nth 2 step)))
+            (should (length= (cadr out) 1))
+            (should (equal (emacsvox-test--org-queued-words wire)
+                           (list "Priority" expected "Red" "Pears")))
+            (emacsvox-test--check-live-only out "Pears")
+            (should (eq (not (string-search "/button." wire)) (eq (car step) 'org-priority)))
+            (save-excursion
+              (goto-char 1)
+              (should (equal (if (looking-at org-priority-regexp) (match-string 2) "removed")
+                             expected)))))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

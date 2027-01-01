@@ -555,7 +555,8 @@ Before doing so, re-align the table if necessary."
  '((name . emacsvox)))
 
 (emacsvox-org--advise :around emacsvox-org--priority
-  org-priority org-agenda-priority org-agenda-priority-up
+  org-priority org-priority-up org-priority-down
+  org-agenda-priority org-agenda-priority-up
   org-agenda-priority-down org-priority-show org-show-priority)
 
 ;;; Dates, clocks and timers

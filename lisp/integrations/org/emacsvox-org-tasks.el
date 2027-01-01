@@ -121,7 +121,17 @@ Only use the change cue when CHANGED is non-nil."
          (group (emacsvox-org--present-todo-totals states unchanged))
          (t (emacsvox-org--present-todo states already repeat)))))))
 
-;;; Priorities in documents and agendas
+;;; Task edits in documents and agendas
+
+(defun emacsvox-org--present-source-task (result action)
+  "Present RESULT and the task title once, with a change cue for ACTION."
+  (save-excursion
+    (org-back-to-heading t)
+    (let ((title (emacsvox-org--agenda-source-title (point-marker))))
+      (emacsvox-org--submit-text
+       (concat result (when (and title (not (string-empty-p title))) (concat " " title)))
+       (emacsvox-org-heading-facts (and action 'state-changed) action)
+       (if action 'state-change 'inspection) (and action 'button)))))
 
 (defun emacsvox-org--priority-score (original arguments)
   "Read the score Org shows when calling ORIGINAL with ARGUMENTS."
@@ -149,7 +159,7 @@ Only use the change cue when CHANGED is non-nil."
         (unless (org-before-first-heading-p)
           (org-back-to-heading t)
           (when (looking-at org-priority-regexp)
-            (let ((value (match-string-no-properties 2)))
+            (let ((value (emacsvox-org--agenda-source-text (match-beginning 2) (match-end 2))))
               (propertize value 'face (org-get-priority-face (org-priority-to-value value))))))))))
 
 (defun emacsvox-org--change-priority (original arguments)
@@ -158,13 +168,14 @@ Only use the change cue when CHANGED is non-nil."
         (emacsvox-speak-messages nil))
     (prog1 (apply original arguments)
       (let* ((after (emacsvox-org--task-priority))
-             (changed (not (equal before after))))
-        (cond
-         ((derived-mode-p 'org-agenda-mode)
-          (emacsvox-org--present-agenda-task
-           (concat "Priority " (or after "removed")) (and changed 'priority-changed)))
-         (changed (emacsvox-org--present-document-state 'priority-changed 'button))
-         (t (emacsvox-org-speak-line-semantically 'inspection nil)))))))
+             (action (unless (equal before after) 'priority-changed))
+             (result (cond (after (concat "Priority " after))
+                           (before "Priority removed")
+                           (t "No priority"))))
+        (setq emacsvox-org--context-feedback-pending nil)
+        (if (derived-mode-p 'org-agenda-mode)
+            (emacsvox-org--present-agenda-task result action)
+          (emacsvox-org--present-source-task result action))))))
 
 (defun emacsvox-org--priority (target original arguments)
   "Distinguish a priority score from an edit by TARGET.
