@@ -1536,5 +1536,50 @@
                           (should-not (string-search "\ns\n" wire open)))
                       (should (equal "" wire)))))))))))))
 
+(ert-deftest emacsvox-gnus-html-quotation-in-a-message-reply ()
+  "Message adds one depth to a quoted article, including indented HTML and links."
+  (skip-unless (libxml-available-p))
+  (require 'mm-decode)
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert "<p>Opening</p><blockquote>First<blockquote>Second "
+            "<a href='https://example.invalid'>Link</a>"
+            "</blockquote>Outer</blockquote><p>Ending</p>")
+    (let ((handle (mm-make-handle (current-buffer) '("text/html" (charset . "utf-8")) '8bit)))
+      (with-temp-buffer
+        (let ((gnus-article-buffer (current-buffer))
+              (gnus-article-current (cons "example" 1))
+              (inhibit-read-only t) (shr-use-fonts nil) (mm-html-inhibit-images t))
+          (gnus-article-mode)
+          (insert "From: Author <author@example.invalid>\nSubject: Replies\n\n")
+          (mm-shr handle)
+          (dolist (plain '(nil t))
+            (with-temp-buffer
+              (let ((message-auto-save-directory nil)) (message-mode))
+              (setq-local buffer-file-name nil message-kill-buffer-query nil
+                          message-reply-buffer gnus-article-buffer
+                          message-cite-function #'message-cite-original-without-signature
+                          message-citation-line-function nil message-yank-prefix "> ")
+              ;; The separator can be the first line of a draft.
+              (insert mail-header-separator "\n")
+              (message-yank-original plain)
+              (goto-char (point-min))
+              (pcase-dolist (`(,word ,level)
+                             '(("Opening" 0) ("First" 1) ("Second" 2)
+                               ("Link" 2) ("Outer" 1) ("Ending" 0)))
+                (search-forward word)
+                (let* ((expected (if plain (and (> level 0) level) (1+ level)))
+                       (word-start (- (point) (length word)))
+                       (text (emacsvox-aural-source-substring word-start (point))))
+                  (should (equal (plist-get (get-text-property
+                                             0 emacsvox-aural-facts-property text) :level)
+                                 expected))
+                  (unless plain
+                    (let ((line (emacsvox-aural-source-substring
+                                 (line-beginning-position) (point))))
+                      (should (equal (plist-get (get-text-property
+                                                 0 emacsvox-aural-facts-property line) :level)
+                                     expected)))))))))))))
+
 (provide 'emacsvox-gnus-tests)
 ;;; emacsvox-gnus-tests.el ends here

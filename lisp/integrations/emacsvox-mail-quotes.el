@@ -74,7 +74,7 @@ Use PROPERTY for a reader that folds each outer quotation as one block."
   "Find the body of a message in MODULE without treating headers as replies."
   (goto-char (point-min))
   (pcase module
-    ('message (search-forward (concat "\n" mail-header-separator "\n") nil t))
+    ('message (re-search-forward (concat "^" (regexp-quote mail-header-separator) "\n") nil t))
     ('gnus (when (article-goto-body) (point)))
     ;; Each Notmuch message in a thread identifies its own MIME parts.
     ('notmuch (point-min))))
@@ -82,20 +82,31 @@ Use PROPERTY for a reader that folds each outer quotation as one block."
 (defun emacsvox-mail-quotes--depth (module)
   "Return the depth at point in MODULE's body, or nil outside a quotation."
   (let* ((part (and (eq module 'notmuch) (get-text-property (point) :notmuch-part)))
-         (type (plist-get part :content-type)))
+         (rendered (get-text-property (point) 'emacsvox-mail-quote-depth))
+         (draft (eq module 'message)))
     (unless (plist-get part :filename)
-      (or (get-text-property (point) 'emacsvox-mail-quote-depth)
-          (when (or (not (eq module 'notmuch)) (equal type "text/plain"))
-            (save-excursion
-              (beginning-of-line)
-              (skip-chars-forward " \t")
-              (let ((depth 0))
-                (while (and (eq (char-after) ?>)
-                            (not (emacsvox-aural--concealed-at-p (point))))
-                  (cl-incf depth)
-                  (forward-char)
-                  (skip-chars-forward " \t"))
-                (when (> depth 0) depth))))))))
+      (if (or (and rendered (not draft))
+              (and (eq module 'notmuch)
+                   (not (equal (plist-get part :content-type) "text/plain"))))
+          rendered
+        (save-excursion
+          (let ((start (point)) (depth 0))
+            (beginning-of-line)
+            (skip-chars-forward " \t")
+            (while (and (eq (char-after) ?>)
+                        (not (get-text-property (point) 'emacsvox-mail-quote-depth))
+                        (not (emacsvox-aural--concealed-at-p (point))))
+              (cl-incf depth)
+              (forward-char)
+              (skip-chars-forward " \t"))
+            ;; Quoting rendered HTML in a draft adds a marker outside
+            ;; the existing quotation.  Give its indentation the same
+            ;; level as the first word, even when reading a single word.
+            (when (and draft (<= start (point)) (not (eolp)))
+              (setq rendered (or rendered
+                                 (get-text-property (point) 'emacsvox-mail-quote-depth))))
+            (cl-incf depth (or rendered 0))
+            (when (> depth 0) depth)))))))
 
 (defun emacsvox-mail-quotes--keep-inline-voice (text pos end)
   "Keep the active inline voice in quoted TEXT from POS to END.
