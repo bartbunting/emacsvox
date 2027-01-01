@@ -1056,11 +1056,18 @@ Present optional MOVEMENT-ICON alongside the chunk."
  (eval
   `(defun ,advice-function (original &rest arguments)
      "Speak the destination only when ORIGINAL moves to a Blame chunk."
-     (let ((start (point))
-           (present (ems-interactive-p ',target)))
-       (prog1 (apply original arguments)
-         (when (and present (/= start (point))
-                    (get-char-property (point) 'magit-blame-chunk))
+     (if (not (ems-interactive-p ',target))
+         (apply original arguments)
+       (let ((start (point)))
+         ;; There is no commit to inspect on the empty line after the file.
+         (when (and (eobp) (memq ',target '(magit-blame-next-chunk-same-commit
+                                            magit-blame-previous-chunk-same-commit)))
+           (user-error "No more chunks"))
+         (prog1 (apply original arguments)
+           ;; A property boundary can be the end of the last chunk.
+           (unless (and (/= start (point)) (get-char-property (point) 'magit-blame-chunk))
+             (goto-char start)
+             (user-error "No more chunks"))
            (emacsvox-magit-blame-speak 'large-movement)))))))
 
 (defun emacsvox--advice-magit-blame-quit-after (&rest _)
