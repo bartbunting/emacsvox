@@ -385,17 +385,21 @@ PREDICATE receives TEXT and the start position of each property run."
           plain)))))
 
 (defun emacsvox-agent-shell--plain-text-with-facts (text)
-  "Copy TEXT retaining only explicit presentation facts.
+  "Copy TEXT retaining explicit presentation facts, voices and speech marks.
 Discard renderer metadata so prepared tree speech is not described twice."
-  (let ((plain (substring-no-properties text)) (offset 0))
-    (while (< offset (length text))
-      (let ((next (next-single-property-change
-                   offset 'emacsvox-aural-facts text (length text)))
-            (facts (get-text-property offset 'emacsvox-aural-facts text)))
-        (when facts
-          (put-text-property offset next 'emacsvox-aural-facts facts plain))
-        (setq offset next)))
+  (let ((plain (substring-no-properties text)) (size (length text)))
+    (dolist (key '(emacsvox-aural-facts emacsvox-aural--password-source personality))
+      (let ((offset 0))
+        (while (setq offset (text-property-not-all offset size key nil text))
+          (let ((next (next-single-property-change offset key text size)))
+            (put-text-property offset next key (get-text-property offset key text) plain)
+            (setq offset next)))))
     plain))
+
+(defun emacsvox-agent-shell--block-span (start end)
+  "Read START through END with current marks before shortening a preview."
+  (emacsvox-aural--describe-folds
+   (emacsvox-aural--describe-passwords (emacsvox-aural-source-substring start end) t)))
 
 (defun emacsvox-agent-shell--bounded-block-preview (body limit)
   "Read up to LIMIT characters of normalized BODY and count the omitted text."
@@ -465,8 +469,7 @@ Discard renderer metadata so prepared tree speech is not described twice."
                  end)))
         (when (eq (get-text-property position 'agent-shell-ui-section)
                   section)
-          (setq result
-                (buffer-substring position next)))
+          (setq result (emacsvox-agent-shell--block-span position next)))
         (setq position next)))
     (emacsvox-agent-shell--concise-block-text
      (and result
@@ -497,7 +500,7 @@ With BOUNDED, process long spans in chunks and preserve tree context."
           (let ((visible-start position))
             (while (< position boundary)
               (let* ((next (if bounded (min boundary (+ position 4096)) boundary))
-                     (span (buffer-substring position next)))
+                     (span (emacsvox-agent-shell--block-span position next)))
                 ;; A split within one diff label must say “File” only once.
                 (when (and (> position visible-start)
                            (eq (get-text-property (1- position) 'emacsvox-agent-shell-diff-heading) 'label)
@@ -1338,7 +1341,7 @@ the legacy fallback when its local boundary metadata is incomplete."
               :state (prop-match-value match))))))
 
 (defun emacsvox-agent-shell--expand-block-parent (location)
-  "Expand LOCATION's collapsed parent group when necessary."
+  "Expand LOCATION's collapsed parent and return any refreshed fragment."
   (when-let* ((state (plist-get location :state))
               (group-id (map-elt state :group-id))
               ((invisible-p (plist-get location :position)))
@@ -1348,7 +1351,12 @@ the legacy fallback when its local boundary metadata is incomplete."
               (parent-state (plist-get parent :state))
               ((map-elt parent-state :collapsed)))
     (goto-char (plist-get parent :position))
-    (agent-shell-ui-toggle-fragment)))
+    (agent-shell-ui-toggle-fragment)
+    ;; The label was hidden when we chose this destination.  Read its
+    ;; current marks after opening the group, leaving nested targets alone.
+    (when (plist-member location :label)
+      (emacsvox-agent-shell--fragment-location-at-position
+       (plist-get location :position)))))
 
 (defun emacsvox-agent-shell--source-block-summary (location)
   "Return a concise spoken summary of source block LOCATION."
@@ -1429,7 +1437,7 @@ Use ORIGIN instead of point as the navigation boundary when non-nil."
            type direction origin)))
     (if target
         (progn
-          (emacsvox-agent-shell--expand-block-parent target)
+          (setq target (or (emacsvox-agent-shell--expand-block-parent target) target))
           (goto-char (plist-get target :position))
           (tts-stop)
           (let ((emacsvox-agent-shell--tree-navigation-speech-p t))

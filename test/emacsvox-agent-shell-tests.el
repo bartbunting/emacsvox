@@ -6017,6 +6017,67 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                (plist-get arguments :compatibility-actions))
               1)))))))
 
+(defun emacsvox-agent-shell-test--mark-words ()
+  "Apply current speech marks to words in a rendered answer."
+  (save-excursion
+    (let ((inhibit-read-only t))
+      (pcase-dolist (`(,word ,key ,value)
+                     '(("Pears" secret t) ("Muted" personality inaudible)
+                       ("Mask" emacsvox-aural--password-source concealed)
+                       ("Fern" invisible t)))
+        (goto-char (point-min))
+        (while (search-forward word nil t)
+          (let ((start (- (point) (length word))))
+            (if (eq value 'concealed)
+                (put-text-property start (point) key value)
+              (overlay-put (make-overlay start (point)) key value))))))))
+
+(ert-deftest emacsvox-agent-shell-block-previews-protect-current-labels-and-bodies ()
+  "Keep protected words out of full and shortened navigation records."
+  (require 'emacsvox-test-speech)
+  (dolist (type '(agent-response user-prompt tool-call heading))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "start\n")
+        (let ((words "Apple Pears Muted Mask Fern Lime"))
+          (pcase type
+            ('heading (insert "# " words "\n") (agent-shell-markdown-replace-markup))
+            ('user-prompt
+             (insert (propertize "Agent> " 'font-lock-face 'agent-shell-prompt)
+                     words (propertize "\n" 'shell-maker--marker t)))
+            ('agent-response
+             (agent-shell-ui-update-fragment
+              (agent-shell-ui-make-fragment-model
+               :namespace-id "turn" :block-id "1-agent_message_chunk" :body words)
+              :navigation 'never :expanded t))
+            ('tool-call
+             (agent-shell-ui-update-fragment
+              (agent-shell-ui-make-fragment-model
+               :namespace-id "turn" :block-id "tool-1" :label-left "completed"
+               :label-right words :group-id "activity" :group-label "Activity"
+               :body "Public body")
+              :navigation 'never :expanded t))))
+        (setq major-mode 'agent-shell-mode)
+        (emacsvox-agent-shell-test--mark-words)
+        (cl-letf (((symbol-function 'set-transient-map) #'ignore)
+                  ((symbol-function 'emacsvox-agent-shell--read-block-type)
+                   (lambda (&rest _) type)))
+          (dolist (emacsvox-agent-shell-block-navigation-max-characters '(nil 22))
+            (goto-char (point-min))
+            (let* ((voice-lock-mode t)
+                   (out (emacsvox-test--command-output
+                         #'emacsvox-agent-shell-next-block-of-type))
+                   (wire (car out)))
+              (emacsvox-test--check-live-only out "Pears")
+              (should (string-search "Apple" wire))
+              (should-not (string-match-p "Muted\\|Mask\\|Fern" wire))
+              (if (and emacsvox-agent-shell-block-navigation-max-characters
+                       (not (eq type 'tool-call)))
+                  (should (string-search "truncated" wire))
+                (should (string-search "hidden password" wire))
+                (should (string-search "Lime" wire))))))))))
+
 (ert-deftest emacsvox-agent-shell-block-jumps-bound-body-previews ()
   "Semantic navigation should bound large bodies at the configured limit."
   (with-temp-buffer
@@ -7779,16 +7840,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                          agent-shell-viewport-view-mode-map))
         (emacsvox-agent-shell--table-navigation-setup)
         (let ((voice-lock-mode t) (emacsvox-folded-content-feedback 'both))
-          (pcase-dolist (`(,word ,key ,value)
-                         '(("Pears" secret t) ("Muted" personality inaudible)
-                           ("Mask" emacsvox-aural--password-source concealed)
-                           ("Fern" invisible t)))
-            (goto-char (point-min))
-            (while (search-forward word nil t)
-              (let ((start (- (point) (length word))))
-                (if (eq value 'concealed)
-                    (put-text-property start (point) key value)
-                  (overlay-put (make-overlay start (point)) key value)))))
+          (emacsvox-agent-shell-test--mark-words)
           (goto-char (point-min))
           (search-forward "Apple")
           (emacsvox-agent-shell-test--capture-events
