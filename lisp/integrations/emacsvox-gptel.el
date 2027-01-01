@@ -89,12 +89,30 @@
                  (gptel-backend-name gptel-backend)
                "LLM")))))
 
-(defun emacsvox--advice-gptel-abort-after (&rest _)
-  "Announce that request was aborted."
-  (when (ems-interactive-p 'gptel-abort)
-    (tts-stop 'all)
-    (emacsvox-icon 'close-object)
-    (tts-speak "Aborted LLM request")))
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-gptel--incomplete nil
+  "Non-nil while GPTel runs response hooks for an interrupted request.")
+
+(defun emacsvox-gptel--interrupt (original &rest arguments)
+  "Let ORIGINAL finish with ARGUMENTS without announcing a partial reply."
+  (let ((emacsvox-gptel--incomplete t))
+    (apply original arguments)))
+
+(defun emacsvox--advice-gptel-abort-around (original &rest arguments)
+  "Confirm an interactive abort when ORIGINAL stops a request with ARGUMENTS."
+  (if (not (ems-interactive-p 'gptel-abort))
+      (apply original arguments)
+    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args text)
+              (or (equal (car args) "Stopped gptel request in buffer %S")
+                  (and outer (funcall outer args text)))))
+           (result (apply original arguments)))
+      (when result
+        (tts-stop 'all)
+        (emacsvox-icon 'close-object)
+        (tts-speak "Aborted LLM request"))
+      result)))
 
 (defun emacsvox--advice-gptel-menu-after (&rest _)
   "Announce gptel menu and current model."
@@ -108,7 +126,9 @@
 
 (defconst emacsvox-gptel--advice
   '((gptel-send :after emacsvox--advice-gptel-send-after)
-    (gptel-abort :after emacsvox--advice-gptel-abort-after)
+    (gptel-abort :around emacsvox--advice-gptel-abort-around)
+    (gptel--handle-error :around emacsvox-gptel--interrupt)
+    (gptel--handle-abort :around emacsvox-gptel--interrupt)
     (gptel-menu :after emacsvox--advice-gptel-menu-after))
   "Current GPTel targets and their native advice functions.")
 
@@ -153,7 +173,8 @@
 
 (defun emacsvox-gptel-post-response (start end)
   "Announce completion and speak response between START and END."
-  (when-let* ((text (emacsvox-gptel--response-text start end)))
+  (when-let* (((not emacsvox-gptel--incomplete))
+              (text (emacsvox-gptel--response-text start end)))
     ;; Insertions at either boundary belong to the surrounding conversation.
     (setq emacsvox-gptel--last-response-start (copy-marker start t)
           emacsvox-gptel--last-response-end (copy-marker end nil)

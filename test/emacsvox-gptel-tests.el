@@ -132,5 +132,47 @@
             (should-not (string-match-p "Draft\\|Unrelated\\|question" (read-answer))))))
       (should-not (string-match-p "Apple\\|Pears\\|Draft" (read-answer))))))
 
+(ert-deftest emacsvox-gptel-cancel-and-error-preserve-the-last-answer ()
+  "A partial answer can reach the same hook as a completed response."
+  (require 'gptel-openai)
+  (dolist (case '(missing abort error))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "Apple\nPartial")
+        (let* ((gptel--known-backends nil)
+               (gptel-backend (gptel-make-openai "Example" :host "example.invalid"))
+               (emacsvox-speak-messages t) (inhibit-message nil)
+               (emacsvox-gptel--last-response-buffer (current-buffer))
+               (emacsvox-gptel--last-response-start (copy-marker 1 t))
+               (emacsvox-gptel--last-response-end (copy-marker 6))
+               (info (list :buffer (current-buffer) :position (copy-marker 7)
+                           :tracking-marker (point-marker) :status "503" :error "Unavailable"))
+               (fsm (gptel-make-fsm :info info :handlers gptel-send--handlers))
+               cancelled ran spoke
+               (gptel--request-alist
+                (unless (eq case 'missing)
+                  (list (cons 'test (cons fsm (lambda () (setq cancelled t)))))))
+               (gptel-post-response-functions
+                (list #'emacsvox-gptel-post-response
+                      (lambda (&rest _) (setq ran t)))))
+          (cl-letf (((symbol-function 'emacsvox-pip) (lambda (text) (setq spoke text))))
+            (let* ((out (emacsvox-test--command-output
+                         (if (eq case 'error)
+                             (lambda () (interactive) (gptel--handle-error fsm))
+                           #'gptel-abort)))
+                   (wire (car out)))
+              (should (eq cancelled (eq case 'abort)))
+              (should (eq ran (not (eq case 'missing))))
+              (should-not spoke)
+              (should-not (string-match-p "task-done\\|Stopped gptel" wire))
+              (if cancelled
+                  (should (string-search "Aborted LLM request" wire))
+                (should-not (string-search "Aborted" wire)))
+              (let ((review (car (emacsvox-test--command-output
+                                  #'emacsvox-gptel-speak-response))))
+                (should (string-search "Apple" review))
+                (should-not (string-search "Partial" review))))))))))
+
 (provide 'emacsvox-gptel-tests)
 ;;; emacsvox-gptel-tests.el ends here
