@@ -568,6 +568,7 @@ copied once, when the turn completes or the out-of-turn debounce timer fires."
     (clrhash emacsvox-agent-shell--setting-warning-cache))
   (setq emacsvox-agent-shell--response-turn-active-p nil
         emacsvox-agent-shell--last-completed-answer nil
+        emacsvox-agent-shell--answer-sources nil
         emacsvox-agent-shell--latest-turn-outcome nil
         emacsvox-agent-shell--setting-warning-cache nil)
   (emacsvox-agent-shell--out-of-turn-cleanup))
@@ -937,11 +938,13 @@ status and terminal-output history so late updates remain deduplicated."
        (emacsvox-agent-shell--out-of-turn-cleanup)
        (setq emacsvox-agent-shell--response-turn-active-p nil
              emacsvox-agent-shell--last-completed-answer nil
+             emacsvox-agent-shell--answer-sources nil
              emacsvox-agent-shell--latest-turn-outcome nil))
       ('session-restored
        (emacsvox-agent-shell--cancel-pending-speech)
        (emacsvox-agent-shell--out-of-turn-cleanup)
        (setq emacsvox-agent-shell--response-turn-active-p nil
+             emacsvox-agent-shell--answer-sources nil
              emacsvox-agent-shell--last-completed-answer
              (emacsvox-agent-shell--rendered-latest-agent-answer)
              emacsvox-agent-shell--latest-turn-outcome
@@ -1042,7 +1045,7 @@ hides part of it.  Widen only for this snapshot, never for delivery."
 Clear the stored bodies after taking their final rendered snapshots."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
-      (let (blocks answer-bodies outside)
+      (let (blocks answer-bodies sources outside)
         (unwind-protect
             (dolist (id qualified-ids)
               (let* ((pair (and (hash-table-p emacsvox-agent-shell--pending-section-markers)
@@ -1053,10 +1056,14 @@ Clear the stored bodies after taking their final rendered snapshots."
                              (or (< (car pair) (point-min)) (> (cdr pair) (point-max))))
                     (setq outside t))
                   (when (eq (cdr block) 'agent-message)
+                    (push (emacsvox-agent-shell--answer-source (car pair) (car block))
+                          sources)
                     (push (car block) answer-bodies))
                   (push block blocks))))
           (emacsvox-agent-shell--cancel-pending-speech))
         (let ((answer (and answer-bodies (string-join (nreverse answer-bodies) "\n"))))
+          (when answer
+            (setq emacsvox-agent-shell--answer-sources (cons answer (nreverse sources))))
           (unless outside
             (emacsvox-agent-shell--speak-rendered-blocks (nreverse blocks) answer))
           answer)))))

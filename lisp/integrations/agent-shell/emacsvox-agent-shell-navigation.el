@@ -192,6 +192,53 @@ When ACCEPT-KEY is non-nil, let it accept the default on empty input."
            (assoc-string
             selection emacsvox-agent-shell--block-type-choices t)))))
 
+(defvar-local emacsvox-agent-shell--answer-sources nil
+  "Completed answer and locations of its rendered parts in this session.")
+
+(defun emacsvox-agent-shell--answer-source (start body)
+  "Locate trimmed BODY at START for later checks of its speech marks.
+Keep a marker and a digest so that edits or a different turn at the
+same location cannot substitute new text for the completed reply."
+  (let ((size (length body)))
+    (or (when (and (markerp start) (eq (marker-buffer start) (current-buffer)))
+          (save-restriction
+            (widen)
+            (save-excursion
+              (goto-char start)
+              (skip-chars-forward " \t\r\n")
+              (when (<= (+ (point) size) (point-max))
+                (list size (copy-marker (point) t)
+                      (secure-hash 'sha256 (current-buffer) (point) (+ (point) size)))))))
+        (list size))))
+
+(defun emacsvox-agent-shell--review-answer (answer)
+  "Read ANSWER with current marks on parts still present in the shell.
+Keep the completed snapshot for an edited or removed section.  Only
+the original response is eligible, even during another turn."
+  (if (not (and answer (eq answer (car emacsvox-agent-shell--answer-sources))))
+      answer
+    (save-restriction
+      (widen)
+      (let ((offset 0) pieces)
+        (dolist (source (cdr emacsvox-agent-shell--answer-sources))
+          (let* ((size (car source))
+                 (marker (cadr source))
+                 (start (and marker (eq (marker-buffer marker) (current-buffer))
+                             (marker-position marker)))
+                 (end (and start (+ start size))))
+            (push (if (and end (<= end (point-max))
+                           (equal (nth 2 source)
+                                  (secure-hash 'sha256 (current-buffer) start end)))
+                      (emacsvox-aural-source-substring start end)
+                    (substring answer offset (+ offset size)))
+                  pieces)
+            (setq offset (+ offset size 1))))
+        ;; Keep the last checked protection if the transcript is later cleared.
+        (setq emacsvox-agent-shell--last-completed-answer
+              (string-join (nreverse pieces) "\n"))
+        (setcar emacsvox-agent-shell--answer-sources
+                emacsvox-agent-shell--last-completed-answer)))))
+
 (defun emacsvox-agent-shell--rendered-latest-agent-answer ()
   "Return the latest rendered answer from the current Agent Shell buffer."
   ;; Reading history preserves point and avoids interactive prompt feedback.
@@ -221,7 +268,8 @@ When ACCEPT-KEY is non-nil, let it accept the default on empty input."
                               (rendered (emacsvox-agent-shell--rendered-latest-agent-answer)))
                     (setq emacsvox-agent-shell--latest-turn-outcome 'completed
                           emacsvox-agent-shell--last-completed-answer rendered)))))
-        (list :answer answer :in-progress in-progress)))))
+        (list :answer (emacsvox-agent-shell--review-answer answer)
+              :in-progress in-progress)))))
 
 (defun emacsvox-agent-shell--latest-agent-answer ()
   "Return the latest completed answer for the current Agent Shell session."

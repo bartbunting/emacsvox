@@ -12066,6 +12066,47 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (should-not (marker-buffer (car pair)))
         (should-not (marker-buffer (cdr pair)))))))
 
+(ert-deftest emacsvox-agent-shell-response-checks-marks-changed-after-completion ()
+  "Keep both completed fragments distinct from the next turn and the draft."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (emacsvox-agent-shell-test--with-current-session
+      (switch-to-buffer (current-buffer))
+      (let ((emacsvox-agent-shell-signal-processing nil)
+            (voice-lock-mode t)
+            (inhibit-read-only t))
+        (agent-shell--emit-event :event 'input-submitted)
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "one" :block-id "1-agent_message_chunk"
+         :body "  **Apple** Pears Muted Mask Fern Lime. ")
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "one" :block-id "2-agent_message_chunk" :body "Pears again.")
+        (emacsvox-agent-shell-test--capture-events
+          (agent-shell--emit-event :event 'turn-complete :data '((:stop-reason . "end_turn"))))
+        (agent-shell--emit-event :event 'input-submitted)
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "two" :block-id "1-agent_message_chunk" :body "Unfinished")
+        (emacsvox-agent-shell-test--mark-words)
+        (let ((start (point)))
+          (dolist (command '(emacsvox-agent-shell-speak-response-overview
+                             emacsvox-agent-shell-speak-last-response))
+            (let ((wire (emacsvox-agent-shell-test--check-response-marks command)))
+              (should-not (string-search "Unfinished" wire))
+              (when (eq command 'emacsvox-agent-shell-speak-last-response)
+                (should (string-search "again" wire))))
+            (should (= (point) start))))
+        (agent-shell--emit-event :event 'turn-complete :data '((:stop-reason . "cancelled")))
+        (goto-char (point-min))
+        (search-forward "again")
+        (replace-match "Draft" t t)
+        (let ((wire (emacsvox-agent-shell-test--check-response-marks
+                     #'emacsvox-agent-shell-speak-last-response)))
+          (should (string-search "again" wire))
+          (should-not (string-match-p "Draft\\|Unfinished" wire)))
+        (erase-buffer)
+        (emacsvox-agent-shell-test--check-response-marks
+         #'emacsvox-agent-shell-speak-response-overview)))))
+
 (ert-deftest emacsvox-agent-shell-tool-only-turn-after-cancellation ()
   "A successful tool call cannot turn earlier partial text into an answer."
   (dolist (previous '(nil "Previous answer"))
