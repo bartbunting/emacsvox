@@ -49,7 +49,8 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][group 3]] with URL templates, web searches, libraries and feeds.
+1. Continue [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][group 3]] with Google, Websearch, maps, libraries and feeds.
+   Check [[*Search terms and result links][search terms]], [[*Opening a URL template][URL templates]] and [[*Exporting to an open file][export conflicts]].
    Check [[*Reading filtered pages][web filters]] and [[*DAISY contents, chapters and page ranges][DAISY chapters and ranges]].
    Listen to [[*EWW page lists and saved pages][EWW lists]], [[*Form controls and links][controls and links]], [[*Reading marks in EWW][reading marks]] and [[*Transforming a page or selection][XML previews]].
    Listen to [[*Reading mu4e headers and messages][mu4e]], [[*Marking a message from a linked view][marks]], [[*Moving in mu4e and folding threads][folding and scrolling]],
@@ -104,7 +105,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    cancel a mark and warn if the displayed message is missing
    from the linked list. Reject line breaks and null characters
    in Gmail queries. Stop web and XML previews and explain a
-   missing tool or failed transformation.
+   missing tool or failed transformation. Stop exports and explain
+   when a visiting buffer has unsaved edits or its file changed on
+   disk. Speak interactive counts once. Leave calls from Lisp silent.
    Confirm new announcements, voices, tones, icons
    and rule fields outside that scope.
 2. Return to [[*Flashcard checks to finish][Org SRS]] and listen to [[*Orgalist in text and mail][Orgalist]] in drafts.
@@ -7530,12 +7533,77 @@ The graphical web and reading checks passed in fresh Emacs 30.2
 and 31 processes. One check for a newer DOM helper applies only
 to 31. All 256 checks also passed with the compiled modules on 31.
 
-The three web count commands returned their numbers silently on
-both versions. The debug toggle =e k= changes a flag that the
+On a page with one table inside another, =e C-t= should say
+“2 tables” and =e C-x= should say “1 nested table”. Use =e C-f=
+with an XPath that matches nothing. You should hear “0 matches”.
+Each count is spoken once. Lisp callers receive the number
+silently. Check the same selection in a raw byte buffer. Converting
+multibyte text previously removed bytes after the selection.
+(=54ad21fdb=, =c67d39ccf=)
+
+The debug toggle =e k= changes a flag that the
 renderer does not read. EWW already keeps the transformed source.
 In stock Emacs, =V= can replace a draft named =*eww-source*=.
 Undo restored the synthetic draft in both versions. Avoid that
 name for drafts.
+
+** Search terms and result links
+
+Try an accented term, Japanese text, a space and a literal plus
+sign in the same search. Completion and submission should agree.
+Check both a YouTube site search and EMPV's own search. EMPV
+accepts the original terms. OpenStreetMap should encode an address
+once and handle an empty list. Paste a marked term and use TAB.
+The visible words should stay out of saved feedback even after
+completion. (=fef40e73f=, =7bfb3f234=, =cb024f4ee=, =96255037d=)
+
+In EWW, copy a Google result with its own query and fragment.
+The old decoder kept some redirect parameters and returned raw
+bytes for non-ASCII text. Check the destination, the copied URL
+and its speech marks separately. In both Emacs versions, 892
+combinations of text, redirect suffix and mark position preserved
+the destination and its protection. (=39bc69dcc=)
+
+** Opening a URL template
+
+Start two requests, finish the second first and follow a redirect
+on the first. Each result should get only its own actions. Check Back,
+an interrupted reload and a failed fetch. The following page should
+have no leftover actions. Punctuation in one prompt should not
+create another parameter. Loading templates once ran the CNBC
+filter in the current buffer. Now it runs only on the quote page.
+Yahoo Finance uses the usual second-level heading command.
+(=6a6f97ed7=, =c704d5804=, =c3171b8e4=)
+
+Try shortening a link at point in a disposable draft. A failed
+request or empty response should keep both the original and the
+previous clipboard entry. In a read-only buffer a successful
+shortening copies the new link and leaves the original in place.
+Undo should restore an edited link in one step. In a web input buffer, finish
+with =C-c C-c= or cancel with =C-]=. A nested request should preserve
+the first one and leave similarly named drafts alone. Test failed
+downloads and XML previews with text outside the region. Escape and
+unescape should affect only the selected text.
+(=db522408a=, =b2a3072db=, =9aa9e17fc=, =048facd40=)
+
+** Exporting to an open file
+
+Saving URL templates could close the destination and discard
+unsaved edits. Saving map locations could overwrite them. Both now
+use the settings writer. Check with an open draft, a deleted or
+replaced file and a same-length edit with the original timestamp.
+The warning should explain the conflict. Both copies, point,
+narrowing and undo history should survive. This also covers the
+file clipboard, reading marks, feed archives, table and column
+filters and an open EPUB shelf copy. EWW's own bookmarks use a
+separate writer. (=4fd69339f=, =6f1740566=, =51b96c9a1=)
+
+Repeat with a current file, including one visited through a
+symbolic link. The editor should stay open and Undo should recover
+the prior contents. Both versions reloaded all 66 bundled templates
+and a saved location with non-ASCII text. The 355 graphical checks
+on Emacs 31 passed with current byte-code. Try a real template
+separately. The local checks did not contact the services.
 
 ** Copying a link
 
@@ -7647,6 +7715,13 @@ one feed with its own speech rate and punctuation. Only that feed
 should use those settings. Back should restore the page's feed style.
 A delayed EWW reader should use the converted page just once and
 release its temporary file. (=6c252c612=)
+
+Start two reloads of the same feed. Let the first response arrive
+last, then try again after leaving or closing the original page.
+Only the current result should replace the feed and read its
+opening. A failed conversion should leave the original available.
+Check a local feed and a response with HTTP headers, accents and
+Japanese text. (=0ae196d14=)
 
 ** Webspace lists
 
