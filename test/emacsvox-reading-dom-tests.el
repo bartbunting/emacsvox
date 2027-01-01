@@ -1682,5 +1682,43 @@
           (when (and (buffer-live-p buffer) (not (memq buffer before))) (kill-buffer buffer)))
         (delete-directory directory t)))))
 
+(ert-deftest emacsvox-xslt-entities-stay-inside-the-selection ()
+  "Each entity shrinks without bringing the following text into range."
+  (dolist (backward '(nil t))
+    (with-temp-buffer
+      (insert "&lt;")
+      (let ((start (point)) end)
+        (insert "&lt;&lt;&gt;&AMP;&amp;lt;")
+        (setq end (point))
+        (insert "&gt;&amp;")
+        (emacsvox-xslt-unescape-charent (if backward end start) (if backward start end))
+        (should (equal "&lt;<<>&AMP;&lt;&gt;&amp;" (buffer-string)))))))
+
+(ert-deftest emacsvox-xslt-region-keeps-xml-names-and-rejects-malformed-input ()
+  "Read case-sensitive XML and namespaces as in the file preview."
+  (skip-unless (and emacsvox-xslt (executable-find emacsvox-xslt)))
+  (ert-with-temp-directory directory
+    (let ((style (expand-file-name "read.xsl" directory))
+          (file (expand-file-name "fruit.xml" directory))
+          (xml (concat "<Fruit xmlns:w='urn:fruit'><Name fruitID='A'>Pears</Name>"
+                       "<w:Name>Été</w:Name></Fruit>"))
+          previews)
+      (with-temp-file style
+        (insert "<xsl:stylesheet version='1.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'"
+                " xmlns:w='urn:fruit'><xsl:output method='text'/><xsl:template match='/'>"
+                "Fruit <xsl:value-of select='/Fruit/Name'/>|<xsl:value-of select='/Fruit/w:Name'/>"
+                "|<xsl:value-of select='/Fruit/Name/@fruitID'/></xsl:template></xsl:stylesheet>"))
+      (with-temp-file file (insert xml))
+      (cl-letf (((symbol-function 'browse-url-of-buffer)
+                 (lambda () (push (buffer-string) previews))))
+        (emacsvox-xslt-view-file style file)
+        (with-temp-buffer
+          (insert "Before" xml "After")
+          (emacsvox-xslt-view-region style (- (point-max) 5) 7))
+        (with-temp-buffer
+          (insert "<Fruit><Name>Partial</Fruit>")
+          (should-error (emacsvox-xslt-view-region style 1 (point-max)) :type 'user-error))
+        (should (equal previews '("Fruit Pears|Été|A" "Fruit Pears|Été|A")))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here

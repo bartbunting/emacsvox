@@ -323,14 +323,15 @@ and return the results in a newly created buffer. "
 
 (defun emacsvox-xslt-unescape-charent (start end)
   "Clean up charents in XML."
-  
-  (cl-loop for entry in emacsvox-xslt-charent-alist
-           do
-           (let ((entity (car  entry))
-                 (replacement (cdr entry)))
-             (goto-char start)
-             (while (search-forward entity end t)
-               (replace-match replacement nil t)))))
+  (save-excursion
+    (save-restriction
+      ;; The accessible end follows the text as each entity shrinks.
+      (narrow-to-region start end)
+      (let ((case-fold-search nil))
+        (pcase-dolist (`(,entity . ,replacement) emacsvox-xslt-charent-alist)
+          (goto-char (point-min))
+          (while (search-forward entity nil t)
+            (replace-match replacement t t)))))))
 
 ;;;  interactive commands:
 
@@ -425,7 +426,9 @@ Read the local preview before its temporary file goes away."
     current-prefix-arg))
   ;; The transform replaces its input.  Keep it and the browser's
   ;; temporary file separate from the document being edited.
-  (let ((text (buffer-substring-no-properties start end)))
+  (let ((text (buffer-substring-no-properties start end))
+        ;; The HTML parser folds tag names and accepts malformed XML.
+        (emacsvox-xslt-options "--nonet --novalid --encoding utf-8"))
     (with-temp-buffer
       (insert text)
       (emacsvox-xslt-region style (point-min) (point-max) nil t)
