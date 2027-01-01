@@ -423,6 +423,29 @@ REPORT receives the change count and the old and new values."
                            (t (if deadline "No deadline" "Not scheduled")))
                      (and (> changed 0) 'planning-changed)))))))))
 
+(defun emacsvox-org--agenda-entry-time (_heading)
+  "Read the timestamp or range at the row's date marker.
+A heading may have several entries.  Its marker alone cannot identify
+the date being edited."
+  (when-let* ((entry (org-get-at-bol 'org-marker)) ((marker-buffer entry)))
+    (org-with-point-at entry
+      (save-match-data
+        (when (or (org-at-date-range-p t) (org-at-timestamp-p 'lax))
+          (emacsvox-org--agenda-source-text (match-beginning 0) (match-end 0)))))))
+
+(defun emacsvox-org--agenda-adjust-time (command original arguments)
+  "Use the new source date after COMMAND runs ORIGINAL with ARGUMENTS.
+The agenda row can still show the original time until the next refresh."
+  (let ((org-agenda-loop-over-headlines-in-active-region
+         (and (eq command 'org-agenda-date-prompt)
+              org-agenda-loop-over-headlines-in-active-region)))
+    (emacsvox-org--agenda-edit
+     command original arguments #'emacsvox-org--agenda-entry-time 'planning-changed
+     (lambda (count) (format "%d date%s changed" count (if (= count 1) "" "s")))
+     (lambda (changed _before after)
+       (when after
+         (emacsvox-org--present-agenda-task after (and (> changed 0) 'planning-changed)))))))
+
 ;;; Interactive agenda edits
 
 (defun emacsvox-org--agenda-todo-command (target original arguments)

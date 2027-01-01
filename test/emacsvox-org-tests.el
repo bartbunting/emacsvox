@@ -815,6 +815,9 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   '(org-agenda-todo org-agenda-todo-nextset org-agenda-todo-previousset
     org-agenda-priority org-agenda-priority-up org-agenda-priority-down
     org-agenda-do-date-earlier org-agenda-do-date-later
+    org-agenda-date-earlier org-agenda-date-later org-agenda-date-prompt
+    org-agenda-date-earlier-hours org-agenda-date-later-hours
+    org-agenda-date-earlier-minutes org-agenda-date-later-minutes
     org-agenda-schedule org-agenda-deadline
     org-agenda-set-tags org-agenda-set-effort org-agenda-set-property
     org-agenda-toggle-archive-tag
@@ -840,7 +843,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-agenda-manipulate-query-subtract
     org-agenda-manipulate-query-subtract-re
     org-agenda-earlier org-agenda-later org-agenda-goto-date
-    org-agenda-date-prompt org-agenda-day-view org-agenda-week-view
+    org-agenda-day-view org-agenda-week-view
     org-agenda-year-view org-agenda-view-mode-dispatch
     org-agenda-toggle-deadlines org-agenda-toggle-diary
     org-agenda-toggle-time-grid org-agenda-dim-blocked-tasks
@@ -6896,6 +6899,66 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (should (equal (buffer-string) "<2027-01-01 Fri>--<2027-01-19 Tue>"))
           (emacsvox-test--check-live-only out "2027-01-19")
           (should-not (string-search "2027-01-01" (car out))))))))
+
+(ert-deftest emacsvox-org-agenda-date-adjustments-follow-the-selected-occurrence ()
+  "Read the second occurrence's edited date, even when the row shows an old time."
+  (emacsvox-test--org-with-tasks
+   nil
+   (lambda (source)
+     (let ((org-agenda-use-time-grid nil) (org-time-stamp-rounding-minutes '(0 5))
+           (org-agenda-move-date-from-past-immediately-to-today nil)
+           (emacsvox-speak-messages t) (last-command nil))
+       (org-agenda-list nil "2027-01-02" 3)
+       (goto-char 1)
+       (search-forward "Apples" nil nil 2)
+       (beginning-of-line)
+       (with-current-buffer source
+         (goto-char 1)
+         (dolist (word '("Apples" "2027-01-03"))
+           (search-forward word)
+           (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)))
+       (cl-letf (((symbol-function 'org-read-date)
+                  (lambda (&rest _) (encode-time 0 0 0 19 1 2027))))
+         (dolist (step '((org-agenda-do-date-later (4) "19:30")
+                         (org-agenda-do-date-later (16) "19:35")
+                         (org-agenda-date-earlier-hours nil "18:35")
+                         (org-agenda-date-earlier-minutes nil "18:30")
+                         (org-agenda-date-later nil "2027-01-04")
+                         (org-agenda-do-date-earlier nil "2027-01-03")
+                         (org-agenda-date-later 0 "2027-01-03")
+                         (org-agenda-date-prompt nil "2027-01-19")))
+           (let* ((out (emacsvox-test--command-output (car step) (cadr step)))
+                  (wire (car out)))
+             (should (length= (cadr out) 1))
+             (emacsvox-test--check-live-only out "Apples")
+             (emacsvox-test--check-live-only out (nth 2 step))
+             (should-not (string-search "09:30" wire))
+             (should (eq (not (string-search "/button." wire)) (eq (cadr step) 0)))
+             (with-current-buffer source
+               (goto-char 1)
+               (should (search-forward "<2027-01-02 Sat 09:30>" nil t))
+               (should (search-forward (nth 2 step) nil t))))))))
+   "* TODO Apples\n<2027-01-02 Sat 09:30>\n<2027-01-03 Sun 18:30>\n"))
+
+(ert-deftest emacsvox-org-agenda-date-range-reads-both-ends ()
+  "Read both new dates, keeping protection on the marked end only."
+  (emacsvox-test--org-with-tasks
+   nil
+   (lambda (source)
+     (let ((org-agenda-use-time-grid nil) (org-agenda-move-date-from-past-immediately-to-today nil))
+       (org-agenda-list nil "2027-01-02" 3)
+       (goto-char 1)
+       (search-forward "Apples")
+       (with-current-buffer source
+         (goto-char 1)
+         (search-forward "2027-01-02")
+         (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+       (let ((out (emacsvox-test--command-output #'org-agenda-do-date-later)))
+         (should (length= (cadr out) 1))
+         (emacsvox-test--check-live-only out "2027-01-03")
+         (should (string-search "2027-01-05" (car out)))
+         (should (string-search "2027-01-05" (nth 2 out))))))
+   "* TODO Apples\n<2027-01-02 Sat 09:30>--<2027-01-04 Mon 12:00>\n"))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

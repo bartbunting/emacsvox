@@ -678,6 +678,15 @@ Before doing so, re-align the table if necessary."
             #'emacsvox--advice-org-agenda-set-tags-around '((name . emacsvox)))
 
 (emacsvox-org--advise :around emacsvox-org--agenda-edit-command
+  (org-agenda-do-date-earlier emacsvox-org--agenda-adjust-time)
+  (org-agenda-do-date-later emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-earlier emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-later emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-earlier-hours emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-later-hours emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-earlier-minutes emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-later-minutes emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-prompt emacsvox-org--agenda-adjust-time)
   (org-agenda-kill emacsvox-org--agenda-delete)
   (org-agenda-toggle-archive-tag emacsvox-org--agenda-archive-tag)
   (org-agenda-set-effort emacsvox-org--agenda-property)
@@ -686,8 +695,6 @@ Before doing so, re-align the table if necessary."
 ;; Report changes to the current entry.
 
 (emacsvox-org--advise :around emacsvox-org--agenda-change
-  (org-agenda-do-date-earlier planning-changed button)
-  (org-agenda-do-date-later planning-changed button)
   (org-agenda-drag-line-forward agenda-entry-reordered button)
   (org-agenda-drag-line-backward agenda-entry-reordered button)
   (org-agenda-clock-in agenda-clock-changed button)
@@ -741,8 +748,6 @@ Before doing so, re-align the table if necessary."
                     "Later agenda view")
   (org-agenda-goto-date agenda-view-changed large-movement
                         "Agenda date changed")
-  (org-agenda-date-prompt agenda-view-changed large-movement
-                          "Agenda date changed")
   (org-agenda-day-view agenda-view-changed large-movement
                        "Agenda day view")
   (org-agenda-week-view agenda-view-changed large-movement
