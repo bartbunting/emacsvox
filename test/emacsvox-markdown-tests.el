@@ -3672,5 +3672,40 @@
          (insert-file-contents preview)
          (should (equal (buffer-string) "Viewer edits\n")))))))
 
+(ert-deftest emacsvox-markdown-export-keeps-source-speech-marks-on-save ()
+  "Automatic source saves retain secret and muted spans through reinsertion."
+  (dolist (evaporate '(nil t))
+    (emacsvox-markdown-test--export
+     (lambda (_file _target)
+       (goto-char (point-max))
+       (insert "Public PrivateWord Mute After\n")
+       (let* ((line (progn (forward-line -1) (point)))
+              (secret (make-overlay (+ line 7) (+ line 18)))
+              (mute (make-overlay (+ line 19) (+ line 23)))
+              (voice-lock-mode t)
+              (source buffer-file-name)
+              (before (buffer-substring-no-properties (point-min) (point-max)))
+              saved)
+         (overlay-put secret 'secret t)
+         (overlay-put mute 'personality 'inaudible)
+         (when evaporate
+           (overlay-put secret 'evaporate t)
+           (overlay-put mute 'evaporate t))
+         (add-hook 'before-save-hook
+                   (lambda () (setq saved (overlay-end secret))) nil t)
+         (markdown-export)
+         (should-not (buffer-modified-p))
+         (should (equal before (with-temp-buffer
+                                 (insert-file-contents source)
+                                 (buffer-string))))
+         (should (equal saved (+ line 18)))
+         (should (= (point) line))
+         (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+           (emacsvox-markdown-test--check-mask out)
+           (should-not (string-search "Mute" (car out))))
+         (delete-overlay secret)
+         (delete-overlay mute)
+         (should-not (emacsvox-aural--word-protection (+ line 7) (+ line 18))))))))
+
 (provide 'emacsvox-markdown-tests)
 ;;; emacsvox-markdown-tests.el ends here

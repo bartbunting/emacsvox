@@ -1463,29 +1463,36 @@ The context command delegates to the same reference and footnote commands."
 (defvar emacsvox-markdown--cutting nil
   "Non-nil when a nested footnote cut still needs its own change group.")
 
+(defun emacsvox-markdown--speech-overlays ()
+  "Remember speech and visibility marks that can collapse on deletion."
+  (cl-loop for ov in (overlays-in (point-min) (point-max))
+           when (or (overlay-get ov 'secret) (overlay-get ov 'personality)
+                    (overlay-get ov 'invisible))
+           collect (list ov (overlay-start ov) (overlay-end ov)
+                         (alist-get ov (bound-and-true-p emacsvox--secret-overlays)))))
+
+(defun emacsvox-markdown--restore-overlays (overlays)
+  "Restore OVERLAYS when the original text is back in place."
+  (pcase-dolist (`(,overlay ,start ,end ,token) overlays)
+    (unless (and (equal start (overlay-start overlay))
+                 (equal end (overlay-end overlay)))
+      (move-overlay overlay start end)
+      ;; An evaporating overlay gets a new identity on restoration.
+      (when token (emacsvox--refresh-overlay-secrets start end token)))))
+
 (defun emacsvox-markdown--protect-cut (original arguments)
   "Undo a refused or incomplete cut if ORIGINAL fails with ARGUMENTS."
   ;; Markdown deletes the marker before finding and deleting the
   ;; definition.  Undo alone can leave a collapsed speech overlay.
   (let ((origin (point))
-        (overlays
-         (cl-loop for ov in (overlays-in (point-min) (point-max))
-                  when (or (overlay-get ov 'secret) (overlay-get ov 'personality)
-                           (overlay-get ov 'invisible))
-                  collect (list ov (overlay-start ov) (overlay-end ov)
-                                (alist-get ov (bound-and-true-p emacsvox--secret-overlays)))))
+        (overlays (emacsvox-markdown--speech-overlays))
         done)
     (unwind-protect
         (prog1 (atomic-change-group (apply original arguments))
           (setq done t))
       (unless done
         (goto-char origin)
-        (pcase-dolist (`(,overlay ,start ,end ,token) overlays)
-          (unless (and (equal start (overlay-start overlay))
-                       (equal end (overlay-end overlay)))
-            (move-overlay overlay start end)
-            ;; An evaporating overlay gets a new identity on restoration.
-            (when token (emacsvox--refresh-overlay-secrets start end token))))))))
+        (emacsvox-markdown--restore-overlays overlays)))))
 
 (defun emacsvox-markdown--cut (target original arguments)
   "Confirm the text removed by interactive TARGET via ORIGINAL and ARGUMENTS."
@@ -1902,6 +1909,24 @@ ADDED distinguishes a new checkbox from a change to an existing one."
   (when-let* ((attributes (and file (file-attributes file))))
     (cons (expand-file-name file) (nthcdr 5 attributes))))
 
+(defun emacsvox-markdown--export (original file)
+  "Keep speech overlays through the source save by ORIGINAL for FILE."
+  (if-let* ((overlays (emacsvox-markdown--speech-overlays))
+            ((not (buffer-narrowed-p))))
+      ;; Markdown erases and reinserts the initial text before saving
+      ;; a modified source.  Restore marks before the save hooks run.
+      (let* ((source (current-buffer))
+             (text (buffer-substring-no-properties (point-min) (point-max)))
+             (restore (lambda (beg end old)
+                        (when (and overlays (zerop old) (eq source (current-buffer))
+                                   (= beg (point-min)) (= end (point-max))
+                                   (equal text (buffer-substring-no-properties beg end)))
+                          (emacsvox-markdown--restore-overlays overlays)
+                          (setq overlays nil))))
+             (after-change-functions (cons restore after-change-functions)))
+        (funcall original file))
+    (funcall original file)))
+
 (defun emacsvox--advice-markdown-export-around (original &optional output)
   "Check the HTML destination and announce an actual export by ORIGINAL."
   (let* ((file (or output (markdown-export-file-name ".html")))
@@ -1914,7 +1939,7 @@ ADDED distinguishes a new checkbox from a change to an existing one."
                              (emacsvox-markdown--output-state file))))
         (user-error "HTML destination changed on disk"))
       (emacsvox-markdown--check-output file))
-    (let ((result (funcall original file)))
+    (let ((result (emacsvox-markdown--export original file)))
       (when result
         (when (and live (equal (expand-file-name result) (car emacsvox-markdown--live-output)))
           (setq emacsvox-markdown--live-output (emacsvox-markdown--output-state result)))
