@@ -196,5 +196,122 @@
            (should-not (gethash 2 mu4e--mark-map))
            (mu4e-mark-unmark-all t)))))))
 
+(ert-deftest emacsvox-mu4e-header-marks-identify-target-before-destination ()
+  "Separate the pending action from navigation, including repeated marks."
+  (emacsvox-mu4e-test--with-headers
+   'full
+   (lambda ()
+     (setq-local mu4e-headers-leave-behavior 'ignore)
+     (save-excursion
+       (let ((inhibit-read-only t))
+         (search-forward "Pears")
+         (put-text-property (match-beginning 0) (point) 'secret t)))
+     (let* ((mu4e-headers-advance-after-mark t)
+            (out (emacsvox-test--command-output 'mu4e-headers-mark-for-delete))
+            (wire (car out)))
+       (should (= 1 (length (cadr out))))
+       (should (eq 'delete (car (gethash 1 mu4e--mark-map))))
+       (should (= 2 (plist-get (mu4e-message-at-point) :docid)))
+       (should (string-search "delete-object" wire))
+       (should (< (string-search "Marked for deletion Apples" wire)
+                  (string-search "Pears" wire)))
+       (emacsvox-test--check-live-only out "Pears")
+       ;; An unmarked row can still advance to another message.
+       (let ((moved (car (emacsvox-test--command-output 'mu4e-headers-mark-for-unmark))))
+         (should (string-search "Claire" moved))
+         (should (string-search "select-object" moved))
+         (should-not (string-search "deselect-object" moved)))
+       (goto-char (point-min))
+       (forward-line)
+       (let ((mu4e-headers-advance-after-mark nil))
+         (emacsvox-test--check-live-only
+          (emacsvox-test--command-output 'mu4e-headers-mark-for-flag) "Pears")
+         (should-not (cadr (emacsvox-test--command-output 'mu4e-headers-mark-for-flag)))
+         (let ((undo (emacsvox-test--command-output 'mu4e-headers-mark-for-unmark)))
+           (should (string-search "deselect-object" (car undo)))
+           (emacsvox-test--check-live-only undo "Pears")))
+       (mu4e-mark-unmark-all t)))))
+
+(ert-deftest emacsvox-mu4e-counts-only-changed-messages ()
+  "Count changed rows in a region and report a single change by name."
+  (emacsvox-mu4e-test--with-headers
+   'full
+   (lambda ()
+     (setq-local mu4e-headers-leave-behavior 'ignore)
+     (let ((mu4e-headers-advance-after-mark nil) (transient-mark-mode t))
+       (save-excursion (forward-line 2) (push-mark (point) t t))
+       (let ((mark-active t))
+         (let ((out (emacsvox-test--command-output 'mu4e-headers-mark-for-delete)))
+           (should (string-search "2 messages marked for deletion" (car out)))
+           (should (= 1 (length (cadr out))))
+           (should (= 2 (mu4e-mark-marks-num))))
+         (let ((mark-active nil))
+           (forward-line)
+           (mu4e-mark-set 'unmark)
+           (goto-char (point-min)))
+         (let ((wire (car (emacsvox-test--command-output 'mu4e-headers-mark-for-delete))))
+           (should (string-search "Pears" wire))
+           (should-not (string-search "Apples" wire))))
+       (mu4e-mark-unmark-all t)))))
+
+(ert-deftest emacsvox-mu4e-view-marks-and-execution-use-the-headers ()
+  "Report the affected message, then confirm a dispatched action once."
+  (emacsvox-mu4e-test--with-headers
+   'full
+   (lambda ()
+     (setq-local mu4e-headers-leave-behavior 'ignore)
+     (let* ((headers (current-buffer)) (first (mu4e-message-at-point))
+            (mu4e-headers-advance-after-mark t) (mu4e-split-view 'horizontal)
+            calls
+            (flag (copy-sequence (cdr (assq 'flag mu4e-marks))))
+            (action (lambda (docid &rest _) (push docid calls)))
+            (mu4e-marks (cons (cons 'flag (plist-put flag :action action)) mu4e-marks)))
+       (with-temp-buffer
+         (setq-local major-mode 'mu4e-view-mode
+                     mu4e-linked-headers-buffer headers mu4e--view-message first)
+         (switch-to-buffer (current-buffer))
+         (let ((out (emacsvox-test--command-output 'mu4e-view-mark-for-flag)))
+           (should (= 1 (length (cadr out))))
+           (should (< (string-search "Apples" (car out)) (string-search "Pears" (car out)))))
+         (cl-letf (((symbol-function 'y-or-n-p) (lambda (_) t)))
+           (let ((out (emacsvox-test--command-output 'mu4e-view-marked-execute)))
+             (should (equal calls '(1)))
+             (should (= 1 (length (cadr out))))
+             (should (string-search "Executed all marks" (car out))))))))))
+
+(ert-deftest emacsvox-mu4e-view-mark-keeps-header-privacy-in-both-buffers ()
+  "Keep displayed marks when the message and its row have different fields."
+  (emacsvox-mu4e-test--with-headers
+   'full
+   (lambda ()
+     (setq-local mu4e-headers-leave-behavior 'ignore)
+     (forward-line)
+     (let ((headers (current-buffer)) (msg (mu4e-message-at-point))
+           (mu4e-headers-advance-after-mark nil))
+       (save-excursion
+         (let ((inhibit-read-only t))
+           (search-forward "Bella")
+           (put-text-property (match-beginning 0) (point) 'secret t)
+           (search-forward "Mint")
+           (put-text-property (match-beginning 0) (point) 'personality 'inaudible)))
+       (with-temp-buffer
+         (insert "From: Bella Banana Sweetly <fruit@example.invalid>\nSubject: "
+                 (propertize "Red Pears Mint" 'personality 'voice-bolden)
+                 "\n\nBody.")
+         (save-excursion
+           (search-backward "Pears")
+           (put-text-property (point) (+ (point) 5) 'secret t))
+         (setq-local major-mode 'mu4e-view-mode voice-lock-mode t
+                     mu4e-linked-headers-buffer headers mu4e--view-message msg)
+         (switch-to-buffer (current-buffer))
+         (let ((out (emacsvox-test--command-output 'mu4e-view-mark-for-delete)))
+           (should-not (string-search "Mint" (car out)))
+           (emacsvox-test--check-live-only out "Pears")
+           (emacsvox-test--check-live-only out "Bella"))
+         (narrow-to-region (pos-bol) (point-max))
+         (emacsvox-test--check-live-only
+          (emacsvox-test--command-output 'mu4e-view-mark-for-flag) "Pears")
+         (with-current-buffer headers (mu4e-mark-unmark-all t)))))))
+
 (provide 'emacsvox-mu4e-tests)
 ;;; emacsvox-mu4e-tests.el ends here

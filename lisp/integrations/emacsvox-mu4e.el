@@ -95,6 +95,8 @@
 (defvar mu4e-headers-fields)
 (defvar mu4e-headers-precise-alignment)
 (defvar mu4e--mark-fringe-len)
+(defvar mu4e-header-info)
+(defvar emacsvox-mu4e--mark-origin nil)
 
 (defun emacsvox-mu4e--header-column (fields)
   "Return the displayed bounds of the first of FIELDS on this header.
@@ -123,11 +125,30 @@ use character widths.  Precisely aligned columns end in a display space."
        when (memq field fields) return (cons start stop)
        do (setq start (1+ stop))))))
 
-(defun emacsvox-mu4e--header-value (value fields)
-  "Keep VALUE in full, with speech marks from matching header FIELDS.
+(defun emacsvox-mu4e--view-field (field)
+  "Return the bounds of FIELD in the displayed message headers."
+  (save-excursion
+    (save-match-data
+      (goto-char (point-min))
+      (when-let* ((name (plist-get (cdr (assq field mu4e-header-info)) :name))
+                  (end (save-excursion (search-forward "\n\n" nil t)))
+                  ((re-search-forward (concat "^" (regexp-quote name) ":[ \t]*") end t)))
+        (cons (point) (pos-eol))))))
+
+(defun emacsvox-mu4e--merge-mark (text from to key setting)
+  "Copy KEY and SETTING to TEXT from FROM to TO without undoing a mute."
+  (while (< from to)
+    (let ((old (get-text-property from key text))
+          (next (next-single-property-change from key text to)))
+      (unless (or (eq old 'concealed)
+                  (and (eq key 'personality) (emacsvox-aural-voice-inaudible-p old)))
+        (put-text-property from next key setting text))
+      (setq from next))))
+
+(defun emacsvox-mu4e--copy-header-marks (value bounds)
+  "Keep VALUE in full, with speech marks from BOUNDS.
 A thread indicator or contact prefix can precede the visible text."
-  (when-let* (((not (string-empty-p value)))
-              (bounds (emacsvox-mu4e--header-column fields))
+  (when-let* ((bounds) ((not (string-empty-p value)))
               (column (string-trim-right
                        (buffer-substring-no-properties (car bounds) (cdr bounds))))
               (printed (string-remove-suffix "..." (string-remove-suffix "…" column)))
@@ -148,7 +169,7 @@ A thread indicator or contact prefix can precede the visible text."
       (dolist (key (list 'emacsvox-aural--password-source
                          emacsvox-aural-source-invisible-property))
         (when-let* ((setting (plist-get props key)))
-          (put-text-property from to key setting value)))
+          (emacsvox-mu4e--merge-mark value from to key setting)))
       (let* ((voice (plist-get props 'personality))
              (mirror (plist-get props 'emacsvox--overlay-personality)))
         ;; The highlight moves with point.  Keep the voice underneath it
@@ -158,7 +179,25 @@ A thread indicator or contact prefix can precede the visible text."
                    (eq (get-char-property (+ start from) 'face)
                        'mu4e-header-highlight-face))
           (setq voice (cdr mirror)))
-        (when voice (put-text-property from to 'personality voice value)))))
+        (when voice (emacsvox-mu4e--merge-mark value from to 'personality voice)))))
+  value)
+
+(defun emacsvox-mu4e--header-value (value fields)
+  "Keep marks from FIELDS in the list and the message being marked."
+  (when (derived-mode-p 'mu4e-headers-mode)
+    (setq value (emacsvox-mu4e--copy-header-marks
+                 value (emacsvox-mu4e--header-column fields))))
+  (let ((view (if (derived-mode-p 'mu4e-view-mode) (current-buffer)
+                emacsvox-mu4e--mark-origin))
+        (id (plist-get (mu4e-message-at-point t) :docid)))
+    (when (and id (buffer-live-p view))
+      (with-current-buffer view
+        (when (and (derived-mode-p 'mu4e-view-mode)
+                   (equal id (plist-get (mu4e-message-at-point t) :docid)))
+          (save-restriction
+            (widen)
+            (setq value (emacsvox-mu4e--copy-header-marks
+                         value (emacsvox-mu4e--view-field (car fields)))))))))
   value)
 
 (defun emacsvox-mu4e--subject (msg)
@@ -174,9 +213,9 @@ A thread indicator or contact prefix can precede the visible text."
         (emacsvox-mu4e--header-value name '(:from :from-or-to))
       "Unknown")))
 
-(defun emacsvox-mu4e-speak-header-summary ()
-  "Speak a summary of the message at point in headers view."
-  (when-let* ((msg (mu4e-message-at-point 'noerror)))
+(defun emacsvox-mu4e--header-text (msg)
+  "Return a summary of MSG with speech marks from its row."
+  (when msg
     (let* ((subject (emacsvox-mu4e--subject msg))
            (sender (emacsvox-mu4e--sender msg))
            (flags (mu4e-message-field msg :flags))
@@ -192,11 +231,12 @@ A thread indicator or contact prefix can precede the visible text."
                  ('trashed "trashed")
                  (_ nil)))
              flags " ")))
-      (tts-speak
-       (format "%s from %s %s"
-               subject sender
-               (if (string-empty-p (string-trim flag-str)) ""
-                 flag-str))))))
+      (string-trim-right (format "%s from %s %s" subject sender flag-str)))))
+
+(defun emacsvox-mu4e-speak-header-summary ()
+  "Speak a summary of the message at point in headers view."
+  (when-let* ((summary (emacsvox-mu4e--header-text (mu4e-message-at-point t))))
+    (tts-speak summary)))
 
 (defun emacsvox-mu4e-speak-message-summary ()
   "Speak a summary of the message in the view buffer."
@@ -314,7 +354,7 @@ the request.  Check the returned document number against the list."
     mu4e-view-mark-for-unread mu4e-view-mark-for-something mu4e-view-mark-for-label
     mu4e-view-mark-for-unlabel mu4e-view-unmark mu4e-view-unmark-all
     mu4e-view-mark-thread mu4e-view-mark-subthread mu4e-view-mark-pattern
-    mu4e-view-mark-custom mu4e-view-marked-execute))
+    mu4e-view-mark-custom))
 
 (defun emacsvox-mu4e--check-view-message ()
   "Require the viewed message in the list that will receive a mark.
@@ -336,50 +376,99 @@ when the new search excludes the message being read."
                    (or (not mid) (equal mid (plist-get row :message-id))))
         (user-error "Cancelled. This message is missing from the headers list")))))
 
-(defun emacsvox-mu4e--mark-from-view (original &rest args)
-  "Check the target of interactive marking before ORIGINAL runs with ARGS."
-  (when (cl-some #'ems-interactive-p emacsvox-mu4e--view-mark-commands)
-    (emacsvox-mu4e--check-view-message))
-  (apply original args))
+(defvar mu4e--mark-map)
 
-(dolist (target emacsvox-mu4e--view-mark-commands)
-  (push (list target :around #'emacsvox-mu4e--mark-from-view) emacsvox-mu4e--advice))
+(defconst emacsvox-mu4e--mark-commands
+  (append emacsvox-mu4e--view-mark-commands
+          '(mu4e-headers-mark-for-delete mu4e-headers-mark-for-trash
+            mu4e-headers-mark-for-move mu4e-headers-mark-for-refile
+            mu4e-headers-mark-for-read mu4e-headers-mark-for-unread
+            mu4e-headers-mark-for-flag mu4e-headers-mark-for-unflag
+            mu4e-headers-mark-for-untrash mu4e-headers-mark-for-unmark
+            mu4e-headers-mark-for-something mu4e-headers-mark-for-action
+            mu4e-headers-mark-for-label mu4e-headers-mark-for-unlabel
+            mu4e-headers-mark-thread mu4e-headers-mark-subthread
+            mu4e-headers-mark-pattern mu4e-headers-mark-custom mu4e-mark-unmark-all)))
 
-(defun emacsvox-mu4e--delete-mark-feedback (_target)
-  "Speak a destructive Mu4e header mark."
-  (emacsvox-icon 'delete-object)
-  (emacsvox-mu4e-speak-header-summary))
+(defun emacsvox-mu4e--present (text icon occasion)
+  "Present TEXT with ICON for this mu4e OCCASION."
+  (when text
+    (emacsvox-aural-submit
+     text :module 'mu4e :occasion occasion :facts '(:role message)
+     :compatibility-actions (when icon (list (emacsvox-aural-compatibility-icon icon))))))
 
-(emacsvox-mu4e--register-after-group
- '(mu4e-headers-mark-for-delete mu4e-headers-mark-for-trash
-   mu4e-headers-mark-for-move mu4e-headers-mark-for-refile)
- #'emacsvox-mu4e--delete-mark-feedback)
+(defun emacsvox-mu4e--mark-result (before start)
+  "Describe changes since BEFORE and the row reached from START.
+Compare pending actions, including their destinations.  A repeated
+mark can move to another message without changing any action."
+  (let ((row (mu4e-message-at-point t)) changes)
+    (maphash (lambda (id value)
+               (unless (equal value (gethash id before))
+                 (push (cons id (car value)) changes)))
+             mu4e--mark-map)
+    (maphash (lambda (id _)
+               (unless (gethash id mu4e--mark-map)
+                 (push (cons id 'unmark) changes)))
+             before)
+    (let* ((end (plist-get row :docid))
+           (destination (and end (not (equal end start)) (emacsvox-mu4e--header-text row))))
+      (if (not changes)
+          (emacsvox-mu4e--present destination 'select-object 'navigation)
+        (let* ((first (caar changes))
+               (mark (cdar changes))
+               (deletion (memq mark '(delete trash move refile)))
+               (icon (cond (deletion 'delete-object)
+                           ((eq mark 'unmark) 'deselect-object)
+                           (t 'mark-object)))
+               (label (pcase mark
+                        ('delete "Marked for deletion") ('trash "Marked for trash")
+                        ('move "Marked for moving") ('refile "Marked for refiling")
+                        ('unmark "Unmarked") (_ "Marked")))
+               (target (unless (cdr changes)
+                         (save-excursion
+                           (save-match-data
+                             (when-let* (((mu4e~headers-goto-docid first))
+                                         (msg (mu4e-message-at-point t)))
+                               (emacsvox-mu4e--header-text msg)))))))
+          (emacsvox-mu4e--present
+           (concat (if (cdr changes)
+                       (format "%d messages %s" (length changes) (downcase label))
+                     (concat label (when target (concat " " target))))
+                   (when (and destination (or (cdr changes) (not (equal first end))))
+                     (concat ". " destination)))
+           icon 'state-change))))))
 
-(defun emacsvox-mu4e--mark-feedback (_target)
-  "Speak a non-destructive Mu4e header mark."
-  (emacsvox-icon 'mark-object)
-  (emacsvox-mu4e-speak-header-summary))
+(defun emacsvox-mu4e--mark-around (original &rest args)
+  "Report actual mark changes once after ORIGINAL runs with ARGS."
+  (if (or emacsvox-mu4e--mark-origin
+          (not (cl-some #'ems-interactive-p emacsvox-mu4e--mark-commands)))
+      (apply original args)
+    (emacsvox-mu4e--check-view-message)
+    (let* ((headers (emacsvox-mu4e--headers))
+           (start (plist-get (mu4e-message-at-point t) :docid))
+           (before (when (buffer-live-p headers)
+                     (with-current-buffer headers
+                       (when (hash-table-p (bound-and-true-p mu4e--mark-map))
+                         (copy-hash-table mu4e--mark-map)))))
+           (emacsvox-mu4e--mark-origin (current-buffer)))
+      (prog1 (apply original args)
+        (when (and before (buffer-live-p headers))
+          (with-current-buffer headers
+            (emacsvox-mu4e--mark-result before start)))))))
 
-(emacsvox-mu4e--register-after-group
- '(mu4e-headers-mark-for-read mu4e-headers-mark-for-unread
-   mu4e-headers-mark-for-flag mu4e-headers-mark-for-unflag)
- #'emacsvox-mu4e--mark-feedback)
+(dolist (target emacsvox-mu4e--mark-commands)
+  (push (list target :around #'emacsvox-mu4e--mark-around) emacsvox-mu4e--advice))
 
-(defun emacsvox-mu4e--unmark-feedback (_target)
-  "Speak an unmarked Mu4e header."
-  (emacsvox-icon 'deselect-object)
-  (emacsvox-mu4e-speak-header-summary))
-
-(emacsvox-mu4e--register-after-group
- '(mu4e-headers-mark-for-unmark)
- #'emacsvox-mu4e--unmark-feedback)
+(defconst emacsvox-mu4e--execute-commands
+  '(mu4e-mark-execute-all mu4e-view-marked-execute))
 
 (defun emacsvox--advice-mu4e-mark-execute-all-around (original &rest args)
   "Confirm mark actions only when ORIGINAL applies them with ARGS.
 mu4e can clear every mark after a refusal.  Its execution hook runs
 in the headers buffer, even when the command starts in a message."
-  (if (not (ems-interactive-p 'mu4e-mark-execute-all))
+  (if (not (cl-some #'ems-interactive-p emacsvox-mu4e--execute-commands))
       (apply original args)
+    (emacsvox-mu4e--check-view-message)
     (let* ((headers (emacsvox-mu4e--headers))
            executed
            (observe (lambda (_mark _msg) (setq executed t))))
@@ -389,14 +478,14 @@ in the headers buffer, even when the command starts in a message."
       (unwind-protect
           (prog1 (apply original args)
             (when executed
-              (emacsvox-icon 'task-done)
-              (tts-speak "Executed all marks")))
+              (emacsvox-mu4e--present "Executed all marks" 'task-done 'state-change)))
         (when (buffer-live-p headers)
           (with-current-buffer headers
             (remove-hook 'mu4e-mark-execute-pre-hook observe t)))))))
 
-(push '(mu4e-mark-execute-all :around emacsvox--advice-mu4e-mark-execute-all-around)
-      emacsvox-mu4e--advice)
+(dolist (target emacsvox-mu4e--execute-commands)
+  (push (list target :around #'emacsvox--advice-mu4e-mark-execute-all-around)
+        emacsvox-mu4e--advice))
 
 (defun emacsvox-mu4e--open-feedback (_target)
   "Speak the Mu4e main view."
