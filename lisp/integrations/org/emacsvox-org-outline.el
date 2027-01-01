@@ -309,19 +309,6 @@ Let a delegated edit report its own result."
                '(:role org-content) 'navigation))
              (t (emacsvox-org--read-paragraph)))))))))
 
-(defun emacsvox-org--paragraph-moved (target)
-  "Read the paragraph reached by interactive TARGET."
-  (when (ems-interactive-p target)
-    (save-excursion
-      (forward-paragraph 1)
-      (let ((end (point)))
-        (backward-paragraph 1)
-        (emacsvox-org--submit-text
-         (emacsvox-aural-source-substring (point) end)
-         (emacsvox-org--feedback-facts
-          'org-paragraph 'focus-entered 'paragraph-navigation)
-         'navigation 'paragraph)))))
-
 (defun emacsvox--advice-org-cycle-list-bullet-after (&rest _)
   "Cue and speak after interactively cycling an Org list bullet."
   (when (ems-interactive-p 'org-cycle-list-bullet)

@@ -738,7 +738,6 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-toggle-link-display
     org-goto org-goto-ret org-goto-left org-goto-right org-goto-quit
     org-mark-element
-    org-agenda-forward-block org-agenda-backward-block
     org-cycle-list-bullet
     org-tree-to-indirect-buffer)
   "Native after-advice targets in the Org structure and folding slice.")
@@ -2031,7 +2030,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Org agenda and table advice uses native advice directly."
   (should (advice-member-p #'emacsvox--advice-org-table-previous-row-around
                            'org-table-previous-row))
-  (dolist (target '(org-agenda-show-and-scroll-up org-agenda-show-scroll-down
+  (dolist (target '(org-agenda-forward-block org-agenda-backward-block
+                    org-agenda-show-and-scroll-up org-agenda-show-scroll-down
                     org-agenda-show org-agenda-show-mouse))
     (should (advice-member-p (intern (format "emacsvox--advice-%s-around" target)) target)))
   (dolist (target emacsvox-test--org-agenda-table-after-targets)
@@ -6820,6 +6820,39 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                      (should (equal (car words) (if schedule "Scheduled" "Deadline")))
                      (should (string-search "1w" (car out))))))))))
          (concat "* TODO Apples\n" keyword ": <2027-01-02 Sat +1w>\nbody\n"))))))
+
+(ert-deftest emacsvox-org-agenda-block-jumps-and-limits ()
+  "Read the target header alone and respect both ends of a real block agenda."
+  (let ((org-agenda-custom-commands
+         '(("x" "Two views"
+            ((todo "TODO" ((org-agenda-overriding-header "Buy fruit")))
+             (todo "DONE" ((org-agenda-overriding-header "Finished Pears"))))))))
+    (emacsvox-test--org-with-tasks
+     nil
+     (lambda (_source)
+       (org-agenda nil "x")
+       (goto-char (point-min))
+       (search-forward "Pears")
+       (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+       (dolist (emacsvox-speak-messages '(nil t))
+         (goto-char (point-min))
+         (dolist (step '((org-agenda-backward-block "Already at the first block")
+                         (org-agenda-forward-block "Finished Pears" move)
+                         (org-agenda-forward-block "No further block")
+                         (org-agenda-forward-block "Already at the last block")
+                         (org-agenda-backward-block "Finished Pears" move)
+                         (org-agenda-backward-block "Buy fruit" move)))
+           (let* ((out (emacsvox-test--command-output (car step)))
+                  (wire (car out)))
+             (should (length= (cadr out) 1))
+             (should (equal (emacsvox-test--org-queued-words wire) (split-string (cadr step))))
+             (when (string-search "Pears" wire)
+               (emacsvox-test--check-live-only out "Pears"))
+             (if (nth 2 step)
+                 (progn (should (looking-at (cadr step)))
+                        (should (string-search "/select-object." wire)))
+               (should-not (string-search "/select-object." wire)))))))
+     "* TODO Apples\n* TODO Bananas\n* DONE Apricots\n")))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

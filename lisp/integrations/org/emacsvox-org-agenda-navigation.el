@@ -39,6 +39,7 @@
 (require 'org)
 
 (defvar emacsvox-speak-messages)
+(defvar emacsvox--message-presenter)
 
 (declare-function emacsvox--repeat-navigation-boundary-p "emacsvox-advice-messages" (edge))
 
@@ -77,6 +78,23 @@
                  emacsvox-org--agenda-end emacsvox-org--agenda-beginning)
              '(:role org-content) 'navigation))
            (t (emacsvox-org--agenda-row moved 'select-object outline))))))))
+
+(defun emacsvox-org--agenda-block (command original arguments)
+  "Read the heading reached by COMMAND or its boundary notice.
+Keep the position and return value from ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p command))
+      (apply original arguments)
+    (let* ((start (line-beginning-position)) boundary
+           (outer emacsvox--message-presenter)
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (if (member (car args) '("Already at the %s block" "No %s block"))
+                  (setq boundary (apply #'format args))
+                (and outer (funcall outer args result))))))
+      (prog1 (apply original arguments)
+        (if boundary
+            (emacsvox-org--submit-text boundary '(:role org-content) 'navigation)
+          (emacsvox-org--agenda-row (/= start (line-beginning-position)) 'select-object))))))
 
 (defvar org-agenda-show-window)
 

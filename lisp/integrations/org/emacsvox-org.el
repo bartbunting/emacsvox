@@ -282,9 +282,6 @@ its argument list, then the literal ARG values from the entry."
 (emacsvox-org--advise :around emacsvox-org--move-paragraph
   org-backward-paragraph org-forward-paragraph)
 
-(emacsvox-org--advise :after emacsvox-org--paragraph-moved
-  org-agenda-forward-block org-agenda-backward-block)
-
 (advice-add
  'org-cycle-list-bullet :after
  #'emacsvox--advice-org-cycle-list-bullet-after
@@ -632,6 +629,9 @@ Before doing so, re-align the table if necessary."
         (emacsvox-org--agenda-set-boundaries)))))
 
 ;;; Agenda navigation
+
+(emacsvox-org--advise :around emacsvox-org--agenda-block
+  org-agenda-forward-block org-agenda-backward-block)
 
 (emacsvox-org--advise :around emacsvox-org--agenda-navigate
   org-agenda-next-line org-agenda-previous-line
