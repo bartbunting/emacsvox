@@ -835,8 +835,9 @@ On startup the server callback announces the displayed view."
 
 (defun emacsvox-mu4e--update-process ()
   "Return the process attached to the mail retrieval buffer."
-  (when (buffer-live-p (bound-and-true-p mu4e--update-buffer))
-    (get-buffer-process mu4e--update-buffer)))
+  (when-let* ((buffer (bound-and-true-p mu4e--update-buffer))
+              ((buffer-live-p buffer)))
+    (get-buffer-process buffer)))
 
 (defun emacsvox-mu4e--update (original &rest args)
   "Announce a newly launched retrieval by ORIGINAL with ARGS."
