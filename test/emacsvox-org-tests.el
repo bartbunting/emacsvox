@@ -1223,6 +1223,20 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
         (should-not (plist-get facts :org-checkbox-state))
         (should (eq (plist-get facts :org-action) 'context-action))))))
 
+(ert-deftest emacsvox-org-context-defers-to-a-hook-that-reported-the-action ()
+  "Leave the generic button cue out when a hook claims C-c C-c."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "Question")
+    (let ((org-ctrl-c-ctrl-c-hook
+           (list (lambda ()
+                   (when (ems-interactive-p 'org-ctrl-c-ctrl-c)
+                     (tts-speak "Calling LLM")
+                     t)))))
+      (let ((wire (car (emacsvox-test--org-command-output 'org-ctrl-c-ctrl-c))))
+        (should (string-search "Calling LLM" wire))
+        (should-not (string-search "button.ogg" wire))))))
+
 (ert-deftest emacsvox-org-checkbox-preserves-item-presentation ()
   "Preserve the description, suppressed text and emphasis of the item."
   (with-temp-buffer

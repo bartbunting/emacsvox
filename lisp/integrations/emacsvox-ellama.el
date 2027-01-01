@@ -175,6 +175,30 @@
    ellama-translate)
   "Current Ellama commands that submit an LLM request.")
 
+(defconst emacsvox-ellama--other-submissions
+  '(ellama-chat-send-last-message ellama-chat-with-system-from-buffer
+    ellama-translate-buffer ellama-summarize-killring ellama-proofread
+    ellama-write ellama-generate-commit-message ellama-plan-and-act
+    ellama-ask-image ellama-chat-with-image ellama-chat-with-images
+    ellama-ask-audio ellama-chat-with-audio ellama-chat-with-audios
+    ellama-ask-audio-recording ellama-chat-with-audio-recording)
+  "Additional commands confirmed by Ellama's request registration.")
+
+(defun emacsvox-ellama--submitted (request &rest _)
+  "Confirm a registered REQUEST once for the interactive command."
+  (let ((command ems--interactive-fn-name))
+    (when (and request
+               (or (memq command emacsvox-ellama--request-targets)
+                   (memq command emacsvox-ellama--other-submissions)
+                   (and (eq command 'org-ctrl-c-ctrl-c)
+                        (bound-and-true-p ellama--current-session)
+                        (memq 'ellama-chat-send-last-message
+                              (bound-and-true-p org-ctrl-c-ctrl-c-hook))))
+               (ems-interactive-p command))
+      (emacsvox-icon 'select-object)
+      (tts-speak "Calling LLM"))))
+
+;; Older releases have no request registration callback.
 (cl-loop
  for target in emacsvox-ellama--request-targets
  for advice-function =
@@ -183,9 +207,9 @@
  (eval
   `(defun ,advice-function (&rest _)
      ,(format "Report the LLM request submitted by `%s'." target)
-     (when (ems-interactive-p ',target)
-       (emacsvox-icon 'select-object)
-       (tts-speak "Calling LLM")))))
+     (when (and (not (fboundp 'ellama--set-current-request))
+                (eq ems--interactive-fn-name ',target))
+       (emacsvox-ellama--submitted t)))))
 
 (defconst emacsvox-ellama--removed-targets
   '(ellama-add-code ellama-ask ellama-ask-interactive
@@ -203,6 +227,10 @@
   (when (and (fboundp 'ellama-stream)
              (not (advice-member-p #'emacsvox-ellama--stream 'ellama-stream)))
     (advice-add 'ellama-stream :around #'emacsvox-ellama--stream))
+  (when (and (fboundp 'ellama--set-current-request)
+             (not (advice-member-p #'emacsvox-ellama--submitted
+                                   'ellama--set-current-request)))
+    (advice-add 'ellama--set-current-request :after #'emacsvox-ellama--submitted))
   (dolist (target emacsvox-ellama--advice-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))

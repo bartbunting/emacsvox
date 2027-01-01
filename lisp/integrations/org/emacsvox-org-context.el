@@ -192,7 +192,9 @@ Report ACTION and ICON unless a delegated command already spoke."
                      (and (eq state 'partial) (equal (car arguments) '(16))
                           (org-element-type-p (org-element-context) '(item paragraph)))))
             (emacsvox-org--present-checkbox before state radio))
-           (t (emacsvox-org--present-document-state 'context-action 'button))))))))
+           ;; A hook can claim the command to report a more specific action.
+           ((eq ems--interactive-fn-name 'org-ctrl-c-ctrl-c)
+            (emacsvox-org--present-document-state 'context-action 'button))))))))
 
 (provide 'emacsvox-org-context)
 

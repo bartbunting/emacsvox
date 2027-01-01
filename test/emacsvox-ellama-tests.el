@@ -7,6 +7,7 @@
 (require 'ellama)
 (require 'ellama-context)
 (require 'llm-fake)
+(require 'org)
 (load (expand-file-name "../lisp/integrations/emacsvox-ellama.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
@@ -22,15 +23,19 @@
     (should-not (fboundp target))))
 
 (ert-deftest emacsvox-ellama-request-feedback-is-target-aware ()
-  "Only the matching interactive Ellama request command speaks."
-  (let ((ems--interactive-fn-name 'ellama-ask-line)
-        events)
+  "Wait for a real request and keep Lisp, retries and no-ops quiet."
+  (let (events)
     (cl-letf (((symbol-function 'emacsvox-icon)
                (lambda (icon) (push icon events)))
               ((symbol-function 'tts-speak)
                (lambda (text) (push text events))))
-      (emacsvox--advice-ellama-ask-selection-after)
-      (emacsvox--advice-ellama-ask-line-after))
+      (let ((ems--interactive-fn-name 'ellama-ask-line))
+        (emacsvox-ellama--submitted nil)
+        (should-not events)
+        (emacsvox-ellama--submitted 'request)
+        (emacsvox-ellama--submitted 'retry))
+      (let ((ems--interactive-fn-name 'forward-char))
+        (emacsvox-ellama--submitted 'request)))
     (should (equal (nreverse events) '(select-object "Calling LLM")))))
 
 (ert-deftest emacsvox-ellama-chat-done-speaks-text-argument ()
@@ -50,6 +55,8 @@
      (with-temp-buffer
        (switch-to-buffer (current-buffer))
        (let ((ellama-provider (make-llm-fake))
+             ;; Ellama also opens an internal Org buffer for each request.
+             (org-mode-hook (remove #'emacsvox-org-mode-setup org-mode-hook))
              (ellama-response-process-method 'streaming)
              (ellama--current-session nil)
              (ellama--current-session-id nil)
@@ -172,6 +179,26 @@
         (emacsvox-frame-speech-detach frame)
         (delete-process desktop)
         (delete-process attached)))))
+
+(ert-deftest emacsvox-ellama-confirms-only-real-interactive-submissions ()
+  "Announce nested and direct requests once, leaving no-ops and Lisp quiet."
+  (dolist (command '(ellama-make-list ellama-proofread ellama-chat-send-last-message
+                     ellama-summarize-killring from-lisp))
+    (emacsvox-ellama-test--with-chat
+      (insert "Garden notes")
+      (let* ((kill-ring (list ""))
+             (interprogram-paste-function nil)
+             (wire (car (emacsvox-test--command-output
+                         (if (eq command 'from-lisp)
+                             (lambda () (interactive) (ellama-make-list))
+                           command)))))
+        (if (memq command '(ellama-make-list ellama-proofread))
+            (progn
+              (should finish)
+              (should (= 2 (length (split-string wire "Calling LLM")))))
+          (should-not (string-search "Calling LLM" wire))
+          (should (eq (eq command 'from-lisp) (not (null finish)))))
+        (when finish (funcall finish '(:text "Fruit")))))))
 
 (provide 'emacsvox-ellama-tests)
 ;;; emacsvox-ellama-tests.el ends here
