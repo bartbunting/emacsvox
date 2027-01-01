@@ -107,13 +107,13 @@ Also check =notmuch-events=, =notmuch-operations=, =notmuch-search=,
 ** Shell and assistant output
 
 Listen to [[file:speech-audit-2.org::*Copying and expanding Shell input][copied input and history expansion]] and [[file:speech-audit-2.org::*Changing the Shell prompt][directory prompts]].
-Try [[file:speech-audit-2.org::*Unfinished Comint output and focus][unfinished output]] after switching frames and review
+Try [[file:speech-audit-2.org::*Unfinished Comint output and focus][unfinished output]] after switching frames and listen for
 [[file:speech-audit-2.org::*History and input checks to finish][questions without a newline]].
 Listen to [[file:speech-audit-2.org::*Eshell output in pieces][Eshell output]] after empty input and silent commands.
 Try [[file:speech-audit-2.org::*Eshell history and command references][Eshell history and argument edits]] with a marked draft.
 Listen to [[file:speech-audit-2.org::*GPTel submissions and interrupted replies][GPTel submissions and interrupted replies]] and [[file:speech-audit-2.org::*GPTel review and speech connections][review on two connections]].
 Check [[file:speech-audit-2.org::*Ellama chat and edits][Ellama chat and edits]] and [[file:speech-audit-2.org::*Ellama webpage summaries][webpage summaries]]. Review the
-[[file:speech-audit-2.org::*Ellama checks to finish][remaining risks to an unfinished draft]] with disposable text.
+[[file:speech-audit-2.org::*Ellama completion and recovery][completion and recovery warnings]] with disposable text.
 Check [[file:speech-audit-2.org::*Agent Shell questions and answers][Agent Shell questions and answers]] and [[file:speech-audit-2.org::*Agent Shell session names and focus][session names and focus]] on two outputs.
 Listen to [[file:speech-audit-2.org::*Agent Shell completed replies][completed replies]], [[file:speech-audit-2.org::*Returning to a restored reply][restored history]],
 [[file:speech-audit-2.org::*Agent Shell tools and permission prompts][tools and permissions]], [[file:speech-audit-2.org::*Agent Shell tables and blocks][table review and block navigation]] and

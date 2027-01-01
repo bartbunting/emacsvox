@@ -56,7 +56,7 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    Listen to [[*Agent Shell questions and answers][Agent Shell questions]], [[*Agent Shell session names and focus][session names and focus]], [[*Agent Shell completed replies][completed replies]],
    [[*Returning to a restored reply][restored history]], [[*Agent Shell tools and permission prompts][tools and permission prompts]], [[*Agent Shell tables and blocks][tables and blocks]],
    [[*Agent Shell item navigation and copying][links and copies]], [[*GPTel submissions and interrupted replies][GPTel sends]],
-   [[*GPTel review and speech connections][reply review]] and [[*Ellama chat and edits][Ellama chat]]. Review [[*Ellama checks to finish][Ellama editing risks]]
+   [[*GPTel review and speech connections][reply review]] and [[*Ellama chat and edits][Ellama chat]]. Review [[*Ellama completion and recovery][Ellama editing risks]]
    and [[*Ellama webpage summaries][webpage summaries]]. Listen to [[*Copying and expanding Shell input][Shell input]],
    [[*Changing the Shell prompt][changing prompts]], [[*Unfinished Comint output and focus][split output]], [[*Eshell output in pieces][Eshell output]],
    [[*Eshell history and command references][Eshell history and argument edits]], [[*Marked fields in Tree and the flat list][Tree and the flat list]],
@@ -6389,9 +6389,14 @@ the error appeared. Check both its result and the feedback.
 Check Help in Log and Diff. Open the Blame menu, cancel, then
 try =b= and =m=. Listen for the mode change only on selection.
 Try =n=, =p=, =N= and =P= at each end. Listen for a cue only
-when you reach another change. Magit can move past the last change
-on =n= and signal a Lisp error on =P=. A boundary warning is
-still open. (=ef42199ef=, =e3fedfab0=)
+when you reach another change. (=ef42199ef=, =e3fedfab0=)
+
+At the last change, =n= could go past it and =P= then raised a
+Lisp error. At the first change, =p= could do nothing silently.
+Both boundaries now give Magit's “No more chunks” and keep the
+current change. In a temporary repository, =P= and =N= still moved
+between changes from the same commit after hitting a boundary.
+(=7955fad3d=)
 
 Checks used temporary repositories and both source and compiled
 Transient on Emacs 30.2 and 31.0.90. The graphical tests allow
@@ -9638,8 +9643,13 @@ Recent Feedback. (=f0feacee7=, =5aa8f8532=, =973ffba07=)
 A 301-byte file took 410 bytes in Base64 and 927 in quoted-printable
 in a local test. Speech identifies the encoded size reported by
 Notmuch. A discarded inline rendering in a temporary buffer no longer
-counts as an opened viewer. Try =. v= with no viewer for a text
-attachment and use =. s= to save it. (=7546cd356=, =6d4d13caa=)
+counts as an opened viewer. (=7546cd356=, =6d4d13caa=)
+
+Try =. v= with no viewer for a text attachment. If the temporary
+rendering is discarded, you hear “No viewer opened. Press dot then
+s to save”. The same warning applies when you activate the part
+button with viewing as the default action. Check a successful save,
+a refused overwrite and a real external viewer separately. (=8a48b8e89=)
 
 With a disposable mail index, all 213 Notmuch tests passed in
 graphical Emacs 30.2 and 31. The compiled Emacs 31 check passed
@@ -9841,11 +9851,14 @@ and 31.0.90. The compiled Emacs 31 run included five additional
 speech checks and passed all 291. Separate checks used Notmuch
 =20261128.1533= and a disposable mail database with Notmuch 0.40.
 
-With that Notmuch version, =M-p= in a standalone Tree can close
-the list when you move from the second thread to the first.
+With that Notmuch version, =M-p= in a standalone Tree could close
+the list after reaching the first thread. Check that the first
+row is now spoken once. Pressing =M-p= again from the first row
+still leaves the list. A live parent search keeps its original
+navigation. (=191f3dab2=)
+
 Refreshing a single thread can also clear its link to Search.
-Reopen the thread from Search to restore that link. Both behaviours
-remain unchanged.
+Reopen the thread from Search to restore that link.
 
 ** Polling in Search
 
@@ -10084,10 +10097,12 @@ position. All 131 graphical Shell, Comint and Eshell tests passed
 on both versions and compiled Emacs 31. (=90202ccec=, =106c2159b=)
 
 In plain Eshell, =eshell-forward-matching-input= and
-=eshell-backward-matching-input= can keep searching the same
-position when there is no match. A bounded check stopped both
-after 129 steps on three commands in each Emacs version. Use
-=C-g= to interrupt a stalled search.
+=eshell-backward-matching-input= kept checking the same prompt
+after passing the last candidate. A bounded check stopped both
+after 129 steps on three commands. The search now returns to its
+starting point with “Not found” when there is no new input to
+check. Try a negative count, a second occurrence and a word that
+appears only in the prompt. (=cfe443d81=)
 
 ** Copying and expanding Shell input
 
@@ -10154,11 +10169,19 @@ ending. If a shell function changes the prompt without a detectable
 directory change, check the last line before clearing. Listen for
 interruption, the returned draft and the timing of the exit cue.
 
-With automatic speech on, Bash can wait for an answer after printing
-a question without a newline. In both Emacs versions “Choose fruit:”
-arrived only when the command timed out and printed the next line.
-Decide whether to read likely questions after a pause. Other partial
-lines should still wait for completion.
+With automatic speech on, Bash could wait for an answer while
+“Choose fruit:” stayed silent until the command timed out. Shell
+now reads a line ending in a colon or question mark after a pause
+of 0.2 seconds. In a real Bash session, both “Choose fruit:” and
+“Ready?” reached speech before the timeout. Other partial lines
+still wait for completion. (=1401db221=)
+
+Listen to a split question, a question followed immediately by a
+newline and one overwritten by progress output. Also try answering
+before the pause ends, switching windows, disconnecting speech and
+adding a privacy mark or mute during the pause. Ordinary output
+can end in the same punctuation. A question with a different ending
+can still wait for the rest of the line.
 
 ** Prompt after a command
 
@@ -10399,17 +10422,28 @@ Those two deletions now stay in the retrieval buffer. Check a
 previous cut, a failed summary and an unrelated cut during retrieval.
 Only the rendered article should reach the summarizer. (=0f6bb01c4=)
 
-** Ellama checks to finish
+** Ellama completion and recovery
 
 In plain Ellama, Make List removed the selection when the provider
 failed to start or returned an empty answer, even with
-=ellama-undo-on-error= enabled. Undo restored the text. A later
-provider error did restore it when that option was enabled.
+=ellama-undo-on-error= enabled. For interactive replacements, an
+unanswered deletion now restores the selection and gives a warning
+when the same request still owns the change and no later edit has
+occurred. Check the original selection direction, modified state,
+undo, privacy marks and mutes. Try an empty answer, failure to
+start, cancellation and a partial answer. (=19d339fe9=)
 
-Avoid Complete and Code Complete in unfinished code. On both
-versions, automatic parenthesis cleanup could erase the text before
-an unmatched delimiter, including code outside the generated text.
-Retest both behaviours on a disposable buffer after an upgrade.
+In plain Ellama with =ellama-undo-on-error= enabled, an error
+after a request started could also remove text typed elsewhere
+while waiting. Avoid editing that buffer while the request runs.
+Review this case separately.
+
+In Complete and Code Complete, automatic cleanup could erase all
+text before an unmatched bracket or quote. The completion check
+now keeps both the code and the new text and warns about the
+imbalance. Test a delimiter before and after the insertion, an
+extra delimiter in the answer and an answer that balances the code.
+The separate =ellama-fix-parens= command is unchanged. (=fa14c23eb=)
 
 * Flyspell
 
