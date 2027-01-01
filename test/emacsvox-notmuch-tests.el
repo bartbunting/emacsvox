@@ -3004,6 +3004,81 @@ Return the beginning of the inserted row."
                                           'emacsvox-aural--password-source nil text))
         (should-not (text-properties-at 0 (plist-get headers :From)))))))
 
+(ert-deftest emacsvox-notmuch-opening-a-thread-keeps-only-matching-search-marks ()
+  "Carry a marked subject and the matching sender to Show and its source label."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (notmuch-search-mode)
+    (let ((inhibit-read-only t)
+          (row (copy-tree emacsvox-notmuch-test--search-result))
+          (search (current-buffer)))
+      (setf (plist-get row :thread) "31"
+            (plist-get row :subject) "Orchard Pears"
+            (plist-get row :tags) '("garden" "inbox")
+            (plist-get row :authors) "Amy Apple, Clare Olive, Dan Lime")
+      (emacsvox-notmuch-test--insert-rendered-search-result row)
+      (dolist (word '("Olive" "Pears" "garden"))
+        (let ((beg (emacsvox-notmuch-test--find-text word)))
+          (overlay-put (make-overlay beg (+ beg (length word))) 'secret t)))
+      (let ((beg (emacsvox-notmuch-test--find-text "Lime")))
+        (put-text-property beg (+ beg 4) 'personality 'inaudible))
+      (let ((beg (emacsvox-notmuch-test--find-text "Apple")))
+        (put-text-property beg (+ beg 5) 'emacsvox-aural--password-source 'concealed-text))
+      (dolist (id '("thread:31" "thread:32"))
+        (with-temp-buffer
+          (rename-buffer "*Orchard Pears*" t)
+          (notmuch-show-mode)
+          (setq notmuch-show-parent-buffer search notmuch-show-thread-id id)
+          (let ((voice-lock-mode t)
+                (emacsvox-notmuch-show-message-fields '(from subject tags))
+                (notmuch-message-headers '("Subject")))
+            (dolist (sender '("Clare Olive" "Dan Lime" "Amy Apple"))
+              (goto-char (point-max))
+              (notmuch-show-insert-msg
+               (list :id sender :match t :tags '("inbox" "garden") :date_relative "today"
+                     :headers (list :From (concat sender " <test@example.invalid>")
+                                    :Subject (if (equal sender "Amy Apple")
+                                                 "Other Orchard Pears" "Re: Orchard Pears"))
+                     :body '((:id 1 :content-type "text/plain" :content "Olive and Pears")))
+               1))
+            (goto-char (point-min))
+            (set-buffer-modified-p nil)
+            (run-hooks 'notmuch-show-hook)
+            (should (bobp))
+            (should-not (buffer-modified-p))
+            (let ((out (emacsvox-test--command-output 'emacsvox-notmuch-speak-show-message)))
+              (dolist (word '("Olive" "Pears" "garden"))
+                (if (equal id "thread:31")
+                    (emacsvox-test--check-live-only out word)
+                  (should (string-search word (nth 2 out))))))
+            (emacsvox-notmuch-test--find-text "Dan Lime")
+            (let ((out (emacsvox-test--command-output 'emacsvox-notmuch-speak-show-message)))
+              (should (eq (not (string-search "Lime" (car out))) (equal id "thread:31"))))
+            (should-not (emacsvox-aural--marked-at-p
+                         (emacsvox-notmuch-test--find-text "Olive and Pears")))
+            (emacsvox-notmuch-test--find-text "Other Orchard Pears")
+            (should-not (emacsvox-aural--marked-at-p (+ (point) 14)))
+            (let ((out (emacsvox-test--command-output 'emacsvox-notmuch-speak-show-message)))
+              (should (eq (not (string-search "Apple" (car out))) (equal id "thread:31"))))))))))
+
+(ert-deftest emacsvox-notmuch-show-title-reflects-a-new-mark-on-a-long-subject ()
+  "Keep a direct mark on a truncated subject out of the source label."
+  (require 'emacsvox-test-speech)
+  (let* ((subject (concat "Orchard Pears " (make-string 32 ?x)))
+         (title (format "*%s*<2>" (truncate-string-to-width subject 30 nil nil t))))
+    (with-temp-buffer
+      (rename-buffer title)
+      (notmuch-show-mode)
+      (emacsvox-notmuch-test--insert-quote-mail
+       subject '((:id 1 :content-type "text/plain" :content "Pears today")))
+      (let ((beg (emacsvox-notmuch-test--find-text "Pears")))
+        (overlay-put (make-overlay beg (+ beg 5)) 'secret t))
+      (emacsvox-notmuch-test--find-text "Pears today")
+      (let ((name (emacsvox-aural--feedback-buffer-name)))
+        (should (equal (buffer-name) title))
+        (should (string-search "Orchard" name))
+        (should-not (string-search "Pears" name))))))
+
 (ert-deftest emacsvox-notmuch-headers-with-only-a-subject ()
   "When the one header stays visible, neither toggle claims to hide it."
   (with-temp-buffer

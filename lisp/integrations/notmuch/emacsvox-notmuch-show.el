@@ -46,6 +46,10 @@
 (declare-function emacsvox-notmuch--positive-limit "emacsvox-notmuch" (value))
 (declare-function emacsvox-notmuch--prepare-field-text "emacsvox-notmuch" (value label &optional transform))
 (declare-function emacsvox-notmuch--protect-field "emacsvox-notmuch" (text start end))
+(declare-function emacsvox-notmuch--marked-copy "emacsvox-notmuch" (beg end))
+(declare-function emacsvox-speak--remember-name "emacsvox-speak-status" (source))
+(declare-function emacsvox-speak--copy-path-masks "emacsvox-speak-status" (target source offset))
+(declare-function notmuch-show-strip-re "notmuch-show" (string))
 (declare-function emacsvox-notmuch--status-compatibility-actions "emacsvox-notmuch" (result status-icons occasion &optional include-attachments))
 (declare-function emacsvox-notmuch--submit-content "emacsvox-notmuch" (text facts occasion compatibility-actions &optional delivery-policy interruption-policy))
 (declare-function emacsvox-notmuch--submit-text-feedback "emacsvox-notmuch" (facts occasion icon text &optional delivery-policy interruption-policy))
@@ -401,7 +405,7 @@ budgets covered the entire well-formed graph."
    (if (symbolp field) field 'custom)))
 
 (defun emacsvox-notmuch--show-fields (message)
-  "Return the displayed header ranges for MESSAGE at point.
+  "Return displayed header ranges for MESSAGE or the current message if nil.
 The first full header can precede the foldable headers overlay."
   (when (eq major-mode 'notmuch-show-mode)
     (save-match-data
@@ -412,7 +416,7 @@ The first full header can precede the foldable headers overlay."
                       (extent (get-text-property pos :notmuch-message-extent))
                       (start (car extent))
                       (shown (get-text-property start :notmuch-message-properties))
-                      ((or (eq shown message)
+                      ((or (null message) (eq shown message)
                            (and (plist-get shown :id)
                                 (equal (plist-get shown :id) (plist-get message :id))))))
             (goto-char start)
@@ -438,6 +442,36 @@ The first full header can precede the foldable headers overlay."
                               (point) (min limit (line-end-position)))
                         fields)))
               fields)))))))
+
+(defun emacsvox-notmuch--keep-subject-title (name subject)
+  "Retain marks on SUBJECT in the matching thread buffer NAME."
+  (when (and subject (fboundp 'emacsvox-speak--remember-name))
+    (save-match-data
+      (let ((source (car emacsvox-aural--protected-source-name))
+            (case-fold-search nil))
+        (when (equal name source) (setq name source))
+        (dolist (text (list subject (notmuch-show-strip-re subject)))
+          (let* ((label (truncate-string-to-width text 30 nil nil t))
+                 (title (concat "*" label "*")))
+            (when (and (string-prefix-p title name)
+                       (emacsvox-aural--marked-string-p label))
+              (let ((marked (emacsvox-speak--copy-path-masks name label 1)))
+                (unless (equal-including-properties name marked)
+                  (emacsvox-speak--remember-name marked))))))))))
+
+(defun emacsvox-notmuch--prepare-show-title (name)
+  "Protect NAME when a mark was added directly to a displayed subject."
+  (when (string-prefix-p "*" name)
+    (save-restriction
+      (widen)
+      (when-let* ((range (assq 'subject (emacsvox-notmuch--show-fields nil)))
+                  (text (emacsvox-notmuch--marked-copy (nth 1 range) (nth 2 range))))
+        (emacsvox-notmuch--keep-subject-title name text)))))
+
+(defun emacsvox-notmuch--watch-show-title ()
+  "Check the message subject before recording a thread buffer name."
+  (add-function :after (local 'emacsvox-aural--prepare-source-name-function)
+                #'emacsvox-notmuch--prepare-show-title))
 
 (defun emacsvox-notmuch--protect-show-field (text field ranges)
   "Apply marks for FIELD in the displayed RANGES to summary TEXT."

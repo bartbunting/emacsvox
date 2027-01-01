@@ -60,6 +60,9 @@
 (declare-function notmuch-interactive-region "notmuch-lib" ())
 (declare-function notmuch-search-foreach-result "notmuch" (beg end fn))
 (declare-function notmuch-search-get-result "notmuch" (&optional pos))
+(declare-function notmuch-search-find-thread-id "notmuch" (&optional bare))
+(declare-function emacsvox--protect-yanked-range "emacsvox-input-protection" (start end kind &optional incoming))
+(declare-function notmuch-show-strip-re "notmuch-show" (string))
 (declare-function notmuch-search-next-thread "notmuch" ())
 (declare-function notmuch-search-previous-thread "notmuch" ())
 (declare-function notmuch-search-first-thread "notmuch" ())
@@ -675,6 +678,26 @@ Keep the positions, without copying message data or display properties."
           (put-text-property beg next 'emacsvox-aural--password-source mask text))
         (setq beg next)))))
 
+(defun emacsvox-notmuch--marked-copy (beg end)
+  "Copy BEG through END only if a mark or mute needs to follow the text."
+  (when-let* ((marks (emacsvox-notmuch--display-marks beg end)))
+    (let ((text (buffer-substring-no-properties beg end)))
+      (pcase-dolist (`(,from ,to ,mask ,mute) marks)
+        (emacsvox-notmuch--mark-label text (- from beg) (- to beg) mask mute))
+      text)))
+
+(defun emacsvox-notmuch--restore-copy (text beg end)
+  "Restore marks and mutes from TEXT on a matching field between BEG and END."
+  (when (and text (= (- end beg) (length text))
+             (equal text (buffer-substring-no-properties beg end)))
+    (pcase-dolist (`(,from ,to ,props) (object-intervals text))
+      (when-let* ((mask (plist-get props 'emacsvox-aural--password-source)))
+        (emacsvox--protect-yanked-range (+ beg from) (+ beg to) mask t))
+      (when (emacsvox-aural-voice-inaudible-p (plist-get props 'personality))
+        (with-silent-modifications
+          (put-text-property (+ beg from) (+ beg to) 'personality 'inaudible))))
+    t))
+
 (defun emacsvox-notmuch--protect-field (text start end)
   "Keep marks from the field between START and END on matching parts of TEXT."
   (save-match-data
@@ -786,6 +809,80 @@ contains a named MIME attachment, add an attachment cue alongside speech."
 ;;;  Show Messages:
 
 (require 'emacsvox-notmuch-show)
+
+(defun emacsvox-notmuch--marked-search-fields (fields)
+  "Return marked copies of FIELDS from the current Search result."
+  (let (result)
+    (dolist (field fields result)
+      (when-let* ((range (emacsvox-notmuch--search-column field))
+                  (text (emacsvox-notmuch--marked-copy (car range) (cdr range))))
+        (push (cons field (string-trim text)) result)))))
+
+(defun emacsvox-notmuch--marked-items (text separator)
+  "Return the marked or muted parts of TEXT separated by SEPARATOR."
+  (when text
+    (seq-filter
+     (lambda (item)
+       (or (emacsvox-aural--marked-string-p item)
+           (text-property-not-all 0 (length item) 'personality nil item)))
+     (split-string text separator t))))
+
+(defun emacsvox-notmuch--keep-tags (tags start end)
+  "Restore matching TAGS in a freshly displayed list between START and END."
+  (save-excursion
+    (let ((case-fold-search nil)
+          (search-spaces-regexp nil))
+      (dolist (tag tags)
+        (goto-char start)
+        (while (search-forward tag end t)
+          (let ((beg (- (point) (length tag))))
+            (when (and (or (= beg start) (eq (char-before beg) ?\s))
+                       (or (= (point) end) (memq (char-after) '(?\s ?\)))))
+              (emacsvox-notmuch--restore-copy tag beg (point)))))))))
+
+(defun emacsvox-notmuch--keep-show-fields (fields)
+  "Carry matching Search FIELDS to the current message, leaving its body alone."
+  (save-excursion
+    (let ((case-fold-search nil))
+      (pcase-dolist (`(,key ,start ,end) (emacsvox-notmuch--show-fields nil))
+        (goto-char start)
+        (pcase key
+          ('tags (emacsvox-notmuch--keep-tags (alist-get 'tags fields) start end))
+          ('date (emacsvox-notmuch--restore-copy (alist-get 'date fields) start end))
+          ('subject
+           (when-let* ((subject (alist-get 'subject fields)))
+             (unless (emacsvox-notmuch--restore-copy subject start end)
+               (when (looking-at "\\(?:[Rr]e: *\\)+")
+                 (goto-char (match-end 0)))
+               (emacsvox-notmuch--restore-copy
+                (notmuch-show-strip-re subject) (point) end))))
+          ('from
+           (when-let* ((names (alist-get 'authors fields)))
+             (skip-chars-forward " \t\u200e" end)
+             (dolist (name names)
+               (let ((limit (+ (point) (length name))))
+                 (when (or (= limit end)
+                           (and (< (1+ limit) end)
+                                (eq (char-after limit) ?\s) (eq (char-after (1+ limit)) ?<)))
+                   (emacsvox-notmuch--restore-copy name (point) limit)))))))))))
+
+(defun emacsvox-notmuch--inherit-search-marks ()
+  "Transfer marks only from the Search result that opened this thread."
+  (save-match-data
+    (when-let* ((parent (bound-and-true-p notmuch-show-parent-buffer))
+                ((buffer-live-p parent))
+                (thread (bound-and-true-p notmuch-show-thread-id))
+                (fields
+                 (with-current-buffer parent
+                   (and (eq major-mode 'notmuch-search-mode)
+                        (equal thread (notmuch-search-find-thread-id))
+                        (emacsvox-notmuch--marked-search-fields '(authors subject date tags))))))
+      (setf (alist-get 'authors fields)
+            (emacsvox-notmuch--marked-items (alist-get 'authors fields) ", *")
+            (alist-get 'tags fields)
+            (emacsvox-notmuch--marked-items (alist-get 'tags fields) " +"))
+      (emacsvox-notmuch--keep-subject-title (buffer-name) (alist-get 'subject fields))
+      (notmuch-show-mapc (lambda () (emacsvox-notmuch--keep-show-fields fields))))))
 
 ;;;  Interactive Commands:
 
@@ -2223,6 +2320,8 @@ When OBSERVE-STATE is non-nil, each target directly changes tags."
    #'emacsvox-notmuch-speak-search-details))
 
 (with-eval-after-load 'notmuch-show
+  (add-hook 'notmuch-show-mode-hook #'emacsvox-notmuch--watch-show-title)
+  (add-hook 'notmuch-show-hook #'emacsvox-notmuch--inherit-search-marks)
   (define-key notmuch-show-mode-map (kbd "J") #'emacsvox-notmuch-toggle-quotation)
   (define-key notmuch-show-mode-map (kbd "C-c C-q")
               #'emacsvox-notmuch-toggle-quotations)
