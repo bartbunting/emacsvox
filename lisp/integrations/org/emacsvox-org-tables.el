@@ -821,12 +821,31 @@ Use optional compatibility ICON before the line."
            'table-editor-opened 'navigation 'open-object)))))))
 
 (defun emacsvox-org--close-formula-editor (target original arguments)
-  "Read the source cell after interactive TARGET calls ORIGINAL with ARGUMENTS."
-  (if (not (eq ems--interactive-fn-name target))
+  "Report the result of closing the formula editor with TARGET.
+ORIGINAL with ARGUMENTS returns to the row start on installation, and
+to the exact field on cancellation.  A prefix also applies the formulas."
+  (if (not (ems-interactive-p target))
       (apply original arguments)
-    (let ((emacsvox-speak-messages nil))
-      (prog1 (apply original arguments)
-        (emacsvox-org--present-table-change 'table-editor-closed 'close-object)))))
+    (let* ((emacsvox-speak-messages nil)
+           (install (eq target 'org-table-fedit-finish))
+           (column (when-let* (install ((car arguments))
+                               (origin org-pos) ((markerp origin))
+                               (source (marker-buffer origin)))
+                     (with-current-buffer source
+                       (save-excursion
+                         (when (<= (point-min) origin (point-max))
+                           (goto-char origin)
+                           (when (org-at-table-p) (org-table-current-column)))))))
+           (result (apply original arguments)))
+      (if (and install (not (car arguments)) (stringp result))
+          (emacsvox-org--submit-text
+           result (emacsvox-org--feedback-facts 'org-table 'state-changed 'table-editor-closed)
+           'state-change 'close-object)
+        (save-excursion
+          (when (and column (> column 0) (org-at-table-p))
+            (org-table-goto-column column))
+          (emacsvox-org--present-table-change 'table-editor-closed 'close-object)))
+      result)))
 
 (defun emacsvox-org--edit-formula-reference (target original arguments)
   "Read the formula line after interactive TARGET calls ORIGINAL with ARGUMENTS."

@@ -44,7 +44,10 @@
 
 (defun emacsvox-org--source-opened (target)
   "Describe the buffer opened by interactive TARGET."
-  (when (ems-interactive-p target)
+  ;; The table editor has already read the selected formula.
+  (when (and (ems-interactive-p target)
+             (not (and (eq target 'org-edit-special)
+                       (bound-and-true-p org-table--fedit-source))))
     (emacsvox-org--submit-text
      (emacsvox-org--buffer-summary)
      (emacsvox-org--feedback-facts

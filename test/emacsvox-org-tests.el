@@ -4784,6 +4784,80 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
        (emacsvox-test--command-output #'emacsvox-org-table-speak-current-element)
        "48675293"))))
 
+(ert-deftest emacsvox-org-table-formula-default-and-application-keep-marks ()
+  "Accept a stored formula through a plain minibuffer and apply it again."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (dolist (standard '(nil t))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacsvox-test--activate-org-mode #'org-mode)
+            (let ((org-table-use-standard-references standard)
+                  (org-table-formula-debug nil))
+              (insert "| Value | Sum |\n|---+---|\n| 11 | 2 |\n"
+                      "#+TBLFM: $2=48675291+$1;N\n")
+              (goto-char (point-min))
+              (search-forward "48675291")
+              (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+              (goto-char (point-min))
+              (search-forward " 2")
+              (cl-letf (((symbol-function 'read-string)
+                         (lambda (_ initial &rest _) (substring-no-properties initial))))
+                (emacsvox-test--check-live-only
+                 (emacsvox-test--command-output #'org-table-eval-formula)
+                 "48675302"))
+              (save-excursion
+                (search-forward "48675291")
+                (should (eq (emacsvox-aural--word-protection (match-beginning 0) (point))
+                            'hidden)))
+              (org-table-put 2 2 "0")
+              (org-table-goto-line 2)
+              (org-table-goto-column 2)
+              (emacsvox-test--command-output #'org-edit-special)
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output #'org-table-fedit-finish '(4))
+               "48675302")))
+        (when-let* ((editor (get-buffer "*Edit Formulas*"))) (kill-buffer editor))))))
+
+(ert-deftest emacsvox-org-table-formula-shortcut-and-real-exits ()
+  "Read the formula once, then the save notice or the resulting source field."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (dolist (action '(abort save apply))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacsvox-test--activate-org-mode #'org-mode)
+            (let ((source (current-buffer)) (org-table-formula-debug nil)
+                  (org-table-use-standard-references nil) (emacsvox-speak-messages t))
+              (insert "| Row | Sum |\n|---+---|\n| Plum | 1234 |\n| Tree | 6881 |\n"
+                      "#+TBLFM: $2=12+32\n")
+              (goto-char (point-min))
+              (search-forward "123")
+              (let* ((start (point))
+                     (opened (emacsvox-test--command-output #'org-edit-special))
+                     (closed (emacsvox-test--command-output
+                              (if (eq action 'abort)
+                                  #'org-table-fedit-abort #'org-table-fedit-finish)
+                              (and (eq action 'apply) '(4)))))
+                (should (eq source (current-buffer)))
+                (should (length= (cadr opened) 1))
+                (should (string-search "12+32" (car opened)))
+                (should (length= (cadr closed) 1))
+                (should (string-search "/close-object." (car closed)))
+                (should-not (string-search "{space " (car closed)))
+                (if (eq action 'abort) (should (= (point) start)) (should (bolp)))
+                (pcase action
+                  ('abort (should (string-search "1234" (car closed))))
+                  ('save
+                   (should (equal (org-table-get 2 2) "1234"))
+                   (should (string-search "New formulas installed" (car closed))))
+                  ('apply
+                   (should (equal (org-table-get 2 2) "44"))
+                   (should (equal (emacsvox-test--org-queued-words (car closed)) '("44"))))))))
+        (when-let* ((editor (get-buffer "*Edit Formulas*"))) (kill-buffer editor))))))
+
 (ert-deftest emacsvox-org-table-editor-lifecycle-is-semantic ()
   "Opening and closing a formula editor identifies both lifecycle states."
   (let ((source (generate-new-buffer " *Org table source*"))
