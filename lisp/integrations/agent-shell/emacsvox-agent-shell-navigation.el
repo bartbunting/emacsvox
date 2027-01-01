@@ -1925,19 +1925,25 @@ At an editable prompt, a directly bound character key inserts itself instead."
   (interactive)
   (emacsvox-agent-shell--navigate-block-at-point 'backward 'error))
 
+(defun emacsvox-agent-shell--repeat-block (direction)
+  "Repeat the selected jump in DIRECTION, or insert at an editable prompt."
+  ;; A jump past the final response can land at the live input while
+  ;; the temporary bracket bindings are still active.
+  (if (emacsvox-agent-shell--literal-character-input-p)
+      (self-insert-command 1)
+    (when (emacsvox-agent-shell--jump-block-of-type
+           emacsvox-agent-shell--block-navigation-type direction)
+      (emacsvox-agent-shell--activate-block-repeat-map))))
+
 (defun emacsvox-agent-shell-repeat-next-block ()
   "Move to the next occurrence of the selected semantic block type."
   (interactive)
-  (when (emacsvox-agent-shell--jump-block-of-type
-         emacsvox-agent-shell--block-navigation-type 'forward)
-    (emacsvox-agent-shell--activate-block-repeat-map)))
+  (emacsvox-agent-shell--repeat-block 'forward))
 
 (defun emacsvox-agent-shell-repeat-previous-block ()
   "Move to the previous occurrence of the selected semantic block type."
   (interactive)
-  (when (emacsvox-agent-shell--jump-block-of-type
-         emacsvox-agent-shell--block-navigation-type 'backward)
-    (emacsvox-agent-shell--activate-block-repeat-map)))
+  (emacsvox-agent-shell--repeat-block 'backward))
 
 (provide 'emacsvox-agent-shell-navigation)
 

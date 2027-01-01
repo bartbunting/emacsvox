@@ -7250,6 +7250,45 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (should (= (point) position))
       (should-not (invisible-p position)))))
 
+(ert-deftest emacsvox-agent-shell-repeat-brackets-at-live-prompt ()
+  "A repeated response jump can land in an editable prompt with its map active."
+  (dolist (busy '(nil t))
+    (dolist (activation '(automatic explicit))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "Start\n")
+          (agent-shell-ui-update-fragment
+           (agent-shell-ui-make-fragment-model
+            :namespace-id "1" :block-id "1-agent_message_chunk" :body "Answer")
+           :expanded t :navigation 'never)
+          (goto-char (point-max))
+          (let ((inhibit-read-only t))
+            (insert "\n")
+            (set-text-properties (1- (point)) (point) nil))
+          (let ((start (point)))
+            (insert (propertize "Test> " 'font-lock-face 'comint-highlight-prompt))
+            (setq-local comint-last-prompt (cons (copy-marker start) (copy-marker (point)))))
+          (setq major-mode 'agent-shell-mode)
+          (use-local-map agent-shell-mode-map)
+          (setq emacsvox-agent-shell--speech-control-active t)
+          (let ((emacsvox-agent-shell-input-activation activation)
+                (emacsvox-agent-shell--input-editing nil))
+            (cl-letf (((symbol-function 'shell-maker-busy) (lambda (&rest _) busy)))
+              (goto-char (point-min))
+              (emacsvox-agent-shell-test--capture-events
+                (execute-kbd-macro "j]"))
+              (should (= (point) (point-max)))
+              (should (eq (key-binding "[") 'emacsvox-agent-shell-repeat-previous-block))
+              (emacsvox-agent-shell-test--capture-events
+                (execute-kbd-macro "[]"))
+              (should (equal (buffer-substring-no-properties
+                              (cdr comint-last-prompt) (point-max))
+                             (if (eq activation 'automatic) "[]" "")))
+              ;; End the real transient map before leaving the buffer.
+              (emacsvox-agent-shell-test--capture-events
+                (execute-kbd-macro (kbd "C-a"))))))))))
+
 (ert-deftest emacsvox-agent-shell-context-navigation-preserves-input ()
   "Contextual navigation keys should self-insert in both prompt editors."
   (dolist (case `((agent-shell-mode ,agent-shell-mode-map "[]tThHkKuUlLeEjJ")
