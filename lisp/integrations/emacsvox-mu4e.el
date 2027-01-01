@@ -238,15 +238,19 @@ A thread indicator or contact prefix can precede the visible text."
   (when-let* ((summary (emacsvox-mu4e--header-text (mu4e-message-at-point t))))
     (tts-speak summary)))
 
-(defun emacsvox-mu4e-speak-message-summary ()
-  "Speak a summary of the message in the view buffer."
-  (when-let* ((msg (mu4e-message-at-point 'noerror)))
+(defun emacsvox-mu4e--message-text (msg)
+  "Return the message view summary for MSG."
+  (when msg
     (let* ((subject (emacsvox-mu4e--subject msg))
            (sender (emacsvox-mu4e--sender msg))
            (date (mu4e-message-field msg :date))
            (date-str (if date (format-time-string "%B %d" date) "")))
-      (tts-speak
-       (format "%s from %s %s" subject sender date-str)))))
+      (format "%s from %s %s" subject sender date-str))))
+
+(defun emacsvox-mu4e-speak-message-summary ()
+  "Speak a summary of the message in the view buffer."
+  (when-let* ((summary (emacsvox-mu4e--message-text (mu4e-message-at-point t))))
+    (tts-speak summary)))
 
 ;;;  Headers View -- Navigation:
 
@@ -272,34 +276,99 @@ A thread indicator or contact prefix can precede the visible text."
       (current-buffer)
     (and (fboundp 'mu4e-get-headers-buffer) (mu4e-get-headers-buffer))))
 
-(defconst emacsvox-mu4e--movement-commands
+(defconst emacsvox-mu4e--message-steps
   '(mu4e-headers-next mu4e-headers-prev mu4e-view-headers-next mu4e-view-headers-prev))
 
+(defconst emacsvox-mu4e--movement-commands
+  (append emacsvox-mu4e--message-steps
+          '(mu4e-headers-next-unread mu4e-headers-prev-unread
+            mu4e-view-headers-next-unread mu4e-view-headers-prev-unread
+            mu4e-headers-next-thread mu4e-headers-prev-thread
+            mu4e-view-headers-next-thread mu4e-view-headers-prev-thread
+            mu4e-thread-goto-next mu4e-thread-goto-prev mu4e-thread-goto-root
+            mu4e-view-thread-goto-root)))
+
+(defun emacsvox-mu4e--fold-label ()
+  "Read the count mu4e displays in place of one or more folded rows."
+  (when-let* ((overlay (cl-find-if (lambda (ov) (overlay-get ov 'mu4e-thread-folded))
+                                  (overlays-at (pos-bol))))
+              (text (overlay-get overlay 'display))
+              ((stringp text)))
+    (replace-regexp-in-string
+     "\\`1 hidden messages\\>" "1 hidden message"
+     (string-trim text "[•[:space:]\\[]+" "[][:space:]]+"))))
+
+(defun emacsvox-mu4e--footer ()
+  "Return the result or empty list notice under point."
+  (when (and (not (get-text-property (pos-bol) 'msg))
+             (get-text-property (pos-bol) 'intangible))
+    (emacsvox-aural-source-substring (pos-bol) (pos-eol))))
+
+(defun emacsvox-mu4e--edge (target count)
+  "Describe the boundary met by TARGET with prefix COUNT."
+  (or (emacsvox-mu4e--footer)
+      (cond
+       ((= (point-min) (point-max)) "No messages")
+       ((memq target '(mu4e-headers-prev-thread mu4e-view-headers-prev-thread
+                       mu4e-thread-goto-prev))
+        "First thread")
+       ((memq target '(mu4e-headers-next-thread mu4e-view-headers-next-thread
+                       mu4e-thread-goto-next))
+        "Last thread")
+       ((memq target emacsvox-mu4e--message-steps)
+        (if (if (memq target '(mu4e-headers-prev mu4e-view-headers-prev))
+                (> count 0) (< count 0))
+            "First message" "Last message")))))
+
+(defvar emacsvox--message-presenter)
+
 (defun emacsvox-mu4e--move-around (original &rest args)
-  "Read the message reached by ORIGINAL with ARGS.
-The view can still show the old message while the server processes
-the request.  Check the returned document number against the list."
-  (if (not (seq-some #'ems-interactive-p emacsvox-mu4e--movement-commands))
-      (apply original args)
-    (let* ((in-headers (derived-mode-p 'mu4e-headers-mode))
-           (headers (emacsvox-mu4e--headers))
-           (from (plist-get (mu4e-message-at-point t) :docid))
-           (id (apply original args)))
-      (when (and id (not (equal id from)) (buffer-live-p headers))
-        (with-current-buffer headers
-          (when (equal id (plist-get (mu4e-message-at-point t) :docid))
-            (emacsvox-icon 'select-object)
-            (if in-headers (emacsvox-mu4e-speak-header-summary)
-              (emacsvox-mu4e-speak-message-summary)))))
-      id)))
+  "Read the row reached by ORIGINAL with ARGS, even while the view loads.
+Ordinary steps return document numbers.  Thread and unread searches
+can return positions or the result of starting a view request."
+  (if-let* ((target (cl-find-if #'ems-interactive-p emacsvox-mu4e--movement-commands)))
+      (let* ((headers (emacsvox-mu4e--headers))
+             (list-p (eq (current-buffer) headers))
+             (step (memq target emacsvox-mu4e--message-steps))
+             (count (prefix-numeric-value (car args)))
+             (from (plist-get (mu4e-message-at-point t) :docid))
+             (outer emacsvox--message-presenter)
+             miss
+             (emacsvox--message-presenter
+              (lambda (arguments text)
+                (or (and (eq headers (current-buffer)) (stringp text)
+                         (save-match-data
+                           (when (string-match "No \\(?:previous\\|next\\) unread message found\\'" text)
+                             (setq miss (match-string 0 text)))))
+                    (and outer (funcall outer arguments text)))))
+             (result (apply original args)))
+        (when (buffer-live-p headers)
+          (with-current-buffer headers
+            (let* ((msg (mu4e-message-at-point t))
+                   (id (plist-get msg :docid))
+                   (moved (and id (not (equal from id))
+                               (or (not step) (equal result id)
+                                   (and list-p (not result)))))
+                   (review (or (and step (zerop count))
+                               (memq target '(mu4e-thread-goto-root mu4e-view-thread-goto-root)))))
+              (if (and (not miss) id (or moved review))
+                  (emacsvox-mu4e--present
+                   (or (emacsvox-mu4e--fold-label)
+                       (if list-p (emacsvox-mu4e--header-text msg)
+                         (emacsvox-mu4e--message-text msg)))
+                   (and moved 'select-object) 'navigation)
+                (emacsvox-mu4e--present (or miss (emacsvox-mu4e--edge target count))
+                                         nil 'navigation)))))
+        result)
+    (apply original args)))
 
 (dolist (target emacsvox-mu4e--movement-commands)
   (push (list target :around #'emacsvox-mu4e--move-around) emacsvox-mu4e--advice))
 
 (defun emacsvox-mu4e--open-message-feedback (_target)
   "Speak a newly opened Mu4e message."
-  (emacsvox-icon 'open-object)
-  (emacsvox-mu4e-speak-message-summary))
+  (emacsvox-mu4e--present (emacsvox-mu4e--message-text (mu4e-message-at-point t))
+                          'open-object 'navigation))
 
 (emacsvox-mu4e--register-after-group
  '(mu4e-headers-view-message)

@@ -313,5 +313,62 @@
           (emacsvox-test--command-output 'mu4e-view-mark-for-flag) "Pears")
          (with-current-buffer headers (mu4e-mark-unmark-all t)))))))
 
+(ert-deftest emacsvox-mu4e-unread-thread-and-list-edges ()
+  "Speak the destination or the list boundary once, with no stale sender."
+  (emacsvox-mu4e-test--with-headers
+   'full
+   (lambda ()
+     (let ((emacsvox-speak-messages t))
+       (save-excursion
+         (plist-put (mu4e-message-at-point) :meta '(:root t))
+         (forward-line 2)
+         (plist-put (mu4e-message-at-point) :meta '(:root t)))
+       (pcase-dolist (`(,command ,phrase ,moved)
+                      '((mu4e-headers-prev "First message" nil)
+                        (mu4e-headers-prev-unread "No previous unread message" nil)
+                        (mu4e-headers-prev-thread "First thread" nil)
+                        (mu4e-headers-next-unread "Pears" t)
+                        (mu4e-thread-goto-root "Apples" t)
+                        (mu4e-headers-next-thread "Claire" t)
+                        (mu4e-headers-next-thread "Last thread" nil)
+                        (mu4e-headers-next-unread "No next unread message" nil)
+                        (mu4e-headers-prev-thread "Apples" t)))
+         (ert-info ((symbol-name command))
+           (let* ((out (emacsvox-test--command-output command)) (wire (car out)))
+             (should (= 1 (length (cadr out))))
+             (should (string-search phrase wire))
+             (should (eq moved (not (null (string-search "select-object" wire))))))))
+       (let ((inhibit-read-only t))
+         (goto-char (point-max))
+         (insert (propertize "End of search results" 'intangible t)))
+       (forward-line -1)
+       (let ((wire (car (emacsvox-test--command-output 'mu4e-headers-next))))
+         (should (string-search "End of search results" wire))
+         (should-not (string-search "select-object" wire)))
+       (let ((inhibit-read-only t))
+         (erase-buffer)
+         (insert (propertize "No matching messages found" 'intangible t)))
+       (should (string-search "No matching messages found"
+                              (car (emacsvox-test--command-output 'mu4e-headers-prev))))))))
+
+(ert-deftest emacsvox-mu4e-unread-inside-a-fold-reads-the-count ()
+  "Read the display in place of the hidden sender and subject."
+  (emacsvox-mu4e-test--with-headers
+   'full
+   (lambda ()
+     (let ((mu4e-thread-fold-unread t) (mu4e-thread-fold-single-children t))
+       (save-excursion
+         (plist-put (mu4e-message-at-point) :meta '(:root t))
+         (forward-line 2)
+         (plist-put (mu4e-message-at-point) :meta '(:root t)))
+       (mu4e-thread-fold)
+       (when (display-graphic-p) (redisplay t))
+       (let ((out (emacsvox-test--command-output 'mu4e-headers-next-unread)))
+         (should (mu4e-thread-message-folded-p))
+         (should (string-search "1 hidden message" (car out)))
+         (should (string-search "1 unread" (car out)))
+         (should-not (string-search "Pears" (prin1-to-string out)))
+         (should-not (string-search "Bella" (car out))))))))
+
 (provide 'emacsvox-mu4e-tests)
 ;;; emacsvox-mu4e-tests.el ends here
