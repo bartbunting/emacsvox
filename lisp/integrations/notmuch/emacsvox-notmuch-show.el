@@ -846,6 +846,7 @@ or infer a control from MIME metadata covering a rendered body."
             (plist-get part :content-type))
            "content type"))
          (length (emacsvox-notmuch--part-content-length part))
+         (encoding (plist-get part :content-transfer-encoding))
          (description
           (string-join
            (delq
@@ -856,7 +857,12 @@ or infer a control from MIME metadata covering a rendered body."
                "MIME part")
              content-type
              (when length
-               (file-size-human-readable length 'iec " "))))
+               ;; The CLI measures the encoded body, before saving to disk.
+               (concat (file-size-human-readable length 'iec " ")
+                       (when (and (stringp encoding)
+                                  (member (downcase encoding)
+                                          '("base64" "quoted-printable" "x-uuencode" "uuencode")))
+                         " encoded")))))
            ", ")))
     (propertize description
                 'face 'emacsvox-notmuch-message-attachments)))

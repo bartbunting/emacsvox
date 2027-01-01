@@ -1941,6 +1941,19 @@ Return the beginning of the inserted row."
       (get-text-property 0 'face description)
       'emacsvox-notmuch-message-attachments))))
 
+(ert-deftest emacsvox-notmuch-part-distinguishes-encoded-sizes ()
+  "Notmuch reports size before decoding.  The same file can have different counts."
+  (pcase-dolist (`(,encoding ,bytes ,expected)
+                 '(("base64" 410 "410 B encoded")
+                   ("QUOTED-PRINTABLE" 927 "927 B encoded")
+                   ("7bit" 301 "301 B") ("8bit" 301 "301 B")
+                   (nil 301 "301 B")))
+    (should
+     (equal (emacsvox-notmuch-format-part
+             (list :filename "sample.bin" :content-length bytes
+                   :content-transfer-encoding encoding))
+            (concat "Attachment sample.bin, " expected)))))
+
 (ert-deftest emacsvox-notmuch-automatic-part-filename-is-bounded ()
   "Automatic part feedback identifies a shortened hostile filename explicitly."
   (let* ((major-mode 'notmuch-show-mode)
