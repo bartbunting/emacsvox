@@ -113,8 +113,10 @@ Try [[file:speech-audit-2.org::*Eshell history and command references][Eshell hi
 Listen to [[file:speech-audit-2.org::*GPTel submissions and interrupted replies][GPTel submissions and interrupted replies]] and [[file:speech-audit-2.org::*GPTel review and speech connections][review on two connections]].
 Check [[file:speech-audit-2.org::*Ellama chat and edits][Ellama chat and edits]] and [[file:speech-audit-2.org::*Ellama webpage summaries][webpage summaries]]. Review the
 [[file:speech-audit-2.org::*Ellama checks to finish][remaining risks to an unfinished draft]] with disposable text.
-Check Agent Shell text as it streams, focus changes, action prompts
-and table review. Coordinate changes to Agent Shell with other work.
+Check Agent Shell text as it streams, focus changes and action prompts.
+Listen to [[file:speech-audit-2.org::*Agent Shell tables and blocks][table review and block navigation]] and
+[[file:speech-audit-2.org::*Agent Shell item navigation and copying][item navigation and copying]] in both views.
+Coordinate changes to Agent Shell with other work.
 
 Recheck changes in =comint=, =agent-shell-motion=, =agent-shell=.
 

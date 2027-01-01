@@ -50,7 +50,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Check Agent Shell output and focus. Listen to [[*GPTel submissions and interrupted replies][GPTel sends]],
+   Check Agent Shell output and focus. Listen to [[*Agent Shell tables and blocks][tables and blocks]],
+   [[*Agent Shell item navigation and copying][links and copies]], [[*GPTel submissions and interrupted replies][GPTel sends]],
    [[*GPTel review and speech connections][reply review]] and [[*Ellama chat and edits][Ellama chat]]. Review [[*Ellama checks to finish][Ellama editing risks]]
    and [[*Ellama webpage summaries][webpage summaries]]. Listen to [[*Copying and expanding Shell input][Shell input]],
    [[*Changing the Shell prompt][changing prompts]], [[*Unfinished Comint output and focus][split output]], [[*Eshell output in pieces][Eshell output]],
@@ -1867,6 +1868,13 @@ offsets change, the existing fallback protects the whole result.
 The 144 comparisons included explicit review, paste and reading the
 pasted line. Both paste and later review now use the destination’s
 current visibility. (=1bf5f79c8=, =286a6d3df=)
+
+A masked password could become a visible marked word in the second
+filter. Reviewing the latest kill then spoke the password, even though
+the saved feedback was redacted. Try copying a mixed region through a
+plain text filter and copying an Agent Shell table cell. A visible
+marked word stays audible live. A password stays concealed through both
+filters, including when a filter changes the length. (=2a4835773=)
 
 ** Off-screen copy samples
 
@@ -10036,11 +10044,47 @@ keep the original choice for Return.  (=1938bd158=)
 
 * Assistant output
 
-The GPTel and Ellama checks used synthetic replies with local providers
-or intercepted requests. No model received personal text. The checks
+The Agent Shell, GPTel and Ellama checks used synthetic replies with
+local sessions or intercepted requests. No model received personal text. The checks
 on Emacs 30.2 and 31.0.90 covered speech submissions and saved feedback.
 Repeat the listening checks with a disposable chat and the providers
 you use.
+
+** Agent Shell tables and blocks
+
+The graphical checks used Agent Shell 1.1.16 on both Emacs versions
+and the pinned 1.0.5 on Emacs 31. Try a wrapped table in the shell
+and the viewport. Mark words in a header and in a cell after rendering.
+Review the cell, row, column, words and characters. Check the first
+line you hear after leaving the table. These paths could expose a
+concealed value or save marked words. Compare the current speech masks
+with Recent Feedback and the copied cell. (=6ccdae838=, =66877b4d8=)
+
+Try a heading, a prompt, a tool group and a long answer with a short
+preview limit. Read a source block with a marked language label.
+Labels and body text now keep their protection when shortened or read
+separately. (=5f288641f=, =c1285fd73=)
+
+Repeat block navigation until you reach editable input. Brackets
+could move back into the transcript immediately after a jump. Check
+that they type normally there, both during a turn and while idle.
+In explicit browsing they still navigate. No bindings changed.
+(=84e4fac27=)
+
+** Agent Shell item navigation and copying
+
+Use =n= and =p= on a quotation, a link and an image. Try =l= and =L=
+on links. A protected label could be read from the raw text or repeated
+by a mouse hint. The commands now use the current speech marks and
+visibility. An ordinary labelled document still identifies its distinct
+destination. (=16c0edb08=)
+
+Try Return on copy controls, =M-w=, =C-c C-y= and Copy as Markdown.
+Inspect the kill and read it after a paste. Copies of code, links,
+quotations and cells now keep their marks. A refused copy gets no
+success announcement. If the source and copied markup cannot be
+aligned, the complete copy gets protection. Also check the
+[[*Plain text copy filters][plain text filters]]. (=9be77bf5b=)
 
 ** GPTel submissions and interrupted replies
 
