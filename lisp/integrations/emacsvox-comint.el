@@ -126,6 +126,9 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
 (defvar-local emacsvox-comint--pending-start nil
   "Marker at the start of unfinished output, even after process exit.")
 
+(defvar-local emacsvox-comint--pending-origin nil
+  "Speech connection that received the first part of the unfinished line.")
+
 (defconst emacsvox-comint--pending-string-limit 8192
   "Maximum unfinished characters assembled with string concatenation.")
 
@@ -134,7 +137,8 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
   (let ((buffer emacsvox-comint--pending-buffer))
     (setq emacsvox-comint--pending-output ""
           emacsvox-comint--pending-buffer nil
-          emacsvox-comint--pending-start nil)
+          emacsvox-comint--pending-start nil
+          emacsvox-comint--pending-origin nil)
     (when (buffer-live-p buffer) (kill-buffer buffer))))
 
 (defun emacsvox-comint--pending-output-text ()
@@ -461,6 +465,7 @@ accumulator until a line/prompt boundary or final flush."
 
 (declare-function emacsvox-frame-speech-endpoint "emacsvox-frame-speech" (&optional frame))
 (declare-function emacsvox-frame-speech--origin "emacsvox-frame-speech" ())
+(declare-function emacsvox-frame-speech-call "emacsvox-frame-speech" (endpoint function &rest args))
 (declare-function emacsvox-frame-speech--with-origin "emacsvox-frame-speech"
                   (owner function &rest args))
 
@@ -504,6 +509,19 @@ the corresponding output is still in the buffer."
       (setq text (emacsvox-aural--mask-passwords text nil t))))
   text)
 
+(defun emacsvox-comint--at-origin (origin function &rest args)
+  "Present through ORIGIN, discarding a callback if the connection expired."
+  (if (and origin (featurep 'emacsvox-frame-speech))
+      (apply #'emacsvox-frame-speech-call origin function args)
+    (apply function args)))
+
+(defun emacsvox-comint--read-output (text &optional origin)
+  "Read nonblank TEXT through the connection where it began."
+  (unless (string-blank-p text)
+    (emacsvox-comint--at-origin
+     origin #'emacsvox-comint--submit text
+     (emacsvox-comint-facts 'command-output 'command-output-received) 'continuous)))
+
 (defun emacsvox-comint--present-process-output (text raw-output &optional start)
   "Present normalized inserted TEXT corresponding to RAW-OUTPUT.
 START marks the new chunk in the process buffer.  Check earlier chunks
@@ -511,6 +529,14 @@ only when a complete line or prompt is ready.  Carriage-return chunks
 replace pending progress output."
   (let* ((replace (string-prefix-p "\r" raw-output))
          (begin (and start (not replace) emacsvox-comint--pending-start))
+         (origin (or (and (featurep 'emacsvox-frame-speech)
+                          (emacsvox-frame-speech--origin))
+                     'desktop))
+         (previous (and (not replace) emacsvox-comint--pending-origin))
+         (prefix-size (when previous
+                        (if (buffer-live-p emacsvox-comint--pending-buffer)
+                            (buffer-size emacsvox-comint--pending-buffer)
+                          (length emacsvox-comint--pending-output))))
          (partition (emacsvox-comint--partition-output text replace))
          (output (plist-get partition :output))
          (prompt (plist-get partition :prompt))
@@ -520,13 +546,15 @@ replace pending progress output."
     ;; A command's output and the next prompt can arrive in separate chunks.
     (when (or prompt has-output (not present-p))
       (setq emacsvox-comint--read-next-prompt nil))
-    (setq emacsvox-comint--pending-start
-          (when (and start
-                     (or (buffer-live-p emacsvox-comint--pending-buffer)
-                         (not (string-empty-p emacsvox-comint--pending-output))))
-            (if (zerop (length output))
-                (or begin (copy-marker start))
-              (copy-marker (+ (or begin start) (length output))))))
+    (let ((pending (or (buffer-live-p emacsvox-comint--pending-buffer)
+                       (not (string-empty-p emacsvox-comint--pending-output)))))
+      (setq emacsvox-comint--pending-origin
+            (and pending (or (and (zerop (length output)) previous) origin))
+            emacsvox-comint--pending-start
+            (when (and start pending)
+              (if (zerop (length output))
+                  (or begin (copy-marker start))
+                (copy-marker (+ (or begin start) (length output)))))))
     (when begin
       (when output
         (setq output (emacsvox-comint--check-pending-masks output begin start)))
@@ -545,35 +573,33 @@ replace pending progress output."
         ;; was enabled after it arrived.
         (emacsvox-comint--clear-pending-output)
       (when has-output
-        (emacsvox-comint--submit
-         output
-         (emacsvox-comint-facts
-          'command-output 'command-output-received)
-         'continuous))
+        ;; Only the first line can have started on an earlier connection.
+        (if-let* ((newline (and previous (not (eq previous origin))
+                                (string-search "\n" output))))
+            (progn
+              (emacsvox-comint--read-output (substring output 0 (1+ newline)) previous)
+              (emacsvox-comint--read-output (substring output (1+ newline))))
+          (emacsvox-comint--read-output output previous)))
       (when prompt
-        (let ((facts (emacsvox-comint-facts 'command-prompt 'command-prompt-ready)))
-          (if read-prompt
-              (emacsvox-comint--submit prompt facts 'notification 'item)
-            (emacsvox-comint--present-feedback facts 'notification 'item #'ignore)))))))
+        (emacsvox-comint--at-origin
+         (and previous (< (length output) prefix-size) previous)
+         (lambda ()
+           (let ((facts (emacsvox-comint-facts 'command-prompt 'command-prompt-ready)))
+             (if read-prompt
+                 (emacsvox-comint--submit prompt facts 'notification 'item)
+               (emacsvox-comint--present-feedback facts 'notification 'item #'ignore)))))))))
 
 (defun emacsvox-comint--flush-pending-output ()
   "Present and clear any final non-newline process output."
-  (let ((output (emacsvox-comint--check-pending-masks
+  (let ((origin emacsvox-comint--pending-origin)
+        (output (emacsvox-comint--check-pending-masks
                  (emacsvox-comint--pending-output-text)
                  emacsvox-comint--pending-start (point-max))))
     (emacsvox-comint--clear-pending-output)
     (setq emacsvox-comint--prompt-awaiting-padding nil
           emacsvox-comint--read-next-prompt nil)
-    (when
-        (and
-         (emacsvox-comint--automatic-feedback-p)
-         output
-         (not (string-empty-p (string-trim output))))
-      (emacsvox-comint--submit
-       output
-       (emacsvox-comint-facts
-        'command-output 'command-output-received)
-       'continuous))))
+    (when (and output (emacsvox-comint--automatic-feedback-p))
+      (emacsvox-comint--read-output output origin))))
 
 (defun emacsvox-comint--process-terminal-p (process)
   "Return non-nil when PROCESS has reached a terminal status."
