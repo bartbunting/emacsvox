@@ -15984,6 +15984,59 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                            ('expired nil)))))))))
 
 (when (fboundp 'agent-shell-list-buffers)
+  (defun emacsvox-agent-shell-test--with-shell-list (title check)
+    "Run CHECK with a live two-row session list and TITLE on the first shell."
+    (save-window-excursion
+      (let* ((agent-shell-buffer-list--buffer-name (generate-new-buffer-name " *test shells*"))
+             (agent-shell-show-config-icons nil)
+             (first (generate-new-buffer "Claude @ alpha"))
+             (second (generate-new-buffer "Claude @ beta"))
+             (shells (list first second)))
+        (unwind-protect
+            (cl-letf (((symbol-function 'agent-shell-buffers)
+                       (lambda () (seq-filter #'buffer-live-p shells)))
+                      ((symbol-function 'agent-shell-status) (lambda (&rest _) 'ready)))
+              (dolist (shell shells)
+                (with-current-buffer shell
+                  (setq major-mode 'agent-shell-mode)
+                  (setq-local shell-maker--config '((:name . "test"))
+                              agent-shell--state
+                              (agent-shell--make-state
+                               :buffer shell :agent-config '((:buffer-name . "Claude")
+                                                             (:identifier . claude))))
+                  (setf (map-elt (map-elt agent-shell--state :session) :title)
+                        (if (eq shell first) title "Second task"))))
+              (funcall check first second))
+          (when-let* ((buffer (get-buffer agent-shell-buffer-list--buffer-name)))
+            (kill-buffer buffer))
+          (mapc #'kill-buffer shells)))))
+
+  (ert-deftest emacsvox-agent-shell-buffer-list-keeps-title-marks ()
+    "Read printed marks on opening, row review and marking, even with an icon."
+    (require 'emacsvox-test-speech)
+    (dolist (source '(supplied printed))
+      (let ((voice-lock-mode t)
+            (words (emacsvox-agent-shell-test--marked-event-text)))
+        (emacsvox-agent-shell-test--with-shell-list
+         (if (eq source 'printed) (substring-no-properties words) words)
+         (lambda (first second)
+           (let ((agent-shell-show-config-icons (eq source 'printed)))
+             (cl-letf (((symbol-function 'agent-shell--config-icon) (lambda (&rest _) "*")))
+               (if (eq source 'supplied)
+                   (emacsvox-agent-shell-test--check-response-marks #'agent-shell-list-buffers)
+                 (call-interactively #'agent-shell-list-buffers)
+                 (emacsvox-agent-shell-test--mark-words)))
+             (setq-local voice-lock-mode t)
+             (dolist (key '("." "m" "<up>"))
+               (let ((wire (emacsvox-agent-shell-test--check-response-marks
+                            (lambda () (interactive) (execute-kbd-macro (kbd key))))))
+                 (should (string-search "alpha" wire))
+                 (should (string-search "ready" wire))
+                 (when (equal key "m")
+                   (should (string-search "Marked" wire))
+                   (should (eq (tabulated-list-get-id) second)))))
+             (should (equal agent-shell-buffer-list--marked (list first)))))))))
+
   (ert-deftest emacsvox-agent-shell-buffer-list-actions ()
     "Read the affected session and preserve native actions across refreshes."
     (save-window-excursion

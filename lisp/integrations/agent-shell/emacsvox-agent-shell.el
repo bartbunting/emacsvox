@@ -1092,22 +1092,27 @@ Return non-nil when point represents one of those semantic items."
 
 ;;;  Session Management
 
+(declare-function emacsvox-tabulated-list--column-starts "emacsvox-tabulated-list" ())
+(declare-function emacsvox-tabulated-list--span "emacsvox-tabulated-list" (value column starts))
+
 (defun emacsvox-agent-shell--shell-list-row (&optional omit-mark)
   "Describe the shell at point, leaving out its mark when OMIT-MARK is set."
   (when-let* ((entry (tabulated-list-get-entry)))
-    ;; An optional icon shifts the columns.  Full names replace the title.
-    (let ((fields (seq-mapn (lambda (column value)
-                              (cons (car column) (substring-no-properties value)))
-                            tabulated-list-format entry)))
-      (string-join
-       (seq-filter #'emacsvox-agent-shell--nonempty-text
-                   (list (and (not omit-mark)
-                              (memq (tabulated-list-get-id) agent-shell-buffer-list--marked)
-                              "Marked")
-                         (cdr (assoc "Name" fields))
-                         (cdr (assoc "Title" fields))
-                         (cdr (assoc "Status" fields))))
-       ", "))))
+    ;; The optional icon shifts the columns.  Full names replace the title.
+    (let* ((starts (emacsvox-tabulated-list--column-starts))
+           (fields
+            (cl-loop for name in '("Name" "Title" "Status")
+                     for column = (cl-position name tabulated-list-format :key #'car :test #'equal)
+                     for value = (and column (elt entry column))
+                     for span = (and value (emacsvox-tabulated-list--span value column starts))
+                     for speech = (emacsvox-agent-shell--spoken-field
+                                   (if span (emacsvox-aural-source-substring (car span) (cdr span))
+                                     value))
+                     when speech collect speech)))
+      (when (and (not omit-mark)
+                 (memq (tabulated-list-get-id) agent-shell-buffer-list--marked))
+        (push "Marked" fields))
+      (string-join fields ", "))))
 
 (defun emacsvox-agent-shell--shell-list-summary (&optional prefix)
   "Speak the list size and current session after an explicit action with PREFIX."
