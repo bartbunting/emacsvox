@@ -878,7 +878,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (defconst emacsvox-test--org-table-editor-around-targets
   '(org-table-edit-formulas org-table-edit-field
-    org-table-follow-fields-with-editor
+    org-table-finish-edit-field org-table-follow-fields-with-editor
     org-table-fedit-finish org-table-fedit-abort
     org-table-fedit-ref-up org-table-fedit-ref-down
     org-table-fedit-ref-left org-table-fedit-ref-right
@@ -4942,6 +4942,96 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
      (emacsvox-test--org-command-output #'org-table-edit-formulas)
      (should (string-search "32+7" (buffer-string)))
      (should-not (string-search "Changed" (buffer-string))))))
+
+(ert-deftest emacsvox-org-table-field-saves-number-signs-below-the-instructions ()
+  "The header belongs to Org.  Every line in the body belongs to the cell."
+  (emacsvox-test--org-with-table-editor
+   'field
+   (lambda (source editor)
+     (goto-char (point-max))
+     (insert "\n#Ginger")
+     (overlay-put (make-overlay (- (point) 6) (point)) 'secret t)
+     (let ((out (emacsvox-test--command-output (key-binding (kbd "C-c C-c")))))
+       (should-not (buffer-live-p editor))
+       (should (eq source (current-buffer)))
+       (should (equal (org-table-get nil nil) "#Pears #Ginger"))
+       (should (length= (cadr out) 1))
+       (emacsvox-test--check-live-only out "Ginger")
+       (should (string-search "Pears" (car out)))))
+   "| #Pears | Pears |\n"))
+
+(ert-deftest emacsvox-org-table-field-cancel-returns-to-the-original-cell ()
+  "C-c C-k can discard a draft even when the source was updated."
+  (dolist (updated '(nil t))
+    (emacsvox-test--org-with-table-editor
+     'field
+     (lambda (source editor)
+       (goto-char (point-max))
+       (insert " Ginger")
+       (when updated
+         (with-current-buffer source
+           (save-excursion (search-forward "ars") (insert " Fresh"))))
+       (let* ((before (with-current-buffer source (buffer-string)))
+              (out (emacsvox-test--command-output (key-binding (kbd "C-c C-k")))))
+         (should-not (buffer-live-p editor))
+         (should (eq source (current-buffer)))
+         (should (= (point) 4))
+         (should (equal (buffer-string) before))
+         (should (length= (cadr out) 1))
+         (should (string-search "/close-object." (car out)))
+         (should (string-search (if updated "Pears Fresh" "Pears") (car out)))
+         (should-not (string-search "Ginger" (car out))))))))
+
+(ert-deftest emacsvox-org-table-field-failed-finish-keeps-both-copies ()
+  "Keep the source and editor intact on a conflict or a failed update."
+  (dolist (case '(changed marked removed narrowed read-only locked align veto))
+    (ert-info ((format "Field failure %s" case))
+      (emacsvox-test--org-with-table-editor
+       'field
+       (lambda (source editor)
+         (goto-char (point-max))
+         (insert " Ginger")
+         (with-current-buffer source
+           (save-excursion
+             (pcase case
+               ('changed (search-forward "ars") (insert " Fresh"))
+               ('marked (overlay-put (make-overlay 3 8) 'secret t))
+               ('removed (delete-region 1 (line-beginning-position 2)))
+               ('narrowed (narrow-to-region (line-beginning-position 2) (point-max)))
+               ('read-only (setq buffer-read-only t))
+               ('locked (put-text-property 3 4 'read-only t)))))
+         (let* ((before (with-current-buffer source (buffer-string)))
+                (draft (buffer-string)) (start (point))
+                (out
+                 (let ((kill-buffer-query-functions
+                        (if (eq case 'veto) (list (lambda () nil)) kill-buffer-query-functions))
+                       (align (symbol-function 'org-table-align)))
+                   (cl-letf (((symbol-function 'org-table-align)
+                              (lambda (&rest args)
+                                (prog1 (apply align args)
+                                  (when (eq case 'align) (user-error "Alignment failed"))))))
+                     (emacsvox-test--org-warning #'org-ctrl-c-ctrl-c)))))
+           (should (length= (cadr out) 1))
+           (should-not (string-search "/close-object." (car out)))
+           (should (string-search (pcase case
+                                    ((or 'changed 'marked) "Cell changed") ('removed "missing")
+                                    ('narrowed "narrowed") ('align "Alignment failed")
+                                    ('veto "could not close") (_ "read-only"))
+                                  (car out)))
+           (should (eq (current-buffer) editor))
+           (should (eq (window-buffer) editor))
+           (should (= (point) start))
+           (should (equal draft (buffer-string)))
+           (should (equal before (with-current-buffer source (buffer-string))))
+           (when (eq case 'marked)
+             (should-not (string-search "Pears" (prin1-to-string out)))
+             (with-current-buffer source
+               (should (eq (emacsvox-aural--word-protection 3 8) 'hidden))))
+           (when (memq case '(align veto narrowed read-only))
+             (with-current-buffer source (widen) (setq buffer-read-only nil))
+             (emacsvox-test--org-command-output #'org-ctrl-c-ctrl-c)
+             (should (eq (current-buffer) source))
+             (should (equal (org-table-get nil nil) "Pears Ginger")))))))))
 
 (ert-deftest emacsvox-org-table-field-editor-keeps-marked-words-separate ()
   "Carry the cell's speech marks through editing without muting added text."

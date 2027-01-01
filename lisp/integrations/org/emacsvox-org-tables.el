@@ -796,13 +796,30 @@ Use optional compatibility ICON before the line."
 (defvar-local emacsvox-org--field-paused nil
   "Non-nil after reporting that an edited field has paused automatic updates.")
 
+(defun emacsvox-org--table-value-check (&optional start end)
+  "Check the text and speech marks between START and END, or the whole draft.
+Record changes of protection only.  Highlighting and fontification
+can split a run without changing its speech."
+  (save-restriction
+    (widen)
+    (let* ((first (or start (point-min))) (last (or end (point-max)))
+           (pos first) previous spans)
+      (while (< pos last)
+        (let* ((next (next-char-property-change pos last))
+               (marks (emacsvox-org--field-protection pos next)))
+          (unless (equal marks previous)
+            (push (cons (- pos first) marks) spans)
+            (setq previous marks))
+          (setq pos next)))
+      (cons (secure-hash 'sha256 (current-buffer) first last) spans))))
+
 (defun emacsvox-org--draft-open-p (name)
   "Return non-nil if reusing editor NAME would overwrite an unfinished draft.
 Org marks even a freshly opened editor as modified."
   (when-let* ((editor (get-buffer name)))
     (with-current-buffer editor
       (if emacsvox-org--table-draft
-          (not (equal (buffer-hash) emacsvox-org--table-draft))
+          (not (equal (emacsvox-org--table-value-check) emacsvox-org--table-draft))
         (and (buffer-modified-p) (> (buffer-size) 0))))))
 
 (defun emacsvox-org--check-field-draft ()
@@ -830,7 +847,7 @@ Org marks even a freshly opened editor as modified."
     (prog1
         (emacsvox-org--read-table-definitions original arguments (not report))
       (when (eq (current-buffer) (get-buffer "*Edit Formulas*"))
-        (setq emacsvox-org--table-draft (buffer-hash)))
+        (setq emacsvox-org--table-draft (emacsvox-org--table-value-check)))
       (when report
         (emacsvox-org--present-table-editor-line
          'table-editor-opened 'navigation 'open-object)))))
@@ -863,6 +880,78 @@ Org marks even a freshly opened editor as modified."
                for next = (next-char-property-change pos (point))
                when (invisible-p pos) sum (- next pos)))))
 
+(defvar-local emacsvox-org--field-start nil
+  "Start of the editable cell text below Org's instructions.")
+
+(defvar-local emacsvox-org--field-original nil
+  "Column and content check for the field being edited.")
+
+(defun emacsvox-org--field-signature ()
+  "Identify the cell at point without keeping another copy of its value."
+  (save-excursion
+    (save-match-data
+      (when (org-table-check-inside-data-field t)
+        (let ((column (org-table-current-column)))
+          (skip-chars-backward "^|\n")
+          (skip-chars-forward " \t")
+          (let ((start (point)))
+            (skip-chars-forward "^|\n\r")
+            (skip-chars-backward " \t" start)
+            (cons column (emacsvox-org--table-value-check start (point)))))))))
+
+(defun emacsvox-org--field-body ()
+  "Join the draft lines as one cell, keeping leading number signs and speech marks."
+  (let* ((start (marker-position emacsvox-org--field-start))
+         (end (point-max))
+         (text (emacsvox-org--marked-copy (buffer-substring start end) start end)))
+    (org-trim (replace-regexp-in-string "[ \t]*\n[ \t\n]*" " " text t t))))
+
+(defun emacsvox--advice-org-table-finish-edit-field-around (original &rest arguments)
+  "Save or cancel the open field.  Leave other calls to ORIGINAL with ARGUMENTS.
+Org normally kills the draft before checking the source or aligning
+the table.  Keep the editor open until both operations succeed."
+  (if (not emacsvox-org--field-start)
+      (apply original arguments)
+    (let* ((editor (current-buffer))
+           (position org-field-marker)
+           (source (and (markerp position) (marker-buffer position)))
+           (windows org-window-configuration)
+           (signature emacsvox-org--field-original)
+           (cancel org-note-abort)
+           (text (unless cancel (save-restriction (widen) (emacsvox-org--field-body))))
+           destination)
+      (unless (buffer-live-p source)
+        (user-error "Original table is closed. Field draft kept"))
+      (with-current-buffer source
+        (save-excursion
+          (unless (<= (point-min) position (point-max))
+            (user-error "Original cell is outside the narrowed section. Field draft kept"))
+          (goto-char position)
+          (unless (org-table-check-inside-data-field t)
+            (user-error "Original cell is missing. Field draft kept"))
+          (unless (or cancel (equal signature (emacsvox-org--field-signature)))
+            (user-error "Cell changed since editing began. Field draft kept"))
+          (condition-case nil
+              (atomic-change-group
+                (unless cancel
+                  (org-table-get-field nil text)
+                  (org-table-align))
+                (setq destination (point))
+                (unless (kill-buffer editor)
+                  (user-error "Editor could not close. Field draft kept")))
+            ((text-read-only buffer-read-only)
+             (user-error "Table is read-only. Field draft kept")))))
+      (set-window-configuration windows)
+      (if-let* ((window (get-buffer-window source)))
+          (select-window window)
+        (pop-to-buffer-same-window source))
+      (goto-char destination)
+      (set-marker position nil)
+      (if cancel
+          (when (eq ems--interactive-fn-name 'org-kill-note-or-show-branches)
+            (emacsvox-org--present-table-change 'table-editor-closed 'close-object))
+        (message "New field value inserted")))))
+
 (defun emacsvox--advice-org-table-edit-field-around
     (original &rest arguments)
   "Open or reveal a field, or report the new Follow Field mode state."
@@ -884,6 +973,7 @@ Org marks even a freshly opened editor as modified."
     ;; Follow Field uses the same editor without asking for speech.
     (emacsvox-org--check-field-draft)
     (let* ((report (ems-interactive-p 'org-table-edit-field))
+           (signature (emacsvox-org--field-signature))
            (emacsvox-speak-messages (and (not report) emacsvox-speak-messages)))
       (prog1
           (cl-letf (((symbol-function 'org-table-get-field)
@@ -891,7 +981,9 @@ Org marks even a freshly opened editor as modified."
                                       (symbol-function 'org-table-get-field) (current-buffer))))
             (apply original arguments))
         (when (eq (current-buffer) (get-buffer "*Org Table Edit Field*"))
-          (setq emacsvox-org--table-draft (buffer-hash)))
+          (setq emacsvox-org--table-draft (emacsvox-org--table-value-check)
+                emacsvox-org--field-start (point-marker)
+                emacsvox-org--field-original signature))
         (when report
           (emacsvox-org--present-table-editor-line
            'table-editor-opened 'navigation 'open-object)))))))
@@ -907,7 +999,7 @@ notation.  Org would then skip those formulas and empty the definition."
       (prog1 (apply original arguments)
         (when (buffer-live-p editor)
           (with-current-buffer editor
-            (setq emacsvox-org--table-draft (buffer-hash)))))))
+            (setq emacsvox-org--table-draft (emacsvox-org--table-value-check)))))))
    ((and org-table-buffer-is-an (not org-table-use-standard-references))
     (let ((org-table-use-standard-references 'from))
       (apply original arguments)))

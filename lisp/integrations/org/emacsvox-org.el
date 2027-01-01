@@ -418,6 +418,10 @@ Before doing so, re-align the table if necessary."
  #'emacsvox--advice-org-table-edit-field-around
  '((name . emacsvox)))
 
+(advice-add 'org-table-finish-edit-field :around
+            #'emacsvox--advice-org-table-finish-edit-field-around
+            '((name . emacsvox)))
+
 (emacsvox-org--advise :around emacsvox-org--field-follow
   org-table-follow-field-mode)
 
