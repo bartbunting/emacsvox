@@ -51,6 +51,21 @@
                   thereis (emacsvox-speak--muted-character-p pos))
      '(personality inaudible))))
 
+(defun emacsvox-org--marked-copy (text start end)
+  "Keep speech marks from START to END on matching TEXT.
+Only transfer the marks.  Org needs the original characters for editing."
+  (let ((pos start) copy)
+    (while (< pos end)
+      (let* ((next (next-char-property-change pos end))
+             (marks (emacsvox-org--field-protection pos next)))
+        (when marks
+          (unless copy (setq copy (copy-sequence text)))
+          (add-text-properties (- pos start) (- next start) marks copy)
+          (emacsvox--overlay-nonsticky
+           (- pos start) (- next start) '(emacsvox-aural--password-source personality) copy))
+        (setq pos next)))
+    (or copy text)))
+
 (defun emacsvox-org--protect-agenda-field (start end protection)
   "Keep PROTECTION on a copied or replaced field from START to END."
   (while protection

@@ -2448,6 +2448,74 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                    (should (eq (plist-get facts :org-action) (nth 2 step)))
                    (should (memq 'object-changed (plist-get facts :events)))))))))))))
 
+(ert-deftest emacsvox-org-refile-keeps-the-selection-and-the-clipboard ()
+  "Move the selected entry, independent of the clipboard and copy filters."
+  (dolist (operation '(move copy region))
+    (dolist (filter '(refuse transform plain imported))
+      (ert-info ((format "%s with %s" operation filter))
+        (emacsvox-test--org-with-tasks
+         nil
+         (lambda (_)
+           (let* ((target (save-excursion
+                            (search-forward "* Orchard")
+                            (list "Orchard" buffer-file-name "" (match-beginning 0))))
+                  (kill-ring (list "* Lemon\n")) (kill-ring-yank-pointer kill-ring)
+                  (org-subtree-clip (car kill-ring))
+                  (voice-lock-mode t) (transient-mark-mode t)
+                  (save-interprogram-paste-before-kill nil)
+                  (calls 0)
+                  (interprogram-cut-function (lambda (&rest _) (cl-incf calls)))
+                  (interprogram-paste-function
+                   (and (eq filter 'imported) (lambda () (cl-incf calls) "* Orange\n")))
+                  (kill-transform-function
+                   (pcase filter
+                     ('refuse (lambda (_) nil))
+                     ('transform (lambda (_) "* Plum\n"))
+                     ('plain #'substring-no-properties))))
+             (save-excursion
+               (search-forward "Apples")
+               (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+               (search-forward "Stem")
+               (overlay-put (make-overlay (match-beginning 0) (point)) 'personality 'inaudible))
+             (when (eq operation 'region)
+               (push-mark (save-excursion (search-forward "* Berry") (match-beginning 0)) t t))
+             (cl-letf (((symbol-function 'org-refile-get-location) (lambda (&rest _) target)))
+               (emacsvox-test--org-command-output #'org-refile (and (eq operation 'copy) 3)))
+             (should (equal (buffer-substring-no-properties (point-min) (point-max))
+                            (concat (when (eq operation 'copy) "* TODO Apples\nStem\n")
+                                    (unless (eq operation 'region) "* Citrus\n")
+                                    "* Berry\n* Orchard\n** TODO Apples\nStem\n"
+                                    (when (eq operation 'region) "** Citrus\n"))))
+             (goto-char (point-min))
+             (search-forward "* Orchard")
+             (search-forward "Apples")
+             (should (eq (emacsvox-aural--word-protection (match-beginning 0) (point)) 'hidden))
+             (search-forward "Stem")
+             (should (emacsvox-speak--muted-character-p (1- (point))))
+             (should-not (emacsvox-speak--muted-character-p (point)))
+             (should (zerop calls))
+             (should (equal kill-ring '("* Lemon\n")))
+             (should (eq kill-ring-yank-pointer kill-ring))
+             (should (equal org-subtree-clip (car kill-ring)))))
+         "* TODO Apples\nStem\n* Citrus\n* Berry\n* Orchard\n")))))
+
+(ert-deftest emacsvox-org-refile-allows-a-copy-in-the-insertion-hook ()
+  "A deliberate copy after the move still sets the next subtree to paste."
+  (emacsvox-test--org-with-tasks
+   nil
+   (lambda (_)
+     (let* ((target (save-excursion
+                      (search-forward "* Destination")
+                      (list "Destination" buffer-file-name "" (match-beginning 0))))
+            (kill-ring (list "* Lemon\n")) (kill-ring-yank-pointer kill-ring)
+            (org-subtree-clip (car kill-ring))
+            (interprogram-paste-function nil)
+            (org-after-refile-insert-hook (list (lambda () (org-copy-subtree)))))
+       (cl-letf (((symbol-function 'org-refile-get-location) (lambda (&rest _) target)))
+         (emacsvox-test--org-command-output #'org-refile))
+       (should (equal kill-ring '("** TODO Apples\n" "* Lemon\n")))
+       (should (equal org-subtree-clip (car kill-ring)))))))
+
 (ert-deftest emacsvox-org-refile-another-file ()
   "Disambiguate the destination file and handle filing at its top level."
   (dolist (root '(t nil))
@@ -5953,6 +6021,29 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
          (search-forward "sample")
          (should (emacsvox-speak--muted-character-p (1- (point))))
          (should-not (emacsvox-speak--muted-character-p (point))))))))
+
+(ert-deftest emacsvox-org-capture-refile-carries-speech-marks-to-the-destination ()
+  "Visit a refiled capture without retaining private words or reading muted text."
+  (let ((org-bookmark-names-plist nil)
+        (org-refile-last-stored-marker (make-marker))
+        (org-refile-keep nil) (org-log-refile nil)
+        (org-refile-use-cache nil) (org-after-refile-insert-hook nil)
+        (org-refile-history nil) (voice-lock-mode t))
+    (emacsvox-test--org-with-capture
+     nil
+     (lambda (file)
+       (let ((target (list "Existing" file "" 1)))
+         (overlay-put (make-overlay (- (point) 6) (point)) 'personality 'inaudible)
+         (insert " Pears")
+         (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+         (cl-letf (((symbol-function 'org-refile-get-location) (lambda (&rest _) target)))
+           (emacsvox-test--org-command-output #'org-capture-refile))
+         (let ((out (emacsvox-test--command-output #'org-capture-goto-last-stored)))
+           (should (length= (cadr out) 1))
+           (should (string-search "Note" (car out)))
+           (should-not (string-search "sample" (car out)))
+           (emacsvox-test--check-live-only out "Pears"))
+         (should (looking-at-p "[*][*] Note sample Pears")))))))
 
 (ert-deftest emacsvox-org-capture-failed-visit-keeps-the-error ()
   "A saved note can lose its destination before a requested visit."

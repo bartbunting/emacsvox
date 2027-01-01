@@ -219,11 +219,70 @@ AGENDA is non-nil for a command issued from the agenda."
             (and prefix (or (not (eq origin (window-buffer))) (/= start (window-point)))))
         (emacsvox-org--present-refile-visit))))))
 
+(defun emacsvox-org--refile-copy (original arguments)
+  "Run ORIGINAL with ARGUMENTS using a private kill ring for the transfer.
+Org 9.7 consults the clipboard while copying.  Keep the actual clipboard,
+its filters and the previous kill out of this internal operation."
+  (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+        (interprogram-paste-function nil) (interprogram-cut-function nil)
+        (kill-transform-function nil))
+    (apply original arguments)))
+
+(defun emacsvox-org--refile-transfer (original &rest arguments)
+  "Let ORIGINAL refile the selected text with ARGUMENTS and its speech marks.
+Both Org versions record the source bounds before inserting.  Org 9.7
+pastes the latest kill and Org 9.8 passes a plain subtree to the paste.
+Use the recorded span only for the internal paste that consumes this copy."
+  (let ((source (current-buffer))
+        (region (org-region-active-p))
+        (copy (symbol-function 'org-copy-subtree))
+        (kill (symbol-function 'org-kill-new))
+        (record (symbol-function 'org-save-markers-in-region))
+        (paste (symbol-function 'org-paste-subtree))
+        copying selection tree folded)
+    (cl-letf
+        (((symbol-function 'org-copy-subtree)
+          (lambda (&rest args)
+            (if (and (not tree) (eq source (current-buffer))
+                     (nth 2 args) (not (cadr args)))
+                (let ((org-subtree-clip "") (org-subtree-clip-folded nil))
+                  (setq copying t)
+                  (unwind-protect
+                      (prog1 (emacsvox-org--refile-copy copy args)
+                        (setq folded org-subtree-clip-folded))
+                    (setq copying nil)))
+              (apply copy args))))
+         ((symbol-function 'org-kill-new)
+          (lambda (&rest args)
+            (if (and region (eq source (current-buffer)) (null tree))
+                (prog1 (emacsvox-org--refile-copy kill args)
+                  (setq selection (car args)))
+              (apply kill args))))
+         ((symbol-function 'org-save-markers-in-region)
+          (lambda (start end)
+            (when (and (not tree) (or copying selection) (eq source (current-buffer)))
+              (let ((text (buffer-substring-no-properties start end)))
+                (setq tree (emacsvox-org--marked-copy
+                            (if (equal selection text) selection text) start end))))
+            (funcall record start end)))
+         ((symbol-function 'org-paste-subtree)
+          (lambda (&optional level text yank remove)
+            (if (and remove (stringp tree) (or (not text) (equal text tree)))
+                ;; The private kill has already gone out of scope.
+                (let ((org-subtree-clip tree) (org-subtree-clip-folded folded))
+                  (setq tree 'done)
+                  (funcall paste level org-subtree-clip yank nil))
+              (funcall paste level text yank remove)))))
+      (apply original arguments))))
+
 (defun emacsvox-org--refile-command (target original arguments)
   "Call ORIGINAL with ARGUMENTS and report the result for interactive TARGET."
-  (if (ems-interactive-p target)
-      (emacsvox-org--refile original arguments (eq target 'org-agenda-refile))
-    (apply original arguments)))
+  (let ((run (if (eq target 'org-refile)
+                 (apply-partially #'emacsvox-org--refile-transfer original)
+               original)))
+    (if (ems-interactive-p target)
+        (emacsvox-org--refile run arguments (eq target 'org-agenda-refile))
+      (apply run arguments))))
 
 (defun emacsvox-org--archive (target original arguments)
   "Report a subtree archived by TARGET after calling ORIGINAL with ARGUMENTS."

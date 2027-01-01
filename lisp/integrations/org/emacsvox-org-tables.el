@@ -312,7 +312,7 @@ Keep marks by cell identity so equal values in other cells stay independent."
                (skip-chars-backward "^|\n")
                (let ((start (point)))
                  (skip-chars-forward "^|\r\n")
-                 (emacsvox-org--table-marked-copy
+                 (emacsvox-org--marked-copy
                   (buffer-substring start (point)) start (point)))))))
       (let ((field (funcall read-field column replace)))
         (if (equal field copy) copy field)))))
@@ -583,7 +583,7 @@ Do not reread setup files or change the values Org has already parsed."
                 (while (re-search-forward "\\([^ \t=\n]+\\)=\\([^ \t\n]+\\)" end t)
                   (when-let* ((pair (assoc (match-string-no-properties 1) entries))
                               ((equal (cdr pair) (match-string-no-properties 2))))
-                    (setcdr pair (emacsvox-org--table-marked-copy
+                    (setcdr pair (emacsvox-org--marked-copy
                                   (match-string-no-properties 2)
                                   (match-beginning 2) (match-end 2)))))))
             entries))))))
@@ -727,21 +727,6 @@ Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
         (emacsvox-org--present-table-change action icon))
       result)))
 
-(defun emacsvox-org--table-marked-copy (text start end)
-  "Keep speech marks from START to END on matching table TEXT.
-Only transfer the marks.  Org needs the original characters for editing."
-  (let ((pos start) copy)
-    (while (< pos end)
-      (let* ((next (next-char-property-change pos end))
-             (marks (emacsvox-org--field-protection pos next)))
-        (when marks
-          (unless copy (setq copy (copy-sequence text)))
-          (add-text-properties (- pos start) (- next start) marks copy)
-          (emacsvox--overlay-nonsticky
-           (- pos start) (- next start) '(emacsvox-aural--password-source personality) copy))
-        (setq pos next)))
-    (or copy text)))
-
 (defun emacsvox-org--read-table-definitions (original arguments &optional indirect)
   "Let ORIGINAL read names and formulas with speech marks using ARGUMENTS.
 Keep INDIRECT calls from Lisp noninteractive.
@@ -759,7 +744,7 @@ text has already lost its properties, and names can lack overlay voices."
                                            (and (match-beginning n)
                                                 (equal text (match-string-no-properties n))))
                                          '(1 2))))
-                       (setq text (emacsvox-org--table-marked-copy
+                       (setq text (emacsvox-org--marked-copy
                                    text (match-beginning group) (match-end group))))))
                  (funcall split text separator))))
       (if indirect (apply original arguments)
@@ -922,7 +907,7 @@ to the exact field on cancellation.  A prefix also applies the formulas."
 (defun emacsvox-org--convert-references (convert text)
   "Keep the marks on each reference when CONVERT rewrites line TEXT.
 Org changes reference notation in place and leaves literals alone."
-  (let* ((line (emacsvox-org--table-marked-copy text (point) (line-end-position)))
+  (let* ((line (emacsvox-org--marked-copy text (point) (line-end-position)))
          (result (funcall convert line)))
     (when-let* (((not (equal result line)))
                 (protection (emacsvox-org--formula-protection line)))
