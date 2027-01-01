@@ -301,6 +301,66 @@ Keep marks by cell identity so equal values in other cells stay independent."
                    number))))
       (apply #'funcall-interactively original arguments))))
 
+(defun emacsvox-org--copy-field (read-field source &optional column replace)
+  "Read COLUMN in SOURCE using READ-FIELD, preserving marks before REPLACE."
+  (if (not (eq source (current-buffer)))
+      (funcall read-field column replace)
+    (let ((copy
+           (save-excursion
+             (save-match-data
+               (when column (org-table-goto-column column))
+               (skip-chars-backward "^|\n")
+               (let ((start (point)))
+                 (skip-chars-forward "^|\r\n")
+                 (emacsvox-org--table-marked-copy
+                  (buffer-substring start (point)) start (point)))))))
+      (let ((field (funcall read-field column replace)))
+        (if (equal field copy) copy field)))))
+
+(defun emacsvox-org--table-step-pattern (text)
+  "Identify compatible numbers, numbered labels and dates in TEXT.
+Only matching fields contribute to a step inferred by Copy Down."
+  (cond
+   ((string-match-p (rx string-start (opt (any "+-"))
+                        (or (seq (+ digit) (opt ".")) (seq (* digit) "." (+ digit)))
+                        (opt (any "eE") (opt (any "+-")) (+ digit)) string-end)
+                    text) 'number)
+   ((string-match (rx string-start (+ digit)) text)
+    (cons 'prefix (substring text (match-end 0))))
+   ((string-match (rx (+ digit) string-end) text)
+    (cons 'suffix (substring text 0 (match-beginning 0))))
+   ((string-match-p org-ts-regexp3 text) 'date)))
+
+(defun emacsvox-org--increment-field (increment field previous)
+  "Use marks from FIELD and any PREVIOUS value used by INCREMENT."
+  (let ((result (funcall increment field previous)))
+    (if (or (null result) (eq result field)) result
+      (let* ((input (if (and previous
+                             (save-match-data
+                               (equal (emacsvox-org--table-step-pattern field)
+                                      (emacsvox-org--table-step-pattern previous))))
+                        (concat field previous) field))
+             (size (length input))
+             (key 'emacsvox-aural--password-source)
+             (mask (cond ((text-property-any 0 size key 'concealed-text input) 'concealed-text)
+                         ((text-property-not-all 0 size key nil input) 'hidden)))
+             (muted (text-property-any 0 size 'personality 'inaudible input)))
+        (when mask (put-text-property 0 (length result) key mask result))
+        (when muted (put-text-property 0 (length result) 'personality 'inaudible result))
+        (when (or mask muted)
+          (emacsvox--overlay-nonsticky 0 (length result) (list key 'personality) result))
+        result))))
+
+(defun emacsvox-org--copy-down (original arguments)
+  "Let ORIGINAL copy or increment the field with ARGUMENTS and its marks."
+  (cl-letf (((symbol-function 'org-table-get-field)
+             (apply-partially #'emacsvox-org--copy-field
+                              (symbol-function 'org-table-get-field) (current-buffer)))
+            ((symbol-function 'org-table--increment-field)
+             (apply-partially #'emacsvox-org--increment-field
+                              (symbol-function 'org-table--increment-field))))
+    (apply #'funcall-interactively original arguments)))
+
 (defun emacsvox-org--edit-table (target original arguments action icon)
   "Report ACTION and ICON at the final cell after interactive TARGET.
 Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
@@ -311,7 +371,9 @@ Call ORIGINAL with ARGUMENTS, suppressing intermediate field feedback."
            ;; Copy Down visits the old cell before replacing its contents.
            ;; Blank Field only clears a selection on an interactive call.
            (result (let ((emacsvox-org-table-after-movement-function #'ignore))
-                     (apply #'funcall-interactively original arguments))))
+                     (if (eq target 'org-table-copy-down)
+                         (emacsvox-org--copy-down original arguments)
+                       (apply #'funcall-interactively original arguments)))))
       (if (or (= tick (buffer-chars-modified-tick))
               ;; Blank Field replaces even empty cells with fresh spaces.
               (and (eq target 'org-table-blank-field)

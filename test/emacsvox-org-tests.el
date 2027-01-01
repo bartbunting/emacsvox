@@ -3837,6 +3837,65 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     (emacsvox--advice-org-table-next-field-after)
     (should (equal events '(table-cell)))))
 
+(ert-deftest emacsvox-org-table-copy-down-keeps-the-inputs-of-an-increment ()
+  "Follow marked numbers through ordinary copies and fixed or inferred steps."
+  (dolist (step '((nil "12345670" "12345670" t)
+                  (1 "12345670" "12345671" t)
+                  (1 "12345660" "12345671" nil)
+                  (t "12345660" "12345680" t)
+                  (t "12345670" "12345680" t)
+                  (t "Count" "12345671" nil)))
+    (dolist (kind '(marked muted concealed))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (pcase-let ((`(,org-table-copy-increment ,from ,expected ,protected) step)
+                    (voice-lock-mode t))
+          (insert "| Tree  | " (if (equal from "Count") "Count" "12345660")
+                  " |\n| Pears | 12345670 |\n| Lemon | 3467 |\n")
+          (goto-char (point-min))
+          (search-forward from)
+          (let ((beg (match-beginning 0)))
+            (pcase kind
+              ('marked (overlay-put (make-overlay beg (point)) 'secret t))
+              ('muted (overlay-put (make-overlay beg (point)) 'personality 'inaudible))
+              ('concealed
+               (put-text-property beg (point) 'emacsvox-aural--password-source 'concealed))))
+          (goto-char (point-min))
+          (search-forward "1234567")
+          (let ((out (emacsvox-test--command-output #'org-table-copy-down)))
+            (ert-info ((format "%S %S" step kind))
+              (should (equal (org-table-get nil nil) expected))
+              (should (length= (cadr out) 1))
+              (if protected
+                  (pcase kind
+                    ('marked (emacsvox-test--check-live-only out expected))
+                    ('muted (should-not (string-search expected (car out))))
+                    ('concealed (should-not (string-search expected (prin1-to-string out)))))
+                (should (string-search expected (car out)))
+                (should (string-search expected (nth 2 out)))))))))))
+
+(ert-deftest emacsvox-org-table-increment-uses-matching-labels-and-dates ()
+  "Carry the step from matching rows while keeping unrelated headings separate."
+  (dolist (step '(("Card42" "Card51" "Card60" t)
+                  ("Item42" "Card51" "Card52" nil)
+                  ("132Box" "190Box" "248Box" t)
+                  ("132Tin" "190Box" "191Box" nil)
+                  ("<2027-02-01 Mon>" "<2027-02-03 Wed>" "<2027-02-05 Fri>" t)))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let ((org-table-copy-increment t))
+        (insert "| " (car step) " |\n| " (cadr step) " |\n| Old |\n")
+        (goto-char (point-min))
+        (search-forward (car step))
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (search-forward (cadr step))
+        (let ((out (emacsvox-test--command-output #'org-table-copy-down))
+              (expected (nth 2 step)))
+          (should (equal (org-table-get nil nil) expected))
+          (if (nth 3 step)
+              (emacsvox-test--check-live-only out (string-trim expected "<" ">"))
+            (should (string-search expected (nth 2 out)))))))))
+
 (ert-deftest emacsvox-org-table-copy-down-reports-only-the-result ()
   "The intermediate row move sees the displaced value before Org replaces it."
   (with-temp-buffer
