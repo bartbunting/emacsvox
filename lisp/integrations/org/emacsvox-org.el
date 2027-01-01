@@ -261,7 +261,6 @@ its argument list, then the literal ARG values from the entry."
   org-forward-heading-same-level org-backward-heading-same-level)
 
 (emacsvox-org--advise :after emacsvox-org--outline-moved
-  org-mark-ring-goto org-mark-ring-push
   org-backward-element org-forward-element
   org-next-block org-previous-block
   org-up-element org-down-element org-up-heading
@@ -269,6 +268,8 @@ its argument list, then the literal ARG values from the entry."
   org-goto-left org-goto-right org-goto-quit)
 
 (emacsvox-org--advise :around emacsvox-org--move-link org-next-link org-previous-link)
+(emacsvox-org--advise :around emacsvox-org--return-to-mark org-mark-ring-goto)
+(emacsvox-org--advise :around emacsvox-org--save-mark org-mark-ring-push)
 
 (emacsvox-org--advise :after emacsvox-org--mark-element org-mark-element)
 (emacsvox-org--advise :around emacsvox-org--mark-subtree org-mark-subtree)

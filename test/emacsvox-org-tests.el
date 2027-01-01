@@ -732,7 +732,6 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (defconst emacsvox-test--org-structure-after-targets
   '(org-next-item org-previous-item
-    org-mark-ring-goto org-mark-ring-push
     org-backward-element org-forward-element
     org-next-block org-previous-block
     org-up-element org-down-element org-up-heading
@@ -906,7 +905,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Org clock and timer commands with native lifecycle feedback.")
 
 (defconst emacsvox-test--org-link-refile-around-targets
-  '(org-next-link org-previous-link org-open-at-point org-insert-link org-insert-last-stored-link
+  '(org-next-link org-previous-link org-mark-ring-goto org-mark-ring-push
+    org-open-at-point org-insert-link org-insert-last-stored-link
     org-insert-all-links org-cite-insert org-store-link
     org-link-preview org-link-preview-refresh
     org-refile org-refile-copy org-refile-reverse
@@ -6281,6 +6281,69 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
               (should (eq descriptive (not (string-search "target" wire))))
               (when (= n 2) (should (string-search "Wrapped" wire)))))
           (setq last-command 'org-next-link))))))
+
+(ert-deftest emacsvox-org-mark-ring-returns-to-the-selected-link ()
+  "Open each of two links on a line and return to that label only."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* First\n** Second\nSee [[*First][Red Pears]] or [[*Second][Orange]].\n")
+      (goto-char (point-min))
+      (search-forward "Pears")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+      (goto-char (point-min))
+      (font-lock-ensure)
+      (let ((org-mark-ring-length 4) (org-mark-ring-last-goto nil)
+            (org-mark-ring (cl-loop repeat 4 collect (make-marker)))
+            (org-link--search-failed nil) (last-command nil)
+            (inhibit-message nil) (emacsvox-speak-messages t))
+        (setcdr (last org-mark-ring) org-mark-ring)
+        (let ((out (emacsvox-test--command-output #'org-mark-ring-push)))
+          (should (length= (cadr out) 1))
+          (should (string-search "Position saved" (car out)))
+          (should-not (string-search "large-movement" (car out))))
+        (dolist (step '(("First" "Pears" "Orange") ("Second" "Orange" "Pears")))
+          (org-next-link)
+          (let ((origin (point)))
+            (should (string-search (car step)
+                                   (car (emacsvox-test--command-output #'org-open-at-point))))
+            (let* ((out (emacsvox-test--command-output #'org-mark-ring-goto)) (wire (car out)))
+              (should (= origin (point)))
+              (should (length= (cadr out) 1))
+              (should (string-search (nth 1 step) wire))
+              (should-not (string-search (nth 2 step) wire))
+              (when (equal "Pears" (nth 1 step))
+                (emacsvox-test--check-live-only out "Pears")))))))))
+
+(ert-deftest emacsvox-org-mark-ring-uses-the-prefix-and-keeps-the-window-on-error ()
+  "Start at the requested mark, visit the next, then hit an unused slot."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* One\n* Two\n* Three\n* End\n")
+      (let ((source (current-buffer)) (org-mark-ring-length 4)
+            (org-mark-ring (cl-loop repeat 4 collect (make-marker)))
+            (org-mark-ring-last-goto nil) (last-command nil))
+        (setcdr (last org-mark-ring) org-mark-ring)
+        (should-error (emacsvox-test--command-output #'org-mark-ring-goto))
+        (should (eq source (window-buffer)))
+        (should (eobp))
+        (goto-char (point-min))
+        (dotimes (_ 3) (org-mark-ring-push) (forward-line))
+        (let ((head org-mark-ring))
+          (dolist (step '((2 "Two") (1 "One")))
+            (let ((out (emacsvox-test--command-output #'org-mark-ring-goto (car step))))
+              (should (looking-at (concat "\\* " (cadr step))))
+              (should (string-search (cadr step) (car out)))
+              (should (eq head org-mark-ring))
+              (setq last-command 'org-mark-ring-goto)))
+          (should-error (emacsvox-test--command-output #'org-mark-ring-goto))
+          (should (eq source (window-buffer)))
+          (should (bobp))
+          (emacsvox-test--command-output #'org-mark-ring-goto)
+          (should (looking-at "\\* Three")))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

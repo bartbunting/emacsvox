@@ -184,6 +184,46 @@ Call MOVE with the original COUNT even when starting on a bracket."
          'navigation 'large-movement))
       result)))
 
+(defun emacsvox-org--save-mark (target original arguments)
+  "Read the return key after TARGET saves a mark via ORIGINAL and ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((emacsvox-speak-messages nil)
+           (result (apply original arguments)))
+      (emacsvox-org--submit-text
+       (or result "Position saved to mark ring")
+       (emacsvox-org--feedback-facts 'org-content 'state-changed nil)
+       'state-change 'mark-object)
+      result)))
+
+(defun emacsvox-org--return-to-mark (target original arguments)
+  "Read the saved position TARGET reaches via ORIGINAL and ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((count (or (car arguments) 1))
+           (repeated (eq last-command this-command))
+           ;; Org 9.7 and 9.8 only use the prefix on repeat.  Start at
+           ;; the requested entry without rotating the saved ring.
+           (org-mark-ring (if (or repeated (<= count 1)) org-mark-ring
+                            (nthcdr (1- count) org-mark-ring)))
+           (entry (if repeated
+                      (nthcdr count (or org-mark-ring-last-goto org-mark-ring))
+                    org-mark-ring)))
+      (unless (marker-buffer (car entry))
+        ;; Keep Org's ring traversal and error, but avoid displaying an
+        ;; unrelated buffer when the target of the jump would be nil.
+        (setq org-mark-ring-last-goto entry)
+        (error "Marker does not point anywhere"))
+      (prog1 (apply original arguments)
+        (let ((emacsvox-aural-submission-delivery-policy 'replaceable)
+              (emacsvox-aural-submission-interruption-policy 'lane))
+          (if-let* ((link (emacsvox-org--link-at-point)))
+              (emacsvox-org--submit-text
+               link (emacsvox-org--feedback-facts 'org-link 'focus-entered 'structure-navigation)
+               'navigation 'large-movement)
+            (emacsvox-org-speak-line-semantically
+             'navigation 'focus-entered 'structure-navigation 'large-movement)))))))
+
 ;;; Opening, inserting and storing links
 
 (defun emacsvox--advice-org-open-at-point-around
