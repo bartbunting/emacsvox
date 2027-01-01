@@ -2,6 +2,7 @@
 
 ;;; Code:
 (require 'ert)
+(require 'ert-x)
 (mapc #'require '(url url-cookie url-history url-http))
 (load (expand-file-name "../lisp/integrations/emacsvox-we.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
@@ -64,6 +65,55 @@
                 (should (= 3 (emacsvox-we-count-tables "file:///test")))))
             (should-not (buffer-live-p result)))
         (when (buffer-live-p result) (kill-buffer result))))))
+
+(ert-deftest emacsvox-we-pending-transform-stays-with-the-requested-page ()
+  "Open two pending pages, abandon a third and finish the first two out of order."
+  (require 'emacsvox-eww)
+  (skip-unless (libxml-available-p))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (let ((eww-mode-hook nil) (eww-retrieve-command nil)
+            (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+            (browse-url-browser-function 'eww-browse-url) (browse-url-handlers nil)
+            (browse-url-new-window-flag nil) (emacsvox-we-xsl-p nil)
+            (emacsvox-eww-pre-process-hook nil) (emacsvox-eww-post-hook nil)
+            (emacsvox-we-filters-rename-buffer nil) (tts-quiet t)
+            (fetch (symbol-function 'eww-retrieve)) pages pending)
+        (unwind-protect
+            (progn
+              (dolist (name '("Apples" "Pears" "Plums" "Other"))
+                (let* ((file (expand-file-name (concat name ".html") directory))
+                       (url (browse-url-file-url file))
+                       (page (generate-new-buffer " *web filter*")))
+                  (push page pages)
+                  (with-temp-file file (insert "<html><body>Original</body></html>"))
+                  (switch-to-buffer page)
+                  (eww-mode)
+                  (if (equal name "Other")
+                      (progn
+                        (eww-open-file file)
+                        (should (string-search "Original" (buffer-string))))
+                    (cl-letf (((symbol-function 'eww-retrieve)
+                               (lambda (&rest arguments)
+                                 (push (list page name arguments) pending))))
+                      (emacsvox-eww--browse-with-transform
+                       url (lambda ()
+                             (delete-region (point) (point-max))
+                             (insert "<html><body>" name "</body></html>"))))
+                    (when (equal name "Plums") (kill-buffer page)))))
+              (should (= (length pending) 3))
+              (should-not emacsvox-eww-pre-process-hook)
+              (pcase-dolist (`(,page ,name ,arguments) pending)
+                (apply fetch arguments)
+                (when (buffer-live-p page)
+                  (with-current-buffer page
+                    (should (string-search name (buffer-string)))
+                    (should-not emacsvox-eww--pending-transform))))
+              (cl-letf (((symbol-function 'browse-url) (lambda (&rest _) 'external)))
+                (emacsvox-we-xslt-junk "//p" "https://example.invalid/" t))
+              (should-not emacsvox-eww-pre-process-hook)
+              (should-not emacsvox-eww-post-hook))
+          (dolist (page pages) (when (buffer-live-p page) (kill-buffer page))))))))
 
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here

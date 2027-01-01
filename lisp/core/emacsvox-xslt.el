@@ -112,14 +112,26 @@ emacsvox-eww-pre-process-hook to apply required xslt transform."
   "Return a function that can be attached to
 emacsvox-eww-pre-process-hook to apply required xslt transformation
 pipeline. Argument `specs' is a list of elements of the form `(xsl params)'."
-  (eval
-   `#'(lambda ()
-        (cl-loop
-         for s in ',specs do
-         (emacsvox-xslt-region
-          (cl-first s)
-          (point) (point-max)
-          (emacsvox-xslt-params-from-xpath (cl-second s) ,url))))))
+  (lambda () (emacsvox-xslt--pipeline specs url)))
+
+(defun emacsvox-xslt--pipeline (specs url &optional no-comment)
+  "Apply every stage in SPECS to the body from point, using URL as its base.
+Keep the original on failure.  Pass NO-COMMENT to the final stage."
+  (let ((source (current-buffer)) (start (point)))
+    (with-temp-buffer
+      (insert-buffer-substring-no-properties source start)
+      (cl-loop for (stage . rest) on specs do
+               (emacsvox-xslt-region
+                (car stage) (point-min) (point-max)
+                (emacsvox-xslt-params-from-xpath (cadr stage) url)
+                (or rest no-comment)))
+      (let ((output (current-buffer)))
+        (with-current-buffer source
+          (with-silent-modifications
+            (set-buffer-multibyte t)
+            (delete-region start (point-max))
+            (insert-buffer-substring output)
+            (goto-char start)))))))
 
 ;;;  Functions:
 
@@ -240,48 +252,19 @@ Argument `specs' is a list of elements of the form
 `(xsl xpath)'.
   This uses XSLT processor xsltproc available as
 part of the libxslt package."
-  (let ((result (url-retrieve-synchronously url))
-        (command ""))
-    (setq command
-          (apply
-           #'concat
-           (cl-loop
-            for s in specs
-            and i from 0 collect 
-            (format
-             "%s %s %s %s %s - 2>/dev/null  "
-             (if (= i 0)  "" "|")
-             (shell-quote-argument (emacsvox-xslt--program))
-             (or emacsvox-xslt-options "")
-             (mapconcat
-              #'(lambda (pair)
-                  (format "--param %s %s "
-                          (car pair) (cdr pair)))
-              (emacsvox-xslt-params-from-xpath (cl-second s) url)
-              "")
-             (shell-quote-argument (cl-first s))))))
-    (with-silent-modifications
-      (with-current-buffer result 
-        (let ((coding-system-for-write 'utf-8)
-              (coding-system-for-read 'utf-8)
-              (buffer-file-coding-system 'utf-8))
+  (let ((result (url-retrieve-synchronously url)) opened)
+    (unless (buffer-live-p result)
+      (user-error "Could not retrieve the document for XSLT"))
+    (unwind-protect
+        (with-current-buffer result
           (goto-char (point-min))
-          (search-forward "\n\n")
+          (unless (search-forward "\n\n" nil t)
+            (user-error "No document body to transform"))
+          (emacsvox-xslt--pipeline specs url no-comment)
           (delete-region (point-min) (point))
-          (shell-command-on-region
-           (point-min) (point-max)
-           command (current-buffer) 'replace
-           (when emacsvox-xslt-keep-errors "*xslt errors*")))
-        (when (get-buffer  "*xslt errors*")
-          (bury-buffer "*xslt errors*"))
-        (goto-char (point-max))
-        (unless no-comment
-          (insert
-           (format "<!--\n %s \n-->\n"
-                   command)))
-        (set-buffer-multibyte t)
-        (goto-char (point-min))
-        (browse-url-of-buffer)))))
+          ;; A browser can still be reading its temporary file on return.
+          (prog1 (browse-url-of-buffer) (setq opened t)))
+      (unless opened (kill-buffer result)))))
 
 ;;;###autoload
 (defun emacsvox-xslt-xml-url (xsl url &optional params)
@@ -322,6 +305,7 @@ and return the results in a newly created buffer. "
 ;;;  interactive commands:
 
 (declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
+(declare-function emacsvox-eww--browse-with-transform "emacsvox-eww")
 (declare-function emacsvox-eww--read-first-window "emacsvox-eww")
 
 (defun emacsvox-xslt--preview (&optional speak)
@@ -382,10 +366,8 @@ Read the local preview before its temporary file goes away."
      (read-file-name "XSL Transformation: "))
     (ems--read-url)))
   
-  (add-hook
-   'emacsvox-eww-pre-process-hook
-   (emacsvox-xslt-make-xsl-transformer style))
-  (browse-url url))
+  (require 'emacsvox-eww)
+  (emacsvox-eww--browse-with-transform url (emacsvox-xslt-make-xsl-transformer style)))
 
 (defun emacsvox-xslt-view-xml (style url &optional unescape-charent)
   "Browse XML URL with specified XSL style."

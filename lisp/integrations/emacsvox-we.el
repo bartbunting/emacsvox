@@ -166,15 +166,14 @@ Default is to apply sort-tables.")
   "Clean up bogus Unicode chars for magic quotes.")
 
 (declare-function eww-current-url "eww" nil)
+(declare-function emacsvox-eww--browse-with-transform "emacsvox-eww")
 
 (defun emacsvox-we-xslt-apply (xsl)
   "Apply specified transformation to current Web page."
   (interactive (list (emacsvox-xslt-read)))
   (emacsvox-eww-browser-check)
-  (add-hook
-   'emacsvox-eww-pre-process-hook
-   (emacsvox-xslt-make-xsl-transformer  xsl))
-  (browse-url (eww-current-url)))
+  (emacsvox-eww--browse-with-transform
+   (eww-current-url) (emacsvox-xslt-make-xsl-transformer xsl)))
 
 (defun emacsvox-we-xslt-select (xsl)
   "Select XSL transformation applied to Web pages before they are displayed ."
@@ -248,28 +247,28 @@ from Web page -- default is the current page being viewed."
     (read-from-minibuffer "XPath: ")
     (ems--read-url)
     current-prefix-arg))
-  (let ((params (emacsvox-xslt-params-from-xpath  path url)))
-    (when emacsvox-we-filters-rename-buffer
-      (emacsvox-we-rename-buffer (format "Filtered %s" path)))
-    (add-hook
-     'emacsvox-eww-pre-process-hook
-     (emacsvox-xslt-make-xsl-transformer emacsvox-we-xsl-filter params))
-    (browse-url url)))
+  (require 'emacsvox-eww)
+  (let ((params (emacsvox-xslt-params-from-xpath path url))
+        (style emacsvox-we-xsl-filter)
+        (rename emacsvox-we-filters-rename-buffer))
+    (emacsvox-eww--browse-with-transform
+     url (lambda ()
+           (emacsvox-xslt-region style (point) (point-max) params)
+           (when rename (emacsvox-we-rename-buffer (format "Filtered %s" path)))))))
 
 (defun emacsvox-we-xslt-pipeline-filter (specs    url  &optional _speak)
   "Apply a pipeline of filters specified in `specs', a list.
 Each filter is a list of the form
  `(xsl-stylesheet-name xpath)'."
   
-  (when emacsvox-we-filters-rename-buffer
-    (emacsvox-we-rename-buffer (format "Pipeline filtered ")))
-  (add-hook
-   'emacsvox-eww-pre-process-hook
-   (emacsvox-xslt-make-xsl-transformer-pipeline specs url))
-  (add-hook
-   'emacsvox-eww-post-hook
-   #'emacsvox-eww-reading-settings 'at-end)
-  (browse-url url))
+  (require 'emacsvox-eww)
+  (let ((filter (emacsvox-xslt-make-xsl-transformer-pipeline specs url))
+        (rename emacsvox-we-filters-rename-buffer))
+    (emacsvox-eww--browse-with-transform
+     url (lambda ()
+           (funcall filter)
+           (when rename (emacsvox-we-rename-buffer "Pipeline filtered"))
+           (add-hook 'emacsvox-eww-post-hook #'emacsvox-eww-reading-settings 'at-end)))))
 
 (defun emacsvox-we-xslt-junk (path    url &optional speak)
   "Junk elements matching specified locator."
@@ -279,13 +278,14 @@ Each filter is a list of the form
     (ems--read-url)
     (called-interactively-p 'interactive)))
   
-  (let ((params (emacsvox-xslt-params-from-xpath  path url)))
-    (emacsvox-we-rename-buffer (format "Filtered %s" path))
-    (when speak (emacsvox-eww-autospeak))
-    (add-hook
-     'emacsvox-eww-pre-process-hook
-     (emacsvox-xslt-make-xsl-transformer emacsvox-we-xsl-junk params))
-    (browse-url url)))
+  (require 'emacsvox-eww)
+  (let ((params (emacsvox-xslt-params-from-xpath path url))
+        (style emacsvox-we-xsl-junk))
+    (emacsvox-eww--browse-with-transform
+     url (lambda ()
+           (emacsvox-xslt-region style (point) (point-max) params)
+           (emacsvox-we-rename-buffer (format "Filtered %s" path))
+           (when speak (emacsvox-eww-autospeak))))))
 
 (defun emacsvox-we-follow-and-extract-main (&optional speak)
   "Follow URL, then extract role=main."

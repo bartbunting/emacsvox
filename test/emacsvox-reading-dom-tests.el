@@ -1077,6 +1077,42 @@
                    (should (= (point) 1))
                    (should (equal emacsvox-eww-post-hook (list #'ignore)))))))))))))
 
+(ert-deftest emacsvox-xslt-pipeline-stops-at-the-failed-stage ()
+  "A later stage must not hide an error or leave a partial web filter."
+  (require 'emacsvox-we)
+  (require 'emacsvox-eww)
+  (emacsvox-test--bookshare-render
+   (lambda (_)
+     (write-region (concat "#!/bin/sh\nfor arg do\n"
+                           "  case \"$arg\" in bad.xsl) echo partial; exit 4;; esac\n"
+                           "done\nprintf 'Converted\\n'\n")
+                   nil emacsvox-xslt nil 'quiet)
+     (dolist (bad '(0 1))
+       (let* ((url "https://example.invalid/page")
+              (specs (cl-loop for i from 0 to 1
+                              collect (list (if (= i bad) "bad.xsl" "ok.xsl") "//p")))
+              (emacsvox-eww-post-hook (list #'ignore))
+              (emacsvox-we-filters-rename-buffer t)
+              (emacsvox-eww-pre-process-hook nil)
+              opened)
+         (with-temp-buffer
+           (insert "Header\n\nDocument")
+           (goto-char 9)
+           (cl-letf (((symbol-function 'emacsvox-eww--browse-with-transform)
+                      (lambda (_url transform) (funcall transform))))
+             (should-error (emacsvox-we-xslt-pipeline-filter specs url) :type 'user-error))
+           (should (equal (buffer-string) "Header\n\nDocument"))
+           (should (= (point) 9))
+           (should (equal emacsvox-eww-post-hook (list #'ignore))))
+         (cl-letf (((symbol-function 'url-retrieve-synchronously)
+                    (lambda (_url)
+                      (with-current-buffer (generate-new-buffer " *sample retrieval*")
+                        (insert "Header\n\nDocument")
+                        (current-buffer))))
+                   ((symbol-function 'browse-url-of-buffer) (lambda () (setq opened t))))
+           (should-error (emacsvox-xslt-pipeline-url specs url) :type 'user-error)
+           (should-not opened)))))))
+
 (ert-deftest emacsvox-bookshare-owned-render-buffers ()
   "Neither Bookshare reader can overwrite another buffer named Full Text."
   (skip-when (get-buffer "Full Text"))
