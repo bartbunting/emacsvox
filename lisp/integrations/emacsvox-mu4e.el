@@ -601,24 +601,70 @@ A confirmation or buffer query can keep the window open."
 
 (push '(mu4e--draft :around emacsvox-mu4e--draft) emacsvox-mu4e--advice)
 
-(defun emacsvox-mu4e--search-feedback (_target)
-  "Speak a newly displayed or edited Mu4e search."
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-mode-line))
+(defvar emacsvox-speak-messages)
+(defvar list-buffers-directory)
 
-(emacsvox-mu4e--register-after-group
- '(mu4e-search mu4e-search-edit)
- #'emacsvox-mu4e--search-feedback)
+(defvar-local emacsvox-mu4e--pending-search nil
+  "Command awaiting results in this headers buffer.")
 
-(defun emacsvox--advice-mu4e-search-narrow-after (&rest _)
-  "Announce a narrowed Mu4e search."
-  (when (ems-interactive-p 'mu4e-search-narrow)
-    (emacsvox-icon 'open-object)
-    (tts-speak "Narrowed search")
-    (emacsvox-speak-mode-line)))
+(defconst emacsvox-mu4e--search-commands
+  '(mu4e-search mu4e-search-edit mu4e-search-narrow mu4e-search-rerun
+    mu4e-search-next mu4e-search-prev mu4e-search-maildir mu4e-search-query
+    mu4e-search-bookmark mu4e-search-bookmark-edit
+    mu4e-search-change-sorting mu4e-search-toggle-property))
 
-(push '(mu4e-search-narrow :after
-        emacsvox--advice-mu4e-search-narrow-after)
+(declare-function mu4e-server-last-query "mu4e-server" ())
+
+(defun emacsvox-mu4e--search-started (query &rest _)
+  "Remember the interactive command for QUERY in the newly displayed list."
+  (when-let* ((command (cl-find-if #'ems-interactive-p emacsvox-mu4e--search-commands))
+              ((not (bound-and-true-p mu4e--search-background))))
+    (with-current-buffer (window-buffer)
+      (when (and (derived-mode-p 'mu4e-headers-mode) (equal list-buffers-directory query))
+        (setq emacsvox-mu4e--pending-search command)))))
+
+(defun emacsvox-mu4e--search-result (command status)
+  "Read STATUS and the selection after COMMAND has restored point."
+  (let* ((row (or (emacsvox-mu4e--fold-label)
+                  (emacsvox-mu4e--header-text (mu4e-message-at-point t))
+                  (emacsvox-mu4e--footer)))
+         (text (string-join
+                (delq nil (list (when (eq command 'mu4e-search-narrow) "Narrowed search")
+                                status row))
+                ". ")))
+    (unless (string-empty-p text)
+      (emacsvox-mu4e--present text 'open-object 'navigation))))
+
+(defun emacsvox-mu4e--search-finished (original count)
+  "Report COUNT and point after ORIGINAL finishes an interactive search.
+Check the server's query against the list before consuming the request.
+Older results can arrive while a new search is pending."
+  (if-let* ((headers (mu4e-get-headers-buffer))
+            (command (buffer-local-value 'emacsvox-mu4e--pending-search headers)))
+      (let* ((current (equal (plist-get (mu4e-server-last-query) :query)
+                             (buffer-local-value 'list-buffers-directory headers)))
+             (outer emacsvox--message-presenter)
+             status
+             (emacsvox--message-presenter
+              (lambda (arguments text)
+                (or (and (eq (current-buffer) headers) (stringp text)
+                         (save-match-data
+                           (when (string-match "Found [0-9]+ matching messages?; [0-9]+ hidden" text)
+                             (when (and emacsvox-speak-messages (not inhibit-message))
+                               (setq status (match-string 0 text)))
+                             t)))
+                    (and outer (funcall outer arguments text))))))
+        (when current
+          (with-current-buffer headers (setq emacsvox-mu4e--pending-search nil)))
+        (prog1 (funcall original count)
+          (when (and current (eq headers (window-buffer)))
+            (with-current-buffer headers
+              (unless emacsvox-mu4e--pending-search
+                (emacsvox-mu4e--search-result command status))))))
+    (funcall original count)))
+
+(push '(mu4e--search-execute :after emacsvox-mu4e--search-started) emacsvox-mu4e--advice)
+(push '(mu4e~headers-found-handler :around emacsvox-mu4e--search-finished)
       emacsvox-mu4e--advice)
 
 (defconst emacsvox-mu4e--view-mark-commands
