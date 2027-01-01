@@ -98,9 +98,24 @@ occasion.  EVENT defaults to `focus-entered'."
   (let ((emacsvox-org--table-presentation-occasion 'navigation))
     (funcall emacsvox-org-table-after-movement-function)))
 
+(defun emacsvox-org--table-field-source (&optional row column)
+  "Read ROW and COLUMN with the field's current speech marks.
+Both default to the cell at point.  Keep overlays from the source
+even when the header is on another line."
+  (save-excursion
+    (save-match-data
+      (let ((target (or column (and row (org-table-current-column)))))
+        (when (or (null row) (org-table-goto-line row))
+          (when target (org-table-goto-column target))
+          (skip-chars-backward "^|\n")
+          (if (bolp) ""
+            (let ((start (point)))
+              (skip-chars-forward "^|\r\n")
+              (string-trim (emacsvox-aural-source-substring start (point))))))))))
+
 (defun emacsvox-org--table-field-text ()
   "Return the spoken field value without moving point."
-  (let ((field (save-excursion (string-trim (org-table-get-field)))))
+  (let ((field (emacsvox-org--table-field-source)))
     (if (string-empty-p field)
         (emacsvox-table-reader--empty-cell-text "space")
       field)))
@@ -117,9 +132,9 @@ occasion.  EVENT defaults to `focus-entered'."
 
 (defun emacsvox-org--table-header (row column face)
   "Return a nonempty title at ROW and COLUMN with FACE, or nil."
-  (when-let* ((title (org-table-get row column))
+  (when-let* ((title (emacsvox-org--table-field-source row column))
               ((not (string-blank-p title))))
-    (propertize (string-trim title) 'face face)))
+    (propertize title 'face face)))
 
 (defun emacsvox-org-table-speak-column-header ()
   "Speak the current Org table column header."

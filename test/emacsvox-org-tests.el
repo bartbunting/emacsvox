@@ -5464,5 +5464,28 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                   (should (looking-at "Saved place"))))))
         (delete-file emacsvox-eww-marks-file)))))
 
+(ert-deftest emacsvox-org-table-reads-cell-and-header-marks-at-their-own-positions ()
+  "Keep a live overlay on each requested cell out of recorded speech."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Fruit | Pears |\n|---+---|\n| Apples | Plums |\n")
+    (let ((emacsvox-speak-messages t) marks)
+      (dolist (name '("Pears" "Apples" "Plums"))
+        (goto-char (point-min))
+        (search-forward name)
+        (let ((overlay (make-overlay (match-beginning 0) (point))))
+          (overlay-put overlay 'secret t)
+          (push overlay marks)))
+      (let* ((here (point))
+             (command #'emacsvox-org-table-speak-both-headers-and-element)
+             (out (emacsvox-test--command-output command)))
+        (should (= here (point)))
+        (dolist (name '("Pears" "Apples" "Plums"))
+          (emacsvox-test--check-live-only out name))
+        (mapc #'delete-overlay marks)
+        (let ((again (emacsvox-test--command-output command)))
+          (dolist (name '("Pears" "Apples" "Plums"))
+            (should (string-search name (nth 2 again)))))))))
+
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here
