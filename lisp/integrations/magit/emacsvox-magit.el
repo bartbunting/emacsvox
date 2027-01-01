@@ -2146,7 +2146,7 @@ SECTION and SUBJECT identify the original selection for outcome messages."
 
 (defun emacsvox-magit--operation-label (operation)
   "Return a concise spoken label for OPERATION."
-  (let* ((name (symbol-name operation))
+  (let* ((name (if operation (symbol-name operation) "Magit command"))
          (name
           (replace-regexp-in-string
            "\\`\\(?:magit\\|git\\)-" "" name)))
@@ -2160,8 +2160,8 @@ SECTION and SUBJECT identify the original selection for outcome messages."
   (append
    (list
     :role 'vcs-view
-    :vcs-view-kind (emacsvox-magit-current-view-kind)
-    :vcs-operation operation)
+    :vcs-view-kind (emacsvox-magit-current-view-kind))
+   (when operation (list :vcs-operation operation))
    (when event (list :events (list event)))))
 
 (defun emacsvox-magit--present-operation
@@ -2206,6 +2206,8 @@ When ASYNCHRONOUS is non-nil, use process facts for terminal states."
          (memq operation emacsvox-magit--dedicated-operation-targets)
          (not (ems-interactive-p operation)))
         (apply original arguments)
+      ;; Anonymous bindings have no command name to publish.
+      (unless (symbolp operation) (setq operation nil))
       (emacsvox-magit--present-operation operation 'started)
       (condition-case error-data
           (let* ((result (apply original arguments))
@@ -2254,7 +2256,7 @@ marker needed by the process adapter."
   "Leave completion speech to the Git command that owns PROCESS.
 Preserve other messages, including errors from ORIGINAL handling EVENT."
   (if (not (or (process-get process 'emacsvox-magit-collected)
-               (process-get process 'emacsvox-magit-operation)))
+               (process-get process 'emacsvox-magit-operation-label)))
       (funcall original process event)
     (let* ((done (concat (capitalize (process-name process)) " finished"))
            (outer (bound-and-true-p emacsvox--message-presenter))
@@ -2280,6 +2282,8 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
            (memq operation emacsvox-magit--dedicated-operation-targets)
            (not (ems-interactive-p operation)))
           (apply original program input arguments)
+        ;; Keep the label for the sentinel, never the binding's environment.
+        (unless (symbolp operation) (setq operation nil))
         (condition-case error-data
             (let* ((process (apply original program input arguments))
                    (label (emacsvox-magit--operation-label operation)))
@@ -2314,7 +2318,7 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
               (emacsvox-magit--buffer-summary))))
          (append
           (emacsvox-magit-view-facts kind 'vcs-view-opened)
-          (list :vcs-operation target))
+          (when (symbolp target) (list :vcs-operation target)))
          'navigation 'open-object)))))
 
 (defvar emacsvox-magit--opening-row nil

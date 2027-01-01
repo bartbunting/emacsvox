@@ -2759,6 +2759,45 @@
               (should (string-search (format ":vcs-operation %s" target) (nth 2 out))))
           (when transient--prefix (transient-quit-all)))))))
 
+(ert-deftest emacsvox-magit-anonymous-view-keeps-captured-values-private ()
+  "A binding can open the log without supplying a command name."
+  (emacsvox-magit-test--with-visit
+    (let* ((private (propertize "Orchard" 'secret t))
+           (magit-log-auto-show nil)
+           (out (emacsvox-test--command-output
+                 (lambda () (interactive)
+                   (when (stringp private) (magit-log-current))))))
+      (should (eq (buffer-local-value 'major-mode (window-buffer)) 'magit-log-mode))
+      (should (string-search "Log view" (car out)))
+      (should-not (string-search ":vcs-operation" (nth 2 out)))
+      (should-not (string-search private (prin1-to-string out))))))
+
+(ert-deftest emacsvox-magit-anonymous-commands-keep-git-results ()
+  "Report foreground and background results without retaining a closure."
+  (emacsvox-magit-test--with-repository
+    (let ((name "foreground"))
+      (should (zerop (funcall-interactively
+                      (lambda () (interactive) (magit-run-git "branch" name))))))
+    (let* ((name "background")
+           (process (funcall-interactively
+                     (lambda () (interactive) (magit-run-git-async "branch" name)))))
+      (should (processp process))
+      (should-not (process-get process 'emacsvox-magit-operation))
+      (with-timeout (5 (ert-fail "Branch process did not finish"))
+        (while (eq magit-this-process process) (accept-process-output nil 0.05)))
+      (should (zerop (process-exit-status process))))
+    ;; The same branch cannot be created twice.
+    (should-not (zerop (funcall-interactively
+                        (lambda () (interactive) (magit-run-git "branch" "foreground")))))
+    (should (equal (emacsvox-magit-test--git "branch" "--format=%(refname:short)")
+                   "background\nforeground\nmain"))
+    (should (equal (mapcar #'car (reverse emacsvox-magit-test--calls))
+                   '("Started Magit command" "Completed Magit command"
+                     "Started Magit command" "Completed Magit command"
+                     "Started Magit command" "Failed Magit command")))
+    (dolist (call emacsvox-magit-test--calls)
+      (should-not (plist-member (plist-get (cdr call) :facts) :vcs-operation)))))
+
 (ert-deftest emacsvox-magit-real-staging-and-unstaging-identify-files ()
   (emacsvox-magit-test--with-repository
     (write-region "modified\n" nil "sample.txt" nil 'silent)
