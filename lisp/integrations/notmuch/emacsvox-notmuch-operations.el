@@ -65,6 +65,8 @@
 (declare-function emacsvox-notmuch--marked-fields "emacsvox-notmuch" (ranges))
 (declare-function emacsvox-notmuch--marked-items "emacsvox-notmuch" (text separator))
 (declare-function emacsvox-notmuch--show-fields "emacsvox-notmuch-show" (message &optional summary-only))
+(declare-function emacsvox-notmuch--marked-body-lines "emacsvox-notmuch-show" (message))
+(declare-function emacsvox-notmuch--show-body-bounds "emacsvox-notmuch-show" (message))
 (declare-function emacsvox-notmuch--search-fields "emacsvox-notmuch" (&optional fields))
 (declare-function emacsvox-notmuch--protect-field "emacsvox-notmuch" (text start end))
 (declare-function emacsvox-notmuch--restore-copy "emacsvox-notmuch" (text beg end))
@@ -77,8 +79,41 @@
 
 (defvar notmuch-mua-cite-function)
 
+(defun emacsvox-notmuch--reply-lines (message)
+  "Match marked lines of MESSAGE by their occurrence in the quotation.
+Notmuch renders the body again without the part headings shown in Show.
+Keep earlier unmarked copies in order until the last marked line."
+  (when-let* ((lines (emacsvox-notmuch--marked-body-lines message))
+              (bounds (emacsvox-notmuch--show-body-bounds message)))
+    (save-excursion
+      (let ((copies (make-hash-table :test #'equal)) (number 0))
+        (dolist (line lines) (puthash (nth 2 line) nil copies))
+        (goto-char (car bounds))
+        (while (and lines (< (point) (cdr bounds)))
+          (skip-chars-forward " \t" (line-end-position))
+          (let* ((text (buffer-substring-no-properties (point) (line-end-position)))
+                 (marked (and (= (caar lines) number) (nth 2 (pop lines)))))
+            (unless (eq (gethash text copies 'absent) 'absent)
+              (push marked (gethash text copies))))
+          (cl-incf number)
+          (forward-line 1))
+        (maphash (lambda (text matches) (puthash text (nreverse matches) copies)) copies)
+        copies))))
+
+(defun emacsvox-notmuch--restore-reply-lines (copies)
+  "Restore COPIES in the raw body from point before Message adds quote prefixes."
+  (while (and (< (point) (point-max)) (> (hash-table-count copies) 0))
+    (skip-chars-forward " \t" (line-end-position))
+    (let* ((end (line-end-position))
+           (text (buffer-substring-no-properties (point) end)))
+      (when-let* ((matches (gethash text copies)))
+        (emacsvox-notmuch--restore-copy (car matches) (point) end)
+        (if (cdr matches) (puthash text (cdr matches) copies)
+          (remhash text copies))))
+    (forward-line 1)))
+
 (defun emacsvox-notmuch--reply-fields (query duplicate)
-  "Get marked headers from the message or thread selected by QUERY and DUPLICATE."
+  "Get marked text from the message or thread selected by QUERY and DUPLICATE."
   (save-restriction
     (widen)
     (pcase major-mode
@@ -89,7 +124,11 @@
                   (equal query (notmuch-show-get-message-id))
                   (equal (or duplicate 1)
                          (or (plist-get (notmuch-show-get-message-properties) :duplicate) 1)))
-         (emacsvox-notmuch--marked-fields (emacsvox-notmuch--show-fields nil))))
+         (let* ((message (notmuch-show-get-message-properties))
+                (fields (emacsvox-notmuch--marked-fields (emacsvox-notmuch--show-fields message)))
+                (lines (emacsvox-notmuch--reply-lines message)))
+           (when lines (push (cons 'body lines) fields))
+           fields)))
       ('notmuch-search-mode
        (when (equal query (notmuch-search-find-thread-id))
          (let* ((fields (emacsvox-notmuch--marked-fields
@@ -152,8 +191,13 @@ Reply All can omit the reader or move a recipient between To and Cc."
       (save-restriction
         (narrow-to-region (point) (mark))
         (when (re-search-forward "^$" nil t)
-          (narrow-to-region (point-min) (point))
-          (emacsvox-notmuch--mark-reply-headers fields t))))))
+          (save-excursion
+            (save-restriction
+              (narrow-to-region (point-min) (point))
+              (emacsvox-notmuch--mark-reply-headers fields t)))
+          (when-let* ((lines (alist-get 'body fields)))
+            (forward-line 1)
+            (emacsvox-notmuch--restore-reply-lines lines)))))))
 
 (defun emacsvox-notmuch--reply (original query &rest arguments)
   "Keep speech marks when ORIGINAL rereads QUERY from disk with ARGUMENTS."
