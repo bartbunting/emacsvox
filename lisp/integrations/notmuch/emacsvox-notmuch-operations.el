@@ -59,6 +59,7 @@
 (declare-function notmuch-show-mapc "notmuch-show" (function))
 (declare-function notmuch-show-move-to-message-top "notmuch-show" ())
 (declare-function notmuch-show-get-message-id "notmuch-show" (&optional bare))
+(declare-function notmuch-tree-get-message-id "notmuch-tree" (&optional bare))
 (declare-function notmuch-search-find-thread-id "notmuch" (&optional bare))
 (declare-function message-narrow-to-headers-or-head "message" ())
 (declare-function message-tokenize-header "message" (header &optional separator))
@@ -68,6 +69,7 @@
 (declare-function emacsvox-notmuch--marked-body-lines "emacsvox-notmuch-show" (message))
 (declare-function emacsvox-notmuch--show-body-bounds "emacsvox-notmuch-show" (message))
 (declare-function emacsvox-notmuch--search-fields "emacsvox-notmuch" (&optional fields))
+(declare-function emacsvox-notmuch--tree-marked-fields "emacsvox-notmuch" (&optional keys))
 (declare-function emacsvox-notmuch--protect-field "emacsvox-notmuch" (text start end))
 (declare-function emacsvox-notmuch--restore-copy "emacsvox-notmuch" (text beg end))
 (declare-function emacsvox-speak--remember-name "emacsvox-speak-status" (source))
@@ -128,6 +130,11 @@ Keep earlier unmarked copies in order until the last marked line."
                 (fields (emacsvox-notmuch--marked-fields (emacsvox-notmuch--show-fields message)))
                 (lines (emacsvox-notmuch--reply-lines message)))
            (when lines (push (cons 'body lines) fields))
+           fields)))
+      ('notmuch-tree-mode
+       (when (equal query (notmuch-tree-get-message-id))
+         (let ((fields (emacsvox-notmuch--tree-marked-fields '(authors subject))))
+           (when-let* ((name (assq 'authors fields))) (setcar name 'from))
            fields)))
       ('notmuch-search-mode
        (when (equal query (notmuch-search-find-thread-id))

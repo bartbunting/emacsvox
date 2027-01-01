@@ -3520,8 +3520,8 @@ Return the beginning of the inserted row."
                  (emacsvox-notmuch-test--find-text "Mango")))))))
 
 (defun emacsvox-notmuch-test--reply (search position mark check)
-  "Reply from Search or Show with the reply at POSITION.
-When SEARCH is non-nil, use the thread command.  Call MARK in
+  "Reply from a Notmuch view with the reply at POSITION.
+SEARCH selects Search, Tree, the flat list or nil for Show.  Call MARK in
 the original view and CHECK with the opening feedback in the draft."
   (require 'emacsvox-test-speech)
   (require 'notmuch-mua)
@@ -3556,15 +3556,23 @@ the original view and CHECK with the opening feedback in the draft."
                 (inhibit-read-only t))
             (unwind-protect
                 (progn
-                  (if search
-                      (let ((row (copy-tree emacsvox-notmuch-test--search-result)))
-                        (notmuch-search-mode)
-                        (setf (plist-get row :thread) "example"
-                              (plist-get row :subject) "Orchard Pears"
-                              (plist-get row :authors) "Clare Olive")
-                        (emacsvox-notmuch-test--insert-rendered-search-result row))
+                  (cond
+                   ((memq search '(tree flat))
+                    (require 'notmuch-tree)
+                    (notmuch-tree-mode)
+                    (setq-local notmuch-tree-unthreaded (eq search 'flat))
+                    (let ((notmuch-tree-target-msg "found"))
+                      (notmuch-tree-insert-forest (list (list (list (copy-tree source)))))))
+                   (search
+                    (let ((row (copy-tree emacsvox-notmuch-test--search-result)))
+                      (notmuch-search-mode)
+                      (setf (plist-get row :thread) "example"
+                            (plist-get row :subject) "Orchard Pears"
+                            (plist-get row :authors) "Clare Olive")
+                      (emacsvox-notmuch-test--insert-rendered-search-result row)))
+                   (t
                     (notmuch-show-mode)
-                    (notmuch-show-insert-msg (copy-tree source) 1))
+                    (notmuch-show-insert-msg (copy-tree source) 1)))
                   (funcall mark)
                   (cl-letf (((symbol-function 'notmuch-call-notmuch-sexp)
                              (lambda (&rest _)
@@ -3581,7 +3589,9 @@ the original view and CHECK with the opening feedback in the draft."
                             ((symbol-function 'notmuch-fcc-header-setup) #'ignore)
                             ((symbol-function 'notmuch-mua-maybe-set-window-dedicated) #'ignore))
                     (let ((out (emacsvox-test--command-output
-                                (if search 'notmuch-search-reply-to-thread 'notmuch-show-reply))))
+                                (cond ((memq search '(tree flat)) 'notmuch-tree-reply)
+                                      (search 'notmuch-search-reply-to-thread)
+                                      (t 'notmuch-show-reply)))))
                       (should (eq (current-buffer) draft))
                       (should-not (buffer-modified-p))
                       (funcall check out))))
@@ -3593,7 +3603,7 @@ the original view and CHECK with the opening feedback in the draft."
 
 (ert-deftest emacsvox-notmuch-reply-keeps-displayed-header-marks ()
   "Keep marks on the matching draft headers, attribution and recipient label."
-  (dolist (search '(nil t))
+  (dolist (search '(nil t tree flat))
     (let ((words (if search '("Olive" "Pears") '("Olive" "Pears" "Apricot"))))
       (emacsvox-notmuch-test--reply
        search 'below
@@ -4748,6 +4758,49 @@ the original view and CHECK with the opening feedback in the draft."
         (emacsvox-test--check-live-only out "Berry")
         (emacsvox-test--check-live-only out "Apples")
         (should (string-search "Red" (nth 2 out)))))))
+
+(ert-deftest emacsvox-notmuch-tree-marked-message-opens-in-either-window ()
+  "Show inherits only the selected sender and the subject behind an ellipsis."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (dolist (split '(nil t))
+    (save-window-excursion
+      (delete-other-windows)
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (notmuch-tree-mode)
+        (let* ((tree (current-buffer)) (inhibit-read-only t)
+               (notmuch-tree-target-msg "found")
+               (notmuch-show-mark-read-tags nil)
+               (notmuch-message-headers '("Subject" "To"))
+               (emacsvox-notmuch-show-message-fields '(from subject))
+               (msg '(:id "reply" :match t :tags ("inbox") :date_relative "today"
+                      :headers (:From "Clare Olive <x@example.org>" :Subject "Re: Orchard Pears")
+                      :body ((:id 1 :content-type "text/plain" :content "Body."))))
+               show)
+          (notmuch-tree-insert-forest
+           (list (list (list '(:id "root" :match t :date_relative "today"
+                               :headers (:From "Amy Apple" :Subject "Orchard Pears"))
+                             (list (list (copy-tree msg)))))))
+          (goto-char (point-min))
+          (dolist (word '("Pears" "Olive"))
+            (search-forward word)
+            (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+          (beginning-of-line)
+          (should-not (search-forward "Pears" (line-end-position) t))
+          (unwind-protect
+              (cl-letf (((symbol-function 'notmuch--run-show) (lambda (&rest _) (copy-tree msg)))
+                        ((symbol-function 'notmuch-tree-show-out) #'ignore))
+                (let ((out (emacsvox-test--command-output 'notmuch-tree-show-message
+                                                         (unless split '(4)))))
+                  (setq show (if split notmuch-tree-message-buffer (current-buffer)))
+                  (should (eq split (eq tree (current-buffer))))
+                  (dolist (word '("Olive" "Pears"))
+                    (emacsvox-test--check-live-only out word)
+                    (with-current-buffer show
+                      (should (emacsvox-aural--marked-at-p
+                               (emacsvox-notmuch-test--find-text word)))))))
+            (when (and (buffer-live-p show) (not (eq show tree))) (kill-buffer show))))))))
 
 (ert-deftest emacsvox-notmuch-tree-unthreaded-navigation ()
   "The flat list uses actual status, sender and subject without tree levels."

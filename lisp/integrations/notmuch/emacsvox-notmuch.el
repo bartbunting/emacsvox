@@ -979,7 +979,7 @@ contains a named MIME attachment, add an attachment cue alongside speech."
                  (emacsvox-notmuch--restore-body-lines message (cdr entry)))))))))))
 
 (defun emacsvox-notmuch--keep-show-fields (fields)
-  "Carry matching Search FIELDS to the current message, leaving its body alone."
+  "Carry matching list FIELDS to the current message, leaving its body alone."
   (save-excursion
     (let ((case-fold-search nil))
       (pcase-dolist (`(,key ,start ,end) (emacsvox-notmuch--show-fields nil))
@@ -1346,7 +1346,7 @@ before its separate error process closes the diagnostics buffer."
         emacsvox-notmuch--advice))
 
 (emacsvox-notmuch--register-after-group
- '(notmuch-tree-show-message notmuch-tree-show-message-out)
+ '(notmuch-tree-show-message)
  #'emacsvox-notmuch--tree-end-feedback)
 
 (defun emacsvox-notmuch--tree-entry-feedback ()
@@ -1640,10 +1640,69 @@ and folding while presenting the visible row through the core path."
    :around emacsvox--advice-emacsvox-speak-visual-line-notmuch-around)
  emacsvox-notmuch--advice)
 
+(defun emacsvox-notmuch--tree-marked-fields (&optional keys)
+  "Collect marked KEYS before the current Tree row opens a message or reply."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (let* ((row (notmuch-tree-get-message-properties))
+             (ranges (emacsvox-notmuch--search-fields keys))
+             (fields (emacsvox-notmuch--marked-fields ranges))
+             (repeated (plist-get row :previous-subject)))
+        ;; Keep the exact sender when the printed column clips the name.
+        (when-let* ((short (alist-get 'authors fields))
+                    (from (plist-get (plist-get row :headers) :From))
+                    (name (notmuch-tree-clean-address from))
+                    ((string-prefix-p short name)))
+          (setf (alist-get 'authors fields) (concat short (substring name (length short)))))
+        ;; A subject printed as "..." refers to the preceding subject
+        ;; within this thread.  Notmuch resets it at each new thread.
+        (when-let* (repeated
+                    (range (assq 'subject ranges))
+                    ((equal "..." (buffer-substring-no-properties (nth 1 range) (nth 2 range)))))
+          (while (and (not (plist-get row :first))
+                      (equal repeated (plist-get row :previous-subject))
+                      (zerop (forward-line -1)))
+            (setq row (notmuch-tree-get-message-properties)))
+          (when-let* ((subject (alist-get 'subject
+                                         (emacsvox-notmuch--marked-fields
+                                          (emacsvox-notmuch--search-fields '(subject)))))
+                      ((equal repeated subject)))
+            (setf (alist-get 'subject fields) subject)))
+        fields))))
+
+(defvar notmuch-show-hook)
+
+(defun emacsvox-notmuch--open-tree-message (original &rest arguments)
+  "Keep matching fields when ORIGINAL opens one Tree message with ARGUMENTS."
+  (if-let* (((eq major-mode 'notmuch-tree-mode))
+            (id (plist-get (notmuch-tree-get-message-properties) :id))
+            (fields (emacsvox-notmuch--tree-marked-fields)))
+      (let ((notmuch-show-hook
+             (cons (lambda ()
+                     (when (equal id (notmuch-show-get-message-id t))
+                       (emacsvox-notmuch--keep-show-fields fields)))
+                   notmuch-show-hook)))
+        (when-let* ((name (alist-get 'authors fields)))
+          (setf (alist-get 'authors fields) (list name)))
+        (setf (alist-get 'tags fields)
+              (emacsvox-notmuch--marked-items (alist-get 'tags fields) " +"))
+        (apply original arguments))
+    (apply original arguments)))
+
+(defun emacsvox--advice-notmuch-tree-open-around (original &rest arguments)
+  "Open the selected message in a full window with ORIGINAL and ARGUMENTS."
+  (prog1 (apply #'emacsvox-notmuch--open-tree-message original arguments)
+    (when (ems-interactive-p 'notmuch-tree-show-message-out)
+      (emacsvox-notmuch--tree-end-feedback))))
+
+(push '(notmuch-tree-show-message-out :around emacsvox--advice-notmuch-tree-open-around)
+      emacsvox-notmuch--advice)
+
 (defun emacsvox--advice-notmuch-tree-preview-around (original &rest arguments)
   "Keep the list view while ORIGINAL opens a message in a separate pane."
   (let ((emacsvox-notmuch--preview-view (emacsvox-notmuch--view-kind)))
-    (prog1 (apply original arguments)
+    (prog1 (apply #'emacsvox-notmuch--open-tree-message original arguments)
       (when (ems-interactive-p 'notmuch-tree-show-message-in)
         (emacsvox-notmuch--tree-end-feedback)))))
 
