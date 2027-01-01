@@ -615,20 +615,62 @@ Use optional compatibility ICON before the line."
         (emacsvox-org--present-table-editor-line
          'table-editor-opened 'navigation 'open-object)))))
 
+(defun emacsvox-org--field-follow (target original arguments)
+  "Report the state reached by TARGET through ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((before org-table-follow-field-mode)
+          (emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (let ((changed (not (eq before org-table-follow-field-mode))))
+          (emacsvox-org--submit-message-feedback
+           (emacsvox-org--feedback-facts
+            'org-table (if changed 'state-changed 'focus-entered)
+            (if changed 'table-mode-toggled 'table-inspected))
+           (if changed 'state-change 'inspection)
+           (and changed (if org-table-follow-field-mode 'on 'off))
+           (format "Org-Table-Follow-Field mode %s in current buffer"
+                   (if org-table-follow-field-mode "enabled" "disabled"))))))))
+
+(defun emacsvox-org--hidden-field-size ()
+  "Count the hidden characters in the current field."
+  (save-excursion
+    (skip-chars-backward "^|\n")
+    (let ((start (point)))
+      (skip-chars-forward "^|\n\r")
+      (cl-loop for pos = start then next while (< pos (point))
+               for next = (next-char-property-change pos (point))
+               when (invisible-p pos) sum (- next pos)))))
+
 (defun emacsvox--advice-org-table-edit-field-around
     (original &rest arguments)
-  "Open or alter the interactive Org field editor with owned feedback."
-  (if (not (eq ems--interactive-fn-name 'org-table-edit-field))
-      (apply original arguments)
-    (let ((source (current-buffer))
-          (emacsvox-speak-messages nil))
+  "Open or reveal a field, or report the new Follow Field mode state."
+  (cond
+   ((equal (car arguments) '(16))
+    (emacsvox-org--field-follow 'org-table-edit-field original arguments))
+   ((car arguments)
+    (if (not (ems-interactive-p 'org-table-edit-field))
+        (apply original arguments)
+      (let ((before (emacsvox-org--hidden-field-size))
+            (emacsvox-speak-messages nil))
+        (prog1 (apply original arguments)
+          (if (< (emacsvox-org--hidden-field-size) before)
+              (emacsvox-org--present-table-change 'display-changed 'button)
+            (emacsvox-org--submit-text
+             (emacsvox-org--table-cell-content)
+             (emacsvox-org--table-facts 'cell 'table-inspected) 'inspection))))))
+   (t
+    ;; Follow Field uses the same editor without asking for speech.
+    (let* ((report (ems-interactive-p 'org-table-edit-field))
+           (emacsvox-speak-messages (and (not report) emacsvox-speak-messages)))
       (prog1
-          (apply original arguments)
-        (if (eq source (current-buffer))
-            (emacsvox-org--present-table-change
-             'display-changed 'button)
+          (cl-letf (((symbol-function 'org-table-get-field)
+                     (apply-partially #'emacsvox-org--copy-field
+                                      (symbol-function 'org-table-get-field) (current-buffer))))
+            (apply original arguments))
+        (when report
           (emacsvox-org--present-table-editor-line
-           'table-editor-opened 'navigation 'open-object))))))
+           'table-editor-opened 'navigation 'open-object)))))))
 
 (defun emacsvox-org--close-formula-editor (target original arguments)
   "Read the source cell after interactive TARGET calls ORIGINAL with ARGUMENTS."
