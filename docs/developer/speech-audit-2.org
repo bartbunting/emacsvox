@@ -50,7 +50,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Prioritise [[*Org][Org]], [[*Magit][Magit]], [[*Notmuch checks to finish][Notmuch]] and [[*Shell and other Comint buffers][Shell]] for everyday use.
-   Check Org tables, captures and the return from Agenda.
+   Check Org captures and the return from Agenda. Listen to
+   [[*Org table edits and inspection][table edits and totals]] and [[*Editing a field or formula][field and formula editors]].
    Listen to [[*Agent Shell questions and answers][Agent Shell questions]], [[*Agent Shell session names and focus][session names and focus]], [[*Agent Shell completed replies][completed replies]],
    [[*Returning to a restored reply][restored history]], [[*Agent Shell tools and permission prompts][tools and permission prompts]], [[*Agent Shell tables and blocks][tables and blocks]],
    [[*Agent Shell item navigation and copying][links and copies]], [[*GPTel submissions and interrupted replies][GPTel sends]],
@@ -4602,6 +4603,95 @@ now play the existing move sound and read the cell at its new position.
 An unsuccessful move gets no success sound. Both versions passed 18
 graphical checks. (=8ce65bac6=)
 
+** Org table edits and inspection
+
+Blank Field cleared only the last selected cell. Keeping the call
+interactive lets Org clear the whole rectangle and leave the previous
+table clipboard intact. Clearing an empty cell or recalculating without
+an edit now reads the cell without an edit sound. (=8f5542010=,
+=9c45bee47=)
+
+Repeated requests for a total or field information could lose the
+answer. Sum now reads the result each time and omits the yank hint
+when the clipboard filter declined or changed the result. Only numbers
+included in the sum contribute their speech marks. The total keeps
+those marks in live speech, saved feedback and on the kill ring.
+Names and stored formulas keep their own marks in Field Info and
+the formula editor, including with spreadsheet references.
+(=127006f61=, =db040b0a1=)
+
+Copy Down keeps the marks on a copied value. When Org calculates a
+new number, label or date, it uses the marks from the original cell
+and any matching row that supplied the step. Try both a fixed increment
+and a step inferred from two dates. (=fd9d67241=)
+
+Row and column moves can leave an overlay on a different cell.
+Standalone privacy marks and mutes now follow their cell through
+alignment, undo and redo. Removing the mark releases the moved text.
+Overlays with other display or interaction properties remain under
+the control of the package that created them. (=cbf57852f=)
+
+A table cut could be silent. Pasting a rectangle that needed another
+row could read an empty cell before the actual result. Copy, cut and
+paste now give one cue each. The table clipboard keeps the marks
+on individual cells, separately from the ordinary kill ring.
+(=da3cb95c6=)
+
+Alignment during Tab, recalculation or ~C-c C-c~ can replace a row
+even when you did not move it. Try two equal values in adjacent
+cells. Mute one, mark the other, align, undo, redo and remove both
+marks. Each mark should stay with its original cell until removed.
+(=d78e72d19=)
+
+** Editing a field or formula
+
+Field editing now carries mutes into the editor and keeps other
+words audible. With a prefix, listen for the reveal sound only if
+new text appears. With two prefixes, or when using Follow Field
+directly, listen for the new state. (=6e49f8544=)
+
+The formula shortcut could read the formula followed by a second
+announcement naming the editor. Saving or applying could then say
+“space”. Opening now reads the formula once. Saving reads Org's
+installation notice. Applying reads the result without moving point
+from the start of the row. Cancelling reads the original field.
+(=b8e3c3b8d=)
+
+A result could repeat a marked input in Recent Feedback, even when
+the formula just copied a cell. Formula results now keep the marks
+of their inputs. Checks included the same row, a relative reference,
+a range, an unchanged answer, a subsequent calculation and a named
+table in the same file. A copied result keeps its own protection
+if the original mark is later removed. These checks cover values
+read through Org's table functions. They cannot account for
+arbitrary inputs read by Lisp code in a formula. (=caa4d45d3=)
+
+Try ~M-S-up~ and ~M-S-down~ in a formula. Listen for the cell
+in the table window and check that focus stays in the editor even
+at a boundary. Shifting a reference without changing it should
+omit the edit sound. Ask twice with ~C-c ?~. A single field reads
+its value. A column reads its number. Check the coordinate toggle
+and both reference styles. (=e84e49fe6=)
+
+With spreadsheet input disabled, ~C-c C-r~ could switch to
+spreadsheet notation and saving would erase the formula. Saving
+now converts the displayed notation back to Org syntax for that
+save. The reference and its literal neighbours keep separate
+speech marks. Check both field and column formulas. A lookup or
+calculation using a cached constant now checks the matching local
+definition for current marks. (=e84e49fe6=)
+
+*** Stock editor behaviour to review
+
+On both Emacs versions, starting another field or formula editor
+could replace an unfinished draft. Saving could overwrite a newer
+value in the source. When a field became read-only or disappeared,
+the failed save could discard the field editor. Finish or copy
+drafts before opening another editor and check the source before
+saving. The field editor treats lines starting with ~#~ as comments,
+even when the original value starts with that character. Those lines
+can disappear on save. These cases still use Org's behaviour.
+
 ** Empty fields and table separators
 
 With headers enabled an empty value could sound like just “Gold,
@@ -4646,6 +4736,11 @@ mark now keeps its replacement out of the records, including
 when a task repeats in Org or Agenda. Try ~C-c .~ and ~C-c !~
 on a protected date and between two dates. Adding the second
 date of a range leaves it independent. (=4441e2138=, =eb0d488f9=)
+
+The mute on a repeating date could disappear after the first
+reschedule. Complete the task twice from Org and Agenda. A muted
+schedule should stay quiet and a separate deadline should remain
+audible. Try each of the three repeaters. (=5c61e7f24=)
 
 ** Optional heading visibility announcements
 
