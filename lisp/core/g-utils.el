@@ -232,13 +232,14 @@ references, poor-man's xpath."
 (defmacro g-using-scratch(&rest body)
   "Evaluate forms in a  ready to use temporary buffer."
   (declare (indent 1) (debug t))
-  `(let ((buffer (get-buffer-create g-scratch-buffer))
-         (default-process-coding-system (cons 'utf-8 'utf-8))
-         (buffer-undo-list t))
-     (with-current-buffer buffer 
-       (kill-all-local-variables)
-       (erase-buffer)
-       ,@body)))
+  (let ((scratch (make-symbol "scratch")))
+    `(let ((,scratch (generate-new-buffer g-scratch-buffer t))
+           (default-process-coding-system (cons 'utf-8 'utf-8)))
+       (unwind-protect
+           (with-current-buffer ,scratch
+             (buffer-disable-undo)
+             ,@body)
+         (when (buffer-live-p ,scratch) (kill-buffer ,scratch))))))
 
 (defun g-get-result (command)
   "Run command and return its output."
@@ -360,16 +361,16 @@ Note that in the Curl output, we see lf rather than crlf.")
 
 (defun g-get-user-input ()
   "Pop up a temporary buffer and collect user input."
-  
-  (let ((annotation nil))
-    (pop-to-buffer (get-buffer-create g-user-edit-buffer))
-    (erase-buffer)
-    (message "Exit recursive edit when done.")
-    (recursive-edit)
-    (local-set-key "\C-c\C-c" 'exit-recursive-edit)
-    (setq annotation (buffer-string))
-    (bury-buffer)
-    annotation))
+  (let ((input (generate-new-buffer g-user-edit-buffer)))
+    (unwind-protect
+        (save-window-excursion
+          (pop-to-buffer input)
+          (local-set-key (kbd "C-c C-c") #'exit-recursive-edit)
+          (message "Press C-c C-c when done.")
+          (recursive-edit)
+          (when (buffer-live-p input)
+            (with-current-buffer input (buffer-string))))
+      (when (buffer-live-p input) (kill-buffer input)))))
 
 ;;;  convert html to text
 

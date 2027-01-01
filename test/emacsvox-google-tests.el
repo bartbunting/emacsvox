@@ -181,5 +181,51 @@ Return the protocol writes and semantic plans for the result."
             (should-not (string-match-p "Filter:\\|matching\\|Type:" text))
             (should-not (string-match-p "Filter:\\|matching\\|Type:" wire))))))))
 
+(ert-deftest emacsvox-google-web-requests-use-independent-scratch-buffers ()
+  "Nested lookups, errors and quits leave drafts and outer results intact."
+  (with-temp-buffer
+    (let ((g-scratch-buffer (buffer-name))
+          (buffer (current-buffer)) inner outer)
+      (insert "Draft")
+      (g-using-scratch
+        (setq outer (current-buffer))
+        (should-not (eq outer buffer))
+        (insert "Result")
+        (dolist (exit '(success error quit))
+          (should
+           (eq exit
+               (condition-case err
+                   (g-using-scratch
+                     (setq inner (current-buffer))
+                     (insert "Nested")
+                     (if (eq exit 'success) exit (signal exit nil)))
+                 ((error quit) (car err)))))
+          (should-not (buffer-live-p inner))
+          (should (equal "Result" (buffer-string)))))
+      (should-not (buffer-live-p outer))
+      (should (eq buffer (current-buffer)))
+      (should (equal "Draft" (buffer-string))))))
+
+(ert-deftest emacsvox-google-web-input-returns-only-the-temporary-edit ()
+  "Bind the finish key while editing and release the input buffer on both exits."
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((g-user-edit-buffer (buffer-name))
+            (emacsvox-speak-messages nil)
+            (original (current-buffer)) (layout (window-list)) input)
+        (insert "Draft")
+        (dolist (exit '(done quit))
+          (cl-letf (((symbol-function 'recursive-edit)
+                     (lambda ()
+                       (setq input (current-buffer))
+                       (should (eq (key-binding (kbd "C-c C-c")) #'exit-recursive-edit))
+                       (insert "Annotation")
+                       (if (eq exit 'quit) (signal 'quit nil) (set-buffer original)))))
+            (should (equal (condition-case nil (g-get-user-input) (quit 'quit))
+                           (if (eq exit 'quit) 'quit "Annotation"))))
+          (should-not (buffer-live-p input))
+          (should (equal layout (window-list)))
+          (should (equal "Draft" (buffer-string))))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here
