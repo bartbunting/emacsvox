@@ -345,6 +345,12 @@ months while keeping the same date selected."
  'calendar-read :around #'emacsvox--advice-calendar-read-around
  '((name . emacsvox)))
 
+(defun emacsvox-calendar--confirm (text)
+  "Show and speak the command result TEXT once."
+  (let ((emacsvox-speak-messages nil))
+    (message "%s" text)
+    (tts-speak text)))
+
 (defun emacsvox-calendar--entry-description (command date mark)
   "Describe the new diary line for COMMAND, using DATE and MARK from Calendar."
   (pcase command
@@ -390,9 +396,7 @@ months while keeping the same date selected."
                     (buffer-modified-p))
               (emacsvox-icon 'open-object)
               (if-let* ((text (emacsvox-calendar--entry-description command date mark)))
-                  (let ((emacsvox-speak-messages nil))
-                    (message "%s" text)
-                    (tts-speak text))
+                  (emacsvox-calendar--confirm text)
                 (emacsvox-speak-line)))))))))
 
 (dolist (command '(diary-insert-entry diary-insert-weekly-entry diary-insert-monthly-entry
@@ -481,17 +485,22 @@ ORIGINAL returns the message it displayed for ARGS."
 (defun emacsvox-appt-speak-appointment (minutes-left new-time message)
   "Speak the appointment in addition to  displaying it visually."
   (emacsvox-icon 'alarm)
-  (message "You have an appointment in %s minutes. %s"
-           minutes-left message)
-  (appt-disp-window minutes-left new-time  message))
+  (message "%s"
+           (string-join
+            (cl-mapcar (lambda (minutes text)
+                         (concat (appt-mode-line (list minutes)) ". " text))
+                       (ensure-list minutes-left) (ensure-list message))
+            ". "))
+  (appt-disp-window minutes-left new-time message))
 
 (defun emacsvox-appt-delete-display ()
   "Function to delete appointment message"
   
-  (and (get-buffer appt-buffer-name)
-       (save-current-buffer
-         (set-buffer appt-buffer-name)
-         (erase-buffer))))
+  (when (get-buffer appt-buffer-name)
+    (with-current-buffer appt-buffer-name
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (set-buffer-modified-p nil)))))
 
 (cl-declaim (special appt-delete-window
                      appt-disp-window-function))
@@ -499,27 +508,31 @@ ORIGINAL returns the message it displayed for ARGS."
 (setq appt-disp-window-function 'emacsvox-appt-speak-appointment)
 (setq appt-delete-window 'emacsvox-appt-delete-display)
 
+;;;###autoload
 (defun emacsvox-appt-repeat-announcement ()
   "Speaks the most recently displayed appointment message if any."
   (interactive)
   
-  (let  ((appt-buffer (get-buffer appt-buffer-name)))
-    (cond
-     (appt-buffer
-      (save-current-buffer
-        (set-buffer  appt-buffer)
-        (if (= (point-min) (point-max))
-            (message  "No appointments are currently displayed")
-          (tts-speak (buffer-string)))))
-     (t (message "You have no appointments ")))))
+  (let ((buffer (get-buffer appt-buffer-name)))
+    (if (and buffer (> (buffer-size buffer) 0))
+        (with-current-buffer buffer (emacsvox-speak-buffer))
+      (emacsvox-calendar--confirm "No appointments are currently displayed"))))
 
-(defun emacsvox--advice-appt-add-after (time message &rest _)
-  "Confirm that the alarm got set."
-  (when (ems-interactive-p 'appt-add)
-    (message "Set alarm %s at %s" message time)))
+(defun emacsvox--advice-appt-add-around (original time text &rest args)
+  "Confirm TIME and TEXT only if ORIGINAL adds a pending alarm with ARGS."
+  (let ((interactive (ems-interactive-p 'appt-add)))
+    ;; appt-add returns nil for duplicates.  Its next timer check
+    ;; discards times earlier than the current minute.
+    (let ((result (apply original time text args)))
+      (when (and interactive result)
+        (let ((now (decode-time)))
+          (when (>= (appt-convert-time time)
+                    (+ (* 60 (decoded-time-hour now)) (decoded-time-minute now)))
+            (emacsvox-calendar--confirm (format "Set alarm %s at %s" text time)))))
+      result)))
 
 (advice-add
- 'appt-add :after #'emacsvox--advice-appt-add-after
+ 'appt-add :around #'emacsvox--advice-appt-add-around
  '((name . emacsvox)))
 
 ;;;  Use GWeb if available for configuring sunrise/sunset coords

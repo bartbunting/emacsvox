@@ -74,7 +74,7 @@
     (calendar-read :around emacsvox--advice-calendar-read-around)
     (diary-mark-entries :around
      emacsvox--advice-diary-mark-entries-around)
-    (appt-add :after emacsvox--advice-appt-add-after)
+    (appt-add :around emacsvox--advice-appt-add-around)
     (calendar-sunrise-sunset :around
      emacsvox--advice-calendar-sunrise-sunset-around))
   "Native advice registrations in the Calendar integration.")
@@ -248,15 +248,46 @@
       (emacsvox--advice-calendar-mark-visible-date-after '(7 23 2026)))
     (should (equal seen '(7 23 2026)))))
 
-(ert-deftest emacsvox-calendar-appt-add-uses-explicit-arguments ()
-  "Appointment confirmation uses the native TIME and MESSAGE arguments."
-  (let ((ems--interactive-fn-name 'appt-add)
-        spoken)
-    (cl-letf (((symbol-function 'message)
-               (lambda (format-string &rest args)
-                 (setq spoken (apply #'format format-string args)))))
-      (emacsvox--advice-appt-add-after "09:00" "Standup"))
-    (should (equal spoken "Set alarm Standup at 09:00"))))
+(ert-deftest emacsvox-calendar-appt-add-confirms-only-a-new-pending-alarm ()
+  "Past and duplicate appointments do not set a new alarm."
+  (let ((appt-timer t) (appt-time-msg-list nil)
+        (now (decode-time (encode-time 0 0 12 2 1 2025)))
+        (decode (symbol-function 'decode-time)))
+    (cl-letf (((symbol-function 'decode-time)
+               (lambda (&rest args) (if args (apply decode args) now))))
+      (dolist (case '(("09:30" nil) ("13:30" t) ("13:30" nil)))
+        (let ((answers (list (car case) "Standup" "")))
+          (cl-letf (((symbol-function 'read-string) (lambda (&rest _) (pop answers))))
+            (let ((out (emacsvox-test--command-output #'appt-add)))
+              (should (eq (cadr case) (and (string-search "Set alarm" (car out)) t)))
+              (when (cadr case)
+                (should (string-search "Standup at 13:30" (car out))))))))
+      (should (= (length appt-time-msg-list) 2)))))
+
+(ert-deftest emacsvox-calendar-appointment-times-stay-with-their-messages ()
+  "Match each appointment to its delay and preserve the visual display."
+  (let ((appt-buffer-name (generate-new-buffer-name "*Test Appointments*"))
+        (emacsvox-speak-messages nil) (inhibit-message nil) spoken)
+    (save-window-excursion
+      (unwind-protect
+          (progn
+            (let ((emacsvox--message-presenter
+                   (lambda (_args text) (when (and (stringp text) (string-search "Orchard" text))
+                                          (setq spoken text))
+                     t)))
+              (cl-letf (((symbol-function 'emacsvox-icon) #'ignore))
+                (emacsvox-appt-speak-appointment
+                 '("0" "7") "January 2" '("Orchard" "Study"))))
+            (should (string-search "Appointment now. Orchard" spoken))
+            (should (string-search "Appointment in 7 minutes. Study" spoken))
+            (let ((out (emacsvox-test--command-output #'emacsvox-appt-repeat-announcement)))
+              (should (string-search "Orchard" (car out)))
+              (should (string-search "Study" (car out))))
+            (emacsvox-appt-delete-display)
+            (let ((out (emacsvox-test--command-output #'emacsvox-appt-repeat-announcement)))
+              (should (string-search "No appointments" (car out)))
+              (should-not (string-search "Study" (car out)))))
+        (when (get-buffer appt-buffer-name) (kill-buffer appt-buffer-name))))))
 
 (ert-deftest emacsvox-calendar-sunrise-programmatic-call-runs-original-once ()
   "Programmatic sunrise lookup preserves one original call and its result."
