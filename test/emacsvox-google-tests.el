@@ -826,5 +826,41 @@ Return the protocol writes and semantic plans for the result."
         (should-not prompts)
         (should-not request)))))
 
+(ert-deftest emacsvox-google-youtube-feed-uses-just-the-id ()
+  "Copy only an accepted channel or playlist feed, with its speech marks."
+  (require 'emacsvox-feeds)
+  (let ((base "https://www.youtube.com/feeds/videos.xml?")
+        (interprogram-cut-function nil) (interprogram-paste-function nil)
+        (kill-ring (list "Old")) (kill-ring-yank-pointer nil)
+        (kill-transform-function #'substring-no-properties)
+        sent)
+    (cl-letf (((symbol-function 'emacsvox-feeds-atom-display)
+               (lambda (feed) (push feed sent) 'started)))
+      (dolist (url '("https://www.youtube.com/playlist?list="
+                     "https://www.youtube.com/channel/"
+                     "https://www.youtube.com/watch?channellist=Fruit"
+                     "https://www.youtube.com/watch?q=other?list=Fruit"
+                     "https://www.youtube.com/watch?list=Fruit%26more"
+                     "https://notyoutube.com/channel/Fruit"
+                     "file:///channel/Fruit"))
+        (should-error (emacsvox-google-yt-feed url) :type 'user-error))
+      (should-not sent)
+      (should (equal kill-ring '("Old")))
+      (pcase-dolist (`(,address ,parameter)
+                     '(("https://youtube.com/watch?list=PL_One&v=abc" "playlist_id=PL_One")
+                       ("https://youtu.be/abc?t=3&list=PL_One#part" "playlist_id=PL_One")
+                       ("music.youtube.com/playlist?list=PL%5FOne" "playlist_id=PL_One")
+                       ("//m.youtube.com/channel/UC-One/videos?x=1" "channel_id=UC-One")
+                       ("https://youtube.com/channel/UC-One?x=1#part" "channel_id=UC-One")))
+        (should (eq 'started (emacsvox-google-yt-feed (propertize address 'secret t))))
+        (should (equal (concat base parameter) (car sent)))
+        (should (equal (car kill-ring) (car sent)))
+        (should (emacsvox-aural--marked-string-p (car kill-ring)))))
+    (let ((before kill-ring))
+      (cl-letf (((symbol-function 'emacsvox-feeds-atom-display)
+                 (lambda (_) (error "Could not start the request"))))
+        (should-error (emacsvox-google-yt-feed "https://youtube.com/channel/UC-Two")))
+      (should (eq kill-ring before)))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

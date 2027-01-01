@@ -861,39 +861,30 @@ The default is five.  With a prefix argument, prompt for the limit."
 ;;; youtube to rss:
 
 (defun emacsvox-google-yt-feed (url)
-  "Turn YT Channel or Playlist url into an RSS feed and open it."
-  (interactive (list (ems--read-url)))
-  (let ((r "https://www.youtube.com/feeds/videos.xml?%s=%s")
-        (u (url-generic-parse-url url))
-        (params nil)
-        (playlist nil)
-        (channel nil))
-    (when (string-match "list=" url)
-      (setq params
-            (mapcar
-             #'      (lambda         (s) (split-string s "="))
-             (split-string (url-filename u) "&")))
-      (setq playlist
-            (or
-             (cadr (assoc "list" params))
-             (cadr (assoc "/playlist?list" params)))))
-    (when (string-match "channel" url)
-      (setq channel
-            (substring url
-                       (+ (string-match "channel" url)
-                          (length "channel/")))))
-    (cond
-     (playlist
-      (kill-new (format r "playlist_id" playlist))
-      (funcall-interactively
-       #'emacsvox-feeds-atom-display
-       (format r "playlist_id" playlist)))
-     (channel
-      (kill-new (format r "channel_id" channel))
-      (funcall-interactively
-       #'emacsvox-feeds-atom-display
-       (format r "channel_id" channel)))
-     (t (error "URL is not a channel or playlist.")))))
+  "Open the YouTube channel or playlist feed for URL and copy its address."
+  (interactive (let ((minibuffer-allow-text-properties t)) (list (ems--read-url))))
+  (let* ((parsed (url-generic-parse-url
+                  (cond ((string-prefix-p "//" url) (concat "https:" url))
+                        ((string-match-p "\\`[^/]+:" url) url)
+                        (t (concat "https://" url)))))
+         (host (url-host parsed))
+         (path (url-filename parsed))
+         (case-fold-search nil)
+         (query (when-let* ((start (string-search "?" path))) (substring path (1+ start))))
+         (playlist (and query (string-match "\\(?:\\`\\|&\\)list=\\([^&]+\\)" query)
+                        (match-string 1 query)))
+         (channel (and (string-match "\\`/channel/\\([^/?]+\\)" path)
+                       (match-string 1 path)))
+         (id (when-let* ((value (or playlist channel))) (g--decode-url-value value))))
+    (unless (and host (member (url-type parsed) '("http" "https"))
+                 (or (equal host "youtu.be")
+                     (string-match-p "\\(?:\\`\\|\\.\\)youtube\\(?:-nocookie\\)?\\.com\\'" host))
+                 id (string-match-p "\\`[a-zA-Z0-9_-]+\\'" id))
+      (user-error "URL is not a channel or playlist."))
+    (let ((feed (concat "https://www.youtube.com/feeds/videos.xml?"
+                        (if playlist "playlist_id=" "channel_id=") id)))
+      (prog1 (funcall-interactively #'emacsvox-feeds-atom-display feed)
+        (emacsvox--observe-copy #'kill-new (list feed) t)))))
 
 (provide 'emacsvox-google)
 
