@@ -6547,5 +6547,56 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (should (string-search "[X] Example" (buffer-string)))
           (should (string-suffix-p "- [X] Leave\n" (buffer-string))))))))
 
+(ert-deftest emacsvox-org-checkbox-reports-blocked-commands-once ()
+  "Retain the reason for a blocked item or ordered selection without a change cue."
+  (dolist (messages '(nil t))
+    (dolist (group '(nil t))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert (if group
+                    (concat "* Plan\n:PROPERTIES:\n:ORDERED: t\n:END:\n"
+                            "- [ ] First\n- [ ] Red Pears\n- [ ] Last\n")
+                  "* Plan\n- [-] Red Pears\n  - [X] First\n  - [ ] Second\n"))
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (beginning-of-line)
+        (let ((start (buffer-string)) (emacsvox-speak-messages messages)
+              (transient-mark-mode t) (inhibit-message nil))
+          (when group
+            (set-mark (line-beginning-position 2))
+            (activate-mark))
+          (let* ((command (if group #'org-toggle-checkbox #'org-ctrl-c-ctrl-c))
+                 (out (emacsvox-test--command-output command)) (wire (car out)))
+            (should (equal start (buffer-string)))
+            (should (length= (cadr out) 1))
+            (should-not (string-search "button" wire))
+            (if group
+                (progn
+                  (should (string-search "unchecked box at line 5" wire))
+                  (should (string-search "2 unchanged" wire)))
+              (should (string-search "Cannot update this checkbox" wire))
+              (should (string-search "Partial" wire))
+              (emacsvox-test--check-live-only out "Pears"))))))))
+
+(ert-deftest emacsvox-org-checkbox-folded-item-announces-the-state-only ()
+  "Keep the item hidden without losing the result of a direct toggle."
+  (dolist (style '(overlays text-properties))
+    (with-temp-buffer
+      (let ((org-fold-core-style style))
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert "* Parent\n- [ ] Pears\n* Other\n")
+        (goto-char (point-min))
+        (org-fold-hide-subtree)
+        (search-forward "Pea")
+        (dolist (state '("Checked" "Unchecked"))
+          (let* ((out (emacsvox-test--command-output #'org-toggle-checkbox))
+                 (wire (car out)))
+            (should (org-fold-folded-p (point) 'outline))
+            (should (length= (cadr out) 1))
+            (should (string-search state wire))
+            (should (string-search "button" wire))
+            (should-not (string-search "Pears" (prin1-to-string out)))))))))
+
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

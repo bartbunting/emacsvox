@@ -175,6 +175,10 @@ Report ACTION and ICON unless a delegated command already spoke."
                                  (org-element-contents-begin context) struct
                                  (org-list-prevs-alist struct))))
                     (when (cdr items) (emacsvox-org--checkbox-snapshot items)))))))
+           (emacsvox-org--checkbox-notice nil)
+           (emacsvox--message-presenter
+            (if item (emacsvox-org--checkbox-presenter emacsvox--message-presenter)
+              emacsvox--message-presenter))
            (emacsvox-speak-messages nil))
       (prog1 (apply original arguments)
         (let ((state (and before (emacsvox-org--checkbox-state))))
@@ -184,6 +188,7 @@ Report ACTION and ICON unless a delegated command already spoke."
            (siblings (emacsvox-org--present-checkbox-group siblings))
            ((and state
                  (or (not (eq before state))
+                     (and emacsvox-org--checkbox-notice (not (eq state 'absent)))
                      (and (eq state 'partial) (equal (car arguments) '(16))
                           (org-element-type-p (org-element-context) '(item paragraph)))))
             (emacsvox-org--present-checkbox before state radio))
