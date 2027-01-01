@@ -1055,6 +1055,45 @@ contains a named MIME attachment, add an attachment cue alongside speech."
             (,feedback))))
       (push (list target :after advice-function) emacsvox-notmuch--advice))))
 
+(defvar emacsvox-notmuch--tree-marks nil
+  "Buffer and marked rows being restored by one Tree refresh.")
+
+(defun emacsvox-notmuch--collect-tree-marks (&optional single)
+  "Keep marked Tree columns by message ID for a redraw of one or more rows.
+With SINGLE, inspect only the current row."
+  (save-excursion
+    (let (table)
+      (dolist (pos (if single (list (pos-bol))
+                     (emacsvox-notmuch--marked-lines (point-min) (point-max))))
+        (goto-char pos)
+        (when-let* ((id (plist-get (notmuch-tree-get-message-properties) :id))
+                    (fields (emacsvox-notmuch--marked-fields (emacsvox-notmuch--search-fields))))
+          (unless table (setq table (make-hash-table :test #'equal)))
+          (puthash id fields table)))
+      (and table (cons (current-buffer) table)))))
+
+(defun emacsvox-notmuch--restore-tree-row (message)
+  "Restore marks on the row just inserted for MESSAGE before any preview."
+  (when-let* (((eq (current-buffer) (car emacsvox-notmuch--tree-marks)))
+              (table (cdr emacsvox-notmuch--tree-marks))
+              (id (plist-get message :id))
+              (fields (gethash id table)))
+    (save-excursion
+      (forward-line -1)
+      (when (equal id (plist-get (notmuch-tree-get-message-properties) :id))
+        (remhash id table)
+        (emacsvox-notmuch--restore-fields fields (emacsvox-notmuch--search-fields))))))
+
+(defun emacsvox-notmuch--redraw-tree-result (original &rest args)
+  "Keep marks when ORIGINAL redraws one row with ARGS after a tag change."
+  (let ((emacsvox-notmuch--tree-marks (emacsvox-notmuch--collect-tree-marks t)))
+    (apply original args)))
+
+(push '(notmuch-tree-insert-msg :after emacsvox-notmuch--restore-tree-row)
+      emacsvox-notmuch--advice)
+(push '(notmuch-tree-refresh-result :around emacsvox-notmuch--redraw-tree-result)
+      emacsvox-notmuch--advice)
+
 (defvar emacsvox-notmuch--tree-filters nil
   "Active Tree processes with pending output and an optional exit callback.")
 
@@ -1065,7 +1104,9 @@ thread before its replies.  The exit sentinel can even kill the parser
 while the filter is using it.  Keep callbacks in order for this PROCESS."
   (if-let* ((active (alist-get process emacsvox-notmuch--tree-filters)))
       (push string (plist-get active :chunks))
-    (let ((pending (list :chunks nil :finish nil)))
+    (let ((pending (list :chunks nil :finish nil))
+          (emacsvox-notmuch--tree-marks
+           (and (processp process) (process-get process 'emacsvox-notmuch--tree-marks))))
       (unwind-protect
           (let ((emacsvox-notmuch--tree-filters
                  (cons (cons process pending) emacsvox-notmuch--tree-filters)))
@@ -1082,6 +1123,9 @@ while the filter is using it.  Keep callbacks in order for this PROCESS."
   "Defer ORIGINAL for a terminal EVENT while PROCESS is inserting rows.
 Only defer Tree cleanup.  Notmuch still needs to read standard error
 before its separate error process closes the diagnostics buffer."
+  ;; The active filter still owns its local copy until the final row.
+  (when (and (processp process) (memq (process-status process) '(exit signal)))
+    (process-put process 'emacsvox-notmuch--tree-marks nil))
   (if-let* ((active (alist-get process emacsvox-notmuch--tree-filters))
             ((memq (process-status process) '(exit signal))))
       (plist-put active :finish (lambda () (funcall original process event)))
@@ -1391,15 +1435,21 @@ before its separate error process closes the diagnostics buffer."
    notmuch-unthreaded-from-show-current-query)
  #'emacsvox-notmuch--tree-entry)
 
-(defun emacsvox-notmuch--tree-switch-after (&rest _)
-  "Read a change of layout only when Notmuch rebuilt the list."
-  (when (and (memq ems--interactive-fn-name
-                   '(notmuch-tree-from-unthreaded-current-query
-                     notmuch-unthreaded-from-tree-current-query))
-             (ems-interactive-p ems--interactive-fn-name))
-    (emacsvox-notmuch--tree-entry)))
+(defun emacsvox-notmuch--refresh-tree (original &rest args)
+  "Keep marks while ORIGINAL refreshes the list or changes layout with ARGS."
+  (let ((emacsvox-notmuch--tree-marks (emacsvox-notmuch--collect-tree-marks)))
+    (prog1 (apply original args)
+      (when-let* (emacsvox-notmuch--tree-marks
+                  (process (get-buffer-process (current-buffer)))
+                  ((processp process)))
+        (process-put process 'emacsvox-notmuch--tree-marks emacsvox-notmuch--tree-marks))
+      (when (and (memq ems--interactive-fn-name
+                       '(notmuch-tree-from-unthreaded-current-query
+                         notmuch-unthreaded-from-tree-current-query))
+                 (ems-interactive-p ems--interactive-fn-name))
+        (emacsvox-notmuch--tree-entry)))))
 
-(push '(notmuch-tree-refresh-view :after emacsvox-notmuch--tree-switch-after)
+(push '(notmuch-tree-refresh-view :around emacsvox-notmuch--refresh-tree)
       emacsvox-notmuch--advice)
 
 (defun emacsvox-notmuch--tree-line-navigation-p ()
