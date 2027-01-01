@@ -826,6 +826,43 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
 (advice-add 'message-kill-address :around #'emacsvox-message--kill)
 (advice-add 'message-kill-to-signature :around #'emacsvox-message--kill)
 
+(defun emacsvox-message--delete-outside (original beg end)
+  "Protect the headers and the selection from BEG to END while ORIGINAL trims the body."
+  (if (not (ems-interactive-p 'message-delete-not-region))
+      (funcall original beg end)
+    (let* ((body (save-excursion (save-restriction (widen) (message-goto-body))))
+           (boundary (copy-marker body))
+           ;; Exclude the citation prefix and newline Message may insert
+           ;; on either side of the text to keep.
+           (left (copy-marker beg t))
+           (right (copy-marker end))
+           (start (point)) (original-mark (mark t)) (active mark-active)
+           (ring mark-ring) (deactivate deactivate-mark)
+           (before (buffer-hash))
+           done)
+      (unwind-protect
+          (prog1
+              (atomic-change-group
+                ;; A backwards cut can make the next position invalid.
+                ;; Check both limits even if Message stops with an error.
+                (unwind-protect (funcall original beg end)
+                  (cond
+                   ((< boundary body)
+                    (user-error "Cancelled. This would delete a message header"))
+                   ((and (< beg end) (< (- right left) (- end beg)))
+                    (user-error "Cancelled. This would delete selected text")))))
+            (setq done t)
+            (unless (equal before (buffer-hash))
+              (emacsvox--speak-region-result
+               "Deleted text outside the selection" 'edit 'deletion 'delete-object)))
+        (dolist (marker (list left right boundary)) (set-marker marker nil))
+        (unless done
+          (goto-char start)
+          (set-marker (mark-marker) original-mark)
+          (setq mark-active active mark-ring ring deactivate-mark deactivate))))))
+
+(advice-add 'message-delete-not-region :around #'emacsvox-message--delete-outside)
+
 (defun emacsvox-message--copy-headers (original &rest args)
   "Keep source markings while ORIGINAL reads headers for a draft with ARGS."
   (let ((emacsvox-message--field-source (current-buffer)))

@@ -1751,5 +1751,68 @@
                     (set-buffer-modified-p nil)
                     (kill-buffer (current-buffer))))))))))))
 
+(ert-deftest emacsvox-posting-message-deleting-outside-keeps-text-and-headers ()
+  "Cancel a cut into the selection or a header and warn once without reading either."
+  (dolist (target '("Recipient" "Subject" "Start" "Second" "Near" "Writer"))
+    (dolist (reverse '(nil t))
+      (ert-info ((format "Keep %s, reverse %s" target reverse))
+        (with-temp-buffer
+          (message-mode)
+          (setq-local buffer-file-name nil message-kill-buffer-query nil)
+          (insert "To: Recipient <to@example.invalid>\nSubject: Test\n"
+                  mail-header-separator "\nStart here\nSecond line\n> Near the end\n-- \nWriter\n")
+          (goto-char (point-min))
+          (search-forward target)
+          (put-text-property (match-beginning 0) (point) 'secret t)
+          (set-mark (match-beginning 0))
+          (when reverse (exchange-point-and-mark))
+          (activate-mark)
+          (set-buffer-modified-p nil)
+          (let* ((before (buffer-string)) (where (point)) (anchor (mark))
+                 (inhibit-modification-hooks (equal target "Second"))
+                 (out (emacsvox-test--command-output
+                       (lambda ()
+                         (interactive)
+                         (condition-case err
+                             (call-interactively #'message-delete-not-region)
+                           (user-error (emacsvox-error-handler
+                                        err nil 'message-delete-not-region))))))
+                 (wire (car out)))
+            (should (= 1 (cl-count 'warn-user (emacsvox-test--posting-sequence wire))))
+            (should (string-search (if (member target '("Recipient" "Subject"))
+                                       "message header" "selected text") wire))
+            (should-not (string-search "delete-object" wire))
+            (should-not (string-search target wire))
+            (should (equal-including-properties before (buffer-string)))
+            (should-not (buffer-modified-p))
+            (should (= where (point)))
+            (should (= anchor (mark)))
+            (should mark-active)))))))
+
+(ert-deftest emacsvox-posting-message-deleting-outside-preserves-a-safe-cut ()
+  "Retain the normal quotation prefix, body introduction, signature and Undo."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil message-kill-buffer-query nil)
+    (insert "Subject: Test\n" mail-header-separator
+            "\nStart\n\n> Before\n> Keep " (propertize "Peach" 'secret t)
+            " here\n> Later\n\n-- \nWriter\n")
+    (goto-char (point-min))
+    (search-forward "Peach")
+    (set-mark (match-beginning 0))
+    (activate-mark)
+    (buffer-enable-undo)
+    (let* ((before (buffer-string))
+           (wire (car (emacsvox-test--command-output #'message-delete-not-region))))
+      (should (= 1 (cl-count 'delete-object (emacsvox-test--posting-sequence wire))))
+      (should-not (string-search "warn-user" wire))
+      (should (equal (buffer-string)
+                     (concat "Subject: Test\n" mail-header-separator
+                             "\nStart\n\n>Peach\n\n-- \nWriter\n")))
+      (undo-boundary)
+      (deactivate-mark t)
+      (let ((last-command nil)) (undo 1))
+      (should (equal before (buffer-string))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
