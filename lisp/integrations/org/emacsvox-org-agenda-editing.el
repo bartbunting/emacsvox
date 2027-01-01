@@ -387,7 +387,7 @@ REPORT receives the change count and the old and new values."
                             protection))))))))
 
 (defun emacsvox-org--agenda-plan (command original arguments)
-  "Report the actual date or selection changed by COMMAND via ORIGINAL and ARGUMENTS."
+  "Report dates changed by COMMAND via ORIGINAL and ARGUMENTS."
   (if (or emacsvox-org--planning-entry (not (ems-interactive-p command)))
       (apply original arguments)
     (let* ((agenda (derived-mode-p 'org-agenda-mode))
