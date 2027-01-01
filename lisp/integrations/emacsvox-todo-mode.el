@@ -114,6 +114,48 @@ Todo builds one string for all marked tasks in their original order."
 (dolist (command '(todo-set-item-priority todo-item-done todo-move-item))
   (advice-add command :around #'emacsvox-todo--relocate))
 
+(defvar emacsvox-todo--archive-source nil
+  "Source buffer while Todo archives a complete category's done section.")
+
+(defun emacsvox-todo--archive (original &rest args)
+  "Keep speech marks during individual and bulk archiving by ORIGINAL with ARGS."
+  (let ((emacsvox-todo--archive-source (and (car args) (current-buffer))))
+    (apply #'emacsvox-todo--relocate original args)))
+
+(advice-add 'todo-archive-done-item :around #'emacsvox-todo--archive)
+
+(defun emacsvox-todo--done-section ()
+  "Return the current category's completed items, including hidden items."
+  (save-excursion
+    (save-restriction
+      (save-match-data
+        (goto-char (point-min))
+        (widen)
+        (when (re-search-forward todo-done-string-start nil t)
+          (let* ((start (match-beginning 0))
+                 (end (if (re-search-forward
+                           (concat "^" (regexp-quote todo-category-beg)) nil t)
+                          (match-beginning 0)
+                        (point-max))))
+            (emacsvox-todo--item-text
+             (buffer-substring-no-properties start end) start)))))))
+
+(defun emacsvox-todo--archived-section (type count &optional _category)
+  "Restore marks on a whole section before Todo updates its TYPE and COUNT.
+Archive All inserts plain text in one piece.  At this point both copies
+still exist and point is just after the newly inserted section."
+  (when (and emacsvox-todo--archive-source (eq major-mode 'todo-archive-mode)
+             (eq type 'done) (> count 0))
+    (let* ((text (with-current-buffer emacsvox-todo--archive-source
+                   (emacsvox-todo--done-section)))
+           (start (- (point) (length text))))
+      (when (and text (>= start (point-min))
+                 (equal text (buffer-substring-no-properties start (point))))
+        (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords text))
+        (emacsvox--restore-inserted-voices start (point) text)))))
+
+(advice-add 'todo-update-count :before #'emacsvox-todo--archived-section)
+
 (defun emacsvox-todo--archive-marks ()
   "Keep archive marks local to the file, as in an ordinary Todo buffer."
   (setq-local todo-categories-with-marks nil))
@@ -127,7 +169,7 @@ Todo builds one string for all marked tasks in their original order."
     (let* ((archive (current-buffer))
            (category (todo-current-category))
            (before (todo-get-count 'done)))
-      (prog1 (apply original args)
+      (prog1 (apply #'emacsvox-todo--relocate original args)
         (when (buffer-live-p archive)
           (with-current-buffer archive
             (when (or (not (assoc category todo-categories))
