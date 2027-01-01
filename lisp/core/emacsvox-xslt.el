@@ -212,15 +212,29 @@ Honor NO-COMMENT.  For UNIQUE, return a sorted list of distinct lines."
 Region defaults to entire buffer."
   (emacsvox-xslt--transform xsl (or start (point-min)) (or end (point-max)) nil t t))
 
-(defun emacsvox-xslt--result (command &optional no-comment replace-nulls)
+(defun emacsvox-xslt--fetch (url)
+  "Insert the complete response for URL or stop before conversion."
+  (let ((curl (or (executable-find "curl")
+                  (user-error "Retrieving this document needs curl")))
+        (coding-system-for-read 'no-conversion))
+    ;; Keep the original bytes so the HTML parser can use the declared encoding.
+    (unless (equal 0 (call-process curl nil '(t nil) nil
+                                   "--silent" "--fail" "--globoff" "--" url))
+      (user-error "Could not retrieve the document for XSLT"))
+    (when (zerop (buffer-size))
+      (user-error "No document body to transform"))))
+
+(defun emacsvox-xslt--result (command &optional no-comment replace-nulls url)
   "Collect COMMAND in a fresh buffer and release it on error or quit.
-Honor NO-COMMENT and REPLACE-NULLS for HTML results."
+Honor NO-COMMENT and REPLACE-NULLS for HTML results.
+If URL supplies the input, check the download separately from COMMAND."
   (let ((result (generate-new-buffer " *xslt result*"))
-        (coding-system-for-write 'utf-8)
+        (coding-system-for-write (if url 'no-conversion 'utf-8))
         (coding-system-for-read 'utf-8)
         ready)
     (unwind-protect
         (with-current-buffer result
+          (when url (emacsvox-xslt--fetch url))
           (emacsvox-xslt--convert command)
           (when replace-nulls
             (goto-char (point-min))
@@ -240,14 +254,16 @@ Honor NO-COMMENT and REPLACE-NULLS for HTML results."
   "Apply XSLT transformation to url
 and return the results in a newly created buffer. "
   (emacsvox-xslt--result
-   (format "curl --silent %s | %s %s --html --novalid %s - %s"
-           (shell-quote-argument url)
+   (format "%s %s --html --novalid %s - %s"
            (shell-quote-argument (emacsvox-xslt--program))
            (mapconcat (lambda (pair) (format "--param %s %s" (car pair) (cdr pair)))
                       params " ")
            (shell-quote-argument xsl)
            (if emacsvox-xslt-keep-errors "" "2>/dev/null"))
-   no-comment emacsvox-xslt-nuke-null-char))
+   no-comment emacsvox-xslt-nuke-null-char url))
+
+(declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
+(defvar url-http-response-status)
 
 (defun emacsvox-xslt-pipeline-url (specs url &optional  no-comment)
   "Apply XSLT transformation to url
@@ -256,19 +272,23 @@ Argument `specs' is a list of elements of the form
 `(xsl xpath)'.
   This uses XSLT processor xsltproc available as
 part of the libxslt package."
-  (let ((result (url-retrieve-synchronously url)) opened)
+  (let ((result (url-retrieve-synchronously url)))
     (unless (buffer-live-p result)
       (user-error "Could not retrieve the document for XSLT"))
     (unwind-protect
         (with-current-buffer result
+          (when (and (numberp (bound-and-true-p url-http-response-status))
+                     (>= url-http-response-status 400))
+            (user-error "Document retrieval failed with HTTP %d" url-http-response-status))
           (goto-char (point-min))
-          (unless (search-forward "\n\n" nil t)
+          (unless (and (re-search-forward "\r?\n\r?\n" nil t) (not (eobp)))
             (user-error "No document body to transform"))
           (emacsvox-xslt--pipeline specs url no-comment)
           (delete-region (point-min) (point))
-          ;; A browser can still be reading its temporary file on return.
-          (prog1 (browse-url-of-buffer) (setq opened t)))
-      (unless opened (kill-buffer result)))))
+          (require 'emacsvox-eww)
+          (let ((emacsvox-we-xsl-p nil))
+            (emacsvox-eww--browse-with-reader (lambda () nil) nil t)))
+      (when (buffer-live-p result) (kill-buffer result)))))
 
 ;;;###autoload
 (defun emacsvox-xslt-xml-url (xsl url &optional params)
@@ -308,7 +328,6 @@ and return the results in a newly created buffer. "
 
 ;;;  interactive commands:
 
-(declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
 (declare-function emacsvox-eww--browse-with-transform "emacsvox-eww")
 (declare-function emacsvox-eww--read-first-window "emacsvox-eww")
 

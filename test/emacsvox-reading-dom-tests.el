@@ -1474,5 +1474,60 @@
               (should (memq 'operation-completed
                             (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))))))
 
+(ert-deftest emacsvox-xslt-download-failures-stop-before-conversion ()
+  "A converter must not see a failed or empty download as a complete page."
+  (emacsvox-test--bookshare-render
+   (lambda (_)
+     (let ((url (browse-url-file-url (expand-file-name "book.xml")))
+           (curl (expand-file-name "curl"))
+           (before (buffer-list)))
+       (dolist (outcome '(missing failed empty))
+         (let ((original (symbol-function 'executable-find))
+               (reason (pcase outcome ('missing "curl") ('failed "retrieve") (_ "body"))))
+           (with-temp-file curl
+             (insert "#!/bin/sh\n"
+                     (if (eq outcome 'failed)
+                         "printf '<html><body>Incomplete</body></html>'\nexit 18\n"
+                       "exit 0\n")))
+           (set-file-modes curl #o700)
+           (cl-letf (((symbol-function 'executable-find)
+                      (lambda (name &rest options)
+                        (if (equal "curl" name) (unless (eq outcome 'missing) curl)
+                          (apply original name options)))))
+             (let ((error (should-error (emacsvox-xslt-url "example.xsl" url) :type 'user-error)))
+               (should (string-search reason (error-message-string error)))))
+           (should-not (cl-find-if
+                        (lambda (buf) (string-prefix-p " *xslt result*" (buffer-name buf)))
+                        (seq-difference (buffer-list) before)))))))))
+
+(ert-deftest emacsvox-xslt-pipeline-checks-the-response-and-releases-it ()
+  "An HTTP error can have a body that a converter would accept."
+  (require 'emacsvox-eww)
+  (emacsvox-test--bookshare-render
+   (lambda (_)
+     (let ((url "https://example.invalid/book")
+           (specs '(("example.xsl" "//p")))
+           (emacsvox-eww-post-hook (list #'ignore)))
+       (dolist (status '(404 200))
+         (let (retrieval opened)
+           (cl-letf (((symbol-function 'url-retrieve-synchronously)
+                      (lambda (_)
+                        (setq retrieval (generate-new-buffer " *Sample response*"))
+                        (with-current-buffer retrieval
+                          (setq-local url-http-response-status status)
+                          (insert "Content-Type: text/html\r\n\r\n<p>Sample</p>"))
+                        retrieval))
+                     ((symbol-function 'browse-url-of-buffer)
+                      (lambda () (setq opened (buffer-string)))))
+             (if (= status 404)
+                 (let ((error (should-error (emacsvox-xslt-pipeline-url specs url)
+                                            :type 'user-error)))
+                   (should (string-search "404" (error-message-string error)))
+                   (should-not opened))
+               (emacsvox-xslt-pipeline-url specs url t)
+               (should (string-prefix-p "<html>" opened)))
+             (should-not (buffer-live-p retrieval))
+             (should (equal emacsvox-eww-post-hook (list #'ignore))))))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here
