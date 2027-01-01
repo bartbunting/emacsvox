@@ -443,11 +443,23 @@ record the current mask tokens for redo.  After it, RESTORE the overlays."
       (skip-chars-forward " \t")
       (+ (point) offset))))
 
-(defun emacsvox-org--move-table-cells (row original arguments)
+(defvar emacsvox-org--tracking-table-move nil
+  "Buffer whose row or column command already tracks alignment.")
+
+(defun emacsvox--advice-org-table-align-around (original &rest arguments)
+  "Keep speech overlays on their cells when ORIGINAL aligns with ARGUMENTS."
+  (if (or (eq emacsvox-org--tracking-table-move (current-buffer))
+          (not (org-at-table-p 'any)))
+      (apply original arguments)
+    (emacsvox-org--move-table-cells nil original arguments t)))
+
+(defun emacsvox-org--move-table-cells (row original arguments &optional align)
   "Keep standalone speech overlays on cells moved by ORIGINAL with ARGUMENTS.
 Org deletes and reinserts a ROW.  A column swap leaves overlays behind
-and alignment can replace entire rows.  Verify the final cell text."
-  (let* ((start (if row (line-beginning-position) (org-table-begin)))
+and alignment can replace entire rows.  When only aligning the table,
+ALIGN keeps all columns in place.  Verify the final cell text."
+  (let* ((emacsvox-org--tracking-table-move (current-buffer))
+         (start (if row (line-beginning-position) (org-table-begin)))
          (end (if row (line-end-position) (org-table-end)))
          (column (unless row (org-table-current-column)))
          (tick (buffer-chars-modified-tick))
@@ -465,18 +477,21 @@ and alignment can replace entire rows.  Verify the final cell text."
     (when entry (push entry buffer-undo-list))
     (unwind-protect
         (prog1
-            (if (or row (not marks) (not emacsvox--secret-overlays))
-                (apply #'funcall-interactively original arguments)
+            (cond
+             (align (apply original arguments))
+             ((or row (not marks) (not emacsvox--secret-overlays))
+              (apply #'funcall-interactively original arguments))
+             (t
               ;; During the swap, the marks travel with the characters.
               ;; Avoid mirroring them onto the cells passing underneath.
               (let ((emacsvox--secret-overlays
                      (mapcar (lambda (pair)
                                (if (assq (car pair) marks) (list (car pair)) pair))
                              emacsvox--secret-overlays)))
-                (apply #'funcall-interactively original arguments)))
+                (apply #'funcall-interactively original arguments))))
           (when (and marks (/= tick (buffer-chars-modified-tick)))
             (let ((delta (- (line-beginning-position) start))
-                  (new (unless row (org-table-current-column))))
+                  (new (if align column (unless row (org-table-current-column)))))
               (cl-loop for (ov a b token where text) in marks
                        for from = (if row (+ a delta)
                                   (emacsvox-org--table-destination where column new))

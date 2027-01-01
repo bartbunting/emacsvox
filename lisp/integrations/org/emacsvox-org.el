@@ -373,6 +373,9 @@ Before doing so, re-align the table if necessary."
 (emacsvox-org--advise :around emacsvox-org--copy-table-region
   org-table-copy-region org-table-cut-region)
 
+(advice-add 'org-table-align :around #'emacsvox--advice-org-table-align-around
+            '((name . emacsvox)))
+
 (emacsvox-org--advise :around emacsvox-org--edit-table
   (org-table-delete-column table-changed delete-object)
   (org-table-move-column table-changed button)
