@@ -66,9 +66,44 @@
       (save-excursion
         (emacsvox-todo--item-text text (todo-item-start))))))
 
+(defvar emacsvox-todo--restoring nil
+  "Original position while Todo converts completed items back to tasks.")
+
+(defun emacsvox-todo--restore (original &rest args)
+  "Remember which items ORIGINAL is restoring with ARGS."
+  (let ((emacsvox-todo--restoring (point-marker)))
+    (unwind-protect (apply original args)
+      (set-marker emacsvox-todo--restoring nil))))
+
+(advice-add 'todo-item-undone :around #'emacsvox-todo--restore)
+
+(defun emacsvox-todo--restored-text (text)
+  "Keep marks when Todo strips completion dates and optional comments from TEXT.
+Todo builds one string for all marked tasks in their original order."
+  (save-excursion
+    (save-match-data
+      (let ((marked (assoc (todo-current-category) todo-categories-with-marks))
+            (from 0)
+            parts)
+        (goto-char (if marked (point-min) emacsvox-todo--restoring))
+        (unless marked (todo-item-start))
+        (while (and (< from (length text))
+                    (re-search-forward todo-done-string-start nil t))
+          (when (or (not marked) (todo-marked-item-p))
+            (let* ((start (search-forward "] " (line-end-position)))
+                   (next (string-match todo-item-start text (1+ from)))
+                   (part (substring text from (and next (1- next)))))
+              (push (emacsvox-todo--item-text part start) parts)
+              (setq from (or next (length text))))))
+        (if (= from (length text)) (string-join (nreverse parts) "\n") text)))))
+
 (defun emacsvox-todo--relocate (original &rest args)
   "Keep marks when ORIGINAL copies items before deleting them with ARGS."
   (let ((emacsvox-todo--moving-from (current-buffer)))
+    (when (and emacsvox-todo--restoring
+               (eq (marker-buffer emacsvox-todo--restoring) (current-buffer))
+               (stringp (car args)) (nth 2 args))
+      (setq args (cons (emacsvox-todo--restored-text (car args)) (cdr args))))
     ;; Todo distinguishes a move within the category from inserting an
     ;; item by testing whether the priority command was interactive.
     (if (eq ems--interactive-fn-name 'todo-set-item-priority)
