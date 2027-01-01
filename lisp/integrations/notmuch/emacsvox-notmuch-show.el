@@ -404,8 +404,9 @@ budgets covered the entire well-formed graph."
      (_ nil))
    (if (symbolp field) field 'custom)))
 
-(defun emacsvox-notmuch--show-fields (message)
+(defun emacsvox-notmuch--show-fields (message &optional summary-only)
   "Return displayed header ranges for MESSAGE or the current message if nil.
+With SUMMARY-ONLY, include only the first line that tag changes replace.
 The first full header can precede the foldable headers overlay."
   (when (eq major-mode 'notmuch-show-mode)
     (save-match-data
@@ -422,14 +423,16 @@ The first full header can precede the foldable headers overlay."
             (goto-char start)
             (let* ((end (line-end-position))
                    (headers (plist-get shown :headers-overlay))
-                   (limit (and (overlayp headers) (overlay-end headers)))
+                   (limit (and (not summary-only) (overlayp headers) (overlay-end headers)))
                    (case-fold-search t)
                    (search-spaces-regexp nil)
                    fields)
               ;; The summary has the form "sender (date) (tags)".
               (goto-char end)
               (when (search-backward ") (" start t)
-                (push (list 'tags (+ (point) 3) end) fields)
+                (let ((last (save-excursion (goto-char end) (search-backward ")" start t))))
+                  (when (and last (>= last (+ (point) 3)))
+                    (push (list 'tags (+ (point) 3) last) fields)))
                 (let ((date-end (point)))
                   (when (search-backward " (" start t)
                     (push (list 'date (+ (point) 2) date-end) fields)

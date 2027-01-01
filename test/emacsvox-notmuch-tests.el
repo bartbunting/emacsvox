@@ -3079,6 +3079,71 @@ Return the beginning of the inserted row."
         (should (string-search "Orchard" name))
         (should-not (string-search "Pears" name))))))
 
+(ert-deftest emacsvox-notmuch-tag-redraw-keeps-search-fields-on-their-thread ()
+  "Retain marks when another row changes length without marking its neighbour."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (notmuch-search-mode)
+    (let ((inhibit-read-only t)
+          (emacsvox-notmuch-search-result-fields '(subject authors tags))
+          (voice-lock-mode t))
+      (dolist (id '("one" "two"))
+        (let ((row (copy-tree emacsvox-notmuch-test--search-result)))
+          (setf (plist-get row :thread) id
+                (plist-get row :subject) "Orchard Pears"
+                (plist-get row :authors) "Clare Olive"
+                (plist-get row :tags) '("garden" "inbox"))
+          (emacsvox-notmuch-test--insert-rendered-search-result row)))
+      (dolist (word '("Pears" "garden"))
+        (let ((start (emacsvox-notmuch-test--find-text word)))
+          (overlay-put (make-overlay start (+ start (length word))) 'secret t)))
+      (let ((start (emacsvox-notmuch-test--find-text "Olive")))
+        (put-text-property start (+ start 5) 'personality 'inaudible))
+      (forward-line 1)
+      (notmuch-search-set-tags '("archive" "garden" "inbox") (point-min))
+      (should (equal (plist-get (notmuch-search-get-result) :thread) "two"))
+      (let ((out (emacsvox-test--command-output 'emacsvox-notmuch-speak-search-result)))
+        (should (string-search "Pears" (nth 2 out)))
+        (should (string-search "Olive" (car out))))
+      (goto-char (point-min))
+      (let ((out (emacsvox-test--command-output 'emacsvox-notmuch-speak-search-result)))
+        (dolist (word '("Pears" "garden"))
+          (emacsvox-test--check-live-only out word))
+        (should (string-search "archive" (nth 2 out)))
+        (should-not (string-search "Olive" (car out)))))))
+
+(ert-deftest emacsvox-notmuch-tag-redraw-keeps-show-sender-date-and-tags ()
+  "Keep the sender and date protected when Show replaces its summary."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (notmuch-show-mode)
+    (let ((inhibit-read-only t)
+          (notmuch-show-relative-dates t)
+          (emacsvox-notmuch-show-message-fields '(from date tags)))
+      (notmuch-show-insert-msg
+       (list :id "one" :match t :tags '("garden" "inbox") :date_relative "Tuesday"
+             :headers '(:From "Clare Olive <sender@example.invalid>" :Subject "Topic")
+             :body '((:id 1 :content-type "text/plain" :content "Meeting")))
+       1)
+      (dolist (word '("Olive" "garden"))
+        (let ((start (emacsvox-notmuch-test--find-text word)))
+          (overlay-put (make-overlay start (+ start (length word))) 'secret t)))
+      (let ((start (emacsvox-notmuch-test--find-text "Tuesday")))
+        (put-text-property start (+ start 7) 'emacsvox-aural--password-source 'concealed-text))
+      (let* ((start (emacsvox-notmuch-test--find-text "Topic"))
+             (overlay (make-overlay start (+ start 5))))
+        (overlay-put overlay 'secret t)
+        (emacsvox-notmuch-test--find-text "Meeting")
+        (notmuch-show-set-tags '("archive" "garden" "inbox"))
+        (should (looking-at "Meeting"))
+        (delete-overlay overlay)
+        (should-not (emacsvox-aural--marked-at-p (emacsvox-notmuch-test--find-text "Topic"))))
+      (let ((out (emacsvox-test--command-output 'emacsvox-notmuch-speak-show-message)))
+        (dolist (word '("Olive" "garden"))
+          (emacsvox-test--check-live-only out word))
+        (should (string-search "archive" (nth 2 out)))
+        (should-not (string-search "Tuesday" (prin1-to-string out)))))))
+
 (ert-deftest emacsvox-notmuch-headers-with-only-a-subject ()
   "When the one header stays visible, neither toggle claims to hide it."
   (with-temp-buffer

@@ -61,6 +61,7 @@
 (declare-function notmuch-search-foreach-result "notmuch" (beg end fn))
 (declare-function notmuch-search-get-result "notmuch" (&optional pos))
 (declare-function notmuch-search-find-thread-id "notmuch" (&optional bare))
+(declare-function notmuch-search-result-beginning "notmuch" (&optional pos))
 (declare-function emacsvox--protect-yanked-range "emacsvox-input-protection" (start end kind &optional incoming))
 (declare-function notmuch-show-strip-re "notmuch-show" (string))
 (declare-function notmuch-search-next-thread "notmuch" ())
@@ -810,13 +811,26 @@ contains a named MIME attachment, add an attachment cue alongside speech."
 
 (require 'emacsvox-notmuch-show)
 
-(defun emacsvox-notmuch--marked-search-fields (fields)
-  "Return marked copies of FIELDS from the current Search result."
+(defun emacsvox-notmuch--search-fields (&optional fields)
+  "Return the displayed ranges of FIELDS on the current Search row."
   (let (result)
-    (dolist (field fields result)
-      (when-let* ((range (emacsvox-notmuch--search-column field))
-                  (text (emacsvox-notmuch--marked-copy (car range) (cdr range))))
-        (push (cons field (string-trim text)) result)))))
+    (dolist (field (or fields '(authors subject date count tags)) result)
+      (when-let* ((range (emacsvox-notmuch--search-column field)))
+        (save-excursion
+          (goto-char (car range))
+          (skip-chars-forward " \t" (cdr range))
+          (let ((start (point)))
+            (goto-char (cdr range))
+            (skip-chars-backward " \t" start)
+            (push (list field start (point)) result)))))))
+
+(defun emacsvox-notmuch--marked-fields (ranges)
+  "Copy just the marked or muted fields in RANGES."
+  (let (fields)
+    (pcase-dolist (`(,key ,beg ,end) ranges)
+      (when-let* ((text (emacsvox-notmuch--marked-copy beg end)))
+        (push (cons key text) fields)))
+    fields))
 
 (defun emacsvox-notmuch--marked-items (text separator)
   "Return the marked or muted parts of TEXT separated by SEPARATOR."
@@ -839,6 +853,45 @@ contains a named MIME attachment, add an attachment cue alongside speech."
             (when (and (or (= beg start) (eq (char-before beg) ?\s))
                        (or (= (point) end) (memq (char-after) '(?\s ?\)))))
               (emacsvox-notmuch--restore-copy tag beg (point)))))))))
+
+(defun emacsvox-notmuch--restore-fields (fields ranges)
+  "Restore matching FIELDS in the newly rendered RANGES."
+  (save-match-data
+    (pcase-dolist (`(,key ,beg ,end) ranges)
+      (dolist (entry fields)
+        (when (eq key (car entry))
+          (let ((text (cdr entry)))
+            (unless (emacsvox-notmuch--restore-copy text beg end)
+              (when (eq key 'tags)
+                (emacsvox-notmuch--keep-tags
+                 (emacsvox-notmuch--marked-items text " +") beg end)))))))))
+
+(defun emacsvox-notmuch--redraw-search-result (original result &optional pos)
+  "Keep field marks when ORIGINAL replaces the same thread with RESULT at POS."
+  (let* ((start (and (eq major-mode 'notmuch-search-mode)
+                     (notmuch-search-result-beginning pos)))
+         (id (and start (plist-get (notmuch-search-get-result start) :thread)))
+         (fields (and id (equal id (plist-get result :thread))
+                      (save-excursion
+                        (goto-char start)
+                        (emacsvox-notmuch--marked-fields (emacsvox-notmuch--search-fields))))))
+    (prog1 (funcall original result pos)
+      (when (and fields (equal id (plist-get (notmuch-search-get-result start) :thread)))
+        (save-excursion
+          (goto-char start)
+          (emacsvox-notmuch--restore-fields fields (emacsvox-notmuch--search-fields)))))))
+
+(defun emacsvox-notmuch--redraw-show-tags (original tags)
+  "Keep marks on the summary when ORIGINAL replaces the displayed TAGS."
+  (let ((fields (and (eq major-mode 'notmuch-show-mode)
+                     (save-restriction
+                       (widen)
+                       (emacsvox-notmuch--marked-fields (emacsvox-notmuch--show-fields nil t))))))
+    (prog1 (funcall original tags)
+      (when fields
+        (save-restriction
+          (widen)
+          (emacsvox-notmuch--restore-fields fields (emacsvox-notmuch--show-fields nil t)))))))
 
 (defun emacsvox-notmuch--keep-show-fields (fields)
   "Carry matching Search FIELDS to the current message, leaving its body alone."
@@ -876,7 +929,8 @@ contains a named MIME attachment, add an attachment cue alongside speech."
                  (with-current-buffer parent
                    (and (eq major-mode 'notmuch-search-mode)
                         (equal thread (notmuch-search-find-thread-id))
-                        (emacsvox-notmuch--marked-search-fields '(authors subject date tags))))))
+                        (emacsvox-notmuch--marked-fields
+                         (emacsvox-notmuch--search-fields '(authors subject date tags)))))))
       (setf (alist-get 'authors fields)
             (emacsvox-notmuch--marked-items (alist-get 'authors fields) ", *")
             (alist-get 'tags fields)
@@ -889,6 +943,11 @@ contains a named MIME attachment, add an attachment cue alongside speech."
 (defvar emacsvox-notmuch--advice nil
   "Current Notmuch targets and their native advice functions.")
 (setq emacsvox-notmuch--advice nil)
+
+(push '(notmuch-search-update-result :around emacsvox-notmuch--redraw-search-result)
+      emacsvox-notmuch--advice)
+(push '(notmuch-show-update-tags :around emacsvox-notmuch--redraw-show-tags)
+      emacsvox-notmuch--advice)
 
 (push
  '(notmuch-show-get-part-properties
