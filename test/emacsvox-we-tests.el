@@ -144,5 +144,62 @@
           (emacsvox-we-extract-by-id "red's\"box" base)
           (emacsvox-we-extract-table-by-match "Sue's \"Melon\"" base))))))
 
+(ert-deftest emacsvox-we-filter-reads-the-passage-and-protects-repeated-searches ()
+  "Exercise EWW's keys, including the prefix for explicit XPath speech."
+  (require 'emacsvox-eww)
+  (require 'emacsvox-test-speech)
+  (skip-unless (and (libxml-available-p) emacsvox-xslt (executable-find emacsvox-xslt)))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (with-temp-buffer
+        (let* ((file (expand-file-name "trees.html" directory))
+               (url (browse-url-file-url file))
+               (eww-mode-hook nil) (eww-retrieve-command nil)
+               (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer t)
+               (eww-header-line-format "%t ")
+               (browse-url-browser-function 'eww-browse-url) (browse-url-handlers nil)
+               (browse-url-new-window-flag nil) (emacsvox-we-xsl-p nil)
+               (emacsvox-eww-pre-process-hook nil) (emacsvox-eww-post-hook nil)
+               (emacsvox-we-filters-rename-buffer t)
+               (emacsvox-speak-messages nil) (shr-width 68) (shr-use-fonts nil))
+          (with-temp-file file
+            (insert "<html><head><title>Fruit in Summer</title></head><body>"
+                    "<p role='main' class='Summer' id='Orchard'>Mango</p>"
+                    "<aside>Apple</aside><table><tr><td>Peach</td></tr></table>"
+                    "</body></html>"))
+          (switch-to-buffer (current-buffer))
+          (eww-mode)
+          (dolist (spec '(("i" "Orchard" "Mango") ("c" "Summer" "Mango")
+                          ("r" "main" "Mango") ("t" "1" "Peach")
+                          ("m" "Peach" "Peach") ("j" "//aside" "Mango")
+                          ("d" "Summer" "Apple") ("f" "//p" "Mango" (4))
+                          ("f" "//p" "Fruit")))
+            (let* ((term (nth 1 spec))
+                   (value (propertize term 'secret t))
+                   (command (key-binding (kbd (concat "e " (car spec))))))
+              (setq-local eww-data (list :title "Home" :url url))
+              (let ((inhibit-read-only t))
+                (erase-buffer)
+                (insert (propertize "Link" 'shr-url url))
+                (goto-char (point-min)))
+              (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) value))
+                        ((symbol-function 'read-from-minibuffer) (lambda (&rest _) value)))
+                (let* ((out (emacsvox-test--command-output command (nth 3 spec)))
+                       (wire (car out)))
+                  (should (string-search (nth 2 spec) wire))
+                  (if (equal (nth 2 spec) "Fruit")
+                      (should-not (string-search "Mango" wire))
+                    (should (= 1 (1- (length (split-string wire (regexp-quote "scroll.ogg"))))))
+                    (when (member term '("Peach" "Summer" "Orchard"))
+                      (emacsvox-test--check-live-only out term)
+                      (eww-open-file file)
+                      (eww-back-url)
+                      (emacsvox-test--check-live-only
+                       (emacsvox-test--command-output #'emacsvox-speak-current-window) term)
+                      (eww-reload t)
+                      (emacsvox-test--check-live-only
+                       (emacsvox-test--command-output #'emacsvox-speak-current-window) term))))
+                (should-not emacsvox-eww-post-hook)))))))))
+
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here
