@@ -39,6 +39,8 @@
 (defvar eshell-last-input-end)
 (defvar eshell-last-output-end)
 (defvar eshell-last-output-start)
+(defvar eshell-history-index)
+(defvar eshell--stored-incomplete-input)
 (defvar eat-terminal)
 (defvar emacsvox-eat--eshell-output-owned-p)
 (declare-function eat-term-live-p "eat" (object))
@@ -226,7 +228,25 @@ Take voices, folds and any new protection from the completed line."
 
 ;;;  advice em-hist
 
+(defun emacsvox-eshell--save-draft (original position)
+  "Keep explicit speech properties when ORIGINAL saves a draft at POSITION."
+  (let* ((start (and (null eshell-history-index) (marker-position eshell-last-output-end)))
+         (draft (and start (<= (point-min) start (point-max))
+                     (emacsvox--protect-choice-text
+                      (buffer-substring-no-properties start (point-max)) start (point-max)))))
+    (prog1 (funcall original position)
+      (when (and draft (equal draft eshell--stored-incomplete-input))
+        (setq eshell--stored-incomplete-input draft)
+        ;; Wrapping backward in Isearch can save and restore in one call.
+        (when (and (null position)
+                   (equal draft (buffer-substring-no-properties start (point-max))))
+          (emacsvox--restore-inserted-voices start (point-max) draft)
+          (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords draft)))))))
+
 (with-eval-after-load 'em-hist
+  (when (fboundp 'eshell-goto-history)
+    (advice-add 'eshell-goto-history :around #'emacsvox-eshell--save-draft
+                '((name . emacsvox))))
   (cl-loop
    for target in
    '(
@@ -581,12 +601,29 @@ An empty Return draws another prompt without advancing the input markers."
    #'emacsvox--advice-eshell-complete-lisp-symbol-around
    '((name . emacsvox))))
 
+(defun emacsvox-eshell--input-copy (text)
+  "Preserve marks on TEXT when copying a command to the prompt for editing."
+  (if (not (eq ems--interactive-fn-name 'eshell-copy-old-input)) text
+    (let* ((inhibit-field-text-motion t)
+           (end (line-end-position))
+           (start (- end (length text))))
+      (if (< start (point-min)) text
+        (emacsvox--protect-choice-text text start end)))))
+
+(advice-add 'eshell-get-old-input :filter-return #'emacsvox-eshell--input-copy
+            '((name . emacsvox)))
+
 (defun emacsvox--advice-eshell-copy-old-input-after (&rest _)
-  "Speak what was inserted."
-  (when (ems-interactive-p 'eshell-copy-old-input)
-    (let ((start (save-excursion (beginning-of-line) (point))))
-      (emacsvox-icon 'yank-object)
-      (emacsvox-speak-region start (point)))))
+  "Read only the command copied in front of the draft."
+  (when (and (ems-interactive-p 'eshell-copy-old-input)
+             (< eshell-last-output-end (point)))
+    (emacsvox-aural-submit
+     (emacsvox-aural-source-substring eshell-last-output-end (point))
+     :module 'eshell :occasion 'edit
+     :facts '(:role command-input :command-interaction-kind shell
+              :command-input-origin copied :command-operation copy-input
+              :events (object-changed))
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object)))))
 
 (advice-add
  'eshell-copy-old-input :after
