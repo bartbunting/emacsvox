@@ -79,17 +79,56 @@
 
 ;;;  Advice Interactive Commands:
 
-(defun emacsvox--advice-gptel-send-after (&rest _)
-  "Announce that prompt is being sent."
-  (when (ems-interactive-p 'gptel-send)
-    (emacsvox-icon 'select-object)
-    (tts-speak
-     (format "Sending prompt to %s"
-             (if (bound-and-true-p gptel-backend)
-                 (gptel-backend-name gptel-backend)
-               "LLM")))))
-
 (defvar emacsvox--message-presenter)
+(defvar emacsvox-gptel--sending nil
+  "Non-nil while an interactive GPTel send command prepares a request.")
+(defvar emacsvox-gptel--pending-sends (make-hash-table :test #'eq :weakness 'key)
+  "Interactive requests awaiting their first dispatch.")
+
+(declare-function gptel-fsm-info "gptel-request" (fsm))
+(declare-function emacsvox-frame-speech--origin "emacsvox-frame-speech" ())
+(declare-function emacsvox-frame-speech-endpoint "emacsvox-frame-speech" (&optional frame))
+(declare-function emacsvox-frame-speech-call "emacsvox-frame-speech" (endpoint function &rest args))
+
+(defun emacsvox-gptel--send (original &rest arguments)
+  "Track requests started by interactive calls to ORIGINAL with ARGUMENTS."
+  (if (not (or (ems-interactive-p 'gptel-send)
+               (ems-interactive-p 'gptel--suffix-send)))
+      (apply original arguments)
+    (let* ((emacsvox-gptel--sending t)
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args text)
+              ;; GPTel can say this before prompt preparation finishes.
+              (or (equal (car args) "Querying %s...")
+                  (and outer (funcall outer args text))))))
+      (apply original arguments))))
+
+(defun emacsvox-gptel--remember-send (&optional _prompt &rest options)
+  "Remember the interactive request in OPTIONS across prompt transforms."
+  (when-let* ((emacsvox-gptel--sending)
+              ((not (plist-get options :dry-run)))
+              (fsm (plist-get options :fsm)))
+    (puthash fsm (or (and (featurep 'emacsvox-frame-speech)
+                          (or (emacsvox-frame-speech--origin)
+                              (emacsvox-frame-speech-endpoint)))
+                     'desktop)
+             emacsvox-gptel--pending-sends)))
+
+(defun emacsvox-gptel--sent (fsm)
+  "Announce the first successful dispatch for request FSM."
+  (when-let* ((origin (gethash fsm emacsvox-gptel--pending-sends)))
+    (remhash fsm emacsvox-gptel--pending-sends)
+    (let* ((backend (plist-get (gptel-fsm-info fsm) :backend))
+           (announce (lambda ()
+                       (emacsvox-icon 'select-object)
+                       (tts-speak
+                        (format "Sending prompt to %s"
+                                (if backend (gptel-backend-name backend) "LLM"))))))
+      (if (featurep 'emacsvox-frame-speech)
+          (emacsvox-frame-speech-call origin announce)
+        (funcall announce)))))
+
 (defvar emacsvox-gptel--incomplete nil
   "Non-nil while GPTel runs response hooks for an interrupted request.")
 
@@ -125,7 +164,10 @@
                "default")))))
 
 (defconst emacsvox-gptel--advice
-  '((gptel-send :after emacsvox--advice-gptel-send-after)
+  '((gptel-send :around emacsvox-gptel--send)
+    (gptel--suffix-send :around emacsvox-gptel--send)
+    (gptel-request :before emacsvox-gptel--remember-send)
+    (gptel--handle-wait :after emacsvox-gptel--sent)
     (gptel-abort :around emacsvox--advice-gptel-abort-around)
     (gptel--handle-error :around emacsvox-gptel--interrupt)
     (gptel--handle-abort :around emacsvox-gptel--interrupt)

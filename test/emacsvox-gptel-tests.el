@@ -27,7 +27,7 @@
                (lambda (icon) (push (list 'icon icon) events)))
               ((symbol-function 'tts-speak)
                (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-gptel-send-after)
+      (emacsvox-gptel--send #'ignore)
       (emacsvox--advice-gptel-menu-after))
     (should
      (equal (nreverse events)
@@ -173,6 +173,56 @@
                                   #'emacsvox-gptel-speak-response))))
                 (should (string-search "Apple" review))
                 (should-not (string-search "Partial" review))))))))))
+
+(ert-deftest emacsvox-gptel-send-waits-for-the-first-dispatch ()
+  "Distinguish menu entry and delayed preparation from an actual send."
+  (require 'gptel-openai)
+  (dolist (case '(menu send suffix delayed lisp))
+    (with-temp-buffer
+      (insert "Fruit")
+      (let* ((gptel--known-backends nil)
+             (gptel-backend (gptel-make-openai
+                             "Garden" :host "example.invalid" :key "test" :models '(orchard)))
+             (gptel-model 'orchard)
+             (gptel-use-curl nil) (gptel-system-prompt nil)
+             (gptel-post-request-hook nil) (gptel-context nil)
+             (emacsvox-speak-messages t) (inhibit-message nil)
+             resume requests
+             (gptel-prompt-transform-functions
+              (when (eq case 'delayed)
+                (list (lambda (next _fsm) (setq resume next))))))
+        (cl-letf (((symbol-function 'gptel--url-get-response)
+                   (lambda (fsm) (push fsm requests)))
+                  ((symbol-function 'gptel-curl-get-response)
+                   (lambda (fsm) (push fsm requests)))
+                  ((symbol-function 'transient-setup) #'ignore)
+                  ((symbol-function 'transient-args) #'ignore))
+          (let ((wire (car (emacsvox-test--command-output
+                            (pcase case
+                              ('suffix #'gptel--suffix-send)
+                              ('lisp (lambda () (interactive) (gptel-send)))
+                              (_ #'gptel-send))
+                            (when (eq case 'menu) '(4))))))
+            (when (eq case 'menu)
+              (should (string-search "gptel menu" wire))
+              (should-not requests))
+            (when (eq case 'delayed)
+              (should-not requests)
+              (should-not (string-match-p "Sending prompt\\|Querying" wire))
+              (setq wire (car (emacsvox-test--command-output
+                               (lambda () (interactive) (funcall resume))))))
+            (if (memq case '(menu lisp))
+                (should-not (string-search "Sending prompt" wire))
+              (should (= (length requests) 1))
+              (should (= 2 (length (split-string wire "Sending prompt to Garden"))))
+              (should-not (string-search "Querying" wire))
+              ;; Tool calls can send a second request in the same exchange.
+              (let ((again (emacsvox-test--command-output
+                            (lambda ()
+                              (interactive)
+                              (gptel--fsm-transition (car requests) 'WAIT)))))
+                (should (= (length requests) 2))
+                (should-not (string-search "Sending prompt" (car again)))))))))))
 
 (provide 'emacsvox-gptel-tests)
 ;;; emacsvox-gptel-tests.el ends here
