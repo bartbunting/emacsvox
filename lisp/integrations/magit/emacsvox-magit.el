@@ -1042,19 +1042,26 @@ Present optional MOVEMENT-ICON alongside the chunk."
        facts 'navigation
        (append '(left) (when movement-icon (list movement-icon)))))))
 
+(defconst emacsvox-magit--blame-navigation-targets
+  '(magit-blame-previous-chunk
+    magit-blame-previous-chunk-same-commit
+    magit-blame-next-chunk
+    magit-blame-next-chunk-same-commit)
+  "Magit blame navigation commands.")
+
 (cl-loop
- for target in
- '(magit-blame-previous-chunk
-   magit-blame-previous-chunk-same-commit
-   magit-blame-next-chunk
-   magit-blame-next-chunk-same-commit)
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
+ for target in emacsvox-magit--blame-navigation-targets
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
-  `(defun ,advice-function (&rest _)
-     "speak."
-     (when (ems-interactive-p ',target)
-       (emacsvox-magit-blame-speak 'large-movement)))))
+  `(defun ,advice-function (original &rest arguments)
+     "Speak the destination only when ORIGINAL moves to a Blame chunk."
+     (let ((start (point))
+           (present (ems-interactive-p ',target)))
+       (prog1 (apply original arguments)
+         (when (and present (/= start (point))
+                    (get-char-property (point) 'magit-blame-chunk))
+           (emacsvox-magit-blame-speak 'large-movement)))))))
 
 (defun emacsvox--advice-magit-blame-quit-after (&rest _)
   "Present the buffer selected after leaving blame."
@@ -1233,13 +1240,6 @@ SCROLL-FUNCTION is nil for a command that only displays a revision."
 (defconst emacsvox-magit--blob-targets
   '(magit-blob-previous magit-blob-next)
   "Magit blob navigation commands.")
-
-(defconst emacsvox-magit--blame-navigation-targets
-  '(magit-blame-previous-chunk
-    magit-blame-previous-chunk-same-commit
-    magit-blame-next-chunk
-    magit-blame-next-chunk-same-commit)
-  "Magit blame navigation commands.")
 
 (defconst emacsvox-magit--copy-targets
   '(magit-copy-section-value
@@ -2029,7 +2029,6 @@ Only present the invocation that applies the transient's selected values."
      magit-process-finish)
    '(magit-commit-add-log)
    emacsvox-magit--view-setting-targets
-   emacsvox-magit--blame-navigation-targets
    '(magit-blame-quit
      magit-blame
      magit-blame-cycle-style)
@@ -2531,6 +2530,7 @@ Help restores point only after Magit has finished setting up the view."
            target :around function '((name . emacsvox)))))))
   (dolist (target (append emacsvox-magit--navigation-targets
                           emacsvox-magit--visibility-targets
+                          emacsvox-magit--blame-navigation-targets
                           emacsvox-magit--section-movement-targets
                           emacsvox-magit--reference-navigation-targets))
     (let ((function

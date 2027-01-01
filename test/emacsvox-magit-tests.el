@@ -1136,6 +1136,7 @@
     #'emacsvox--advice-magit-diff-show-or-scroll-down-around
     'magit-diff-show-or-scroll-down))
   (dolist (target (append emacsvox-magit--navigation-targets
+                          emacsvox-magit--blame-navigation-targets
                           emacsvox-magit--section-movement-targets
                           emacsvox-magit--reference-navigation-targets))
     (should
@@ -2068,16 +2069,25 @@
           '(before before)))))))
 
 (ert-deftest emacsvox-magit-blame-advice-adds-movement-cue ()
-  "Interactive blame navigation requests one movement cue."
-  (let ((ems--interactive-fn-name
-         'magit-blame-next-chunk-same-commit)
-        calls)
-    (cl-letf
-        (((symbol-function 'emacsvox-magit-blame-speak)
-          (lambda (&optional icon) (push icon calls))))
-      (emacsvox--advice-magit-blame-next-chunk-after)
-      (emacsvox--advice-magit-blame-next-chunk-same-commit-after))
-    (should (equal calls '(large-movement)))))
+  "Report the new chunk once and give no success cue beyond either end."
+  (with-temp-buffer
+    (insert "First\nMiddle\nLast\n")
+    (pcase-dolist (`(,beg ,end ,rev) '((1 7 "a") (7 14 "b") (14 19 "a")))
+      (overlay-put (make-overlay beg end) 'magit-blame-chunk
+                   (magit-blame-chunk :orig-rev rev)))
+    (goto-char (point-min))
+    (should-not (cadr (emacsvox-test--command-output 'magit-blame-previous-chunk)))
+    (pcase-dolist (`(,cmd ,line)
+                   '((magit-blame-next-chunk "Middle")
+                     (magit-blame-previous-chunk "First")
+                     (magit-blame-next-chunk-same-commit "Last")
+                     (magit-blame-previous-chunk-same-commit "First")
+                     (magit-blame-next-chunk-same-commit "Last")))
+      (let ((out (emacsvox-test--command-output cmd)))
+        (should (= (length (cadr out)) 1))
+        (should (string-search "large-movement" (car out)))
+        (should (string-search line (car out)))))
+    (should-not (cadr (emacsvox-test--command-output 'magit-blame-next-chunk)))))
 
 (ert-deftest emacsvox-magit-empty-blame-is-an-action-only-submission ()
   "An empty blame line still presents its cues through native policy."
