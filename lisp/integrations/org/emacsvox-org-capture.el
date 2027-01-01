@@ -76,14 +76,37 @@
 
 (declare-function org-capture-get "org-capture" (property &optional local))
 
+(defun emacsvox-org--capture-mutes ()
+  "Keep explicit mutes on the captured text when Org closes its editor.
+An indirect buffer shares text with its base, but has its own overlays."
+  (when-let* ((start (org-capture-get :begin-marker 'local))
+              (end (org-capture-get :end-marker 'local))
+              ((and (markerp start) (markerp end)
+                    (eq (marker-buffer start) (current-buffer))
+                    (eq (marker-buffer end) (current-buffer))
+                    (< start end))))
+    (save-restriction
+      (widen)
+      (dolist (ov (overlays-in start end))
+        (when (emacsvox-aural-voice-inaudible-p (overlay-get ov 'personality))
+          (emacsvox-org--protect-agenda-field
+           (max start (overlay-start ov)) (min end (overlay-end ov))
+           '(personality inaudible)))))))
+
 (defun emacsvox--advice-org-capture-finalize-around (original &rest arguments)
   "Report a stored note and any successful jump to it in one submission."
-  (let* ((base (buffer-base-buffer))
+  (let* ((editor (current-buffer))
+         (base (buffer-base-buffer))
          (no-save (org-capture-get :no-save 'local))
          (emacsvox-org--capture-visit (make-marker))
          (outer (bound-and-true-p emacsvox--message-presenter))
          (stored
-          (let ((emacsvox--message-presenter
+          (let ((kill-buffer-hook
+                 (cons (lambda ()
+                         (when (and base (not org-note-abort) (eq editor (current-buffer)))
+                           (emacsvox-org--capture-mutes)))
+                       kill-buffer-hook))
+                (emacsvox--message-presenter
                  (lambda (args result)
                    (or (and (eq (current-buffer) base)
                             (equal (car args) "Saving file %s...")

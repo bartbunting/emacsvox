@@ -5932,6 +5932,28 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
        (should history)
        (should-not (string-search "sample" (prin1-to-string history)))))))
 
+(ert-deftest emacsvox-org-capture-keeps-editor-mutes-on-the-stored-note ()
+  "Carry the muted word into the base buffer on both save and memory-only capture."
+  (dolist (options '(nil (:no-save t)))
+    (emacsvox-test--org-with-capture
+     options
+     (lambda (file)
+       (let ((voice-lock-mode t))
+         (overlay-put (make-overlay (- (point) 6) (point)) 'personality 'inaudible)
+         (insert " Pears")
+         (dolist (out (list (emacsvox-test--command-output #'org-capture-finalize '(4))
+                            (emacsvox-test--command-output #'org-capture-goto-last-stored)))
+           (should (length= (cadr out) 1))
+           (should (string-search "Note" (car out)))
+           (should (string-search "Pears" (car out)))
+           (should-not (string-search "sample" (car out))))
+         (should (eq (current-buffer) (find-buffer-visiting file)))
+         (should (eq (buffer-modified-p) (and options t)))
+         (should (looking-at-p "[*] Note sample Pears"))
+         (search-forward "sample")
+         (should (emacsvox-speak--muted-character-p (1- (point))))
+         (should-not (emacsvox-speak--muted-character-p (point))))))))
+
 (ert-deftest emacsvox-org-capture-failed-visit-keeps-the-error ()
   "A saved note can lose its destination before a requested visit."
   (emacsvox-test--org-with-capture
