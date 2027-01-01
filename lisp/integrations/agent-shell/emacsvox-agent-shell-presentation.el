@@ -239,11 +239,29 @@ INSPECTION-HINT overrides the role-sensitive route to complete content."
 (defconst emacsvox-agent-shell--permission-field-max-characters 160
   "Maximum untrusted characters retained in one permission speech field.")
 
+(defun emacsvox-agent-shell--event-text (text)
+  "Keep the speech protection and explicit voices of event TEXT.
+Discard renderer properties and callback data before formatting a
+notification.  Apply effective visibility in the original shell."
+  (let* ((value (emacsvox-aural--describe-passwords text t))
+         (plain (substring-no-properties value))
+         (end (length value))
+         (start 0))
+    (while (< start end)
+      (let ((next (next-property-change start value end)))
+        (when (emacsvox-aural--string-invisible-p value start)
+          (put-text-property start next emacsvox-aural-source-invisible-property t plain))
+        (dolist (key '(emacsvox-aural--password-source personality))
+          (when-let* ((mark (get-text-property start key value)))
+            (put-text-property start next key mark plain)))
+        (setq start next)))
+    (emacsvox-aural--describe-folds plain)))
+
 (defun emacsvox-agent-shell--permission-field-text (text label)
   "Return bounded permission TEXT identified by LABEL, or nil."
   (when (stringp text)
     (let ((trimmed
-           (string-trim (substring-no-properties text))))
+           (string-trim (emacsvox-agent-shell--event-text text))))
       (unless (string-empty-p trimmed)
         (emacsvox-agent-shell--bounded-text-with-notice
          trimmed emacsvox-agent-shell--permission-field-max-characters

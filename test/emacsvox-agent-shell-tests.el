@@ -14533,6 +14533,101 @@ Return speech events plus the target character.  DIRECTION is `forward' or
   (mapcar (lambda (event) (substring-no-properties (cadr event)))
           (seq-filter (lambda (event) (memq (car event) '(speak notify))) events)))
 
+(defun emacsvox-agent-shell-test--marked-event-text ()
+  "Supply marked text for a synthetic notification."
+  (concat "Apple " (propertize "Pears" 'secret t) " "
+          (propertize "Muted" 'personality 'inaudible) " "
+          (propertize "Mask" 'emacsvox-aural--password-source 'concealed) " "
+          (propertize "Fern" 'invisible t) " Lime"))
+
+(ert-deftest emacsvox-agent-shell-event-fields-keep-speech-marks ()
+  "Keep marks on errors, setting warnings, tool descriptions and results."
+  (require 'emacsvox-test-speech)
+  (dolist (kind '(error warning tool-title tool-content tool-output))
+    (emacsvox-agent-shell-test--with-question
+      (let ((voice-lock-mode t)
+            (emacsvox-agent-shell-signal-processing t)
+            (emacsvox-agent-shell-speak-tool-calls t)
+            (emacsvox-agent-shell-tool-output-verbosity 'full)
+            (words (emacsvox-agent-shell-test--marked-event-text)))
+        (emacsvox-agent-shell-test--check-response-marks
+         (lambda ()
+           (interactive)
+           (let ((tts-notify-process tts-speaker-process))
+             (pcase kind
+               ('error (agent-shell--emit-event :event 'error
+                                                :data (list (cons :message words))))
+               ('warning
+                (emacsvox-agent-shell-test--render-response-section
+                 :namespace-id "bootstrapping" :block-id "set-model-unapplied"
+                 :body (concat "│ Warning: " words " │\n")))
+               (_
+                (let ((event (emacsvox-agent-shell-test--tool-call-event
+                              "results" "completed" (if (eq kind 'tool-title) words "Read")
+                              (when (eq kind 'tool-content)
+                                (vector (list (list 'content (cons 'text words)))))
+                              nil (and (eq kind 'tool-output) words))))
+                  (agent-shell--emit-event :event 'tool-call-update
+                                           :data (map-elt event :data))))))))))))
+
+(ert-deftest emacsvox-agent-shell-permission-marks-on-duplicate-commands ()
+  "Protect the operation whether the title, raw input or both carry marks."
+  (require 'emacsvox-test-speech)
+  (dolist (source '(title command both))
+    (emacsvox-agent-shell-test--with-question
+      (let* ((words (emacsvox-agent-shell-test--marked-event-text))
+             (plain (substring-no-properties words))
+             (title (concat "Run " (if (eq source 'command) plain words)))
+             (input (list (cons 'command (if (eq source 'title) plain words))))
+             (voice-lock-mode t)
+             (emacsvox-agent-shell-speak-permissions t)
+             (wire (emacsvox-agent-shell-test--check-response-marks
+                    (lambda () (interactive)
+                      (emacsvox-agent-shell-test--request-permission 42 title input)))))
+        (should (= 2 (length (split-string wire "Apple"))))
+        (should (string-search "Allow" wire))
+        (should (string-search "Reject" wire))
+        (should (equal (map-elt input 'command) plain))))))
+
+(ert-deftest emacsvox-agent-shell-tool-and-thought-marks-survive-group-collapse ()
+  "Read opted-in activity while respecting marks inside the rendered body."
+  (require 'emacsvox-test-speech)
+  (dolist (kind '(thought tool))
+    (dolist (expanded '(nil t))
+      (emacsvox-agent-shell-test--with-question
+        (let ((voice-lock-mode t)
+              (emacsvox-agent-shell-signal-processing nil)
+              (emacsvox-agent-shell-speak-thought-process 'speak)
+              (emacsvox-agent-shell-speak-tool-calls t)
+              (emacsvox-agent-shell-tool-output-verbosity 'full)
+              (agent-shell-thought-process-expand-by-default expanded)
+              (agent-shell-tool-use-expand-by-default expanded)
+              (words "Apple Pears Muted Mask Fern Lime"))
+          (agent-shell--emit-event :event 'input-submitted)
+          (setf (alist-get :active-requests agent-shell--state)
+                '(((:method . "session/prompt") (:id . 12))))
+          (add-hook 'agent-shell-section-functions
+                    (lambda (_range) (emacsvox-agent-shell-test--mark-words)) -90 t)
+          (emacsvox-agent-shell-test--check-response-marks
+           (lambda ()
+             (interactive)
+             (let* ((tts-notify-process tts-speaker-process)
+                    (update
+                     (if (eq kind 'thought)
+                         `((sessionUpdate . "agent_thought_chunk")
+                           (content (type . "text") (text . ,words)))
+                       `((sessionUpdate . "tool_call_update")
+                         (toolCallId . "read") (title . "Read output") (status . "completed")
+                         (content . [((type . "content")
+                                      (content (type . "text") (text . ,words)))])))))
+               (agent-shell--on-notification
+                :state agent-shell--state
+                :acp-notification `((method . "session/update") (params (update . ,update))))
+               (when (eq kind 'thought)
+                 (agent-shell--flush-stream-render agent-shell--state)
+                 (agent-shell--emit-event
+                  :event 'turn-complete :data '((:stop-reason . "end_turn"))))))))))))
+
 (ert-deftest emacsvox-agent-shell-permission-initial-input ()
   "Distinguish focused requests without reading arbitrary input or repeating it."
   (emacsvox-agent-shell-test--with-question

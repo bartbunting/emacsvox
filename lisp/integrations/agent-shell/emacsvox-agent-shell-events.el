@@ -214,6 +214,29 @@ append remains covered even before the next section-hook invocation."
       (puthash qualified-id pair table))
     pair))
 
+(defun emacsvox-agent-shell--activity-text (start end state)
+  "Capture activity from START to END for automatic speech under STATE.
+Full tool output and spoken thoughts are explicit choices.  The renderer
+can collapse an entire tool or its enclosing group.  Ignore only that
+display fold in this copy, keeping separate overlays and speech marks."
+  (let ((text (emacsvox-aural-source-substring start end)))
+    (when (and (< start end)
+               (or (map-elt state :collapsed)
+                   (when-let* (((map-elt state :group-id))
+                               (range (emacsvox-agent-shell--property-range-at-position
+                                       'agent-shell-ui-state start)))
+                     (eq t (get-text-property (car range) 'invisible))))
+               (not (text-property-not-all start end 'invisible t)))
+      (let ((pos start))
+        (while (< pos end)
+          (let ((next (min (next-overlay-change pos) end)))
+            (unless (cdr (get-char-property-and-overlay pos 'invisible))
+              (remove-list-of-text-properties
+               (- pos start) (- next start)
+               (list 'invisible emacsvox-aural-source-invisible-property) text))
+            (setq pos next)))))
+    text))
+
 (defun emacsvox-agent-shell--section-marker-snapshot
     (qualified-id pair)
   "Return QUALIFIED-ID and final rendered body represented by marker PAIR."
@@ -239,7 +262,10 @@ append remains covered even before the next section-hook invocation."
                       body-start 'agent-shell-ui-section nil body-end))
               (end (next-single-property-change
                     body-start 'agent-shell-ui-state nil limit))
-              (body (string-trim (emacsvox-aural-source-substring body-start end)))
+              (body (string-trim
+                     (if (map-elt state :group-id)
+                         (emacsvox-agent-shell--activity-text body-start end state)
+                       (emacsvox-aural-source-substring body-start end))))
               ((not (string-empty-p body))))
     (cons qualified-id body)))
 
@@ -443,7 +469,7 @@ the body retains semantic faces and omits markup that is no longer displayed."
 (defun emacsvox-agent-shell--setting-warning-text (text)
   "Return the concise Agent Shell setting warning represented by TEXT."
   (when (stringp text)
-    (let ((plain (substring-no-properties text)))
+    (let ((plain (emacsvox-agent-shell--event-text text)))
       (when (string-match "Warning:[^\n\r]*" plain)
         (string-trim-right (match-string 0 plain) "[ \t│]+")))))
 
@@ -464,7 +490,7 @@ the body retains semantic faces and omits markup that is no longer displayed."
               ((< body-start body-end))
               (warning
                (emacsvox-agent-shell--setting-warning-text
-                (buffer-substring body-start body-end)))
+                (emacsvox-aural-source-substring body-start body-end)))
               (digest (secure-hash 'sha256 warning)))
     (unless (hash-table-p emacsvox-agent-shell--setting-warning-cache)
       (setq emacsvox-agent-shell--setting-warning-cache
@@ -611,17 +637,56 @@ replace raw input while leaving an older command or location in place."
         (if raw (and (listp raw) (map-elt raw 'description))
           (map-elt tool :description)))))
 
+(defun emacsvox-agent-shell--permission-copy (text other)
+  "Keep speech marks where the permission fields TEXT and OTHER overlap.
+Only match a complete field.  An operation can already appear in the
+title, sometimes more than once.  Never change the request itself."
+  (if (not (and (stringp text) (stringp other)
+                (> (length text) 0) (> (length other) 0)
+                (or (text-properties-at 0 other) (next-property-change 0 other))))
+      text
+    (let* ((copy (copy-sequence text))
+           (size (min (length text) (length other)))
+           (source (emacsvox-aural--mask-passwords other nil t))
+           (short (< (length text) (length other)))
+           (pos 0))
+      (while (setq pos (if short (string-search text other pos)
+                         (string-search other text pos)))
+        (let* ((start (if short pos 0))
+               (end (+ start size))
+               (delta (if short (- pos) pos)))
+          (while (< start end)
+            (let ((next (next-property-change start source end))
+                  (voice (get-text-property start 'personality source)))
+              (cond
+               ((get-text-property start 'emacsvox-aural--masked-password source)
+                (put-text-property (+ delta start) (+ delta next)
+                                   'emacsvox-aural--password-source 'concealed copy))
+               ((get-text-property start 'emacsvox-aural--password-source source)
+                (put-text-property (+ delta start) (+ delta next) 'secret t copy)))
+              (when (emacsvox-aural--string-invisible-p source start)
+                (put-text-property (+ delta start) (+ delta next)
+                                   emacsvox-aural-source-invisible-property t copy))
+              (when (and voice (emacsvox-aural-voice-inaudible-p voice))
+                (put-text-property (+ delta start) (+ delta next) 'personality voice copy))
+              (setq start next))))
+        (setq pos (+ pos size)))
+      copy)))
+
 (defun emacsvox-agent-shell--permission-operation (tool id)
   "Describe the operation of TOOL identified by ID for focused inspection."
   (let* ((raw (map-elt tool :raw-input))
+         (name (map-elt tool :title))
+         (input (emacsvox-agent-shell--permission-input tool))
          (title (or (emacsvox-agent-shell--permission-field-text
-                     (map-elt tool :title) "permission description")
+                     (emacsvox-agent-shell--permission-copy name input)
+                     "permission description")
                     (when-let* ((name (emacsvox-agent-shell--permission-field-text
                                        id "tool identifier")))
                       (concat "Tool " name))
                     "Unknown tool"))
          (detail (emacsvox-agent-shell--permission-field-text
-                  (emacsvox-agent-shell--permission-input tool) "tool input")))
+                  (emacsvox-agent-shell--permission-copy input name) "tool input")))
     (cond
      (detail (if (string-search detail title) title (concat title ". " detail)))
      ((or raw (map-elt tool :kind) (not (map-elt tool :title)))
@@ -820,7 +885,7 @@ replace raw input while leaving an older command or location in place."
          (detail
           (cond
            ((and (stringp message) (not (string-empty-p (string-trim message))))
-            (string-trim (substring-no-properties message)))
+            (string-trim (emacsvox-agent-shell--event-text message)))
            (code (format "code %s" code))
            (t nil))))
     (emacsvox-agent-shell--deliver-announcement
@@ -1132,7 +1197,7 @@ Returns one of: \\='agent-message, \\='user-message, \\='thought,
     (let ((clean
            (replace-regexp-in-string
             "[[:space:]\n\r]+" " "
-            (string-trim (substring-no-properties text)))))
+            (string-trim (emacsvox-agent-shell--event-text text)))))
       (if (> (length clean) 120)
           (concat (substring clean 0 117) "...")
         clean))))
@@ -1193,13 +1258,13 @@ Returns one of: \\='agent-message, \\='user-message, \\='thought,
 (defun emacsvox-agent-shell--tool-content-block-text (block)
   "Extract speakable text from ACP tool content BLOCK."
   (cond
-   ((stringp block) (substring-no-properties block))
+   ((stringp block) (emacsvox-agent-shell--event-text block))
    ((consp block)
     (let ((text (or (map-elt block :text) (map-elt block 'text)))
           (content (or (map-elt block :content) (map-elt block 'content))))
       (cond
-       ((stringp text) (substring-no-properties text))
-       ((stringp content) (substring-no-properties content))
+       ((stringp text) (emacsvox-agent-shell--event-text text))
+       ((stringp content) (emacsvox-agent-shell--event-text content))
        ((consp content)
         (emacsvox-agent-shell--tool-content-block-text content)))))
    (t nil)))
@@ -1346,7 +1411,7 @@ Return nil when the configured verbosity requests status cues only."
                      start 'agent-shell-ui-state nil (point-max)))))
     (setf (plist-get emacsvox-agent-shell--rendering-tool-update :output)
           (emacsvox-agent-shell--remove-visual-chrome-for-speech
-           (buffer-substring start end)))))
+           (emacsvox-agent-shell--activity-text start end state)))))
 
 (defun emacsvox-agent-shell--on-notification-around (original &rest arguments)
   "Join public tool status with the output rendered by ORIGINAL.
