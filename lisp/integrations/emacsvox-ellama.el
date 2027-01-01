@@ -207,9 +207,28 @@ letters, so restore marks on the complete word after each update."
     ellama-write)
   "Interactive commands which insert or replace text at the source.")
 
+(defvar emacsvox-speak-messages)
+
+(defun emacsvox-ellama--warn (text)
+  "Show TEXT and give one warning on the request's speech connection."
+  (let ((emacsvox-speak-messages nil))
+    (message "%s" text))
+  (emacsvox-icon 'warn-user)
+  (tts-speak text))
+
 (defun emacsvox-ellama--finish (done text before)
   "Run DONE on TEXT and confirm an edit that differs from the digest BEFORE."
-  (prog1 (ellama--run-done-callback done text)
+  (prog1
+      (if (eq done 'ellama-fix-parens)
+          ;; Ellama deletes backwards from the first unmatched delimiter,
+          ;; even outside the insertion.  Use the scan from check-parens
+          ;; without moving point, pushing the mark or deleting any text.
+          (condition-case nil
+              (scan-sexps (point-min) (point-max))
+            (scan-error
+             (setq before nil)
+             (emacsvox-ellama--warn "Unmatched bracket or quote. Completion kept for review")))
+        (ellama--run-done-callback done text))
     (when-let* ((before)
                 (range emacsvox-ellama--reply)
                 ((consp range))

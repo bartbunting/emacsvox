@@ -330,5 +330,40 @@
               (should (= 2 (length (split-string completed "task-done\\.ogg")))))
           (should-not (string-search "task-done.ogg" completed)))))))
 
+(ert-deftest emacsvox-ellama-completion-keeps-code-around-unmatched-delimiters ()
+  "Leave the completion, both sides of the insertion and the mark intact."
+  (dolist (command '(ellama-complete ellama-code-complete))
+    (dolist (case '(before after quote generated closes balanced))
+      (ert-info ((format "%s %s" command case))
+        (emacsvox-ellama-test--with-chat
+          (emacs-lisp-mode)
+          (let ((ellama-coding-provider ellama-provider)
+                (ellama-completion-provider ellama-provider)
+                (prefix (pcase case ('before "Apple )Pear") ('closes "(progn ") (_ "Apple Pear")))
+                (suffix (pcase case ('after " Suffix (Z") ('quote " \"Suffix") (_ " Suffix")))
+                (answer (if (memq case '(generated closes)) "Plum)" "Plum"))
+                (inhibit-message nil)
+                (emacsvox-speak-messages t))
+            (insert prefix suffix)
+            (goto-char (1+ (length prefix)))
+            (set-mark 2)
+            (deactivate-mark)
+            (emacsvox-test--command-output command)
+            (let* ((start (point))
+                   (old-mark (mark t))
+                   (wire (car (emacsvox-test--command-output
+                               (lambda () (interactive) (funcall finish (list :text answer)))))))
+              (should (equal (buffer-string)
+                             (concat prefix (and (eq command 'ellama-complete) " ") answer suffix)))
+              (should (= (point) start))
+              (should (= (mark t) old-mark))
+              (if (memq case '(closes balanced))
+                  (progn
+                    (should (string-search "task-done.ogg" wire))
+                    (should-not (string-search "Unmatched" wire)))
+                (should-not (string-search "task-done.ogg" wire))
+                (should (length= (split-string wire "Unmatched bracket or quote") 2))
+                (should (string-search "Completion kept" wire))))))))))
+
 (provide 'emacsvox-ellama-tests)
 ;;; emacsvox-ellama-tests.el ends here
