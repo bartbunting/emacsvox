@@ -244,6 +244,40 @@ still exist and point is just after the newly inserted section."
             (emacsvox-todo--item-text
              (match-string-no-properties 1) (match-beginning 1))))))))
 
+(defvar emacsvox-todo--table-labels nil
+  "Names with speech marks while Todo builds a table of categories.")
+
+(defun emacsvox-todo--table (original &rest args)
+  "Collect labels once per table drawn by ORIGINAL with ARGS.
+Read the category headings in the source file.  The index only contains
+plain names and may list the categories in a different order."
+  (let ((emacsvox-todo--table-labels (make-hash-table :test #'equal)))
+    (when-let* ((file todo-current-todo-file)
+                (source (get-file-buffer file)))
+      (with-current-buffer source
+        (save-restriction
+          (widen)
+          (save-excursion
+            (save-match-data
+              (goto-char (point-min))
+              (let ((regexp (concat "^" (regexp-quote todo-category-beg) "\\(.*\\)$")))
+                (while (re-search-forward regexp nil t)
+                  (let* ((name (match-string-no-properties 1))
+                         (label (emacsvox-todo--item-text name (match-beginning 1))))
+                    (unless (eq label name)
+                      (puthash name label emacsvox-todo--table-labels))))))))))
+    (apply original args)))
+
+(defun emacsvox-todo--table-label (args)
+  "Use the marked name in ARGS when drawing this category's button."
+  (if-let* ((label (and emacsvox-todo--table-labels
+                        (gethash (car args) emacsvox-todo--table-labels))))
+      (cons label (cdr args))
+    args))
+
+(advice-add 'todo-update-categories-display :around #'emacsvox-todo--table)
+(advice-add 'todo-insert-category-line :filter-args #'emacsvox-todo--table-label)
+
 (defun emacsvox-todo--row (icon &optional category)
   "Read the destination row with ICON and optionally its CATEGORY."
   (let ((emacsvox-aural-submission-module 'todo-mode))

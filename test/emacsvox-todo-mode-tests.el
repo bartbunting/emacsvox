@@ -27,6 +27,9 @@
          (todo-global-current-todo-file file)
          (archive (expand-file-name "Tasks.toda" todo-directory))
          (todo-archives nil)
+         (todo-visited nil)
+         (todo-descending-counts nil)
+         (todo-categories-buffer (generate-new-buffer-name "*Test Todo Categories*"))
          (todo-files-function
           (lambda (&optional archived &rest _)
             (if archived (and (file-exists-p archive) (list archive)) (list file))))
@@ -62,7 +65,8 @@
           (todo-category-select)
           (goto-char (point-min))
           (funcall function))
-      (dolist (visiting (list buffer (get-file-buffer archive)))
+      (dolist (visiting (list buffer (get-file-buffer archive)
+                              (get-buffer todo-categories-buffer)))
         (when (buffer-live-p visiting)
           (with-current-buffer visiting
             (set-buffer-modified-p nil)
@@ -329,5 +333,30 @@
               (should (string-search "Garden" (car out)))
               (should (string-search "Limes" (car out)))
               (should-not (string-search "Apples" (car out)))))))))))
+
+(defun emacsvox-todo-test--protect-heading (name)
+  "Protect the category heading NAME without marking the file's index."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char (point-min))
+      (search-forward (concat todo-category-beg name))
+      (overlay-put (make-overlay (- (point) (length name)) (point)) 'secret t))))
+
+(ert-deftest emacsvox-todo-table-copies-marks-from-the-correct-heading ()
+  "Keep a protected name out of row records after sorting and redrawing."
+  (emacsvox-todo-test--with-file
+   '(("Orchard" "Peach") ("Peach" "Limes") ("Bare"))
+   (lambda ()
+     (emacsvox-todo-test--protect-heading "Peach")
+     (todo-show-categories-table)
+     (dolist (sort '(nil todo-sort-categories-by-todo
+                     todo-sort-categories-alphabetically-or-numerically))
+       (when sort (funcall sort))
+       (goto-char (point-min))
+       (search-forward "Peach")
+       (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+         (emacsvox-test--check-live-only out "Peach")
+         (should (string-search "1" (nth 2 out))))))))
 
 (provide 'emacsvox-todo-mode-tests)
