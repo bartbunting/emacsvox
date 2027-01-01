@@ -7701,6 +7701,70 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                            (cadr case)))
             (should-not (invisible-p (point)))))))))
 
+(ert-deftest emacsvox-agent-shell-table-current-cell-title-and-copy-marks ()
+  "Read current marks on cells and titles even after indexing the table."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (emacsvox-agent-shell-test--with-rendered-table
+        (concat "| Fruit | Garden | Season |\n|---|---|---|\n"
+                "| Orchid | Apple Pears Muted Mask Hidden | Winter |\n"
+                "| Lime | Peach | Spring |\n")
+      (switch-to-buffer (current-buffer))
+      (let ((emacsvox-agent-shell-table-titles '(column row))
+            (emacsvox-agent-shell-table-data-position 'first)
+            (voice-lock-mode t)
+            (kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            marks)
+        (goto-char (point-min))
+        (search-forward "Apple")
+        (let ((cell (emacsvox-agent-shell--table-snapshot)))
+          (should (string-search "Pears" (emacsvox-agent-shell--table-cell-speech cell)))
+          (save-excursion
+            (pcase-dolist (`(,word ,key ,value)
+                           '(("Pears" secret t) ("Orchid" secret t) ("Garden" secret t)
+                             ("Peach" secret t) ("Muted" personality inaudible)
+                             ("Hidden" invisible t)))
+              (goto-char (point-min))
+              (search-forward word)
+              (let ((mark (make-overlay (- (point) (length word)) (point))))
+                (overlay-put mark key value)
+                (push mark marks))))
+          (let ((speech (emacsvox-agent-shell--table-cell-speech cell)))
+            (should-not (string-search "Hidden" speech))
+            (should-not (get-text-property 0 'agent-shell-markdown-table-source speech))))
+        (save-excursion
+          (search-forward "Mask")
+          (put-text-property (- (point) 4) (point) 'emacsvox-aural--password-source 'concealed))
+        (dolist (cmd '(emacsvox-agent-shell-table-speak-cell
+                       emacsvox-agent-shell-table-speak-row
+                       emacsvox-agent-shell-table-speak-column))
+          (let* ((out (emacsvox-test--command-output cmd)) (wire (car out)))
+            (should (string-search "Apple" wire))
+            (should (string-search "hidden password" wire))
+            (dolist (word '("Muted" "Mask" "Hidden"))
+              (should-not (string-search word wire)))
+            (dolist (word '("Pears" "Orchid" "Garden"))
+              (emacsvox-test--check-live-only out word))
+            (when (eq cmd 'emacsvox-agent-shell-table-speak-column)
+              (emacsvox-test--check-live-only out "Peach"))))
+        (dolist (cmd '(emacsvox-agent-shell-table-copy-cell
+                       emacsvox-agent-shell-table-copy-row
+                       emacsvox-agent-shell-table-copy-column))
+          (emacsvox-test--command-output cmd)
+          (let* ((copy (car kill-ring))
+                 (masked (emacsvox-aural--mask-passwords copy)))
+            (should (string-search "Apple Pears Muted Mask Hidden" copy))
+            (should (string-search "Apple" masked))
+            (should-not (string-match-p "Pears\\|Orchid\\|Garden\\|Peach\\|Mask" masked))
+            (should-not (text-property-not-all
+                         0 (length copy) 'agent-shell-markdown-table-source nil copy))))
+        (mapc #'delete-overlay marks)
+        (let ((wire (car (emacsvox-test--command-output
+                          #'emacsvox-agent-shell-table-speak-cell))))
+          (should (string-search "Muted" wire))
+          (should (string-search "Hidden" wire)))))))
+
 (ert-deftest emacsvox-agent-shell-table-cell-feedback-is-customizable ()
   "Table feedback should support every title set and both orderings."
   (emacsvox-agent-shell-test--with-rendered-table

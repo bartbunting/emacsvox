@@ -200,6 +200,7 @@ Markdown renderer."
           (setq offset (+ offset (length cells)))
           (push cells grid)))
       (append (list :starts (vconcat starts)
+                    :source-value #'emacsvox-agent-shell--table-value
                     :row-offsets (vconcat (nreverse offsets))
                     :column-titles-p (plist-get parsed :column-titles-p))
               (emacsvox-table-reader--index-rows region rows (vconcat (nreverse grid)) starts)))))
@@ -282,6 +283,35 @@ lines use their bordered column and the preceding logical row's markers."
                           (push (cons start (point)) spans))))))
                 (forward-line 1))
               (list :index index :spans (nreverse spans)))))))))
+
+(defun emacsvox-agent-shell--table-value (cell row column value action)
+  "Read displayed spans for ROW and COLUMN of CELL for ACTION.
+Use logical VALUE only to recover spaces omitted at wrap points."
+  (let* ((positions (aref (plist-get cell :source-positions) row))
+         (pos (and (< column (length positions)) (aref positions column)))
+         (offset 0) pieces)
+    (when (and pos (<= (point-min) pos) (< pos (point-max)))
+      (save-match-data
+        (save-excursion
+          (goto-char pos)
+          (let ((layout (emacsvox-agent-shell--table-cell-layout
+                         (plist-get cell :region) (plist-get cell :starts))))
+            (pcase-dolist (`(,start . ,end) (plist-get layout :spans))
+              (let* ((part (if (eq action 'copy)
+                               (emacsvox-table-reader--copy-span start end)
+                             (emacsvox-aural-source-substring start end)))
+                     (match (and value (string-search part value offset))))
+                (when (and pieces (not (equal offset match)))
+                  (let ((gap (and match (substring-no-properties value offset match))))
+                    (push (if (and gap (string-blank-p gap)) gap " ") pieces)))
+                (push part pieces)
+                (when match (setq offset (+ match (length part))))))))))
+    (let ((text (apply #'concat (nreverse pieces))))
+      ;; The renderer can store the entire source block on each character.
+      (remove-list-of-text-properties
+       0 (length text) '(agent-shell-markdown-table-source agent-shell-markdown-source
+                         agent-shell-ui-state yank-handler) text)
+      text)))
 
 (defun emacsvox-agent-shell--table-cell-text-map (cell)
   "Return logical text and buffer positions for rendered CELL.
