@@ -191,6 +191,36 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
     (setq emacsvox-org--context-feedback-pending nil)
     (emacsvox-org-speak-item)))
 
+(defun emacsvox-org--move-heading (target original arguments)
+  "Read the heading reached by TARGET through ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((count (or (car arguments) 1))
+           (step (if (memq target '(org-previous-visible-heading
+                                    org-backward-heading-same-level))
+                     (- count) count))
+           ;; A failed sibling move from the body returns to its own
+           ;; heading.  A previous visible heading move can land there.
+           (origin
+            (save-excursion
+              (save-match-data
+                (when (and (memq target '(org-forward-heading-same-level
+                                          org-backward-heading-same-level))
+                           (not (org-before-first-heading-p)))
+                  (org-back-to-heading (cadr arguments)))
+                (line-beginning-position)))))
+      (prog1 (apply original arguments)
+        (cond
+         ((zerop step) (emacsvox-speak-line))
+         ((or (= origin (line-beginning-position))
+              (not (save-match-data (org-at-heading-p t))))
+          (emacsvox-aural-submit
+           (if (> step 0) "No next heading" "No previous heading")
+           :module 'org :occasion 'navigation :facts '(:events (operation-failed))))
+         (t
+          (emacsvox-org-speak-line-semantically
+           'navigation 'focus-entered 'structure-navigation 'large-movement)))))))
+
 (defun emacsvox-org--outline-moved (target)
   "Read the destination of interactive outline movement TARGET."
   (when (ems-interactive-p target)

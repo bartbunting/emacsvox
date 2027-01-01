@@ -733,8 +733,6 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 (defconst emacsvox-test--org-structure-after-targets
   '(org-next-item org-previous-item
     org-mark-ring-goto org-mark-ring-push
-    org-next-visible-heading org-previous-visible-heading
-    org-forward-heading-same-level org-backward-heading-same-level
     org-backward-element org-forward-element
     org-next-block org-previous-block
     org-up-element org-down-element org-up-heading
@@ -932,7 +930,9 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (ert-deftest emacsvox-org-structure-advice-is-directly-registered ()
   "Org structure advice uses native advice directly."
-  (dolist (target '(org-metaleft org-metaright org-metaup org-metadown org-meta-return
+  (dolist (target '(org-next-visible-heading org-previous-visible-heading
+                    org-forward-heading-same-level org-backward-heading-same-level
+                    org-metaleft org-metaright org-metaup org-metadown org-meta-return
                     org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown))
     (let ((function (intern (format "emacsvox--advice-%s-around" target))))
       (should (advice-member-p function target))))
@@ -1353,7 +1353,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Org structure movement submits its source line and semantic intent once."
   (with-temp-buffer
     (emacsvox-test--activate-org-mode #'org-mode)
-    (insert "* Heading\n")
+    (insert "* Start\n* Heading\n")
     (goto-char (point-min))
     (let ((tts-punctuation-mode 'some)
           (ems--interactive-fn-name 'org-next-visible-heading)
@@ -1362,7 +1362,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (push (cons content arguments) submissions))))
-        (emacsvox--advice-org-next-visible-heading-after))
+        (org-next-visible-heading 1))
       (should (= (length submissions) 1))
       (let ((submission (car submissions)))
         (should (equal (substring-no-properties (car submission))
@@ -1403,7 +1403,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Heading navigation submits one semantic speech operation."
   (with-temp-buffer
     (emacsvox-test--activate-org-mode #'org-mode)
-    (insert "** Heading\n")
+    (insert "* Start\n** Heading\n")
     (goto-char (point-min))
     (let ((ems--interactive-fn-name 'org-next-visible-heading)
           submission)
@@ -1411,7 +1411,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (setq submission (cons content arguments)))))
-        (emacsvox--advice-org-next-visible-heading-after))
+        (org-next-visible-heading 1))
       (should
        (equal
         (plist-get (cdr submission) :facts)
@@ -5620,6 +5620,47 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
         (let ((out (emacsvox-test--command-output command -1)))
           (should (looking-at-p "\\*\\* Pears"))
           (should (string-search "level 2 subtree" (car out))))))))
+
+(ert-deftest emacsvox-org-heading-boundaries-follow-direction-and-visible-destinations ()
+  "Reserve movement sounds for a heading that the command reached."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "Front\n* Parent\n** Pears\nBody\n*** Hidden\n** Orange\nLast\n")
+    (goto-char (point-min))
+    (search-forward "Pears")
+    (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+    (font-lock-ensure)
+    (pcase-dolist
+        (`(,start ,key ,count ,result ,moved)
+         '(("Parent" "C-c C-p" nil "No previous heading" nil)
+           ("Last" "C-c C-n" nil "No next heading" nil)
+           ("Pears" "C-c C-p" -9 "No next heading" nil)
+           ("Pears" "C-c C-n" -9 "No previous heading" nil)
+           ("Body" "C-c C-b" nil "No previous heading" nil)
+           ("Last" "C-c C-f" nil "No next heading" nil)
+           ("Body" "C-c C-f" -1 "No previous heading" nil)
+           ("Body" "C-c C-n" 0 "Body" nil)
+           ("Body" "C-c C-p" nil "Pears" t)
+           ("Body" "C-c C-f" 9 "Orange" t)
+           ("Orange" "C-c C-b" 1 "Pears" t)))
+      (goto-char (point-min))
+      (search-forward start)
+      (let ((out (emacsvox-test--command-output (key-binding (kbd key)) count)))
+        (should (length= (cadr out) 1))
+        (should (string-search result (car out)))
+        (should (eq moved (and (string-search "large-movement" (car out)) t)))
+        (when (string-prefix-p "No " result)
+          (should (equal '(operation-failed)
+                         (plist-get (emacsvox-aural-concrete-plan-facts (caadr out)) :events))))
+        (when (equal result "Pears")
+          (emacsvox-test--check-live-only out "Pears"))))
+    (goto-char (point-min))
+    (search-forward "Pears")
+    (org-fold-hide-subtree)
+    (let ((out (emacsvox-test--command-output #'org-next-visible-heading)))
+      (should (string-search "Orange" (car out)))
+      (should-not (string-search "Hidden" (car out)))
+      (should (string-search "large-movement" (car out))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

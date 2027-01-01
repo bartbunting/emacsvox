@@ -256,10 +256,12 @@ its argument list, then the literal ARG values from the entry."
 (emacsvox-org--advise :after emacsvox-org--item-moved
   org-next-item org-previous-item)
 
+(emacsvox-org--advise :around emacsvox-org--move-heading
+  org-next-visible-heading org-previous-visible-heading
+  org-forward-heading-same-level org-backward-heading-same-level)
+
 (emacsvox-org--advise :after emacsvox-org--outline-moved
   org-mark-ring-goto org-mark-ring-push
-  org-next-visible-heading org-previous-visible-heading
-  org-forward-heading-same-level org-backward-heading-same-level
   org-backward-element org-forward-element
   org-next-block org-previous-block
   org-up-element org-down-element org-up-heading
