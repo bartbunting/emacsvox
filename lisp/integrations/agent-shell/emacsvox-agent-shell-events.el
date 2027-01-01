@@ -230,9 +230,13 @@ append remains covered even before the next section-hook invocation."
               (state
                (get-text-property body-start 'agent-shell-ui-state))
               ((equal qualified-id (map-elt state :qualified-id)))
-              (body
-               (string-trim
-                (emacsvox-aural-source-substring body-start body-end)))
+              ;; The advancing marker also follows unrelated insertions at
+              ;; its end.  Stop when the renderer's body or fragment ends.
+              (limit (next-single-property-change
+                      body-start 'agent-shell-ui-section nil body-end))
+              (end (next-single-property-change
+                    body-start 'agent-shell-ui-state nil limit))
+              (body (string-trim (emacsvox-aural-source-substring body-start end)))
               ((not (string-empty-p body))))
     (cons qualified-id body)))
 
@@ -927,11 +931,14 @@ status and terminal-output history so late updates remain deduplicated."
        (emacsvox-agent-shell--question-event event))
       ('session-selected
        (emacsvox-agent-shell--interaction-cleanup)
+       (emacsvox-agent-shell--cancel-pending-speech)
        (emacsvox-agent-shell--out-of-turn-cleanup)
        (setq emacsvox-agent-shell--response-turn-active-p nil
              emacsvox-agent-shell--last-completed-answer nil
              emacsvox-agent-shell--latest-turn-outcome nil))
       ('session-restored
+       (emacsvox-agent-shell--cancel-pending-speech)
+       (emacsvox-agent-shell--out-of-turn-cleanup)
        (setq emacsvox-agent-shell--response-turn-active-p nil
              emacsvox-agent-shell--last-completed-answer
              (emacsvox-agent-shell--rendered-latest-agent-answer)

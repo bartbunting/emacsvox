@@ -11983,6 +11983,46 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                 (should-not (string-search "Second" wire))
               (should (string-search "Second" wire)))))))))
 
+(ert-deftest emacsvox-agent-shell-response-stops-at-the-rendered-body ()
+  "Keep genuine chunks but leave neighbouring input out of the answer."
+  (emacsvox-agent-shell-test--with-current-session
+    (let ((emacsvox-agent-shell-signal-processing nil)
+          (inhibit-read-only t))
+      (agent-shell--emit-event :event 'input-submitted)
+      (emacsvox-agent-shell-test--render-response-section
+       :namespace-id "current" :block-id "1-agent_message_chunk" :body "Apple ")
+      (emacsvox-agent-shell-test--render-response-section
+       :namespace-id "current" :block-id "1-agent_message_chunk" :body "**Lime**" :append t)
+      (goto-char (point-min))
+      (search-forward "Lime")
+      (insert (propertize "Draft" 'field 'input))
+      (should (equal (emacsvox-agent-shell-test--capture-events
+                       (agent-shell--emit-event
+                        :event 'turn-complete :data '((:stop-reason . "end_turn"))))
+                     '((speak "Apple Lime"))))
+      (should (equal emacsvox-agent-shell--last-completed-answer "Apple Lime"))
+      (should (string-suffix-p "Draft" (string-trim (buffer-string)))))))
+
+(ert-deftest emacsvox-agent-shell-session-change-discards-pending-answer ()
+  "A late completion must not publish the previous session's partial answer."
+  (dolist (event '(session-selected session-restored))
+    (emacsvox-agent-shell-test--with-current-session
+      (let ((emacsvox-agent-shell-signal-processing nil))
+        (agent-shell--emit-event :event 'input-submitted)
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "old" :block-id "1-agent_message_chunk" :body "Old private reply")
+        (let ((pair (gethash "old-1-agent_message_chunk"
+                             emacsvox-agent-shell--pending-section-markers)))
+          (cl-letf (((symbol-function 'shell-maker-history) (lambda () nil)))
+            (agent-shell--emit-event :event event))
+          (should-not (marker-buffer (car pair)))
+          (should-not (marker-buffer (cdr pair)))
+          (should-not emacsvox-agent-shell--pending-speech-qualified-ids)
+          (should-not (emacsvox-agent-shell-test--capture-events
+                        (agent-shell--emit-event
+                         :event 'turn-complete :data '((:stop-reason . "end_turn")))))
+          (should-not emacsvox-agent-shell--last-completed-answer))))))
+
 (ert-deftest emacsvox-agent-shell-tool-only-turn-after-cancellation ()
   "A successful tool call cannot turn earlier partial text into an answer."
   (dolist (previous '(nil "Previous answer"))
