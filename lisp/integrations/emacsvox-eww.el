@@ -2922,25 +2922,27 @@ via command `org-insert-link' bound to \\[org-insert-link]."
 (defvar emacsvox-eww--marks-buffer nil
   "Last marks browser and its character modification tick.")
 
-(defun emacsvox-eww--marks-list ()
-  "Find the untouched marks browser or create a separate one."
-  (let ((buffer (car emacsvox-eww--marks-buffer)))
+(defun emacsvox-eww--listing-buffer (previous name mode)
+  "Reuse PREVIOUS only if its MODE and contents are intact.
+PREVIOUS pairs a buffer with its character modification tick.
+Otherwise create a new buffer using NAME."
+  (let ((buffer (car previous)))
     (if (and (buffer-live-p buffer)
              (with-current-buffer buffer
-               (and (eq major-mode 'emacsvox-eww-marks-mode)
+               (and (eq major-mode mode)
                     (not buffer-file-name)
                     (not (buffer-modified-p))
                     (not (buffer-narrowed-p))
-                    (equal (cdr emacsvox-eww--marks-buffer)
-                           (buffer-chars-modified-tick)))))
+                    (equal (cdr previous) (buffer-chars-modified-tick)))))
         buffer
-      (generate-new-buffer "EWW Marks"))))
+      (generate-new-buffer name))))
 
 ;;;###autoload
 (defun emacsvox-eww-marks-browse ()
   "List EWW Marks as actionable buttons."
   (interactive)
-  (let ((buffer (emacsvox-eww--marks-list))
+  (let ((buffer (emacsvox-eww--listing-buffer
+                 emacsvox-eww--marks-buffer "EWW Marks" 'emacsvox-eww-marks-mode))
         (speak (ems-interactive-p 'emacsvox-eww-marks-browse)))
     (with-current-buffer buffer
       (unless (eq major-mode 'emacsvox-eww-marks-mode)

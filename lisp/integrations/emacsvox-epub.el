@@ -1667,6 +1667,9 @@ Letters do not insert themselves; instead, they are commands.
 (define-key emacsvox-calibre-mode-map "\C-m"
             'emacsvox-epub-calibre-dired-at-point)
 
+(defvar emacsvox-epub--calibre-buffer nil
+  "Last Calibre results buffer and its character modification tick.")
+
 (defun emacsvox-epub-calibre-results ()
   "Show most recent Calibre search results."
   (interactive)
@@ -1675,7 +1678,8 @@ Letters do not insert themselves; instead, they are commands.
        "No Calibre results" :module 'epub :occasion 'inspection
        :facts '(:role field :field-kind summary :states (empty))
        :interruption-policy (if tts-stop-immediately 'lane 'none))
-    (let ((buffer (get-buffer-create "*Calibre Results*"))
+    (let ((buffer (emacsvox-eww--listing-buffer
+                   emacsvox-epub--calibre-buffer "*Calibre Results*" 'emacsvox-calibre-mode))
           (root (if (eq emacsvox-epub-calibre-results
                         (car emacsvox-epub--calibre-results-origin))
                     (cdr emacsvox-epub--calibre-results-origin)
@@ -1694,6 +1698,9 @@ Letters do not insert themselves; instead, they are commands.
               (put-text-property
                start (point) 'path
                (expand-file-name (emacsvox-epub-calibre-record-path row) root))))
+          (set-buffer-modified-p nil)
+          (setq emacsvox-epub--calibre-buffer
+                (cons buffer (buffer-chars-modified-tick)))
           (emacsvox-calibre-mode)))
       ;; Reusing a window can restore its old position in this buffer.
       (switch-to-buffer buffer)

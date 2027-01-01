@@ -261,19 +261,30 @@
            (emacsvox-speak-messages nil)
            (emacsvox-mail-alert nil)
            (shelf (generate-new-buffer " *Test Calibre shelf*"))
+           (draft (generate-new-buffer "*Calibre Results*"))
+           (emacsvox-epub--calibre-buffer nil)
            results listing)
       (make-directory (expand-file-name "First" directory))
       (make-directory (expand-file-name "Second" directory))
       (save-window-excursion
         (unwind-protect
             (progn
+              (with-current-buffer draft
+                (buffer-enable-undo)
+                (insert "Unsaved notes"))
               (switch-to-buffer shelf)
               (use-local-map emacsvox-epub-mode-map)
               (dotimes (_ 2)
                 (pcase-let* ((`(,wire ,plans . ,_)
                               (emacsvox-test--command-output (key-binding "/")))
                              (cue (string-search "/open-object." wire)))
-                  (setq results (current-buffer))
+                  (if results (should (eq results (current-buffer)))
+                    (setq results (current-buffer)))
+                  (should-not (eq results draft))
+                  (should-not (buffer-modified-p))
+                  (with-current-buffer draft
+                    (should (equal "Unsaved notes" (buffer-string)))
+                    (should (consp buffer-undo-list)))
                   (should (eq major-mode 'emacsvox-calibre-mode))
                   (should (looking-at "Summer Rain\tJane Lake\tEPUB$"))
                   (should cue)
@@ -305,7 +316,7 @@
                 (switch-to-buffer results)
                 (kill-buffer listing)
                 (forward-line -1)))
-          (dolist (buffer (list listing results shelf))
+          (dolist (buffer (list listing results shelf draft))
             (when (buffer-live-p buffer) (kill-buffer buffer))))))))
 
 (ert-deftest emacsvox-epub-calibre-search-reports-unavailable-sqlite ()
