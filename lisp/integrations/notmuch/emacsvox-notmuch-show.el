@@ -46,6 +46,7 @@
 (declare-function emacsvox-notmuch--positive-limit "emacsvox-notmuch" (value))
 (declare-function emacsvox-notmuch--prepare-field-text "emacsvox-notmuch" (value label &optional transform))
 (declare-function emacsvox-notmuch--protect-field "emacsvox-notmuch" (text start end))
+(declare-function emacsvox-notmuch--display-marks "emacsvox-notmuch" (start end))
 (declare-function emacsvox-notmuch--marked-copy "emacsvox-notmuch" (beg end))
 (declare-function emacsvox-notmuch--marked-lines "emacsvox-notmuch" (beg end))
 (declare-function emacsvox-notmuch--restore-copy "emacsvox-notmuch" (text beg end))
