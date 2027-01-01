@@ -2368,42 +2368,109 @@ Compare both the PROPERTY value and its END to distinguish nearby links."
 
 ;;;  Speech-enable EWW buffer list:
 
+(declare-function vtable-current-object "vtable" ())
+
+(defun emacsvox-eww--listed-buffer ()
+  "Return the page on this row of the EWW buffer list.
+Emacs 30 puts it on the first character.  Emacs 31 uses a Vtable."
+  (when (and (derived-mode-p 'eww-buffers-mode) (< (pos-bol) (point-max)))
+    (or (get-text-property (pos-bol) 'eww-buffer)
+        (and (fboundp 'vtable-current-object)
+             (nth 2 (vtable-current-object))))))
+
+(defun emacsvox-eww--listed-title (page)
+  "Return the title of PAGE with the speech marks on its row."
+  (let* ((data (buffer-local-value 'eww-data page))
+         (title (plist-get data :title))
+         (text (if (string-blank-p (or title "")) (plist-get data :url) title)))
+    (cond
+     ((string-blank-p (or text "")) (emacsvox-aural--spoken-buffer-name page))
+     ((and (<= (+ (pos-bol) (length text)) (pos-eol))
+           (equal text (buffer-substring-no-properties (pos-bol) (+ (pos-bol) (length text)))))
+      (let ((row (emacsvox-aural-source-substring (pos-bol) (+ (pos-bol) (length text)))))
+        (remove-list-of-text-properties 0 (length row) '(eww-buffer vtable vtable-object) row)
+        row))
+     (t (emacsvox-aural--feedback-copy text t)))))
+
+(defun emacsvox-eww--buffer-row (&optional icon)
+  "Present the selected page and optional ICON together."
+  (when-let* ((page (emacsvox-eww--listed-buffer))
+              ((buffer-live-p page)))
+    (emacsvox-aural-submit
+     (emacsvox-eww--listed-title page)
+     :module 'eww :occasion 'navigation :facts '(:events (focus-entered))
+     :compatibility-actions (when icon (list (emacsvox-aural-compatibility-icon icon))))))
+
 (defun emacsvox-eww-speak-buffer-line ()
   "Speak EWW buffer line."
   (cl-assert (eq major-mode 'eww-buffers-mode) nil
              "Not in an EWW buffer listing.")
-  (let ((buffer (get-text-property (line-beginning-position) 'eww-buffer)))
-    (if buffer
-        (tts-speak (buffer-name buffer))
-      (message "Can't find an EWW buffer for this line. "))))
+  (if (emacsvox-eww--listed-buffer)
+      (emacsvox-eww--buffer-row)
+    (message "Can't find an EWW buffer for this line. ")))
 
-(cl-loop
- for (target icon) in
- '((eww-list-buffers open-object)
-   (eww-buffer-kill close-object))
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after an interactive EWW buffer-list operation."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon ',icon)
-         (emacsvox-eww-speak-buffer-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox--advice-eww-list-buffers-after (&rest _)
+  "Read the first row only when EWW displays a list."
+  (when (ems-interactive-p 'eww-list-buffers)
+    (emacsvox-eww--buffer-row 'open-object)))
 
-(defun emacsvox--advice-eww-buffer-select-after (&rest _)
-  "Cue and speak after interactively selecting an EWW buffer."
-  (when (ems-interactive-p 'eww-buffer-select)
-    (emacsvox-icon 'select-object)
-    (emacsvox-speak-mode-line)
-    (emacsvox-icon 'open-object)))
+(advice-add 'eww-list-buffers :after #'emacsvox--advice-eww-list-buffers-after
+            '((name . emacsvox)))
 
-(advice-add
- 'eww-buffer-select :after
- #'emacsvox--advice-eww-buffer-select-after
- '((name . emacsvox)))
+(defvar emacsvox-eww--closing-page nil
+  "Buffer list and target of an interactive EWW close.")
+
+(defun emacsvox-eww--preview-after-close (original &rest args)
+  "Let ORIGINAL preview with ARGS only when a different page remains."
+  (cond
+   ((not (eq (current-buffer) (car emacsvox-eww--closing-page))) (apply original args))
+   ;; EWW deletes the row even when the page vetoes the kill, then
+   ;; always attempts a preview, including on an empty list.
+   ((buffer-live-p (cdr emacsvox-eww--closing-page)) (throw 'emacsvox-eww-keep-page nil))
+   ((not (= (point-min) (point-max))) (apply original args))))
+
+(defun emacsvox--advice-eww-buffer-kill-around (original &rest args)
+  "Keep the selected row if ORIGINAL with ARGS cannot close the page."
+  (if-let* (((ems-interactive-p 'eww-buffer-kill))
+            (page (emacsvox-eww--listed-buffer))
+            ((buffer-live-p page)))
+      (let* ((start (point))
+             (emacsvox-eww--closing-page (cons (current-buffer) page))
+             (result (catch 'emacsvox-eww-keep-page
+                       (atomic-change-group (apply original args)))))
+        (cond ((buffer-live-p page) (goto-char start))
+              ((= (point-min) (point-max))
+               (emacsvox-aural-submit
+                "No EWW buffers" :module 'eww :occasion 'navigation
+                :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object))))
+              (t (emacsvox-eww--buffer-row 'close-object)))
+        result)
+    (apply original args)))
+
+(advice-add 'eww-buffer-show :around #'emacsvox-eww--preview-after-close
+            '((name . emacsvox)))
+(advice-add 'eww-buffer-kill :around #'emacsvox--advice-eww-buffer-kill-around
+            '((name . emacsvox)))
+
+(defun emacsvox--advice-eww-buffer-select-around (original &rest args)
+  "Keep both selection cues with the page reached by ORIGINAL with ARGS."
+  (if-let* (((ems-interactive-p 'eww-buffer-select))
+            (page (emacsvox-eww--listed-buffer))
+            ((buffer-live-p page))
+            (label (emacsvox-eww--listed-title page)))
+      (prog1 (apply original args)
+        (when (eq page (window-buffer))
+          (with-current-buffer page
+            (emacsvox-aural-submit
+             label :module 'eww :occasion 'navigation :facts '(:events (focus-entered))
+             :compatibility-actions
+             (list (emacsvox-aural-compatibility-icon 'select-object)
+                   (emacsvox-aural-compatibility-icon 'open-object 'after))))))
+    (apply original args)))
+
+(advice-add 'eww-buffer-select :around
+            #'emacsvox--advice-eww-buffer-select-around
+            '((name . emacsvox)))
 
 (cl-loop
  for target in
@@ -2415,8 +2482,7 @@ Compare both the PROPERTY value and its END to distinguish nearby links."
      (defun ,function (&rest _)
        "Cue and speak after interactive EWW buffer-list movement."
        (when (ems-interactive-p ',target)
-         (emacsvox-icon 'select-object)
-         (emacsvox-eww-speak-buffer-line)))
+         (emacsvox-eww--buffer-row 'select-object)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 

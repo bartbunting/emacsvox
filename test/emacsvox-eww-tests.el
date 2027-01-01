@@ -70,13 +70,16 @@
     eww-list-bookmarks eww-next-bookmark eww-previous-bookmark
     eww-change-select eww-toggle-checkbox eww-submit
     shr-next-link shr-previous-link
-    eww-list-buffers eww-buffer-kill eww-buffer-select
+    eww-list-buffers
     eww-buffer-show-next eww-buffer-show-previous
     eww-restore-history)
   "EWW navigation and UI targets expected to use direct native advice.")
 
 (ert-deftest emacsvox-eww-ui-advice-is-directly-registered ()
   "EWW navigation and UI advice uses native advice directly."
+  (should (advice-member-p #'emacsvox--advice-eww-buffer-kill-around 'eww-buffer-kill))
+  (should (advice-member-p #'emacsvox--advice-eww-buffer-select-around 'eww-buffer-select))
+  (should (advice-member-p #'emacsvox-eww--preview-after-close 'eww-buffer-show))
   (dolist (target emacsvox-test--eww-ui-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -500,19 +503,80 @@
           (message "Navigation check complete")
           (should (equal notifications '("Navigation check complete"))))))))
 
+(defun emacsvox-test--eww-with-pages (fn)
+  "Run FN with two disposable EWW pages, leaving existing pages alone."
+  (require 'emacsvox-test-speech)
+  (when (or (get-buffer "*eww buffers*")
+            (match-buffers (lambda (buf) (with-current-buffer buf (derived-mode-p 'eww-mode)))))
+    (ert-skip "This check needs an empty EWW buffer list"))
+  (save-window-excursion
+    (let ((pages nil) (emacsvox-speak-messages nil))
+      (unwind-protect
+          (progn
+            (dolist (title (list "Apples" (concat "Red " (propertize "Pears" 'secret t))))
+              (let ((buf (generate-new-buffer "*sample web page*")))
+                (push buf pages)
+                (with-current-buffer buf
+                  (eww-mode)
+                  (setq-local eww-data (list :title title :url "https://example.invalid/")))))
+            (switch-to-buffer (car pages))
+            (funcall fn pages))
+        (dolist (buf (cons (get-buffer "*eww buffers*") pages))
+          (when (buffer-live-p buf)
+            (with-current-buffer buf (kill-local-variable 'kill-buffer-query-functions))
+            (kill-buffer buf)))))))
+
 (ert-deftest emacsvox-eww-buffer-select-feedback-preserves-order ()
-  "Selecting an EWW buffer cues, speaks the mode line, then opens."
-  (let ((ems--interactive-fn-name 'eww-buffer-select)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
-      (emacsvox--advice-eww-buffer-select-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) speak-mode-line (icon open-object))))))
+  "Present the selected title between the existing cues in one announcement."
+  (emacsvox-test--eww-with-pages
+   (lambda (pages)
+     (let ((start (emacsvox-test--command-output 'eww-list-buffers)))
+       (should (eq major-mode 'eww-buffers-mode))
+       (should (string-search "open-object" (car start)))
+       (should (string-search (if (looking-at "Red") "Pears" "Apples") (car start))))
+     (dolist (cmd '(eww-buffer-show-next eww-buffer-show-previous))
+       (let ((out (emacsvox-test--command-output cmd)))
+         (should (= 1 (length (cadr out))))
+         (should (string-search "select-object" (car out)))
+         (if (looking-at "Red")
+             (emacsvox-test--check-live-only out "Pears")
+           (should (string-search "Apples" (car out))))))
+     (goto-char (point-min))
+     (search-forward "Pears")
+     (let* ((out (emacsvox-test--command-output 'eww-buffer-select))
+            (wire (car out)))
+       (should (eq (window-buffer) (car pages)))
+       (should (= 1 (length (cadr out))))
+       (emacsvox-test--check-live-only out "Pears")
+       (should (< (string-search "select-object" wire) (string-search "Pears" wire)
+                  (string-search "open-object" wire)))
+       (should-not (string-search "\ns\n" wire (string-search "select-object" wire)))))))
+
+(ert-deftest emacsvox-eww-buffer-close-keeps-refused-rows-and-ends-cleanly ()
+  "Leave the selected row intact on refusal and handle closing the last page."
+  (emacsvox-test--eww-with-pages
+   (lambda (pages)
+     (emacsvox-test--command-output 'eww-list-buffers)
+     (goto-char (point-min))
+     (search-forward "Apples")
+     (beginning-of-line)
+     (let ((before (buffer-string)) (position (point)))
+       (with-current-buffer (cadr pages)
+         (setq-local kill-buffer-query-functions (list (lambda () nil))))
+       (should-not (cadr (emacsvox-test--command-output 'eww-buffer-kill)))
+       (should (buffer-live-p (cadr pages)))
+       (should (equal before (buffer-string)))
+       (should (= position (point)))
+       (with-current-buffer (cadr pages) (kill-local-variable 'kill-buffer-query-functions)))
+     (let ((out (emacsvox-test--command-output 'eww-buffer-kill)))
+       (should-not (buffer-live-p (cadr pages)))
+       (should (string-search "close-object" (car out)))
+       (emacsvox-test--check-live-only out "Pears"))
+     (let ((out (emacsvox-test--command-output 'eww-buffer-kill)))
+       (should-not (buffer-live-p (car pages)))
+       (should (string-search "close-object" (car out)))
+       (should (string-search "No EWW buffers" (car out)))
+       (should (= (point-min) (point-max)))))))
 
 (defconst emacsvox-test--eww-url-around-advice
   '((eww-follow-link
