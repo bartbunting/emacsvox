@@ -647,6 +647,61 @@ DELIVERY-POLICY and INTERRUPTION-POLICY, when non-nil, control delivery."
               (plist-get part :filename))
      '(:mail-attachments-saved 1))))
 
+(defun emacsvox-notmuch--display-marks (start end)
+  "Return protection and explicit mutes between START and END.
+Keep the positions, without copying message data or display properties."
+  (let (marks)
+    (while (< start end)
+      (let* ((next (next-char-property-change start end))
+             (mask (cond ((emacsvox-aural--concealed-at-p start) 'concealed-text)
+                         ((emacsvox-aural--marked-at-p start) t)))
+             (mute (or (emacsvox-aural-voice-inaudible-p
+                        (get-text-property start 'personality))
+                       (emacsvox-aural-voice-inaudible-p
+                        (get-char-property start 'personality)))))
+        (when (or mask mute)
+          (push (list start next mask mute) marks))
+        (setq start next)))
+    (nreverse marks)))
+
+(defun emacsvox-notmuch--mark-label (text beg end mask mute)
+  "Keep MASK and MUTE on the range from BEG to END of a speech copy TEXT."
+  (when mute (put-text-property beg end 'personality 'inaudible text))
+  (when mask
+    (while (< beg end)
+      (let ((next (next-single-property-change beg 'emacsvox-aural--password-source text end)))
+        (unless (memq (get-text-property beg 'emacsvox-aural--password-source text)
+                      '(concealed concealed-text))
+          (put-text-property beg next 'emacsvox-aural--password-source mask text))
+        (setq beg next)))))
+
+(defun emacsvox-notmuch--protect-field (text start end)
+  "Keep marks from the field between START and END on matching parts of TEXT."
+  (save-match-data
+    (save-excursion
+      (goto-char start)
+      (let ((case-fold-search nil) (search-spaces-regexp nil) copy)
+        (cl-labels
+            ((transfer (from to)
+               (when (search-forward (substring text from to) end t)
+                 (let ((offset (- to (point))))
+                   (pcase-dolist (`(,beg ,limit ,mask ,mute)
+                                  (emacsvox-notmuch--display-marks
+                                   (match-beginning 0) (point)))
+                     (unless copy (setq copy (copy-sequence text)))
+                     (emacsvox-notmuch--mark-label
+                      copy (+ beg offset) (+ limit offset) mask mute)))
+                 t)))
+          (unless (transfer 0 (length text))
+            ;; Author separators, omitted tags and truncation notices can
+            ;; change offsets.  Match words in order, including repeats.
+            (let ((pos 0))
+              (while (string-match "[^ \t\n,]+" text pos)
+                (let ((from (match-beginning 0)))
+                  (setq pos (match-end 0))
+                  (transfer from pos))))))
+        (or copy text)))))
+
 (defun emacsvox-notmuch--annotate-field (text field)
   "Return TEXT annotated as semantic Notmuch FIELD content."
   (when text

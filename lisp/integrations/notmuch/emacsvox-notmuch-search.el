@@ -54,6 +54,9 @@
 (defvar emacsvox-notmuch-search-status-icons)
 (declare-function notmuch-sanitize "notmuch-lib" (str))
 (declare-function notmuch-search-get-result "notmuch" (&optional pos))
+(declare-function notmuch-search-result-beginning "notmuch" (&optional pos))
+(declare-function notmuch-search-result-end "notmuch" (&optional pos))
+(declare-function emacsvox-notmuch--protect-field "emacsvox-notmuch" (text start end))
 (declare-function notmuch-tag-format-tags "notmuch-tag"
                   (tags orig-tags &optional face))
 ;; End cross-module declarations.
@@ -219,6 +222,38 @@ partial trusted-status word."
       emacsvox-notmuch-automatic-field-byte-limit
       "tags"))))
 
+(defun emacsvox-notmuch--search-column (field)
+  "Find the printed bounds of FIELD on the current search row."
+  (let ((faces (pcase field
+                 ('authors '(notmuch-search-matching-authors notmuch-search-non-matching-authors))
+                 ('subject '(notmuch-search-subject))
+                 ('tags '(notmuch-tag-face))
+                 ('date '(notmuch-search-date))
+                 ('count '(notmuch-search-count))))
+        (pos (notmuch-search-result-beginning))
+        (end (notmuch-search-result-end))
+        first last)
+    (while (and faces pos end (< pos end))
+      (let ((next (next-single-property-change pos 'face nil end))
+            (face (get-text-property pos 'face)))
+        (when (cl-some (lambda (name) (or (eq face name) (and (listp face) (memq name face))))
+                       faces)
+          (unless first (setq first pos))
+          (setq last next))
+        (setq pos next)))
+    (and first (cons first last))))
+
+(defun emacsvox-notmuch--protect-search-field (text field result)
+  "Use only the matching FIELD on the displayed row for RESULT."
+  (if-let* ((text) ((eq major-mode 'notmuch-search-mode))
+            (row (get-text-property (point) 'notmuch-search-result))
+            ((or (eq row result)
+                 (and (plist-get row :thread)
+                      (equal (plist-get row :thread) (plist-get result :thread)))))
+            (range (emacsvox-notmuch--search-column field)))
+      (emacsvox-notmuch--protect-field text (car range) (cdr range))
+    text))
+
 (defun emacsvox-notmuch--format-search-field (field result)
   "Format FIELD from Notmuch search RESULT for speech."
   (emacsvox-notmuch--annotate-field
@@ -256,7 +291,8 @@ partial trusted-status word."
     nil
     (mapcar
      (lambda (field)
-       (emacsvox-notmuch--format-search-field field result))
+       (emacsvox-notmuch--protect-search-field
+        (emacsvox-notmuch--format-search-field field result) field result))
      emacsvox-notmuch-search-result-fields))
    emacsvox-notmuch-search-field-separator))
 

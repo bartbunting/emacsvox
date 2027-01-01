@@ -1290,6 +1290,72 @@ Return the beginning of the inserted row."
       (should (= (cl-count 'workflow-mail-flagged-cue before) 1))
       (should (= (cl-count 'workflow-mail-attachments-cue before) 1)))))
 
+(ert-deftest emacsvox-notmuch-search-summary-respects-fields-in-the-displayed-row ()
+  "Read visible marks live, respect a mute and leave the result data alone."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (notmuch-search-mode)
+    (let* ((result (copy-tree emacsvox-notmuch-test--search-result))
+           (voice-lock-mode t)
+           (inhibit-read-only t)
+           (emacsvox-notmuch-search-result-fields '(subject authors date tags)))
+      (setf (plist-get result :thread) "1"
+            (plist-get result :subject) "Smith orchard Pears"
+            (plist-get result :authors) "Alice Smith|Robert Brown"
+            (plist-get result :tags) '("inbox" "garden" "unread"))
+      (emacsvox-notmuch-test--insert-rendered-search-result result)
+      (goto-char (point-min))
+      (search-forward "Alice")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+      (search-forward "Smith")
+      (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+      (search-forward "Brown")
+      (put-text-property (match-beginning 0) (point)
+                         'emacsvox-aural--password-source 'concealed-text)
+      (search-forward "Pears")
+      (put-text-property (match-beginning 0) (point) 'secret t)
+      (search-forward "garden")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+      (goto-char (point-min))
+      (set-buffer-modified-p nil)
+      (dolist (command '(emacsvox-notmuch-speak-search-result
+                         emacsvox-notmuch-speak-search-details))
+        (let ((out (emacsvox-test--command-output command)))
+          (dolist (word '("Alice" "Pears" "garden"))
+            (emacsvox-test--check-live-only out word))
+          (should (string-search "Smith orchard" (nth 2 out)))
+          (should (= 1 (1- (length (split-string (car out) "Smith")))))
+          (should-not (string-search "Brown" (prin1-to-string out)))
+          (should (string-search "Robert" (nth 2 out)))))
+      (should-not (buffer-modified-p))
+      (should-not (text-properties-at 0 (plist-get result :authors)))
+      (should-not (text-properties-at 0 (plist-get result :subject)))
+      (should-not (text-properties-at 0 (car (plist-get result :tags)))))))
+
+(ert-deftest emacsvox-notmuch-search-marks-follow-the-displayed-occurrence ()
+  "Respect repeated names and keep a mute outside the automatic prefix local."
+  (with-temp-buffer
+    (notmuch-search-mode)
+    (let ((inhibit-read-only t)
+          (result (copy-tree emacsvox-notmuch-test--search-result))
+          (emacsvox-notmuch-search-result-fields '(authors subject)))
+      (setf (plist-get result :authors) "Liz King|John King"
+            (plist-get result :subject) (concat "Orchard " (make-string 320 ?x) " Last"))
+      (emacsvox-notmuch-test--insert-rendered-search-result result)
+      (goto-char (point-min))
+      (search-forward "John King")
+      (overlay-put (make-overlay (- (point) 4) (point)) 'secret t)
+      (search-forward "Last")
+      (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+      (goto-char (point-min))
+      (let* ((row (emacsvox-notmuch-format-search-result result))
+             (first (string-search "King" row))
+             (second (string-search "King" row (1+ first))))
+        (should-not (get-text-property first 'emacsvox-aural--password-source row))
+        (should (get-text-property second 'emacsvox-aural--password-source row))
+        (should (string-search "shortened" row))
+        (should-not (get-text-property (string-search "Orchard" row) 'personality row))))))
+
 (ert-deftest emacsvox-notmuch-search-result-fields-are-configurable ()
   "Search-result fields can be reordered and omitted."
   (let ((emacsvox-notmuch-search-result-fields '(subject authors))
