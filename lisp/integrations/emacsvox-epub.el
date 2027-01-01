@@ -309,20 +309,26 @@ shell-quoted filename at %s; do not add quotes around that placeholder.")
    file emacsvox-epub-toc-command emacsvox-epub--default-toc-command
    emacsvox-epub-toc-path-pattern))
 
-(defun emacsvox-epub-get-contents (epub element)
-  "Return buffer containing contents of element from epub."
-  
-  (unless   (emacsvox-epub-p epub) (error "Not an EPub object."))
+(defun emacsvox-epub--member-text (epub element)
+  "Read ELEMENT from EPUB without reusing a buffer by name."
+  (unless (emacsvox-epub-p epub) (error "Not an EPub object."))
   (unless (member element (emacsvox-epub-ls epub))
     (error "Element not found in EPub. "))
-  (let ((buffer (get-buffer-create emacsvox-epub-scratch)))
+  (let ((path (emacsvox-epub--filename (emacsvox-epub-path epub))))
+    (emacsvox-epub--archive-output
+     path emacsvox-epub-unzip "-p" path (emacsvox-epub--member-pattern element))))
+
+(defun emacsvox-epub-get-contents (epub element)
+  "Return buffer containing contents of element from epub."
+  (let ((contents (emacsvox-epub--member-text epub element))
+        (buffer (generate-new-buffer
+                 (if (bufferp emacsvox-epub-scratch)
+                     (buffer-name emacsvox-epub-scratch)
+                   emacsvox-epub-scratch))))
     (with-current-buffer buffer
-      (setq buffer-undo-list  t)
-      (erase-buffer)
-      (let ((path (emacsvox-epub--filename (emacsvox-epub-path epub))))
-        (insert (emacsvox-epub--archive-output
-                 path emacsvox-epub-unzip "-p" path
-                 (emacsvox-epub--member-pattern element)))))
+      (buffer-disable-undo)
+      (insert contents)
+      (set-buffer-modified-p nil))
     buffer))
 
 (defun emacsvox-epub-nav-files (this-epub)
@@ -333,9 +339,9 @@ shell-quoted filename at %s; do not add quotes around that placeholder.")
          (toc (emacsvox-epub-toc this-epub))
          (base (emacsvox-epub-base this-epub))
          (ncx nil))
-    (with-current-buffer (emacsvox-epub-get-contents this-epub toc)
-      (setq ncx (libxml-parse-xml-region (point-min) (point-max)))
-      (kill-buffer))
+    (with-temp-buffer
+      (insert (emacsvox-epub--member-text this-epub toc))
+      (setq ncx (libxml-parse-xml-region (point-min) (point-max))))
     (cl-loop
      for n in (dom-by-tag ncx 'content)
      do
@@ -516,7 +522,8 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
 A saved POSITION takes precedence over the start of the chapter."
   (let ((emacsvox-xslt-options "--nonet --novalid")
         (emacsvox-we-xsl-p nil))
-    (with-current-buffer (emacsvox-epub-get-contents epub element)
+    (with-temp-buffer
+      (insert (emacsvox-epub--member-text epub element))
       (when style
         (emacsvox-xslt-region style (point-min) (point-max)))
       ;; Keep relative links intact.  Resolving them against a temporary
@@ -532,7 +539,8 @@ A saved POSITION takes precedence over the start of the chapter."
          (if position
              (emacsvox-eww--read-mark position)
            (emacsvox-epub--goto-fragment fragment)
-           (emacsvox-speak--read-from-point 'epub)))))))
+           (emacsvox-speak--read-from-point 'epub)))
+       nil t))))
 
 (defun emacsvox-epub-browse-files (epub)
   "Browse list of HTML files in  EPub.
@@ -549,8 +557,7 @@ Useful if table of contents in toc.ncx is empty."
 (defun emacsvox-epub--browse-files (epub position)
   "Open the file list of EPUB, restoring POSITION when present."
   (let ((files (emacsvox-epub-html epub)))
-    (with-current-buffer (get-buffer-create emacsvox-epub-scratch)
-      (erase-buffer)
+    (with-temp-buffer
       (insert "<base href=\"epub:\"><ol>\n")
       (cl-loop for f in files
                do
@@ -564,7 +571,8 @@ Useful if table of contents in toc.ncx is empty."
          (if position
              (emacsvox-eww--read-mark position)
            (let ((emacsvox-aural-module 'epub))
-             (emacsvox-speak-buffer))))))))
+             (emacsvox-speak-buffer))))
+       nil t))))
 
 (defconst epub-toc-xsl (emacsvox-xslt-get "epub-toc.xsl")
   "XSL to process .ncx file.")

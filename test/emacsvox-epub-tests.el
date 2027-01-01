@@ -1367,6 +1367,7 @@ If DISPLAY is non-nil, show the chapter in the selected window."
               (emacsvox-epub-scratch (generate-new-buffer " *epub-test*"))
               (book (make-emacsvox-epub :base "OPS/" :html '("OPS/part.xhtml")))
               (url "file:///tmp/epub-test.html")
+              (page (make-temp-file "epub-test-" nil ".html"))
               spoken)
           (unwind-protect
               (progn
@@ -1374,8 +1375,7 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                 (setq-local eww-data (list :url url :title ""))
                 (switch-to-buffer target)
                 (cl-letf (((symbol-function 'browse-url-of-buffer)
-                           (lambda () (setq-local browse-url-temp-file-name
-                                                  "/tmp/epub-test.html")))
+                           (lambda () (setq-local browse-url-temp-file-name page)))
                           ((symbol-function 'browse-url-file-url) (lambda (_) url))
                           ((symbol-function 'emacsvox-speak-header-line) #'ignore)
                           ((symbol-function 'emacsvox-speak-buffer)
@@ -1389,6 +1389,7 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                   (run-hooks 'eww-after-render-hook)
                   (should (equal spoken (unless navigate (list target))))
                   (should-not emacsvox-eww-post-hook)))
+            (when (file-exists-p page) (delete-file page))
             (kill-buffer emacsvox-epub-scratch)))))))
 
 (ert-deftest emacsvox-epub-eww-history-follows-the-displayed-book ()
@@ -1887,13 +1888,17 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                (member "OPS/chapter one's [1].xhtml")
                (emacsvox-eww-marks-file (expand-file-name "marks"))
                (emacsvox-eww-marks (make-hash-table :test #'equal))
-               (emacsvox-epub-scratch (generate-new-buffer-name " *chapter-html*"))
+               (draft (generate-new-buffer " *chapter-html*"))
+               (emacsvox-epub-scratch (buffer-name draft))
                (emacsvox-speak-directory-settings ".no-fixture-settings")
                (eww-mode-hook nil) (eww-auto-rename-buffer nil)
                (emacsvox-eww-rename-buffer nil) (emacsvox-eww-post-hook nil)
                (emacsvox-speak-messages nil) (tts-quiet t)
                (org-stored-links nil) (shr-width 64) (shr-use-fonts nil)
                (target (current-buffer)) (renders 0))
+          (with-current-buffer draft
+            (buffer-enable-undo)
+            (insert "Unsaved notes"))
           (with-temp-file "OPS/other.xhtml"
             (insert "<html><body>Another chapter in the same book.</body></html>"))
           (should (zerop (call-process "zip" nil nil nil "-q" file "OPS/other.xhtml")))
@@ -1911,6 +1916,10 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                              (with-current-buffer target
                                (eww "file:///tmp/book-view.html" nil data))))))
                 (let ((book (emacsvox-epub-make-epub file)))
+                  (should (buffer-live-p draft))
+                  (with-current-buffer (emacsvox-epub-get-contents book member)
+                    (should-not (eq draft (current-buffer)))
+                    (kill-buffer))
                   (emacsvox-epub-browse-content book member nil)
                   (search-forward "Saved")
                   (goto-char (match-beginning 0))
@@ -1928,10 +1937,13 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                   (should (looking-at "Saved"))
                   (should (equal (plist-get eww-data :emacsvox-epub-member) member))
                   (should-not emacsvox-eww-post-hook)
+                  (with-current-buffer draft
+                    (should (equal (buffer-string) "Unsaved notes"))
+                    (should (consp buffer-undo-list)))
                   (with-temp-buffer
                     (insert-file-contents emacsvox-eww-marks-file)
                     (should-not (string-search "Fixture Author" (buffer-string))))))
-            (kill-buffer emacsvox-epub-scratch)))))))
+            (when (buffer-live-p draft) (kill-buffer draft))))))))
 
 (ert-deftest emacsvox-epub-mark-remembers-contents-order ()
   "An open copy in filename order cannot receive a mark from contents order."
@@ -2037,6 +2049,71 @@ If DISPLAY is non-nil, show the chapter in the selected window."
             (should (= (point) 4))
             (should (eq mark (gethash "Contents" emacsvox-eww-marks)))
             (should-not emacsvox-eww-post-hook)))))))
+
+(ert-deftest emacsvox-epub-pending-lists-keep-separate-html ()
+  "Opening a second book cannot replace the file awaited by the first."
+  (save-window-excursion
+    (ert-with-temp-directory directory
+      (let ((eww-mode-hook nil) (emacsvox-eww-rename-buffer nil)
+            (eww-retrieve-command '("delayed-reader"))
+            (browse-url-temp-dir directory)
+            (emacsvox-eww-post-hook nil)
+            (one (generate-new-buffer " *First chapter list*"))
+            (two (generate-new-buffer " *Second chapter list*"))
+            files read)
+        (unwind-protect
+            (cl-letf (((symbol-function 'browse-url-of-file)
+                       (lambda (path)
+                         (push path files)
+                         (with-current-buffer (window-buffer)
+                           (setq-local eww-data (list :url (browse-url-file-url path))))))
+                      ((symbol-function 'emacsvox-speak-buffer)
+                       (lambda () (push (emacsvox-epub-title emacsvox-epub-this-epub) read))))
+              (dolist (target (list one two))
+                (switch-to-buffer target)
+                (eww-mode)
+                (let ((label (if (eq target one) "Apple" "Melon")))
+                  (emacsvox-epub-browse-files
+                   (make-emacsvox-epub :base "OPS/" :title label
+                                       :html (list (concat "OPS/" label ".xhtml"))))))
+              (should-not (equal (car files) (cadr files)))
+              (with-temp-buffer
+                (insert-file-contents (cadr files))
+                (should (string-search "Apple.xhtml" (buffer-string)))
+                (should-not (string-search "Melon" (buffer-string))))
+              (dolist (target (list two one))
+                (with-current-buffer target (run-hooks 'eww-after-render-hook)))
+              (should (equal '("Apple" "Melon") read))
+              (should-not (cl-some #'file-exists-p files)))
+          (dolist (buffer (list one two))
+            (when (buffer-live-p buffer) (kill-buffer buffer))))))))
+
+(ert-deftest emacsvox-epub-other-browser-can-open-the-handed-off-file ()
+  "A separate browser can still read the page when the command returns."
+  (ert-with-temp-directory directory
+    (dolist (replace '(nil t))
+      (let* ((browse-url-temp-dir directory)
+             (emacsvox-eww-post-hook '(ignore))
+             (book (make-emacsvox-epub :base "OPS/" :html '("Pear.xhtml")))
+             (kill-emacs-hook nil) file)
+        (unwind-protect
+            (cl-letf (((symbol-function 'browse-url-of-file)
+                       (lambda (path) (setq file path))))
+              (emacsvox-epub-browse-files book)
+              (should (equal emacsvox-eww-post-hook '(ignore)))
+              (with-temp-buffer
+                (insert-file-contents file)
+                (should (string-search "Pear.xhtml" (buffer-string))))
+              (when replace
+                (rename-file file (expand-file-name "old.html" directory))
+                (with-temp-file file (insert "New document"))))
+          (run-hooks 'kill-emacs-hook))
+        (should-not kill-emacs-hook)
+        (if replace
+            (with-temp-buffer
+              (insert-file-contents file)
+              (should (equal "New document" (buffer-string))))
+          (should-not (file-exists-p file)))))))
 
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here

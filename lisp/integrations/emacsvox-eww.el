@@ -1236,6 +1236,23 @@ or when the waiting buffer is killed."
         (add-hook 'eww-after-render-hook prepare -10 t)
         t))))
 
+(defun emacsvox-eww--hand-off-file (file)
+  "Give an external browser a minute to open generated FILE.
+Remove the original file sooner if Emacs exits.  Leave any replacement alone."
+  (let ((original (file-attributes file)) cleanup timer)
+    (setq cleanup
+          (lambda ()
+            (remove-hook 'kill-emacs-hook cleanup)
+            (cancel-timer timer)
+            (when-let* (original (current (file-attributes file))
+                        ((equal (file-attribute-file-identifier original)
+                                (file-attribute-file-identifier current)))
+                        ((equal (file-attribute-modification-time original)
+                                (file-attribute-modification-time current))))
+              (delete-file file))))
+    (setq timer (run-at-time 60 nil cleanup))
+    (add-hook 'kill-emacs-hook cleanup)))
+
 (defun emacsvox-eww--browse-with-reader (reader &optional file transient)
   "Open local FILE or browse this buffer, running READER only for its EWW page.
 For a TRANSIENT buffer release its generated HTML file after use."
@@ -1252,7 +1269,12 @@ For a TRANSIENT buffer release its generated HTML file after use."
             (when (and (emacsvox-eww--defer-reader
                         url reader (and transient browse-url-temp-file-name))
                        transient)
-              (setq browse-url-temp-file-name nil)))))
+              (setq browse-url-temp-file-name nil))))
+        (when (and transient (not file) browse-url-temp-file-name
+                   (memq reader emacsvox-eww-post-hook))
+          ;; The handler accepted the page without loading it into EWW.
+          (emacsvox-eww--hand-off-file browse-url-temp-file-name)
+          (setq browse-url-temp-file-name nil)))
     (remove-hook 'emacsvox-eww-post-hook reader)
     (when (and transient browse-url-temp-file-name)
       (browse-url-delete-temp-file))))
