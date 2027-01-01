@@ -48,18 +48,22 @@
 (require 'emacsvox-preamble)
 (require 'browse-url)
 
+(defun emacsvox-xslt--xpath-literal (value)
+  "Represent VALUE as one string in an XPath 1.0 expression."
+  (cond
+   ((not (string-search "'" value)) (concat "'" value "'"))
+   ((not (string-search "\"" value)) (concat "\"" value "\""))
+   (t (concat "concat('" (string-replace "'" "',\"'\",'" value) "')"))))
+
+(defun emacsvox-xslt--string-param (name value)
+  "Pass VALUE to xsltproc as a literal string parameter called NAME."
+  (cons name (shell-quote-argument (emacsvox-xslt--xpath-literal value))))
+
 (defun emacsvox-xslt-params-from-xpath (path base)
   "Return params suitable for passing to  emacsvox-xslt-region"
-  (list
-   (cons "path"
-         (format "\"'%s'\""
-                 (shell-quote-argument path)))
-   (cons "locator"
-         (format "'%s'"
-                 path))
-   (cons "base"
-         (format "\"'%s'\""
-                 base))))
+  (list (emacsvox-xslt--string-param "path" path)
+        (cons "locator" (shell-quote-argument path))
+        (emacsvox-xslt--string-param "base" (or base ""))))
 
 (defun emacsvox-xslt-read ()
   "Read XSLT transformation name from minibuffer."
@@ -377,7 +381,7 @@ Read the local preview before its temporary file goes away."
     (ems--read-url)
     current-prefix-arg))
   (let ((result (emacsvox-xslt-xml-url
-                 style url (list (cons "base" (format "\"'%s'\"" url)))))
+                 style url (list (emacsvox-xslt--string-param "base" url))))
         (speak (called-interactively-p 'interactive)))
     (unwind-protect
         (with-current-buffer result

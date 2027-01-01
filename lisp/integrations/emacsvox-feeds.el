@@ -241,7 +241,7 @@ If SPEAK is non-nil, read the rendered feed."
       (decode-coding-region (point-min) (point-max) 'utf-8)
       (emacsvox-xslt-region
        style (point-min) (point-max)
-       (list (cons "base" (format "\"'%s'\"" feed-url))) 'no-comment)
+       (list (emacsvox-xslt--string-param "base" feed-url)) 'no-comment)
       ;; A failed converter can leave an empty buffer after reporting
       ;; its error.  Do not open a blank page as a successful feed.
       (unless (save-excursion

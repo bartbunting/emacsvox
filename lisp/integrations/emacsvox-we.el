@@ -304,8 +304,8 @@ Each filter is a list of the form
     (called-interactively-p 'interactive)))
   (let ((filter
          (format
-          "//a[contains(@href,\"%s\")]"
-          pattern)))
+          "//a[contains(@href,%s)]"
+          (emacsvox-xslt--xpath-literal pattern))))
     (emacsvox-we-xslt-filter filter url speak)))
 
 (defun emacsvox-we-extract-nested-table (index   url &optional speak)
@@ -418,8 +418,8 @@ Tables are specified by their position in the list
     (ems--read-url)
     (or (called-interactively-p 'interactive) current-prefix-arg)))
   (emacsvox-we-xslt-filter
-   (format "(/descendant::table[contains(., \"%s\")])[last()]"
-           match)
+   (format "(/descendant::table[contains(., %s)])[last()]"
+           (emacsvox-xslt--xpath-literal match))
    url
    (or (called-interactively-p 'interactive)
        speak)))
@@ -437,7 +437,8 @@ Tables are specified by containing  match pattern
   (let ((filter
          (mapconcat
           #'(lambda  (i)
-              (format "((/descendant::table[contains(.,\"%s\")])[last()])" i))
+              (format "((/descendant::table[contains(.,%s)])[last()])"
+                      (emacsvox-xslt--xpath-literal i)))
           match-list
           " | ")))
     (emacsvox-we-xslt-filter
@@ -533,7 +534,7 @@ buffer. Interactive use provides list of class values as completion."
                      emacsvox-we-buffer-class-cache)
     (ems--read-url)
     (or (called-interactively-p 'interactive) current-prefix-arg)))
-  (let ((filter (format "//*[contains(@class,\"%s\")]" class)))
+  (let ((filter (format "//*[contains(@class,%s)]" (emacsvox-xslt--xpath-literal class))))
     (emacsvox-we-xslt-filter filter
                              url
                              (or (called-interactively-p 'interactive)
@@ -557,7 +558,7 @@ buffer. Interactive use provides list of role values as completion."
                      emacsvox-we-buffer-role-cache)
     (ems--read-url)
     (or (called-interactively-p 'interactive) current-prefix-arg)))
-  (let ((filter (format "//*[contains(@role,\"%s\")]" role)))
+  (let ((filter (format "//*[contains(@role,%s)]" (emacsvox-xslt--xpath-literal role))))
     (emacsvox-we-xslt-filter filter
                              url
                              (or (called-interactively-p 'interactive)
@@ -573,7 +574,7 @@ buffer. Interactive use provides list of class values as completion."
                      emacsvox-we-buffer-class-cache)
     (ems--read-url)
     current-prefix-arg))
-  (let ((filter (format "//*[contains(@class,\"%s\")]" class)))
+  (let ((filter (format "//*[contains(@class,%s)]" (emacsvox-xslt--xpath-literal class))))
     (emacsvox-we-xslt-junk filter
                            url
                            (or (called-interactively-p 'interactive)
@@ -630,7 +631,7 @@ values as completion. "
   (let ((filter
          (mapconcat
           #'(lambda  (c)
-              (format "(@class=\"%s\")" c))
+              (format "(@class=%s)" (emacsvox-xslt--xpath-literal c)))
           classes
           " or ")))
     (emacsvox-we-xslt-filter
@@ -652,7 +653,7 @@ values as completion. "
   (let ((filter
          (mapconcat
           #'(lambda  (c)
-              (format "(@class=\"%s\")" c))
+              (format "(@class=%s)" (emacsvox-xslt--xpath-literal c)))
           classes
           " or ")))
     (emacsvox-we-xslt-junk
@@ -672,8 +673,7 @@ completion."
     (or (called-interactively-p 'interactive) current-prefix-arg))
    current-prefix-arg)
   (emacsvox-we-xslt-filter
-   (format "//*[@id=\"%s\"]"
-           id)
+   (format "//*[@id=%s]" (emacsvox-xslt--xpath-literal id))
    url
    speak))
 (defun emacsvox-we-extract-by-id-list(ids   url &optional speak)
@@ -688,7 +688,7 @@ separate buffer. Interactive use provides list of id values as completion. "
   (let ((filter
          (mapconcat
           #'(lambda  (c)
-              (format "(@id=\"%s\")" c))
+              (format "(@id=%s)" (emacsvox-xslt--xpath-literal c)))
           ids
           " or ")))
     (emacsvox-we-xslt-filter
@@ -783,7 +783,7 @@ specifies the page to extract contents  from."
     (ems--read-url)
     current-prefix-arg))
   (emacsvox-we-xslt-filter
-   (format "//*[contains(@style,  \"%s\")]" style)
+   (format "//*[contains(@style,%s)]" (emacsvox-xslt--xpath-literal style))
    url
    (or (called-interactively-p 'interactive) speak)))
 
@@ -887,7 +887,7 @@ used as well."
       (setq emacsvox-we-recent-class-filter
             emacsvox-we-class-filter))
     (emacsvox-we-xslt-filter
-     (format "//*[@class=\"%s\"]"emacsvox-we-class-filter)
+     (format "//*[@class=%s]" (emacsvox-xslt--xpath-literal emacsvox-we-class-filter))
      (or redirect url)
      'speak)))
 

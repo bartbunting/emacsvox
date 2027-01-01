@@ -115,5 +115,34 @@
               (should-not emacsvox-eww-post-hook))
           (dolist (page pages) (when (buffer-live-p page) (kill-buffer page))))))))
 
+(ert-deftest emacsvox-we-quoted-filters-preserve-values-and-match-the-right-node ()
+  "Evaluate XPath once and keep the displayed query and base address literal."
+  (skip-unless (and emacsvox-xslt (executable-find emacsvox-xslt)))
+  (ert-with-temp-directory directory
+    (let* ((style (expand-file-name "Fruit's style.xsl" directory))
+           (base "https://example.invalid/d'Anjou?price=$5&unit=box")
+           (html (concat "<html><body><table><tr><td>Other</td></tr></table>"
+                         "<table id='red&apos;s&quot;box'><tr><td>Sue's \"Melon\"</td></tr></table>"
+                         "</body></html>"))
+           (query "//table[@id='unknown' or contains(@id,\"box\")]"))
+      (with-temp-file style
+        (insert "<xsl:stylesheet version='1.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>"
+                "<xsl:output method='text'/>"
+                "<xsl:param name='locator'/><xsl:param name='path'/><xsl:param name='base'/>"
+                "<xsl:template match='/'><xsl:value-of select='$locator'/>|"
+                "<xsl:value-of select='$path'/>|<xsl:value-of select='$base'/>"
+                "</xsl:template></xsl:stylesheet>"))
+      (cl-labels ((filter-page (xpath url &optional _speak)
+                    (with-temp-buffer
+                      (insert html)
+                      (emacsvox-xslt-region
+                       style (point-min) (point-max)
+                       (emacsvox-xslt-params-from-xpath xpath url) t)
+                      (should (equal (buffer-string) (concat "Sue's \"Melon\"|" xpath "|" base))))))
+        (filter-page query base)
+        (cl-letf (((symbol-function 'emacsvox-we-xslt-filter) #'filter-page))
+          (emacsvox-we-extract-by-id "red's\"box" base)
+          (emacsvox-we-extract-table-by-match "Sue's \"Melon\"" base))))))
+
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here

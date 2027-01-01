@@ -1245,7 +1245,7 @@ Make sure it's downloaded and unpacked first."
      emacsvox-we-xsl-filter
      url
      (emacsvox-xslt-params-from-xpath
-      (format "//*[@id=\"%s\"]" id) url)
+      (format "//*[@id=%s]" (emacsvox-xslt--xpath-literal id)) url)
      'no-comment)))
 
 (declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
@@ -1277,8 +1277,8 @@ Make sure it's downloaded and unpacked first."
            (emacsvox-xslt-get "dtb-page-range.xsl")
            (substring url 7)
            (list
-            (cons "start" (format "'%s'" start))
-            (cons "end" (format "'%s'" end))))))
+            (emacsvox-xslt--string-param "start" start)
+            (emacsvox-xslt--string-param "end" end)))))
     (emacsvox-bookshare--browse-extract result)))
 
 (defun emacsvox-bookshare-view (directory)
