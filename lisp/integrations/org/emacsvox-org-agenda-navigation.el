@@ -197,14 +197,40 @@ Keep the buffer and its revision for comparing consecutive pages."
       'org-agenda-entry 'focus-entered 'agenda-opened)
      'navigation 'open-object)))
 
-(defun emacsvox-org--agenda-closed (target)
-  "Read the buffer selected after interactive TARGET closes the agenda."
-  (when (ems-interactive-p target)
-    (emacsvox-org--submit-text
-     (emacsvox-org--buffer-summary)
-     (emacsvox-org--feedback-facts
-      'org-agenda-entry 'state-changed 'agenda-closed)
-     'state-change 'close-object)))
+(defun emacsvox-org--agenda-closed (target original arguments)
+  "Read the result of TARGET after running ORIGINAL with ARGUMENTS.
+A sticky agenda may stay current behind the selected window.  Quitting
+column view leaves the agenda on screen, as can a refused close."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((agenda (current-buffer))
+           (columns (bound-and-true-p org-agenda-columns-active))
+           (outer emacsvox--message-presenter)
+           reminder
+           (emacsvox--message-presenter
+            (if (not columns) outer
+              (lambda (args result)
+                ;; Org gives the same reminder even if no column was edited.
+                (if (and (eq (current-buffer) agenda) (stringp (car args))
+                         (string-prefix-p "Modification not yet reflected in Agenda" (car args)))
+                    (progn
+                      (when (and emacsvox-speak-messages (not inhibit-message))
+                        (setq reminder ", use r to refresh"))
+                      t)
+                  (and outer (funcall outer args result)))))))
+      (prog1 (apply original arguments)
+        (with-current-buffer (window-buffer)
+          (cond
+           ((not (eq agenda (current-buffer)))
+            (emacsvox-org--submit-text
+             (emacsvox-org--buffer-summary)
+             (emacsvox-org--feedback-facts 'org-agenda-entry 'state-changed 'agenda-closed)
+             'state-change 'close-object))
+           ((and columns (not (bound-and-true-p org-agenda-columns-active)))
+            (emacsvox-org--submit-text
+             (concat (emacsvox-org--line-content) reminder)
+             (emacsvox-org--feedback-facts 'org-agenda-entry 'state-changed 'column-view-changed)
+             'state-change 'off))))))))
 
 (defun emacsvox--advice-org-cycle-agenda-files-around
     (original &rest arguments)

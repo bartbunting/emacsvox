@@ -747,7 +747,6 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-agenda-next-date-line org-agenda-previous-date-line
     org-agenda-end-of-line org-agenda-recenter
     org-agenda-goto-mouse org-agenda-goto-today
-    org-agenda-quit org-agenda-exit org-agenda-Quit
     org-agenda-goto org-agenda-switch-to
     org-agenda-open-link org-agenda-clock-goto
     org-agenda-tree-to-indirect-buffer org-agenda-goto-calendar
@@ -813,6 +812,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (defconst emacsvox-test--org-agenda-line-around-targets
   '(org-agenda-todo org-agenda-todo-nextset org-agenda-todo-previousset
+    org-agenda-quit org-agenda-exit org-agenda-Quit
     org-agenda-priority org-agenda-priority-up org-agenda-priority-down
     org-agenda-do-date-earlier org-agenda-do-date-later
     org-agenda-date-earlier org-agenda-date-later org-agenda-date-prompt
@@ -2652,6 +2652,74 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
      (concat "#+TITLE: Mango Green Book\n* TODO Apples\n* Projects\n"
              "** [[https://example.org/][Instructions]] [1/3]\n"
              "*** Mango Muted " (make-string 99 ?a) " Tail\n**** TODO Bananas\n"))))
+
+(ert-deftest emacsvox-org-agenda-quit-reads-the-displayed-buffer ()
+  "Respect the visible window, protected title and mutes after burying an agenda."
+  (dolist (style '(current-window other-window))
+    (dolist (case '(close sticky restore exit))
+      (ert-info ((format "Agenda %s %s" style case))
+        (emacsvox-test--org-with-tasks
+         nil
+         (lambda (source)
+           (let ((org-agenda-window-setup style)
+                 (org-agenda-restore-windows-after-quit (eq case 'restore))
+                 (org-agenda-sticky (eq case 'sticky))
+                 (org-agenda-new-buffers nil)
+                 (emacsvox-speak-messages t)
+                 (original (selected-window))
+                 (command (if (eq case 'exit) #'org-agenda-exit #'org-agenda-quit)))
+             (rename-buffer (concat "Orchard " (propertize "Mint" 'personality 'inaudible)) t)
+             (setq-local voice-lock-mode t frame-title-format nil
+                         header-line-format (concat (propertize "Orchard" 'secret t) " Mint"))
+             (org-todo-list)
+             (let ((agenda (current-buffer)))
+               (unwind-protect
+                   (progn
+                     (when (eq case 'exit) (org-agenda-columns))
+                     (let ((out (emacsvox-test--command-output command)))
+                       (should (eq original (selected-window)))
+                       (should (eq source (window-buffer)))
+                       (should (eq (buffer-live-p agenda) (eq case 'sticky)))
+                       (should (length= (cadr out) 1))
+                       (should (string-search "/close-object." (car out)))
+                       (should-not (string-search "Mint" (car out)))
+                       (emacsvox-test--check-live-only out "Orchard")))
+                 (when (buffer-live-p agenda) (kill-buffer agenda)))))))))))
+
+(ert-deftest emacsvox-org-agenda-quit-column-view-or-refused-close ()
+  "Leaving column view reads the row.  A refused close gives no success cue."
+  (dolist (command '(org-agenda-quit org-agenda-Quit))
+    (emacsvox-test--org-with-tasks
+     nil
+     (lambda (source)
+       (let ((org-agenda-restore-windows-after-quit nil)
+             (org-agenda-prefix-format '((todo . " ")))
+             (inhibit-message nil)
+             (emacsvox-speak-messages (eq command 'org-agenda-quit)))
+         (search-forward "Apples")
+         (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+         (org-todo-list)
+         (goto-char (point-min))
+         (search-forward "Apples")
+         (beginning-of-line)
+         (let ((agenda (current-buffer)))
+           (org-agenda-columns)
+           (should org-agenda-columns-active)
+           (let ((out (emacsvox-test--command-output command)))
+             (should (eq agenda (window-buffer)))
+             (should-not org-agenda-columns-active)
+             (should (length= (cadr out) 1))
+             (should (string-search "/off." (car out)))
+             (should-not (string-search "/close-object." (car out)))
+             (should (eq (and (string-search "to refresh" (car out)) t)
+                         emacsvox-speak-messages))
+             (emacsvox-test--check-live-only out "Apples"))
+           (let* ((kill-buffer-query-functions (list (lambda () nil)))
+                  (out (emacsvox-test--command-output command)))
+             (should (eq agenda (window-buffer)))
+             (should (buffer-live-p source))
+             (should-not (cadr out))
+             (should-not (string-search "/close-object." (car out))))))))))
 
 (ert-deftest emacsvox-org-agenda-preview-selected-window ()
   "Use the entry at point even when the source reuses the selected window."

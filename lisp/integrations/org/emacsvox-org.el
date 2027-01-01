@@ -671,7 +671,7 @@ Before doing so, re-align the table if necessary."
   org-agenda-goto-mouse
   org-agenda-goto-today)
 
-(emacsvox-org--advise :after emacsvox-org--agenda-closed
+(emacsvox-org--advise :around emacsvox-org--agenda-closed
   org-agenda-quit org-agenda-exit org-agenda-Quit)
 
 (emacsvox-org--advise :after emacsvox-org--agenda-opened
