@@ -5316,7 +5316,7 @@ presently defined.
 
  -- Command: emacsvox-url-template-save (file)
 
-     Save url templates.
+     Save URL templates to FILE, preserving open drafts and newer files.
 
      (fn FILE)
 
@@ -7894,7 +7894,7 @@ Implements the Google Maps API
 
  -- Command: gmaps-locations-save
 
-     Save GMaps Locations.
+     Save GMaps locations unless the file has unsaved edits or changed on disk.
 
 2.486.1.7 gmaps-mode
 ....................

@@ -27197,7 +27197,7 @@ Add book under point to wishlist.
 @findex emacsvox-url-template-save
 
 @format
-Save url templates.
+Save URL templates to FILE, preserving open drafts and newer files.
 
 (fn FILE)
 @end format
@@ -30666,7 +30666,7 @@ Load saved GMaps locations.
 @findex gmaps-locations-save
 
 @format
-Save GMaps Locations.
+Save GMaps locations unless the file has unsaved edits or changed on disk.
 @end format
 @end deffn
 
