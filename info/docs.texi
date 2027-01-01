@@ -10784,7 +10784,7 @@ Toggle output to being just on the right.
 @findex emacsvox-empv-yt-after
 
 @format
-Youtube Search  from calendar --- add after:date-at-point..
+Search YouTube for videos after the date at point in Calendar.
 @end format
 @end deffn
 
@@ -10793,7 +10793,7 @@ Youtube Search  from calendar --- add after:date-at-point..
 @findex emacsvox-empv-yt-before
 
 @format
-Youtube Search  from calendar --- add before:date-at-point..
+Search YouTube for videos before the date at point in Calendar.
 @end format
 @end deffn
 
@@ -22491,8 +22491,8 @@ Time in brief
 @findex emacsvox-speak-date-as-seconds
 
 @format
-Read time value as a human-readable string, return seconds.
-Seconds value is also placed in the kill-ring.
+Return TIME in seconds since the Unix epoch and copy the value.
+Enter a date and optional time.  A date alone means local midnight.
 
 (fn TIME)
 @end format
@@ -22521,7 +22521,7 @@ See documentation for command run-at-time for details on time-spec.
 @findex emacsvox-speak-microseconds-since-epoch
 
 @format
-Speaks time value specified as microseconds  since epoch.
+Read the date and time MS microseconds after the Unix epoch.
 
 (fn MS)
 @end format
@@ -22532,7 +22532,7 @@ Speaks time value specified as microseconds  since epoch.
 @findex emacsvox-speak-milliseconds-since-epoch
 
 @format
-Speaks time value specified as milliseconds  since epoch..
+Read the date and time MS milliseconds after the Unix epoch.
 
 (fn MS)
 @end format
@@ -22543,7 +22543,7 @@ Speaks time value specified as milliseconds  since epoch..
 @findex emacsvox-speak-seconds-since-epoch
 
 @format
-Speaks time value specified as seconds  since epoch.
+Read the date and time SECONDS after the Unix epoch.
 
 (fn SECONDS)
 @end format
@@ -22561,9 +22561,8 @@ Speaks time value specified as seconds  since epoch.
 @format
 Speak the time on the main speech stream.
 The reading is also available via C-h N.
-Optional interactive prefix arg ‘C-u’invokes world clock.
-Timezone is specified using minibuffer completion.
-Second interactive prefix sets clock to new timezone.
+With one universal prefix, choose a time zone for this reading.
+With two, also set the time zone for Emacs.
 
 (fn &optional WORLD)
 @end format
@@ -22574,8 +22573,10 @@ Second interactive prefix sets clock to new timezone.
 @findex emacsvox-speak-world-clock
 
 @format
-Display current date and time  for specified zone.
-Optional second arg ‘set’ sets the TZ environment variable as well.
+Speak the current date, time and UTC offset in ZONE.
+Choose a file under ‘emacsvox-speak-zoneinfo-directory’ or supply
+a time zone rule from Lisp.  When SET is (16), as with two
+universal prefixes, also use ZONE as the time zone for Emacs.
 
 (fn ZONE &optional SET)
 @end format

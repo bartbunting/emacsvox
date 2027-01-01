@@ -1197,8 +1197,8 @@ established order.
 
  -- Command: emacsvox-speak-date-as-seconds (time)
 
-     Read time value as a human-readable string, return seconds.
-     Seconds value is also placed in the kill-ring.
+     Return TIME in seconds since the Unix epoch and copy the value.
+     Enter a date and optional time.  A date alone means local midnight.
 
      (fn TIME)
 
@@ -1219,7 +1219,7 @@ established order.
 
  -- Command: emacsvox-speak-microseconds-since-epoch (ms)
 
-     Speaks time value specified as microseconds  since epoch.
+     Read the date and time MS microseconds after the Unix epoch.
 
      (fn MS)
 
@@ -1228,7 +1228,7 @@ established order.
 
  -- Command: emacsvox-speak-milliseconds-since-epoch (ms)
 
-     Speaks time value specified as milliseconds  since epoch..
+     Read the date and time MS milliseconds after the Unix epoch.
 
      (fn MS)
 
@@ -1237,7 +1237,7 @@ established order.
 
  -- Command: emacsvox-speak-seconds-since-epoch (seconds)
 
-     Speaks time value specified as seconds  since epoch.
+     Read the date and time SECONDS after the Unix epoch.
 
      (fn SECONDS)
 
@@ -1249,9 +1249,8 @@ established order.
 
      Speak the time on the main speech stream.
      The reading is also available via C-h N.
-     Optional interactive prefix arg ‘C-u’invokes world clock.
-     Timezone is specified using minibuffer completion.
-     Second interactive prefix sets clock to new timezone.
+     With one universal prefix, choose a time zone for this reading.
+     With two, also set the time zone for Emacs.
 
      (fn &optional WORLD)
 
@@ -1260,8 +1259,10 @@ established order.
 
  -- Command: emacsvox-speak-world-clock (zone &optional set)
 
-     Display current date and time  for specified zone.
-     Optional second arg ‘set’ sets the TZ environment variable as well.
+     Speak the current date, time and UTC offset in ZONE.
+     Choose a file under ‘emacsvox-speak-zoneinfo-directory’ or supply
+     a time zone rule from Lisp.  When SET is (16), as with two
+     universal prefixes, also use ZONE as the time zone for Emacs.
 
      (fn ZONE &optional SET)
 

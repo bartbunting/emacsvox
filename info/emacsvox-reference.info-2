@@ -1058,14 +1058,14 @@ select few for interactive use.
 
  -- Command: emacsvox-empv-yt-after
 
-     Youtube Search  from calendar -- add after:date-at-point..
+     Search YouTube for videos after the date at point in Calendar.
 
 2.148.4.27 emacsvox-empv-yt-before
 ..................................
 
  -- Command: emacsvox-empv-yt-before
 
-     Youtube Search  from calendar -- add before:date-at-point..
+     Search YouTube for videos before the date at point in Calendar.
 
 2.148.4.28 emacsvox-empv-yt-search
 ..................................

@@ -6079,9 +6079,9 @@ Function Index
 * emacsvox-speak-word-interactively:     emacsvox-speak.     (line  391)
 * emacsvox-speak-word-interactively <1>: emacsvox-speak.     (line  392)
 * emacsvox-speak-world-clock:            emacsvox-speak-time.
-                                                             (line  101)
+                                                             (line  100)
 * emacsvox-speak-world-clock <1>:        emacsvox-speak-time.
-                                                             (line  102)
+                                                             (line  101)
 * emacsvox-speech-status:                emacsvox-speech-status.
                                                              (line   17)
 * emacsvox-speech-status <1>:            emacsvox-speech-status.
