@@ -94,8 +94,8 @@ a rewrite rule even if one is already defined."
            (cl-first emacsvox-we-url-rewrite-rule)
            (cl-second emacsvox-we-url-rewrite-rule)
            url))
-    (emacsvox-icon 'select-object)
-    (browse-url (or redirect url))))
+    (prog1 (browse-url (or redirect url))
+      (emacsvox-icon 'select-object))))
 
 ;;;  url expand and execute
 (defvar emacsvox-we-url-executor nil
@@ -110,29 +110,30 @@ a rewrite rule even if one is already defined."
   (emacsvox-eww-browser-check)
   (let ((url (funcall emacsvox-eww-url-at-point)))
     (unless url (error "Not on a link."))
-    (emacsvox-icon 'button)
-    (cond
-     ((functionp emacsvox-we-url-executor)
-      (if (and prefix (not (eq (cdr (func-arity emacsvox-we-url-executor)) 1)))
-          (funcall emacsvox-we-url-executor url prefix)
-        (funcall emacsvox-we-url-executor url)))
-     ((string-match "reddit" url)       ; use reddit url template
-      (emacsvox-url-template-open
-       (emacsvox-url-template-get "Reddit At Point")))
-     ((string-match "wikipedia" url) ; Use wikipedia url template
-      (emacsvox-url-template-open
-       (emacsvox-url-template-get "Wikipedia At Point")))
-     (t
-      (setq emacsvox-we-url-executor
-            (intern
-             (completing-read
-              "Executor function: "
-              obarray 'fboundp t
-              "emacsvox-" nil)))
-      (if (functionp emacsvox-we-url-executor)
-          (funcall emacsvox-we-url-executor url)
-        (error "Invalid executor %s"
-               emacsvox-we-url-executor))))))
+    (prog1
+        (cond
+         ((functionp emacsvox-we-url-executor)
+          (if (and prefix (not (eq (cdr (func-arity emacsvox-we-url-executor)) 1)))
+              (funcall emacsvox-we-url-executor url prefix)
+            (funcall emacsvox-we-url-executor url)))
+         ((string-match "reddit" url)       ; use reddit url template
+          (emacsvox-url-template-open
+           (emacsvox-url-template-get "Reddit At Point")))
+         ((string-match "wikipedia" url) ; Use wikipedia url template
+          (emacsvox-url-template-open
+           (emacsvox-url-template-get "Wikipedia At Point")))
+         (t
+          (setq emacsvox-we-url-executor
+                (intern
+                 (completing-read
+                  "Executor function: "
+                  obarray 'fboundp t
+                  "emacsvox-" nil)))
+          (if (functionp emacsvox-we-url-executor)
+              (funcall emacsvox-we-url-executor url)
+            (error "Invalid executor %s"
+                   emacsvox-we-url-executor))))
+      (emacsvox-icon 'button))))
 
 ;;;  applying XSL transforms before displaying
 (define-prefix-command 'emacsvox-we-xsl-map)

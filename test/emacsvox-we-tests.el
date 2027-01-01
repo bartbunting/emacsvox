@@ -201,5 +201,36 @@
                        (emacsvox-test--command-output #'emacsvox-speak-current-window) term))))
                 (should-not emacsvox-eww-post-hook)))))))))
 
+(ert-deftest emacsvox-we-link-cues-follow-a-successful-handler ()
+  "A cancelled executor and a failed browser must not signal a completed action."
+  (require 'emacsvox-eww)
+  (with-temp-buffer
+    (let ((eww-mode-hook nil) (emacsvox-speak-messages nil))
+      (eww-mode)
+      (let ((inhibit-read-only t))
+        (insert (propertize "Link" 'shr-url "https://example.invalid/a")))
+      (goto-char (point-min))
+      (setq-local emacsvox-we-url-rewrite-rule '("/a$" "/b"))
+      (pcase-dolist (`(,key ,ending ,cue) '(("e e" "a" button) ("e ]" "b" select-object)))
+        (dolist (outcome '(success error quit))
+          (let* (events
+                 (target (concat "https://example.invalid/" ending))
+                 (handler (lambda (url &rest _)
+                            (push url events)
+                            (pcase outcome
+                              ('error (error "Handler failed"))
+                              ('quit (signal 'quit nil))
+                              (_ 'opened)))))
+            (setq-local emacsvox-we-url-executor handler)
+            (cl-letf (((symbol-function 'browse-url) handler)
+                      ((symbol-function 'emacsvox-icon)
+                       (lambda (icon &rest _) (push icon events))))
+              (should (eq (condition-case err
+                              (call-interactively (key-binding (kbd key)))
+                            ((error quit) (car err)))
+                          (if (eq outcome 'success) 'opened outcome)))
+              (should (equal (nreverse events)
+                             (if (eq outcome 'success) (list target cue) (list target)))))))))))
+
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here
