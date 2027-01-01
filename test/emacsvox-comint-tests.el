@@ -1286,6 +1286,96 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
               'filter-result))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
+(defun emacsvox-test--wait-for-shell-question ()
+  "Wait for Shell to finish presenting or discarding a pending question."
+  (should emacsvox-comint--question-timer)
+  (let ((limit (+ (float-time) 2)))
+    (while (and emacsvox-comint--question-timer (< (float-time) limit))
+      (accept-process-output nil 0.025)))
+  (should-not emacsvox-comint--question-timer))
+
+(ert-deftest emacsvox-shell-questions-without-newlines ()
+  "Read one waiting question before the answer, with current speech marks."
+  (dolist (emacsvox-comint--pending-string-limit '(8192 3))
+    (emacsvox-test--with-comint-output
+     'shell-mode nil
+     (lambda ()
+       (let* ((process (get-buffer-process (current-buffer)))
+              (emacsvox-comint-autospeak t)
+              (emacsvox-comint-output-monitor nil)
+              (out (emacsvox-test--command-output
+                    (lambda ()
+                      (interactive)
+                      (comint-output-filter process "Starting\nChoose ")
+                      (should-not emacsvox-comint--question-timer)
+                      (let ((start (marker-position (process-mark process))))
+                        (comint-output-filter process "Pears Mute: ")
+                        (overlay-put (make-overlay start (+ start 5)) 'secret t)
+                        (overlay-put (make-overlay (+ start 6) (+ start 10))
+                                     'personality 'inaudible))
+                      (emacsvox-test--wait-for-shell-question))))
+              (wire (car out)))
+         (should (length= (split-string wire "Choose") 2))
+         (should (< (string-search "Starting" wire) (string-search "Choose" wire)))
+         (should-not (string-search "Mute" wire))
+         (should-not (string-search "Draft" wire))
+         (emacsvox-test--check-live-only out "Pears")
+         (let ((next (car (emacsvox-test--command-output
+                           (lambda ()
+                             (interactive)
+                             (comint-output-filter process "Ready?")
+                             (emacsvox-test--wait-for-shell-question)
+                             (comint-output-filter process "\nDone\nTest $ "))))))
+           (should (length= (split-string next "Ready") 2))
+           (should (< (string-search "Ready" next) (string-search "Done" next)))
+           (should-not (string-match-p "Choose\\|Pears\\|Draft" next)))
+         (should-not emacsvox-comint--pending-start)
+         (should-not emacsvox-comint--pending-buffer))))))
+
+(ert-deftest emacsvox-shell-discard-obsolete-questions ()
+  "Respect input, focus, narrowing and output that arrives before the pause."
+  (dolist (case '(input focus monitor off narrowed changed newline continuation other))
+    (ert-info ((symbol-name case))
+      (emacsvox-test--with-comint-output
+       (if (eq case 'other) 'comint-mode 'shell-mode) nil
+       (lambda ()
+         (let* ((process (get-buffer-process (current-buffer)))
+                (emacsvox-comint-autospeak (not (eq case 'off)))
+                (emacsvox-comint-output-monitor (eq case 'monitor))
+                (out (emacsvox-test--command-output
+                      (lambda ()
+                        (interactive)
+                        (comint-output-filter process "Pick: ")
+                        (pcase case
+                          ((or 'off 'other) (should-not emacsvox-comint--question-timer))
+                          ('input
+                           (should emacsvox-comint--question-timer)
+                           (run-hooks 'pre-command-hook))
+                          ((or 'focus 'monitor)
+                           (save-window-excursion
+                             (let ((source (current-buffer)))
+                               (with-temp-buffer
+                                 (set-window-buffer (selected-window) (current-buffer))
+                                 (with-current-buffer source
+                                   (emacsvox-test--wait-for-shell-question))))))
+                          ('narrowed
+                           (save-restriction
+                             (narrow-to-region (process-mark process) (point-max))
+                             (emacsvox-test--wait-for-shell-question)))
+                          ('changed
+                           (goto-char (point-max)) (insert "typing")
+                           (emacsvox-test--wait-for-shell-question))
+                          ('newline (comint-output-filter process "\n"))
+                          ('continuation (comint-output-filter process "Peach\n"))))))
+                (wire (car out)))
+           (should-not emacsvox-comint--question-timer)
+           (if (memq case '(monitor newline continuation))
+               (should (length= (split-string wire "Pick") 2))
+             (should-not (string-search "Pick" wire)))
+           (when (eq case 'continuation)
+             (should (string-search "Peach" wire))
+             (should (length= (cadr out) 1)))))))))
+
 (ert-deftest emacsvox-comint-output-follows-the-selected-frame-between-commands ()
   "Keep delayed Shell speech with the visible frame and respect explicit origins."
   (require 'emacsvox-frame-speech)
@@ -1349,6 +1439,14 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                  (should (equal (destinations "Orange") (list desktop)))
                  (emacsvox-frame-speech-attach frame attached))
 
+               (comint-output-filter source "Pick: ")
+               (emacsvox-test--wait-for-shell-question)
+               (should (equal (destinations "Pick") (list attached)))
+               (comint-output-filter source "Ready?")
+               (emacsvox-frame-speech-detach frame)
+               (emacsvox-test--wait-for-shell-question)
+               (should-not (destinations "Ready"))
+               (emacsvox-frame-speech-attach frame attached)
                (comint-output-filter source "Olive")
                (emacsvox-frame-speech-detach frame)
                (emacsvox-comint--flush-pending-output)

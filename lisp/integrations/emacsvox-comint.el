@@ -131,11 +131,22 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
 (defvar-local emacsvox-comint--pending-origin nil
   "Speech connection that received the first part of the unfinished line.")
 
+(defvar-local emacsvox-comint--question-timer nil
+  "Timer waiting for more output after a possible Shell question.")
+
+(defun emacsvox-comint--cancel-question ()
+  "Cancel a delayed question without losing the rest of the line."
+  (when emacsvox-comint--question-timer
+    (cancel-timer emacsvox-comint--question-timer)
+    (setq emacsvox-comint--question-timer nil)
+    (remove-hook 'pre-command-hook #'emacsvox-comint--discard-interrupted-output t)))
+
 (defconst emacsvox-comint--pending-string-limit 8192
   "Maximum unfinished characters assembled with string concatenation.")
 
 (defun emacsvox-comint--clear-pending-output ()
   "Discard pending text and release its owned accumulator."
+  (emacsvox-comint--cancel-question)
   (let ((buffer emacsvox-comint--pending-buffer))
     (setq emacsvox-comint--pending-output ""
           emacsvox-comint--pending-buffer nil
@@ -520,6 +531,8 @@ the corresponding output is still in the buffer."
                            ((emacsvox-aural--marked-at-p pos) t))))
           (when mask
             (put-text-property from to 'emacsvox-aural--password-source mask text))
+          (when (emacsvox-aural-voice-inaudible-p (get-char-property pos 'personality))
+            (put-text-property from to 'personality 'inaudible text))
           (cond
            ((invisible-p pos)
             (put-text-property from to hidden t text))
@@ -590,11 +603,44 @@ from the process so that marks and voices survive."
                  (length name)))))
   partition)
 
+(defun emacsvox-comint--wait-for-question ()
+  "Read a likely Shell question once after a short pause in output."
+  (when-let* ((start emacsvox-comint--pending-start)
+              ((derived-mode-p 'shell-mode))
+              (buffer (current-buffer))
+              (process (get-buffer-process buffer))
+              (end (marker-position (process-mark process)))
+              ((<= (point-min) start end (point-max)))
+              ((= (+ start (emacsvox-comint--pending-size)) end))
+              ((save-excursion
+                 (goto-char end)
+                 (skip-chars-backward " \t" start)
+                 (and (> (point) start) (memq (char-before) '(?: ??))))))
+    (let ((tick (buffer-chars-modified-tick)) timer)
+      (setq timer
+            (run-at-time
+             0.2 nil
+             (lambda ()
+               (when (buffer-live-p buffer)
+                 (with-current-buffer buffer
+                   (when (eq timer emacsvox-comint--question-timer)
+                     (if (and (process-live-p process)
+                              (eq process (get-buffer-process buffer))
+                              (= end (process-mark process))
+                              (= tick (buffer-chars-modified-tick)))
+                         (emacsvox-comint--flush-pending-output)
+                       (emacsvox-comint--discard-interrupted-output)))))))
+            emacsvox-comint--question-timer timer)
+      (add-hook 'pre-command-hook #'emacsvox-comint--discard-interrupted-output nil t)
+      (add-hook 'kill-buffer-hook #'emacsvox-comint--clear-pending-output nil t)
+      (add-hook 'change-major-mode-hook #'emacsvox-comint--clear-pending-output nil t))))
+
 (defun emacsvox-comint--present-process-output (text raw-output &optional start)
   "Present normalized inserted TEXT corresponding to RAW-OUTPUT.
 START marks the new chunk in the process buffer.  Check earlier chunks
 only when a complete line or prompt is ready.  Carriage-return chunks
 replace pending progress output."
+  (emacsvox-comint--cancel-question)
   (let* ((replace (string-prefix-p "\r" raw-output))
          (begin (and start (not replace) emacsvox-comint--pending-start))
          (origin (or (and (featurep 'emacsvox-frame-speech)
@@ -641,6 +687,7 @@ replace pending progress output."
               (emacsvox-comint--read-output (substring output 0 (1+ newline)) previous)
               (emacsvox-comint--read-output (substring output (1+ newline))))
           (emacsvox-comint--read-output output previous)))
+      (emacsvox-comint--wait-for-question)
       (when prompt
         (emacsvox-comint--at-origin
          (and previous (< (length output) prefix-size) previous)
