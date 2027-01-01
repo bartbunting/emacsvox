@@ -312,7 +312,7 @@ Compare [[file:speech-audit-2.org::*Quotation depth][marked quotations]] with an
 options for [[file:speech-audit-2.org::*Changing a subject with pasted lines][pasted subject lines]] before changing how Message handles them.
 Listen to [[file:speech-audit-2.org::*Reading mu4e headers and messages][mu4e]] rows, [[file:speech-audit-2.org::*Marking a message from a linked view][marks]], [[file:speech-audit-2.org::*Moving in mu4e and folding threads][folds]], [[file:speech-audit-2.org::*Search results in mu4e][searches]] and [[file:speech-audit-2.org::*Drafts and resends in mu4e][drafts]].
 Check [[file:speech-audit-2.org::*Gmail searches from Gnus][Gnus mail searches]] with =gm-nnir= when a test account
-is available. Review multiline query handling first.
+is available. Try a quoted single-line search.
 
 ** Web pages, feeds, reading and libraries
 
@@ -320,6 +320,11 @@ Check rendered links, title versus content, page movement, failed
 retrieval, media markers and filtering. Check library searches,
 downloads, local files and reading marks. Use local pages and fixtures
 before any live service checks.
+
+Listen to [[file:speech-audit-2.org::*EWW page lists and saved pages][EWW lists and bookmarks]], [[file:speech-audit-2.org::*Form controls and links][form controls and links]] and
+[[file:speech-audit-2.org::*Reading marks in EWW][reading marks]]. Reopen the bookmark list after another session changes it.
+Try [[file:speech-audit-2.org::*Transforming a page or selection][page and selection previews]] with successful and failed conversions.
+Check [[file:speech-audit-2.org::*Opening pages and books without losing drafts][book pages and Calibre results]] with two books open.
 
 Listen to [[file:speech-audit-2.org::*Feed titles and saved subscriptions][feed titles and subscriptions]], [[file:speech-audit-2.org::*Feed requests and EWW history][feed reloads]], [[file:speech-audit-2.org::*Webspace lists][Webspace]] and [[file:speech-audit-2.org::*Nov chapter turns and links][Nov chapter changes]].
 Check Nov history and listen to [[file:speech-audit-2.org::*Copying links in Nov and Elpher][link copying in Nov and Elpher]].
@@ -329,7 +334,7 @@ disposable draft. Listen at both feed boundaries. Check real playback
 after the local [[file:speech-audit-2.org::*LibriVox playlist failures][LibriVox failure tests]]. Listen to the
 [[file:speech-audit-2.org::*LibriVox searches and playlists][results page and cache directory]].
 
-Recheck changes in =eww=, =shr=, =we=, =url-template=, =google=,
+Recheck changes in =we=, =url-template=, =google=,
 =bookshare=, =calibredb=, =feeds=, =elfeed=, =webspace=, =nov=,
 =elpher=, =librivox= and =newsticker=.
 

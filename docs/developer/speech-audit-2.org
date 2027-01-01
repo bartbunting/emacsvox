@@ -49,7 +49,8 @@ Start with [[*How to interpret hidden content][visible text and recorded feedbac
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Continue [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][group 3]] with EWW, SHR, web searches, libraries and feeds.
+1. Continue [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][group 3]] with page filters, web searches, libraries and feeds.
+   Listen to [[*EWW page lists and saved pages][EWW lists]], [[*Form controls and links][controls and links]], [[*Reading marks in EWW][reading marks]] and [[*Transforming a page or selection][XML previews]].
    Listen to [[*Reading mu4e headers and messages][mu4e]], [[*Marking a message from a linked view][marks]], [[*Moving in mu4e and folding threads][folding and scrolling]],
    [[*Search results in mu4e][searches]] and [[*Drafts and resends in mu4e][drafts]]. Check [[*Gmail searches from Gnus][Gnus mail searches]].
    Check [[*Changing a subject with pasted lines][pasted subject lines]] separately. Listen to [[*Editing a draft and its recipients][recipient edits]],
@@ -100,7 +101,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    and folding. In Message, cancel and warn if Delete Outside
    Region would remove selected text or a header. In mu4e,
    cancel a mark and warn if the displayed message is missing
-   from the linked list.
+   from the linked list. Reject line breaks and null characters
+   in Gmail queries. Stop web and XML previews and explain a
+   missing tool or failed transformation.
    Confirm new announcements, voices, tones, icons
    and rule fields outside that scope.
 2. Return to [[*Flashcard checks to finish][Org SRS]] and listen to [[*Orgalist in text and mail][Orgalist]] in drafts.
@@ -7400,6 +7403,90 @@ prompts.  (=d8cc83871=)
 
 * EWW and electronic books
 
+** EWW page lists and saved pages
+
+Closing a page could remove its row even after the page refused to
+close. Check the selected title, a cancelled close and closing the
+last page. The list reads the actual entry on both Emacs 30.2 and
+31, which use different table formats. (=0026f4dfb=)
+
+Choose a bookmark or a history entry. The destination title should
+come once the page is ready, including after a delay. Listen for
+the title once, without the first line competing with it. A visible
+marked title belongs only in live speech. Cancelling an addition or
+deleting a missing entry should give no success cue.
+(=d4bfdfeae=, =172351b8d=)
+
+Reopen the bookmark list before editing it after another session
+has saved a change. In disposable files on both versions, =C-k= and
+=C-y= could replace newer bookmarks with the stale list. Emacs
+30.2 could paste at a different position. On Emacs 31 a paste into
+an empty list could save the change and then report “No table found”.
+These commands still use EWW's own editing and saving behaviour.
+
+** Form controls and links
+
+On a local form, move between adjacent controls with =TAB=,
+=S-TAB=, =f= and =b=. Listen for the label and value or the
+checkbox state. A password stays private. Choosing the current
+radio option or cancelling a selection gives no change cue.
+Follow a link within a page and one to another page. Each should
+read its destination once. After a section jump on Emacs 30.2,
+structural navigation should still work. (=ef3f8ab41=, =64ef10438=)
+
+** Reading marks in EWW
+
+Opening the marks browser with =C-x r C-e= could replace a draft
+named =EWW Marks= and discard its undo history. The browser now
+reuses only its own unchanged list. Check the first button on entry,
+a marked word in the name and an empty list. These reading marks
+are separate from EWW bookmarks. (=22305f63b=)
+
+** Opening pages and books without losing drafts
+
+When EWW reused its default buffer, an unrelated draft named
+=*eww*= could disappear. This affected local marks, chapter lists
+and page filters. The new page now opens separately in this case.
+Following another link in the browser still reuses that page.
+(=4949501d3=)
+
+Reading an EPUB table of contents could close a buffer with the
+scratch name. A second pending chapter list could also replace the
+first book's HTML. Each conversion now has its own temporary
+buffer and file. EWW releases the file after rendering or closing.
+An external browser gets a minute to open it before cleanup.
+The tests used local files and a substitute browser handler.
+(=3b0d03de2=)
+
+Opening Calibre results could erase another buffer called
+=*Calibre Results*=. Like the reading marks browser, Calibre now
+reuses only its own unchanged list. Reopen the results, check the
+first row and use Return to open the selected book directory.
+(=10c4b1392=)
+
+** Transforming a page or selection
+
+An XML preview could close the original draft even when the
+conversion failed. Select part of a modified buffer and run
+=emacsvox-xslt-view-region=. Only the selected text should reach
+the converter. Check that point, mark, text, undo history and any
+file on disk stay intact. Keep a previous result open and try
+another preview with spaces and apostrophes in the filenames.
+(=a945b241c=, =37ec4a459=)
+
+Check a missing tool, a missing stylesheet, empty output and an
+error after partial output. A failure at any stage should stop the
+preview, explain why and leave the page alone. Complete two pending
+requests in reverse order and close a third before it renders. Each
+filter and reading action should stay with its page. The tests used
+local documents, a temporary copy of xsltproc and controlled failures.
+(=b69ca7b7f=, =ad39ba222=)
+
+At =4949501d3= all 238 graphical web and reading checks passed on
+Emacs 31 with source and current byte-code. Emacs 30.2 passed 237
+and skipped the comparison with native =dom-inner-text=. Check
+speech, cue timing and real external browser startup separately.
+
 ** Copying a link
 
 A missing link could replay an old kill. A Google result saved
@@ -8450,8 +8537,9 @@ inside the IMAP search. Gnus now quotes the expression before
 submitting it. Both Emacs versions passed the query through the
 Gnus parser and IMAP search code with a local substitute for
 the connection. Check a quoted phrase against a test account.
-Decide how to handle pasted line breaks and null characters
-before trying them with a service. (=291fd9fa1=)
+Pasting a carriage return, newline or null character now stops
+the search and asks for a single line before submission.
+(=291fd9fa1=, =2a0a50cfc=)
 
 ** Reading mu4e headers and messages
 

@@ -4,8 +4,8 @@
 
 * How much is left
 
-At =7fa4e9008=, 37 integration files still need command checks.
-Another 47 have specific follow-ups and 153 need listening, live
+At =4949501d3=, 37 integration files still need command checks.
+Another 44 have specific follow-ups and 156 need listening, live
 tools or checks after upgrades. These groups describe the next
 step for each file. Work on shared speech behaviour and settings
 can affect many packages at once.
@@ -82,17 +82,16 @@ answers and focus. Include Shell with Comint.
 
 ** [[file:speech-audit-priorities.org::*Mail, contacts and chat][Mail, contacts and chat]]
 
-Check pasted subject lines and multiline Gmail queries.
-Gmail search through Gnus needs a test account.
+Check pasted subject lines in Message.
 
-[[file:../../lisp/integrations/emacsvox-message.el][message]], [[file:../../lisp/integrations/gm-nnir.el][gm-nnir]].
+[[file:../../lisp/integrations/emacsvox-message.el][message]].
 
 ** [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][Web pages, feeds, reading and libraries]]
 
 Check transformed pages, history, delayed requests, idle updates,
 searches and local libraries.
 
-[[file:../../lisp/integrations/emacsvox-eww.el][eww]], [[file:../../lisp/integrations/emacsvox-shr.el][shr]], [[file:../../lisp/integrations/emacsvox-we.el][we]], [[file:../../lisp/integrations/emacsvox-url-template.el][url-template]], [[file:../../lisp/integrations/emacsvox-google.el][google]], [[file:../../lisp/integrations/emacsvox-websearch.el][websearch]], [[file:../../lisp/integrations/emacsvox-bookshare.el][bookshare]],
+[[file:../../lisp/integrations/emacsvox-we.el][we]], [[file:../../lisp/integrations/emacsvox-url-template.el][url-template]], [[file:../../lisp/integrations/emacsvox-google.el][google]], [[file:../../lisp/integrations/emacsvox-websearch.el][websearch]], [[file:../../lisp/integrations/emacsvox-bookshare.el][bookshare]],
 [[file:../../lisp/integrations/emacsvox-calibredb.el][calibredb]], [[file:../../lisp/integrations/emacsvox-feeds.el][feeds]], [[file:../../lisp/integrations/emacsvox-nov.el][nov]], [[file:../../lisp/integrations/emacsvox-webspace.el][webspace]].
 
 * Listening, live tools and checks after upgrades
@@ -193,16 +192,19 @@ Check Texinfo insertions, table edits, SES movement and formulas.
 
 Listen to article buttons, address choices, chat senders, nested
 quotations, draft edits, Rmail searches, summary rows, mu4e
-marks, folds and restored selections.
+marks, folds and restored selections. Try quoted Gmail searches
+from Gnus with a test account.
 
 [[file:../../lisp/integrations/emacsvox-gnus.el][gnus]], [[file:../../lisp/integrations/emacsvox-bbdb.el][bbdb]], [[file:../../lisp/integrations/emacsvox-eudc.el][eudc]], [[file:../../lisp/integrations/emacsvox-erc.el][erc]], [[file:../../lisp/integrations/emacsvox-supercite.el][supercite]], [[file:../../lisp/integrations/emacsvox-rmail.el][rmail]],
-[[file:../../lisp/integrations/emacsvox-mail-quotes.el][mail-quotes]], [[file:../../lisp/integrations/emacsvox-mu4e.el][mu4e]].
+[[file:../../lisp/integrations/emacsvox-mail-quotes.el][mail-quotes]], [[file:../../lisp/integrations/emacsvox-mu4e.el][mu4e]], [[file:../../lisp/integrations/gm-nnir.el][gm-nnir]].
 
 ** [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][Web pages, feeds, reading and libraries]]
 
-Listen at feed boundaries, follow links and check real playback.
+Listen to EWW lists, form controls, links and reading marks.
+Listen at feed boundaries and check real playback.
 Retest the Newsticker buffer guard after upgrades.
 
+[[file:../../lisp/integrations/emacsvox-eww.el][eww]], [[file:../../lisp/integrations/emacsvox-shr.el][shr]],
 [[file:../../lisp/integrations/emacsvox-elfeed.el][elfeed]], [[file:../../lisp/integrations/emacsvox-elpher.el][elpher]], [[file:../../lisp/integrations/emacsvox-newsticker.el][newsticker]], [[file:../../lisp/integrations/emacsvox-librivox.el][librivox]].
 
 ** [[file:speech-audit-priorities.org::*Errors, code navigation and debugging][Errors, code navigation and debugging]]
