@@ -9,17 +9,6 @@
                    (file-name-directory (or load-file-name buffer-file-name)))
  nil nil)
 
-(ert-deftest emacsvox-todo-lifecycle-feedback-is-target-aware ()
-  (let ((ems--interactive-fn-name 'todo-quit) events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'mode-line events))))
-      (emacsvox--advice-todo-save-after)
-      (emacsvox--advice-todo-quit-after))
-    (should
-     (equal (nreverse events) '(close-object mode-line)))))
-
 (defun emacsvox-todo-test--with-file (groups function)
   "Run FUNCTION in a private Todo file with categories and items in GROUPS."
   (let* ((todo-directory (file-name-as-directory (make-temp-file "emacsvox-todo" t)))
@@ -386,5 +375,28 @@
          (emacsvox-test--check-live-only out "Peach")
          (should (string-search "Limes" (car out)))
          (should (= 1 (length (cadr out)))))))))
+
+(ert-deftest emacsvox-todo-save-and-quit-confirm-changes-only ()
+  "Confirm a real write and window dismissal.  A no-op stays quiet."
+  (emacsvox-todo-test--with-file
+   '(("Orchard" "Apples" "Limes"))
+   (lambda ()
+     (let ((tasks (current-buffer)) (file buffer-file-name))
+       (should-not (cadr (emacsvox-test--command-output #'todo-save)))
+       (todo-item-done)
+       (should (buffer-modified-p))
+       (should (string-search "save-object" (car (emacsvox-test--command-output #'todo-save))))
+       (should-not (buffer-modified-p))
+       (with-temp-buffer
+         (insert-file-contents file)
+         (should (re-search-forward todo-done-string-start nil t)))
+       (should-not (cadr (emacsvox-test--command-output #'todo-save)))
+       (cl-letf (((symbol-function 'quit-window) #'ignore))
+         (should-not (cadr (emacsvox-test--command-output #'todo-quit))))
+       (should (eq tasks (window-buffer)))
+       (let ((out (emacsvox-test--command-output #'todo-quit)))
+         (should-not (eq tasks (window-buffer)))
+         (should (string-search "close-object" (car out)))
+         (should-not (string-search "save-object" (car out))))))))
 
 (provide 'emacsvox-todo-mode-tests)

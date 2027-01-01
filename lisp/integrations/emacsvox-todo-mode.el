@@ -331,19 +331,30 @@ plain names and may list the categories in a different order."
 (dolist (command (cons 'todo-display-sorted emacsvox-todo--moves))
   (advice-add command :around #'emacsvox-todo--navigate))
 
-(defun emacsvox--advice-todo-save-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'todo-save)
-    (emacsvox-icon 'save-object)))
+(defvar emacsvox--batch-save-observer)
+(declare-function emacsvox--present-save "emacsvox-advice-windows")
+(declare-function emacsvox--quit-window "emacsvox-advice-windows")
 
-(advice-add 'todo-save :after #'emacsvox--advice-todo-save-after)
+(defun emacsvox-todo--save (original &rest args)
+  "Confirm a write of this Todo buffer by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'todo-save))
+      (apply original args)
+    (let* ((source (current-buffer))
+           saved
+           (emacsvox--batch-save-observer
+            (lambda () (when (eq source (current-buffer)) (setq saved t)))))
+      (prog1 (apply original args)
+        (when saved (emacsvox--present-save))))))
 
-(defun emacsvox--advice-todo-quit-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'todo-quit)
-    (emacsvox-icon 'close-object) (emacsvox-speak-mode-line)))
+(advice-add 'todo-save :around #'emacsvox-todo--save)
 
-(advice-add 'todo-quit :after #'emacsvox--advice-todo-quit-after)
+(defun emacsvox-todo--quit (original &rest args)
+  "Confirm dismissal when ORIGINAL with ARGS leaves the Todo view."
+  (if (ems-interactive-p 'todo-quit)
+      (emacsvox--quit-window original args)
+    (apply original args)))
+
+(advice-add 'todo-quit :around #'emacsvox-todo--quit)
 
 (provide 'emacsvox-todo-mode)
 
