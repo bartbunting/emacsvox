@@ -189,20 +189,37 @@ and comments are stripped for display."
  'diary-view-entries :around #'emacsvox--advice-diary-view-entries-around
  '((name . emacsvox)))
 
+(defun emacsvox-calendar--buffer ()
+  "Return the buffer Calendar uses to display marks."
+  (if (fboundp 'calendar-get-buffer) (calendar-get-buffer) (get-buffer calendar-buffer)))
+
 (defun emacsvox--advice-calendar-mark-visible-date-after (date &rest _)
-  "Apply the Calendar mark personality to DATE."
-  (when (calendar-date-is-valid-p date)
-    (save-current-buffer
-      (set-buffer calendar-buffer)
-      (calendar-cursor-to-visible-date date)
-      (with-silent-modifications
-        (put-text-property (1- (point)) (1+ (point)) 'personality
-                           emacsvox-calendar-mark-personality)))))
+  "Apply the Calendar mark personality to DATE without moving point."
+  (when (and (calendar-date-is-valid-p date)
+             (fboundp 'emacsvox--refresh-overlay-property))
+    (with-current-buffer (emacsvox-calendar--buffer)
+      (save-excursion
+        (calendar-cursor-to-visible-date date)
+        ;; Use the same record as the face on the mark.  Unmarking can
+        ;; then restore the original voice even with a custom personality.
+        (emacsvox--refresh-overlay-property
+         (current-buffer) (1- (point)) (1+ (point))
+         'personality 'emacsvox--overlay-personality
+         (lambda (_) emacsvox-calendar-mark-personality))))))
 
 (advice-add
  'calendar-mark-visible-date :after
  #'emacsvox--advice-calendar-mark-visible-date-after
  '((name . emacsvox)))
+
+(defun emacsvox-calendar--clear-mark-voices (&rest _)
+  "Clear voices left by character marks and marks without a voiced face."
+  (when (fboundp 'emacsvox--mirror-overlay-voice)
+    (with-current-buffer (emacsvox-calendar--buffer)
+      (emacsvox--mirror-overlay-voice (current-buffer) (point-min) (point-max)))))
+
+(advice-add 'calendar-unmark :after #'emacsvox-calendar--clear-mark-voices
+            '((name . emacsvox)))
 
 (defvar emacsvox-calendar-mode-line-format
   '((calendar-date-string (calendar-current-date))  "Calendar")

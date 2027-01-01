@@ -34,6 +34,7 @@
      emacsvox--advice-diary-view-entries-around)
     (calendar-mark-visible-date :after
      emacsvox--advice-calendar-mark-visible-date-after)
+    (calendar-unmark :after emacsvox-calendar--clear-mark-voices)
     (calendar :after emacsvox--advice-calendar-after)
     (calendar-goto-date :after emacsvox--advice-calendar-goto-date-after)
     (calendar-goto-today :after emacsvox--advice-calendar-goto-today-after)
@@ -351,6 +352,27 @@
          (button-activate (button-at (point)))
          (should (eq (current-buffer) source))
          (should (looking-at-p "Orchard")))))))
+
+(ert-deftest emacsvox-calendar-mark-keeps-point-and-restores-voice ()
+  "Updating another date must neither select it nor leave its voice behind."
+  (emacsvox-test--with-calendar
+   (lambda ()
+     (let ((emacsvox-calendar-mark-personality 'voice-lighten)
+           (date '(1 9 2025))
+           (original (point)))
+       (save-excursion
+         (calendar-goto-date date)
+         (with-silent-modifications
+           (put-text-property (point) (1+ (point)) 'personality 'voice-monotone)))
+       (dolist (marker '(diary holiday "*" (:foreground "green")))
+         (calendar-mark-visible-date date marker)
+         (should (= (point) original))
+         (save-excursion
+           (calendar-goto-date date)
+           (should (eq (get-text-property (point) 'personality) 'voice-lighten))
+           (calendar-unmark)
+           (should (eq (get-text-property (point) 'personality) 'voice-monotone))
+           (should-not (get-text-property (1- (point)) 'personality))))))))
 
 (provide 'emacsvox-calendar-tests)
 ;;; emacsvox-calendar-tests.el ends here
