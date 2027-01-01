@@ -1461,16 +1461,17 @@ The context command delegates to the same reference and footnote commands."
 ;;;  Advice editing/movement commands:
 
 (defvar emacsvox-markdown--cutting nil
-  "Non-nil while a Markdown cut command runs interactively.")
+  "Non-nil when a nested footnote cut still needs its own change group.")
 
-(defun emacsvox-markdown--cut-footnote (original arguments)
-  "Undo a partial footnote cut if ORIGINAL fails with ARGUMENTS."
+(defun emacsvox-markdown--protect-cut (original arguments)
+  "Undo a refused or incomplete cut if ORIGINAL fails with ARGUMENTS."
   ;; Markdown deletes the marker before finding and deleting the
   ;; definition.  Undo alone can leave a collapsed speech overlay.
   (let ((origin (point))
         (overlays
          (cl-loop for ov in (overlays-in (point-min) (point-max))
-                  when (or (overlay-get ov 'secret) (overlay-get ov 'personality))
+                  when (or (overlay-get ov 'secret) (overlay-get ov 'personality)
+                           (overlay-get ov 'invisible))
                   collect (list ov (overlay-start ov) (overlay-end ov)
                                 (alist-get ov (bound-and-true-p emacsvox--secret-overlays)))))
         done)
@@ -1488,21 +1489,27 @@ The context command delegates to the same reference and footnote commands."
 
 (defun emacsvox-markdown--cut (target original arguments)
   "Confirm the text removed by interactive TARGET via ORIGINAL and ARGUMENTS."
-  (let* ((direct (ems-interactive-p target))
-         (emacsvox-markdown--cutting (or direct emacsvox-markdown--cutting))
-         (run (if (and emacsvox-markdown--cutting (eq target 'markdown-footnote-kill))
-                  (lambda () (emacsvox-markdown--cut-footnote original arguments))
-                (lambda () (apply original arguments)))))
-    (if (not direct)
-        (funcall run)
-      (let* ((size (buffer-size))
-             (copy (emacsvox--observe-copy run nil nil 'declined))
-             (count (- size (buffer-size))))
-        (when (and (> count 0) (stringp (cdr copy)))
-          (emacsvox--speak-region-result
-           (format "Cut %d character%s" count (if (= count 1) "" "s"))
-           'edit 'deletion 'delete-object 'cut))
-        (car copy)))))
+  (if (not (ems-interactive-p target))
+      (if (and emacsvox-markdown--cutting (eq target 'markdown-footnote-kill))
+          (emacsvox-markdown--protect-cut original arguments)
+        (apply original arguments))
+    (let* ((size (buffer-size))
+           (protect (or kill-transform-function (eq target 'markdown-footnote-kill)))
+           (emacsvox-markdown--cutting (not protect))
+           ;; Some cuts have already deleted the text by the time the
+           ;; copy filter runs.  Check for refusal inside the change group.
+           (run (lambda ()
+                  (let ((copy (emacsvox--observe-copy original arguments nil 'declined)))
+                    (when (eq (cdr copy) 'declined)
+                      (user-error "Markdown cut cancelled. Nothing copied"))
+                    copy)))
+           (copy (if protect (emacsvox-markdown--protect-cut run nil) (funcall run)))
+           (count (- size (buffer-size))))
+      (when (and (> count 0) (stringp (cdr copy)))
+        (emacsvox--speak-region-result
+         (format "Cut %d character%s" count (if (= count 1) "" "s"))
+         'edit 'deletion 'delete-object 'cut))
+      (car copy))))
 
 (cl-loop
  for target in '(markdown-kill-thing-at-point markdown-kill-block
