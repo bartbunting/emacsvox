@@ -63,6 +63,10 @@
       (apply original arguments)
     (let* ((report (eq ems--interactive-fn-name target))
            (before (and report (emacsvox-org--heading-visibility)))
+           (wrapper (and report (not before) (derived-mode-p 'org-mode)
+                         (memq target '(org-cycle org-fold-hide-block-toggle
+                                        org-fold-hide-drawer-toggle))))
+           (folded (and wrapper (org-fold-folded-p (line-end-position) '(block drawer))))
            (outer (bound-and-true-p emacsvox--message-presenter))
            (emacsvox-org--cycling t)
            (notice (when (and report (memq target '(org-cycle-global org-global-cycle))
@@ -89,7 +93,15 @@
                (org-at-table-p 'any))
           (emacsvox-org--present-table-after-movement))
          ((ems-interactive-p target)
-          (emacsvox-org--present-visibility before nil notice)))))))
+          ;; Closing a block from its end can move point to the opener.
+          (let ((now (and wrapper (not notice)
+                          (org-fold-folded-p (line-end-position) '(block drawer)))))
+            (cond
+             ((and (not notice) (xor folded now))
+              (emacsvox-org--present-visibility
+               before (if now 'close-object 'open-object) (if now "Folded" "Opened")))
+             ((not (memq target '(org-fold-hide-block-toggle org-fold-hide-drawer-toggle)))
+              (emacsvox-org--present-visibility before nil notice))))))))))
 
 (defun emacsvox-org--show-outline (target original arguments)
   "Read the change in visibility after TARGET calls ORIGINAL with ARGUMENTS."

@@ -409,7 +409,8 @@ Before doing so, re-align the table if necessary."
 
 (emacsvox-org--advise :around emacsvox-org--cycle
   org-cycle org-shifttab org-cycle-force-archived
-  org-cycle-global org-global-cycle org-force-cycle-archived)
+  org-cycle-global org-global-cycle org-force-cycle-archived
+  org-fold-hide-block-toggle org-fold-hide-drawer-toggle)
 
 (emacsvox-org--advise :around emacsvox-org--show-outline
   org-fold-reveal org-fold-show-children org-fold-show-subtree

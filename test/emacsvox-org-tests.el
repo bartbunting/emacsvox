@@ -917,6 +917,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (defconst emacsvox-test--org-visibility-around-targets
   '(org-cycle org-shifttab org-cycle-global org-global-cycle org-force-cycle-archived
+    org-fold-hide-block-toggle org-fold-hide-drawer-toggle
     org-fold-reveal org-fold-show-children org-fold-show-subtree
     org-cycle-force-archived org-ctrl-c-tab org-occur org-sparse-tree
     org-match-sparse-tree)
@@ -6013,6 +6014,31 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
         (should (length= (cadr rapid) 1))
         (should (string-search "Show all" (car rapid)))
         (should-not (string-match-p "Overview\\|Contents" (car rapid)))))))
+
+(ert-deftest emacsvox-org-cycle-blocks-and-drawers-report-real-changes ()
+  "Check Tab and direct toggles from the closing and opening lines."
+  (dolist (style '(text-properties overlays))
+    (dolist (step '(("end_example" "begin_example" org-cycle)
+                    (":END:" ":PROPERTIES:" org-cycle)
+                    ("begin_example" "begin_example" org-fold-hide-block-toggle)
+                    (":PROPERTIES:" ":PROPERTIES:" org-fold-hide-drawer-toggle)))
+      (with-temp-buffer
+        (let ((org-fold-core-style style) (last-command nil))
+          (emacsvox-test--activate-org-mode #'org-mode)
+          (insert "* Parent\n:PROPERTIES:\n:Value: Pears\n:END:\n"
+                  "#+begin_example\nPeach\n#+end_example\n* Next\n")
+          (font-lock-ensure)
+          (org-fold-show-all)
+          (goto-char (point-min))
+          (search-forward (car step))
+          (dolist (fold '(t nil))
+            (let* ((out (emacsvox-test--command-output (nth 2 step))) (wire (car out)))
+              (should (length= (cadr out) 1))
+              (should (eq fold (and (org-fold-folded-p (line-end-position) '(block drawer)) t)))
+              (should (string-search (cadr step) wire))
+              (should (string-search (if fold "Folded" "Opened") wire))
+              (should (string-search (if fold "close-object" "open-object") wire))
+              (should-not (string-match-p "Peach\\|Pears" (prin1-to-string out))))))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here
