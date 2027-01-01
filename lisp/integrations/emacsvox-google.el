@@ -326,23 +326,32 @@
 
 ;;; Cache query, toolbelt
 
-(defun emacsvox-google-cache-query(query)
-  "Setup post process hook to cache google query when rendered."
-  
-  (let ((cache
-         (eval
-          `#'(lambda nil
-               (setq emacsvox-google-query ,query)))))
-    (add-hook 'emacsvox-eww-post-hook cache 'at-end)))
+(defvar eww-data)
+(defvar emacsvox-eww-post-hook)
 
-(defun emacsvox-google-cache-toolbelt(belt)
+(defun emacsvox-google-cache-query (query)
+  "Setup post process hook to cache google query when rendered."
+  (add-hook 'emacsvox-eww-post-hook
+            (lambda ()
+              (setq emacsvox-google-query query)
+              (when (derived-mode-p 'eww-mode)
+                (setq eww-data (plist-put eww-data :emacsvox-google-query query))))
+            'at-end))
+
+(defun emacsvox-google-cache-toolbelt (belt)
   "Setup post process hook to cache google toolbelt when rendered."
-  
-  (let ((cache
-         (eval
-          `#'(lambda nil
-               (setq emacsvox-google-toolbelt' ,belt)))))
-    (add-hook 'emacsvox-eww-post-hook cache 'at-end)))
+  (add-hook 'emacsvox-eww-post-hook
+            (lambda ()
+              (setq emacsvox-google-toolbelt belt emacsvox-google-toolbelt-names nil)
+              (when (derived-mode-p 'eww-mode)
+                (setq eww-data (plist-put eww-data :emacsvox-google-toolbelt belt))))
+            'at-end))
+
+(defun emacsvox-google--restore-search ()
+  "Restore the current page's search and clear both on an unrelated page."
+  (setq emacsvox-google-query (plist-get eww-data :emacsvox-google-query)
+        emacsvox-google-toolbelt (plist-get eww-data :emacsvox-google-toolbelt)
+        emacsvox-google-toolbelt-names nil))
 
 ;;;   google tools
 
@@ -394,54 +403,39 @@ current page."
 
 ;;;  Interactive Commands
 
+(defun emacsvox-google--choose-tool (belt &optional name)
+  "Change one setting on a copy of BELT, prompting for NAME when omitted."
+  (let* ((tools (mapcar #'copy-ems--g-tool belt))
+         (key (or name (completing-read "Toolbelt: "
+                                         (mapcar #'ems--g-tool-name tools) nil t)))
+         (tool (cl-find key tools :key #'ems--g-tool-name :test #'equal))
+         (range (if tool (ems--g-tool-range tool) (signal 'quit nil))))
+    (setf (ems--g-tool-value tool)
+          (cond
+           ((and (listp range) (= (length range) 2))
+            (if (equal (ems--g-tool-value tool) (car range)) (cadr range) (car range)))
+           ((listp range) (completing-read "Set tool to: " range nil t))
+           ((stringp range) (read-from-minibuffer range))
+           (t (error "Unexpected type!"))))
+    tools))
+
+(declare-function emacsvox-websearch--google-page "emacsvox-websearch")
+
+(defun emacsvox-google--apply-tool (name)
+  "Run the current search with the updated setting for NAME."
+  (require 'emacsvox-websearch)
+  (let ((tools (emacsvox-google--choose-tool (emacsvox-google-toolbelt) name)))
+    (emacsvox-websearch--google-page
+     (or emacsvox-google-query (gweb-google-autocomplete)) nil tools)))
+
 (cl-loop
- for this-tool in (emacsvox-google-toolbelt) do
+ for this-tool in (emacsvox-google-toolbelt)
+ for name = (ems--g-tool-name this-tool) do
  (eval
-  `(defun ,(intern (format "ems--g-tb-set-%s" (ems--g-tool-name this-tool))) ()
-     ,(format
-       "Change  %s in the currently active toolbelt."
-       (ems--g-tool-name this-tool))
+  `(defun ,(intern (format "ems--g-tb-set-%s" name)) ()
+     ,(format "Change  %s in the currently active toolbelt." name)
      (interactive)
-     (let*
-         ((belt (emacsvox-google-toolbelt))
-          (tool
-           (cl-find-if
-            #'(lambda (tool)
-                (string= (ems--g-tool-name tool)
-                         ,(ems--g-tool-name this-tool)))
-            belt))
-          (param (ems--g-tool-param tool))
-          (value (ems--g-tool-value tool))
-          (range (ems--g-tool-range tool))
-          (slot nil))
-       (cond
-        ((and (listp range) (= 2 (length range))) ;; toggle value
-         (setq slot
-               (if (equal value (cl-first range))
-                   (cl-second range)
-                 (cl-first range)))
-         (setf (ems--g-tool-value tool) slot))
-        ((listp range)
-         ;; Prompt using completion
-         (setq slot
-               (completing-read
-                "Set tool to: "
-                range)))
-        (setf   (ems--g-tool-value tool) slot)
-        ((stringp range)
-         (setq slot
-               (read-from-minibuffer  range))
-         (setf  (ems--g-tool-value tool) slot))
-        (t (error "Unexpected type!")))
-       (let
-           ((emacsvox-websearch-google-options
-             (concat
-              (emacsvox-google-toolbelt-to-tbs belt)
-              (emacsvox-google-toolbelt-to-tbm belt))))
-         (emacsvox-google-cache-toolbelt belt)
-         (emacsvox-websearch-google
-          (or emacsvox-google-query
-              (gweb-google-autocomplete))))))))
+     (emacsvox-google--apply-tool ,name))))
 
 (defun emacsvox-google-toolbelt-names ()
   "Return memoized cache of names."
@@ -449,7 +443,7 @@ current page."
   (or emacsvox-google-toolbelt-names
       (setq emacsvox-google-toolbelt-names
             (cl-loop
-             for b in emacsvox-google-toolbelt
+             for b in (emacsvox-google-toolbelt)
              collect (ems--g-tool-name b)))))
 
 (defun emacsvox-google-toolbelt-names-from-toolbelt (toolbelt)
@@ -461,13 +455,8 @@ current page."
 (defun emacsvox-google-toolbelt-change ()
   "Command to change values in the toolbelt and execute the query."
   (interactive)
-  (call-interactively
-   (read
-    (format  "ems--g-tb-set-%s"
-             (completing-read
-              "Toolbelt: "
-              (emacsvox-google-toolbelt-names)
-              nil t)))))
+  (emacsvox-google--apply-tool
+   (completing-read "Toolbelt: " (emacsvox-google-toolbelt-names) nil t)))
 
 (defun emacsvox-google-show-toolbelt()
   "Reload search page with toolbelt showing."
@@ -475,22 +464,34 @@ current page."
   (let ((emacsvox-websearch-google-options "&tbo=1"))
     (emacsvox-websearch-google emacsvox-google-query)))
 
-(declare-function emacsvox-eww-next-h1 "emacsvox-eww" (&optional speak))
+(declare-function emacsvox-eww--call-with-page-actions "emacsvox-eww")
+(declare-function emacsvox-eww--present-element "emacsvox-eww")
+(declare-function emacsvox-eww--read-first-window "emacsvox-eww")
 (declare-function shr-url-at-point "shr" (image-url))
+(defvar emacsvox-eww-el-nav-history)
+
+(defun emacsvox-google--read-link ()
+  "Read the first heading of the selected result, even at the top."
+  (when (eq (window-buffer) (current-buffer))
+    (goto-char (point-min))
+    (if-let* ((start (text-property-not-all (point-min) (point-max) 'h1 nil)))
+        (progn
+          (goto-char start)
+          (setq emacsvox-eww-el-nav-history 'h1)
+          (emacsvox-eww--present-element
+           'h1 start (next-single-property-change start 'h1 nil (point-max)) t))
+      (emacsvox-eww--read-first-window))))
 
 (defun emacsvox-google-open-link ()
   "Open Google link under point."
   (interactive)
-  
+  (require 'emacsvox-eww)
   (let ((url (shr-url-at-point nil)))
     (cl-assert url t "No link under point.")
-    (add-hook
-     'emacsvox-eww-post-hook
-     #'(lambda ()
-         (emacsvox-eww-next-h1  'speak)))
-    (emacsvox-we-extract-by-id-list
-     ems--google-filter
-     url)))
+    (setq url (emacsvox-google-canonicalize-result-url url))
+    (emacsvox-eww--call-with-page-actions
+     url (list #'emacsvox-google--read-link)
+     #'emacsvox-we-extract-by-id-list ems--google-filter url)))
 
 ;;;  Sign in, Sign out:
 

@@ -150,118 +150,110 @@ ARGS specifies additional arguments to SPEAKER if any."
 (defvar emacsvox-websearch-google-options nil
   "Additional options to pass to Google e.g. &xx=yy...")
 
-(declare-function emacsvox-eww-next-h "emacsvox-eww" (&optional speak))
-(declare-function emacsvox-eww-next-h1 "emacsvox-eww" (&optional speak))
-
-(defun emacsvox-websearch-google (query &optional flag)
-  "Perform a Google search.  First optional interactive prefix arg
-`flag' prompts for additional search options. Second interactive
-prefix arg is equivalent to hitting the I'm Feeling Lucky button on Google. "
-  (interactive (list (gweb-google-autocomplete) current-prefix-arg))
-  (setq emacsvox-google-toolbelt nil)
-  (let ((toolbelt (emacsvox-google-toolbelt))
-        (search-url nil)
-        (add-toolbelt (and flag  (consp flag) (= 4 (car flag))))
-        (lucky (and flag  (consp flag) (= 16 (car flag)))))
-    (emacsvox-google-cache-query query)
-    (emacsvox-google-cache-toolbelt toolbelt)
-    (setq search-url
-          (concat
-           emacsvox-websearch-google-uri query
-           (format "&num=25%s"          ; accumulate options
-                   (or emacsvox-websearch-google-options ""))
-           (when lucky
-             (concat
-              "&btnI="
-              (url-hexify-string "I'm Feeling Lucky")))))
-    (cond
-     (add-toolbelt (emacsvox-google-toolbelt-change))
-     (lucky
-      (emacsvox-eww-autospeak)
-      (browse-url search-url))
-     (t                                 ; always just show results
-      (add-hook
-       'emacsvox-eww-post-hook
-       #'(lambda ()
-           (goto-char (point-min))
-           (emacsvox-eww-next-h)
-           (tts-stop)
-           (emacsvox-eww-next-h)
-           (emacsvox-speak-windowful))
-       'at-end)
-      (emacsvox-we-extract-by-id-list
-       ems--google-filter
-       search-url)))))
-
 (defvar emacsvox-websearch-google-lite
   "https://www.google.com/search?num=25&lite=90586&q=%s"
   "Using Google Lite.")
-
-(defun emacsvox-websearch-google-lite(query &optional options)
-  "Use Google Lite.
-Optional prefix arg prompts for toolbelt options."
-  (interactive (list (gweb-google-autocomplete "Q: ") current-prefix-arg))
-  (setq emacsvox-google-toolbelt nil)
-  (let ((emacsvox-eww-masquerade t)
-        (toolbelt (emacsvox-google-toolbelt)))
-    (emacsvox-google-cache-query query)
-    (emacsvox-google-cache-toolbelt toolbelt)
-    (cond
-     (options (emacsvox-google-toolbelt-change))
-     (t
-      (add-hook
-       'emacsvox-eww-post-hook
-       #'(lambda ()
-           (goto-char (point-min))
-           (emacsvox-eww-next-h)
-           (search-forward "Search Tools" nil t)
-           (tts-stop)
-           (emacsvox-eww-next-h)
-           (emacsvox-speak-windowful)))
-      (emacsvox-we-extract-by-id-list
-       ems--google-filter
-       (format emacsvox-websearch-google-lite query))))))
 
 (defvar emacsvox-websearch-wf-google
   "https://www.google.com/search?num=25&lite=90586&udm=14&q=%s"
   "Using Google Lite with Web Filter turned on.")
 
+(defvar emacsvox-eww-post-hook)
+(declare-function emacsvox-eww--read-first-window "emacsvox-eww")
+
+(defun emacsvox-websearch--read-google (&optional prompt)
+  "Complete a query at PROMPT without changing an existing results page."
+  (if (not (derived-mode-p 'eww-mode)) (gweb-google-autocomplete prompt)
+    (let ((emacsvox-google-query nil))
+      (gweb-google-autocomplete prompt))))
+
+(defun emacsvox-websearch--read-results ()
+  "Read the first results in place, skipping the filter summary when possible."
+  (when (eq (window-buffer) (current-buffer))
+    (goto-char (point-min))
+    (save-restriction
+      ;; The XPath filter appends its own heading, even for an empty result.
+      (when-let* ((end (save-excursion
+                         (goto-char (point-max))
+                         (re-search-backward
+                          (rx bol "Summary:" (+ space) (+ digit)
+                              (+ space) "Nodes" (+ space) "Matching" (+ space))
+                          nil t)))
+                  ((get-text-property end 'h2))
+                  ((save-excursion (re-search-forward "[^[:space:]]" end t))))
+        (narrow-to-region (point-min) end))
+      (let* ((first (text-property-not-all (point-min) (point-max) 'h nil))
+             (after (or (save-excursion (re-search-forward (rx "Search" (+ space) "Tools") nil t))
+                        (and first (get-text-property first 'h1)
+                             (next-single-property-change first 'h nil (point-max)))))
+             (result (and after (text-property-not-all after (point-max) 'h nil))))
+        (goto-char (or result first (point-min))))
+      (emacsvox-eww--read-first-window))))
+
+(defun emacsvox-websearch--google-page (query kind &optional tools)
+  "Open QUERY in Google view KIND and keep TOOLS with the result.
+With TOOLS set to t, prompt for an option before opening the page."
+  (require 'emacsvox-eww)
+  (let* ((lucky (eq kind 'lucky))
+         (emacsvox-eww-masquerade
+          (if (memq kind '(lite web)) t emacsvox-eww-masquerade))
+         (belt (let ((emacsvox-google-toolbelt nil))
+                 (cond
+                  ((eq tools t) (emacsvox-google--choose-tool (emacsvox-google-toolbelt)))
+                  (tools tools)
+                  (t (emacsvox-google-toolbelt)))))
+         (url (concat
+               (pcase kind
+                 ('lite (format emacsvox-websearch-google-lite query))
+                 ('web (format emacsvox-websearch-wf-google query))
+                 (_ (concat emacsvox-websearch-google-uri query "&num=25")))
+               emacsvox-websearch-google-options
+               (emacsvox-google-toolbelt-to-tbs belt)
+               (emacsvox-google-toolbelt-to-tbm belt)
+               (when lucky (concat "&btnI=" (url-hexify-string "I'm Feeling Lucky")))))
+         (actions
+          (let ((emacsvox-eww-post-hook nil))
+            (emacsvox-google-cache-query query)
+            (emacsvox-google-cache-toolbelt belt)
+            (if lucky (emacsvox-eww-autospeak)
+              (add-hook 'emacsvox-eww-post-hook #'emacsvox-websearch--read-results 'at-end))
+            emacsvox-eww-post-hook)))
+    (if lucky
+        (emacsvox-eww--call-with-page-actions url actions #'browse-url url)
+      (emacsvox-eww--call-with-page-actions
+       url actions #'emacsvox-we-extract-by-id-list ems--google-filter url))))
+
+(defun emacsvox-websearch-google (query &optional flag)
+  "Perform a Google search.  First optional interactive prefix arg
+`flag' prompts for additional search options. Second interactive
+prefix arg is equivalent to hitting the I'm Feeling Lucky button on Google. "
+  (interactive (list (emacsvox-websearch--read-google) current-prefix-arg))
+  (emacsvox-websearch--google-page
+   query (and (equal flag '(16)) 'lucky) (equal flag '(4))))
+
+(defun emacsvox-websearch-google-lite (query &optional options)
+  "Use Google Lite.
+Optional prefix arg prompts for toolbelt options."
+  (interactive (list (emacsvox-websearch--read-google "Q: ") current-prefix-arg))
+  (emacsvox-websearch--google-page query 'lite (and options t)))
+
 (defun emacsvox-websearch-web-filter-google (query &optional options)
   "Use Google Lite with Web filter.
 Optional prefix arg prompts for toolbelt options."
   (interactive
-   (list (gweb-google-autocomplete "WFGoogle: ") current-prefix-arg))
-  (setq emacsvox-google-toolbelt nil)
-  (let ((emacsvox-eww-masquerade t)
-        (toolbelt (emacsvox-google-toolbelt)))
-    (emacsvox-google-cache-query query)
-    (emacsvox-google-cache-toolbelt toolbelt)
-    (cond
-     (options (emacsvox-google-toolbelt-change))
-     (t
-      (add-hook
-       'emacsvox-eww-post-hook
-       #'(lambda ()
-           (goto-char (point-min))
-           (emacsvox-eww-next-h) (search-forward "Search Tools" nil
-                                                 t)
-           (tts-stop)
-           (emacsvox-eww-next-h)
-           (emacsvox-speak-windowful)))
-      (emacsvox-we-extract-by-id-list
-       ems--google-filter
-       (format emacsvox-websearch-wf-google query))))))
+   (list (emacsvox-websearch--read-google "WFGoogle: ") current-prefix-arg))
+  (emacsvox-websearch--google-page query 'web (and options t)))
 
 (defun emacsvox-websearch-google-with-toolbelt (query)
   "Launch Google search with toolbelt."
-  (interactive (list (gweb-google-autocomplete "IGoogle: ")))
+  (interactive (list (emacsvox-websearch--read-google "IGoogle: ")))
   (emacsvox-websearch-google-lite query 'use-toolbelt))
 
 (defun emacsvox-websearch-google-feeling-lucky (query)
   "Do a I'm Feeling Lucky Google search."
   (interactive
    (list
-    (gweb-google-autocomplete "Google Lucky Search: ")))
+    (emacsvox-websearch--read-google "Google Lucky Search: ")))
   (emacsvox-websearch-google query '(16)))
 
 (defun emacsvox-websearch-google-search-in-date-range ()

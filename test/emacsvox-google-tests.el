@@ -514,5 +514,145 @@ Return the protocol writes and semantic plans for the result."
       (should-not (string-match-p "[&#]" request))
       (should (emacsvox-aural--marked-string-p request)))))
 
+(ert-deftest emacsvox-google-cancel-options-preserves-the-current-search ()
+  "Entering a query and cancelling the next prompt must not replace the page."
+  (require 'emacsvox-websearch)
+  (require 'emacsvox-eww)
+  (with-temp-buffer
+    (let ((eww-mode-hook nil) (gweb-history nil) (emacsvox-eww-post-hook nil)
+          (current-prefix-arg '(4)) choices)
+      (eww-mode)
+      (setq-local emacsvox-google-query "Old")
+      (setf (ems--g-tool-value (car (emacsvox-google-toolbelt))) 1)
+      (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                ((symbol-function 'browse-url) (lambda (&rest _) (ert-fail "Unexpected search")))
+                ((symbol-function 'completing-read)
+                 (lambda (prompt collection &rest _)
+                   (if (not (string-search "Toolbelt" prompt)) "New"
+                     (setq choices collection)
+                     (signal 'quit nil)))))
+        (dolist (command '(emacsvox-websearch-google emacsvox-websearch-google-lite
+                           emacsvox-websearch-web-filter-google
+                           emacsvox-websearch-google-with-toolbelt))
+          (setq choices nil)
+          (should (eq 'cancelled (condition-case nil
+                                     (call-interactively command)
+                                   (quit 'cancelled))))
+          (should (member "books-type" choices))
+          (should-not emacsvox-eww-post-hook)
+          (should (equal "Old" emacsvox-google-query))
+          (should (equal "&tbm=vid"
+                         (emacsvox-google-toolbelt-to-tbm emacsvox-google-toolbelt))))))))
+
+(ert-deftest emacsvox-google-options-travel-with-the-query ()
+  "Use the chosen value and view without changing the originating page."
+  (require 'emacsvox-websearch)
+  (require 'emacsvox-eww)
+  (with-temp-buffer
+    (let ((emacsvox-eww-post-hook nil) (emacsvox-websearch-google-options nil)
+          (emacsvox-websearch-google-uri "https://example.invalid/all?q=")
+          (emacsvox-websearch-google-lite "https://example.invalid/lite?q=%s")
+          (emacsvox-websearch-wf-google "https://example.invalid/web?q=%s")
+          address actions)
+      (setq-local emacsvox-google-query "Old")
+      (cl-letf (((symbol-function 'completing-read)
+                 (lambda (_prompt choices &rest _)
+                   (if (member "books-type" choices) "books-type"
+                     (should (member "m" choices)) "m")))
+                ((symbol-function 'emacsvox-we-extract-by-id-list)
+                 (lambda (_ url)
+                   (setq address url actions emacsvox-eww-post-hook))))
+        (call-interactively #'emacsvox-google-toolbelt-change)
+        (should (equal "https://example.invalid/all?q=Old&num=25&tbs=bkt:m" address))
+        (should-not (emacsvox-google-toolbelt-to-tbs emacsvox-google-toolbelt))
+        (setf (ems--g-tool-value (car (emacsvox-google-toolbelt))) 1)
+        (call-interactively #'ems--g-tb-set-books-type)
+        (should (string-suffix-p "&tbs=bkt:m&tbm=vid" address))
+        (pcase-dolist (`(,search ,expected)
+                       '((emacsvox-websearch-google "all?q=New&num=25")
+                         (emacsvox-websearch-google-lite "lite?q=New")
+                         (emacsvox-websearch-web-filter-google "web?q=New")))
+          (funcall search "New" '(4))
+          (should (equal address (concat "https://example.invalid/" expected "&tbs=bkt:m")))
+          (should-not emacsvox-eww-post-hook)
+          (should (equal "Old" emacsvox-google-query))
+          (should (equal "&tbm=vid" (emacsvox-google-toolbelt-to-tbm emacsvox-google-toolbelt)))
+          (with-temp-buffer
+            (let ((emacsvox-eww-post-hook actions))
+              (emacsvox-eww-run-post-process-hook)
+              (should (equal "New" emacsvox-google-query))
+              (should (equal "&tbs=bkt:m"
+                             (emacsvox-google-toolbelt-to-tbs emacsvox-google-toolbelt)))
+              (should-not (emacsvox-google-toolbelt-to-tbm emacsvox-google-toolbelt)))))))))
+
+(ert-deftest emacsvox-google-render-reads-only-the-selected-page ()
+  "Keep search terms, reading position and windows with each response."
+  (skip-unless (and (display-graphic-p) (libxml-available-p)))
+  (require 'emacsvox-eww)
+  (require 'emacsvox-websearch)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (let ((eww-mode-hook nil) (eww-retrieve-command nil)
+          (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+          (browse-url-browser-function 'eww-browse-url) (browse-url-handlers nil)
+          (browse-url-new-window-flag nil) (emacsvox-we-xsl-p nil)
+          (emacsvox-eww-post-hook nil) (emacsvox-eww-pre-process-hook nil)
+          (emacsvox-speak-messages nil) (tts-quiet t)
+          (emacsvox-we-filters-rename-buffer nil)
+          (emacsvox-websearch-google-uri "https://example.invalid/all?q=")
+          (emacsvox-websearch-google-lite "https://example.invalid/lite?q=%s")
+          (emacsvox-websearch-wf-google "https://example.invalid/web?q=%s")
+          pending)
+      (cl-labels
+          ((respond (word headings)
+             (emacsvox-test--command-output
+              (lambda ()
+                (interactive)
+                (pcase-let ((`(,callback ,args) (pop pending)))
+                  (with-current-buffer (generate-new-buffer " *search response*")
+                    (insert "Content-Type: text/html; charset=utf-8\n\n"
+                            "<html><head><title>About " word "</title></head>"
+                            "<body>" headings "<p>Details about " word "</p>"
+                            "<h2>Summary: 1 Nodes Matching test in document.</h2></body></html>")
+                    (goto-char 1)
+                    (apply callback nil args)))))))
+        (cl-letf (((symbol-function 'url-retrieve)
+                   (lambda (_url callback args &rest _) (push (list callback args) pending)))
+                  ;; Supply the HTML normally returned by the main-content filter.
+                  ((symbol-function 'emacsvox-xslt-region) #'ignore))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (eww-mode)
+            (delete-other-windows)
+            (let ((other (split-window-below)))
+              (emacsvox-websearch-google (propertize "Pears" 'secret t))
+              (with-temp-buffer
+                (switch-to-buffer (current-buffer))
+                (eww-mode)
+                (pcase-dolist (`(,command ,headings ,landing)
+                               '((emacsvox-websearch-google
+                                  "<h1>Index</h1><p>Search Tools</p><h2>Answer</h2>" "Answer")
+                                 (emacsvox-websearch-google-lite "<h1>Orchard</h1>" "Orchard")
+                                 (emacsvox-websearch-web-filter-google "" "Details")))
+                  (funcall command (propertize "Peach" 'secret t))
+                  (should-not emacsvox-eww-post-hook)
+                  (let ((out (respond "Peach" headings)))
+                    (should (window-live-p other))
+                    (should (looking-at landing))
+                    (should (string-search landing (car out)))
+                    (should-not (string-search "Summary" (car out)))
+                    (emacsvox-test--check-live-only out "Peach")
+                    (should (equal "Peach" emacsvox-google-query))))
+                (should-not (cadr (respond "Pears" "<h1>Older</h1>")))
+                (eww "https://example.invalid/other")
+                (respond "Other" "")
+                (should-not emacsvox-google-query)
+                (should-not emacsvox-google-toolbelt)
+                (eww-back-url)
+                (should (equal "Peach" emacsvox-google-query))
+                (should (emacsvox-aural--marked-string-p (emacsvox-eww-current-title))))
+              (should (equal "Pears" emacsvox-google-query))
+              (should-not pending))))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

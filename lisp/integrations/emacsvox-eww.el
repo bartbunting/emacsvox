@@ -986,6 +986,7 @@ Keep the source data buffer in ARGUMENTS when rendering local HTML."
 (defun emacsvox-eww-after-render-hook ()
   "Setup Emacsvox for rendered buffer. "
   (emacsvox-eww--restore-feed)
+  (emacsvox-google--restore-search)
   (setq emacsvox-eww-url-template (plist-get eww-data :emacsvox-url-template))
   (emacsvox-eww--clear-filter-choices)
   (let ((title (emacsvox-eww-current-title))
@@ -1530,6 +1531,7 @@ again.  Use the page object to identify the response instead."
   "Restore the automatic buffer title and the page's filter choices."
   ;; History can restore saved text without running the render hook.
   (emacsvox-eww--restore-feed)
+  (emacsvox-google--restore-search)
   (setq emacsvox-eww-url-template (plist-get eww-data :emacsvox-url-template))
   (when-let* ((title (plist-get eww-data :emacsvox-buffer-title))
               (emacsvox-eww-rename-buffer)
