@@ -589,7 +589,7 @@ Do not reread setup files or change the values Org has already parsed."
             entries))))))
 
 (defun emacsvox-org--inspect-with-constants (target original arguments)
-  "Use the source table's marked constants during TARGET via ORIGINAL and ARGUMENTS."
+  "Use marked constants for TARGET when calling ORIGINAL with ARGUMENTS."
   (let* ((editor (current-buffer))
          (source (and (eq target 'org-table-show-reference)
                       (if (car arguments) editor
