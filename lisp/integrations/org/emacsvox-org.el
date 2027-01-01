@@ -293,8 +293,8 @@ its argument list, then the literal ARG values from the entry."
 
 (emacsvox-org--advise :around emacsvox-org--copy-subtree org-copy-subtree)
 
-(emacsvox-org--advise :after emacsvox-org--subtree-edited
-  org-cut-subtree org-paste-subtree)
+(emacsvox-org--advise :after emacsvox-org--subtree-edited org-cut-subtree)
+(emacsvox-org--advise :around emacsvox-org--paste-subtree org-paste-subtree)
 
 (emacsvox-org--advise :around emacsvox-org--restrict
   org-narrow-to-subtree org-toggle-narrow-to-subtree

@@ -771,7 +771,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-promote-subtree org-demote-subtree org-do-promote org-do-demote
     org-move-subtree-up org-move-subtree-down
     org-convert-to-odd-levels org-convert-to-oddeven-levels
-    org-cut-subtree org-paste-subtree
+    org-cut-subtree
     org-toggle-archive-tag org-toggle-comment
     end-of-line
     org-beginning-of-item org-beginning-of-item-list
@@ -809,7 +809,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-paste-special org-increase-number-at-point
     org-decrease-number-at-point org-footnote-action
     org-latex-preview org-narrow-to-block org-narrow-to-element
-    org-copy-subtree org-narrow-to-subtree org-toggle-narrow-to-subtree
+    org-copy-subtree org-paste-subtree org-narrow-to-subtree org-toggle-narrow-to-subtree
     org-ctrl-c-ctrl-c)
   "Quiet native around-advice targets for Org document state changes.")
 
@@ -4446,13 +4446,13 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 (ert-deftest emacsvox-org-subtree-feedback-is-target-aware ()
   "Only the matching subtree command submits its resulting line."
   (with-temp-buffer
-    (insert "* Pasted subtree")
-    (goto-char (point-min))
+    (emacsvox-test--activate-org-mode #'org-mode)
     (let* ((ems--interactive-fn-name 'org-paste-subtree)
            (submissions
             (emacsvox-test--capture-org-submissions
               (emacsvox--advice-org-copy-subtree-around #'ignore)
-              (emacsvox--advice-org-paste-subtree-after)))
+              (emacsvox--advice-org-paste-subtree-around
+               (lambda () (insert "* Pasted subtree") (goto-char (point-min))))))
            (arguments (cdar submissions))
            (action
             (car (plist-get arguments :compatibility-actions))))
@@ -5568,6 +5568,58 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                                              (when save-interprogram-paste-before-kill
                                                '("* External\n"))
                                              '("* Older\n"))))))))))
+
+(ert-deftest emacsvox-org-subtree-paste-reads-the-inserted-level-and-heading-once ()
+  "Keep one paste cue and the heading's speech protection when changing levels."
+  (dolist (command '(org-paste-special org-paste-subtree))
+    (dolist (prefix '(1 (4) (16) nil))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (let ((org-subtree-clip nil) (org-subtree-clip-folded nil)
+              (org-markers-to-move nil)
+              (kill-ring nil) (kill-ring-yank-pointer nil)
+              (interprogram-cut-function nil) (interprogram-paste-function nil)
+              (emacsvox-speak-messages t) (last-command nil))
+          (insert "* Parent\n** Red Pears\nFirst body\n** Orange\nAnother body\n*** Child\n")
+          (goto-char (point-min))
+          (search-forward "Pears")
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+          (emacsvox-test--command-output #'org-copy-subtree)
+          (search-forward "Another")
+          (let ((out (emacsvox-test--command-output command prefix)))
+            (should (looking-at-p "\\*+ Red Pears"))
+            (should (length= (cadr out) 1))
+            (should (string-search (format "level %d subtree" (org-outline-level)) (car out)))
+            (should (string-search "yank-object" (car out)))
+            (should-not (string-search "First body" (car out)))
+            (emacsvox-test--check-live-only out "Pears")
+            (emacsvox-test--check-live-only
+             (emacsvox-test--command-output #'emacsvox-speak-line) "Pears")))))))
+
+(ert-deftest emacsvox-org-subtree-paste-keeps-invalid-levels-out-of-the-buffer ()
+  "Reject impossible promotions before inserting, retaining the unshifted paste."
+  (dolist (command '(org-paste-special org-paste-subtree))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Parent\nBody\n* End\n")
+      (goto-char (point-min))
+      (search-forward "Body")
+      (set-buffer-modified-p nil)
+      (buffer-enable-undo)
+      (let* ((here (point))
+             (org-subtree-clip nil) (org-markers-to-move nil)
+             (kill-ring '("** Pears\nFirst body\n"))
+             (kill-ring-yank-pointer kill-ring)
+             (interprogram-paste-function nil))
+        (dolist (level '(0 -2))
+          (should-error (emacsvox-test--command-output command level) :type 'user-error)
+          (should (= (point) here))
+          (should (equal (buffer-string) "* Parent\nBody\n* End\n"))
+          (should-not (buffer-modified-p))
+          (should-not buffer-undo-list))
+        (let ((out (emacsvox-test--command-output command -1)))
+          (should (looking-at-p "\\*\\* Pears"))
+          (should (string-search "level 2 subtree" (car out))))))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

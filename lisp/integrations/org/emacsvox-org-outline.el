@@ -275,6 +275,30 @@ Let a delegated edit report its own result."
          nil nil 'mark-object 'copy)))
       (car copy))))
 
+(defun emacsvox-org--paste-subtree (target original arguments)
+  "Read the subtree pasted by TARGET through ORIGINAL with ARGUMENTS.
+Org's special paste delegates here outside tables."
+  (if (not (or (ems-interactive-p target)
+               (and emacsvox-org--context-feedback-pending
+                    (ems-interactive-p 'org-paste-special))))
+      (apply original arguments)
+    ;; Org promotes the inserted text until it hits level zero and
+    ;; signals this error.  Keep the -1 sentinel for an unshifted paste.
+    (when (and (integerp (car arguments))
+               (<= (car arguments) 0) (/= (car arguments) -1))
+      (user-error "Cannot promote to level 0"))
+    (let ((emacsvox-speak-messages nil)
+          (tick (buffer-chars-modified-tick)))
+      (prog1 (apply original arguments)
+        (setq emacsvox-org--context-feedback-pending nil)
+        (unless (= tick (buffer-chars-modified-tick))
+          (emacsvox-org--submit-text
+           (concat (when (org-at-heading-p)
+                     (format "Clipboard pasted as level %d subtree. " (org-outline-level)))
+                   (emacsvox-org--line-content))
+           (emacsvox-org--feedback-facts 'org-content 'object-changed 'subtree-changed)
+           'edit 'yank-object))))))
+
 (defun emacsvox-org--subtree-edited (target)
   "Read the result of interactive subtree command TARGET."
   (when (ems-interactive-p target)
