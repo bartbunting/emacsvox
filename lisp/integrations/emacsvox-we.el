@@ -152,8 +152,7 @@ a rewrite rule even if one is already defined."
   "T means we apply XSL before displaying HTML.")
 (defvar emacsvox-we-xsl-transform
   nil
-  "Specifies transform to use before displaying a page.
-Default is to apply sort-tables.")
+  "Stylesheet applied before displaying HTML when XSL is enabled.")
 
 (defvar emacsvox-we-xsl-params nil
   "XSL params if any to pass to emacsvox-xslt-region.")
@@ -176,23 +175,33 @@ Default is to apply sort-tables.")
   (emacsvox-eww--browse-with-transform
    (eww-current-url) (emacsvox-xslt-make-xsl-transformer xsl)))
 
+(defun emacsvox-we--check-stylesheet (xsl)
+  "Report a missing or unreadable local stylesheet XSL."
+  (unless xsl (user-error "Choose a stylesheet with e s before enabling XSL"))
+  (unless (and (file-regular-p xsl) (file-readable-p xsl))
+    (user-error "Cannot read that stylesheet. Choose a readable XSL file")))
+
 (defun emacsvox-we-xslt-select (xsl)
-  "Select XSL transformation applied to Web pages before they are displayed ."
+  "Select stylesheet XSL for HTML pages without changing whether XSL is enabled."
   (interactive (list (emacsvox-xslt-read)))
-  
+  (emacsvox-we--check-stylesheet xsl)
   (setq emacsvox-we-xsl-transform xsl)
-  (when (called-interactively-p 'interactive)
+  (when (ems-interactive-p 'emacsvox-we-xslt-select)
     (emacsvox-icon 'select-object)
-    (message "Will apply %s before displaying HTML pages."
+    (message (if emacsvox-we-xsl-p
+                 "Will apply %s before displaying HTML pages."
+               "Selected %s. XSL is off.")
              (file-name-sans-extension
               (file-name-nondirectory xsl)))))
 
 (defun emacsvox-we-xsl-toggle ()
-  "Toggle  application of XSL transformations."
+  "Toggle automatic XSL transformations using the selected stylesheet."
   (interactive)
-  
+  (unless emacsvox-we-xsl-p
+    (emacsvox-we--check-stylesheet emacsvox-we-xsl-transform)
+    (emacsvox-xslt--program))
   (setq emacsvox-we-xsl-p (not emacsvox-we-xsl-p))
-  (when (called-interactively-p 'interactive)
+  (when (ems-interactive-p 'emacsvox-we-xsl-toggle)
     (emacsvox-icon
      (if emacsvox-we-xsl-p 'on 'off))
     (message "Turned %s XSL"
