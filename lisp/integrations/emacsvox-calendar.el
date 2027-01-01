@@ -37,8 +37,13 @@
 (defvar calendar-latitude)
 (defvar calendar-longitude)
 (defvar calendar-standard-time-zone-name)
+(defvar calendar-daylight-savings-starts)
+(defvar calendar-daylight-savings-ends)
 (defvar gmaps-my-address)
 (defvar gmaps-my-location)
+(declare-function gmaps--location-p "gmaps" (object))
+(declare-function gmaps--location-address "gmaps" (location))
+(declare-function gmaps--location-lat-lng "gmaps" (location))
 
 ;;  required modules
 ;;; Code:
@@ -445,6 +450,10 @@ ORIGINAL returns the message it displayed for ARGS."
          (calendar-time-zone
           (solar-get-number
            "Enter difference from Coordinated Universal Time (in minutes): "))
+         ;; The requested offset already specifies local time.  The
+         ;; daylight saving rules at home need not apply here.
+         (calendar-daylight-savings-starts nil)
+         (calendar-daylight-savings-ends nil)
          (calendar-standard-time-zone-name
           (cond ((zerop calendar-time-zone) "UTC")
                 ((< calendar-time-zone 0)
@@ -452,8 +461,11 @@ ORIGINAL returns the message it displayed for ARGS."
                 (t (format "UTC+%dmin" calendar-time-zone))))
          (date (if arg (calendar-read-date) (calendar-current-date)))
          (date-string (calendar-date-string date t))
-         (time-string (solar-sunrise-sunset-string date)))
-    (message "%s: %s at %s" date-string time-string address)))
+         (time-string (solar-sunrise-sunset-string date 'nolocation))
+         (text (format "%s: %s at %s" date-string time-string address)))
+    (if (ems-interactive-p 'emacsvox-calendar-sunrise-sunset)
+        (progn (emacsvox-calendar--confirm text) text)
+      (message "%s" text))))
 
 ;;;   keymap
 
@@ -537,30 +549,41 @@ ORIGINAL returns the message it displayed for ARGS."
 
 ;;;  Use GWeb if available for configuring sunrise/sunset coords
 
+(defun emacsvox-calendar--home-coordinates ()
+  "Return the coordinates already resolved for the configured home address."
+  (when (and (stringp (bound-and-true-p gmaps-my-address))
+             (bound-and-true-p gmaps-my-location)
+             (fboundp 'gmaps--location-p)
+             (gmaps--location-p gmaps-my-location)
+             (equal (gmaps--location-address gmaps-my-location) gmaps-my-address))
+    (let ((location (gmaps--location-lat-lng gmaps-my-location)))
+      (and (numberp (g-json-get 'lat location))
+           (numberp (g-json-get 'lng location))
+           location))))
+
 (defun emacsvox-calendar-setup-sunrise-sunset ()
   "Set up geo-coordinates using Google Maps reverse geocoding.
 To use, configure variable gmaps-my-address via M-x customize-variable."
   (interactive)
-  (cond
-   ((null gmaps-my-location)
-    (message "First customize gmaps-my-address."))
-   (t
-    (setq
-     calendar-latitude
-     (g-json-get 'lat (gmaps-address-geocode gmaps-my-address))
-     calendar-longitude
-     (g-json-get 'lng (gmaps-address-geocode gmaps-my-address))))))
+  (if-let* ((location (emacsvox-calendar--home-coordinates)))
+      (setq calendar-latitude (g-json-get 'lat location)
+            calendar-longitude (g-json-get 'lng location))
+    (message "First customize gmaps-my-address.")))
 
 (defun emacsvox--advice-calendar-sunrise-sunset-around (orig-fun &rest args)
-  "Like calendar's sunrise-sunset, but speaks location intelligently."
-  (cond
-   ((and (boundp 'gmaps-my-address) gmaps-my-address
-         (ems-interactive-p 'calendar-sunrise-sunset))
-    (let ((date (calendar-cursor-to-date t)))
-      (message "%s at %s"
-               (solar-sunrise-sunset-string date 'nolocation)
-               gmaps-my-address)))
-   (t (apply orig-fun args))))
+  "Read the native result of ORIG-FUN with ARGS, naming only a matching address."
+  (if (not (ems-interactive-p 'calendar-sunrise-sunset))
+      (apply orig-fun args)
+    (let* ((home (emacsvox-calendar--home-coordinates))
+           (result
+            (let ((emacsvox-speak-messages nil))
+              (if (and home (equal calendar-latitude (g-json-get 'lat home))
+                       (equal calendar-longitude (g-json-get 'lng home)))
+                  (let ((calendar-location-name gmaps-my-address))
+                    (apply orig-fun args))
+                (apply orig-fun args)))))
+      (when (stringp result) (tts-speak result))
+      result)))
 
 (advice-add
  'calendar-sunrise-sunset :around

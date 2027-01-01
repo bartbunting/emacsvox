@@ -10,6 +10,7 @@
 (require 'ert)
 (require 'diary-lib)
 (require 'holidays)
+(require 'gmaps)
 (require 'emacsvox-test-speech)
 
 (let ((module
@@ -479,6 +480,47 @@
                   (lambda (&rest _) (user-error "Refused"))))
          (should-error (call-interactively #'diary-insert-weekly-entry) :type 'user-error)
          (should-not icons))))))
+
+(ert-deftest emacsvox-calendar-sunrise-uses-only-a-matching-address ()
+  "Do not label another location's sunrise with the home address."
+  (emacsvox-test--with-calendar
+   (lambda ()
+     (let* ((gmaps-my-address (propertize "Orchard" 'secret t))
+            (gmaps-my-location (make-gmaps--location
+                                :address gmaps-my-address
+                                :lat-lng '((lat . 56.0) (lng . 7.0))))
+            (calendar-latitude 15.0) (calendar-longitude 10.0)
+            (calendar-time-zone 0) (calendar-location-name "Existing place")
+            (last-nonmenu-event nil))
+       (cl-letf (((symbol-function 'gmaps-address-geocode)
+                  (lambda (&rest _) (ert-fail "Looked up a cached location"))))
+         (let ((out (emacsvox-test--command-output #'calendar-sunrise-sunset)))
+           (should (string-search "Existing place" (car out)))
+           (should-not (string-search "Orchard" (car out))))
+         (emacsvox-calendar-setup-sunrise-sunset)
+         (should (= calendar-latitude 56.0))
+         (should (= calendar-longitude 7.0))
+         (let ((out (emacsvox-test--command-output #'calendar-sunrise-sunset)))
+           (should-not (string-search "Existing place" (car out)))
+           (emacsvox-test--check-live-only out "Orchard")))))))
+
+(ert-deftest emacsvox-calendar-sunrise-request-respects-the-explicit-offset ()
+  "An explicit offset and address take precedence over the home settings."
+  (let ((calendar-location-name "Existing place")
+        (calendar-daylight-savings-starts '(list 1 1 year))
+        (calendar-daylight-savings-ends '(list 10 1 year))
+        (calendar-daylight-time-zone-name "HomeDST")
+        (address (propertize "Orchard" 'secret t)))
+    (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) address))
+              ((symbol-function 'gmaps-address-geocode)
+               (lambda (_) '((lat . 56.0) (lng . 7.0))))
+              ((symbol-function 'solar-get-number) (lambda (&rest _) 0))
+              ((symbol-function 'calendar-current-date) (lambda () '(1 2 2025))))
+      (let ((out (emacsvox-test--command-output #'emacsvox-calendar-sunrise-sunset)))
+        (emacsvox-test--check-live-only out "Orchard")
+        (should (string-search "UTC" (car out)))
+        (should-not (string-search "HomeDST" (car out)))
+        (should-not (string-search "Existing place" (car out)))))))
 
 (provide 'emacsvox-calendar-tests)
 ;;; emacsvox-calendar-tests.el ends here
