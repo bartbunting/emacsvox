@@ -1370,6 +1370,12 @@ again.  Use the page object to identify the response instead."
                       (if (not scoped) (apply render status args)
                         (let ((emacsvox-eww-post-hook
                                (unless (plist-get status :error) actions)))
+                          ;; A page can echo a marked term in the title or
+                          ;; body.  Capture it before rendering drops marks.
+                          (when (and (stringp scoped)
+                                     (emacsvox-aural--marked-string-p scoped))
+                            (emacsvox-we--remember-filter
+                             (g--decode-url-value (subst-char-in-string ?+ ?\s scoped))))
                           (apply render status args))))
                   ;; Let EWW discard the response as for a closed destination.
                   (apply render status (car args) (cadr args) nil (nthcdr 3 args))))

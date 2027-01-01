@@ -429,5 +429,70 @@ Return the protocol writes and semantic plans for the result."
           (should (eq 'inaudible (get-text-property pos 'personality link)))
           (should-not (get-text-property pos 'keymap link)))))))
 
+(ert-deftest emacsvox-google-websearch-follows-the-matching-response ()
+  "Run a line reader once for its page, including an immediate response."
+  (skip-unless (libxml-available-p))
+  (require 'emacsvox-eww)
+  (require 'emacsvox-websearch)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (let ((eww-mode-hook nil) (eww-retrieve-command nil)
+          (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+          (browse-url-browser-function 'eww-browse-url) (browse-url-handlers nil)
+          (browse-url-new-window-flag nil) (emacsvox-we-xsl-p nil)
+          (emacsvox-eww-post-hook nil) (emacsvox-eww-pre-process-hook nil)
+          (emacsvox-speak-messages nil) (tts-quiet t)
+          (query (propertize "Pears" 'secret t))
+          pending immediate)
+      (cl-labels
+          ((respond (word)
+             (pcase-let ((`(,callback ,args) (pop pending)))
+               (with-current-buffer (generate-new-buffer " *test response*")
+                 (insert "Content-Type: text/html; charset=utf-8\n\n"
+                         "<html><head><title>About " word "</title></head>"
+                         "<body><p>Intro</p><p>" word " definition</p></body></html>")
+                 (goto-char (point-min))
+                 (apply callback nil args)))))
+        (cl-letf (((symbol-function 'url-retrieve)
+                   (lambda (_url callback args &rest _)
+                     (push (list callback args) pending)
+                     (when immediate (respond (substring-no-properties query))))))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (eww-mode)
+            (emacsvox-websearch-gutenberg ?a (propertize "Plums" 'secret t))
+            (should-not emacsvox-eww-post-hook)
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (eww-mode)
+              (setq immediate t)
+              (dolist (search '(emacsvox-websearch-foldoc-search emacsvox-websearch-ask-jeeves))
+                (let ((out (emacsvox-test--command-output
+                            (lambda () (interactive) (funcall search query)))))
+                  (emacsvox-test--check-live-only out "Pears")
+                  (should (looking-back "Pears" (pos-bol)))
+                  (should-not emacsvox-eww-post-hook)))
+              (let ((out (emacsvox-test--command-output
+                          (lambda () (interactive) (respond "Plums")))))
+                (should-not (cadr out))
+                (should (looking-back "Pears" (pos-bol)))))
+            (should (emacsvox-aural--marked-string-p (emacsvox-eww-current-title)))
+            (should-not pending)))))))
+
+(ert-deftest emacsvox-google-websearch-post-passes-reader-arguments ()
+  "Pass optional reader arguments as data, including a symbol."
+  (require 'emacsvox-eww)
+  (require 'emacsvox-websearch)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "Heading\nTerm\n")
+      (goto-char 1)
+      (let ((emacsvox-eww-post-hook nil) received)
+        (emacsvox-websearch-post "Term" (lambda (&rest args) (setq received args)) 3 'fruit)
+        (emacsvox-eww-run-post-process-hook)
+        (should (equal received '(3 fruit)))
+        (should-not emacsvox-eww-post-hook)))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

@@ -48,6 +48,7 @@
 (declare-function word-at-point "thingatpt" (&optional no-properties))
 (declare-function calendar-cursor-to-date "calendar" (&optional error event))
 (declare-function emacsvox-eww-autospeak "emacsvox-eww" nil)
+(declare-function emacsvox-eww--call-with-page-actions "emacsvox-eww")
 
 (declare-function gweb-google-autocomplete "gweb" (&optional prompt))
 (declare-function calendar-astro-date-string "cal-julian" (&optional date))
@@ -86,41 +87,44 @@
 
 (defsubst emacsvox-websearch-read (prompt)
   "Read search query"
-  (let ((q (read-from-minibuffer prompt nil  nil nil 'ems--ws-history )))
-    (cl-pushnew q  ems--ws-history :test #'string=)
+  (let* ((minibuffer-allow-text-properties t)
+         (q (g--query-text (read-from-minibuffer prompt nil nil nil 'ems--ws-history))))
+    (cl-pushnew q ems--ws-history :test #'string=)
     q))
 
 ;;; post-processor
+(defun emacsvox-websearch--match-action (locator speaker args)
+  "Return an action that reads the match for LOCATOR using SPEAKER and ARGS."
+  (lambda ()
+    (when (eq (window-buffer) (current-buffer))
+      (if (search-forward locator nil t)
+          (progn
+            (recenter 0)
+            (apply speaker args))
+        (message "Your search appears to have failed.")))))
+
 (defun emacsvox-websearch-post (locator speaker &rest args)
   "Set up post processing steps on a result page.
 LOCATOR is a string to search for in the results page.
 SPEAKER is a function to call to speak relevant information.
 ARGS specifies additional arguments to SPEAKER if any."
-  
-  (add-hook
-   'emacsvox-eww-post-hook
-   (eval
-    `#'(lambda nil
-         (let ((inhibit-read-only t))
-           (condition-case nil
-               (cond
-                ((search-forward ,locator nil t)
-                 (recenter 0)
-                 (apply(quote ,speaker) ,args))
-                (t (message "Your search appears to have failed.")))
-             (error nil)))))
-   'at-end))
+  (add-hook 'emacsvox-eww-post-hook
+            (emacsvox-websearch--match-action locator speaker args) 'at-end))
+
+(defun emacsvox-websearch--find-query (base query)
+  "Search BASE for QUERY and read the matching line on its own page."
+  (require 'emacsvox-eww)
+  (let ((url (concat base (g--encode-parts query #'url-hexify-string))))
+    (emacsvox-eww--call-with-page-actions
+     url (list (emacsvox-websearch--match-action query #'emacsvox-speak-line nil))
+     #'browse-url url)))
 
 ;;;  FolDoc
 
 (defun emacsvox-websearch-foldoc-search (query)
   "Perform a FolDoc search. "
   (interactive (list (emacsvox-websearch-read "Computing Dict: ")))
-  (browse-url
-   (concat
-    "http://foldoc.org/"
-    (url-hexify-string query)))
-  (emacsvox-websearch-post query 'emacsvox-speak-line))
+  (emacsvox-websearch--find-query "http://foldoc.org/" query))
 
 ;;;  Gutenberg
 
@@ -130,14 +134,12 @@ ARGS specifies additional arguments to SPEAKER if any."
    (list
     (read-char "Author a, Title t")
     (emacsvox-websearch-read "Gutenberg query: ")))
-  (browse-url
-   (concat
-    "http://digital.library.upenn.edu/webbin/book/search?"
-    (cl-ecase type
-      (?a "author=")
-      (?t "title="))
-    (url-hexify-string query)))
-  (emacsvox-websearch-post query 'emacsvox-speak-line))
+  (emacsvox-websearch--find-query
+   (concat "http://digital.library.upenn.edu/webbin/book/search?"
+           (cl-ecase type
+             (?a "author=")
+             (?t "title=")))
+   query))
 
 ;;;  google
 
@@ -298,11 +300,8 @@ Optional prefix arg prompts for toolbelt options."
 (defun emacsvox-websearch-ask-jeeves (query)
   "Ask Jeeves for the answer."
   (interactive (list (emacsvox-websearch-read "Ask Jeeves for: ")))
-  (browse-url
-   (concat
-    "http://www.ask.com/web?qsrc=0&o=0&ASKDSBHO=0&q="
-    (url-hexify-string query)))
-  (emacsvox-websearch-post query 'emacsvox-speak-line))
+  (emacsvox-websearch--find-query
+   "http://www.ask.com/web?qsrc=0&o=0&ASKDSBHO=0&q=" query))
 
 ;;;  wikipedia
 
