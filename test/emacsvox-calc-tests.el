@@ -4,6 +4,7 @@
 (require 'ert)
 (require 'calc)
 (require 'calc-prog)
+(require 'calc-trail)
 (require 'emacsvox-test-speech)
 (load
  (expand-file-name "../lisp/integrations/emacsvox-calc.el"
@@ -138,5 +139,47 @@
       (overlay-put overlay 'secret t)
       (emacsvox-test--check-live-only
        (emacsvox-test--command-output #'calc-enter) "972531"))))
+
+(ert-deftest emacsvox-calc-yank-protects-the-copied-entry-through-refresh ()
+  (emacsvox-calc-test--with-stack
+    (calc-push-list '(459861))
+    (calc-renumber-stack)
+    (calc-record 459861 "xyz")
+    (let ((overlay (with-current-buffer calc-trail-buffer
+                     (make-overlay 6 (1- (point-max))))))
+      (overlay-put overlay 'secret t)
+      (emacsvox-test--check-live-only
+       (emacsvox-test--command-output #'calc-trail-yank) "459861")
+      (delete-overlay overlay))
+    (with-current-buffer calc-trail-buffer
+      (goto-char (point-max))
+      (forward-line -1)
+      (emacsvox-test--check-live-only
+       (emacsvox-test--command-output #'emacsvox-speak-line) "459861"))
+    (calc-refresh)
+    (calc-cursor-stack-index 1)
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output #'emacsvox-speak-line) "459861")
+    (calc-cursor-stack-index 2)
+    (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+      (should (string-search "459861" (nth 2 out))))))
+
+(ert-deftest emacsvox-calc-yank-respects-the-requested-trail-line ()
+  (emacsvox-calc-test--with-stack
+    (calc-record 325178 "abc")
+    (calc-record 990143 "xyz")
+    (with-current-buffer calc-trail-buffer
+      (overlay-put (make-overlay 6 12) 'personality 'inaudible)
+      (goto-char (point-min))
+      (forward-line 1)
+      (calc-trail-here))
+    (let ((voice-lock-mode t))
+      (let ((out (emacsvox-test--command-output #'calc-trail-yank 1)))
+        (should (= 325178 (calc-top)))
+        (should-not (string-search "325178" (car out))))
+      (calc-refresh)
+      (calc-cursor-stack-index 1)
+      (should-not
+       (string-search "325178" (car (emacsvox-test--command-output #'emacsvox-speak-line)))))))
 
 (provide 'emacsvox-calc-tests)

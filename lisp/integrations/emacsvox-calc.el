@@ -34,6 +34,7 @@
 
 ;;  required modules
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 (require 'calc)
 
 ;;;   advice calc interaction 
@@ -131,6 +132,80 @@
           'select-object))))
 
 (advice-add 'calc-do :around #'emacsvox--advice-calc-do-around)
+
+;;; Copies from the trail
+
+(defvar-local emacsvox-calc--marks nil
+  "Speech marks keyed by the stack entry while Calc retains it.")
+
+(defun emacsvox-calc--copy-marks (start end)
+  "Keep protection and explicit mutes when Calc reformats START to END."
+  (let ((private (emacsvox-aural--word-protection start end)) mute)
+    (while (and (< start end) (not mute))
+      (when (or (emacsvox-aural-voice-inaudible-p (get-char-property start 'personality))
+                (emacsvox-aural-voice-inaudible-p (get-text-property start 'personality)))
+        (setq mute t))
+      (setq start (next-char-property-change start end)))
+    (append (and private (list 'emacsvox-aural--password-source private))
+            (and mute '(personality inaudible)))))
+
+(defun emacsvox-calc--mark (start end marks &optional string)
+  "Apply MARKS to START through END in STRING or the current buffer."
+  (with-silent-modifications
+    (add-text-properties start end marks string)
+    (emacsvox--overlay-nonsticky
+     start end '(emacsvox-aural--password-source personality) string)))
+
+(defun emacsvox-calc--format (original entry)
+  "Restore marks for ENTRY when ORIGINAL redraws the stack."
+  (let ((text (funcall original entry)))
+    (if-let* ((marks (and emacsvox-calc--marks (gethash entry emacsvox-calc--marks)))
+              (copy (copy-sequence text)))
+        (progn (emacsvox-calc--mark 0 (length copy) marks copy) copy)
+      text)))
+
+(advice-add 'math-format-stack-value :around #'emacsvox-calc--format)
+
+(defun emacsvox-calc--mark-entry (level marks)
+  "Keep MARKS on the new stack entry at LEVEL across redraws."
+  (unless emacsvox-calc--marks
+    (setq emacsvox-calc--marks (make-hash-table :test #'eq :weakness 'key)))
+  (puthash (calc-top level 'entry) marks emacsvox-calc--marks)
+  ;; Macros render their new entries only at the end.
+  (unless calc-executing-macro
+    (save-excursion
+      (calc-cursor-stack-index level)
+      (let ((start (point)))
+        (calc-cursor-stack-index (1- level))
+        (emacsvox-calc--mark start (1- (point)) marks)))))
+
+(defun emacsvox-calc--trail-yank (original arg)
+  "Preserve the selected trail value when ORIGINAL pushes it with ARG."
+  (let* ((stack (emacsvox-calc--stack-buffer))
+         (trail (and (markerp calc-trail-pointer) (marker-buffer calc-trail-pointer)))
+         (end (and trail (with-current-buffer trail (point-max))))
+         (marks
+          (when (and trail stack)
+            (with-current-buffer trail
+              (save-excursion
+                (goto-char calc-trail-pointer)
+                (when arg (forward-line (- (prefix-numeric-value arg))))
+                (emacsvox-calc--copy-marks (min (+ 5 (pos-bol)) (pos-eol)) (pos-eol)))))))
+    (if (not marks)
+        (funcall original arg)
+      (emacsvox-calc--run
+       (lambda ()
+         (prog1 (funcall original arg)
+           (with-current-buffer stack
+             (emacsvox-calc--mark-entry 1 marks))
+           (with-current-buffer trail
+             (when (< (+ end 5) (point-max))
+               (emacsvox-calc--mark (+ end 5) (1- (point-max)) marks)))))
+       nil (and (not emacsvox-calc--running)
+                (ems-interactive-p 'calc-trail-yank) 'select-object)))))
+
+(with-eval-after-load 'calc-trail
+  (advice-add 'calc-trail-yank :around #'emacsvox-calc--trail-yank))
 
 (defun emacsvox--advice-calc-trail-here-after (&rest _)
   "Announce a trail selection outside a calculation."
