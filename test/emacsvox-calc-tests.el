@@ -14,8 +14,8 @@
 (ert-deftest emacsvox-calc-advice-is-directly-registered ()
   (dolist
       (entry
-       '((calc-dispatch :after emacsvox--advice-calc-dispatch-after)
-         (calc-quit :after emacsvox--advice-calc-quit-after)
+       '((calc :around emacsvox-calc--window)
+         (calc-quit :around emacsvox-calc--window)
          (calc-call-last-kbd-macro
           :around emacsvox--advice-calc-call-last-kbd-macro-around)
          (calc-do :around emacsvox--advice-calc-do-around)
@@ -23,16 +23,6 @@
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp target))
       (should (advice-member-p function target)))))
-
-(ert-deftest emacsvox-calc-command-feedback-is-target-aware ()
-  (let ((ems--interactive-fn-name 'calc-quit) events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'mode-line events))))
-      (emacsvox--advice-calc-dispatch-after)
-      (emacsvox--advice-calc-quit-after))
-    (should (equal (nreverse events) '(close-object mode-line)))))
 
 (defmacro emacsvox-calc-test--with-stack (&rest body)
   "Run BODY in a disposable Calc stack with a separate trail."
@@ -310,5 +300,62 @@
                   (with-current-buffer calc-trail-buffer
                     (calc-trail-here))))))
       (should-not (cadr out)))))
+
+(ert-deftest emacsvox-calc-dispatch-reports-the-window-that-changed ()
+  (emacsvox-calc-test--with-stack
+    (let ((calc-dispatch-map (copy-keymap calc-dispatch-map))
+          (calc-full-mode nil) (calc-standalone-flag nil)
+          (calc-make-windows-dedicated nil) (calc-said-hello nil)
+          ;; Keep Quit from saving test values as default settings.
+          (calc-local-var-list nil) (calc-window-height 6))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (delete-other-windows)
+        (cl-letf (((symbol-function 'calc-create-buffer)
+                   (lambda () (set-buffer stack))))
+          ;; Dispatch remembers previously used key sequences as aliases.
+          (define-key calc-dispatch-map "!" nil)
+          (clear-this-command-keys)
+          (let ((unread-command-events '(?!)))
+            (should-not (cadr (emacsvox-test--command-output #'calc-dispatch))))
+          (should-not (cadr (emacsvox-test--command-output #'calc 0)))
+          (save-current-buffer
+            (should-not (cadr (emacsvox-test--command-output #'calc-quit))))
+          (let* ((unread-command-events '(?c))
+                 (out (emacsvox-test--command-output #'calc-dispatch)))
+            (should (eq stack (window-buffer)))
+            (should (string-search "open-object" (car out)))
+            (should (string-search "Stack empty" (car out)))
+            (should (= 1 (length (cadr out)))))
+          (calc-push-list '(467801))
+          (calc-renumber-stack)
+          (let* ((unread-command-events '(?x))
+                 (out (emacsvox-test--command-output #'calc-dispatch)))
+            (should-not (get-buffer-window stack))
+            (should (string-search "close-object" (car out)))
+            (should-not (string-search "open-object" (car out))))
+          (setq calc-said-hello nil)
+          (let ((out (emacsvox-test--command-output #'full-calc)))
+            (should (eq stack (window-buffer)))
+            (should (string-search "467801" (car out))))
+          (let ((out (emacsvox-test--command-output #'calc)))
+            (should-not (get-buffer-window stack))
+            (should (string-search "close-object" (car out)))))))))
+
+(ert-deftest emacsvox-calc-closing-one-stack-can-reveal-another ()
+  (emacsvox-calc-test--with-stack
+    (delete-other-windows)
+    (with-temp-buffer
+      (calc-mode)
+      (calc-push-list '(891250))
+      (calc-renumber-stack)
+      (let ((other (current-buffer)) (calc-local-var-list nil) (calc-standalone-flag nil))
+        (set-window-buffer (split-window-below) other)
+        (with-current-buffer stack
+          (let ((out (emacsvox-test--command-output #'calc-quit)))
+            (should (eq (window-buffer) other))
+            (should (string-search "close-object" (car out)))
+            (should (string-search "891250" (car out)))
+            (should-not (string-search "open-object" (car out)))))))))
 
 (provide 'emacsvox-calc-tests)

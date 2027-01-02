@@ -37,23 +37,6 @@
 (require 'emacsvox-input-protection)
 (require 'calc)
 
-;;;   advice calc interaction 
-
-(defun emacsvox--advice-calc-dispatch-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'calc-dispatch)
-    (emacsvox-icon 'open-object)))
-
-(advice-add 'calc-dispatch :after
-            #'emacsvox--advice-calc-dispatch-after)
-
-(defun emacsvox--advice-calc-quit-after (&rest _)
-  "Announce the buffer that becomes current when calc is quit."
-  (when (ems-interactive-p 'calc-quit)
-    (emacsvox-icon 'close-object) (emacsvox-speak-mode-line)))
-
-(advice-add 'calc-quit :after #'emacsvox--advice-calc-quit-after)
-
 ;;;   speak output 
 
 (defvar emacsvox-calc--running nil
@@ -97,6 +80,37 @@
        :module 'calc :occasion 'inspection
        :interruption-policy (if tts-stop-immediately 'lane 'none)
        :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))))
+
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+
+(defconst emacsvox-calc--window-commands
+  '(calc full-calc calc-same-interface calc-quit calc-keypad calc-big-or-small))
+
+(defun emacsvox-calc--window (original &rest args)
+  "Report a Calc window selected or dismissed by ORIGINAL with ARGS."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command emacsvox-calc--window-commands)
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let* ((from (window-buffer))
+             (stack (emacsvox-calc--stack-buffer))
+             (visible (and stack (get-buffer-window stack)))
+             (emacsvox-speak-messages nil)
+             (emacsvox-aural-submission-module 'calc))
+        (prog1 (apply original args)
+          (with-current-buffer (window-buffer)
+            (let ((closed (and visible (not (get-buffer-window stack)))))
+              (cond
+               ((and (not (eq from (current-buffer))) (derived-mode-p 'calc-mode))
+                (emacsvox-calc--present
+                 (current-buffer) (if closed 'close-object 'open-object)))
+               (closed (emacsvox-speak--destination 'close-object))
+               ((and (not (eq from (current-buffer))) (derived-mode-p 'calc-keypad-mode))
+                (emacsvox-speak--destination 'open-object))))))))))
+
+;; The dispatcher calls the chosen command interactively, including Quit.
+(dolist (command emacsvox-calc--window-commands)
+  (advice-add command :around #'emacsvox-calc--window))
 
 (defun emacsvox-calc--run (original args icon)
   "Run ORIGINAL with ARGS once and use ICON for its final stack change."
