@@ -3,6 +3,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'calc)
+(require 'calc-aent)
 (require 'calc-prog)
 (require 'calc-trail)
 (require 'emacsvox-test-speech)
@@ -357,5 +358,70 @@
             (should (string-search "close-object" (car out)))
             (should (string-search "891250" (car out)))
             (should-not (string-search "open-object" (car out)))))))))
+
+(defmacro emacsvox-calc-test--with-quick (&rest body)
+  "Run BODY outside the Calc stack with a private clipboard."
+  (declare (indent 0))
+  `(emacsvox-calc-test--with-stack
+     (with-temp-buffer
+       (switch-to-buffer (current-buffer))
+       (let* ((kill-ring (list "Prior copy")) (kill-ring-yank-pointer kill-ring)
+              (kill-transform-function nil) (interprogram-cut-function nil)
+              (interprogram-paste-function nil) (calc-quick-prev-results nil)
+              (calc-quick-calc-history nil))
+         (cl-letf (((symbol-function 'calc-create-buffer)
+                    (lambda () (set-buffer stack))))
+           ,@body)))))
+
+(ert-deftest emacsvox-calc-quick-reads-the-result-once-independently-of-the-clipboard ()
+  (emacsvox-calc-test--with-quick
+    (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) "6*7")))
+      (dolist (emacsvox-speak-messages '(nil t))
+        (let ((inhibit-message nil) (calls 0))
+          (dolist (filter (list #'identity #'ignore (lambda (_) "Transformed")))
+            (let* ((kill-transform-function
+                    (lambda (text) (cl-incf calls) (funcall filter text)))
+                   (out (emacsvox-test--command-output #'quick-calc)))
+              (should (= 1 (length (cadr out))))
+              (should (string-search "42" (car out)))
+              (should-not (string-search "Result" (car out)))
+              (should-not (string-search "Transformed" (car out)))))
+          (should (= calls 3))
+          (should (equal (car kill-ring) "Transformed"))
+          (should-not
+           (cadr (emacsvox-test--command-output
+                  (lambda () (interactive) (quick-calc)))))))
+      (let ((out (emacsvox-test--command-output #'quick-calc '(4))))
+        (should (equal (buffer-string) "42"))
+        (should (= 1 (length (cadr out))))
+        (should (string-search "42" (car out)))))))
+
+(ert-deftest emacsvox-calc-quick-keeps-input-protection-in-answers ()
+  (skip-unless (display-graphic-p))
+  (emacsvox-calc-test--with-quick
+    (let ((inhibit-message nil) (emacsvox-speak-messages t) (voice-lock-mode t))
+      (cl-labels ((run (input &optional property value insert)
+                    (let ((unread-command-events '(13)))
+                      (minibuffer-with-setup-hook
+                          (lambda ()
+                            (insert input)
+                            (when property
+                              (overlay-put
+                               (make-overlay (minibuffer-prompt-end) (point-max))
+                               property value)))
+                        (emacsvox-test--command-output #'quick-calc insert)))))
+        (emacsvox-test--check-live-only (run "715209" 'secret t) "715209")
+        (should (emacsvox-aural--marked-string-p (car kill-ring)))
+        (should (emacsvox-aural--marked-string-p (car calc-quick-calc-history)))
+        (with-current-buffer (messages-buffer)
+          (save-excursion
+            (goto-char (point-max))
+            (should (search-backward "715209" nil t))
+            (should (emacsvox-aural--marked-at-p (point)))))
+        (emacsvox-test--check-live-only (run "$+1" nil nil '(4)) "715210")
+        (should (emacsvox-aural--marked-string-p (buffer-string)))
+        (should-not (string-search "213985" (car (run "213985" 'personality 'inaudible))))
+        (should (string-search "42" (car (run "6*7"))))
+        (should-not (emacsvox-aural--marked-string-p (car kill-ring)))))))
 
 (provide 'emacsvox-calc-tests)

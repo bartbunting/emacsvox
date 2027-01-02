@@ -152,9 +152,12 @@
 (defvar-local emacsvox-calc--marks nil
   "Speech marks keyed by the stack entry while Calc retains it.")
 
-(defun emacsvox-calc--copy-marks (start end)
-  "Keep protection and explicit mutes when Calc reformats START to END."
-  (let ((private (emacsvox-aural--word-protection start end)) mute)
+(defun emacsvox-calc--copy-marks (start end &optional previous)
+  "Keep protection and mutes from START to END and any PREVIOUS result."
+  (let ((private (emacsvox-aural--word-protection start end))
+        (old (plist-get previous 'emacsvox-aural--password-source))
+        (mute (plist-get previous 'personality)))
+    (when (or (eq old 'concealed-text) (not private)) (setq private old))
     (while (and (< start end) (not mute))
       (when (or (emacsvox-aural-voice-inaudible-p (get-char-property start 'personality))
                 (emacsvox-aural-voice-inaudible-p (get-text-property start 'personality)))
@@ -352,6 +355,82 @@ Last Arguments removes Calc's insertion row from macro records."
 
 (with-eval-after-load 'calc-trail
   (advice-add 'calc-trail-yank :around #'emacsvox-calc--trail-yank))
+
+;;; Quick Calc
+
+(defvar emacsvox--message-presenter)
+(defvar calc-quick-calc-history)
+(declare-function emacsvox--protect-logged-message "emacsvox-advice-messages" (text))
+
+(defvar emacsvox-calc--quick-marks (make-hash-table :test #'eq :weakness 'key)
+  "Marks on previous Quick Calc results available through the dollar key.")
+
+(defun emacsvox-calc--marked-copy (text marks)
+  "Return TEXT with MARKS on a private copy if needed."
+  (if (not marks) text
+    (let ((copy (copy-sequence text)))
+      (emacsvox-calc--mark 0 (length copy) marks copy)
+      copy)))
+
+(defun emacsvox-calc--quick (original &rest args)
+  "Read the short result of interactive Quick Calc after ORIGINAL with ARGS."
+  (if (derived-mode-p 'calc-mode)
+      ;; In Calc this command pushes an ordinary stack entry.
+      (apply original args)
+    (let* ((requested (ems-interactive-p 'quick-calc))
+           (source (current-buffer)) (depth (1+ (minibuffer-depth)))
+           (previous (gethash calc-quick-prev-results emacsvox-calc--quick-marks))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (transform kill-transform-function)
+           entered marks display answer start
+           (minibuffer-exit-hook
+            (cons (lambda ()
+                    (when (and (= depth (minibuffer-depth))
+                               (eq minibuffer-history-variable 'calc-quick-calc-history))
+                      (setq entered (minibuffer-contents-no-properties)
+                            marks (emacsvox-calc--copy-marks
+                                   (minibuffer-prompt-end) (point-max)
+                                   (and (string-search "$" entered) previous)))))
+                  minibuffer-exit-hook))
+           (emacsvox--message-presenter
+            (lambda (arguments text)
+              (if (not (and (< (minibuffer-depth) depth) (derived-mode-p 'calc-mode)
+                            (equal (car arguments) "Result: %s")))
+                  (and outer (funcall outer arguments text))
+                (setq display (emacsvox-calc--marked-copy (cadr arguments) marks)
+                      start (and (buffer-live-p source) (with-current-buffer source (point))))
+                (when marks
+                  (puthash calc-quick-prev-results marks emacsvox-calc--quick-marks)
+                  (when (and entered (equal (car calc-quick-calc-history) entered))
+                    (setcar calc-quick-calc-history
+                            (emacsvox-calc--marked-copy entered marks)))
+                  (when message-log-max
+                    (emacsvox--protect-logged-message (concat "Result: " display))))
+                t)))
+           ;; Calc offers its short result to the kill ring after printing
+           ;; a longer message.  A filter may change or decline the copy.
+           (kill-transform-function
+            (lambda (text)
+              (let ((kill-transform-function transform))
+                (when (and display (not answer))
+                  (setq text (emacsvox-calc--marked-copy text marks)
+                        answer text))
+                (cond ((not transform) text)
+                      ((not (and marks (eq text answer))) (funcall transform text))
+                      (t (emacsvox--filter-kill
+                          0 (length text) (lambda () (funcall transform text)) text)))))))
+      (prog1 (apply original args)
+        (when display
+          (when (and (not answer) start (eq source (current-buffer)) (< start (point)))
+            (when marks (emacsvox-calc--mark start (point) marks))
+            (setq answer (emacsvox-aural-source-substring start (point))))
+          (when requested
+            (tts-with-punctuations 'all
+              (emacsvox-aural-submit
+               (or answer display) :module 'calc :occasion 'inspection
+               :interruption-policy 'lane))))))))
+
+(advice-add 'quick-calc :around #'emacsvox-calc--quick)
 
 ;;; Trail commands
 
