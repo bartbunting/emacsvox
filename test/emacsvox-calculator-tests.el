@@ -35,6 +35,7 @@
     calculator-clear
     calculator-paste
     calculator-get-register
+    calculator-set-register
     calculator-backspace
     calculator-copy
     calculator-quit)
@@ -326,15 +327,56 @@
 (ert-deftest emacsvox-calculator-protects-visible-digits-and-repeated-operations ()
   (emacsvox-calculator-test--session
     (calculator)
-    (execute-kbd-macro "100+748")
+    (execute-kbd-macro "10000000+73867481")
     (overlay-put (make-overlay (- (point) 3) (point)) 'secret t)
-    (emacsvox-test--check-live-only (emacsvox-calculator-test--key "=") "848")
-    (execute-kbd-macro "200")
-    (emacsvox-test--check-live-only (emacsvox-calculator-test--key ">") "948")
+    (emacsvox-test--check-live-only (emacsvox-calculator-test--key "=") "83867481")
+    (execute-kbd-macro "20000000")
+    (emacsvox-test--check-live-only (emacsvox-calculator-test--key ">") "93867481")
     (execute-kbd-macro "12+6")
     (let ((out (emacsvox-calculator-test--key "=")))
       (should (string-search "18 " (car out)))
       (should (string-search "18" (nth 2 out))))))
+
+(ert-deftest emacsvox-calculator-preserves-register-marks-until-replacement ()
+  (emacsvox-calculator-test--session
+    (calculator)
+    (let ((emacsvox-speak-messages t) (inhibit-message nil) (message-log-max 1000)
+          (voice-lock-mode t))
+      (dolist (props '((secret t) (personality inaudible) nil))
+        (setcar kill-ring (apply #'propertize "63801954" props))
+        (calculator-paste nil)
+        (let* ((unread-command-events (list ?a))
+               (out (emacsvox-test--command-output #'calculator-set-register)))
+          (should (= 63801954 (cdr (assq ?a calculator-registers))))
+          (should (string-search "save-object" (car out)))
+          (should (string-search "Register a" (car out)))
+          (should-not (string-search "Calc=" (car out)))
+          (pcase (car props)
+            ('secret
+             (emacsvox-test--check-live-only out "63801954")
+             (with-current-buffer (messages-buffer)
+               (save-excursion
+                 (goto-char (point-max))
+                 (should (search-backward "[a] := 63801954" nil t))
+                 (should (emacsvox-aural--marked-at-p (1- (line-end-position)))))))
+            ('personality (should-not (string-search "63801954" (car out))))
+            (_ (should (string-search "63801954" (nth 2 out))))))
+        (let* (preview
+               (register--read-with-preview-function
+                (lambda (&rest _)
+                  (setq preview (funcall register-preview-function (assq ?a register-alist)))
+                  ?a))
+               (out (emacsvox-test--command-output #'calculator-get-register)))
+          (should (string-search "63801954" preview))
+          (pcase (car props)
+            ('secret
+             (should (emacsvox-aural--marked-string-p preview))
+             (emacsvox-test--check-live-only out "63801954"))
+            ('personality
+             (should (text-property-any 0 (length preview) 'personality 'inaudible preview))
+             (should-not (string-search "63801954" (car out))))
+            (_ (should-not (emacsvox-aural--marked-string-p preview))
+               (should (string-search "63801954" (nth 2 out))))))))))
 
 (provide 'emacsvox-calculator-tests)
 ;;; emacsvox-calculator-tests.el ends here

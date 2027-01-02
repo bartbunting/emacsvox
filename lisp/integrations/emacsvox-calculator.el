@@ -37,6 +37,7 @@
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-input-protection)
 (require 'calculator)
+(require 'register)
 
 ;;;   helpers 
 
@@ -239,16 +240,18 @@ Pass ARGS through unchanged."
             ;; Calculator clips the left side of long numbers to fit the window.
             (emacsvox--filter-kill (point-min) (point) (lambda () text))))))))
 
-(defun emacsvox-calculator--present (icon)
-  "Read the current expression once with ICON."
-  (if-let* ((text (emacsvox-calculator--value)))
-      (tts-with-punctuations 'all
-        (emacsvox-aural-submit
-         text :module 'calculator :occasion 'inspection
-         :compatibility-actions (when icon (list (emacsvox-aural-compatibility-icon icon)))
-         :interruption-policy 'lane
-         :delivery-policy (when calculator-electric-mode 'ordered)))
-    (when icon (emacsvox-icon icon))))
+(defun emacsvox-calculator--present (icon &optional label)
+  "Read the current expression once with ICON and optional LABEL."
+  (let* ((value (emacsvox-calculator--value))
+         (text (if (and label value) (concat label "  " value) (or label value))))
+    (if text
+        (tts-with-punctuations 'all
+          (emacsvox-aural-submit
+           text :module 'calculator :occasion 'inspection
+           :compatibility-actions (when icon (list (emacsvox-aural-compatibility-icon icon)))
+           :interruption-policy 'lane
+           :delivery-policy (when calculator-electric-mode 'ordered)))
+      (when icon (emacsvox-icon icon)))))
 
 (defun emacsvox-calculator--type (target original args)
   "Echo input accepted by ORIGINAL with ARGS, or the result of TARGET."
@@ -340,6 +343,57 @@ Pass ARGS through unchanged."
                 (calculator-get-register yank-object)))
   (eval `(emacsvox-calculator--define-selection-advice ,@spec)))
 
+(defun emacsvox-calculator--register-message (args)
+  "Keep speech marks on the new register entry and its message in ARGS."
+  (if (not (equal (car args) "[%c] := %S")) args
+    (let* ((entry (assq (cadr args) calculator-registers))
+           (marks (and (numberp (cdr entry))
+                       (gethash calculator-stack emacsvox-calculator--entries))))
+      (when entry
+        (if marks (puthash entry marks emacsvox-calculator--entries)
+          (remhash entry emacsvox-calculator--entries)))
+      (cons (emacsvox-calculator--marked (car args) marks) (cdr args)))))
+
+(advice-add 'calculator-message :filter-args #'emacsvox-calculator--register-message)
+
+(defun emacsvox--advice-calculator-set-register-around (original register)
+  "Announce the number ORIGINAL actually stored in REGISTER."
+  (let* ((requested (ems-interactive-p 'calculator-set-register))
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (args text)
+            (or (equal (car args) "[%c] := %S") (and outer (funcall outer args text))))))
+    (prog1 (funcall original register)
+      (when (and requested (eq calculator-buffer (current-buffer))
+                 (numberp (cdr (assq register calculator-registers))))
+        (emacsvox-calculator--present
+         'save-object (format "Register %s" (single-key-description register)))))))
+
+(advice-add 'calculator-set-register :around #'emacsvox--advice-calculator-set-register-around)
+
+(defun emacsvox-calculator--register-input (original register)
+  "Restore marks on the number ORIGINAL retrieves from REGISTER."
+  (let ((emacsvox-calculator--incoming
+         (gethash (assq register calculator-registers) emacsvox-calculator--entries)))
+    (funcall original register)))
+
+(advice-add 'calculator-get-register :around #'emacsvox-calculator--register-input)
+
+(defun emacsvox-calculator--preview (original prompt)
+  "Keep Calculator's register marks while ORIGINAL reads a key with PROMPT."
+  (let* ((reader register--read-with-preview-function)
+         (register--read-with-preview-function
+          (lambda (&rest args)
+            (let* ((preview register-preview-function)
+                   (register-preview-function
+                    (lambda (entry)
+                      (emacsvox-calculator--marked
+                       (funcall preview entry) (gethash entry emacsvox-calculator--entries)))))
+              (apply reader args)))))
+    (funcall original prompt)))
+
+(advice-add 'calculator-register-read-with-preview :around #'emacsvox-calculator--preview)
+
 (defun emacsvox-calculator--removed (before number)
   "Identify the digit or stack entry removed from BEFORE.
 NUMBER is the input that was still being typed."
@@ -416,8 +470,7 @@ NUMBER is the input that was still being typed."
        :compatibility-actions (list (emacsvox-aural-compatibility-icon 'open-object))
        :delivery-policy 'ordered :interruption-policy 'lane))
      ((memq ems--interactive-fn-name
-            '(calculator-set-register
-              calculator-radix-mode calculator-radix-input-mode calculator-radix-output-mode
+            '(calculator-radix-mode calculator-radix-input-mode calculator-radix-output-mode
               calculator-dec/deg-mode calculator-rotate-displayer calculator-rotate-displayer-back
               calculator-displayer-prev calculator-displayer-next))
       (emacsvox-calculator-summarize)))))
