@@ -173,6 +173,51 @@ Todo builds one string for all marked tasks in their original order."
       (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords text))
       (emacsvox--restore-inserted-voices start end text))))
 
+(defun emacsvox-todo--filter-read (operation file &rest args)
+  "Keep speech marks on a copy of FILE read by OPERATION with ARGS.
+Todo reads files into a temporary buffer, then removes headings,
+adds labels and discards unmatched tasks.  Match before those edits."
+  (let* ((inhibit-file-name-handlers
+          (cons #'emacsvox-todo--filter-read
+                (and (eq inhibit-file-name-operation operation)
+                     inhibit-file-name-handlers)))
+         (inhibit-file-name-operation operation)
+         (start (point))
+         (result (apply operation file args)))
+    (when-let* (((eq operation 'insert-file-contents))
+                ((not (car args)))
+                (source (get-file-buffer file))
+                ((not (eq source (current-buffer))))
+                ((= (buffer-size source) (cadr result))))
+      (save-match-data
+        (emacsvox-todo--restore-copy
+         start
+         (with-current-buffer source
+           (save-restriction
+             (widen)
+             (emacsvox-todo--item-text
+              (buffer-substring-no-properties (point-min) (point-max)) (point-min)))))))
+    result))
+
+(put 'emacsvox-todo--filter-read 'operations '(insert-file-contents))
+
+(defun emacsvox-todo--filter-items (original filter files)
+  "Keep marks from the open FILES while ORIGINAL builds FILTER results."
+  (let (sources)
+    (dolist (file files)
+      (when (get-file-buffer file) (push file sources))
+      (when (and (eq filter 'regexp) todo-filter-done-items)
+        (let ((archive (concat (file-name-sans-extension file) ".toda")))
+          (when (get-file-buffer archive) (push archive sources)))))
+    (let ((file-name-handler-alist
+           (if (not sources) file-name-handler-alist
+             (cons (cons (concat "\\`" (regexp-opt sources) "\\'")
+                         #'emacsvox-todo--filter-read)
+                   file-name-handler-alist))))
+      (funcall original filter files))))
+
+(advice-add 'todo-filter-items-1 :around #'emacsvox-todo--filter-items)
+
 (defun emacsvox-todo--finish-edit (original &rest args)
   "Preserve marks when ORIGINAL with ARGS rewrites a whole item to indent it."
   (let* ((source (buffer-base-buffer))
@@ -363,6 +408,10 @@ plain names and may list the categories in a different order."
   '(todo-next-item todo-previous-item todo-forward-category
     todo-backward-category todo-jump-to-category todo-jump-to-archive-category
     todo-find-archive todo-go-to-source-item todo-show todo-show-categories-table
+    todo-filter-top-priorities todo-filter-top-priorities-multifile
+    todo-filter-diary-items todo-filter-diary-items-multifile
+    todo-filter-regexp-items todo-filter-regexp-items-multifile
+    todo-find-filtered-items-file
     todo-next-button todo-previous-button todo-lower-category todo-raise-category
     todo-set-category-number todo-sort-categories-alphabetically-or-numerically
     todo-sort-categories-by-todo todo-sort-categories-by-diary
