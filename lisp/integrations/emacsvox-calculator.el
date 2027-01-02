@@ -97,6 +97,54 @@ announcing the destination."
         ',target :after #',function
         '((name . ,function))))))
 
+(declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
+
+(defun emacsvox-calculator--value ()
+  "Read the formatted expression without the prompt and cursor."
+  (let ((text (string-trim-right (concat (cdr calculator-stack-display) calculator-curnum))))
+    (unless (string-empty-p text)
+      (save-excursion
+        (goto-char (point-max))
+        (when (memq (char-before) '(?_ ??)) (backward-char))
+        (skip-chars-backward " ")
+        (let ((start (- (point) (length text))))
+          (if (and (>= start (point-min))
+                   (equal text (buffer-substring-no-properties start (point))))
+              (emacsvox-aural-source-substring start (point))
+            ;; Calculator clips the left side of long numbers to fit the window.
+            (emacsvox--filter-kill (point-min) (point) (lambda () text))))))))
+
+(defun emacsvox-calculator--present (icon)
+  "Read the current expression once with ICON."
+  (if-let* ((text (emacsvox-calculator--value)))
+      (tts-with-punctuations 'all
+        (emacsvox-aural-submit
+         text :module 'calculator :occasion 'inspection
+         :compatibility-actions (when icon (list (emacsvox-aural-compatibility-icon icon)))
+         :interruption-policy 'lane
+         :delivery-policy (when calculator-electric-mode 'ordered)))
+    (when icon (emacsvox-icon icon))))
+
+(defun emacsvox-calculator--type (target original args)
+  "Echo input accepted by ORIGINAL with ARGS, or the result of TARGET."
+  (let ((tick (buffer-chars-modified-tick)) (stack calculator-stack))
+    (prog1 (apply original args)
+      (when (and (eq calculator-buffer (current-buffer))
+                 (/= tick (buffer-chars-modified-tick)))
+        (cond
+         ((or (eq target 'calculator-close-paren)
+              (and (eq target 'calculator-op-or-exp) (not calculator-curnum)
+                   stack (<= (length calculator-stack) (length stack))))
+          (emacsvox-calculator--present 'select-object))
+         (t
+          ;; Calculator rewrites the whole read-only display.  Point can
+          ;; move backwards, or stay still when a digit replaces zero.
+          (save-excursion
+            (skip-chars-backward " ")
+            (when (> (point) (point-min))
+              (let ((last-command-event (char-before)) (buffer-read-only nil))
+                (emacsvox-post-self-insert-hook))))))))))
+
 (defmacro emacsvox-calculator--define-insertion-advice (target)
   "Define direct around advice that speaks text inserted by TARGET."
   (let ((function
@@ -105,10 +153,7 @@ announcing the destination."
        (defun ,function (orig-fun &rest args)
          ,(format "Speak text inserted by `%s'." target)
          (if (ems-interactive-p ',target)
-             (let ((start (point)))
-               (prog1
-                   (apply orig-fun args)
-                 (emacsvox-speak-region start (point))))
+             (emacsvox-calculator--type ',target orig-fun args)
            (apply orig-fun args)))
        (advice-add
         ',target :around #',function
@@ -117,6 +162,7 @@ announcing the destination."
 (dolist
     (target
      '(calculator-digit
+       calculator-decimal
        calculator-exp
        calculator-op-or-exp
        calculator-open-paren
@@ -214,7 +260,7 @@ announcing the destination."
        :compatibility-actions (list (emacsvox-aural-compatibility-icon 'open-object))
        :delivery-policy 'ordered :interruption-policy 'lane))
      ((memq ems--interactive-fn-name
-            '(calculator-paste calculator-decimal calculator-set-register
+            '(calculator-paste calculator-set-register
               calculator-radix-mode calculator-radix-input-mode calculator-radix-output-mode
               calculator-dec/deg-mode calculator-rotate-displayer calculator-rotate-displayer-back
               calculator-displayer-prev calculator-displayer-next))

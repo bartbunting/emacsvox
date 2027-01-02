@@ -20,6 +20,7 @@
 (defconst emacsvox-test--calculator-around-targets
   '(calculator
     calculator-digit
+    calculator-decimal
     calculator-exp
     calculator-op
     calculator-op-or-exp
@@ -70,26 +71,6 @@
          (push header-line-format calls)
          'result))))
     (should (equal calls '(nil)))))
-
-(ert-deftest emacsvox-calculator-insertion-calls-original-once ()
-  "Calculator insertion speaks only text inserted by one original call."
-  (with-temp-buffer
-    (let ((ems--interactive-fn-name 'calculator-digit)
-          (calls 0)
-          regions)
-      (cl-letf (((symbol-function 'emacsvox-speak-region)
-                 (lambda (start end)
-                   (push (buffer-substring start end) regions))))
-        (should
-         (eq
-          'result
-          (emacsvox--advice-calculator-digit-around
-           (lambda ()
-             (setq calls (1+ calls))
-             (insert "8")
-             'result)))))
-      (should (= calls 1))
-      (should (equal regions '("8"))))))
 
 (ert-deftest emacsvox-calculator-selection-calls-original-once ()
   "Calculator selection summarizes after one original call."
@@ -190,6 +171,7 @@
   (declare (indent 0))
   `(save-window-excursion
      (skip-when (get-buffer "*calculator*"))
+     (delete-other-windows)
      (let* ((calculator-electric-mode nil) (calculator-restart-other-mode nil)
             (calculator-buffer nil) (calculator-saved-list nil) (calculator-saved-ptr 0)
             (calculator-registers nil) (calculator-deg nil) (calculator-input-radix nil)
@@ -230,6 +212,45 @@
       (should (string-search "close-object" wire))
       (should-not (string-search "{key " wire))
       (should-not (buffer-live-p calculator-buffer)))))
+
+(defun emacsvox-calculator-test--key (key)
+  "Invoke the real Calculator binding for KEY with its input event."
+  (let* ((sequence (kbd key))
+         (last-command-event (aref sequence (1- (length sequence)))))
+    (cl-letf (((symbol-function 'calculator-last-input)
+               (lambda (&optional keys) (or keys sequence))))
+      (emacsvox-test--command-output (key-binding sequence)))))
+
+(ert-deftest emacsvox-calculator-input-follows-character-echo ()
+  (emacsvox-calculator-test--session
+    (calculator)
+    (let ((emacsvox-word-echo nil))
+      (dolist (emacsvox-character-echo '(nil t))
+        (calculator-reset)
+        (pcase-dolist (`(,key ,expect)
+                       '(("0" "l {0}") ("9" "l {9}") ("." "q {dot ")
+                         ("." nil) ("e" "l {e}") ("-" "q {dash ")
+                         ("5" "l {5}") ("+" "q {plus ")))
+          (let ((wire (car (emacsvox-calculator-test--key key))))
+            (should-not (string-match-p "Calc\\|read-only" wire))
+            (if (and expect emacsvox-character-echo (not noninteractive))
+                (should (string-search expect wire))
+              (should-not (string-match-p "^[lq] " wire)))))))))
+
+(ert-deftest emacsvox-calculator-reductions-can-shorten-the-display ()
+  (emacsvox-calculator-test--session
+    (calculator)
+    (let ((emacsvox-character-echo nil))
+      (execute-kbd-macro "1234+5678")
+      (let ((out (emacsvox-calculator-test--key "+")))
+        (should (string-search "6912" (car out)))
+        (should (= 1 (length (cadr out)))))
+      (calculator-reset)
+      (execute-kbd-macro "[4")
+      (let ((out (emacsvox-calculator-test--key "]")))
+        (should (= 4 (car calculator-stack)))
+        (should (string-search "q {4 " (car out)))
+        (should (= 1 (length (cadr out))))))))
 
 (provide 'emacsvox-calculator-tests)
 ;;; emacsvox-calculator-tests.el ends here
