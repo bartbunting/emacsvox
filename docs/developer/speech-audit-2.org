@@ -152,6 +152,11 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    word when wrapping. Cancel refused Markdown cuts and warn.
    Use separate disposable previews. Export the visible section
    and keep Markdown's automatic save of the complete source.
+   Reject an invalid world clock file before changing time zones.
+   Read interactive conversions and similar calculations once.
+   Leave background calculations quiet. In Todo, stay in place
+   and explain when all categories would be skipped or the view
+   has no items to number.
    Leave Calendar's diary refresh behaviour unchanged.
    Leave Org's handling of zero-length sparse tree matches unchanged.
    Confirm new announcements, voices, tones, icons
@@ -160,7 +165,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
    listening checks. Listen to [[*Calendar movement and diary entries][Calendar and the diary]],
    [[*Alarms and appointments][appointments]] and [[*Locations and dates in Calendar][sunrise and video searches]].
-   Continue with the other specialist tools.
+   Check [[*World clock and timestamp conversions][time conversions]] and [[*Todo tasks and categories][Todo categories and edits]]
+   by ear. Continue with the other specialist tools.
 3. Reconcile the manual with the Vertico sole match setting, Shell,
    EWW, EPUB, Markdown, Notmuch and spelling. The manual covers
    live speech, record redaction and the [[*Reviewing recorded voices][recorder status tip]].
@@ -10862,6 +10868,75 @@ requested offset without another daylight saving adjustment.
 Try ~g Y~ before ~g y~ in a fresh Calendar. Each video search
 needs a selected date. The checks used local responses for
 locations and searches. (=2e2175308=, =1149bc5f9=)
+
+** World clock and timestamp conversions
+
+The world clock uses Emacs time formatting. Try a zone file with
+spaces in its name, a directory and a plain text file. Only a valid
+choice with two universal prefixes should change the Emacs time
+zone. Lisp callers can still supply a rule. (=121a38e26=, =d14893610=)
+
+Convert a negative timestamp and a date without a time. The latter
+means local midnight. The date command copies the result as text
+and returns a number. Check the fractional part of millisecond and
+microsecond values. In Calendar, try the gap between dates and the
+end of the buffer. Suggesting the nearest date should leave point
+in place even on cancellation. With message speech on and off,
+listen for one result from each of the four conversion commands.
+Calls from Lisp should stay quiet. (=7a98eb050=, =dfba49d62=, =64e6ccf83=)
+
+** Todo tasks and categories
+
+In Todo Mode, try ~n~ and ~p~ at both ends, including a move to
+the empty insertion line. Hide date headers and move between
+tasks. Check the new category and first task, a category without
+tasks and a jump to another file. With only archived items,
+~f~ and ~b~ could loop when skipping archived categories. In an
+empty view ~N~ tried to number a missing item. Both cases now
+leave point in place and explain why. (=ee3943dd1=, =95508a30d=)
+
+In the category table, check each sort button, a row with counts
+and the task reached by pressing Return. Try reordering the rows.
+Mark two tasks when only one is already marked. Listen for one
+change in each direction and the next task. Check toggles, a
+declined deletion, a priority change, a save with nothing to write
+and a window that stays open. (=4035efb01=, =b28011f88=, =b9fb68f64=,
+=ac519ff3d=, =ec8964015=)
+
+** Speech marks on Todo items
+
+Give just one of two identical tasks a private word and a mute.
+Move it with ~#~, change its category, complete it and restore it.
+Try a group with comments, both keeping and omitting them. In an
+archive, restore one marked task and then another unmarked task.
+Old selection counts could affect a different archive. Marks now
+belong to one archive and clear on restoration. (=c7323f067=,
+=482157ac6=, =73bbcd211=, =305bb2275=)
+
+Check both edit prompts, an indirect editor with a new line,
+copying a task and inserting selected text from another buffer.
+Try a Top Priorities list built from two files with identical
+contents and different speech marks. Follow a second result back
+to its source. These checks cover copies from open buffers.
+Ordinary text files do not store Emacs speech marks. (=e01cbf157=,
+=eb4cb347c=, =922dbf74f=)
+
+Graphical Emacs 30.2 and 31.0.90 passed all 22 Todo tests from
+source. A fresh graphical Emacs 31 also passed all 22 with the
+compiled integration. Check the timing and sound separately.
+
+** Todo issues reproduced without Emacsvox
+
+On both versions, Archive All with existing marks signalled a
+Lisp error after confirmation. The source tasks remained intact
+in the test. Use ~A d~ to archive just marked tasks. To archive
+all completed tasks, clear marks with ~C u~ before ~C-u A d~.
+
+The regexp filter and a jump from the first character of a
+filtered list can fail because Todo returns no item text there.
+In the category table, raising the first category and lowering
+the last also signalled errors. Numbering could stay on when
+the first task was marked. These cases remain in Todo Mode.
 
 * IRC monitoring
 
