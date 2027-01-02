@@ -4,6 +4,7 @@
 (require 'ert)
 (require 'calc)
 (require 'calc-prog)
+(require 'emacsvox-test-speech)
 (load
  (expand-file-name "../lisp/integrations/emacsvox-calc.el"
                    (file-name-directory (or load-file-name buffer-file-name)))
@@ -33,42 +34,90 @@
       (emacsvox--advice-calc-quit-after))
     (should (equal (nreverse events) '(close-object mode-line)))))
 
-(ert-deftest emacsvox-calc-kbd-macro-runs-once ()
-  (let ((ems--interactive-fn-name 'calc-call-last-kbd-macro)
-        (calls 0) events)
-    (cl-letf (((symbol-function 'emacsvox-read-previous-line)
-               (lambda () (push 'line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events))))
-      (should
-       (eq 'result
-           (emacsvox--advice-calc-call-last-kbd-macro-around
-            (lambda (&rest args)
-              (setq calls (1+ calls))
-              (should (equal args '(3)))
-              (should-not emacsvox-speak-messages)
-              'result)
-            3))))
-    (should (= calls 1))
-    (should (equal (nreverse events) '(line task-done)))))
+(defmacro emacsvox-calc-test--with-stack (&rest body)
+  "Run BODY in a disposable Calc stack with a separate trail."
+  (declare (indent 0))
+  `(save-window-excursion
+     (let ((calc-buffer-list nil) (calc-trail-pointer nil)
+           (calc-settings-file nil) (calc-display-trail nil)
+           (calc-stack (list (list 'top-of-stack 1 nil)))
+           (calc-trail-buffer (generate-new-buffer " *Test Calc Trail*"))
+           (emacsvox-speak-messages nil))
+       (unwind-protect
+           (with-temp-buffer
+             (switch-to-buffer (current-buffer))
+             (calc-mode)
+             (let ((stack (current-buffer)))
+               (with-current-buffer calc-trail-buffer
+                 (calc-trail-mode)
+                 (setq-local calc-main-buffer stack))
+               ,@body))
+         (when (buffer-live-p calc-trail-buffer)
+           (kill-buffer calc-trail-buffer))))))
+
+(ert-deftest emacsvox-calc-reads-the-result-from-the-right-buffer ()
+  (emacsvox-calc-test--with-stack
+    (calc-push-list '(37 5))
+    (calc-renumber-stack)
+    (with-temp-buffer
+      (insert "Unrelated draft\nHere")
+      (setq-local calc-main-buffer stack)
+      (let ((out (emacsvox-test--command-output #'calc-plus)))
+        (should (equal 42 (with-current-buffer stack (calc-top))))
+        (should (= 1 (length (cadr out))))
+        (should (string-search "42" (car out)))
+        (should-not (string-search "Unrelated" (prin1-to-string out)))
+        (should (= (point-max) (point)))))))
+
+(ert-deftest emacsvox-calc-reads-both-parts-of-a-fraction ()
+  (emacsvox-calc-test--with-stack
+    (let ((calc-language 'big))
+      (calc-push-list '((frac 11 13)))
+      (calc-renumber-stack)
+      (let ((out (emacsvox-test--command-output #'calc-change-sign)))
+        (should (= 1 (length (cadr out))))
+        (should (string-search "-11:13" (car out)))))))
+
+(ert-deftest emacsvox-calc-completes-a-macro-once ()
+  (emacsvox-calc-test--with-stack
+    (calc-push-list '(38))
+    (calc-renumber-stack)
+    (let* ((last-kbd-macro "nnn")
+           (out (emacsvox-test--command-output #'calc-call-last-kbd-macro)))
+      (should (= -38 (calc-top)))
+      (should (= 1 (length (cadr out))))
+      (should (string-search "-38" (car out)))
+      (should (string-search "task-done" (car out)))
+      (should-not (string-search "select-object" (car out))))
+    (let* ((last-kbd-macro "\177")
+           (out (emacsvox-test--command-output #'calc-call-last-kbd-macro)))
+      (should (zerop (calc-stack-size)))
+      (should (= 1 (length (cadr out))))
+      (should (string-search "Stack empty" (car out))))
+    (should-error (emacsvox-test--command-output #'calc-pop))))
+
+(ert-deftest emacsvox-calc-lisp-calls-are-quiet ()
+  (emacsvox-calc-test--with-stack
+    (let ((out (emacsvox-test--command-output
+                (lambda ()
+                  (interactive)
+                  (calc-do (lambda () (calc-push-list '(12 30))))
+                  (calc-plus nil)))))
+      (should (= 42 (calc-top)))
+      (should-not (cadr out)))))
 
 (ert-deftest emacsvox-calc-do-runs-once ()
-  (let ((calls 0) events)
-    (cl-letf (((symbol-function 'emacsvox-read-previous-line)
-               (lambda () (push 'line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events))))
-      (should
-       (eq 'result
-           (emacsvox--advice-calc-do-around
-            (lambda (&rest args)
-              (setq calls (1+ calls))
-              (should (equal args '(body t)))
-              (should-not emacsvox-speak-messages)
-              'result)
-            'body t))))
-    (should (= calls 1))
-    (should (equal (nreverse events) '(line select-object)))))
+  (let ((calls 0))
+    (should
+     (eq 'result
+         (emacsvox--advice-calc-do-around
+          (lambda (&rest args)
+            (setq calls (1+ calls))
+            (should (equal args '(body t)))
+            (should-not emacsvox-speak-messages)
+            'result)
+          'body t)))
+    (should (= calls 1))))
 
 (ert-deftest emacsvox-calc-programmatic-kbd-macro-runs-once-quietly ()
   (let ((calls 0) events)
@@ -80,5 +129,14 @@
             (lambda () (setq calls (1+ calls)) 'result)))))
     (should (= calls 1))
     (should-not events)))
+
+(ert-deftest emacsvox-calc-keeps-a-protected-result-live-only ()
+  (emacsvox-calc-test--with-stack
+    (calc-push-list '(972531))
+    (calc-renumber-stack)
+    (let ((overlay (make-overlay (point-min) (point-max) nil nil t)))
+      (overlay-put overlay 'secret t)
+      (emacsvox-test--check-live-only
+       (emacsvox-test--command-output #'calc-enter) "972531"))))
 
 (provide 'emacsvox-calc-tests)
