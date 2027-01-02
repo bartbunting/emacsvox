@@ -211,4 +211,36 @@
     (emacsvox-test--check-live-only
      (emacsvox-test--command-output #'calc-roll-up 2) "970316")))
 
+(ert-deftest emacsvox-calc-undo-redo-and-last-arguments-keep-marks ()
+  (emacsvox-calc-test--with-stack
+    (calc-push-list '(970316 63552))
+    (calc-renumber-stack)
+    (overlay-put (make-overlay 5 11) 'secret t)
+    (emacsvox-test--command-output #'calc-roll-down)
+    (emacsvox-test--command-output #'calc-undo)
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output #'calc-redo) "970316")
+    (emacsvox-test--command-output #'calc-pop)
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output #'calc-undo) "970316")
+    (emacsvox-test--command-output #'calc-redo)
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output #'calc-last-args) "970316")
+    (with-current-buffer calc-trail-buffer
+      (goto-char (point-max))
+      (forward-line -1)
+      (emacsvox-test--check-live-only
+       (emacsvox-test--command-output #'emacsvox-speak-line) "970316"))))
+
+(ert-deftest emacsvox-calc-last-arguments-restores-a-macro-deletion-privately ()
+  (emacsvox-calc-test--with-stack
+    (calc-push-list '(985372))
+    (calc-renumber-stack)
+    (overlay-put (make-overlay 5 11) 'secret t)
+    (let ((last-kbd-macro "\177"))
+      (emacsvox-test--command-output #'calc-call-last-kbd-macro))
+    (should (zerop (calc-stack-size)))
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output #'calc-last-args) "985372")))
+
 (provide 'emacsvox-calc-tests)

@@ -184,38 +184,98 @@
 (defvar emacsvox-calc--copies nil
   "Speech marks of entries read by the current stack command.")
 
+(defun emacsvox-calc--group (count level)
+  "Return marks for COUNT entries from LEVEL, deepest entry first."
+  (let ((entries (nthcdr (+ calc-stack-top level -1) calc-stack)) group)
+    (save-excursion
+      (unless calc-executing-macro (calc-cursor-stack-index (1- level)))
+      (dotimes (_ count)
+        (let ((entry (pop entries)))
+          (push (if calc-executing-macro
+                    (and emacsvox-calc--marks (gethash entry emacsvox-calc--marks))
+                  (let ((end (1- (point))))
+                    (forward-line (- (nth 1 entry)))
+                    (emacsvox-calc--copy-marks (point) end)))
+                group))))
+    group))
+
 (defun emacsvox-calc--remember (&optional count level selection)
   "Capture marks for COUNT entries from LEVEL in Calc's list order."
   ;; A second read with SELECTION set to full only records undo data.
   (when (and emacsvox-calc--copying (null selection))
-    ;; Calc returns each group from the deepest entry to the top.
-    (let* ((first (or level 1))
-           (entries (nthcdr (+ calc-stack-top first -1) calc-stack))
-           group)
-      (save-excursion
-        (unless calc-executing-macro (calc-cursor-stack-index (1- first)))
-        (dotimes (_ (or count 1))
-          (let ((entry (pop entries)))
-            (push (if calc-executing-macro
-                      (and emacsvox-calc--marks (gethash entry emacsvox-calc--marks))
-                    (let ((end (1- (point))))
-                      (forward-line (- (nth 1 entry)))
-                      (emacsvox-calc--copy-marks (point) end)))
-                  group))))
-      (setq emacsvox-calc--copies (nconc emacsvox-calc--copies group)))))
+    (setq emacsvox-calc--copies
+          (nconc emacsvox-calc--copies (emacsvox-calc--group (or count 1) (or level 1))))))
+
+(defvar-local emacsvox-calc--undo-marks nil
+  "Speech marks for lists of values retained by Calc's undo records.")
+
+(defvar emacsvox-calc--macro-marks nil
+  "Marks in the original stack before a Calc macro updates it.")
+
+(defun emacsvox-calc--before-macro (original &rest args)
+  "Remember the stack ORIGINAL will use for its undo records with ARGS."
+  (if (or calc-executing-macro (not (derived-mode-p 'calc-mode)))
+      (apply original args)
+    ;; The macro's undo list includes Calc's insertion row.  Calc records
+    ;; it after the stack changes, while the buffer still has its old text.
+    (let ((emacsvox-calc--macro-marks
+           (let ((calc-stack-top 0))
+             (nreverse (emacsvox-calc--group (length calc-stack) 1)))))
+      (apply original args))))
+
+(with-eval-after-load 'calc-prog
+  (advice-add 'calc-execute-kbd-macro :around #'emacsvox-calc--before-macro))
+
+(defun emacsvox-calc--record-undo (record)
+  "Remember the marks before Calc removes the entries in RECORD."
+  (when (and (eq (car record) 'pop) (derived-mode-p 'calc-mode))
+    (let* ((values (nth 2 record))
+           (level (- (nth 1 record) calc-stack-top))
+           (marks (if (> level 0)
+                      (nreverse (emacsvox-calc--group (length values) level))
+                    (take (length values) emacsvox-calc--macro-marks))))
+      (when (cl-some #'identity marks)
+        (unless emacsvox-calc--undo-marks
+          (setq emacsvox-calc--undo-marks (make-hash-table :test #'eq :weakness 'key)))
+        (puthash values marks emacsvox-calc--undo-marks)))))
+
+(defun emacsvox-calc--undo-properties (values)
+  "Return the marks of the undo VALUES still present.
+Last Arguments removes Calc's insertion row from macro records."
+  (when-let* ((marks (and emacsvox-calc--undo-marks
+                          (gethash values emacsvox-calc--undo-marks))))
+    (last marks (length values))))
 
 (defun emacsvox-calc--restore (values &optional level _selections)
   "Protect the new entries after Calc pushes VALUES at LEVEL."
-  (when (and emacsvox-calc--copies
-             (= (length values) (length emacsvox-calc--copies)))
-    (let ((marks (if (eq emacsvox-calc--copying 'reverse)
-                     emacsvox-calc--copies (nreverse emacsvox-calc--copies))))
-      (setq emacsvox-calc--copies nil)
-      (cl-loop for properties in marks for index from (or level 1)
-               when properties do (emacsvox-calc--mark-entry index properties)))))
+  (let ((marks
+         (if (and emacsvox-calc--copies
+                  (= (length values) (length emacsvox-calc--copies)))
+             (prog1 (if (eq emacsvox-calc--copying 'reverse)
+                        emacsvox-calc--copies (nreverse emacsvox-calc--copies))
+               (setq emacsvox-calc--copies nil))
+           (emacsvox-calc--undo-properties values))))
+    (cl-loop for properties in marks for index from (or level 1)
+             when properties do (emacsvox-calc--mark-entry index properties))))
 
 (advice-add 'calc-top-list :after #'emacsvox-calc--remember)
+(advice-add 'calc-record-undo :before #'emacsvox-calc--record-undo)
 (advice-add 'calc-push-list :after #'emacsvox-calc--restore)
+
+(defun emacsvox-calc--last-args (_count prefix values &rest _)
+  "Protect the trail when Last Arguments records VALUES with PREFIX."
+  (when-let* (((equal prefix "larg"))
+              (marks (emacsvox-calc--undo-properties values))
+              ((buffer-live-p calc-trail-buffer)))
+    (with-current-buffer calc-trail-buffer
+      (save-excursion
+        (goto-char (point-max))
+        (dolist (properties marks)
+          (forward-line -1)
+          (when properties
+            (emacsvox-calc--mark (min (+ (point) 5) (pos-eol)) (pos-eol) properties)))))))
+
+(advice-add 'calc-pop-push-record-list :after #'emacsvox-calc--last-args)
 
 (defun emacsvox-calc--duplicate (original count)
   "Keep marks on entries duplicated by ORIGINAL with COUNT."
