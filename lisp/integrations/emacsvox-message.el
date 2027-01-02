@@ -32,13 +32,17 @@
 
 ;;;  requires
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-input-protection)
+(require 'emacsvox-advice-search)
 (require 'emacsvox-mail-quotes)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'message)
+(eval-when-compile (require 'nnheader))
 (require 'mml)
 (require 'subr-x)
+(declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 ;;;  customize
@@ -136,6 +140,9 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
             'filed
           'unknown)))))
 
+(defvar emacsvox-message--pending-reply nil
+  "Non-nil while Notmuch, mu4e or Resend prepares a draft out of view.")
+
 (defun emacsvox--advice-message-send-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and report the complete send outcome."
   (if emacsvox-message--send-active
@@ -148,6 +155,11 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
             (lambda (args value)
               (or (and (eq draft (current-buffer))
                        (member args '(("Sending...") ("Sending...done"))))
+                  ;; Resend kills its temporary draft before the final echo.
+                  (and (eq emacsvox-message--pending-reply 'resend)
+                       (equal (cdr args) arguments)
+                       (member (car args) '("Resending message to %s..."
+                                            "Resending message to %s...done")))
                   (and outer (funcall outer args value)))))
            result)
       (emacsvox-message--send-feedback 'operation-started 'progress "Sending message")
@@ -162,7 +174,8 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
           'operation-failed 'warn-user "Send failed or incomplete" error-data)
          (signal (car error-data) (cdr error-data))))
       (if result
-          (pcase (ignore-errors (emacsvox-message--copy-outcome draft previous))
+          (pcase (unless (eq emacsvox-message--pending-reply 'resend)
+                   (ignore-errors (emacsvox-message--copy-outcome draft previous)))
             ('filed
              (emacsvox-message--send-feedback
               'operation-completed 'task-done "Copy only. No message sent" nil 'save))
@@ -180,13 +193,20 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
 
 (defvar emacsvox--mail-composition)
 
-(defvar emacsvox-message--pending-reply nil
-  "Non-nil during Notmuch reply setup, then the draft awaiting its citation.")
+(defun emacsvox-message--resend (original &rest args)
+  "Use send feedback for an interactive resend through ORIGINAL with ARGS.
+Message prepares a temporary buffer and reports the address twice."
+  (if (or (ems-interactive-p 'message-resend) (ems-interactive-p 'mu4e-compose-resend))
+      (let ((emacsvox-message--pending-reply 'resend))
+        (apply #'emacsvox--advice-message-send-around original args))
+    (apply original args)))
 
-(defun emacsvox-message--announce-draft ()
-  "Announce the draft and the line where you can start editing."
+(advice-add 'message-resend :around #'emacsvox-message--resend)
+
+(defun emacsvox-message--announce-draft (&optional label)
+  "Announce the draft with LABEL and the line where you can start editing."
   (emacsvox-message--present
-   "Compose message"
+   (or label "Compose message")
    '(:role mail-view :mail-view-kind compose :mail-action-kind compose
      :events (mail-view-opened))
    'open-object)
@@ -200,11 +220,12 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
     (setq emacsvox--mail-composition (current-buffer))))
 
 (defun emacsvox--advice-message-setup-1-after (&rest _)
-  "Announce a draft when ready, or remember it until Notmuch finishes."
-  (if (and (eq emacsvox-message--pending-reply t)
-           (derived-mode-p 'notmuch-message-mode))
-      (setq emacsvox-message--pending-reply (current-buffer))
-    (emacsvox-message--announce-draft)))
+  "Announce a draft when ready, allowing Notmuch and mu4e to finish setup."
+  (cond ((memq emacsvox-message--pending-reply '(mu4e resend)) nil)
+        ((and (eq emacsvox-message--pending-reply t)
+              (derived-mode-p 'notmuch-message-mode))
+         (setq emacsvox-message--pending-reply (current-buffer)))
+        (t (emacsvox-message--announce-draft))))
 
 (defun emacsvox--advice-notmuch-mua-reply-around (original &rest arguments)
   "Read the reply after ORIGINAL inserts the citation and positions point."
@@ -221,13 +242,15 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
  'message-setup-1 :after #'emacsvox--advice-message-setup-1-after
  '((name . emacsvox)))
 
-(defun emacsvox-message--compose-fields (headers)
-  "Read HEADERS from the draft with the marks and voices on each value."
+(defun emacsvox-message--compose-fields (headers &optional editing)
+  "Read HEADERS with the speech marks and voices on each value.
+For EDITING use the current header restriction and keep the actual
+characters, even when the source display folds or masks a value."
   ;; Message's mail-fetch-field strips all properties before it joins
   ;; repeated headers.  Unfold each value while its source is available.
   (save-excursion
     (save-restriction
-      (message-narrow-to-headers-or-head)
+      (unless editing (message-narrow-to-headers-or-head))
       (let ((case-fold-search t))
         (cl-loop
          for header in headers collect
@@ -238,13 +261,265 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
              (let ((start (point)))
                (while (and (= (forward-line 1) 0) (looking-at "[ \t]")))
                (let* ((end (if (eq (char-before) ?\n) (1- (point)) (point)))
-                      (value (emacsvox-aural--feedback-copy
-                              (emacsvox-aural-source-substring start end) t))
+                      (source (emacsvox-aural-source-substring start end))
+                      (value (if editing (emacsvox--plain-yank-choice source)
+                               (emacsvox-aural--feedback-copy source t)))
                       (unfolded (string-trim
                                  (replace-regexp-in-string "\n[ \t]+" " " value t t))))
                  (unless (string-empty-p unfolded)
                    (push unfolded values)))))
            (when values (string-join (nreverse values) ", "))))))))
+
+(defvar emacsvox-message--field-source nil
+  "Buffer supplying headers for an interactive draft edit.")
+
+(defun emacsvox-message--fetch-field (original header &optional first)
+  "Keep marks when ORIGINAL reads HEADER for a draft edit.
+Leave FIRST and any transformed field values to Message."
+  (let ((value (funcall original header first)))
+    (if (not (and value (not first) (eq emacsvox-message--field-source (current-buffer))))
+        value
+      (let ((source (save-match-data
+                      (car (emacsvox-message--compose-fields (list header) t)))))
+        (if (equal value source) source value)))))
+
+(advice-add 'message-fetch-field :around #'emacsvox-message--fetch-field)
+
+(defun emacsvox-message--field-prefix (header)
+  "Return the part of the first HEADER before its last physical line."
+  (save-match-data
+    (save-excursion
+      (save-restriction
+        (message-narrow-to-headers)
+        (let ((case-fold-search t))
+          (when (re-search-forward (concat "^" (regexp-quote header) ":") nil t)
+            (let ((start (pos-bol)) (end (pos-bol)))
+              (while (and (zerop (forward-line)) (looking-at-p "[ \t]"))
+                (setq end (point)))
+              (when (> end start)
+                (buffer-substring-no-properties start end)))))))))
+
+(defun emacsvox-message--finish-field (header prefix)
+  "Remove PREFIX only when Message replaced just the last line of HEADER."
+  (when prefix
+    (save-match-data
+      (save-excursion
+        (save-restriction
+          (message-narrow-to-headers)
+          ;; Removing Cc or Bcc can move the start of To.
+          (let ((case-fold-search t))
+            (when (re-search-forward (concat "^" (regexp-quote header) ":") nil t)
+              (beginning-of-line)
+              (when (looking-at-p (regexp-quote (concat prefix header ": ")))
+                (delete-region (point) (+ (point) (length prefix)))))))))))
+
+(defun emacsvox-message--read-subject (spec)
+  "Retain marks when Message prompts for the subject in interactive SPEC."
+  (let ((emacsvox-replace--value-depth (1+ (minibuffer-depth))))
+    (advice-eval-interactive-spec spec)))
+
+(defun emacsvox-message--change-subject (original &rest args)
+  "Retain both subjects and announce the change made by ORIGINAL with ARGS."
+  ;; Emacs 30 prompts in the interactive form and 31 in the function body.
+  (interactive #'emacsvox-message--read-subject)
+  (if (not (ems-interactive-p 'message-change-subject))
+      (apply original args)
+    (let* ((prefix (emacsvox-message--field-prefix "Subject"))
+           (before (buffer-chars-modified-tick))
+           (emacsvox-replace--value-depth (1+ (minibuffer-depth)))
+           (emacsvox-message--field-source (current-buffer))
+           (result (atomic-change-group
+                     (prog1 (apply original args)
+                       (unless (= before (buffer-chars-modified-tick))
+                         (emacsvox-message--finish-field "Subject" prefix))))))
+      (unless (= before (buffer-chars-modified-tick))
+        (when-let* ((subject (car (emacsvox-message--compose-fields '("Subject")))))
+          (emacsvox-message--present
+           (concat "Subject " subject)
+           '(:role field :field-kind subject :mail-action-kind modify
+             :events (operation-completed))
+           'modified-object)))
+      result)))
+
+(advice-add 'message-change-subject :around #'emacsvox-message--change-subject)
+
+(defun emacsvox-message--reduce-recipients (original &rest args)
+  "Keep a folded To field intact when ORIGINAL moves copy addresses with ARGS."
+  (if (not (ems-interactive-p 'message-reduce-to-to-cc))
+      (apply original args)
+    (let* ((emacsvox-message--field-source (current-buffer))
+           (prefix (emacsvox-message--field-prefix "To"))
+           (cc (message-field-value "Cc"))
+           (before (buffer-chars-modified-tick)))
+      (prog1
+          (atomic-change-group
+            (prog1 (apply original args)
+              (unless (= before (buffer-chars-modified-tick))
+                (emacsvox-message--finish-field "To" prefix))))
+        (unless (= before (buffer-chars-modified-tick))
+          (emacsvox-message--present
+           (if cc "To now contains the C C addresses" "To now contains the B C C addresses")
+           '(:role field :field-kind to :mail-action-kind modify :events (operation-completed))
+           'modified-object))))))
+
+(advice-add 'message-reduce-to-to-cc :around #'emacsvox-message--reduce-recipients)
+
+(defconst emacsvox-message--header-commands
+  '((message-to-list-only "To" "Cc")
+    (message-insert-to "To")
+    (message-insert-newsgroups "Newsgroups")
+    (message-insert-expires "Expires")
+    (message-insert-wide-reply "To" "Cc")
+    (message-widen-reply "To" "Cc")
+    (message-generate-unsubscribed-mail-followup-to "Mail-Followup-To")
+    (message-insert-disposition-notification-to "Disposition-Notification-To")
+    (message-insert-importance-high "Importance")
+    (message-insert-importance-low "Importance")
+    (message-insert-or-toggle-importance "Importance")))
+
+(defun emacsvox-message--header-changes (fields before)
+  "Read the values of FIELDS that changed from BEFORE."
+  (let ((changed
+         (cl-loop for field in fields for old in before
+                  for value in (emacsvox-message--compose-fields fields)
+                  unless (equal value old)
+                  collect (concat (if (equal field "Cc") "C C" field)
+                                  (if value (concat " " value) " cleared")))))
+    (when changed
+      (emacsvox-message--present
+       (string-join changed ". ")
+       '(:role message-part :message-part-kind header :mail-action-kind modify
+         :events (operation-completed))
+       'modified-object))))
+
+(defun emacsvox-message--headers-only (original args)
+  "Run ORIGINAL with ARGS on the headers and keep the field separator."
+  (let ((before (buffer-chars-modified-tick)) destination)
+    (prog1
+        (save-excursion
+          (save-restriction
+            (widen)
+            (goto-char (point-min))
+            (re-search-forward (concat "^" (regexp-quote mail-header-separator) "$"))
+            (narrow-to-region (point-min) (point))
+            (prog1 (apply original args)
+              (unless (= before (buffer-chars-modified-tick))
+                (setq destination (point))))))
+      ;; A skipped insertion must not move point to the separator.
+      (when destination (goto-char destination)))))
+
+(defun emacsvox-message--edit-headers (original &rest args)
+  "Protect header copies and report changes made by ORIGINAL with ARGS."
+  (let* ((command ems--interactive-fn-name)
+         (fields (cdr (assq command emacsvox-message--header-commands))))
+    (if (not (and fields (ems-interactive-p command)))
+        (apply original args)
+      (let* ((before (emacsvox-message--compose-fields fields))
+             (emacsvox-message--field-source
+              (if (memq command '(message-insert-to message-insert-newsgroups
+                                  message-insert-wide-reply message-widen-reply))
+                  message-reply-buffer
+                (current-buffer))))
+        (prog1
+            (atomic-change-group
+              (pcase command
+                ;; A forwarded note can also have To and Cc lines.  Exclude
+                ;; them from both list selection and address removal.
+                ('message-to-list-only
+                 (save-excursion (emacsvox-message--headers-only original args)))
+                ((or 'message-insert-to 'message-insert-newsgroups 'message-insert-wide-reply)
+                 (emacsvox-message--headers-only original args))
+                (_ (apply original args))))
+          (emacsvox-message--header-changes fields before))))))
+
+(dolist (entry emacsvox-message--header-commands)
+  (advice-add (car entry) :around #'emacsvox-message--edit-headers))
+
+(defun emacsvox-message--archive (original &rest args)
+  "Report the archive header set by ORIGINAL with ARGS and protect the note."
+  (if (not (ems-interactive-p 'message-add-archive-header))
+      (apply original args)
+    (let* ((field (car (split-string message-archive-header ":")))
+           (before (car (emacsvox-message--compose-fields (list field))))
+           (size (- (point-max) (save-excursion (message-goto-body))))
+           (prompt current-prefix-arg)
+           (emacsvox-replace--value-depth (and prompt (1+ (minibuffer-depth))))
+           note)
+      (prog1
+          ;; Message saves the prompt answer as the default for future
+          ;; drafts.  Only keep a successful, unmarked answer there.
+          (let ((message-archive-note message-archive-note))
+            (prog1 (atomic-change-group (apply original args))
+              (setq note message-archive-note)))
+        (when (and prompt (not (emacsvox-aural--private-printed-value-p note t)))
+          (setq message-archive-note note))
+        (let ((after (car (emacsvox-message--compose-fields (list field))))
+              (inserted (> (- (point-max) (save-excursion (message-goto-body))) size)))
+          (when (or inserted (not (equal before after)))
+            (emacsvox-message--present
+             (string-join (delq nil (list (and inserted "Inserted archive note")
+                                          (and after (concat field " " after))))
+                          ". ")
+             '(:role message-part :message-part-kind header :mail-action-kind modify
+               :events (operation-completed))
+             'modified-object)))))))
+
+(advice-add 'message-add-archive-header :around #'emacsvox-message--archive)
+
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(defvar emacsvox--batch-save-observer)
+
+(defun emacsvox-message--rename (original &rest args)
+  "Keep recipient and input marks on the name set by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'message-rename-buffer))
+      (apply original args)
+    (let ((emacsvox-message--field-source (current-buffer))
+          (emacsvox-replace--value-depth (1+ (minibuffer-depth)))
+          (before (buffer-name)))
+      (prog1 (apply original args)
+        (unless (equal before (buffer-name))
+          (emacsvox-speak-mode-line))))))
+
+(defun emacsvox-message--postpone (original &rest args)
+  "Report where ORIGINAL with ARGS left the user after saving the draft."
+  (if (not (ems-interactive-p 'message-dont-send))
+      (apply original args)
+    (let* ((draft (current-buffer))
+           saved
+           (emacsvox--batch-save-observer
+            (lambda () (when (eq draft (current-buffer)) (setq saved t)))))
+      (prog1 (apply original args)
+        (cond
+         (saved (emacsvox-speak--destination 'save-object))
+         ((not (eq draft (window-buffer))) (emacsvox-speak--destination 'select-object)))))))
+
+(defun emacsvox-message--close (original &rest args)
+  "Report the destination only if ORIGINAL with ARGS closes the draft."
+  (if (not (ems-interactive-p 'message-kill-buffer))
+      (apply original args)
+    (let* ((draft (current-buffer))
+           (file buffer-file-name)
+           (queries kill-buffer-query-functions)
+           ;; Message clears the file name before asking the buffer's
+           ;; queries, then runs its cleanup even when they refuse.
+           (kill-buffer-query-functions
+            (when queries
+              (list (lambda ()
+                      (let ((kill-buffer-query-functions queries))
+                        (or (run-hook-with-args-until-failure 'kill-buffer-query-functions)
+                            (when (eq draft (current-buffer))
+                              (throw 'emacsvox-message-keep-draft nil)))))))))
+      (unwind-protect
+          (prog1 (catch 'emacsvox-message-keep-draft (apply original args))
+            (unless (buffer-live-p draft)
+              (emacsvox-speak--destination 'close-object 'all)))
+        (when (and file (buffer-live-p draft))
+          (with-current-buffer draft
+            (unless buffer-file-name (setq buffer-file-name file))))))))
+
+(advice-add 'message-rename-buffer :around #'emacsvox-message--rename)
+(advice-add 'message-dont-send :around #'emacsvox-message--postpone)
+(advice-add 'message-kill-buffer :around #'emacsvox-message--close)
 
 (defun emacsvox-message--attachment-count ()
   "Count attachments in the draft without expanding MML or reading files."
@@ -492,8 +767,6 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
        (message-goto-reply-to . reply-to)
        (message-goto-distribution . distribution)
        (message-insert-citation-line)
-       (message-insert-to)
-       (message-insert-newsgroups)
        (message-insert-courtesy-copy)
        (message-goto-from . from)
        (message-goto-mail-followup-to . mail-followup-to)))
@@ -527,6 +800,194 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
    '(:role message-part :message-part-kind body :mail-action-kind select
      :events (focus-entered))
    'navigation 'large-movement))
+
+(emacsvox-message--define-advice message-goto-eoh :after
+  (emacsvox-message--echo
+   "End of message headers"
+   '(:role message-part :message-part-kind header :mail-action-kind select
+     :events (focus-entered))
+   'navigation 'large-movement))
+
+(emacsvox-message--define-advice message-widen-and-recenter :after
+  (emacsvox-message--speak-destination nil))
+
+(defconst emacsvox-message--format-commands
+  '((message-sort-headers task-done "Sorted headers")
+    (message-fill-paragraph fill-object "Filled current paragraph")
+    (message-fill-yanked-message fill-object "Filled quoted text")
+    (message-mark-inserted-region modified-object "Marked inserted text")
+    (message-mark-insert-file yank-object "Inserted file with markers")
+    (message-elide-region delete-object "Elided selection")))
+
+(defun emacsvox-message--format (original &rest args)
+  "Report text changes made by an interactive call to ORIGINAL with ARGS."
+  (let ((entry (assq ems--interactive-fn-name emacsvox-message--format-commands)))
+    (if entry
+        (emacsvox--format-around (car entry) original args (cadr entry) (caddr entry))
+      (apply original args))))
+
+(dolist (entry emacsvox-message--format-commands)
+  (advice-add (car entry) :around #'emacsvox-message--format))
+
+(emacsvox-message--define-advice message-split-line :after
+  (emacsvox--speak-region-result "Inserted a line break" 'edit 'line-created 'open-object))
+
+(defun emacsvox-message--kill (original &rest args)
+  "Let the underlying region kill report the range removed by ORIGINAL with ARGS."
+  (let ((command ems--interactive-fn-name))
+    (if (and (memq command '(message-kill-address message-kill-to-signature))
+             (ems-interactive-p command))
+        (let ((ems--interactive-fn-name 'kill-region)) (apply original args))
+      (apply original args))))
+
+(advice-add 'message-kill-address :around #'emacsvox-message--kill)
+(advice-add 'message-kill-to-signature :around #'emacsvox-message--kill)
+
+(defun emacsvox-message--delete-outside (original beg end)
+  "Protect headers and text from BEG to END while ORIGINAL trims the body."
+  (if (not (ems-interactive-p 'message-delete-not-region))
+      (funcall original beg end)
+    (let* ((body (save-excursion (save-restriction (widen) (message-goto-body))))
+           (boundary (copy-marker body))
+           ;; Exclude the citation prefix and newline Message may insert
+           ;; on either side of the text to keep.
+           (left (copy-marker beg t))
+           (right (copy-marker end))
+           (start (point)) (original-mark (mark t)) (active mark-active)
+           (ring mark-ring) (deactivate deactivate-mark)
+           (before (buffer-hash))
+           done)
+      (unwind-protect
+          (prog1
+              (atomic-change-group
+                ;; A backwards cut can make the next position invalid.
+                ;; Check both limits even if Message stops with an error.
+                (unwind-protect (funcall original beg end)
+                  (cond
+                   ((< boundary body)
+                    (user-error "Cancelled. This would delete a message header"))
+                   ((and (< beg end) (< (- right left) (- end beg)))
+                    (user-error "Cancelled. This would delete selected text")))))
+            (setq done t)
+            (unless (equal before (buffer-hash))
+              (emacsvox--speak-region-result
+               "Deleted text outside the selection" 'edit 'deletion 'delete-object)))
+        (dolist (marker (list left right boundary)) (set-marker marker nil))
+        (unless done
+          (goto-char start)
+          (set-marker (mark-marker) original-mark)
+          (setq mark-active active mark-ring ring deactivate-mark deactivate))))))
+
+(advice-add 'message-delete-not-region :around #'emacsvox-message--delete-outside)
+
+(defun emacsvox-message--copy-headers (original &rest args)
+  "Keep source markings while ORIGINAL reads headers for a draft with ARGS."
+  (let ((emacsvox-message--field-source (current-buffer)))
+    (apply original args)))
+
+(dolist (command '(message-cite-original-1 message-reply message-followup
+                   message-make-forward-subject))
+  (advice-add command :around #'emacsvox-message--copy-headers))
+
+(defun emacsvox-message--protect-attribution (from date start end)
+  "Protect an attribution made from FROM and DATE between START and END."
+  ;; Extraction can decode names, rearrange them, and change the date.
+  ;; Protect the result as a unit and restore voices on matching names.
+  (let ((fields (list from date)))
+    (when (emacsvox-aural--private-printed-value-p fields t)
+      (emacsvox--protect-yanked-range
+       start end (emacsvox-aural--printed-mask fields t) t)))
+  (when (and (stringp from)
+             (text-property-not-all 0 (length from) 'personality nil from))
+    (dolist (part (split-string from "[ \t\n<>,\"]+" t))
+      (emacsvox--protect-symbol-copies part start end))))
+
+(defun emacsvox-message--formatted-citation (original &rest args)
+  "Keep the source markings when ORIGINAL formats a citation with ARGS."
+  (let ((from (or (car args) (and message-reply-headers
+                                  (mail-header-from message-reply-headers))))
+        (date (or (cadr args) (and message-reply-headers
+                                   (mail-header-date message-reply-headers))))
+        (start (point)))
+    (prog1 (apply original args)
+      (when (< start (point))
+        (emacsvox-message--protect-attribution from date start (point))))))
+
+(advice-add 'message-insert-formatted-citation-line
+            :around #'emacsvox-message--formatted-citation)
+
+(defun emacsvox-message--buffer-name (original type &optional to group)
+  "Keep TO's speech marks when ORIGINAL creates a name for TYPE and GROUP."
+  (let ((name (funcall original type to group)))
+    (if (not (and (stringp to) (stringp name)
+                  (or (emacsvox-aural--marked-string-p to)
+                      (text-property-not-all 0 (length to) 'personality nil to))))
+        name
+      (save-match-data
+        (with-temp-buffer
+          (insert name)
+          (goto-char (point-min))
+          ;; The standard name does not include a recipient.
+          (when (search-forward " to " nil t)
+            (save-restriction
+              (let ((start (point)))
+                (narrow-to-region
+                 start (if (re-search-forward "\\*\\(?:<[0-9]+>\\)?\\'" nil t)
+                           (match-beginning 0) (point-max)))
+                (emacsvox-message--protect-attribution to nil start (point-max)))))
+          (buffer-string))))))
+
+(advice-add 'message-buffer-name :around #'emacsvox-message--buffer-name)
+
+(defun emacsvox-message--draft-title (name &rest _)
+  "Restore speech marks lost when creating a draft with NAME."
+  ;; Emacs copies the name without any text properties at buffer
+  ;; creation.  Keep only the masks and explicit voices on that copy.
+  (let ((title (buffer-name)))
+    (when (and (equal name title) (not (eq name title)))
+      (pcase-dolist (`(,start ,end ,props) (object-intervals (emacsvox--plain-yank-choice name)))
+        (dolist (key '(emacsvox-aural--password-source personality))
+          (when-let* ((value (plist-get props key)))
+            (put-text-property start end key value title)))))))
+
+(advice-add 'message-pop-to-buffer :after #'emacsvox-message--draft-title)
+
+(defun emacsvox-message--yank (original &rest args)
+  "Report a reply quoted by ORIGINAL with ARGS and roll back a failed citation."
+  (let ((command ems--interactive-fn-name))
+    ;; Both commands go through this function.  With replies above the
+    ;; citation, Message temporarily removes the whole draft body.
+    (if (not (and (memq command '(message-yank-original message-yank-buffer))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let ((group (and (eq message-cite-reply-position 'above)
+                        (not (eq buffer-undo-list t))
+                        (prepare-change-group)))
+            (draft (current-buffer))
+            (size (buffer-size))
+            (start (point))
+            (end (mark t))
+            (active mark-active)
+            done)
+        (unwind-protect
+            (prog1 (atomic-change-group (apply original args))
+              (setq done t)
+              ;; The signature stripper leaves an undo boundary while
+              ;; the reply is missing.  Skip that intermediate state.
+              (when group (undo-amalgamate-change-group group))
+              (when (> (buffer-size) size)
+                (emacsvox-message--present
+                 (if (car args) "Inserted original message" "Inserted quotation")
+                 '(:role message-part :message-part-kind body :mail-action-kind modify
+                   :events (operation-completed))
+                 'yank-object)))
+          (when (and (not done) (buffer-live-p draft))
+            (with-current-buffer draft
+              (goto-char start)
+              (set-marker (mark-marker) end)
+              (setq mark-active active))))))))
+
+(advice-add 'message--yank-original-internal :around #'emacsvox-message--yank)
 
 (defun emacsvox--advice-message-insert-signature-around (original &rest arguments)
   "Report whether ORIGINAL inserted a signature with ARGUMENTS."

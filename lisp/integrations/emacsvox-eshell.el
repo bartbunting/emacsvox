@@ -39,6 +39,10 @@
 (defvar eshell-last-input-end)
 (defvar eshell-last-output-end)
 (defvar eshell-last-output-start)
+(defvar eshell-history-index)
+(defvar eshell-save-history-index)
+(defvar emacsvox--message-presenter)
+(defvar eshell--stored-incomplete-input)
 (defvar eat-terminal)
 (defvar emacsvox-eat--eshell-output-owned-p)
 (declare-function eat-term-live-p "eat" (object))
@@ -57,14 +61,32 @@
 
 ;;;   setup various EShell hooks
 
-;; Play an auditory icon as you display the prompt
+(declare-function emacsvox-frame-speech-call "emacsvox-frame-speech" (endpoint function &rest args))
+(declare-function emacsvox-frame-speech--origin "emacsvox-frame-speech" ())
+(declare-function emacsvox-frame-speech-endpoint "emacsvox-frame-speech" (&optional frame))
+
+(defun emacsvox-eshell--output-origin ()
+  "Respect explicit speech destinations and the selected frame between commands."
+  (when (featurep 'emacsvox-frame-speech)
+    (or (emacsvox-frame-speech--origin)
+        (and (eq (current-buffer) (window-buffer)) (emacsvox-frame-speech-endpoint))
+        'desktop)))
+
+(defun emacsvox-eshell--at-origin (origin function &rest args)
+  "Call FUNCTION with ARGS at ORIGIN, dropping an expired attachment."
+  (if (featurep 'emacsvox-frame-speech)
+      (apply #'emacsvox-frame-speech-call origin function args)
+    (apply function args)))
+(defvar-local emacsvox-eshell--started-output nil
+  "Non-nil after beginning speech for the current Eshell result.")
+
 (defun emacsvox-eshell-prompt-function ()
   "Play auditory icon for prompt."
-  
-  (cond
-   ((= 0 eshell-last-command-status)
-    (emacsvox-icon 'item))
-   (t (emacsvox-icon 'warn-user))))
+  (emacsvox-eshell--flush-output)
+  (setq emacsvox-eshell--started-output nil)
+  (emacsvox-eshell--at-origin (emacsvox-eshell--output-origin)
+                              #'emacsvox-icon
+                              (if (zerop eshell-last-command-status) 'item 'warn-user)))
 
 (add-hook 'eshell-after-prompt-hook 'emacsvox-eshell-prompt-function)
 
@@ -80,13 +102,111 @@ the final generic output-filter pass cannot repeat already presented text."
            (fboundp 'eat-term-live-p)
            (eat-term-live-p eat-terminal))))
 
+(defvar-local emacsvox-eshell--pending-output nil
+  "Unfinished line, with its bounds, earlier protection and one short timer.")
+
+(defvar ems--large-text-size)
+
+(defun emacsvox-eshell--cancel-output ()
+  "Stop waiting for the rest of the current line."
+  (when emacsvox-eshell--pending-output
+    (cancel-timer (plist-get emacsvox-eshell--pending-output :timer))
+    (setq emacsvox-eshell--pending-output nil)
+    (remove-hook 'pre-command-hook #'emacsvox-eshell--cancel-output t)))
+
+(defun emacsvox-eshell--read-output (start end &optional masks)
+  "Read new output from START to END, retaining earlier MASKS.
+Take voices, folds and any new protection from the completed line."
+  (when (< start end)
+    (let ((tts-stop-immediately (and tts-stop-immediately
+                                     (not emacsvox-eshell--started-output))))
+      (if (not masks)
+          (emacsvox-speak-region start end)
+        (let ((text (or (emacsvox-speak-region-content start end)
+                        (emacsvox-aural-source-substring start end))))
+          (pcase-dolist (`(,beg ,limit ,kind) masks)
+            (let ((from (max start beg)) (to (min end limit)))
+              (when (< from to)
+                (put-text-property (- from start) (- to start)
+                                   'emacsvox-aural--password-source kind text))))
+          (emacsvox-aural--submit-passage text)))
+      (setq emacsvox-eshell--started-output t))))
+
+(defun emacsvox-eshell--flush-output (&optional end)
+  "Read the pending line through END or through its last fragment."
+  (when-let* ((line emacsvox-eshell--pending-output))
+    (emacsvox-eshell--cancel-output)
+    (unless (or tts-quiet (emacsvox-eshell--eat-owns-output-p))
+      (emacsvox-eshell--at-origin
+       (plist-get line :origin) #'emacsvox-eshell--read-output
+       (max (point-min) (plist-get line :start))
+       (min (point-max) (or end (plist-get line :end))) (plist-get line :masks)))))
+
+(defun emacsvox-eshell--finish-line (buffer line)
+  "Release LINE after a short wait if BUFFER is still collecting it."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (when (eq line emacsvox-eshell--pending-output)
+        (emacsvox-eshell--flush-output)))))
+
+(defun emacsvox-eshell--wait-for-line (start end)
+  "Add START through END to the pending line without retaining its text."
+  (unless emacsvox-eshell--pending-output
+    (let ((line (list :start (copy-marker start) :end (copy-marker end)
+                      :origin (emacsvox-eshell--output-origin) :masks nil :timer nil)))
+      ;; An interactive program can wait for input without a newline.
+      ;; Bound the wait from the first fragment even if more keep arriving.
+      (setf (plist-get line :timer)
+            (run-at-time 0.2 nil #'emacsvox-eshell--finish-line (current-buffer) line))
+      (setq emacsvox-eshell--pending-output line)
+      (add-hook 'pre-command-hook #'emacsvox-eshell--cancel-output nil t)))
+  (set-marker (plist-get emacsvox-eshell--pending-output :end) end)
+  (while (< start end)
+    (let ((next (next-char-property-change start end))
+          (mask (cond ((emacsvox-aural--concealed-at-p start) 'concealed)
+                      ((emacsvox-aural--marked-at-p start) t))))
+      (when mask
+        (push (list (copy-marker start) (copy-marker next) mask)
+              (plist-get emacsvox-eshell--pending-output :masks)))
+      (setq start next))))
+
+(defun emacsvox-eshell--present-chunk (start end)
+  "Finish any pending line and read complete lines between START and END."
+  (save-match-data
+    (save-excursion
+      (let ((prompt (eq (get-text-property start 'field) 'prompt)))
+        (when-let* ((line emacsvox-eshell--pending-output))
+          (goto-char start)
+          (cond
+           ((/= (plist-get line :end) start) (emacsvox-eshell--cancel-output))
+           ((or prompt (>= (- end (plist-get line :start)) ems--large-text-size))
+            (emacsvox-eshell--flush-output))
+           ;; A new frame can own later lines in the same chunk.
+           ((search-forward "\n" end t)
+            (setq start (point))
+            (emacsvox-eshell--flush-output start))))
+        (goto-char end)
+        (let ((ready (cond
+                      ((or prompt (>= (- end start) ems--large-text-size)) end)
+                      ((search-backward "\n" start t) (1+ (point)))
+                      (t start))))
+          (when (< start ready)
+            (emacsvox-eshell--at-origin (emacsvox-eshell--output-origin)
+                                        #'emacsvox-eshell--read-output start ready))
+          (when (< ready end)
+            (emacsvox-eshell--wait-for-line ready end)))))))
+
 (defun emacsvox-eshell-speak-output ()
   "Speak eshell output."
   ;; EAT replaces Eshell's output-filter list while it owns a subprocess, but
   ;; retain an explicit guard in case a user adds this function buffer-locally.
   ;; The EAT screen observer owns that rendered output transaction.
-  (unless (emacsvox-eshell--eat-owns-output-p)
-    (emacsvox-speak-region eshell-last-input-end eshell-last-output-end)))
+  (if (or tts-quiet (emacsvox-eshell--eat-owns-output-p))
+      (emacsvox-eshell--cancel-output)
+    (let ((start (max (point-min) eshell-last-output-start))
+          (end (min (point-max) eshell-last-output-end)))
+      (when (< start end)
+        (emacsvox-eshell--present-chunk start end)))))
 
 (add-hook 
  'eshell-output-filter-functions
@@ -110,29 +230,69 @@ the final generic output-filter pass cannot repeat already presented text."
 
 ;;;  advice em-hist
 
+(defun emacsvox-eshell--save-draft (original position)
+  "Keep explicit speech properties when ORIGINAL saves a draft at POSITION."
+  (let* ((start (and (null eshell-history-index) (marker-position eshell-last-output-end)))
+         (draft (and start (<= (point-min) start (point-max))
+                     (emacsvox--protect-choice-text
+                      (buffer-substring-no-properties start (point-max)) start (point-max)))))
+    (prog1 (funcall original position)
+      (when (and draft (equal draft eshell--stored-incomplete-input))
+        (setq eshell--stored-incomplete-input draft)
+        ;; Wrapping backward in Isearch can save and restore in one call.
+        (when (and (null position)
+                   (equal draft (buffer-substring-no-properties start (point-max))))
+          (emacsvox--restore-inserted-voices start (point-max) draft)
+          (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords draft)))))))
+
+(defun emacsvox-eshell--history (target original &rest args)
+  "Read the input recalled by interactive TARGET after ORIGINAL runs with ARGS."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let* ((next (eq target 'eshell-get-next-from-history))
+           (missing (and next (null eshell-save-history-index)))
+           (source (current-buffer))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (arguments result)
+              (or (and (eq source (current-buffer))
+                       (member (car arguments)
+                               '("History item: %d" "No previous history command")))
+                  (and outer (funcall outer arguments result))))))
+      (prog1 (apply original args)
+        ;; A prefix search can leave part of the input after point.
+        (let ((text (if missing "No previous history command"
+                      (emacsvox-aural-source-substring eshell-last-output-end (point-max))))
+              (options
+               (list :module 'eshell :occasion 'navigation
+                     :facts (if missing
+                                '(:role command-interaction :command-interaction-kind shell
+                                  :command-operation history-navigation
+                                  :events (operation-failed))
+                              '(:role command-input :command-interaction-kind shell
+                                :command-input-origin history
+                                :command-operation history-navigation
+                                :events (focus-entered)))
+                     :compatibility-actions
+                     (unless missing
+                       (list (emacsvox-aural-compatibility-icon
+                              (if next 'yank-object 'select-object))))
+                     :delivery-policy 'replaceable :replacement-key 'eshell-history
+                     :interruption-policy 'lane)))
+          (if (string-empty-p text)
+              (apply #'emacsvox-aural-submit-actions options)
+            (apply #'emacsvox-aural-submit text options)))))))
+
 (with-eval-after-load 'em-hist
-  (cl-loop
-   for target in
-   '(
-     eshell-next-input eshell-previous-input
-     eshell-next-matching-input eshell-previous-matching-input
-     eshell-next-matching-input-from-input
-     eshell-previous-matching-input-from-input)
-   for function =
-   (intern (format "emacsvox--advice-%s-after" target))
-   do
-   (eval
-    `(progn
-       (defun ,function (&rest _)
-         "Cue and speak after interactive Eshell input-history movement."
-         (when (ems-interactive-p ',target)
-           (emacsvox-icon 'select-object)
-           (save-excursion
-             (beginning-of-line)
-             (eshell-skip-prompt)
-             (emacsvox-speak-line 1))))
-       (advice-add
-        ',target :after #',function '((name . emacsvox)))))))
+  (when (fboundp 'eshell-goto-history)
+    (advice-add 'eshell-goto-history :around #'emacsvox-eshell--save-draft
+                '((name . emacsvox))))
+  (dolist (target '(eshell-next-input eshell-previous-input
+                    eshell-next-matching-input eshell-previous-matching-input
+                    eshell-next-matching-input-from-input
+                    eshell-previous-matching-input-from-input
+                    eshell-get-next-from-history))
+    (advice-add target :around (apply-partially #'emacsvox-eshell--history target)
+                '((name . emacsvox)))))
 
 ;;;   advice em-ls
 
@@ -165,43 +325,99 @@ personalities.")
 
 ;;;  Advice em-prompt
 
+(defvar emacsvox-eshell--search-start nil
+  "Starting position of the current matching input search.")
+
+(defun emacsvox-eshell--move (target original &rest args)
+  "Read the destination of TARGET when ORIGINAL moves with ARGS."
+  (let* ((start (point))
+         (emacsvox-eshell--search-start
+          (if (memq target '(eshell-forward-matching-input eshell-backward-matching-input))
+              start
+            emacsvox-eshell--search-start)))
+    (prog1 (apply original args)
+      ;; Eshell keeps trying the same input at the boundary.  Going
+      ;; backwards can also leave point before the first prompt.
+      (when (and emacsvox-eshell--search-start (eq target 'eshell-next-prompt)
+                 (or (if (< (or (car args) 1) 0) (>= (point) start) (<= (point) start))
+                     (bobp) (not (eq (get-text-property (1- (point)) 'field) 'prompt))))
+        (goto-char emacsvox-eshell--search-start)
+        (user-error "Not found"))
+      (when (and (ems-interactive-p target) (/= start (point)))
+        (let* ((argument (memq target '(eshell-forward-argument eshell-backward-argument)))
+               (emacsvox-show-point (or argument emacsvox-show-point))
+               (sound (if argument
+                          (emacsvox-aural-compatibility-icon 'large-movement 'after)
+                        (emacsvox-aural-compatibility-icon 'select-object))))
+          (emacsvox-aural-call-with-submission
+           #'emacsvox-speak--present-physical-line
+           ;; On a bare prompt the rest of the line would be empty.
+           :arguments (list (unless (or argument (eolp)) 1) (list sound))
+           :module 'eshell :occasion 'navigation
+           :facts (if argument
+                      '(:role command-input :command-interaction-kind shell
+                        :command-operation command-navigation :events (focus-entered))
+                    '(:role command-prompt :command-interaction-kind shell
+                      :command-operation prompt-navigation :events (focus-entered)))
+           :delivery-policy 'replaceable :replacement-key 'eshell-move
+           :interruption-policy 'lane))))))
+
 (with-eval-after-load 'em-prompt
-  (cl-loop
-   for target in
-   '(
-     eshell-next-prompt eshell-previous-prompt
-     eshell-forward-matching-input eshell-backward-matching-input)
-   for function =
-   (intern (format "emacsvox--advice-%s-after" target))
-   do
-   (eval
-    `(progn
-       (defun ,function (&rest _)
-         "Cue and speak after interactive Eshell prompt movement."
-         (when (ems-interactive-p ',target)
-           (let ((emacsvox-speak-messages nil))
-             (emacsvox-icon 'select-object)
-             (emacsvox-speak-line 1))))
-       (advice-add
-        ',target :after #',function '((name . emacsvox)))))))
+  (dolist (target '(eshell-next-prompt eshell-previous-prompt
+                    eshell-forward-matching-input eshell-backward-matching-input))
+    (advice-add target :around (apply-partially #'emacsvox-eshell--move target)
+                '((name . emacsvox)))))
+
+(dolist (target '(eshell-forward-argument eshell-backward-argument))
+  (advice-add target :around (apply-partially #'emacsvox-eshell--move target)
+              '((name . emacsvox))))
 
 ;;;   advice esh-arg
 
-(cl-loop
- for target in
- '(eshell-insert-buffer-name eshell-insert-process eshell-insert-envvar)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive Eshell argument insertion."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'select-object)
-         (emacsvox-speak-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-eshell--restore-reference (name start end)
+  "Keep speech marks when Eshell quotes NAME in a reference from START to END."
+  (when (and (stringp name) (object-intervals name))
+    ;; Eshell quotes one character at a time, dropping its properties.
+    ;; Quote each marked run so an escape also carries its word's marks.
+    (let* ((source (emacsvox--plain-yank-choice name))
+           (quoted
+            (mapconcat
+             (pcase-lambda (`(,from ,to ,props))
+               (let ((part (eshell-quote-argument (substring-no-properties source from to))))
+                 (when props (add-text-properties 0 (length part) props part))
+                 part))
+             (object-intervals source) ""))
+           (finish (1- end))
+           (begin (- finish (length quoted))))
+      (when (and (<= start begin) (eq (char-before end) ?>))
+        (emacsvox--protect-insertion quoted (emacsvox-aural--mask-passwords quoted)
+                                      begin finish)
+        (emacsvox--restore-inserted-voices begin finish quoted)))))
+
+(defun emacsvox-eshell--insert-argument (target original &rest args)
+  "Speak the argument TARGET inserts through ORIGINAL with ARGS."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let ((start (point)))
+      (prog1 (apply original args)
+        (when (< start (point))
+          (unless (eq target 'eshell-insert-envvar)
+            (emacsvox-eshell--restore-reference
+             (pcase target
+               ('eshell-insert-marker (cadr args))
+               ('eshell-insert-process (process-name (car args)))
+               (_ (car args)))
+             start (point)))
+          (emacsvox-aural-submit
+           (emacsvox-aural-source-substring start (point))
+           :module 'eshell :occasion 'edit
+           :facts '(:role command-input :command-interaction-kind shell
+                    :command-operation insert-argument :events (object-changed))
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'select-object))))))))
+
+(dolist (target '(eshell-insert-buffer-name eshell-insert-marker
+                  eshell-insert-process eshell-insert-envvar))
+  (advice-add target :around (apply-partially #'emacsvox-eshell--insert-argument target)
+              '((name . emacsvox))))
 
 ;;;  advice esh-mode
 
@@ -424,40 +640,35 @@ An empty Return draws another prompt without advancing the input markers."
    #'emacsvox--advice-eshell-toggle-cd-after
    '((name . emacsvox))))
 
-;;; Additional Commands To Enable: 
+;;; Argument editing and completion
 
-(cl-loop
- for target in
- '(eshell-forward-argument eshell-backward-argument)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Speak and cue after interactive Eshell argument movement."
-       (when (ems-interactive-p ',target)
-         (let ((emacsvox-show-point t))
-           (emacsvox-speak-line)
-           (emacsvox-icon 'large-movement))))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(declare-function emacsvox--present-yank "emacsvox-advice")
 
-(defun emacsvox--advice-eshell-complete-lisp-symbol-around
-    (original &rest arguments)
-  "Say what ORIGINAL completed with ARGUMENTS."
-  (ems-with-messages-silenced
-   (let ((interactive-p
-          (ems-interactive-p 'eshell-complete-lisp-symbol))
-         (prior (save-excursion (skip-syntax-backward "^ >") (point))))
-     (let ((result (apply original arguments)))
-       (when interactive-p
-         (if (> (point) prior)
-             (tts-with-punctuations
-              'all
-              (tts-speak (buffer-substring prior (point))))
-           (emacsvox-speak-completions-if-available)))
-       result))))
+(defun emacsvox-eshell--repeat-argument (original &rest args)
+  "Report the text ORIGINAL actually pasted with ARGS."
+  (let ((tick (buffer-chars-modified-tick)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p 'eshell-repeat-argument)
+                 (/= tick (buffer-chars-modified-tick))
+                 (mark t) (/= (mark t) (point)))
+        (emacsvox--present-yank nil 'eshell)))))
+
+(advice-add 'eshell-repeat-argument :around #'emacsvox-eshell--repeat-argument
+            '((name . emacsvox)))
+
+(declare-function emacsvox-advice-completion--in-region "emacsvox-advice-completion")
+
+(defun emacsvox--advice-eshell-complete-lisp-symbol-around (original &rest arguments)
+  "Report the symbol completed by ORIGINAL with ARGUMENTS in Eshell."
+  (if (not (eq ems--interactive-fn-name 'eshell-complete-lisp-symbol))
+      (apply original arguments)
+    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (equal (car args) "Making completion list...")
+                  (and outer (funcall outer args result))))))
+      (emacsvox-advice-completion--in-region
+       'eshell-complete-lisp-symbol original arguments t))))
 
 (with-eval-after-load 'em-cmpl
   (advice-add
@@ -465,30 +676,40 @@ An empty Return draws another prompt without advancing the input markers."
    #'emacsvox--advice-eshell-complete-lisp-symbol-around
    '((name . emacsvox))))
 
+(defun emacsvox-eshell--input-copy (original &rest args)
+  "Keep marks on an old command copied by ORIGINAL with ARGS for editing or reuse."
+  (let ((text (apply original args)))
+    ;; A region already carries its properties.  Only the line reader
+    ;; strips them before inserting the command at the current prompt.
+    (if (or (car args)
+            (not (memq ems--interactive-fn-name
+                       '(eshell-copy-old-input eshell-send-input eshell-queue-input))))
+        text
+      (let* ((inhibit-field-text-motion t)
+             (end (line-end-position))
+             (start (- end (length text))))
+        (if (< start (point-min)) text
+          (emacsvox--protect-choice-text text start end))))))
+
+(advice-add 'eshell-get-old-input :around #'emacsvox-eshell--input-copy
+            '((name . emacsvox)))
+
 (defun emacsvox--advice-eshell-copy-old-input-after (&rest _)
-  "Speak what was inserted."
-  (when (ems-interactive-p 'eshell-copy-old-input)
-    (let ((start (save-excursion (beginning-of-line) (point))))
-      (emacsvox-icon 'yank-object)
-      (emacsvox-speak-region start (point)))))
+  "Read only the command copied in front of the draft."
+  (when (and (ems-interactive-p 'eshell-copy-old-input)
+             (< eshell-last-output-end (point)))
+    (emacsvox-aural-submit
+     (emacsvox-aural-source-substring eshell-last-output-end (point))
+     :module 'eshell :occasion 'edit
+     :facts '(:role command-input :command-interaction-kind shell
+              :command-input-origin copied :command-operation copy-input
+              :events (object-changed))
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object)))))
 
 (advice-add
  'eshell-copy-old-input :after
  #'emacsvox--advice-eshell-copy-old-input-after
  '((name . emacsvox)))
-
-(defun emacsvox--advice-eshell-get-next-from-history-after (&rest _)
-  "Speak what was inserted."
-  (when (ems-interactive-p 'eshell-get-next-from-history)
-    (let ((start (save-excursion (beginning-of-line) (point))))
-      (emacsvox-icon 'yank-object)
-      (emacsvox-speak-region start (point)))))
-
-(with-eval-after-load 'em-hist
-  (advice-add
-   'eshell-get-next-from-history :after
-   #'emacsvox--advice-eshell-get-next-from-history-after
-   '((name . emacsvox))))
 
 (provide 'emacsvox-eshell)
 

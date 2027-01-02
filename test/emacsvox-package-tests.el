@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'package)
 
 (let ((module
@@ -39,7 +40,7 @@
           :after emacsvox--advice-package-show-package-list-after)
          (list-packages :after emacsvox--advice-list-packages-after)
          (package-menu-describe-package
-          :after emacsvox--advice-package-menu-describe-package-after)
+          :around emacsvox--advice-package-menu-describe-package-around)
          (package-menu-execute
           :around emacsvox--advice-package-menu-execute-around)
          (package-menu-mark-upgrades
@@ -707,6 +708,178 @@
               (check "DEL" 3 ?\s local 'unmark "Unmarked")
               (check "DEL" 3 ?\s local))))
       (delete-directory dir))))
+
+(defun emacsvox-test--package-mark-words ()
+  "Apply speech marks to the printed cells without changing package metadata."
+  (let ((inhibit-read-only t))
+    (setq-local voice-lock-mode t)
+    (goto-char (point-min))
+    (while (re-search-forward (rx (or "Pears" "Peach" "Fold" "Mute")) nil t)
+      (pcase (match-string-no-properties 0)
+        ("Fold" (overlay-put (make-overlay (match-beginning 0) (point)) 'invisible t))
+        ("Mute" (put-text-property (match-beginning 0) (point) 'personality 'inaudible))
+        (_ (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))))
+    (goto-char (point-min))))
+
+(ert-deftest emacsvox-package-printed-cells-and-help ()
+  "Keep the row's marks through movement, flagging and the Help page."
+  ;; Package summaries use the actual echo area.
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (package-menu-mode)
+      (let* ((old-help (get-buffer "*Help*"))
+             (package--initialized t) (package-archives nil)
+             (package-alist nil) (package-archive-contents nil)
+             (built (package-desc-create :name 'PearsBuilt :version '(1)
+                                         :kind 'single :dir 'builtin
+                                         :summary "Use Peach Fold Mute safely"))
+             (new (package-desc-create :name 'PearsFresh :version '(1)
+                                       :kind 'single :summary "Available"))
+             (tabulated-list-entries (mapcar #'package-menu--print-info-simple (list new built)))
+             (tabulated-list-sort-key nil)
+             (emacsvox-speak-messages t) (inhibit-message nil) (help-window-select t)
+             (help-mode-hook (list (lambda () (setq-local voice-lock-mode t)))))
+        (when old-help (with-current-buffer old-help (rename-buffer " *prior help*" t)))
+        (unwind-protect
+            (progn
+              (tabulated-list-print)
+              (emacsvox-test--package-mark-words)
+              (let ((out (emacsvox-test--command-output 'package-menu-mark-install)))
+                (should (string-search "Marked for installation" (car out)))
+                (emacsvox-test--check-live-only out "Pears")
+                (should (eq built (tabulated-list-get-id))))
+              (dolist (cmd '(emacsvox-package-summarize-line emacsvox-package-previous-line
+                             emacsvox-package-next-line))
+                (let ((out (emacsvox-test--command-output cmd)))
+                  (emacsvox-test--check-live-only out "Pears")
+                  (should-not (string-search "/button." (car out)))
+                  (when (eq built (tabulated-list-get-id))
+                    (emacsvox-test--check-live-only out "Peach")
+                    (should-not (string-search "Fold" (car out)))
+                    (should-not (string-search "Mute" (car out))))))
+              (let ((out (emacsvox-test--command-output 'package-menu-describe-package)))
+                (should (derived-mode-p 'help-mode))
+                (emacsvox-test--check-live-only out "Pears")
+                (emacsvox-test--check-live-only out "Peach")
+                (should (string-search "Fold" (car out)))
+                (should-not (string-search "Mute" (car out))))
+              (goto-char (point-min))
+              (search-forward "Peach")
+              (beginning-of-line)
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output 'emacsvox-speak-line) "Peach"))
+          (when-let* ((help (get-buffer "*Help*"))) (kill-buffer help))
+          (when old-help (with-current-buffer old-help (rename-buffer "*Help*"))))))))
+
+(ert-deftest emacsvox-package-protected-transactions ()
+  "Protect upgrade pairs, refusal and deletion errors including a VC name."
+  (skip-unless (display-graphic-p))
+  (let* ((package--initialized t) (package-archives nil)
+         (package-load-list '(all)) (package-list-unsigned nil)
+         (package-user-dir temporary-file-directory)
+         (dir (make-temp-file "package-local-" t))
+         (local (package-desc-create :name 'PearsLocal :version '(1)
+                                     :dir dir :kind 'single :summary "Local"))
+         (new (package-desc-create :name 'PearsLocal :version '(2)
+                                   :kind 'single :summary "Upgrade"))
+         (package-alist (list (list 'PearsLocal local)))
+         (package-archive-contents (list (list 'PearsLocal new)))
+         (package-selected-packages '(PearsLocal))
+         (package-menu--mark-upgrades-pending nil) (package--downloads-in-progress nil)
+         (package-menu-use-current-if-no-marks t) (use-dialog-box nil)
+         (inhibit-message nil) (emacsvox-speak-messages t) (y-or-n-p-use-read-key nil)
+         (debug-on-error nil) deletion)
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (package-menu-mode)
+            (setq tabulated-list-sort-key nil)
+            (cl-letf (((symbol-function 'package-refresh-contents)
+                       (lambda (&rest _) (ert-fail "Unexpected download")))
+                      ((symbol-function 'package--update-selected-packages) #'ignore)
+                      ((symbol-function 'package-install)
+                       (lambda (&rest _) (ert-fail "Unexpected installation")))
+                      ((symbol-function 'package-delete)
+                       (lambda (pkg &rest _) (setq deletion pkg) (error "Held"))))
+              (cl-labels
+                  ((show (&rest packages)
+                     (setq tabulated-list-entries
+                           (mapcar #'package-menu--print-info-simple packages))
+                     (tabulated-list-print)
+                     (emacsvox-test--package-mark-words))
+                   (answer (key)
+                     (let* ((last-nonmenu-event key) (unread-command-events (list key))
+                            (out (emacsvox-test--command-output 'package-menu-execute)))
+                       (emacsvox-test--check-live-only out "Pears")
+                       (should (string-search "Proceed?" (car out)))
+                       (car out))))
+                (show new local)
+                ;; Only one row carries the mark.  The question can name either version.
+                (forward-line)
+                (remove-overlays (pos-bol) (pos-eol) 'secret t)
+                (goto-char (point-min))
+                (emacsvox-test--check-live-only
+                 (emacsvox-test--command-output 'package-menu-mark-upgrades) "Pears")
+                (should (string-search "Cancelled" (answer ?n)))
+                (should-not deletion)
+                (show local)
+                (should-not (cadr (emacsvox-test--command-output 'package-menu-backup-unmark)))
+                (should (string-search "Held" (answer ?y)))
+                (should (eq deletion local))
+                (should-not (string-search "Pears" emacsvox-last-message))
+                (setf (package-desc-kind local) 'vc)
+                (show local)
+                (emacsvox-test--command-output 'package-menu-mark-delete)
+                (should (string-search "(PearsLocal)" (answer ?n)))))))
+      (delete-directory dir))))
+
+(ert-deftest emacsvox-package-obsolete-reports-only-new-deletion-marks ()
+  "Marking obsolete versions keeps point.  Repeating it makes no new marks."
+  (let* ((package--initialized t) (package-archives nil)
+         (package-alist nil) (package-archive-contents nil)
+         (package-selected-packages '(PearsLocal MutePeach))
+         (package-user-dir temporary-file-directory))
+    (dolist (name package-selected-packages)
+      (push (cons name (mapcar (lambda (v)
+                                 (package-desc-create :name name :version (list v)
+                                                      :kind 'single :dir package-user-dir
+                                                      :summary "Example"))
+                               '(123 122 121)))
+            package-alist))
+    (with-temp-buffer
+      (package-menu-mode)
+      (setq tabulated-list-sort-key nil
+            tabulated-list-entries
+            (mapcar #'package-menu--print-info-simple
+                    (cl-loop for packages in package-alist append (cdr packages))))
+      (tabulated-list-print)
+      (emacsvox-test--package-mark-words)
+      (forward-line)
+      (package-menu-mark-delete)
+      (let* ((pos (point)) (cmd (key-binding "~"))
+             (out (emacsvox-test--command-output cmd))
+             (wire (car out)))
+        (should (= pos (point)))
+        (should (= 1 (length (cadr out))))
+        (should (string-search "/mark-object." wire))
+        (should (string-search "Marked for deletion" wire))
+        (should (string-search "3 versions" wire))
+        (should-not (string-match-p "Mute\\|123" wire))
+        (should (string-search "121" wire))
+        (should (string-search "122" wire))
+        (emacsvox-test--check-live-only out "Pears")
+        (emacsvox-test--check-live-only out "Peach")
+        (should-not (cadr (emacsvox-test--command-output cmd)))
+        (should (= pos (point)))
+        (package-menu-mark-unmark)
+        (let ((again (emacsvox-test--command-output cmd)))
+          (should (= 1 (length (cadr again))))
+          (should (string-search "121" (car again)))
+          (should-not (string-match-p "versions\\|122\\|Pears" (car again)))
+          (emacsvox-test--check-live-only again "Peach"))))))
 
 (provide 'emacsvox-package-tests)
 ;;; emacsvox-package-tests.el ends here

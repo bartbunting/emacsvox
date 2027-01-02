@@ -24,12 +24,11 @@
     python-shell-send-file
     python-shell-send-buffer
     python-shell-send-string
-    python-fill-paragraph
-    python-indent-shift-left
-    python-indent-shift-right
-    python-indent-region
-    python-mark-defun
-    python-nav-up-list
+    python-mark-defun)
+  "Python commands using direct after advice.")
+
+(defconst emacsvox-test--python-navigation-targets
+  '(python-nav-up-list
     python-nav-if-name-main
     python-nav-forward-statement
     python-nav-forward-sexp-safe
@@ -47,10 +46,18 @@
     python-nav-backward-sexp
     python-nav-backward-defun
     python-nav-backward-block)
-  "Current Emacs 31 Python targets using direct after advice.")
+  "Python movements that can stop without finding a destination.")
 
 (ert-deftest emacsvox-python-advice-is-directly-registered ()
   "Python advice is attached directly to current Emacs 31 targets."
+  (dolist (target '(python-indent-shift-left python-indent-shift-right
+                    python-indent-region python-fill-paragraph))
+    (should (advice-member-p
+             (intern (format "emacsvox--advice-%s-around" target))
+             target)))
+  (dolist (target emacsvox-test--python-navigation-targets)
+    (should (commandp target))
+    (should (advice-member-p 'emacsvox target)))
   (dolist (target emacsvox-test--python-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -181,6 +188,48 @@
         (plist-get (cadr submission) :edit-operation)
         'deletion)))))
 
+(ert-deftest emacsvox-python-shell-status-keeps-source-marks ()
+  "Protect the quoted line after leading newlines in a partial submission."
+  (require 'compile)
+  (let ((shell (generate-new-buffer " *Python submission*"))
+        (emacsvox-speak-messages t)
+        (inhibit-message nil)
+        (message-log-max t)
+        (emacsvox-last-message nil)
+        sent)
+    (unwind-protect
+        (with-temp-buffer
+          (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+          (insert "skip\n\nPears = Mute + Plum\nnext = 2\n")
+          (overlay-put (make-overlay 7 12) 'secret t)
+          (put-text-property 15 19 'personality 'inaudible)
+          (overlay-put (make-overlay 22 26) 'personality 'inaudible)
+          (goto-char 5)
+          (push-mark (point-max) t t)
+          (let ((proc (make-pipe-process :name "python-status" :buffer shell
+                                         :noquery t)))
+            (with-current-buffer shell (compilation-shell-minor-mode 1))
+            (cl-letf (((symbol-function 'python-shell-get-process-or-error)
+                       (lambda (&rest _) proc))
+                      ((symbol-function 'python-shell-send-string)
+                       (lambda (code &rest _) (setq sent code))))
+              (let ((out (emacsvox-test--command-output #'python-shell-send-region)))
+                (should (string-search "Pears = Mute + Plum\nnext = 2" sent))
+                (unless noninteractive
+                  (emacsvox-test--check-live-only out "Pears")
+                  (should-not (string-search "Mute" (car out)))
+                  (should-not (string-search "Plum" (car out))))
+                (with-current-buffer (messages-buffer)
+                  (save-excursion
+                    (goto-char (point-max))
+                    (should (search-backward "Sent: Pears = Mute + Plum..." nil t))
+                    (should (get-text-property (+ 6 (point))
+                                               'emacsvox-aural--password-source))
+                    (dolist (offset '(14 21))
+                      (should (eq 'inaudible
+                                  (get-text-property (+ offset (point)) 'personality))))))))))
+      (kill-buffer shell))))
+
 (ert-deftest emacsvox-python-shell-feedback-cues-only-outer-command ()
   "Nested sends produce one semantic start event for the outer command."
   (let ((ems--interactive-fn-name 'python-shell-send-buffer)
@@ -199,24 +248,32 @@
           :code-operation-kind python-shell-send-buffer)
          state-change))))))
 
+(ert-deftest emacsvox-python-fill-skips-unmodified-code ()
+  "A paragraph fill can succeed on code without changing the buffer."
+  (with-temp-buffer
+    (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+    (insert "value = 42")
+    (should-not (cadr (emacsvox-test--command-output #'python-fill-paragraph)))
+    (should (equal "value = 42" (buffer-string)))))
+
 (ert-deftest emacsvox-python-indentation-uses-native-bounds ()
   "Python indentation submits explicit bounds as one aural transaction."
   (with-temp-buffer
-    (insert "one\ntwo\nthree\n")
+    (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+    (insert "def one():\n          two\n          three\n")
     (let ((ems--interactive-fn-name 'indent-region)
           submitted)
       (cl-letf
           (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (setq submitted (cons content arguments)))))
-        (emacsvox--advice-python-indent-region-after
-         (point-min) (point-max)))
+        (python-indent-region (point-min) (point-max)))
       (let* ((arguments (cdr submitted))
              (facts (plist-get arguments :facts)))
         (should
          (equal
           (car submitted)
-          "Indented region   containing 3 lines"))
+          "Indented region containing 3 lines"))
         (should
          (equal
           facts
@@ -236,14 +293,12 @@
           (((symbol-function 'emacsvox-python--submit-text)
             (lambda (&rest arguments)
               (push arguments submitted))))
-        (emacsvox--advice-python-indent-shift-right-after
-         (point-min) (point-max))
-        (emacsvox--advice-python-indent-shift-left-after
-         (point-min) (point-max)))
+        (python-indent-shift-right (point-min) (point-max))
+        (python-indent-shift-left (point-min) (point-max)))
       (should
        (equal
         submitted
-        '(("Left shifted block  containing 2 lines"
+        '(("Left shifted block containing 2 lines"
            (:role code-construct :events (object-changed)
             :syntax-role block :code-edit-kind shift-left)
            edit)))))))
@@ -252,7 +307,7 @@
   "Python indent speech and compatibility cue share one resolved object."
   (with-temp-buffer
     (python-mode)
-    (insert "one\ntwo\n")
+    (insert "def one():\n          two\n")
     (let ((ems--interactive-fn-name 'indent-region)
           prepared)
       (cl-letf
@@ -261,14 +316,13 @@
            ((symbol-function 'emacsvox-icon)
             (lambda (&rest _)
               (ert-fail "Native indentation called legacy icon transport"))))
-        (emacsvox--advice-python-indent-region-after
-         (point-min) (point-max)))
+        (python-indent-region (point-min) (point-max)))
       (let* ((plan (emacsvox-aural-concrete-plan-at 0 prepared))
              (before (emacsvox-aural-concrete-plan-before plan)))
         (should
          (equal
           (substring-no-properties prepared)
-          "Indented region   containing 2 lines"))
+          "Indented region containing 2 lines"))
         (should
          (= 1
             (cl-count
@@ -310,33 +364,92 @@
        (eq (plist-get standard-arguments :occasion) 'navigation))
       (should (equal supplied "line")))))
 
+(ert-deftest emacsvox-python-shift-counts-the-original-lines ()
+  "Report the lines Python shifted even when the selection shrinks or grows."
+  (dolist (case '((python-indent-shift-left nil "    x\n    y\n" 1 "x\ny\n"
+                   "Left shifted block containing 2 lines" shift-left)
+                  (python-indent-shift-right nil "x\ny\nz\n" 1 "    x\n    y\n    z\n"
+                   "Right shifted block containing 3 lines" shift-right)
+                  (python-indent-shift-right -1 "  x\n  y\n" 2 "  x\n y\n"
+                   "Left shifted block containing 1 line" shift-left)
+                  (python-indent-shift-left 0 "    x" 1 "    x" nil nil)
+                  (python-indent-shift-right 0 "x" 1 "x" nil nil)
+                  (indent-region nil "def a():\n  x\n" 1 "def a():\n    x\n"
+                   "Indented region containing 2 lines" indent-region)
+                  (indent-for-tab-command nil "def a():\n  x\n" 1 "def a():\n    x\n"
+                   "Indented region containing 2 lines" indent-region)
+                  (indent-region nil "def a():\n    x\n" 1 "def a():\n    x\n" nil nil)))
+    (pcase-let ((`(,cmd ,prefix ,text ,start ,result ,label ,kind) case))
+      (with-temp-buffer
+        (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+        (setq-local python-indent-offset 4)
+        (insert text)
+        (goto-char start)
+        (push-mark (point-max) t t)
+        (let* ((transient-mark-mode t)
+               (out (emacsvox-test--command-output cmd prefix))
+               (plans (cadr out)))
+          (should (equal result (buffer-string)))
+          (if (not label)
+              (should-not plans)
+            (should (string-search label (car out)))
+            (should (= 1 (length plans)))
+            (should (eq kind (plist-get
+                              (emacsvox-aural-concrete-plan-facts (car plans))
+                              :code-edit-kind)))))))))
+
 (ert-deftest emacsvox-python-navigation-feedback-is-target-aware ()
   "Only the matching Python navigation command produces feedback."
-  (let ((ems--interactive-fn-name 'python-nav-backward-block)
-        submissions)
-    (cl-letf
-        (((symbol-function 'emacsvox-python--present-current-line)
-          (lambda (&rest arguments)
-            (push arguments submissions))))
-      (emacsvox--advice-python-nav-forward-block-after)
-      (emacsvox--advice-python-nav-backward-block-after))
-    (should
-     (equal
-      submissions
-      '(((:role code-construct
-          :events (boundary-entered focus-entered)
-          :syntax-role block)
-         navigation))))))
+  (with-temp-buffer
+    (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+    (insert "def one():\n    return 1\n")
+    (let ((ems--interactive-fn-name 'python-nav-backward-block)
+          submissions)
+      (cl-letf
+          (((symbol-function 'emacsvox-python--present-current-line)
+            (lambda (&rest arguments)
+              (push arguments submissions))))
+        (goto-char (point-min))
+        (python-nav-forward-block)
+        (goto-char (point-max))
+        (python-nav-backward-block))
+      (should (< (point) (point-max)))
+      (should
+       (equal
+        submissions
+        '(((:role code-construct
+            :events (boundary-entered focus-entered)
+            :syntax-role block)
+           navigation)))))))
+
+(ert-deftest emacsvox-python-navigation-requires-a-destination ()
+  "A missing guard, an empty selection or a boundary is not a move."
+  (with-temp-buffer
+    (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+    (should-not (cadr (emacsvox-test--command-output #'python-mark-defun)))
+    (insert "def one():\n    return 1\n")
+    (dolist (cmd '(python-nav-if-name-main python-nav-forward-statement
+                   python-nav-forward-defun python-nav-forward-block))
+      (should-not (cadr (emacsvox-test--command-output cmd))))
+    (insert "if __name__ == '__main__':\n    one()\n")
+    (goto-char (point-min))
+    (let* ((out (emacsvox-test--command-output #'python-nav-if-name-main))
+           (plans (cadr out)))
+      (should (looking-at "if __name__"))
+      (should (string-search "__main__" (car out)))
+      (should (= 1 (length plans)))
+      (should (eq 'main-guard
+                  (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                             :syntax-role))))))
 
 (ert-deftest emacsvox-python-navigation-carries-code-semantics ()
   "Python navigation passes code semantics to the line transaction."
-  (let ((ems--interactive-fn-name 'python-nav-forward-defun)
-        captured)
+  (let (captured)
     (cl-letf
         (((symbol-function 'emacsvox-python--present-current-line)
           (lambda (&rest arguments)
             (setq captured arguments))))
-      (emacsvox--advice-python-nav-forward-defun-after))
+      (emacsvox-python--navigation-feedback 'python-nav-forward-defun))
     (pcase-let ((`(,facts ,occasion) captured))
       (should (eq (plist-get facts :role) 'code-construct))
       (should (eq (plist-get facts :syntax-role) 'function))
@@ -351,8 +464,7 @@
   (with-temp-buffer
     (insert (propertize "value = 1" 'personality 'voice-lighten))
     (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'python-nav-forward-statement)
-          (emacsvox-show-point nil)
+    (let ((emacsvox-show-point nil)
           (emacsvox-audio-indentation nil)
           (tts-punctuation-mode 'all)
           captured)
@@ -364,7 +476,7 @@
            ((symbol-function 'emacsvox-icon)
             (lambda (&rest _)
               (ert-fail "Ordinary navigation used a legacy icon"))))
-        (emacsvox--advice-python-nav-forward-statement-after))
+        (emacsvox-python--navigation-feedback 'python-nav-forward-statement))
       (pcase-let* ((`(,speech . ,arguments) captured)
                    (facts (plist-get arguments :facts))
                    (context (plist-get arguments :context)))
@@ -387,8 +499,7 @@
   (with-temp-buffer
     (insert (propertize "value" 'auditory-icon 'item))
     (goto-char (+ (point-min) 2))
-    (let ((ems--interactive-fn-name 'python-nav-forward-statement)
-          (emacsvox-show-point t)
+    (let ((emacsvox-show-point t)
           (emacsvox-show-point-presentation 'voice)
           (emacsvox-audio-indentation nil)
           (tts-punctuation-mode 'all)
@@ -401,7 +512,7 @@
            ((symbol-function 'emacsvox-icon)
             (lambda (&rest _)
               (ert-fail "Python line cues escaped the native submission"))))
-        (emacsvox--advice-python-nav-forward-statement-after))
+        (emacsvox-python--navigation-feedback 'python-nav-forward-statement))
       (let* ((spoken (car submission))
              (actions
               (plist-get (cdr submission) :compatibility-actions)))
@@ -432,8 +543,7 @@
     (let ((overlay (make-overlay (point-min) (1+ (point-min)))))
       (overlay-put overlay 'before-string "prefix"))
     (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'python-nav-forward-block)
-          (emacsvox-show-point nil)
+    (let ((emacsvox-show-point nil)
           (emacsvox-audio-indentation nil)
           (tts-punctuation-mode 'all)
           submission)
@@ -445,7 +555,7 @@
            ((symbol-function 'emacsvox-icon)
             (lambda (&rest _)
               (ert-fail "Structural line cue escaped native submission"))))
-        (emacsvox--advice-python-nav-forward-block-after))
+        (emacsvox-python--navigation-feedback 'python-nav-forward-block))
       (should
        (equal
         (mapcar
@@ -459,8 +569,7 @@
     (with-temp-buffer
       (insert (car case))
       (goto-char (point-min))
-      (let ((ems--interactive-fn-name 'python-nav-forward-statement)
-            (emacsvox-show-point nil)
+      (let ((emacsvox-show-point nil)
             (emacsvox-audio-indentation nil)
             (tts-punctuation-mode 'all)
             events)
@@ -494,7 +603,7 @@
              ((symbol-function 'emacsvox-icon)
               (lambda (&rest _)
                 (ert-fail "Blank navigation used a separate icon"))))
-          (emacsvox--advice-python-nav-forward-statement-after))
+          (emacsvox-python--navigation-feedback 'python-nav-forward-statement))
         (setq events (nreverse events))
         (should
          (equal
@@ -510,8 +619,7 @@
   (with-temp-buffer
     (insert "long")
     (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'python-nav-forward-statement)
-          (emacsvox-show-point nil)
+    (let ((emacsvox-show-point nil)
           (emacsvox-audio-indentation nil)
           (ems--speak-max-length 3)
           (tts-punctuation-mode 'all)
@@ -535,7 +643,7 @@
            ((symbol-function 'emacsvox-icon)
             (lambda (&rest _)
               (ert-fail "Long speech used a legacy icon"))))
-        (emacsvox--advice-python-nav-forward-statement-after))
+        (emacsvox-python--navigation-feedback 'python-nav-forward-statement))
       (should
        (equal
         (mapcar #'car (nreverse events))
@@ -550,8 +658,7 @@
     (with-temp-buffer
       (insert (propertize "value = 1" 'personality 'voice-lighten))
       (goto-char (point-min))
-      (let ((ems--interactive-fn-name 'python-nav-forward-statement)
-            (emacsvox-show-point nil)
+      (let ((emacsvox-show-point nil)
             (emacsvox-audio-indentation nil)
             (tts-punctuation-mode 'all)
             (emacsvox-aural-active-scheme 'default)
@@ -588,7 +695,7 @@
              ((symbol-function 'tts--protocol-queue-text)
               (lambda (text) (push (list 'text text) events)))
              ((symbol-function 'tts--protocol-silence) #'ignore))
-          (emacsvox--advice-python-nav-forward-statement-after))
+          (emacsvox-python--navigation-feedback 'python-nav-forward-statement))
         (should (emacsvox-aural-submission-p submission))
         (should
          (equal
@@ -634,8 +741,7 @@
   (with-temp-buffer
     (insert (propertize "value" 'auditory-icon 'item))
     (goto-char (+ (point-min) 2))
-    (let ((ems--interactive-fn-name 'python-nav-forward-statement)
-          (emacsvox-show-point t)
+    (let ((emacsvox-show-point t)
           (emacsvox-show-point-presentation 'voice)
           (emacsvox-audio-indentation nil)
           (tts-punctuation-mode 'all)
@@ -665,7 +771,7 @@
            ((symbol-function 'tts--protocol-queue-code) #'ignore)
            ((symbol-function 'tts--protocol-queue-text) #'ignore)
            ((symbol-function 'tts--protocol-silence) #'ignore))
-        (emacsvox--advice-python-nav-forward-statement-after))
+        (emacsvox-python--navigation-feedback 'python-nav-forward-statement))
       (should (emacsvox-aural-submission-p submission))
       (let ((plans (emacsvox-aural-submission-plans submission)))
         (should

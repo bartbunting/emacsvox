@@ -99,27 +99,37 @@ Default list includes some TclX keywords. ")
 (advice-add 'switch-to-tcl :before
             #'emacsvox--advice-switch-to-tcl-before)
 
-(defun emacsvox--advice-tcl-eval-region-after (&rest _)
-  "Announce what you did."
-  (when (ems-interactive-p 'tcl-eval-region)
-    (message "Evaluating contents of region")))
+(defvar emacsvox-tcl--definition nil
+  "Source buffer while submitting a procedure, then its sent heading.")
+
+(defun emacsvox--advice-tcl-eval-region-after (start end &rest _)
+  "Report a direct region send or remember the first line from START to END."
+  (cond
+   ((ems-interactive-p 'tcl-eval-region)
+    (message "Evaluating contents of region"))
+   ((eq emacsvox-tcl--definition (current-buffer))
+    ;; Tcl strips leading whitespace before sending the region.
+    (save-excursion
+      (goto-char start)
+      (skip-chars-forward " \t\n" end)
+      (when (< (point) end)
+        (setq emacsvox-tcl--definition
+              (emacsvox-aural-source-substring (point) (min (pos-eol) end))))))))
 
 (advice-add 'tcl-eval-region :after
             #'emacsvox--advice-tcl-eval-region-after)
 
-(defun emacsvox--advice-tcl-eval-defun-after (&rest _)
-  "Announce what you did"
-  (when (ems-interactive-p 'tcl-eval-defun)
-    (let*
-        ((start nil)
-         (proc-line
-          (save-excursion
-            (beginning-of-defun) (setq start (point))
-            (end-of-line) (buffer-substring start (point)))))
-      (message "Evaluated  %s" proc-line))))
+(defun emacsvox--advice-tcl-eval-defun-around (original &rest arguments)
+  "Report the procedure sent by ORIGINAL even when ARGUMENTS switch buffers."
+  (if (not (ems-interactive-p 'tcl-eval-defun))
+      (apply original arguments)
+    (let ((emacsvox-tcl--definition (current-buffer)))
+      (prog1 (apply original arguments)
+        (when (stringp emacsvox-tcl--definition)
+          (message "Evaluating %s" emacsvox-tcl--definition))))))
 
-(advice-add 'tcl-eval-defun :after
-            #'emacsvox--advice-tcl-eval-defun-after)
+(advice-add 'tcl-eval-defun :around
+            #'emacsvox--advice-tcl-eval-defun-around)
 
 (defun emacsvox--advice-tcl-help-on-word-after (&rest _)
   "Speak  the help."

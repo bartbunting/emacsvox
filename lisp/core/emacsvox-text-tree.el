@@ -145,16 +145,14 @@ the centring of each label.  Return nil for incomplete or ambiguous input."
                                    :group group :number (plist-get group :size)))
                        (depth (if parent (1+ (plist-get parent :depth)) 0)))
                   (when (and group (> (plist-get previous :depth) depth))
-                    (setq info (plist-put info :return (plist-get parent :label)))
-                    (plist-put info :back-under (plist-get previous :parent-label)))
+                    ;; A later overlay can hide or mute a label.  Keep only
+                    ;; the index here and check the label when reading it.
+                    (setq info (plist-put info :return (plist-get parent :index)))
+                    (plist-put info :back-under (plist-get previous :parent)))
                   (push (list :start offset :label-start (+ offset label) :end end
                               :depth depth :diagram info) nodes)
                   (setq previous (list :column label :depth depth :index index
-                                       :parent-label (plist-get parent :label)
-                                       ;; Keep the name brief when returning to a fork.
-                                       :label (if (> (- (length line) label) 80)
-                                                  "the branch point"
-                                                (substring line label)))
+                                       :parent (plist-get parent :index))
                         index (1+ index) stem nil arrow nil)))
               (setq offset (1+ end))))
           (when (and has-flow (not forks) (not stem) (not arrow))
@@ -274,8 +272,45 @@ changing the label.  This helper constructs data without loading speech."
      ('diagram "End of diagram. ")
      (_ "End of tree. "))))
 
-(defun emacsvox-text-tree--diagram-step (node previous)
+(defun emacsvox-text-tree--branch-label (start end &optional text)
+  "Return a short public label between START and END in TEXT or the buffer."
+  (let ((pos start))
+    (while (and (< pos end)
+                (not (if text (get-text-property pos 'invisible text) (invisible-p pos)))
+                (not (eq (get-char-property pos 'personality text) 'inaudible))
+                (not (seq-some
+                      (lambda (key) (get-char-property pos key text))
+                      '(secret emacsvox--overlay-secret emacsvox-aural--password-source
+                        emacsvox-aural-source-invisible emacsvox-aural--folded))))
+      (setq pos (if text (next-property-change pos text end)
+                  (next-char-property-change pos end))))
+    (when (and (= pos end) (< start end))
+      (let ((name (string-trim-right
+                   (if text (substring-no-properties text start end)
+                     (buffer-substring-no-properties start end)))))
+        (when (<= 1 (length name) 80) name)))))
+
+(defun emacsvox-text-tree--earlier-branch (id index)
+  "Find a visible branch at INDEX in diagram ID during single-line review."
+  (save-excursion
+    (beginning-of-line)
+    (while (and (not (bobp))
+                (equal id (get-text-property (point) 'emacsvox-text-tree-id))
+                (not (eql index (plist-get (get-text-property
+                                            (point) 'emacsvox-text-tree-diagram) :index))))
+      (forward-line -1))
+    (when (and (equal id (get-text-property (point) 'emacsvox-text-tree-id))
+               (eql index (plist-get (get-text-property (point) 'emacsvox-text-tree-diagram)
+                                     :index)))
+      (let ((start (if (get-text-property (point) 'emacsvox-text-tree-prefix)
+                       (next-single-property-change
+                        (point) 'emacsvox-text-tree-prefix nil (pos-eol))
+                     (point))))
+        (emacsvox-text-tree--branch-label start (pos-eol))))))
+
+(defun emacsvox-text-tree--diagram-step (node previous &optional label)
   "Describe the transition to NODE from PREVIOUS in the same diagram.
+LABEL retrieves the public name of a branch by index.
 Use the arrow direction only when following an actual edge.  A wrapped
 label or a split speech span can visit the same node more than once."
   (let ((index (plist-get node :index))
@@ -296,10 +331,16 @@ label or a split speech span can visit the same node more than once."
          (emacsvox-text-tree--indicator 'diagram-flow "Flows to "))
         ((and (= from (1+ index)) (plist-get previous :back-under))
          (emacsvox-text-tree--indicator
-          'diagram-returned (format "Back under %s. " (plist-get previous :back-under))))
+          'diagram-returned
+          (format "Back under %s. "
+                  (or (and label (funcall label (plist-get previous :back-under)))
+                      "the branch point"))))
         ((and (= index (1+ from)) (plist-get node :return))
          (emacsvox-text-tree--indicator
-          'diagram-returned (format "Returning to %s. " (plist-get node :return)))))
+          'diagram-returned
+          (format "Returning to %s. "
+                  (or (and label (funcall label (plist-get node :return)))
+                      "the branch point")))))
        (when (and size (not (eql index (plist-get previous :parent))))
          (emacsvox-text-tree--indicator
           'diagram-branch
@@ -319,7 +360,7 @@ This function has no state and leaves TEXT and its properties unchanged."
                 (concat (emacsvox-text-tree--exit previous) text)
               text) nil)
     (let* ((clean (emacsvox-text-tree--speech-text text))
-           (position 0) (context previous) parts)
+           (position 0) (context previous) labels parts)
       (while (< position (length clean))
         (let* ((id (get-text-property position 'emacsvox-text-tree-id clean))
                (depth (get-text-property position 'emacsvox-text-tree-depth clean))
@@ -332,11 +373,20 @@ This function has no state and leaves TEXT and its properties unchanged."
            ((and id (integerp depth))
             (unless (equal id (car context))
               (when context (push (emacsvox-text-tree--exit context) parts))
-              (setq context nil))
+              (setq context nil labels nil))
             (if-let* ((node (get-text-property position 'emacsvox-text-tree-diagram clean)))
                 (progn
+                  ;; During continuous reading the parent may be in the
+                  ;; speech copy, away from point.  Keep offsets local to it.
+                  (unless labels (setq labels (make-hash-table :test #'eql)))
+                  (puthash (plist-get node :index) (cons position next) labels)
                   (push (emacsvox-text-tree--diagram-step
-                         node (and (consp (cdr context)) (cdr context))) parts)
+                         node (and (consp (cdr context)) (cdr context))
+                         (lambda (index)
+                           (if-let* ((range (gethash index labels)))
+                               (emacsvox-text-tree--branch-label (car range) (cdr range) clean)
+                             (emacsvox-text-tree--earlier-branch id index))))
+                        parts)
                   (setq context (cons id node)))
               (unless context
                 (push (emacsvox-text-tree--indicator 'tree-entered "Tree. " depth) parts))
@@ -345,7 +395,12 @@ This function has no state and leaves TEXT and its properties unchanged."
                        'tree-level-changed
                        (if (zerop depth) "Root. " (format "Level %d. " depth)) depth) parts))
               (setq context (cons id depth))))
-           ((and context (not id))
+           ;; A hidden span or spoken mask can interrupt the properties
+           ;; of one drawing without taking the reader out of it.
+           ((and context (not id)
+                 (not (and (< next (length clean))
+                           (equal (car context)
+                                  (get-text-property next 'emacsvox-text-tree-id clean)))))
             (when (and (consp (cdr context)) (> position 0)
                        (not (eq (aref clean (1- position)) ?\n)))
               (push "\n" parts))

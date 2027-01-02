@@ -87,11 +87,11 @@ Select a faithful wire form before any entry interrupts foreground speech."
          (prepared (unless layered (mapcar #'emacsvox-aural-voice-editing--legacy-preview entries)))
          (kind (if layered 'layered (if individual 'individual-audition 'shared-chain)))
          (receive
-          (lambda (result)
-            (setq result (plist-put (copy-tree result) :speech-connection connection))
-            (cl-loop for item in (plist-get result :results) for entry in entries do
-                     (plist-put item :request-snapshot (copy-tree entry)))
-            (funcall callback (plist-put result :preview-kind kind)))))
+          (tts--preview-result-callback
+           entries
+           (lambda (result)
+             (setq result (plist-put result :speech-connection connection))
+             (funcall callback (plist-put result :preview-kind kind))))))
     (unless (and (eq adapter tts-voice-preview-function) (eq process tts-speaker-process) (funcall current))
       (user-error "Preview input or connection changed during preparation"))
     (unless layered

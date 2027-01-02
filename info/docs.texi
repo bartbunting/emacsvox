@@ -8905,11 +8905,9 @@ Speak the C semantics of this line.
 @node emacsvox-calc
 @section emacsvox-calc
 
-This module extends the Emacs Calculator.
-Extensions are minimal.
-We force a calc-load-everything,
-And use an after advice on this function
-To fix all of calc's interactive functions
+Read the top stack entry after an interactive calculation.  A keyboard
+macro announces its final result once.  Use Calc's one-line notation
+for expressions such as stacked fractions.
 
 @node emacsvox-calculator
 @section emacsvox-calculator
@@ -10077,9 +10075,10 @@ Run rpm -qi on current dired entry.
 @findex emacsvox-dired-show-file-type
 
 @format
-Displays type of current file by running command file.
-Like Emacs’ built-in dired-show-file-type but allows user to customize
-options passed to command ‘file’.
+Report the type of FILE, following symlinks with a prefix DEREF-SYMLINKS.
+In Dired, run the file program with ‘emacsvox-dired-file-cmd-options’.
+In Virtual Dired, use the type recorded on the current row.  A saved
+link identifies its target by name only.
 
 (fn &optional FILE DEREF-SYMLINKS)
 @end format
@@ -10090,7 +10089,8 @@ options passed to command ‘file’.
 @findex emacsvox-dired-speak-file-access-time
 
 @format
-Speak access time  of the current file.
+Speak the current file’s access time.
+In Virtual Dired this requires a listing that shows access times.
 @end format
 @end deffn
 
@@ -10099,7 +10099,8 @@ Speak access time  of the current file.
 @findex emacsvox-dired-speak-file-modification-time
 
 @format
-Speak modification time  of the current file.
+Speak the current file’s modification time.
+In Virtual Dired this requires a listing that shows modification times.
 @end format
 @end deffn
 
@@ -10108,7 +10109,7 @@ Speak modification time  of the current file.
 @findex emacsvox-dired-speak-file-permissions
 
 @format
-Speak the permissions of the current file.
+Speak this file’s permissions, using the saved mode in Virtual Dired.
 @end format
 @end deffn
 
@@ -10118,8 +10119,10 @@ Speak the permissions of the current file.
 
 @format
 Speak the size of the file at point in units such as kilobytes.
-Press z again within half a second to hear the byte count.
+Press z again within half a second for the byte count when available.
 For a directory, report disk usage measured by du in 1024-byte blocks.
+In Virtual Dired, read the size printed on the row.  For a directory
+this excludes its contents.
 @end format
 @end deffn
 
@@ -10137,7 +10140,7 @@ Speak the header line of the dired buffer.
 @findex emacsvox-dired-speak-symlink-target
 
 @format
-Speaks the target of the symlink on the current line.
+Speak the link target on this line, using the saved name in Virtual Dired.
 @end format
 @end deffn
 
@@ -10816,7 +10819,7 @@ Toggle output to being just on the right.
 @findex emacsvox-empv-yt-after
 
 @format
-Youtube Search  from calendar --- add after:date-at-point..
+Search YouTube for videos after the date at point in Calendar.
 @end format
 @end deffn
 
@@ -10825,7 +10828,7 @@ Youtube Search  from calendar --- add after:date-at-point..
 @findex emacsvox-empv-yt-before
 
 @format
-Youtube Search  from calendar --- add before:date-at-point..
+Search YouTube for videos before the date at point in Calendar.
 @end format
 @end deffn
 
@@ -13460,9 +13463,10 @@ annotation is inserted into the working buffer when complete.
 @findex emacsvox-clipfile-copy
 
 @format
-Use file-based Emacsvox Clipboard ---
-dis a convenient way of sharing information between independent
-Emacsvox sessions running on  different machines.
+Copy the text from START to END to the Emacsvox clipboard file.
+With a prefix argument PROMPT, choose a different file for this copy.
+The file stores plain text for other sessions that share it.  If you
+have unsaved edits in that file, the copy leaves them untouched.
 
 (fn START END &optional PROMPT)
 @end format
@@ -13478,7 +13482,10 @@ Emacsvox sessions running on  different machines.
 @findex emacsvox-clipfile-paste
 
 @format
-Yank contents of the Emacsvox clipboard at point.
+Insert the saved Emacsvox clipboard file at point.
+Leave point after the inserted text and the mark at its start.
+With a prefix argument PASTE-TABLE, insert the current session’s
+table clipboard instead, using the destination mode’s markup.
 
 (fn &optional PASTE-TABLE)
 @end format
@@ -14400,7 +14407,7 @@ Now, some specialized searches, e.g. blog search are tbm=
 @findex emacsvox-google-extract-from-cache
 
 @format
-Extract current  page from the Google cache.
+Request the Google cache entry for the web link at point.
 @end format
 @end deffn
 
@@ -14409,9 +14416,8 @@ Extract current  page from the Google cache.
 @findex emacsvox-google-knowledge-search
 
 @format
-Perform a Google Knowledge Graph search.
-Optional interactive prefix arg ‘limit’ prompts for number of
-results, default is 1.
+Search Google Knowledge Graph for QUERY, requesting up to LIMIT results.
+The default is five.  With a prefix argument, prompt for the limit.
 
 (fn QUERY &optional LIMIT)
 @end format
@@ -14440,7 +14446,7 @@ Open Google link under point.
 @findex emacsvox-google-search-after
 
 @format
-Google from calendar --- add after:date-at-point.
+Search Google for results after the date at point in Calendar.
 @end format
 @end deffn
 
@@ -14449,7 +14455,7 @@ Google from calendar --- add after:date-at-point.
 @findex emacsvox-google-search-before
 
 @format
-Google from calendar --- add before:date-at-point.
+Search Google for results before the date at point in Calendar.
 @end format
 @end deffn
 
@@ -14485,7 +14491,7 @@ Sign out to Google.
 @findex emacsvox-google-similar-to-this-page
 
 @format
-Ask Google to find documents similar to this one.
+Ask Google to find web pages similar to URL.
 
 (fn URL)
 @end format
@@ -14512,8 +14518,7 @@ Command to change values in the toolbelt and execute the query.
 @findex emacsvox-google-tts-line
 
 @format
-TTS line using network TTS.
-Use default voice for buffer.
+Read the current line with Google Network TTS in language LANG.
 
 (fn &optional LANG)
 @end format
@@ -14531,8 +14536,7 @@ Use default voice for buffer.
 @findex emacsvox-google-tts-next-line
 
 @format
-TTS next line using network TTS.
-Use default voice for buffer.
+Read the next line containing a word with Google Network TTS.
 @end format
 @end deffn
 
@@ -14548,8 +14552,7 @@ Use default voice for buffer.
 @findex emacsvox-google-tts-previous-line
 
 @format
-TTS previous line using network TTS.
-Use default voice for buffer.
+Read the previous line containing a word with Google Network TTS.
 @end format
 @end deffn
 
@@ -14565,7 +14568,8 @@ Use default voice for buffer.
 @findex emacsvox-google-tts-region
 
 @format
-Speak region using Google Network TTS.
+Speak the visible region from START to END using Google Network TTS.
+With a prefix argument ASK-LANG, prompt for the language.
 
 (fn START END &optional ASK-LANG)
 @end format
@@ -14583,9 +14587,9 @@ Speak region using Google Network TTS.
 @findex emacsvox-google-tts-speak
 
 @format
-Google Network TTS.
-Optional interactive prefix arg ‘lang’ specifies  language identifier
-which becomes buffer-local.
+Start Google Network TTS for TEXT in language LANG and copy the URL.
+With a prefix argument, ask for the language and use it in this buffer.
+Stop before sending or copying a request that contains protected text.
 
 (fn TEXT &optional LANG)
 @end format
@@ -14605,8 +14609,7 @@ Show my public IP
 @findex emacsvox-google-who-links-to-this-page
 
 @format
-Perform a google search to locate documents that link to the
-current page.
+Search Google for links to the current web page.
 @end format
 @end deffn
 
@@ -14620,7 +14623,7 @@ current page.
 @findex emacsvox-google-yt-feed
 
 @format
-Turn YT Channel or Playlist url into an RSS feed and open it.
+Open the YouTube channel or playlist feed for URL and copy its address.
 
 (fn URL)
 @end format
@@ -14665,23 +14668,11 @@ Re-read the last gptel response.
 @node emacsvox-gridtext
 @section emacsvox-gridtext
 
-Emacsvox's table browsing mode allows one to
-efficiently access  content that is tabular in nature.
-That module also provides functions for inferring table
-structure where possible.
-Often, such structure is hard to infer automatically
---but might be known to the user
-e.g. treat columns 1 through 30 as one column of a table
-and so on.
-This module allows the user to specify a conceptual grid
-that is "overlaid" on the region of text to turn it into
-a table for tabular browsing. For now, elements of the
-grid are "one line" high --but that may change in the
-future if necessary. This module is useful for browsing
-structured text files and the output from programs that
-tabulate their output.
-It's also useful for handling multicolumn text.
-The "grid" is specified as a list of (start end) tuples..
+Use Gridtext to browse fixed-width text as a table.  Select the
+rows, then give the character positions of the separators.  Count
+from one on each line.  For example, (4 11) skips characters 4
+and 11 and creates three columns.  On a short line, the final
+value stays in its column and later cells are empty.
 
 @subsection Emacsvox-Gridtext Commands
 
@@ -14695,7 +14686,10 @@ The "grid" is specified as a list of (start end) tuples..
 @findex emacsvox-gridtext-apply
 
 @format
-Apply grid to region.
+Browse the region from START to END as a table using GRID.
+Enter separator positions in increasing order, counting characters
+from one on each line.  For example, (4 11) skips characters 4 and
+11 and creates three columns.  Use () for a single column.
 
 (fn START END GRID)
 @end format
@@ -14711,7 +14705,8 @@ Apply grid to region.
 @findex emacsvox-gridtext-load
 
 @format
-Load saved grid settings.
+Load grid settings from FILE.
+Choose a file you trust.  This command loads it as Emacs Lisp.
 
 (fn FILE)
 @end format
@@ -22531,8 +22526,8 @@ Time in brief
 @findex emacsvox-speak-date-as-seconds
 
 @format
-Read time value as a human-readable string, return seconds.
-Seconds value is also placed in the kill-ring.
+Return TIME in seconds since the Unix epoch and copy the value.
+Enter a date and optional time.  A date alone means local midnight.
 
 (fn TIME)
 @end format
@@ -22561,7 +22556,7 @@ See documentation for command run-at-time for details on time-spec.
 @findex emacsvox-speak-microseconds-since-epoch
 
 @format
-Speaks time value specified as microseconds  since epoch.
+Read the date and time MS microseconds after the Unix epoch.
 
 (fn MS)
 @end format
@@ -22572,7 +22567,7 @@ Speaks time value specified as microseconds  since epoch.
 @findex emacsvox-speak-milliseconds-since-epoch
 
 @format
-Speaks time value specified as milliseconds  since epoch..
+Read the date and time MS milliseconds after the Unix epoch.
 
 (fn MS)
 @end format
@@ -22583,7 +22578,7 @@ Speaks time value specified as milliseconds  since epoch..
 @findex emacsvox-speak-seconds-since-epoch
 
 @format
-Speaks time value specified as seconds  since epoch.
+Read the date and time SECONDS after the Unix epoch.
 
 (fn SECONDS)
 @end format
@@ -22601,9 +22596,8 @@ Speaks time value specified as seconds  since epoch.
 @format
 Speak the time on the main speech stream.
 The reading is also available via C-h N.
-Optional interactive prefix arg ‘C-u’invokes world clock.
-Timezone is specified using minibuffer completion.
-Second interactive prefix sets clock to new timezone.
+With one universal prefix, choose a time zone for this reading.
+With two, also set the time zone for Emacs.
 
 (fn &optional WORLD)
 @end format
@@ -22614,8 +22608,10 @@ Second interactive prefix sets clock to new timezone.
 @findex emacsvox-speak-world-clock
 
 @format
-Display current date and time  for specified zone.
-Optional second arg ‘set’ sets the TZ environment variable as well.
+Speak the current date, time and UTC offset in ZONE.
+Choose a file under ‘emacsvox-speak-zoneinfo-directory’ or supply
+a time zone rule from Lisp.  When SET is (16), as with two
+universal prefixes, also use ZONE as the time zone for Emacs.
 
 (fn ZONE &optional SET)
 @end format
@@ -24201,8 +24197,7 @@ Speak  both row and column header and table element
 @findex emacsvox-table-speak-column-filtered
 
 @format
-Speaks a table column after applying a specified column filter.
-Optional prefix arg prompts for a new filter.
+Read the filtered column.  With PREFIX, edit its filter first.
 
 (fn &optional PREFIX)
 @end format
@@ -24274,8 +24269,7 @@ Speak current table dimensions.
 @findex emacsvox-table-speak-row-filtered
 
 @format
-Speaks a table row after applying a specified row filter.
-Optional prefix arg prompts for a new filter.
+Read the filtered row.  With PREFIX, edit its filter first.
 
 (fn &optional PREFIX)
 @end format
@@ -24305,7 +24299,8 @@ Speak  row header and table element
 @findex emacsvox-table-ui-filter-load
 
 @format
-Load saved filter settings.
+Load filter settings from FILE.
+Choose a file you trust.  This command loads it as Emacs Lisp.
 
 (fn FILE)
 @end format
@@ -24394,8 +24389,7 @@ The source buffer is preserved.
 @findex emacsvox-table-view-csv-url
 
 @format
-Process a csv (comma separated values) data at  ‘URL’.
-The processed  data is  presented using emacsvox table navigation.
+Browse CSV data from URL in BUFFER-NAME or a new CSV Data Table.
 
 (fn URL &optional BUFFER-NAME)
 @end format
@@ -27236,7 +27230,7 @@ Add book under point to wishlist.
 @findex emacsvox-url-template-save
 
 @format
-Save url templates.
+Save URL templates to FILE, preserving open drafts and newer files.
 
 (fn FILE)
 @end format
@@ -27955,7 +27949,7 @@ used as well.
 @findex emacsvox-we-xsl-toggle
 
 @format
-Toggle  application of XSL transformations.
+Toggle automatic XSL transformations using the selected stylesheet.
 @end format
 @end deffn
 
@@ -27985,8 +27979,8 @@ Apply specified transformation to current Web page.
 @findex emacsvox-we-xslt-filter
 
 @format
-Extract elements matching specified XPath path locator
-from Web page -- default is the current page being viewed.
+Display elements matching XPath PATH at URL.
+With a prefix argument or non-nil SPEAK, read the first windowful.
 
 (fn PATH URL &optional SPEAK)
 @end format
@@ -28018,7 +28012,7 @@ Junk elements matching specified locator.
 @findex emacsvox-we-xslt-select
 
 @format
-Select XSL transformation applied to Web pages before they are displayed .
+Select stylesheet XSL for HTML pages without changing whether XSL is enabled.
 
 (fn XSL)
 @end format
@@ -30646,7 +30640,7 @@ Implements the Google Maps API
 @findex gmaps
 
 @format
-Google Maps Interaction.
+Open Google Maps in its own buffer, keeping unrelated drafts intact.
 
 This function has :after advice: ‘emacsvox--advice-gmaps-after’.
 
@@ -30673,6 +30667,8 @@ This function has :after advice: ‘emacsvox--advice-gmaps-bicycling-directions-
 
 @format
 Display  directions obtained from Google Maps.
+
+This function has :after advice: ‘emacsvox--advice-gmaps-directions-after’.
 
 (fn ORIGIN DESTINATION MODE)
 @end format
@@ -30705,7 +30701,7 @@ Load saved GMaps locations.
 @findex gmaps-locations-save
 
 @format
-Save GMaps Locations.
+Save GMaps locations unless the file has unsaved edits or changed on disk.
 @end format
 @end deffn
 
@@ -30811,7 +30807,7 @@ Optional interactive prefix arg prompts for all filter fields.
 @findex gmaps-set-current-location
 
 @format
- Set current location.
+Set the current map’s location to ADDRESS.
 
 This function has :after advice: ‘emacsvox--advice-gmaps-set-current-location-after’.
 

@@ -239,9 +239,18 @@ Closing menus does not save settings."))))
 (advice-add 'transient--invalid :around
             #'emacsvox--advice-transient--invalid-around)
 
+(defun emacsvox-transient--interactive-p (target)
+  "Recognize TARGET once, including Transient's interactive wrapper."
+  (or (ems-interactive-p target)
+      (and (eq this-command target)
+           (or transient--prefix transient--exitp)
+           (not (symbolp ems--interactive-fn-name))
+           (functionp ems--interactive-fn-name)
+           (progn (setq ems--interactive-fn-name nil) t))))
+
 (defun emacsvox--advice-transient-toggle-common-after (&rest _)
   "Present the new common-command visibility setting."
-  (when (ems-interactive-p 'transient-toggle-common)
+  (when (emacsvox-transient--interactive-p 'transient-toggle-common)
     (emacsvox-transient--submit-actions
      (emacsvox-transient--menu-facts
       'toggle-common 'command-menu-value-changed)
@@ -253,13 +262,7 @@ Closing menus does not save settings."))))
 
 (defun emacsvox-transient--quit-feedback (target)
   "Provide quit feedback when TARGET is the interactive command."
-  (when (or (ems-interactive-p target)
-            ;; Transient can invoke its suffix through an interactive wrapper.
-            (and (eq this-command target)
-                 (or transient--prefix transient--exitp)
-                 (not (symbolp ems--interactive-fn-name))
-                 (functionp ems--interactive-fn-name)))
-    (setq ems--interactive-fn-name nil)
+  (when (emacsvox-transient--interactive-p target)
     (cond
      ((eq major-mode 'emacsvox-transient-mode)
       (bury-buffer)
@@ -305,7 +308,7 @@ Closing menus does not save settings."))))
 
 (defun emacsvox-transient--value-feedback (target icon)
   "Present a value change for interactive TARGET with compatibility ICON."
-  (when (ems-interactive-p target)
+  (when (emacsvox-transient--interactive-p target)
     (emacsvox-transient--submit-actions
      (emacsvox-transient--menu-facts
       target 'command-menu-value-changed)
@@ -357,18 +360,30 @@ Closing menus does not save settings."))))
           (ignore-errors (oref transient--prefix value)))))
     (emacsvox-transient--format-value value "No arguments")))
 
+(defun emacsvox-transient--value-part (value &optional parents)
+  "Render an argument VALUE without flattening its speech properties.
+PARENTS tracks containers while descending through compound arguments."
+  (cond
+   ((stringp value) value)
+   ((memq value parents) "...")
+   ((or (consp value) (vectorp value))
+    (let ((part (lambda (item)
+                  (emacsvox-transient--value-part item (cons value parents)))))
+      (cond
+       ((vectorp value) (concat "[" (mapconcat part value " ") "]"))
+       ((proper-list-p value) (concat "(" (mapconcat part value " ") ")"))
+       (t (concat "(" (funcall part (car value)) " . " (funcall part (cdr value)) ")")))))
+   ((emacsvox-aural--private-printed-value-p value t)
+    (propertize (format "%s" value) 'emacsvox-aural--password-source
+                (emacsvox-aural--printed-mask value t)))
+   (t (format "%s" value))))
+
 (defun emacsvox-transient--format-value (value &optional empty)
   "Return a concise textual rendering of VALUE, using EMPTY for nil."
   (cond
    ((null value) (or empty "off"))
-   ((stringp value) value)
-   ((listp value)
-    (mapconcat
-     (lambda (element)
-       (if (stringp element) element (format "%s" element)))
-     value
-     ", "))
-   (t (format "%s" value))))
+   ((proper-list-p value) (mapconcat #'emacsvox-transient--value-part value ", "))
+   (t (emacsvox-transient--value-part value))))
 
 (defun emacsvox-transient--infix-text (object target)
   "Return a concise description of changed infix OBJECT named TARGET."
@@ -413,6 +428,18 @@ Closing menus does not save settings."))))
         " ")))
    (kbd key) " "))
 
+(defun emacsvox-transient--marked-button-p (text)
+  "Check for a mark, mask, fold or mute on the displayed button TEXT."
+  (and text
+       (or (emacsvox-aural--marked-string-p text)
+           (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
+           (text-property-not-all 0 (length text) emacsvox-aural-source-invisible-property nil text)
+           (and (emacsvox-aural-voice-lock-enabled-p)
+                (cl-loop for pos = 0 then (next-property-change pos text)
+                         while (and pos (< pos (length text)))
+                         thereis (emacsvox-aural-voice-inaudible-p
+                                  (emacsvox-aural--string-style text pos)))))))
+
 (defun emacsvox-transient--choice-text (object &optional _group rendered)
   "Describe suffix OBJECT with RENDERED fallback text.
 Section context is announced when navigation enters a section."
@@ -421,18 +448,26 @@ Section context is announced when navigation enters a section."
                           (transient-with-shadowed-buffer
                             (transient-format-description object))))
            (infix (object-of-class-p object 'transient-infix))
-           ;; Custom suffixes can implement only `transient-format', including
-           ;; multiple values.  Keep that rendered evidence without adding it twice.
-           (label (or description
-                      (when rendered
-                        (string-trim
-                         (replace-regexp-in-string
-                          (concat "\\`[ \t]*" (regexp-quote (oref object key)) "[ \t]+")
-                          "" rendered t t))))))
+           ;; Custom suffixes can render several values.  The menu buffer
+           ;; can also add marks that the description alone would lose.
+           (body (when (and rendered
+                            (or (not description)
+                                (emacsvox-transient--marked-button-p rendered)))
+                   (string-trim
+                    (replace-regexp-in-string
+                     (concat "\\`[ \t]*" (regexp-quote (oref object key)) "[ \t]+")
+                     "" rendered t t))))
+           (switch (object-of-class-p object 'transient-switch))
+           ;; A switch can show its state only through its face.  Use the
+           ;; marked label with its spoken state, even when the key repeats.
+           (label (cond ((and switch body description (string-prefix-p description body))
+                         (substring body 0 (length description)))
+                        (body body)
+                        (t description))))
       (when label
         (concat
          label
-         (when (and description infix)
+         (when (and infix (or switch (not body)))
            (concat ", " (emacsvox-transient--infix-state object)))
          (if (string-suffix-p "." label) " " ". ")
          (when (oref object inapt) "Unavailable. ")
@@ -466,8 +501,11 @@ Section context is announced when navigation enters a section."
 
 (defun emacsvox--advice-transient-prefix-set-after (value)
   "Present VALUE set by an interactive Transient value preset."
-  (let ((target ems--interactive-fn-name))
-    (when (and target (ems-interactive-p target))
+  ;; The temporary wrapper is a function, not a menu action name.
+  (let ((target (if (symbolp ems--interactive-fn-name)
+                    ems--interactive-fn-name
+                  this-command)))
+    (when (and target (symbolp target) (emacsvox-transient--interactive-p target))
       (emacsvox-transient--submit-text
        (emacsvox-transient--format-value value "No arguments")
        (emacsvox-transient--item-facts
@@ -480,7 +518,7 @@ Section context is announced when navigation enters a section."
 
 (defun emacsvox-transient--history-feedback (target)
   "Present the active history value when TARGET is interactive."
-  (when (ems-interactive-p target)
+  (when (emacsvox-transient--interactive-p target)
     (emacsvox-transient--submit-text
      (emacsvox-transient--value-text)
      (emacsvox-transient--item-facts
@@ -504,7 +542,7 @@ Section context is announced when navigation enters a section."
 
 (defun emacsvox-transient--toggle-feedback (target enabled)
   "Present interactive TARGET as ENABLED or disabled."
-  (when (ems-interactive-p target)
+  (when (emacsvox-transient--interactive-p target)
     (emacsvox-transient--submit-actions
      (emacsvox-transient--menu-facts
       target 'command-menu-value-changed)
@@ -538,7 +576,7 @@ Section context is announced when navigation enters a section."
 (defun emacsvox--advice-transient-set-level-after
     (&optional command level)
   "Present entry to level editing or a saved COMMAND LEVEL."
-  (when (ems-interactive-p 'transient-set-level)
+  (when (emacsvox-transient--interactive-p 'transient-set-level)
     (cond
      ((null command)
       (emacsvox-transient--submit-actions
@@ -555,22 +593,32 @@ Section context is announced when navigation enters a section."
 (advice-add 'transient-set-level :after
             #'emacsvox--advice-transient-set-level-after)
 
-(defun emacsvox--advice-transient-copy-menu-text-after (&rest _)
-  "Present successful copying of the active menu text."
-  (when (ems-interactive-p 'transient-copy-menu-text)
-    (emacsvox-transient--submit-text
-     "Transient menu copied"
-     (emacsvox-transient--menu-facts
-      'copy-menu-text 'operation-completed)
-     'state-change
-     'yank-object)))
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing"
+                  (original arguments &optional source declined))
+(declare-function emacsvox--present-copy "emacsvox-advice-editing" (module text &optional facts))
 
-(advice-add 'transient-copy-menu-text :after
-            #'emacsvox--advice-transient-copy-menu-text-after)
+(defun emacsvox--advice-transient-copy-menu-text-around (original)
+  "Report whether ORIGINAL copied the menu after filtering."
+  (if (not (emacsvox-transient--interactive-p 'transient-copy-menu-text))
+      (funcall original)
+    (require 'emacsvox-advice-editing)
+    (pcase-let ((`(,result . ,saved) (emacsvox--observe-copy original nil t 'declined)))
+      (cond
+       ((stringp saved)
+        (emacsvox-transient--submit-text
+         "Transient menu copied"
+         (emacsvox-transient--menu-facts 'copy-menu-text 'operation-completed)
+         'state-change 'yank-object))
+       ((eq saved 'declined)
+        (emacsvox--present-copy 'transient saved)))
+      result)))
+
+(advice-add 'transient-copy-menu-text :around
+            #'emacsvox--advice-transient-copy-menu-text-around)
 
 (defun emacsvox-transient--scroll-feedback (target)
   "Present the visible menu line after interactive scroll TARGET."
-  (when (ems-interactive-p target)
+  (when (emacsvox-transient--interactive-p target)
     (emacsvox-transient--present-visible-menu
      target nil 'navigation 'scroll)))
 
@@ -854,21 +902,29 @@ ICON-PHASE defaults to `before'.  Replace and interrupt previous main speech."
        " Control J: activate. Control G: back or close. ")
      (emacsvox-transient--line-content))))
 
+(defun emacsvox-transient--cache-menu ()
+  "Keep the visible menu for browsing, without its active buttons."
+  (let ((text (emacsvox-aural-source-substring (point-min) (point-max))))
+    (remove-list-of-text-properties
+     0 (length text)
+     '(button button-data category keymap local-map action mouse-face help-echo follow-link)
+     text)
+    (setq emacsvox-transient-cache text)))
+
 (defun emacsvox--advice-transient--show-after (&rest _)
   "Cache the menu and announce a new or explicitly requested display."
   (when (window-live-p transient--window)
     (emacsvox-transient--restore-return-target)
     (with-current-buffer (window-buffer transient--window)
       (setq-local emacsvox-aural-module 'transient)
-      (setq
-       emacsvox-transient-cache
-       (emacsvox-aural-source-substring (point-min) (point-max)))
+      (emacsvox-transient--cache-menu)
       (when
           (or
-           (emacsvox-transient--new-menu-p)
-           (eq ems--interactive-fn-name 'transient-show))
+           (emacsvox-transient--interactive-p 'transient-show)
+           (emacsvox-transient--new-menu-p))
         (emacsvox-transient--record-announced-menu)
-        (unless (eq ems--interactive-fn-name 'transient-resume)
+        (unless (or (eq ems--interactive-fn-name 'transient-resume)
+                    (eq this-command 'transient-suspend))
           (emacsvox-transient--submit-text
            (emacsvox-transient--opening-text)
            (emacsvox-transient--menu-facts
@@ -972,10 +1028,6 @@ Check effective bindings so a menu's own commands are never described as review.
               (when navigation-help (insert navigation-help))
               (when review-help (insert review-help))
               (insert contents)
-              ;; This is a readable snapshot; actions run in the resumed menu.
-              (remove-text-properties
-               (point-min) (point-max)
-               '(button nil category nil keymap nil action nil))
               (goto-char (point-min)))
             (emacsvox-transient-mode)
             ;; `transient--display-help' enables the minor mode that remaps
@@ -992,13 +1044,39 @@ Check effective bindings so a menu's own commands are never described as review.
 (advice-add 'transient-show-help :around
             #'emacsvox--advice-transient-show-help-around)
 
+(defun emacsvox--advice-transient--do-suspend-around (original)
+  "Capture the current menu and keep its selected command across ORIGINAL."
+  (when (and (eq this-command 'transient-suspend) transient--prefix)
+    (if (window-live-p transient--window)
+        (with-current-buffer (window-buffer transient--window)
+          (emacsvox-transient--cache-menu))
+      ;; Control Z can precede the first delayed display.
+      (transient--show)))
+  (let ((target
+         (when (and transient--prefix (window-live-p transient--window)
+                    (memq this-command '(transient-suspend transient-help)))
+           (with-selected-window transient--window
+             (when-let* ((button (button-at (point)))
+                         (item (button-get button 'button-data))
+                         (_ (cl-typep item 'transient-suffix))
+                         (_ (slot-boundp item 'command)))
+               (list (oref transient--prefix command) (oref item key) (oref item command)))))))
+    (prog1 (funcall original)
+      (when (and target transient--stack)
+        (puthash (car transient--stack) target emacsvox-transient--return-targets)))))
+
+(advice-add 'transient--do-suspend :around
+            #'emacsvox--advice-transient--do-suspend-around)
+
 (defun emacsvox--advice-transient-suspend-around (orig-fun)
   "Suspend once and display the cached menu in a browsable buffer."
   ;; Transient also suspends while displaying Help, which owns its return path.
   (if (and (not (bound-and-true-p transient-resume-mode))
-           (ems-interactive-p 'transient-suspend))
+           (eq transient--exitp 'suspend) transient--stack
+           (emacsvox-transient--interactive-p 'transient-suspend))
       (let
           ((buff (get-buffer-create "*Transient-Emacsvox*"))
+           (windows (current-window-configuration))
            (inhibit-read-only t))
         (prog1 (funcall orig-fun)
           (with-current-buffer buff
@@ -1006,7 +1084,10 @@ Check effective bindings so a menu's own commands are never described as review.
             (insert "r to resume, q to close this browser.\n\n")
             (insert emacsvox-transient-cache)
             (goto-char (point-min))
-            (emacsvox-transient-mode))
+            (emacsvox-transient-mode)
+            ;; Let Transient restore the invoking buffer before it resumes.
+            (setq-local transient--restore-winconf windows)
+            (transient-resume-mode 1))
           (switch-to-buffer buff)
           (emacsvox-transient--submit-text
            (emacsvox-transient--buffer-summary)
@@ -1250,12 +1331,14 @@ characters instead, sharing the word review position."
              (object (button-get button 'button-data))
              (rendered (emacsvox-aural-source-substring
                         (button-start button) (button-end button)))
-             (text (or (emacsvox-transient--choice-text object nil rendered) rendered))
+             (text (emacsvox-aural--feedback-copy
+                    (or (emacsvox-transient--choice-text object nil rendered) rendered) t))
              (target (list transient--prefix (button-start button) object)))
         (unless (and (eq transient--prefix
                          (car (plist-get emacsvox-transient--review-state :target)))
                      (equal target (plist-get emacsvox-transient--review-state :target))
-                     (equal text (plist-get emacsvox-transient--review-state :text)))
+                     (equal-including-properties
+                      text (plist-get emacsvox-transient--review-state :text)))
           (let ((start 0) starts)
             (save-match-data
               (while (string-match "[^[:space:]]+" text start)
@@ -1302,7 +1385,12 @@ characters instead, sharing the word review position."
                     (plist-put emacsvox-transient--review-state :character (nth next starts)))
                   (nth next words)))))
           (if (characterp content)
-              (emacsvox-transient--speak-review-character content origin-window)
+              (let ((emacsvox-speak--redact-character
+                     (emacsvox-aural--marked-string-p (substring text next (1+ next)))))
+                (unless (and (emacsvox-aural-voice-lock-enabled-p)
+                             (emacsvox-aural-voice-inaudible-p
+                              (emacsvox-aural--string-style text next)))
+                  (emacsvox-transient--speak-review-character content origin-window)))
             (emacsvox-transient--submit-text
              content (emacsvox-transient--item-facts 'command 'review-item)
              'navigation)))))))

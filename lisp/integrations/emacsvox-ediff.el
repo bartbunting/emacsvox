@@ -54,6 +54,7 @@
 ;;;  required:
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'voice-setup)
 (require 'ediff)
 
@@ -164,36 +165,40 @@
 ;; If you see keyboard activity, shut up
 ;; and offer to speak difference b.
 
+(defvar emacsvox-ediff--moving nil
+  "Non-nil while reading a newly selected difference.")
+
 (defun emacsvox-ediff-speak-difference (n)
   "Speak a difference chunk"
   (let ((a-overlay (emacsvox-ediff-difference-a-overlay n))
         (b-overlay (emacsvox-ediff-difference-b-overlay n))
-        (key ""))
-    (emacsvox-icon 'select-object)
-    (tts-speak
-     (concat
-      "Difference ai "
-      (emacsvox-overlay-get-text a-overlay)))
+        (occasion (if emacsvox-ediff--moving 'navigation 'inspection)))
+    (emacsvox-aural-submit
+     (concat "Difference ai " (emacsvox-overlay-get-text a-overlay))
+     :module 'ediff :occasion occasion
+     :delivery-policy 'ordered :interruption-policy 'lane
+     :facts (when emacsvox-ediff--moving '(:events (focus-entered)))
+     :compatibility-actions
+     (list (emacsvox-aural-compatibility-icon
+            (if emacsvox-ediff--moving 'large-movement 'select-object))))
     (let ((tts-stop-immediately nil))
       (sit-for 2)
-      (setq key
-            (read-key-sequence "Press any key to continue")))
-    (unless (= 7 (string-to-char key))
-      (tts-stop 'all)
-      (tts-speak
-       (concat
-        "Difference B "
-        (emacsvox-overlay-get-text b-overlay))))))
+      ;; Function keys and arrows produce a vector instead of a string.
+      (unless (eq (elt (read-key-sequence "Press any key to continue") 0) ?\C-g)
+        (tts-stop 'all)
+        (emacsvox-aural-submit
+         (concat "Difference B " (emacsvox-overlay-get-text b-overlay))
+         :module 'ediff :occasion occasion
+         :delivery-policy 'ordered :interruption-policy 'none)))))
 
 (defun emacsvox-ediff-speak-current-difference ()
   "Speak the current difference"
   (interactive)
+  (ediff-barf-if-not-control-buffer)
+  (unless (> ediff-number-of-differences 0)
+    (user-error "%s" ediff-NO-DIFFERENCES))
   (emacsvox-ediff-speak-difference
-   (cond
-    ((cl-minusp ediff-current-difference) 0)
-    ((>= ediff-current-difference ediff-number-of-differences)
-     (1- ediff-number-of-differences))
-    (t ediff-current-difference))))
+   (max 0 (min ediff-current-difference (1- ediff-number-of-differences)))))
 
 ;;;  Advice:
 
@@ -216,64 +221,174 @@
 (emacsvox-ediff--define-advice ediff-toggle-help :after
   (emacsvox-icon 'help))
 
-(dolist
-    (target
-     '(ediff-next-difference
-       ediff-previous-difference
-       ediff-jump-to-difference
-       ediff-jump-to-difference-at-point))
-  (eval
-   `(emacsvox-ediff--define-advice ,target :after
-      (emacsvox-icon 'large-movement)
-      (emacsvox-ediff-speak-current-difference))))
+(defun emacsvox-ediff--move (target original &rest args)
+  "Read a difference selected by TARGET through ORIGINAL with ARGS.
+Ediff uses a position outside the list for each boundary.  Leave
+those positions alone so the next keystroke still goes to Ediff."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let ((before ediff-current-difference))
+      (prog1 (apply original args)
+        (when (and (ediff-valid-difference-p)
+                   (not (equal before ediff-current-difference)))
+          (let ((emacsvox-ediff--moving t))
+            (emacsvox-ediff-speak-current-difference)))))))
+
+(dolist (target '(ediff-next-difference ediff-previous-difference
+                  ediff-jump-to-difference ediff-jump-to-difference-at-point))
+  (advice-add target :around (apply-partially #'emacsvox-ediff--move target)
+              '((name . emacsvox))))
+
+(declare-function emacsvox-speak--protect-path "emacsvox-speak-status" (path &optional basename))
+
+(defun emacsvox-ediff--variant-name (buffer)
+  "Return the file or buffer label that Ediff prints for BUFFER."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (if buffer-file-name (emacsvox-speak--protect-path buffer-file-name)
+        (emacsvox-aural--source-name nil t)))))
+
+(defun emacsvox-ediff--status (variants)
+  "Keep speech marks on the printed names of VARIANTS in the status buffer."
+  (save-excursion
+    (goto-char (point-min))
+    (with-silent-modifications
+      (while (re-search-forward (rx bol (or "File" "Buffer") " " (group (any "ABC"))
+                                    " = " (group (+ nonl)) eol) nil t)
+        (when-let* ((name (nth (- (char-after (match-beginning 1)) ?A) variants)))
+          (emacsvox--mark-printed-value (match-beginning 2) (match-end 2) name))))))
 
 (emacsvox-ediff--define-advice ediff-status-info :after
-  (save-current-buffer
-    (set-buffer " *ediff-info*")
-    (emacsvox-speak-buffer)))
+  (when-let* ((status (get-buffer ediff-msg-buffer)))
+    (let ((variants (mapcar #'emacsvox-ediff--variant-name
+                            (list ediff-buffer-A ediff-buffer-B ediff-buffer-C))))
+      (with-current-buffer status
+        (emacsvox-ediff--status variants)
+        (emacsvox-speak-buffer)))))
 
-(defun emacsvox--advice-ediff-scroll-vertically-after (&rest _)
-  "Report the direction of an interactive vertical Ediff scroll."
-  (when (ems-interactive-p 'ediff-scroll-vertically)
-    (emacsvox-icon 'scroll)
-    (message
-     "Scrolled %s buffers A and B"
-     (if (memq last-command-event '(?v ?\C-v)) "up" "down"))))
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status")
 
-(advice-add
- 'ediff-scroll-vertically :after
- #'emacsvox--advice-ediff-scroll-vertically-after
- '((name . emacsvox--advice-ediff-scroll-vertically-after)))
+(defun emacsvox-ediff--scroll (target original &rest args)
+  "Report the windows that TARGET actually scrolls through ORIGINAL with ARGS."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let* ((across (eq target 'ediff-scroll-horizontally))
+           (position (if across #'window-hscroll #'window-start))
+           (views (cl-loop for window in (list ediff-window-A ediff-window-B
+                                               ediff-window-C ediff-window-Ancestor)
+                           for name in '("A" "B" "C" "Ancestor")
+                           when (window-live-p window)
+                           collect (list window name (funcall position window))))
+           moved direction)
+      (prog1 (apply original args)
+        ;; Ediff catches scroll errors in each window independently.  A
+        ;; negative prefix can also reverse the direction of the key.
+        (pcase-dolist (`(,window ,name ,before) views)
+          (when (window-live-p window)
+            (let ((after (funcall position window)))
+              (unless (= after before)
+                (push name moved)
+                (setq direction (if across
+                                    (if (> after before) "left" "right")
+                                  (if (> after before) "up" "down")))))))
+        (when moved
+          (emacsvox-speak--echo-result
+           'ediff
+           (if (cdr moved)
+               (format "Scrolled %s buffers %s and %s" direction
+                       (string-join (reverse (cdr moved)) ", ") (car moved))
+             (format "Scrolled %s buffer %s" direction (car moved)))
+           '(:events (focus-entered)) 'navigation 'scroll))))))
 
-(emacsvox-ediff--define-advice ediff-toggle-split :after
-  (if (eq ediff-split-window-function 'split-window-vertically)
-      (message "Split ediff windows vertically")
-    (message "Split ediff windows horizontally")))
+(dolist (target '(ediff-scroll-vertically ediff-scroll-horizontally))
+  (advice-add target :around (apply-partially #'emacsvox-ediff--scroll target)
+              '((name . emacsvox))))
+
+(defun emacsvox-ediff--split (original &rest args)
+  "Report the new split only when ORIGINAL changes it with ARGS."
+  (let ((before ediff-split-window-function))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p 'ediff-toggle-split)
+                 (not (eq before ediff-split-window-function)))
+        (message "Split Ediff windows %s"
+                 (if (eq ediff-split-window-function 'split-window-vertically)
+                     "vertically" "horizontally"))))))
+
+(advice-add 'ediff-toggle-split :around #'emacsvox-ediff--split '((name . emacsvox)))
 
 (emacsvox-ediff--define-advice ediff-recenter :after
-  (emacsvox-icon 'select-object)
-  (message "Refreshed the ediff display"))
+  (emacsvox-speak--echo-result
+   'ediff "Refreshed the Ediff display" '(:events (operation-completed))
+   'state-change 'select-object))
 
-;; advice meta panel
+;;; Session list
 
-(dolist
-    (target '(ediff-previous-meta-item ediff-next-meta-item))
-  (eval
-   `(emacsvox-ediff--define-advice ,target :after
-      (emacsvox-speak-line)
-      (emacsvox-icon 'select-object))))
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(declare-function ediff-get-meta-overlay-at-pos "ediff-mult" (position))
+(declare-function ediff-get-meta-info "ediff-mult" (buffer point &optional noerror))
 
-(emacsvox-ediff--define-advice ediff-registry-action :after
-  (emacsvox-speak-mode-line)
-  (emacsvox-icon 'open-object))
+(defun emacsvox-ediff--protect-session (start end session &rest _)
+  "Keep title marks on the registry entry for SESSION from START to END."
+  (when (buffer-live-p session)
+    (let ((buffers (with-current-buffer session
+                     (list session ediff-buffer-A ediff-buffer-B ediff-buffer-C)))
+          (case-fold-search nil))
+      (save-match-data
+        (save-excursion
+          (goto-char start)
+          (with-silent-modifications
+            (dolist (buffer buffers)
+              (when-let* (((buffer-live-p buffer))
+                          (name (emacsvox-aural--source-name buffer t))
+                          ((search-forward name end t)))
+                (emacsvox--mark-printed-value (match-beginning 0) (point) name)))))))))
 
-(emacsvox-ediff--define-advice ediff-show-registry :after
-  (emacsvox-icon 'open-object)
-  (message "Welcome to the Ediff registry"))
+(advice-add 'ediff-set-meta-overlay :after #'emacsvox-ediff--protect-session
+            '((name . emacsvox)))
+
+(defun emacsvox-ediff--meta (target original &rest args)
+  "Read the complete entry reached by TARGET through ORIGINAL with ARGS."
+  (let ((before (point)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p target) (/= before (point)))
+        (if-let* ((entry (ediff-get-meta-overlay-at-pos (point))))
+            (emacsvox-aural-submit
+             (string-trim (emacsvox-overlay-get-text entry))
+             :module 'ediff :occasion 'navigation :facts '(:events (focus-entered))
+             :compatibility-actions (list (emacsvox-aural-compatibility-icon 'select-object 'after)))
+          (emacsvox-speak-line))))))
+
+(dolist (target '(ediff-previous-meta-item ediff-next-meta-item))
+  (advice-add target :around (apply-partially #'emacsvox-ediff--meta target)
+              '((name . emacsvox))))
+
+(defun emacsvox-ediff--activate (original &rest args)
+  "Identify the session displayed by ORIGINAL with ARGS.
+The registry can stay selected on a separate frame."
+  (if (not (ems-interactive-p 'ediff-registry-action)) (apply original args)
+    (let ((session (ediff-get-meta-info (ediff-event-buffer last-command-event)
+                                        (ediff-event-point last-command-event) t)))
+      (prog1 (apply original args)
+        (when-let* (((buffer-live-p session))
+                    (window (get-buffer-window session t)))
+          (with-selected-window window
+            (emacsvox-speak--destination 'open-object)))))))
+
+(advice-add 'ediff-registry-action :around #'emacsvox-ediff--activate '((name . emacsvox)))
+
+(defun emacsvox-ediff--show-registry (original &rest args)
+  "Welcome a new registry view and let Ediff report an existing one."
+  (let ((shown (and (buffer-live-p ediff-registry-buffer)
+                    (get-buffer-window ediff-registry-buffer 'visible))))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p 'ediff-show-registry) (not shown)
+                 (get-buffer-window ediff-registry-buffer t))
+        (emacsvox-speak--echo-result
+         'ediff "Welcome to the Ediff registry" '(:events (focus-entered))
+         'navigation 'open-object)))))
+
+(advice-add 'ediff-show-registry :around #'emacsvox-ediff--show-registry '((name . emacsvox)))
 
 (emacsvox-ediff--define-advice ediff-toggle-filename-truncation :after
-  (message "turned %s file name truncation in Ediff registry"
-           ediff-meta-truncate-filenames))
+  (message "File name truncation %s" (if ediff-meta-truncate-filenames "on" "off")))
 
 ;;; Hooks:
 

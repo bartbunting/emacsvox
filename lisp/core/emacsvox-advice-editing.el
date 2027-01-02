@@ -337,6 +337,24 @@ The password prompt owns its own feedback."
           (emacsvox-speak-char t))))
       result)))
 
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox--present-code-line (module icon &optional phase)
+  "Read MODULE's destination with ICON at its usual PHASE."
+  (emacsvox-aural-call-with-submission
+   #'emacsvox-speak--present-physical-line
+   :arguments (list nil (list (emacsvox-aural-compatibility-icon icon phase)))
+   :module module :occasion 'navigation :facts '(:events (focus-entered))))
+
+(defun emacsvox--code-movement-around (module target icon phase original &rest arguments)
+  "Read the destination of TARGET in MODULE only when ORIGINAL moves.
+Pass ARGUMENTS through unchanged.  Play ICON at PHASE with the line."
+  (let ((start (point)) (buffer (current-buffer)))
+    (prog1 (apply original arguments)
+      (when (and (ems-interactive-p target)
+                 (or (not (eq buffer (current-buffer))) (/= (point) start)))
+        (emacsvox--present-code-line module icon phase)))))
+
 (defun emacsvox--code-deletion-around
     (module target original arguments &optional line-break region-command)
   "Present a character or selection removed by TARGET in MODULE.
@@ -452,22 +470,74 @@ Receives the signed count.  The calling command owns confirmation.")
       (while (re-search-forward (format "[%c]+" 160) end 'no-error)
         (replace-match " ")))))
 
-(defun emacsvox--advice-center-line-after (&optional _count)
-  "Announce completion of interactive line centering."
-  (when (ems-interactive-p 'center-line)
-    (emacsvox-icon 'center)
-    (message "Centered current line")))
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
+(declare-function track-changes-register "track-changes")
+(declare-function track-changes-fetch "track-changes" (id func))
+(declare-function track-changes-unregister "track-changes" (id))
+
+(defun emacsvox--format-result (original arguments)
+  "Return (RESULT . CHANGED) after ORIGINAL formats text with ARGUMENTS.
+Filling and centering can delete and reinsert identical whitespace.
+Compare only the affected range, ignoring changes in text properties."
+  (require 'track-changes)
+  (let* ((source (current-buffer))
+         (tracker (track-changes-register #'ignore)))
+    (unwind-protect
+        (let ((result (apply original arguments)))
+          (cons result
+                (and (eq source (current-buffer))
+                     (track-changes-fetch
+                      tracker
+                      (lambda (start end before)
+                        (and (stringp before)
+                             (not (equal before (buffer-substring-no-properties start end)))))))))
+      (when (buffer-live-p source)
+        (with-current-buffer source (track-changes-unregister tracker))))))
+
+(defun emacsvox--format-around (target original arguments icon &optional text)
+  "Give ICON and optional TEXT only for a change by interactive TARGET.
+Return the result of ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (pcase-let ((`(,result . ,changed) (emacsvox--format-result original arguments)))
+      (when changed
+        (if text
+            (emacsvox-speak--echo-result
+             (or emacsvox-aural-module 'core) text '(:events (object-changed)) 'edit icon)
+          (emacsvox-icon icon)))
+      result)))
+
+(defun emacsvox--advice-center-line-around (original &rest arguments)
+  "Report centering by ORIGINAL with ARGUMENTS."
+  (emacsvox--format-around
+   'center-line original arguments 'center
+   (if (= 1 (abs (prefix-numeric-value (car arguments))))
+       "Centered current line" "Centered lines")))
 
 (defun emacsvox--advice-center-region-around (original &rest arguments)
   "Report the selection centered by ORIGINAL with ARGUMENTS."
   (emacsvox--region-edit-around
    'center-region "Centered" original arguments 'center))
 
-(defun emacsvox--advice-center-paragraph-after ()
-  "Announce completion of interactive paragraph centering."
-  (when (ems-interactive-p 'center-paragraph)
-    (emacsvox-icon 'center)
-    (message "Centered current paragraph")))
+(defun emacsvox--advice-center-paragraph-around (original &rest arguments)
+  "Report a paragraph centered by ORIGINAL with ARGUMENTS."
+  (emacsvox--format-around
+   'center-paragraph original arguments 'center "Centered current paragraph"))
+
+(defun emacsvox--advice-fill-paragraph-around (original &rest arguments)
+  "Follow ORIGINAL with ARGUMENTS to the paragraph or active selection."
+  (if (and (eq ems--interactive-fn-name 'fill-paragraph)
+           (cadr arguments) (use-region-p))
+      ;; Emacs delegates the active selection to `fill-region'.
+      (let ((ems--interactive-fn-name 'fill-region)) (apply original arguments))
+    (emacsvox--format-around
+     'fill-paragraph original arguments 'fill-object "Filled current paragraph")))
+
+(defun emacsvox--advice-lisp-fill-paragraph-around (original &rest arguments)
+  "Report a Lisp paragraph filled by ORIGINAL with ARGUMENTS."
+  (emacsvox--format-around
+   'lisp-fill-paragraph original arguments 'fill-object "Filled current paragraph"))
 
 (defun emacsvox--advice-fill-region-around (original &rest arguments)
   "Report the selection filled by ORIGINAL with ARGUMENTS."
@@ -571,9 +641,13 @@ Count the range in ARGUMENTS before ORIGINAL can move its end."
              changed
              (record (lambda (_start _end _old-length)
                        (when (eq source (current-buffer)) (setq changed t))))
-             (result (let ((after-change-functions
-                            (cons record after-change-functions)))
-                       (apply original arguments))))
+             (result
+              (if (memq target '(center-region fill-region))
+                  (let ((edit (emacsvox--format-result original arguments)))
+                    (setq changed (cdr edit))
+                    (car edit))
+                (let ((after-change-functions (cons record after-change-functions)))
+                  (apply original arguments)))))
         ;; Combined comment edits can run change hooks without editing text.
         ;; Conversely, case conversion may advance the tick without a change.
         (if (and changed (/= tick (buffer-chars-modified-tick)))
@@ -586,6 +660,124 @@ Count the range in ARGUMENTS before ORIGINAL can move its end."
         result))))
 
 (defvar emacsvox--message-presenter)
+(defvar emacsvox--quiet-progress-text)
+
+(defun emacsvox--advice-indent-for-tab-command-around (original &rest args)
+  "Report the column reached by ORIGINAL with ARGS unless Tab completed a field."
+  (cond
+   ((not (eq ems--interactive-fn-name 'indent-for-tab-command))
+    (apply original args))
+   ((use-region-p)
+    (setq ems--interactive-fn-name 'indent-region)
+    (apply original args))
+   (t
+    (let* ((start (point))
+           (source (current-buffer))
+           (edit (emacsvox--format-result original args)))
+      ;; Completion consumes the marker, even when it reports no match.
+      (when (and (ems-interactive-p 'indent-for-tab-command)
+                 (eq source (current-buffer)) (or (cdr edit) (/= start (point))))
+        (emacsvox-speak--echo-result
+         (or emacsvox-aural-module 'core) (format "Column %d" (current-column))
+         (if (cdr edit) '(:events (object-changed)) '(:events (focus-entered)))
+         (if (cdr edit) 'edit 'navigation) 'fill-object))
+      (car edit)))))
+
+(defun emacsvox--advice-indent-region-around (original &rest args)
+  "Report one completed indentation when ORIGINAL with ARGS changes the region."
+  (if (not (eq ems--interactive-fn-name 'indent-region))
+      (apply original args)
+    (let* ((emacsvox--quiet-progress-text "Indenting region...")
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (message result)
+              (or (and outer (funcall outer message result))
+                  (equal result "Indenting region...done"))))
+           (edit (emacsvox--format-result original args)))
+      ;; A mode such as Python can report a more specific result.
+      (when (and (ems-interactive-p 'indent-region) (cdr edit))
+        (emacsvox-speak--echo-result
+         (or emacsvox-aural-module 'core) "Indented region"
+         '(:events (object-changed)) 'edit 'fill-object))
+      (car edit))))
+
+(defun emacsvox--repl-return-result
+    (module position start current output-start output-end prompt)
+  "Read MODULE's result for Return at POSITION, using the REPL's markers.
+START and CURRENT are the input start before and after the command.
+OUTPUT-START, OUTPUT-END and PROMPT describe the reply, if one arrived."
+  (cond
+   ;; The same input can now contain a recalled expression or a new
+   ;; indented line.  Keep the native incomplete input message audible.
+   ((= current start)
+    (cond ((< position start) (emacsvox--present-code-line module 'select-object))
+          ((or (not emacsvox-speak-messages) inhibit-message)
+           (emacsvox-speak-line))))
+   ((and output-start output-end (<= start output-start)
+         (< output-start output-end) (<= output-end current))
+    (emacsvox-aural-submit
+     (emacsvox-aural-source-substring output-start output-end)
+     :module module :occasion 'navigation
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object 'after))))
+   ((and prompt (>= prompt start))
+    (emacsvox--present-code-line module 'close-object))
+   (t (emacsvox-icon 'close-object))))
+
+(defun emacsvox--repl-history-pattern (pattern previous start)
+  "Protect a literal prefix from START quoted in a REPL history PATTERN.
+A repeated search reuses PREVIOUS with its existing marks."
+  (if (or (not (stringp pattern)) (eq pattern previous)
+          (not start) (not (<= (point-min) start (point))))
+      pattern
+    (let* ((raw (buffer-substring-no-properties start (point)))
+           (prefix (emacsvox--protect-choice-text raw start (point))))
+      (if (or (eq prefix raw) (not (equal pattern (concat "^" (regexp-quote raw)))))
+          pattern
+        ;; Quoting a metacharacter drops text properties and shifts all
+        ;; subsequent ranges.  Quote each run with its own speech marks.
+        (concat (propertize "^" 'emacsvox--repl-prefix-length (length raw))
+                (mapconcat
+                 (pcase-lambda (`(,from ,to ,props))
+                   (apply #'propertize (regexp-quote (substring raw from to)) props))
+                 (object-intervals prefix) ""))))))
+
+(defun emacsvox--repl-recall-prefix (args pattern start)
+  "Keep a marked PATTERN prefix when ARGS replaces REPL input from START."
+  (if-let* (start pattern
+            ((not (string-empty-p pattern)))
+            (size (get-text-property 0 'emacsvox--repl-prefix-length pattern))
+            (text (car args))
+            ((<= size (length text)))
+            ((<= (point-min) start (+ start size) (point-max)))
+            (prefix (substring text 0 size))
+            ((equal pattern (concat "^" (regexp-quote prefix)))))
+      (cons (concat (emacsvox--protect-choice-text prefix start (+ start size))
+                    (substring text size))
+            (cdr args))
+    args))
+
+(defun emacsvox--repl-history-around
+    (module key start-function target original &rest arguments)
+  "Read MODULE's input from START-FUNCTION after a recall by TARGET.
+Use KEY for repeated requests and preserve native boundary messages."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((tick (buffer-chars-modified-tick))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (and (member (car args) '("%s%s" "History item: %d")) (stringp result)
+                       (string-prefix-p "History item: " result))
+                  (and outer (funcall outer args result))))))
+      (prog1 (apply original arguments)
+        (when-let* (((/= tick (buffer-chars-modified-tick)))
+                    (start (funcall start-function)))
+          (emacsvox-aural-submit
+           (emacsvox-aural-source-substring start (point-max))
+           :module module :occasion 'navigation :facts '(:events (focus-entered))
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'large-movement))
+           :delivery-policy 'replaceable :replacement-key key
+           :interruption-policy 'lane))))))
 
 (defun emacsvox--region-deletion-around
     (target original beginning end arguments)
@@ -670,6 +862,15 @@ Use t to retain protection from the text passed directly to `kill-new'."
               (when write (funcall write text))))))
     (cons (apply original arguments) copied)))
 
+(defun emacsvox--copy-with-confirmation (text confirmation)
+  "Copy TEXT and return CONFIRMATION only if the full text was accepted.
+For a replacement, report its size without reading out a report or code."
+  (let ((saved (cdr (emacsvox--observe-copy #'kill-new (list text) t 'declined))))
+    (cond
+     ((not (stringp saved)) "Nothing copied")
+     ((equal saved text) confirmation)
+     (t (format "Copied %d character%s" (length saved) (if (= (length saved) 1) "" "s"))))))
+
 (defun emacsvox--advice-protect-kill-around (original &rest arguments)
   "Protect the ranges that ORIGINAL actually copies or deletes."
   (let* ((filter-buffer-substring-function
@@ -730,6 +931,32 @@ A temporary spelling highlight can cover the original voice."
     (with-silent-modifications
       (put-text-property start end 'personality voice)
       (emacsvox--overlay-nonsticky start end '(personality)))))
+
+(defun emacsvox--replace-punctuation (start original args)
+  "Keep speech marks if ORIGINAL replaces text from START to point.
+A mode can replace a pair or cycle through several choices.  Restore
+the marks before each hint or typing echo.  Pass ARGS through unchanged."
+  (if (not (and start (<= (point-min) start) (< start (point))))
+      (apply original args)
+    (let* ((source (current-buffer))
+           (mask (emacsvox-aural--word-protection start (point)))
+           (voice (or (emacsvox--correction-voice start (point))
+                      (cl-loop for pos from start below (point)
+                               when (emacsvox-aural-voice-inaudible-p
+                                     (emacsvox--correction-voice pos (1+ pos)))
+                               return 'inaudible)))
+           (restore
+            (lambda (beg end _)
+              (when (and (eq source (current-buffer)) (= beg start) (< beg end))
+                (when mask (emacsvox--protect-yanked-range beg end mask t))
+                (emacsvox--apply-correction-voice beg end voice)))))
+      (if (not (or mask voice)) (apply original args)
+        (unwind-protect
+            (progn
+              (add-hook 'after-change-functions restore nil t)
+              (apply original args))
+          (when (buffer-live-p source)
+            (with-current-buffer source (remove-hook 'after-change-functions restore t))))))))
 
 (declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice")
 

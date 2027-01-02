@@ -270,7 +270,7 @@ If already playing, then read an empv key and invoke its command."
 
 (defun emacsvox-empv-yt-search (query)
   "Tabulated results from Youtube search but with completion."
-  (interactive (list (gweb-youtube-autocomplete)))
+  (interactive (list (gweb--read-youtube-query)))
   (funcall-interactively #'empv-youtube query))
 
 (defun emacsvox-empv-accumulate-to-register ()
@@ -560,32 +560,27 @@ The default value is suitable for classical instrumental music."
 
 (declare-function calendar-cursor-to-date "calendar" (&optional error event))
 
+(defun emacsvox-empv--calendar-search (prompt operator)
+  "Read terms with PROMPT and apply OPERATOR to the selected date."
+  (cl-assert (eq major-mode 'calendar-mode) t "Not in calendar.")
+  (pcase-let ((`(,month ,day ,year) (calendar-cursor-to-date t))
+              (minibuffer-allow-text-properties t))
+    (funcall-interactively
+     #'empv-youtube
+     (concat (read-from-minibuffer prompt)
+             (format " %s:%d/%02d/%02d" operator year month day)))))
+
 ;;;###autoload
 (defun emacsvox-empv-yt-after ()
-  "Youtube Search  from calendar --- add after:date-at-point.."
+  "Search YouTube for videos after the date at point in Calendar."
   (interactive)
-  (cl-assert (eq major-mode 'calendar-mode) t "Not in calendar.")
-  (let ((date
-         (format " after:%d/%02d/%02d"
-                 (cl-third (calendar-cursor-to-date))
-                 (cl-first (calendar-cursor-to-date))
-                 (cl-second (calendar-cursor-to-date)))))
-    (funcall-interactively
-     'empv-youtube
-     (concat (read-from-minibuffer "YT Search After") date))))
+  (emacsvox-empv--calendar-search "YT Search After" "after"))
 
+;;;###autoload
 (defun emacsvox-empv-yt-before ()
-  "Youtube Search  from calendar --- add before:date-at-point.."
+  "Search YouTube for videos before the date at point in Calendar."
   (interactive)
-  (cl-assert (eq major-mode 'calendar-mode) t "Not in calendar.")
-  (let ((date
-         (format " before:%d/%02d/%02d"
-                 (cl-third (calendar-cursor-to-date))
-                 (cl-first (calendar-cursor-to-date))
-                 (cl-second (calendar-cursor-to-date)))))
-    (funcall-interactively
-     'empv-youtube
-     (concat (read-from-minibuffer "YT Search Before") date))))
+  (emacsvox-empv--calendar-search "YT Search Before" "before"))
 
 (defconst emacsvox-empv--removed-targets
   '(aempv-current-loop-off

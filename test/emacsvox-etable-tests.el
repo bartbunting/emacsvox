@@ -28,14 +28,12 @@
      :after emacsvox--advice-*table--cell-self-insert-command-after)
     (*table--cell-quoted-insert
      :after emacsvox--advice-*table--cell-quoted-insert-after)
-    (*table--cell-newline
-     :before emacsvox--advice-*table--cell-newline-before)
-    (*table--cell-newline-and-indent
-     :around emacsvox--advice-*table--cell-newline-and-indent-around)
+    (*table--cell-newline :around emacsvox-etable--newline)
+    (*table--cell-newline-and-indent :around emacsvox-etable--newline)
     (*table--cell-open-line
      :after emacsvox--advice-*table--cell-open-line-after)
-    (table-forward-cell :after emacsvox--advice-table-forward-cell-after)
-    (table-backward-cell :after emacsvox--advice-table-backward-cell-after))
+    (table-forward-cell :around emacsvox--advice-table-forward-cell-around)
+    (table-backward-cell :around emacsvox--advice-table-backward-cell-around))
   "Native advice registrations in the table integration.")
 
 (ert-deftest emacsvox-etable-advice-is-directly-registered ()
@@ -141,98 +139,152 @@ Return the resulting row and captured feedback."
     (should (equal (car result) "|  ?le Cider |Bananas |"))
     (should (string-search "Ap" (cadr result)))))
 
-(ert-deftest emacsvox-etable-newline-and-indent-calls-original-once-last ()
-  "Indent feedback precedes one original call and preserves its result."
-  (let ((ems--interactive-fn-name '*table--cell-newline-and-indent)
-        (emacsvox-line-echo nil)
-        events)
-    (cl-letf (((symbol-function 'tts-speak)
-               (lambda (text)
-                 (push (list 'speak (substring-no-properties text)
-                             (get-text-property 0 'personality text)) events)))
-              ((symbol-function 'tts--protocol-dispatch)
-               (lambda () (push 'speak-now events))))
-      (should
-       (eq
-        'original-result
-        (emacsvox--advice-*table--cell-newline-and-indent-around
-         (lambda ()
-           (push 'original events)
-           'original-result))))
-      (should
-       (equal
-       (nreverse events)
-       '((speak "indent 0" voice-annotate) original))))))
+(ert-deftest emacsvox-etable-newline-waits-for-a-successful-edit ()
+  "Preserve the result of a single call and stay quiet on failure."
+  (dolist (cmd '(*table--cell-newline *table--cell-newline-and-indent))
+    (let ((emacsvox-line-echo nil) (tts-stop-immediately t) events)
+      (cl-letf (((symbol-function 'tts-stop) (lambda () (push 'stop events)))
+                ((symbol-function 'emacsvox-speak-edit-operation)
+                 (lambda (operation) (push operation events))))
+        (let ((ems--interactive-fn-name cmd))
+          (should-error (emacsvox-etable--newline (lambda () (user-error "Refused"))))
+          (should-not events))
+        (let ((ems--interactive-fn-name cmd))
+          (should (eq 'result (emacsvox-etable--newline
+                               (lambda () (push 'original events) 'result)))))
+        (should (equal (nreverse events) '(original stop line-created)))))))
 
-(ert-deftest emacsvox-etable-newline-presents-line-created-after-stop ()
-  "Cell newline finishes work and stops before line-created feedback."
-  (let ((ems--interactive-fn-name '*table--cell-newline)
-        (emacsvox-line-echo nil)
-        (tts-stop-immediately t)
-        events)
-    (cl-letf
-        (((symbol-function 'table--finish-delayed-tasks)
-          (lambda () (push 'finish events)))
-         ((symbol-function 'tts-stop)
-          (lambda () (push 'stop events)))
-         ((symbol-function 'emacsvox-speak-edit-operation)
-          (lambda (operation)
-            (push (list 'edit operation) events))))
-      (emacsvox--advice-*table--cell-newline-before))
-    (should
-     (equal
-      (nreverse events)
-      '(finish stop (edit line-created))))))
-
-(ert-deftest emacsvox-etable-newline-line-echo-skips-edit-feedback ()
-  "Cell newline with line echo speaks instead of presenting a tone."
-  (let ((ems--interactive-fn-name '*table--cell-newline)
-        (emacsvox-line-echo t)
-        (tts-stop-immediately t)
-        events)
-    (cl-letf
-        (((symbol-function 'table--finish-delayed-tasks)
-          (lambda () (push 'finish events)))
-         ((symbol-function 'tts-stop)
-          (lambda () (push 'stop events)))
-         ((symbol-function 'emacsvox-speak-line)
-          (lambda () (push 'line events)))
-         ((symbol-function 'emacsvox-speak-edit-operation)
-          (lambda (&rest _) (push 'edit events))))
-      (emacsvox--advice-*table--cell-newline-before))
-    (should (equal (nreverse events) '(finish line)))))
-
-(ert-deftest emacsvox-etable-open-line-uses-explicit-count ()
-  "Open-line feedback uses its native COUNT argument."
-  (let ((ems--interactive-fn-name '*table--cell-open-line)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest args)
-                 (push (apply #'format format-string args) events))))
-      (emacsvox--advice-*table--cell-open-line-after 3))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) "Opened 3 blank lines")))))
+(defmacro emacsvox-etable-test--with-table (&rest body)
+  "Run BODY at the first cell of a real editable table."
+  (declare (indent 0) (debug t))
+  `(let ((real-last-command nil) (last-command nil)
+         (table-cache-buffer-name (generate-new-buffer-name " *etable-test*"))
+         (table-cell-buffer nil) (table-cell-info-lu-coordinate nil)
+         (table-update-timer nil) (emacsvox-speak-messages nil))
+     (save-window-excursion
+       (unwind-protect
+           (with-temp-buffer
+             (switch-to-buffer (current-buffer))
+             (insert "+------------+--------+\n|Ap?le Cider |Pears   |\n"
+                     "+------------+--------+\n|Blue        |        |\n"
+                     "+------------+--------+\n")
+             (goto-char 26)
+             (table-recognize)
+             (table--finish-delayed-tasks)
+             (goto-char 26)
+             (setq-local voice-lock-mode t)
+             (put-text-property 28 29 'personality 'inaudible)
+             (overlay-put (make-overlay 32 37) 'secret t)
+             (overlay-put (make-overlay 39 44) 'secret t)
+             ,@body)
+         (when table-update-timer (cancel-timer table-update-timer))
+         (when (get-buffer table-cache-buffer-name)
+           (kill-buffer table-cache-buffer-name))))))
 
 (ert-deftest emacsvox-etable-navigation-feedback-is-target-aware ()
-  "Only the matching interactive table navigation command speaks."
-  (let ((ems--interactive-fn-name 'table-forward-cell)
-        events)
-    (cl-letf (((symbol-function 'table--finish-delayed-tasks)
-               (lambda () (push 'finish events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-etable-speak-cell)
-               (lambda () (push 'speak-cell events))))
-      (emacsvox--advice-table-backward-cell-after)
-      (emacsvox--advice-table-forward-cell-after))
-    (should
-     (equal
-      (nreverse events)
-      '(finish (icon select-object) speak-cell)))))
+  "Tab reads one destination.  No movement makes no selection sound."
+  (emacsvox-etable-test--with-table
+    (let* ((emacsvox-table-reader-empty-cell-phrase "empty field")
+           (forward (key-binding (kbd "TAB")))
+           (back (key-binding (kbd "<backtab>")))
+           (out (emacsvox-test--command-output forward)))
+      (should (eq forward 'table-forward-cell))
+      (should (eq back 'table-backward-cell))
+      (should (looking-at "Pears"))
+      (emacsvox-test--check-live-only out "Pears")
+      (should (= 1 (length (cadr out))))
+      (should (< (string-search "s\n" (car out))
+                 (string-search "/select-object." (car out))))
+      (dolist (count '(0 4))
+        (should (string-empty-p (car (emacsvox-test--command-output forward count)))))
+      (let ((empty (emacsvox-test--command-output back -2)))
+        (should (= 1 (length (cadr empty))))
+        (should (string-search "empty field" (car empty))))
+      (let ((first (emacsvox-test--command-output forward)))
+        (emacsvox-test--check-live-only first "Cider")
+        (should-not (string-search "question mark" (car first))))
+      (let ((here (emacsvox-test--command-output (key-binding (kbd "C-e .")))))
+        (emacsvox-test--check-live-only here "Cider")
+        (should-not (string-search "/select-object." (car here)))))))
+
+(ert-deftest emacsvox-etable-space-keeps-the-edit-position ()
+  "Word echo must not move the next edit to the left of the cell border."
+  (emacsvox-etable-test--with-table
+    (let ((emacsvox-word-echo t) (emacsvox-character-echo nil))
+      (forward-char 2)
+      (execute-kbd-macro (kbd "SPC"))
+      (should (= 29 (point)))
+      (execute-kbd-macro (kbd "C-b x"))
+      (table--finish-delayed-tasks)
+      (should (equal (buffer-substring-no-properties 25 29) "|Apx")))))
+
+(ert-deftest emacsvox-etable-space-echo-stays-in-the-cell ()
+  "Read the completed word using its marks.  Never read the border above it."
+  (skip-unless (display-graphic-p))
+  (dolist (offset '(0 11))
+    (emacsvox-etable-test--with-table
+      (forward-char offset)
+      (setq-local emacsvox-word-echo t emacsvox-character-echo nil)
+      (let* ((last-command-event ?\s) (last-input-event ?\s)
+             (out (emacsvox-test--command-output (key-binding " "))))
+        (should (= (point) (+ 27 offset)))
+        (if (zerop offset)
+            (should-not (string-search "q {" (car out)))
+          (emacsvox-test--check-live-only out "Cider"))))))
+
+(ert-deftest emacsvox-etable-quoted-character-needs-an-insertion ()
+  "Do not read a previous letter on zero or negative quoted insertion."
+  (dolist (count '(-1 0 1 3))
+    (emacsvox-etable-test--with-table
+      (forward-char 3)
+      (let* ((unread-command-events '(?z))
+             (wire (car (emacsvox-test--command-output (key-binding (kbd "C-q")) count))))
+        (should-not (string-search "question mark" wire))
+        (if (> count 0)
+            (should (= 1 (1- (length (split-string wire "l {z}")))))
+          (should-not (string-search "l {" wire)))))))
+
+(ert-deftest emacsvox-etable-newline-line-echo-skips-edit-feedback ()
+  "Read only the completed line in this cell, excluding the rest of the row."
+  (dolist (key '("RET" "C-j"))
+    (dolist (offset '(2 11))
+      (emacsvox-etable-test--with-table
+        (let ((emacsvox-line-echo t))
+          (forward-char offset)
+          (let* ((out (emacsvox-test--command-output (key-binding (kbd key))))
+                 (wire (car out)))
+            (should (string-search "Ap" wire))
+            (should-not (string-search "pipe" wire))
+            (should-not (string-search "Pears" wire))
+            (should-not (string-search "question mark" wire))
+            (if (= offset 2)
+                (should-not (string-search "Cider" wire))
+              (emacsvox-test--check-live-only out "Cider"))
+            (should (= 1 (length (cadr out))))))))))
+
+(ert-deftest emacsvox-etable-newline-plays-one-cue ()
+  "Use one ordinary creation cue for Return and newline with indentation."
+  (dolist (key '("RET" "C-j"))
+    (emacsvox-etable-test--with-table
+      (let ((emacsvox-line-echo nil))
+        (forward-char 2)
+        (let ((out (emacsvox-test--command-output (key-binding (kbd key)))))
+          (should (= 1 (length (cadr out))))
+          (should (string-prefix-p "s\n" (car out)))
+          (should-not (string-search "indent" (car out))))))))
+
+(ert-deftest emacsvox-etable-open-line-uses-explicit-count ()
+  "Open line reports the number of inserted breaks once, skipping zero."
+  (dolist (count '(0 1 3))
+    (emacsvox-etable-test--with-table
+      (forward-char 3)
+      (let* ((out (emacsvox-test--command-output (key-binding (kbd "C-o")) count))
+             (wire (car out)))
+        (if (= count 0)
+            (should (string-empty-p wire))
+          (should (= 1 (length (cadr out))))
+          (should (string-search "/open-object." wire))
+          (should (string-search (if (= count 1) "a line break" "3 line breaks") wire)))))))
 
 (provide 'emacsvox-etable-tests)
 ;;; emacsvox-etable-tests.el ends here

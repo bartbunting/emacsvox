@@ -57,6 +57,50 @@
 (defvar emacsvox-shr--link-origin nil
   "Position before the current SHR link command.")
 
+(defvar emacsvox-speak--passage-icon)
+
+(defun emacsvox-shr--toggle-label (start end)
+  "Read adjacent text on the row of a control between START and END.
+Stop at other fields and prefer the label following the control."
+  (save-excursion
+    (goto-char start)
+    (let* ((inhibit-field-text-motion t)
+           (limit (pos-eol))
+           (after (and (< end limit) (not (get-text-property end 'eww-form))
+                       (string-trim
+                        (emacsvox-aural-source-substring
+                         end (next-single-property-change end 'eww-form nil limit))))))
+      (if (and after (not (string-empty-p after)))
+          after
+        (when (and (> start (pos-bol)) (not (get-text-property (1- start) 'eww-form)))
+          (string-trim
+           (emacsvox-aural-source-substring
+            (previous-single-property-change start 'eww-form nil (pos-bol)) start)))))))
+
+(defun emacsvox-shr--speak-control (start &optional icon)
+  "Read the displayed control at START with optional ICON.
+EWW's help text can cover just one character.  Use the field boundaries
+and visible text so adjacent inputs and stored form values stay separate."
+  (save-excursion
+    (goto-char start)
+    (let* ((form (get-text-property start 'eww-form))
+           (type (plist-get form :type))
+           (end (next-single-property-change start 'eww-form nil (pos-eol)))
+           (emacsvox-speak--passage-icon icon))
+      (cond
+       ((member type '("checkbox" "radio"))
+        (let ((label (emacsvox-shr--toggle-label start end))
+              (state (if (plist-get form :checked) "checked" "unchecked")))
+          (emacsvox-aural--submit-passage
+           (if (string-empty-p (or label "")) state (concat label " " state)) icon)))
+       ((equal type "password") (emacsvox-speak-region start end))
+       (t
+        (goto-char end)
+        (skip-chars-backward " \t" start)
+        (if (> (point) start)
+            (emacsvox-speak-region start (point))
+          (emacsvox-aural--submit-passage "Input field" icon)))))))
+
 (defun emacsvox--advice-shr-link-message-around (original &rest arguments)
   "Keep SHR's URL echo visible without speaking a duplicate notification."
   (let ((emacsvox-shr--link-origin (point))
@@ -80,12 +124,15 @@
                   emacsvox-shr--link-origin
                   (/= (point) emacsvox-shr--link-origin)
                   (get-text-property (point) 'shr-tab-stop))
-         (if emacsvox-eww-a-speaker
-             (funcall emacsvox-eww-a-speaker)
+         (cond
+          (emacsvox-eww-a-speaker (funcall emacsvox-eww-a-speaker))
+          ((get-text-property (point) 'eww-form)
+           (emacsvox-shr--speak-control (point)))
+          (t
            (emacsvox-speak-region
             (point)
             (next-single-property-change
-             (point) 'help-echo nil (point-max))))))
+             (point) 'help-echo nil (point-max)))))))
      (advice-add
       ',target :after #',function '((name . emacsvox)))
      (advice-add

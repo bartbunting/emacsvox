@@ -22,7 +22,7 @@
                         emacsvox--advice-dframe-close-frame-around)
     (speedbar-next :around emacsvox--advice-speedbar-next-around)
     (speedbar-prev :around emacsvox--advice-speedbar-prev-around)
-    (speedbar-edit-line :after emacsvox--advice-speedbar-edit-line-after)
+    (speedbar-do-function-pointer :around emacsvox-speedbar--activate)
     (speedbar-tag-find :after emacsvox--advice-speedbar-tag-find-after)
     (speedbar-find-file :after emacsvox--advice-speedbar-find-file-after)
     (speedbar-expand-line :around emacsvox--advice-speedbar-expand-line-around)
@@ -137,6 +137,12 @@
                        (speedbar-expand-line nil)
                        (speedbar-contract-line "close-object")
                        (speedbar-contract-line nil)
+                       (speedbar-toggle-line-expansion "open-object")
+                       (speedbar-toggle-line-expansion "close-object")
+                       (speedbar-expand-line-descendants "open-object")
+                       (speedbar-contract-line-descendants "close-object")
+                       (speedbar-flush-expand-line "open-object")
+                       (speedbar-toggle-line-expansion "close-object")
                        (emacsvox-speedbar-click "open-object")
                        (emacsvox-speedbar-click "close-object")))
         (let* ((out (emacsvox-test--command-output command))
@@ -148,6 +154,59 @@
               (if (equal cue sound)
                   (should (and pos (< pos (string-search "Pear" wire))))
                 (should-not pos)))))))))
+
+(ert-deftest emacsvox-speedbar-return-without-target ()
+  "Return on a heading or the empty final row does not visit anything."
+  (with-temp-buffer
+    (speedbar-mode)
+    (let ((inhibit-read-only t) (emacsvox-speak-messages nil))
+      (insert "Heading\n")
+      (dolist (position (list (point-min) (point-max)))
+        (goto-char position)
+        (should-not (cadr (emacsvox-test--command-output #'speedbar-edit-line)))
+        (should (= (point) position)))
+      (should-not (cadr (emacsvox-test--command-output #'speedbar-toggle-line-expansion))))))
+
+(ert-deftest emacsvox-speedbar-return-names-the-buffer ()
+  "A buffer button can select a destination without opening a file."
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer (generate-new-buffer-name "Orchard"))
+      (let ((dest (current-buffer)))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (speedbar-mode)
+          (let ((speedbar-use-images nil) (inhibit-read-only t))
+            (speedbar-make-tag-line
+             'statictag ?> nil nil (buffer-name dest)
+             (lambda (&rest _) (switch-to-buffer dest) t)
+             nil 'speedbar-buffer-face 1))
+          (goto-char (point-min))
+          (let ((wire (car (emacsvox-test--command-output #'speedbar-edit-line))))
+            (should (eq dest (window-buffer)))
+            (should (= 2 (length (split-string wire "Orchard"))))
+            (should (= 2 (length (split-string wire "/large-movement"))))))))))
+
+(ert-deftest emacsvox-speedbar-return-reads-directory-button ()
+  "Retain the selected label when entering a directory redraws the list."
+  (with-temp-buffer
+    (speedbar-mode)
+    (let ((speedbar-use-images nil) (inhibit-read-only t)
+          (voice-lock-mode t))
+      (speedbar-make-tag-line
+       'angle ?+ #'ignore nil (propertize "Orchard" 'secret t)
+       (lambda (&rest _)
+         (setq default-directory (expand-file-name "Orchard/"))
+         (erase-buffer)
+         (insert "Parent/...\n /Orchard/\n")
+         (goto-char (point-min)))
+       nil 'speedbar-directory-face 0)
+      (goto-char (point-min))
+      (let ((out (emacsvox-test--command-output #'speedbar-edit-line)))
+        (should (string-suffix-p "Orchard/" default-directory))
+        (emacsvox-test--check-live-only out "Orchard")
+        (should-not (string-search "Parent" (car out)))
+        (should (= 2 (length (split-string (car out) "/large-movement"))))))))
 
 (ert-deftest emacsvox-speedbar-click-keeps-tag-position-and-reading ()
   "A tag handler owns its destination even at the very end of a buffer."

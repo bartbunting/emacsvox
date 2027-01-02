@@ -525,5 +525,190 @@
       (should (equal (mapcar #'car results) '("Item postponed. Review complete.")))
       (should-not emacsvox-org-srs--pending-result))))
 
+(ert-deftest emacsvox-org-srs-command-hint-follows-the-first-question ()
+  "Keep the echo visible and the actual key in the first question only."
+  (skip-unless (locate-library "org-srs-item-card"))
+  (require 'org-srs-item-card)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (state '(first later quiet))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (emacsvox-test--activate-org-srs-mode)
+        (insert "* Capital city?\nCanberra\n")
+        (goto-char (point-min))
+        (let* ((emacsvox-org-srs--session-active-p (eq state 'later))
+               (emacsvox-org-srs--pending-result nil)
+               (emacsvox-org-srs-announce-pending-count nil)
+               (org-srs-item-confirm #'org-srs-item-confirm-command)
+               (emacsvox-speak-messages (not (eq state 'quiet)))
+               (emacsvox-last-message nil)
+               (inhibit-message nil)
+               (map (copy-keymap emacsvox-org-srs-review-mode-map))
+               (minor-mode-overriding-map-alist
+                (cons (cons 'emacsvox-org-srs-review-mode map)
+                      minor-mode-overriding-map-alist)))
+          (keymap-unset map "C-c C-c")
+          (keymap-set map "C-c v" #'org-srs-item-confirm-command)
+          (setq-local org-srs-review-item '((card back))
+                      org-srs-review-continue-hook '(t))
+          (let* ((out (emacsvox-test--command-output
+                       (lambda () (interactive) (org-srs-item-review 'card 'back))))
+                 (wire (car out)))
+            (should (string-search "Capital city" wire))
+            (should (length= (cadr out) 1))
+            (when (display-graphic-p)
+              (should (equal (current-message) "Continue with C-c v")))
+            (if (eq state 'first)
+                (should (string-search "Continue with C-c v" wire
+                                       (string-search "Capital city" wire)))
+              (should-not (string-search "Continue with" wire)))))))))
+
+(ert-deftest emacsvox-org-srs-review-reads-the-displayed-blank-until-reveal ()
+  "Review a partial field, a line and a table without giving away the answer."
+  (skip-unless (locate-library "org-srs-item-cloze"))
+  (require 'org-srs-item-cloze)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (table '(nil t))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (emacsvox-test--activate-org-srs-mode)
+        (insert "* Cities\n"
+                (if table "| Capital | " "Capital ")
+                "{{1}{Canberra}{city}}"
+                (if table " | " " and ")
+                "{{2}{Kiwi}}" (if table " |\n" ".\n"))
+        (let ((emacsvox-org-srs--session-active-p nil)
+              (emacsvox-org-srs--pending-result nil)
+              (emacsvox-org-srs-announce-pending-count nil)
+              (org-srs-item-confirm #'org-srs-item-confirm-command)
+              (org-srs-item-cloze-centered-in-review-p nil)
+              (org-srs-item-cloze-visibility nil)
+              (emacsvox-speak-messages nil)
+              (source (buffer-substring-no-properties (point-min) (point-max)))
+              (reader emacsvox-speak--reading-transform-function))
+          (setq-local org-srs-review-item '((cloze 1))
+                      org-srs-review-continue-hook '(t))
+          (goto-char (point-min))
+          (dolist (name '("Canberra" "city"))
+            (search-forward name)
+            (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+          (goto-char (point-min))
+          (let ((out (emacsvox-test--command-output
+                      (lambda () (interactive) (org-srs-item-review 'cloze 1)))))
+            (emacsvox-test--check-live-only out "city")
+            (should-not (string-search "Canberra" (prin1-to-string out))))
+          (goto-char (point-min))
+          (search-forward "Can")
+          (let* ((here (point))
+                 (readers
+                  (append
+                   (list #'emacsvox-speak-line #'emacsvox-speak-word
+                         #'emacsvox-speak-char #'emacsvox-speak-preceding-char
+                         #'emacsvox-speak-char-name
+                         (lambda () (interactive) (emacsvox-speak-region (point-max) (point-min)))
+                         (lambda () (interactive) (emacsvox-speak-region here (1+ here))))
+                   (when (and table (fboundp 'emacsvox-org-table-speak-current-element))
+                     (list #'emacsvox-org-table-speak-current-element
+                           #'emacsvox-org-table-speak-column-header)))))
+            (dolist (command (cons #'emacsvox-speak-spell-current-word readers))
+              (let ((out (emacsvox-test--command-output command)))
+                (should (= here (point)))
+                (should (string-search "blank" (car out)))
+                (emacsvox-test--check-live-only out "city")
+                (should-not (string-match-p "Canberra\\|Kiwi" (prin1-to-string out)))))
+            (dolist (command (cons (key-binding (kbd "C-c C-c")) readers))
+              (let ((out (emacsvox-test--command-output command)))
+                (should (= here (point)))
+                (emacsvox-test--check-live-only out "Canberra")
+                (should-not (string-match-p "city\\|Kiwi" (prin1-to-string out)))))
+            (emacsvox-org-srs-review-mode -1)
+            (should (eq reader emacsvox-speak--reading-transform-function))
+            (should (equal source (buffer-substring-no-properties (point-min) (point-max))))
+            (should (string-search "Kiwi" (car (emacsvox-test--command-output
+                                               #'emacsvox-speak-line))))))))))
+
+(ert-deftest emacsvox-org-srs-card-ellipsis-hides-either-side-in-ordinary-review ()
+  "Review a simple heading and body card with either side hidden."
+  (skip-unless (locate-library "org-srs-item-card"))
+  (require 'org-srs-item-card)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (side '(back front))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (emacsvox-test--activate-org-srs-mode)
+        (insert (if (eq side 'back) "* Capital?\nCanberra\n" "* Canberra\nCapital?\n"))
+        (goto-char (point-min))
+        (let ((emacsvox-org-srs--session-active-p nil)
+              (emacsvox-org-srs--pending-result nil)
+              (emacsvox-org-srs-announce-pending-count nil)
+              (org-srs-item-confirm #'org-srs-item-confirm-command)
+              (emacsvox-speak-messages nil))
+          (setq-local org-srs-review-item (list (list 'card side))
+                      org-srs-review-continue-hook '(t))
+          (emacsvox-test--command-output
+           (lambda () (interactive) (org-srs-item-review 'card side)))
+          (goto-char (point-min))
+          (search-forward "Can")
+          (dolist (command (list #'emacsvox-speak-line #'emacsvox-speak-word
+                                 #'emacsvox-speak-char #'emacsvox-speak-spell-current-word
+                                 (lambda () (interactive)
+                                   (emacsvox-speak-region (point-min) (point-max)))))
+            (let ((out (emacsvox-test--command-output command)))
+              (should (string-search "Hidden text" (car out)))
+              (should-not (string-search "Canberra" (prin1-to-string out)))))
+          (emacsvox-test--command-output (key-binding (kbd "C-c C-c")))
+          (should (string-search "Canberra" (car (emacsvox-test--command-output
+                                                   #'emacsvox-speak-line)))))))))
+
+(ert-deftest emacsvox-org-srs-blank-edits-count-changed-fields-once ()
+  "Count completed edits without reading answers or intermediate table cells."
+  (skip-unless (locate-library "org-srs-item-cloze"))
+  (require 'org-srs-item-cloze)
+  (require 'emacsvox-org)
+  (require 'emacsvox-test-speech)
+  (dolist (table '(nil t))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-srs-mode)
+      (insert "* Test\n" (if table
+                            "| Place | City | Fruit |\n|---+---+---|\n| One | Canberra | Pears |\n| Two | London | |\n"
+                          "Pears and apples\n"))
+      (goto-char (point-min))
+      (forward-line)
+      (when table (org-table-align) (beginning-of-line))
+      (let ((emacsvox-speak-messages t)
+            (emacsvox-org-table-after-movement-function
+             (lambda () (ert-fail "Announced an internal table move"))))
+        (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "@<<$<<..@>$>")))
+          (dolist (action '(create remove repeat))
+            (goto-char (point-min))
+            (forward-line)
+            (unless table (search-forward "Pe"))
+            (let* ((new (eq 'create action))
+                   (out (emacsvox-test--command-output
+                         (if new #'org-srs-item-cloze-dwim #'org-srs-item-uncloze-dwim)))
+                   (wire (car out)))
+              (should (= (length (org-srs-item-cloze-collect))
+                         (if new (if table 3 1) 0)))
+              (should-not (string-match-p "Canberra\\|Pears\\|London" (prin1-to-string out)))
+              (if (eq 'repeat action)
+                  (should-not (cadr out))
+                (should (length= (cadr out) 1))
+                (should (string-search "modified-object" wire))
+                (should (string-search (concat (if table "3 blanks " "1 blank ")
+                                               (if new "created" "removed"))
+                                       wire)))))
+          (goto-char (point-min))
+          (forward-line)
+          (unless table (search-forward "Pe"))
+          (let ((org-srs-item-cloze-function #'ignore))
+            (should-not (cadr (emacsvox-test--command-output #'org-srs-item-cloze-dwim))))
+          (let ((out (emacsvox-test--command-output
+                      (lambda () (interactive) (org-srs-item-cloze-dwim)))))
+            (should (org-srs-item-cloze-collect))
+            (should-not (cadr out))))))))
+
 (provide 'emacsvox-org-srs-tests)
 ;;; emacsvox-org-srs-tests.el ends here

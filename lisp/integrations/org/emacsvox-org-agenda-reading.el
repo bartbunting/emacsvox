@@ -35,10 +35,122 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'emacsvox-input-protection)
+(require 'emacsvox-speak-characters)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-provider-org)
 (require 'emacsvox-aural-provider-workflows)
 (require 'org)
+
+(defun emacsvox-org--field-protection (start end)
+  "Return speech properties for a value derived from START to END."
+  (append
+   (when-let* ((mask (emacsvox-aural--word-protection start end)))
+     (list 'emacsvox-aural--password-source mask))
+   (when (cl-loop for pos = start then (next-char-property-change pos end)
+                  while (< pos end)
+                  thereis (emacsvox-speak--muted-character-p pos))
+     '(personality inaudible))))
+
+(defun emacsvox-org--marked-copy (text start end)
+  "Keep speech marks from START to END on matching TEXT.
+Only transfer the marks.  Org needs the original characters for editing."
+  (let ((pos start) copy)
+    (while (< pos end)
+      (let* ((next (next-char-property-change pos end))
+             (marks (emacsvox-org--field-protection pos next)))
+        (when marks
+          (unless copy (setq copy (copy-sequence text)))
+          (add-text-properties (- pos start) (- next start) marks copy)
+          (emacsvox--overlay-nonsticky
+           (- pos start) (- next start) '(emacsvox-aural--password-source personality) copy))
+        (setq pos next)))
+    (or copy text)))
+
+(defun emacsvox-org--protect-agenda-field (start end protection)
+  "Keep PROTECTION on a copied or replaced field from START to END."
+  (while protection
+    (let ((property (pop protection)) (value (pop protection)))
+      ;; Never replace an existing concealment with a visible recording mark.
+      (if (and (eq property 'emacsvox-aural--password-source) (eq value 'hidden))
+          (emacsvox--protect-yanked-range start end value t)
+        (when (text-property-not-all start end property value)
+          (with-silent-modifications
+            (put-text-property start end property value)
+            (emacsvox--overlay-nonsticky start end (list property))))))))
+
+(defun emacsvox-org--agenda-title-start (title)
+  "Find TITLE in the heading field, excluding the category, state and tags."
+  (save-excursion
+    (let* ((case-fold-search nil)
+           (state (org-get-at-bol 'todo-state))
+           (end (line-end-position)))
+      (goto-char (or (text-property-any (line-beginning-position) end 'org-heading t)
+                     (line-beginning-position)))
+      (when (and (stringp state) (looking-at (concat (regexp-quote state) "[ \t]+")))
+        (goto-char (match-end 0)))
+      (when (save-excursion (re-search-forward org-tag-group-re end t))
+        (setq end (match-beginning 0)))
+      (when (search-forward title end t) (match-beginning 0)))))
+
+(defun emacsvox-org--protect-agenda-row ()
+  "Carry speech marks to the generated time and matching title on this row."
+  (let* ((beg (line-beginning-position)) (end (line-end-position))
+         (header (text-property-any beg end 'org-heading t))
+         (entry (get-text-property beg 'org-marker))
+         (heading (get-text-property beg 'org-hd-marker))
+         (raw (get-text-property beg 'time))
+         (case-fold-search nil))
+    ;; Org formats the time separately.  Never match a clock in the title.
+    (when-let* (((stringp raw)) (time (string-trim raw)) ((not (string-empty-p time)))
+                ((markerp entry)) ((marker-buffer entry))
+                (stop (save-excursion
+                        (goto-char beg) (search-forward time (or header end) t)))
+                (protection (org-with-point-at entry
+                              (when (and (derived-mode-p 'org-mode) (org-at-timestamp-p 'lax))
+                                (emacsvox-org--field-protection
+                                 (match-beginning 0) (match-end 0))))))
+      (emacsvox-org--protect-agenda-field (- stop (length time)) stop protection))
+    ;; The source may acquire a mark while the agenda is open.  Match
+    ;; only the heading field, not a category or tag with the same text.
+    (when (and header (markerp heading) (marker-buffer heading))
+      (let (title spans)
+        (org-with-point-at heading
+          (beginning-of-line)
+          (when (and (derived-mode-p 'org-mode)
+                     (looking-at org-complex-heading-regexp) (match-beginning 4))
+            (let* ((start (match-beginning 4)) (limit (match-end 4)) (pos start))
+              (while (< pos limit)
+                (let* ((next (next-char-property-change pos limit))
+                       (protection (emacsvox-org--field-protection pos next)))
+                  (when protection (push (list (- pos start) (- next start) protection) spans))
+                  (setq pos next)))
+              (when spans (setq title (buffer-substring-no-properties start limit))))))
+        (when-let* (title (base (emacsvox-org--agenda-title-start title)))
+          (pcase-dolist (`(,lo ,hi ,props) spans)
+            (emacsvox-org--protect-agenda-field (+ base lo) (+ base hi) props)))))))
+
+(defun emacsvox-org--protect-agenda (start end &optional buffer)
+  "Refresh speech marks on rows intersecting START to END in BUFFER."
+  (with-current-buffer (or buffer (current-buffer))
+    (when (and (derived-mode-p 'org-agenda-mode) (/= start end))
+      (save-excursion
+        (save-match-data
+          (save-restriction
+            (widen)
+            (let ((inhibit-field-text-motion t) (limit (min (point-max) (max start end))))
+              (goto-char (min start end))
+              (while (< (point) limit)
+                (emacsvox-org--protect-agenda-row)
+                (forward-line)))))))))
+
+(defun emacsvox-org--protect-agenda-character (position)
+  "Refresh the speech marks for character review at POSITION."
+  (when (and (derived-mode-p 'org-agenda-mode) (<= (point-min) position) (< position (point-max)))
+    (emacsvox-org--protect-agenda position (1+ position))))
+
+(defun emacsvox-org--protect-generated-agenda ()
+  "Preserve source marks before the agenda can outlive its source buffers."
+  (emacsvox-org--protect-agenda (point-min) (point-max)))
 
 (defun emacsvox-org--agenda-mark (position)
   "Return the bulk mark displayed at POSITION, if any."
@@ -155,9 +267,10 @@ The source can be folded.  Keep independent hiding and password masks."
         (setq pos next)))
     text))
 
-(defun emacsvox-org--agenda-source-title ()
-  "Return the title of the task at point without its state or tags."
-  (when-let* ((entry (org-get-at-bol 'org-hd-marker))
+(defun emacsvox-org--agenda-source-title (&optional heading)
+  "Read the title at HEADING or the current agenda row's source marker.
+Omit the task state, priority and tags."
+  (when-let* ((entry (or heading (org-get-at-bol 'org-hd-marker)))
               ((marker-buffer entry)))
     (org-with-point-at entry
       (beginning-of-line)
@@ -168,13 +281,7 @@ The source can be folded.  Keep independent hiding and password masks."
 (defun emacsvox-org--agenda-task-title ()
   "Use the agenda row's voice beneath explicit voices in the task title."
   (when-let* ((title (emacsvox-org--agenda-source-title)))
-    (let* ((case-fold-search nil)
-           (start (save-excursion
-                    (goto-char (or (text-property-any (line-beginning-position)
-                                                       (line-end-position) 'org-heading t)
-                                   (line-beginning-position)))
-                    (when (search-forward title (line-end-position) t)
-                      (match-beginning 0))))
+    (let* ((start (emacsvox-org--agenda-title-start title))
            (pos 0))
       (while (< pos (length title))
         (let* ((source (emacsvox-aural--string-face-snapshot title pos))

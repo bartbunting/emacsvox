@@ -1197,8 +1197,8 @@ established order.
 
  -- Command: emacsvox-speak-date-as-seconds (time)
 
-     Read time value as a human-readable string, return seconds.
-     Seconds value is also placed in the kill-ring.
+     Return TIME in seconds since the Unix epoch and copy the value.
+     Enter a date and optional time.  A date alone means local midnight.
 
      (fn TIME)
 
@@ -1219,7 +1219,7 @@ established order.
 
  -- Command: emacsvox-speak-microseconds-since-epoch (ms)
 
-     Speaks time value specified as microseconds  since epoch.
+     Read the date and time MS microseconds after the Unix epoch.
 
      (fn MS)
 
@@ -1228,7 +1228,7 @@ established order.
 
  -- Command: emacsvox-speak-milliseconds-since-epoch (ms)
 
-     Speaks time value specified as milliseconds  since epoch..
+     Read the date and time MS milliseconds after the Unix epoch.
 
      (fn MS)
 
@@ -1237,7 +1237,7 @@ established order.
 
  -- Command: emacsvox-speak-seconds-since-epoch (seconds)
 
-     Speaks time value specified as seconds  since epoch.
+     Read the date and time SECONDS after the Unix epoch.
 
      (fn SECONDS)
 
@@ -1249,9 +1249,8 @@ established order.
 
      Speak the time on the main speech stream.
      The reading is also available via C-h N.
-     Optional interactive prefix arg ‘C-u’invokes world clock.
-     Timezone is specified using minibuffer completion.
-     Second interactive prefix sets clock to new timezone.
+     With one universal prefix, choose a time zone for this reading.
+     With two, also set the time zone for Emacs.
 
      (fn &optional WORLD)
 
@@ -1260,8 +1259,10 @@ established order.
 
  -- Command: emacsvox-speak-world-clock (zone &optional set)
 
-     Display current date and time  for specified zone.
-     Optional second arg ‘set’ sets the TZ environment variable as well.
+     Speak the current date, time and UTC offset in ZONE.
+     Choose a file under ‘emacsvox-speak-zoneinfo-directory’ or supply
+     a time zone rule from Lisp.  When SET is (16), as with two
+     universal prefixes, also use ZONE as the time zone for Emacs.
 
      (fn ZONE &optional SET)
 
@@ -2478,8 +2479,7 @@ User interface to tables
  -- Command: emacsvox-table-speak-column-filtered (&optional prefix)
      ‘C-e C-t g’
 
-     Speaks a table column after applying a specified column filter.
-     Optional prefix arg prompts for a new filter.
+     Read the filtered column.  With PREFIX, edit its filter first.
 
      (fn &optional PREFIX)
 
@@ -2521,8 +2521,7 @@ User interface to tables
  -- Command: emacsvox-table-speak-row-filtered (&optional prefix)
      ‘C-e C-t f’
 
-     Speaks a table row after applying a specified row filter.
-     Optional prefix arg prompts for a new filter.
+     Read the filtered row.  With PREFIX, edit its filter first.
 
      (fn &optional PREFIX)
 
@@ -2540,7 +2539,8 @@ User interface to tables
  -- Command: emacsvox-table-ui-filter-load (file)
      ‘C-e C-t M-l’
 
-     Load saved filter settings.
+     Load filter settings from FILE.
+     Choose a file you trust.  This command loads it as Emacs Lisp.
 
      (fn FILE)
 
@@ -2607,8 +2607,7 @@ User interface to tables
 
  -- Command: emacsvox-table-view-csv-url (url &optional buffer-name)
 
-     Process a csv (comma separated values) data at  ‘URL’.
-     The processed  data is  presented using emacsvox table navigation.
+     Browse CSV data from URL in BUFFER-NAME or a new CSV Data Table.
 
      (fn URL &optional BUFFER-NAME)
 
@@ -5319,7 +5318,7 @@ presently defined.
 
  -- Command: emacsvox-url-template-save (file)
 
-     Save url templates.
+     Save URL templates to FILE, preserving open drafts and newer files.
 
      (fn FILE)
 
@@ -5867,7 +5866,7 @@ browse-url to handle Web pages.
  -- Command: emacsvox-we-xsl-toggle
      ‘C-e x e o’
 
-     Toggle  application of XSL transformations.
+     Toggle automatic XSL transformations using the selected stylesheet.
 
 2.469.1.30 emacsvox-we-xslt-apply
 .................................
@@ -5885,8 +5884,8 @@ browse-url to handle Web pages.
  -- Command: emacsvox-we-xslt-filter (path url &optional speak)
      ‘C-e x e f’
 
-     Extract elements matching specified XPath path locator
-     from Web page - default is the current page being viewed.
+     Display elements matching XPath PATH at URL.
+     With a prefix argument or non-nil SPEAK, read the first windowful.
 
      (fn PATH URL &optional SPEAK)
 
@@ -5906,7 +5905,7 @@ browse-url to handle Web pages.
  -- Command: emacsvox-we-xslt-select (xsl)
      ‘C-e x e s’
 
-     Select XSL transformation applied to Web pages before they are displayed .
+     Select stylesheet XSL for HTML pages without changing whether XSL is enabled.
 
      (fn XSL)
 
@@ -7848,7 +7847,7 @@ Implements the Google Maps API
 
  -- Command: gmaps
 
-     Google Maps Interaction.
+     Open Google Maps in its own buffer, keeping unrelated drafts intact.
 
      This function has :after advice: ‘emacsvox-advice-gmaps-after’.
 
@@ -7871,6 +7870,8 @@ Implements the Google Maps API
  -- Command: gmaps-directions (origin destination mode)
 
      Display  directions obtained from Google Maps.
+
+     This function has :after advice: ‘emacsvox-advice-gmaps-directions-after’.
 
      (fn ORIGIN DESTINATION MODE)
 
@@ -7897,7 +7898,7 @@ Implements the Google Maps API
 
  -- Command: gmaps-locations-save
 
-     Save GMaps Locations.
+     Save GMaps locations unless the file has unsaved edits or changed on disk.
 
 2.487.1.7 gmaps-mode
 ....................
@@ -7988,7 +7989,7 @@ Implements the Google Maps API
 
  -- Command: gmaps-set-current-location (address)
 
-      Set current location.
+     Set the current map’s location to ADDRESS.
 
      This function has :after advice: ‘emacsvox-advice-gmaps-set-current-location-after’.
 

@@ -29,6 +29,87 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
+(ert-deftest emacsvox-message-background-command-confirms-a-live-job ()
+  "Announce the job once without changing its output mode or sentinel."
+  (skip-unless (and (executable-find "sh") (executable-find "sleep")))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (case '((async-shell-command nil t) (shell-command t nil)))
+      (pcase-let* ((`(,cmd ,display ,speak) case)
+                   (shell-command-buffer-name-async
+                    (generate-new-buffer-name " *background test*"))
+                   (default-directory temporary-file-directory)
+                   (shell-file-name (executable-find "sh"))
+                   (async-shell-command-display-buffer display)
+                   (async-shell-command-mode #'fundamental-mode)
+                   (emacsvox-speak-messages speak)
+                   (inhibit-message nil)
+                   (emacsvox-use-icons t))
+        (unwind-protect
+            (cl-letf (((symbol-function 'read-shell-command)
+                       (lambda (&rest _)
+                         (if display "exec sleep 5 &" "exec sleep 5"))))
+              (let* ((out (emacsvox-test--command-output cmd))
+                     (job (get-buffer-process shell-command-buffer-name-async))
+                     (plans (cadr out)))
+                (should (process-live-p job))
+                (should (eq #'shell-command-sentinel (process-sentinel job)))
+                (with-current-buffer (process-buffer job)
+                  (should (eq major-mode 'fundamental-mode)))
+                (should (= 1 (length plans)))
+                (should (equal '(operation-started)
+                               (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                          :events)))
+                (should (string-search "progress" (car out)))
+                (should-not (string-search "sleep" (car out)))
+                (should (eq speak
+                            (and (string-search "Asynchronous shell command started"
+                                                (car out)) t)))))
+          (when-let* ((buffer (get-buffer shell-command-buffer-name-async)))
+            (when-let* ((job (get-buffer-process buffer)))
+              (set-process-sentinel job #'ignore)
+              (delete-process job))
+            (kill-buffer buffer)))))))
+
+(ert-deftest emacsvox-message-background-command-no-job-no-cue ()
+  "A failed or cancelled start must leave the launch cue alone."
+  (let ((ems--interactive-fn-name 'async-shell-command)
+        (output (generate-new-buffer " *failed shell*"))
+        started)
+    (unwind-protect
+        (cl-letf (((symbol-function 'start-process-shell-command)
+                   (lambda (&rest _) (signal 'file-error '("Cannot start test shell"))))
+                  ((symbol-function 'emacsvox--report-process-start)
+                   (lambda (&rest _) (setq started t))))
+          (should-error (async-shell-command "printf hello" output) :type 'file-error)
+          (should (eq 'cancelled
+                      (emacsvox--advice-shell-command-around
+                       (lambda (&rest _) 'cancelled) "printf hello &")))
+          (should-not started))
+      (kill-buffer output))))
+
+(ert-deftest emacsvox-message-graphical-questions-skip-restored-status ()
+  "Read save questions but leave the previous compilation result alone."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (let ((y-or-n-p-use-read-key t)
+        (use-dialog-box nil)
+        (inhibit-message nil)
+        (emacsvox-last-message nil)
+        (emacsvox-speak-messages t))
+    (dolist (files '(nil ("Orchard")))
+      (let ((emacsvox-speak-messages nil))
+        (message "Previous compilation finished"))
+      (let* ((unread-command-events (when files (list ?n)))
+             (out (emacsvox-test--command-output
+                   (lambda ()
+                     (interactive)
+                     (should (zerop (map-y-or-n-p "Save %s? " #'ignore files))))))
+             (wire (car out)))
+        (should (equal (current-message) "Previous compilation finished"))
+        (should-not (string-search "Previous compilation" wire))
+        (when files (should (string-search "Orchard" wire)))))))
+
 (ert-deftest emacsvox-message-advice-calls-original-once ()
   "A new message calls once, preserves its result, and emits ordered feedback."
   (let ((emacsvox-last-message nil)
@@ -602,7 +683,11 @@
           (emacsvox-test--check-live-only reading "Pear")
           (should (string-search "File Red hidden password Jam.txt" emacsvox-last-message))
           (when (display-graphic-p)
-            (should (equal (current-message) (error-message-string data)))))))))
+            (should (equal (current-message)
+                           (error-message-string
+                            (if (eq (car data) 'search-failed)
+                                (list 'search-failed (substring-no-properties name))
+                              data))))))))))
 
 (ert-deftest emacsvox-command-error-printed-tooltip-redacts-both-values ()
   "A wrong-type error can include a marked name and the text of its tooltip."
@@ -1118,6 +1203,27 @@
           (should (eq (get-text-property 4 'help-echo label) field))
           (should (eq (get-text-property 4 'action label) button)))
       (kill-buffer emacsvox-notifications-buffer))))
+
+(ert-deftest emacsvox-command-error-search-quotes-the-pattern-without-its-properties ()
+  "Read a visible failed query as ordinary text, preserving marks after escapes."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (setq-local voice-lock-mode t)
+    (let* ((query (concat "\\<Apple\""
+                          (propertize "Pears" 'secret t 'help-echo "HiddenTooltip")
+                          (propertize "Mute" 'personality 'inaudible) "\\>"))
+           (data (list 'search-failed query))
+           (plain (error-message-string (list 'search-failed (substring-no-properties query))))
+           (live (emacsvox--command-error-text data))
+           (emacsvox-last-message nil)
+           (out (emacsvox-test--command-output
+                 (lambda () (interactive) (emacsvox-error-handler data nil nil)))))
+      (should (equal live plain))
+      (should (string-search "Apple" (car out)))
+      (should-not (string-match-p "HiddenTooltip\\|secret\\|inaudible\\|Mute" (car out)))
+      (emacsvox-test--check-live-only out "Pears")
+      (should (string-search "Apple" emacsvox-last-message))
+      (should-not (string-search "Pears" emacsvox-last-message)))))
 
 (provide 'emacsvox-message-tests)
 ;;; emacsvox-message-tests.el ends here

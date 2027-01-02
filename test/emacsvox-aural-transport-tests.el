@@ -7697,6 +7697,49 @@ is the default inherited by a newly created TTS scratch buffer."
             (should (equal (plist-get (car records) :content) "Field hidden password")))
         (delete-file file)))))
 
+(ert-deftest emacsvox-aural-standalone-cue-keeps-the-source-label-private ()
+  "Give local cue observers a protected label without a live buffer reference."
+  (emacsvox-test--with-transport-scheme
+    (with-temp-buffer
+      (rename-buffer "Draft Pears" t)
+      (let* ((emacsvox-aural--protected-source-name (cons (buffer-name) "Draft hidden text"))
+             (emacsvox-aural--prepare-source-name-function nil)
+             (emacsvox-use-icons t)
+             (emacsvox-aural-presentation-history-limit 0)
+             played received
+             (emacsvox-aural-plan-presented-hook
+              (list (lambda (plan) (push plan received)))))
+        (cl-letf (((symbol-function 'emacsvox-sounds-play-concrete-cue)
+                   (lambda (&rest _) (setq played t)))
+                  ((symbol-function 'emacsvox-aural--ensure-speaker) #'ignore)
+                  ((symbol-function 'tts--protocol-dispatch) #'ignore))
+          (emacsvox-aural-present-legacy-icon 'left))
+        (should played)
+        (should (= 1 (length received)))
+        (let ((context (emacsvox-aural-concrete-plan-context (car received))))
+          (should (equal (plist-get context :source-buffer-name) "Draft hidden text"))
+          (should-not (plist-get context :source-buffer)))
+        (should-not (string-search "Pears" (prin1-to-string received)))
+        (should-not emacsvox-aural-presentation-history)))))
+
+(ert-deftest emacsvox-aural-standalone-cue-continues-after-an-observer-error ()
+  "One failing callback should not abort the command after the sound starts."
+  (emacsvox-test--with-transport-scheme
+    (let* ((emacsvox-use-icons t)
+           (emacsvox-aural-diagnostic-log-file nil)
+           received dispatched
+           (emacsvox-aural-plan-presented-hook
+            (list (lambda (_) (error "Missing test description"))
+                  (lambda (plan) (push plan received)))))
+      (cl-letf (((symbol-function 'emacsvox-sounds-play-concrete-cue) #'ignore)
+                ((symbol-function 'emacsvox-aural--ensure-speaker) #'ignore)
+                ((symbol-function 'tts--protocol-dispatch)
+                 (lambda () (setq dispatched t))))
+        (emacsvox-aural-present-legacy-icon 'left))
+      (should dispatched)
+      (should (= 1 (length received)))
+      (should (= 1 (length emacsvox-aural-presentation-history))))))
+
 (ert-deftest emacsvox-aural-diagnostics-protect-observer-errors ()
   "A failing observer cannot copy masked input into the log or Messages."
   (let* ((file (make-temp-file "speech-observer-"))

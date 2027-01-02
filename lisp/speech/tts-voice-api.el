@@ -51,6 +51,13 @@
 (declare-function tts-apply-pronunciations "tts-speak" (pronunciation-table))
 (declare-function emacsvox-aural-inspection-source-buffer
                   "emacsvox-aural-inspection" (&optional buffer))
+(declare-function emacsvox-aural--feedback-copy "emacsvox-aural-submission" (text &optional live))
+(declare-function emacsvox-aural--history-value "emacsvox-aural-history" (value))
+(declare-function emacsvox-aural--marked-string-p "emacsvox-aural-history" (text))
+(declare-function emacsvox-aural--string-style "emacsvox-aural-planner" (text position &optional face-snapshot))
+(declare-function emacsvox-aural-voice-inaudible-p "emacsvox-aural" (voice))
+(declare-function emacsvox-aural-voice-lock-enabled-p "emacsvox-aural" (&optional buffer))
+(declare-function tts--dispatch-copy-data "tts-lifecycle" (value &optional copy-leaf))
 (declare-function emacsvox-emoji--snapshot "emacsvox-emoji" ())
 (declare-function emacsvox-emoji--item-policy "emacsvox-emoji" (text policy))
 (declare-function emacsvox-emoji--prepare "emacsvox-emoji" (text policy))
@@ -490,9 +497,11 @@ completion.")
     (error "Preview requires exactly one of :selector or :selectors")))
 
 (defun tts--normalize-speech-spaces (text)
-  "Avoid engine fallback for narrow and zero-width no-break spaces in TEXT.
-Keep word boundaries for narrow spaces and omit zero-width markers.
-Leave the source intact for character inspection."
+  "Normalize word breaks in TEXT for speech and keep the source intact.
+Read a zero-width space or narrow no-break space as a space.
+Omit a zero-width no-break space without splitting the word."
+  (when (string-search "\u200b" text)
+    (setq text (subst-char-in-string ?\u200b ?\s text)))
   (when (string-search "\u202f" text)
     (setq text (subst-char-in-string ?\u202f ?\s text)))
   (string-replace "\ufeff" "" text))
@@ -507,6 +516,22 @@ Leave the source intact for character inspection."
               (dolist (key '(:emoji-policy :emoji-prepared :emoji-naming))
                 (cl-remf copy key))
               copy)) entries))
+
+(defun tts--audible-preview-text (text)
+  "Keep the parts of TEXT that can be read in the preview source.
+The preview voice replaces ordinary styling.  Apply mutes first, while
+the source still determines Voice Lock, faces and local suppressions."
+  (when (emacsvox-aural-voice-lock-enabled-p)
+    (let ((pos 0) (start 0) (end (length text)) pieces)
+      (while (< pos end)
+        (let ((next (next-property-change pos text end)))
+          (when (emacsvox-aural-voice-inaudible-p (emacsvox-aural--string-style text pos))
+            (push (substring text start pos) pieces)
+            (setq start next))
+          (setq pos next)))
+      (when pieces
+        (setq text (apply #'concat (nreverse (cons (substring text start) pieces)))))))
+  (emacsvox-aural--feedback-copy text t))
 
 (defun tts--emoji-preview-entries (entries &optional captured-policy)
   "Prepare fresh preview ENTRIES with the remembered source's frozen policy.
@@ -526,25 +551,31 @@ Resolve the source before entering a scratch buffer or asynchronous adapter."
      (lambda (entry)
        (let* ((entry (copy-tree entry))
               (policy (if (plist-member entry :emoji-policy) (plist-get entry :emoji-policy) policy))
-              (text (plist-get entry :text))
+              (original (plist-get entry :text))
+              (text (with-current-buffer (if (buffer-live-p source) source (current-buffer))
+                      (tts--audible-preview-text original)))
               (retained (and (stringp text)
                              (text-property-any 0 (length text) 'emacsvox-emoji-retained t text))))
+         (setq entry (plist-put entry :text text))
          (when retained
            (setq entry (plist-put entry :emoji-prepared t))
            (setq entry (plist-put entry :emoji-naming
                                   (get-text-property retained 'emacsvox-emoji-evidence text))))
+         ;; A retained explanation describes the original offsets and words.
+         (when (and (plist-get entry :emoji-naming)
+                    (or (not (equal original text)) (emacsvox-aural--marked-string-p original)))
+           (cl-remf entry :emoji-naming))
          (unless (or (plist-get entry :emoji-prepared)
                      (not (plist-get policy :enabled)))
-           (let* ((original (plist-get entry :text))
-                  (policy (emacsvox-emoji--item-policy original policy))
-                  (text (if pronunciations
-                            (with-temp-buffer
-                              (let ((emacsvox-pronounce-personality personality))
-                                (insert original)
-                                (tts-apply-pronunciations pronunciations)
-                                (buffer-string)))
-                          original))
-                  (result (emacsvox-emoji--prepare text policy)))
+           (let* ((policy (emacsvox-emoji--item-policy text policy))
+                  (spoken (if pronunciations
+                              (with-temp-buffer
+                                (let ((emacsvox-pronounce-personality personality))
+                                  (insert text)
+                                  (tts-apply-pronunciations pronunciations)
+                                  (buffer-string)))
+                            text))
+                  (result (emacsvox-emoji--prepare spoken policy)))
              (setq entry (plist-put entry :text (plist-get result :text)))
              (setq entry (plist-put entry :emoji-naming
                                     (list :replacements (plist-get result :replacements)
@@ -552,8 +583,22 @@ Resolve the source before entering a scratch buffer or asynchronous adapter."
          (unless (plist-get entry :emoji-prepared)
            (setq entry (plist-put entry :text
                                   (tts--normalize-speech-spaces (plist-get entry :text)))))
+         (when (and (string-blank-p (plist-get entry :text))
+                    (not (equal original (plist-get entry :text))))
+           (user-error "No audible preview text"))
          (setq entry (plist-put entry :emoji-prepared t))
          entry)) entries)))
+
+(defun tts--preview-result-callback (entries callback)
+  "Freeze the recordable part of ENTRIES before handing off playback.
+Adapters may echo the full request.  Give CALLBACK the original voice
+settings and public sample text even if the draft has since changed."
+  (let ((snapshots (tts--dispatch-copy-data entries #'emacsvox-aural--history-value)))
+    (lambda (result)
+      (setq result (copy-tree result))
+      (cl-loop for item in (plist-get result :results) for entry in snapshots do
+               (plist-put item :request-snapshot entry))
+      (when callback (funcall callback result)))))
 
 (defun tts-preview-voices (entries callback)
   "Preview normalized ENTRIES and call CALLBACK with one terminal result."
@@ -565,10 +610,7 @@ Resolve the source before entering a scratch buffer or asynchronous adapter."
   (let ((prepared (if tts--emoji-preview-prepared (copy-tree entries)
                     (tts--emoji-preview-entries entries))))
     (funcall tts-voice-preview-function (tts--emoji-preview-wire-entries prepared)
-             (lambda (result)
-               (cl-loop for item in (plist-get result :results) for entry in prepared do
-                        (plist-put item :request-snapshot (copy-tree entry)))
-               (when callback (funcall callback result))))))
+             (tts--preview-result-callback prepared callback))))
 
 (cl-defun tts-preview-voice
     (text selector &key acss rate-offset effects language callback)

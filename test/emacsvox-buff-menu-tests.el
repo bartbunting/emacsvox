@@ -230,38 +230,13 @@
     (should (eq ems--interactive-fn-name 'other-command))))
 
 (ert-deftest emacsvox-buff-menu-quit-feedback-is-mode-scoped ()
-  "Interactive quit feedback is limited to Buffer Menu origins."
-  (let ((ems--interactive-fn-name 'quit-window)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'mode-line events))))
-      (with-temp-buffer
-        (setq major-mode 'Buffer-menu-mode)
-        (should
-         (eq
-          'quit
-          (emacsvox--advice-buffer-menu-quit-window-around
-           (lambda ()
-             (setq calls (1+ calls))
-             'quit)))))
-      (setq ems--interactive-fn-name 'quit-window)
-      (with-temp-buffer
-        (should
-         (eq
-          'quit
-          (emacsvox--advice-buffer-menu-quit-window-around
-           (lambda ()
-             (setq calls (1+ calls))
-             'quit))))))
-    (should (eq ems--interactive-fn-name 'quit-window))
-    (should (= calls 2))
-    (should
-     (equal
-      (nreverse events)
-      '((icon close-object) mode-line)))))
+  "Check a real dismissal and leave other modes' quit feedback intact."
+  (emacsvox-test--check-window-quit 'Buffer-menu-mode)
+  (with-temp-buffer
+    (let ((ems--interactive-fn-name 'quit-window))
+      (should (eq 'result (emacsvox--advice-buffer-menu-quit-window-around
+                           #'identity 'result)))
+      (should (eq ems--interactive-fn-name 'quit-window)))))
 
 (ert-deftest emacsvox-buff-menu-row-reports-independent-target-states ()
   "Read-only buffers can still have unsaved changes."
@@ -291,6 +266,8 @@
                                      (plist-get args :compatibility-actions))
                              (when (memq 'modified states) '(modified-object)))))))))))
 
+(defvar tts-default-voice)
+
 (ert-deftest emacsvox-buff-menu-graphical-help-quit-announces-destination ()
   "With both buffer lists loaded, q closes one view and reads the destination."
   (skip-unless (display-graphic-p))
@@ -301,6 +278,7 @@
          (file (expand-file-name "Example.txt" directory))
          (plain (generate-new-buffer "HelpDestination"))
          (tts-speaker-process (make-pipe-process :name "help-return" :noquery t))
+         (tts-default-voice 'neutral)
          (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
          (emacsvox-play-program nil) (emacsvox-speak-messages nil)
          (help-window-select t) (use-dialog-box nil)
@@ -355,10 +333,12 @@
           (switch-to-buffer target)
           (text-mode)
           (setq-local mode-name '("Fruit" " Salad")
+                      buffer-file-name (expand-file-name (buffer-name) temporary-file-directory)
                       header-line-format (list (propertize "Oranges" 'secret t)))
           (switch-to-buffer (setq menu (list-buffers-noselect nil (list target))))
           (goto-char (point-min))
           (should (search-forward "Test Oranges.md" nil t))
+          (should (search-forward "Test Oranges.md" (pos-eol) t))
           (should (eq (Buffer-menu-buffer t) target))
           (dolist (cmd '(emacsvox-list-buffers-speak-buffer-line
                          emacsvox-list-buffers-speak-name emacsvox-speak-line))

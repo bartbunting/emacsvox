@@ -35,6 +35,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 ;;;  Map Faces:
 
@@ -81,13 +82,11 @@
    clojure-view-style-guide)
  #'emacsvox-clojure--view-feedback)
 
-(defun emacsvox-clojure--movement-feedback ()
-  "Speak after logical Clojure movement."
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-line))
-(emacsvox-clojure--register-after-group
- '(clojure-forward-logical-sexp clojure-backward-logical-sexp)
- #'emacsvox-clojure--movement-feedback)
+(dolist (target '(clojure-forward-logical-sexp clojure-backward-logical-sexp))
+  (push (list target :around
+              (apply-partially #'emacsvox--code-movement-around
+                               'clojure target 'large-movement 'before))
+        emacsvox-clojure--advice))
 
 (defun emacsvox-clojure--align-feedback ()
   "Confirm alignment of a Clojure form."
@@ -124,9 +123,9 @@
 
 (defun emacsvox-clojure--collection-feedback ()
   "Speak the converted Clojure collection at point."
-  (let ((begin (point)))
-    (forward-sexp)
-    (tts-speak (buffer-substring begin (point)))))
+  (let ((start (point))
+        (end (save-excursion (forward-sexp) (point))))
+    (emacsvox-speak-region start end)))
 (emacsvox-clojure--register-after-group
  '(clojure-convert-collection-to-list
    clojure-convert-collection-to-map

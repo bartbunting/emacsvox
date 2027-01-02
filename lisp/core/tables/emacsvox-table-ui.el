@@ -97,8 +97,8 @@ Full List Of Keybindings:
   (set-buffer-modified-p nil)
   (setq buffer-undo-list  t)
   (setq buffer-read-only t)
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-mode-line))
+  (when (ems-interactive-p 'emacsvox-table-mode)
+    (emacsvox-speak--destination 'select-object)))
 
 (cl-loop
  for binding in
@@ -434,72 +434,128 @@ The echo area and filter output have their own visibility."
 
 (make-variable-buffer-local 'emacsvox-table-speak-row-filter)
 
-(defun emacsvox-table-handle-row-filter-token  (token)
-  "Handle a single token in an Emacsvox table row/column formatter."
-  (let ((value nil))
-    (cond
-     ((stringp token) (format "%s" token))
-     ((numberp token)
-      (setq value
-            (emacsvox-table-get-entry-with-headers
-             (emacsvox-table-current-row emacsvox-table) token))
-      (put-text-property
-       0 (length value)
-       'face 'bold  value)
-      value)
-     ((and (listp token) (numberp (cl-first token)) (numberp (cl-second token)))
-      (setq value
-            (emacsvox-table-get-entry-with-headers
-             (cl-first token) (cl-second token)))
-      (put-text-property 0 (length value) 'face 'bold value)
-      value)
-     ((and (symbolp (cl-first token)) (fboundp  (cl-first token)))
-      ;; applying a function:
-      (setq value
-            (funcall
-             (cl-first token) ;;; get args
-             (cond
-              ((and
-                (= 2 (length token)) (numberp (cl-second token)))
-               (emacsvox-table-get-entry-with-headers
-                (emacsvox-table-current-row emacsvox-table)
-                (cl-second token)))
-              ((and
-                (= 3 (length token))
-                (numberp (cl-second token))
-                (numberp (cl-third token)))
-               (emacsvox-table-get-entry-with-headers
-                (cl-second token) (cl-third token))))))
-      (put-text-property 0 (length value) 'face 'bold  value)
-      value)
-     (t  (format "%s" token)))))
+(defun emacsvox-table-ui--format-cell (formatter cell)
+  "Keep speech marks when FORMATTER changes CELL for a table filter."
+  (let ((text (condition-case nil
+                  (funcall formatter (copy-sequence cell))
+                (error (user-error "The table filter could not format this cell")))))
+    (unless (stringp text)
+      (user-error "A table filter must return text"))
+    (emacsvox-table-ui--protected-value text cell)))
 
-(defun emacsvox-table-speak-row-filtered  (&optional prefix)
-  "Speaks a table row after applying a specified row filter.
-Optional prefix arg prompts for a new filter."
+(defun emacsvox-table-ui--protected-value (text source)
+  "Restore marks on TEXT after formatting or reading SOURCE."
+  ;; A change of case can keep the original offsets.  An arbitrary
+  ;; rewrite can move or repeat a marked or muted part of the source.
+  (if (and (= (length text) (length source)) (string-equal-ignore-case text source))
+      (emacsvox-table-ui--transfer-value text (emacsvox--plain-yank-choice source))
+    (let ((safe (emacsvox--filter-kill 0 (length source) (lambda () text) source)))
+      (if (cl-some (lambda (span)
+                     (emacsvox-aural-voice-inaudible-p
+                      (plist-get (nth 2 span) 'personality)))
+                   (object-intervals source))
+          (propertize safe 'personality 'inaudible)
+        safe))))
+
+(defun emacsvox-table-ui--filter-token (token column-p)
+  "Return a label or one cell for TOKEN, using row indexes for COLUMN-P."
+  (if (stringp token) token
+    (let* ((formatter (and (consp token) (symbolp (car token))
+                           (functionp (car token)) (car token)))
+           (args (if formatter (cdr token) token))
+           (index (if (and formatter (consp args) (null (cdr args)))
+                      (car args) args))
+           (row (emacsvox-table-current-row emacsvox-table))
+           (column (emacsvox-table-current-column emacsvox-table)))
+      (cond
+       ((integerp index)
+        (if column-p (setq row index) (setq column index)))
+       ((and (proper-list-p index) (= (length index) 2)
+             (integerp (car index)) (integerp (cadr index)))
+        (setq row (car index) column (cadr index)))
+       (t (user-error "Use a label, an index or a pair of table coordinates")))
+      (let ((rows (emacsvox-table-num-rows emacsvox-table))
+            (columns (emacsvox-table-num-columns emacsvox-table)))
+        (unless (and (< -1 row rows) (< -1 column columns))
+          (user-error "Table coordinates must be within rows 0–%d and columns 0–%d"
+                      (1- rows) (1- columns))))
+      (let* ((cell (emacsvox-table-get-entry-with-headers row column))
+             (text (if formatter (emacsvox-table-ui--format-cell formatter cell) cell)))
+        (if (and column-p (not formatter)) text
+          (propertize text 'face 'bold))))))
+
+(defun emacsvox-table-handle-row-filter-token (token)
+  "Handle one TOKEN in a row filter."
+  (emacsvox-table-ui--filter-token token nil))
+
+(defvar emacsvox-replace--value-depth)
+
+(defun emacsvox-table-ui--filter-label (label literal)
+  "Restore each mark on LABEL from its LITERAL, including escaped quotes."
+  (let ((quoted (emacsvox--quoted-choice label)))
+    (emacsvox-table-ui--protected-value
+     label
+     (if (not (string-suffix-p quoted literal)) literal
+       (replace-regexp-in-string
+        "\\\\[\"\\\\]"
+        (lambda (pair)
+          (emacsvox-table-ui--protected-value (substring pair 1) pair))
+        (substring literal (- 1 (length quoted)) -1) t t)))))
+
+(defun emacsvox-table-ui--read-filter (prompt initial)
+  "Read one filter at PROMPT with quoted labels from INITIAL."
+  (let* ((default (if (and initial (proper-list-p initial))
+                      (concat "(" (mapconcat #'emacsvox--quoted-choice initial " ") ")")
+                    "("))
+         (emacsvox-replace--value-depth (1+ (minibuffer-depth)))
+         (input (read-string prompt default))
+         (parsed (condition-case nil (read-from-string input) (error nil)))
+         (tokens (car parsed)))
+    (unless (and parsed (proper-list-p tokens)
+                 (string-blank-p (substring input (cdr parsed))))
+      (user-error "Enter a list of table indexes and quoted labels"))
+    (if (not (object-intervals input)) tokens
+      ;; Use the reader's end positions.  Identical labels can have
+      ;; different voices or marks, and a comment can contain either.
+      (let ((offset (when (string-match (rx string-start (* space) "(") input)
+                      (match-end 0))))
+        (mapcar
+         (lambda (token)
+           (let ((start offset))
+             (setq offset (and start (ignore-errors (cdr (read-from-string input start)))))
+             (if (not (stringp token)) token
+               (if offset (emacsvox-table-ui--filter-label token (substring input start offset))
+                 (emacsvox-table-ui--protected-value token input)))))
+         tokens)))))
+
+(defun emacsvox-table-ui--filtered (column-p prefix)
+  "Read a filtered row or, for COLUMN-P, a column.  PREFIX edits the filter."
+  (let* ((key (emacsvox-table-ui-generate-key))
+         ;; Keep the original string keys for saved row filters.
+         (key (if column-p (vector 'column key) key))
+         (current (if column-p emacsvox-table-speak-column-filter
+                    emacsvox-table-speak-row-filter))
+         (edit (or prefix (not (and current (proper-list-p current)))))
+         (filter (if edit
+                     (emacsvox-table-ui--read-filter
+                      (if column-p "Specify column filter as a list: "
+                        "Specify row filter as a list: ")
+                      (or current (emacsvox-table-ui-filter-get key)))
+                   current))
+         (text (mapconcat (if column-p #'emacsvox-table-handle-column-filter-token
+                            #'emacsvox-table-handle-row-filter-token)
+                          filter " ")))
+    ;; A malformed filter must not replace the last working one.
+    (when edit
+      (if column-p (setq emacsvox-table-speak-column-filter filter)
+        (setq emacsvox-table-speak-row-filter filter))
+      (emacsvox-table-ui-filter-set key filter))
+    (message "%s" text)))
+
+(defun emacsvox-table-speak-row-filtered (&optional prefix)
+  "Read the filtered row.  With PREFIX, edit its filter first."
   (interactive "P")
-  
-  (and emacsvox-table-speak-row-filter
-       (push emacsvox-table-speak-row-filter minibuffer-default))
-  (unless (and  emacsvox-table-speak-row-filter
-                (listp emacsvox-table-speak-row-filter)
-                (not prefix))
-    (setq emacsvox-table-speak-row-filter
-          (read-minibuffer
-           "Specify row filter as a list: "
-           (format
-            "%s"
-            (or
-             (emacsvox-table-ui-filter-get (emacsvox-table-ui-generate-key))
-             "("))))
-    (emacsvox-table-ui-filter-set
-     (emacsvox-table-ui-generate-key)
-     emacsvox-table-speak-row-filter))
-  (message "%s"
-   (mapconcat
-    #'emacsvox-table-handle-row-filter-token
-    emacsvox-table-speak-row-filter
-    " ")))
+  (emacsvox-table-ui--filtered nil prefix))
 
 (defvar emacsvox-table-speak-column-filter nil
   "Template specifying how a column is filtered before it is spoken.")
@@ -507,53 +563,13 @@ Optional prefix arg prompts for a new filter."
 (make-variable-buffer-local 'emacsvox-table-speak-column-filter)
 
 (defun emacsvox-table-handle-column-filter-token (token)
-  "Handle token from column filter."
-  (let ((value nil))
-    (cond
-     ((stringp token) token)
-     ((numberp token)
-      (emacsvox-table-get-entry-with-headers
-       token
-       (emacsvox-table-current-column emacsvox-table)))
-     ((and (listp token)
-           (numberp (cl-first token))
-           (numberp (cl-second token)))
-      (emacsvox-table-get-entry-with-headers
-       (cl-first token) (cl-second token)))
-     ((and (symbolp (cl-first token)) (fboundp  (cl-first token)))
-      ;; applying a function:
-      (setq value
-            (funcall
-             (cl-first token) ;;; get args
-             (cond
-              ((and
-                (= 2 (length token)) (numberp (cl-second token)))
-               (emacsvox-table-get-entry-with-headers
-                (cl-second token)
-                (emacsvox-table-current-column emacsvox-table)))
-              ((and
-                (= 3 (length token))
-                (numberp (cl-second token))
-                (numberp (cl-third token)))
-               (emacsvox-table-get-entry-with-headers
-                (cl-second token) (cl-third token))))))
-      (put-text-property 0 (length value) 'face 'bold  value)
-      value)
-     (t  (format "%s" token)))))
-(defun emacsvox-table-speak-column-filtered  (&optional prefix)
-  "Speaks a table column after applying a specified column filter.
-Optional prefix arg prompts for a new filter."
+  "Handle one TOKEN in a column filter."
+  (emacsvox-table-ui--filter-token token t))
+
+(defun emacsvox-table-speak-column-filtered (&optional prefix)
+  "Read the filtered column.  With PREFIX, edit its filter first."
   (interactive "P")
-  (unless (and  emacsvox-table-speak-column-filter
-                (listp emacsvox-table-speak-column-filter)
-                (not prefix))
-    (setq emacsvox-table-speak-column-filter
-          (read-minibuffer "Specify column filter as a list: " "(")))
-  (message "%s"
-   (mapconcat
-    #'emacsvox-table-handle-column-filter-token
-    emacsvox-table-speak-column-filter
-    " ")))
+  (emacsvox-table-ui--filtered t prefix))
 
 ;;;   what to do when point moves
 
@@ -590,6 +606,32 @@ Optional prefix arg prompts for a new filter."
 (defvar-local emacsvox-table-ui--result nil
   "Source and character modification tick of this generated table.")
 
+(defvar-local emacsvox-table-ui--title nil
+  "Generated title with marks retained from the source.")
+
+(defun emacsvox-table-ui--prepare-title (name)
+  "Keep the source title's marks on NAME during table review."
+  (when emacsvox-table-ui--title
+    (if (not (equal emacsvox-table-ui--title name))
+        (setq emacsvox-table-ui--title nil)
+      (let* ((previous (car emacsvox-aural--protected-source-name))
+             (title (if (equal previous name)
+                        (emacsvox-table-ui--transfer-value emacsvox-table-ui--title previous)
+                      emacsvox-table-ui--title)))
+        (setq emacsvox-aural--protected-source-name
+              (cons title (substring-no-properties (emacsvox-aural--feedback-copy title))))))))
+
+(defun emacsvox-table-ui--remember-title (name)
+  "Retain marks on NAME, including when Emacs appended a unique suffix."
+  (when (and (object-intervals name) (string-prefix-p name (buffer-name)))
+    (setq emacsvox-table-ui--title
+          (concat (emacsvox--plain-yank-choice name) (substring (buffer-name) (length name))))
+    (add-function :after (local 'emacsvox-aural--prepare-source-name-function)
+                  #'emacsvox-table-ui--prepare-title)))
+
+(declare-function emacsvox-speak--destination "emacsvox-speak-status" (icon &optional all))
+(defvar emacsvox-speak-messages)
+
 (defun emacsvox-table-ui--display (table name source)
   "Display TABLE under NAME, reusing only an untouched result for SOURCE."
   (let* ((old (get-buffer name))
@@ -609,7 +651,11 @@ Optional prefix arg prompts for a new filter."
         (with-current-buffer buffer
           (setq emacsvox-table-ui--result
                 (cons source (buffer-chars-modified-tick)))
-          (set-buffer-modified-p nil))))))
+          (set-buffer-modified-p nil)
+          (emacsvox-table-ui--remember-title name)
+          (when (and (eq buffer (window-buffer)) (not (eq (car-safe source) 'sorted)))
+            (emacsvox-speak--destination
+             (if (memq (car-safe source) '(csv grid)) 'open-object 'select-object))))))))
 
 (defun emacsvox-table-prepare-table-buffer (table buffer)
   "Prepare tabular data."
@@ -659,7 +705,8 @@ Optional prefix arg prompts for a new filter."
   (emacsvox-table-goto-cell emacsvox-table 0 0)
   (emacsvox-table-synchronize-display)
   (setq truncate-lines t)
-  (message "Use Emacsvox Table UI to browse this table."))
+  (let ((emacsvox-speak-messages nil))
+    (message "Use Emacsvox Table UI to browse this table.")))
 
 ;;;###autoload
 (defun emacsvox-table-find-file (filename)
@@ -813,35 +860,42 @@ The source buffer is preserved."
                   (emacsvox-table-make-table
                    (emacsvox-table-ui--csv-records)))))
     (emacsvox-table-ui--display
-     table (format "*%s-table*" (buffer-name source))
-     (cons 'csv (or (buffer-file-name source) source)))
-    (emacsvox-icon 'open-object)))
+     table (format "*%s-table*" (emacsvox-aural--spoken-buffer-name source))
+     (cons 'csv (or (buffer-file-name source) source)))))
 
-(defun emacsvox-table-render-csv-url  (_status result-buffer)
-  "Render the result of asynchronously retrieving CSV data from url."
-  (let ((inhibit-read-only t)
-        (data-buffer (current-buffer))
-        (coding-system-for-read 'utf-8)
-        (coding-system-for-write 'utf-8))
-    (with-current-buffer data-buffer
-      (goto-char (point-min))
-      (search-forward "\n\n")
-      (delete-region (point-min) (point))
-      (decode-coding-region (point-min) (point-max) 'utf-8)
-      (emacsvox-table-view-csv-buffer)
-      (rename-buffer result-buffer 'unique)
-      (emacsvox-speak-mode-line)
-      (emacsvox-icon 'open-object))))
+(defvar url-http-response-status)
+(defvar url-http-end-of-headers)
+
+(defun emacsvox-table-render-csv-url (status result-buffer)
+  "Check retrieval STATUS and display the CSV body in RESULT-BUFFER."
+  (if (or (plist-get status :error)
+          (and (numberp (bound-and-true-p url-http-response-status))
+               (>= url-http-response-status 400)))
+      (message "Could not retrieve CSV data")
+    (let* ((body
+            (save-excursion
+              (goto-char (point-min))
+              (unless (or (eq (bound-and-true-p url-http-end-of-headers) 0)
+                          (re-search-forward "^\r?\n" nil t))
+                (user-error "No CSV response body"))
+              (emacsvox-table-ui--view-text (point) (point-max))))
+           (table
+            (with-temp-buffer
+              (let ((decoded (decode-coding-string body 'utf-8)))
+                (insert (if (object-intervals body)
+                            (emacsvox-table-ui--protected-value decoded body)
+                          decoded)))
+              (emacsvox-table-make-table (emacsvox-table-ui--csv-records)))))
+      (emacsvox-table-ui--display table result-buffer (cons 'csv (current-buffer))))))
 
 ;;;###autoload
-(defun emacsvox-table-view-csv-url  (url &optional buffer-name)
-  "Process a csv (comma separated values) data at  `URL'.
-The processed  data is  presented using emacsvox table navigation. "
-  (interactive "sURL:\nP")
-  (unless (or buffer-name (stringp buffer-name))
-    (setq buffer-name "CSV Data Table"))
-  
-  (url-retrieve url #'emacsvox-table-render-csv-url  (list buffer-name)))
+(defun emacsvox-table-view-csv-url (url &optional buffer-name)
+  "Browse CSV data from URL in BUFFER-NAME or a new CSV Data Table."
+  (interactive "sURL: ")
+  (url-retrieve url #'emacsvox-table-render-csv-url
+                (list (if (and (stringp buffer-name) (not (string-empty-p buffer-name)))
+                          buffer-name
+                        "CSV Data Table"))))
 
 ;;;  Processing a region of tabular data
 
@@ -1278,7 +1332,8 @@ Current buffer must be in emacsvox-table mode."
 Use the major  mode of this buffer to  decide what kind of table
 markup to use."
   (interactive)
-  
+  (unless emacsvox-table-clipboard
+    (user-error "The Emacsvox table clipboard is empty"))
   (let ((mode  major-mode)
         (markup nil)
         (table (emacsvox-table-elements emacsvox-table-clipboard))
@@ -1358,8 +1413,11 @@ markup to use."
           emacsvox-table-speak-column-filter column-filter)
     (setq-local emacsvox-table-reader-titles titles
                 emacsvox-table-reader-data-position data-position)
-    (emacsvox-table-goto 0 column)
-    (when (and header sorted) (call-interactively #'emacsvox-table-next-row))))
+    (emacsvox-table-goto-cell emacsvox-table (if (and header sorted) 1 0) column)
+    (emacsvox-table-synchronize-display)
+    (emacsvox-table-ui--submit
+     (emacsvox-table-reader--cell-speech (emacsvox-table-ui--snapshot))
+     'navigation 'cell 'large-movement)))
 
 ;;;   persistent store
 
@@ -1385,7 +1443,8 @@ future  use."
   (gethash key emacsvox-table-ui-filter-table))
 
 (defun emacsvox-table-ui-filter-load (file)
-  "Load saved filter settings."
+  "Load filter settings from FILE.
+Choose a file you trust.  This command loads it as Emacs Lisp."
   (interactive
    (list
     (read-file-name "Load filter settings  from file: "

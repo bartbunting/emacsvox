@@ -81,6 +81,7 @@
 (defvar emacsvox-speak-directory-settings)
 (defvar emacsvox-we-url-executor)
 (defvar emacsvox-we-xsl-filter)
+(defvar emacsvox-eww-post-hook)
 (defvar emacsvox-xslt)
 (defvar emacsvox-xslt-directory)
 (defvar eww-data)
@@ -1175,22 +1176,37 @@ Target location is generated from author and title."
 
   (expand-file-name emacsvox-bookshare-toc-xslt emacsvox-xslt-directory))
 (declare-function emacsvox-xslt-view-file "emacsvox-xslt" (style file))
+(declare-function emacsvox-eww--announce-page "emacsvox-eww" (icon &optional untitled))
+
+(defun emacsvox-bookshare--xml-file (directory)
+  "Find the XML document in an unpacked Bookshare DIRECTORY."
+  (or (cl-find-if #'file-regular-p (directory-files directory t "\\.xml\\'"))
+      (user-error "No Bookshare XML file in this directory")))
+
+(defun emacsvox-bookshare--show-toc (directory)
+  "Open the contents of DIRECTORY and attach its handler only to this page."
+  (require 'emacsvox-eww)
+  ;; Local previews render synchronously.  A failed conversion or other
+  ;; browser must leave the next EWW page and its reading actions alone.
+  (let ((emacsvox-eww-post-hook
+         (list (lambda ()
+                 (setq eww-data (plist-put eww-data :emacsvox-bookshare-toc t))
+                 (emacsvox-bookshare--restore-page)
+                 (emacsvox-eww--announce-page 'open-object)))))
+    (emacsvox-xslt-view-file
+     (emacsvox-bookshare-toc-xslt) (emacsvox-bookshare--xml-file directory))))
 
 (defun emacsvox-bookshare-view-at-point ()
   "View book at point.
 Make sure it's downloaded and unpacked first."
   (interactive)
-  (let* ((target (emacsvox-bookshare-get-target))
-         (directory (emacsvox-bookshare-get-directory))
-         (xsl (emacsvox-bookshare-xslt  directory)))
-    (unless (file-exists-p target)
-      (error "First download this content."))
-    (unless (file-exists-p directory)
-      (error "First unpack this content."))
-    (emacsvox-xslt-view-file
-     xsl
-     (cl-first
-      (directory-files directory 'full "\\.xml\\'")))))
+  (let ((target (emacsvox-bookshare-get-target))
+        (directory (emacsvox-bookshare-get-directory)))
+    (unless (and target (file-exists-p target))
+      (user-error "First download this content"))
+    (unless (and directory (file-directory-p directory))
+      (user-error "First unpack this content"))
+    (emacsvox-bookshare-view directory)))
 
 (defun emacsvox-bookshare-url-executor (url)
   "Custom URL executor for use in Bookshare TOC."
@@ -1207,55 +1223,53 @@ Make sure it's downloaded and unpacked first."
 Make sure it's downloaded and unpacked first."
   (interactive)
   (let ((target (emacsvox-bookshare-get-target))
-        (directory (emacsvox-bookshare-get-directory))
-        (xsl (emacsvox-bookshare-toc-xslt)))
+        (directory (emacsvox-bookshare-get-directory)))
     (cond
      ((null target) (call-interactively 'emacsvox-bookshare-toc))
-     (t
-      (unless (file-exists-p target)
-        (error "First download this content."))
-      (unless (file-exists-p directory)
-        (error "First unpack this content."))
-      (add-hook
-       'emacsvox-eww-post-hook
-       #'(lambda ()
-           
-           (setq-local emacsvox-we-url-executor #'emacsvox-bookshare-url-executor)
-           (emacsvox-speak-mode-line)
-           (emacsvox-icon 'open-object)))
-      (emacsvox-xslt-view-file
-       xsl
-       (shell-quote-argument
-        (cl-first
-         (directory-files directory 'full "\\.xml\\'"))))))))
+     ((not (file-exists-p target)) (user-error "First download this content"))
+     ((not (and directory (file-directory-p directory)))
+      (user-error "First unpack this content"))
+     (t (emacsvox-bookshare--show-toc directory)))))
 
 (defun emacsvox-bookshare-extract-xml (url)
   "Extract content referred to by link under point, and return an XML buffer."
   (interactive "sURL: ")
   
-  (let ((fields (split-string url "#"))
-        (id nil)
-        (url nil))
-    (unless (= (length fields) 2)
-      (error "No fragment identifier in this link."))
-    (require 'emacsvox-we)
-    (setq url (cl-first fields)
-          id (cl-second fields))
-    (emacsvox-xslt-url
-     emacsvox-we-xsl-filter
-     url
-     (emacsvox-xslt-params-from-xpath
-      (format "//*[@id=\"%s\"]" id) url))))
+  (let ((fields (split-string url "#")))
+    (unless (and (= (length fields) 2) (not (string-empty-p (cadr fields))))
+      (user-error "No fragment identifier in this link"))
+    (let ((document (car fields))
+          (id (decode-coding-string (url-unhex-string (cadr fields)) 'utf-8)))
+      (if (and (string-prefix-p "file:" document t) (string-suffix-p ".xml" document t))
+          (let ((emacsvox-xslt--termination-message "Section unavailable in this book"))
+            (emacsvox-xslt-xml-url
+             (emacsvox-xslt-get "dtb-page-range.xsl") document
+             (list (emacsvox-xslt--string-param "fragment" id)
+                   (emacsvox-xslt--string-param "base" document))))
+        (require 'emacsvox-we)
+        (emacsvox-xslt-url
+         emacsvox-we-xsl-filter document
+         (emacsvox-xslt-params-from-xpath
+          (format "//*[@id=%s]" (emacsvox-xslt--xpath-literal id)) document)
+         'no-comment)))))
+
+(declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
+(declare-function emacsvox-eww--read-first-window "emacsvox-eww")
+
+(defun emacsvox-bookshare--browse-extract (result)
+  "Read only the page opened for RESULT and release its source buffer."
+  (unwind-protect
+      (with-current-buffer result
+        (require 'emacsvox-eww)
+        (let ((browse-url-browser-function emacsvox-bookshare-browser-function))
+          (emacsvox-eww--browse-with-reader
+           (lambda () (emacsvox-eww--read-first-window)) nil t)))
+    (when (buffer-live-p result) (kill-buffer result))))
 
 (defun emacsvox-bookshare-extract-and-view (url)
   "Extract content referred to by link under point, and render via the browser."
   (interactive "sURL: ")
-  (let ((result (emacsvox-bookshare-extract-xml url))
-        (browse-url-browser-function emacsvox-bookshare-browser-function))
-    (save-current-buffer
-      (set-buffer result)
-      (emacsvox-eww-autospeak)
-      (browse-url-of-buffer))))
+  (emacsvox-bookshare--browse-extract (emacsvox-bookshare-extract-xml url)))
 
 (defun emacsvox-bookshare-view-page-range (url)
   "Play pages in specified page range from URL."
@@ -1264,18 +1278,14 @@ Make sure it's downloaded and unpacked first."
   (let* ((start (read-from-minibuffer "Start Page: "))
          (end (read-from-minibuffer "End Page: "))
          (result
-          (emacsvox-xslt-xml-url
-           (emacsvox-xslt-get "dtb-page-range.xsl")
-           (substring url 7)
-           (list
-            (cons "start" (format "'%s'" start))
-            (cons "end" (format "'%s'" end)))))
-         (browse-url-browser-function emacsvox-bookshare-browser-function))
-    (save-current-buffer
-      (set-buffer result)
-      (emacsvox-eww-autospeak)
-      (browse-url-of-buffer))
-    (kill-buffer result)))
+          (let ((emacsvox-xslt--termination-message
+                 "Page range unavailable. Enter two page numbers from this book in reading order"))
+            (emacsvox-xslt-xml-url
+             (emacsvox-xslt-get "dtb-page-range.xsl") url
+             (list (emacsvox-xslt--string-param "base" url)
+                   (emacsvox-xslt--string-param "start" start)
+                   (emacsvox-xslt--string-param "end" end))))))
+    (emacsvox-bookshare--browse-extract result)))
 
 (defun emacsvox-bookshare-view (directory)
   "View book in specified directory."
@@ -1289,11 +1299,8 @@ Make sure it's downloaded and unpacked first."
                              (dired-get-filename))
                            emacsvox-bookshare-directory))))
   
-  (let* ((xsl (emacsvox-bookshare-xslt directory)))
-    (emacsvox-xslt-view-file
-     xsl
-     (cl-first
-      (directory-files directory 'full "\\.xml\\'")))))
+  (emacsvox-xslt-view-file
+   (emacsvox-bookshare-xslt directory) (emacsvox-bookshare--xml-file directory)))
 
 (defun emacsvox-bookshare-toc (directory)
   "View TOC for book in specified directory."
@@ -1307,15 +1314,7 @@ Make sure it's downloaded and unpacked first."
                              (dired-get-filename))
                            emacsvox-bookshare-directory))))
   
-  (let* ((xsl (emacsvox-bookshare-toc-xslt)))
-    (add-hook
-     'emacsvox-eww-post-hook
-     #'(lambda ()
-         
-         (setq-local emacsvox-we-url-executor #'emacsvox-bookshare-url-executor)))
-    (emacsvox-xslt-view-file
-     xsl
-     (cl-first (directory-files directory 'full "\\.xml\\'")))))
+  (emacsvox-bookshare--show-toc directory))
 
 (defvar emacsvox-bookshare-html-to-text-command
   "lynx -dump -stdin"
@@ -1323,8 +1322,7 @@ Make sure it's downloaded and unpacked first."
 
 (defun emacsvox-bookshare--insert-html (directory)
   "Convert the DAISY book in DIRECTORY to HTML in an empty buffer."
-  (let ((file (car (directory-files directory t "\\.xml\\'"))))
-    (unless file (user-error "No Bookshare XML file in this directory"))
+  (let ((file (emacsvox-bookshare--xml-file directory)))
     (unless emacsvox-xslt (user-error "Bookshare requires xsltproc"))
     (unless (and (equal 0 (call-process emacsvox-xslt nil '(t nil) nil
                                         "--nonet" "--novalid"
@@ -1373,8 +1371,19 @@ Useful for fulltext search in a book."
 (defvar-local emacsvox-bookshare--previous-directory nil
   "Working directory before EWW visited a DAISY book.")
 
+(defvar-local emacsvox-bookshare--toc-active nil
+  "Non-nil if Bookshare set the link handler for this contents page.")
+
 (defun emacsvox-bookshare--restore-page (&rest _)
-  "Keep the DAISY directory with its page when navigating EWW history."
+  "Restore the DAISY directory or contents handler for this EWW page."
+  (cond
+   ((plist-get eww-data :emacsvox-bookshare-toc)
+    (setq-local emacsvox-we-url-executor #'emacsvox-bookshare-url-executor)
+    (setq emacsvox-bookshare--toc-active t))
+   (emacsvox-bookshare--toc-active
+    (when (eq emacsvox-we-url-executor #'emacsvox-bookshare-url-executor)
+      (setq emacsvox-we-url-executor nil))
+    (setq emacsvox-bookshare--toc-active nil)))
   (let ((book (plist-get eww-data :emacsvox-bookshare)))
     (cond
      (book
@@ -1413,7 +1422,6 @@ Useful for fulltext search in a book."
             ))))))
   (emacsvox-bookshare--open-eww directory nil))
 
-(declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
 (declare-function emacsvox-eww--read-mark "emacsvox-eww")
 
 (defun emacsvox-bookshare--open-eww (directory position)

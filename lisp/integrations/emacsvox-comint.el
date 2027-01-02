@@ -80,6 +80,8 @@ Interactive PREFIX arg means toggle  global default value. "
           (default-value 'emacsvox-comint-autospeak)))
    (t (make-local-variable 'emacsvox-comint-autospeak)
       (setq emacsvox-comint-autospeak (not emacsvox-comint-autospeak))))
+  (when (and (derived-mode-p 'comint-mode) (not emacsvox-comint-autospeak))
+    (emacsvox-comint--discard-interrupted-output))
   (when (called-interactively-p 'interactive)
     (emacsvox-comint--present-feedback
      (emacsvox-comint-facts
@@ -126,16 +128,42 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
 (defvar-local emacsvox-comint--pending-start nil
   "Marker at the start of unfinished output, even after process exit.")
 
+(defvar-local emacsvox-comint--pending-origin nil
+  "Speech connection that received the first part of the unfinished line.")
+
+(defvar-local emacsvox-comint--question-timer nil
+  "Timer waiting for more output after a possible Shell question.")
+
+(defun emacsvox-comint--cancel-question ()
+  "Cancel a delayed question without losing the rest of the line."
+  (when emacsvox-comint--question-timer
+    (cancel-timer emacsvox-comint--question-timer)
+    (setq emacsvox-comint--question-timer nil)
+    (remove-hook 'pre-command-hook #'emacsvox-comint--discard-interrupted-output t)))
+
 (defconst emacsvox-comint--pending-string-limit 8192
   "Maximum unfinished characters assembled with string concatenation.")
 
 (defun emacsvox-comint--clear-pending-output ()
   "Discard pending text and release its owned accumulator."
+  (emacsvox-comint--cancel-question)
   (let ((buffer emacsvox-comint--pending-buffer))
     (setq emacsvox-comint--pending-output ""
           emacsvox-comint--pending-buffer nil
-          emacsvox-comint--pending-start nil)
+          emacsvox-comint--pending-start nil
+          emacsvox-comint--pending-origin nil)
     (when (buffer-live-p buffer) (kill-buffer buffer))))
+
+(defun emacsvox-comint--pending-size ()
+  "Count the pending characters without copying the accumulator."
+  (if (buffer-live-p emacsvox-comint--pending-buffer)
+      (buffer-size emacsvox-comint--pending-buffer)
+    (length emacsvox-comint--pending-output)))
+
+(defun emacsvox-comint--pending-clipped-p ()
+  "Whether any part of the pending line is outside the accessible buffer."
+  (when-let* ((start emacsvox-comint--pending-start))
+    (not (<= (point-min) start (+ start (emacsvox-comint--pending-size)) (point-max)))))
 
 (defun emacsvox-comint--pending-output-text ()
   "Materialize pending output only when it needs to be delivered or inspected."
@@ -155,6 +183,12 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
 
 (defvar-local emacsvox-comint--prompt-awaiting-padding nil
   "Non-nil when a just-recognized prompt may receive trailing whitespace.")
+
+(defun emacsvox-comint--discard-interrupted-output ()
+  "Forget an incomplete line and any prompt feedback waiting for it."
+  (emacsvox-comint--clear-pending-output)
+  (setq emacsvox-comint--prompt-awaiting-padding nil
+        emacsvox-comint--read-next-prompt nil))
 
 ;;; Semantic aural presentation:
 
@@ -270,6 +304,9 @@ Interactive PREFIX toggles the global default and applies it locally."
               (default-value 'emacsvox-comint-output-monitor)))
     (setq emacsvox-comint-output-monitor
           (not emacsvox-comint-output-monitor)))
+  ;; The foreground line is still audible when only monitoring changes.
+  (when (and (derived-mode-p 'comint-mode) (not (emacsvox-comint--automatic-feedback-p)))
+    (emacsvox-comint--discard-interrupted-output))
   (when
       (and
        (boundp 'tts-speaker-process)
@@ -357,7 +394,10 @@ Return output and prompt strings, retaining an unfinished tail privately."
     (setq emacsvox-comint--pending-output "")
     (with-current-buffer buffer
       (set-syntax-table syntax)
+      ;; Comint can mark any unfinished output as a read-only prompt.
+      ;; Only the private copy needs to be editable when the line ends.
       (let ((case-fold-search fold-search)
+            (inhibit-read-only t)
             (inhibit-modification-hooks t))
         (goto-char (point-max))
         (insert prefix)
@@ -458,6 +498,7 @@ accumulator until a line/prompt boundary or final flush."
 
 (declare-function emacsvox-frame-speech-endpoint "emacsvox-frame-speech" (&optional frame))
 (declare-function emacsvox-frame-speech--origin "emacsvox-frame-speech" ())
+(declare-function emacsvox-frame-speech-call "emacsvox-frame-speech" (endpoint function &rest args))
 (declare-function emacsvox-frame-speech--with-origin "emacsvox-frame-speech"
                   (owner function &rest args))
 
@@ -490,6 +531,8 @@ the corresponding output is still in the buffer."
                            ((emacsvox-aural--marked-at-p pos) t))))
           (when mask
             (put-text-property from to 'emacsvox-aural--password-source mask text))
+          (when (emacsvox-aural-voice-inaudible-p (get-char-property pos 'personality))
+            (put-text-property from to 'personality 'inaudible text))
           (cond
            ((invisible-p pos)
             (put-text-property from to hidden t text))
@@ -501,14 +544,113 @@ the corresponding output is still in the buffer."
       (setq text (emacsvox-aural--mask-passwords text nil t))))
   text)
 
+(defun emacsvox-comint--at-origin (origin function &rest args)
+  "Present through ORIGIN, discarding a callback if the connection expired."
+  (if (and origin (featurep 'emacsvox-frame-speech))
+      (apply #'emacsvox-frame-speech-call origin function args)
+    (apply function args)))
+
+(defun emacsvox-comint--read-output (text &optional origin)
+  "Read nonblank TEXT through the connection where it began."
+  (unless (string-blank-p text)
+    (emacsvox-comint--at-origin
+     origin #'emacsvox-comint--submit text
+     (emacsvox-comint-facts 'command-output 'command-output-received) 'continuous)))
+
+(defvar-local emacsvox-comint--prompt-directory-width nil
+  "Length of the directory name at the start of the last Shell prompt.")
+
+(defun emacsvox-comint--earlier-prompt-prefix (prefix prompt)
+  "Check PREFIX before PROMPT when autospeak discarded a partial write."
+  (when-let* ((process (get-buffer-process (current-buffer)))
+              (mark (marker-position (process-mark process)))
+              (end (- mark (length prompt)))
+              (start (- end (length prefix)))
+              ((<= (point-min) start mark (point-max)))
+              ((equal (concat prefix prompt) (buffer-substring-no-properties start mark))))
+    (emacsvox-aural-source-substring start end)))
+
+(defun emacsvox-comint--track-shell-directory (partition known)
+  "Update the directory at a Shell prompt and correct PARTITION if needed.
+When the new name ends with the old one, matching the KNOWN prompt can
+leave the beginning of the new name in the output.  Use the actual text
+from the process so that marks and voices survive."
+  (when-let* ((prompt (plist-get partition :prompt))
+              ((derived-mode-p 'shell-mode)))
+    (when (bound-and-true-p dirtrack-procfs-mode)
+      (emacsvox-shell-dirtrack-procfs))
+    (let* ((name (file-name-nondirectory (directory-file-name default-directory)))
+           (width emacsvox-comint--prompt-directory-width)
+           (output (plist-get partition :output)))
+      (when-let* ((extra (and width (- (length name) width)))
+                  ((and (> extra 0) (equal prompt known)))
+                  ((string-prefix-p (substring name extra) prompt))
+                  (expected (substring name 0 extra))
+                  (prefix (cond ((string-suffix-p expected output)
+                                 (substring output (- extra)))
+                                ((< (length output) extra)
+                                 (emacsvox-comint--earlier-prompt-prefix expected prompt)))))
+        (setq prompt (concat prefix prompt)
+              emacsvox-comint--last-prompt (emacsvox-comint--prompt-copy prompt))
+        (setf (plist-get partition :prompt) prompt
+              (plist-get partition :output)
+              (if (< (length output) extra) "" (substring output 0 (- extra)))))
+      (setq emacsvox-comint--prompt-directory-width
+            (and (not (string-empty-p name))
+                 (string-prefix-p name prompt)
+                 (string-match-p (rx string-start (any " #$%>:"))
+                                 (substring prompt (length name)))
+                 (length name)))))
+  partition)
+
+(defun emacsvox-comint--wait-for-question ()
+  "Read a likely Shell question once after a short pause in output."
+  (when-let* ((start emacsvox-comint--pending-start)
+              ((derived-mode-p 'shell-mode))
+              (buffer (current-buffer))
+              (process (get-buffer-process buffer))
+              (end (marker-position (process-mark process)))
+              ((<= (point-min) start end (point-max)))
+              ((= (+ start (emacsvox-comint--pending-size)) end))
+              ((save-excursion
+                 (goto-char end)
+                 (skip-chars-backward " \t" start)
+                 (and (> (point) start) (memq (char-before) '(?: ??))))))
+    (let ((tick (buffer-chars-modified-tick)) timer)
+      (setq timer
+            (run-at-time
+             0.2 nil
+             (lambda ()
+               (when (buffer-live-p buffer)
+                 (with-current-buffer buffer
+                   (when (eq timer emacsvox-comint--question-timer)
+                     (if (and (process-live-p process)
+                              (eq process (get-buffer-process buffer))
+                              (= end (process-mark process))
+                              (= tick (buffer-chars-modified-tick)))
+                         (emacsvox-comint--flush-pending-output)
+                       (emacsvox-comint--discard-interrupted-output)))))))
+            emacsvox-comint--question-timer timer)
+      (add-hook 'pre-command-hook #'emacsvox-comint--discard-interrupted-output nil t)
+      (add-hook 'kill-buffer-hook #'emacsvox-comint--clear-pending-output nil t)
+      (add-hook 'change-major-mode-hook #'emacsvox-comint--clear-pending-output nil t))))
+
 (defun emacsvox-comint--present-process-output (text raw-output &optional start)
   "Present normalized inserted TEXT corresponding to RAW-OUTPUT.
 START marks the new chunk in the process buffer.  Check earlier chunks
 only when a complete line or prompt is ready.  Carriage-return chunks
 replace pending progress output."
+  (emacsvox-comint--cancel-question)
   (let* ((replace (string-prefix-p "\r" raw-output))
          (begin (and start (not replace) emacsvox-comint--pending-start))
-         (partition (emacsvox-comint--partition-output text replace))
+         (origin (or (and (featurep 'emacsvox-frame-speech)
+                          (emacsvox-frame-speech--origin))
+                     'desktop))
+         (previous (and (not replace) emacsvox-comint--pending-origin))
+         (prefix-size (and previous (emacsvox-comint--pending-size)))
+         (known emacsvox-comint--last-prompt)
+         (partition (emacsvox-comint--track-shell-directory
+                     (emacsvox-comint--partition-output text replace) known))
          (output (plist-get partition :output))
          (prompt (plist-get partition :prompt))
          (present-p (emacsvox-comint--automatic-feedback-p))
@@ -517,13 +659,15 @@ replace pending progress output."
     ;; A command's output and the next prompt can arrive in separate chunks.
     (when (or prompt has-output (not present-p))
       (setq emacsvox-comint--read-next-prompt nil))
-    (setq emacsvox-comint--pending-start
-          (when (and start
-                     (or (buffer-live-p emacsvox-comint--pending-buffer)
-                         (not (string-empty-p emacsvox-comint--pending-output))))
-            (if (zerop (length output))
-                (or begin (copy-marker start))
-              (copy-marker (+ (or begin start) (length output))))))
+    (let ((pending (or (buffer-live-p emacsvox-comint--pending-buffer)
+                       (not (string-empty-p emacsvox-comint--pending-output)))))
+      (setq emacsvox-comint--pending-origin
+            (and pending (or (and (zerop (length output)) previous) origin))
+            emacsvox-comint--pending-start
+            (when (and start pending)
+              (if (zerop (length output))
+                  (or begin (copy-marker start))
+                (copy-marker (+ (or begin start) (length output)))))))
     (when begin
       (when output
         (setq output (emacsvox-comint--check-pending-masks output begin start)))
@@ -531,46 +675,38 @@ replace pending progress output."
         (setq prompt (emacsvox-comint--check-pending-masks
                       prompt (+ begin (length output)) start)
               emacsvox-comint--last-prompt (emacsvox-comint--prompt-copy prompt))))
-    (when
-        (and
-         prompt
-         (derived-mode-p 'shell-mode)
-         (bound-and-true-p dirtrack-procfs-mode))
-      (emacsvox-shell-dirtrack-procfs))
     (if (not present-p)
         ;; Never announce output later merely because autospeak or monitoring
         ;; was enabled after it arrived.
         (emacsvox-comint--clear-pending-output)
       (when has-output
-        (emacsvox-comint--submit
-         output
-         (emacsvox-comint-facts
-          'command-output 'command-output-received)
-         'continuous))
+        ;; Only the first line can have started on an earlier connection.
+        (if-let* ((newline (and previous (not (eq previous origin))
+                                (string-search "\n" output))))
+            (progn
+              (emacsvox-comint--read-output (substring output 0 (1+ newline)) previous)
+              (emacsvox-comint--read-output (substring output (1+ newline))))
+          (emacsvox-comint--read-output output previous)))
+      (emacsvox-comint--wait-for-question)
       (when prompt
-        (let ((facts (emacsvox-comint-facts 'command-prompt 'command-prompt-ready)))
-          (if read-prompt
-              (emacsvox-comint--submit prompt facts 'notification 'item)
-            (emacsvox-comint--present-feedback facts 'notification 'item #'ignore)))))))
+        (emacsvox-comint--at-origin
+         (and previous (< (length output) prefix-size) previous)
+         (lambda ()
+           (let ((facts (emacsvox-comint-facts 'command-prompt 'command-prompt-ready)))
+             (if read-prompt
+                 (emacsvox-comint--submit prompt facts 'notification 'item)
+               (emacsvox-comint--present-feedback facts 'notification 'item #'ignore)))))))))
 
 (defun emacsvox-comint--flush-pending-output ()
   "Present and clear any final non-newline process output."
-  (let ((output (emacsvox-comint--check-pending-masks
-                 (emacsvox-comint--pending-output-text)
-                 emacsvox-comint--pending-start (point-max))))
-    (emacsvox-comint--clear-pending-output)
-    (setq emacsvox-comint--prompt-awaiting-padding nil
-          emacsvox-comint--read-next-prompt nil)
-    (when
-        (and
-         (emacsvox-comint--automatic-feedback-p)
-         output
-         (not (string-empty-p (string-trim output))))
-      (emacsvox-comint--submit
-       output
-       (emacsvox-comint-facts
-        'command-output 'command-output-received)
-       'continuous))))
+  (let ((origin emacsvox-comint--pending-origin)
+        (output (unless (emacsvox-comint--pending-clipped-p)
+                  (emacsvox-comint--check-pending-masks
+                   (emacsvox-comint--pending-output-text)
+                   emacsvox-comint--pending-start (point-max)))))
+    (emacsvox-comint--discard-interrupted-output)
+    (when (and output (emacsvox-comint--automatic-feedback-p))
+      (emacsvox-comint--read-output output origin))))
 
 (defun emacsvox-comint--process-terminal-p (process)
   "Return non-nil when PROCESS has reached a terminal status."
@@ -638,7 +774,12 @@ replace pending progress output."
     (with-current-buffer buffer
       (let ((beginning (marker-position start))
             (end (marker-position process-mark)))
-        (when (<= beginning end)
+        ;; Comint widens for insertion.  A missed write or a clipped
+        ;; prefix leaves no reliable way to check the whole line's marks.
+        (if (not (<= (point-min) beginning end (point-max)))
+            (progn (emacsvox-comint--discard-interrupted-output) nil)
+          (when (emacsvox-comint--pending-clipped-p)
+            (emacsvox-comint--discard-interrupted-output))
           (emacsvox-aural-source-substring beginning end))))))
 
 ;;;###autoload
@@ -766,44 +907,84 @@ the flush notice out of automatic speech."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
-(defun emacsvox--advice-comint-clear-buffer-after (&rest _)
-  "Cue and speak after interactively clearing a Comint buffer."
-  (when (ems-interactive-p 'comint-clear-buffer)
-    (emacsvox-comint--present-line-feedback
-     (emacsvox-comint-facts
-      'command-interaction 'object-changed 'clear-buffer)
-     'state-change 'delete-object 'before)))
+(defun emacsvox--advice-comint-clear-buffer-around (original &rest args)
+  "Confirm a clear only when ORIGINAL removes text with ARGS."
+  (let ((size (buffer-size)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p 'comint-clear-buffer) (< (buffer-size) size))
+        (emacsvox-comint--present-line-feedback
+         (emacsvox-comint-facts 'command-interaction 'object-changed 'clear-buffer)
+         'state-change 'delete-object 'before)))))
 
 (advice-add
- 'comint-clear-buffer :after
- #'emacsvox--advice-comint-clear-buffer-after
+ 'comint-clear-buffer :around
+ #'emacsvox--advice-comint-clear-buffer-around
  '((name . emacsvox)))
+
+(defvar emacsvox-comint--expanding nil
+  "While inserting a magic space, either pending or expanded.")
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-word-echo)
+(defvar emacsvox-character-echo)
+(declare-function emacsvox--announce-new-message "emacsvox-advice-messages" (text))
+
+(defun emacsvox-comint--expansion-feedback (original arguments space)
+  "Call ORIGINAL with ARGUMENTS and read an expanded input once.
+When SPACE is non-nil, Comint inserts spaces after the expansion.
+Leave ordinary spaces to the normal typing echo."
+  (let* ((emacsvox-comint--expanding (and space 'pending))
+         (emacsvox-word-echo emacsvox-word-echo)
+         (emacsvox-character-echo emacsvox-character-echo)
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         failure
+         (emacsvox--message-presenter
+          (lambda (args text)
+            (cond
+             ((and (stringp (car args)) (string-prefix-p "History item:" (car args))) t)
+             ((member (car args) '("Not found" "Absolute reference cannot be expanded"
+                                   "Relative reference exceeds input history size"))
+              (setq failure text)
+              (when (and space emacsvox-speak-messages (not inhibit-message))
+                (setq emacsvox-word-echo nil emacsvox-character-echo nil))
+              t)
+             (outer (funcall outer args text)))))
+         (result (apply original arguments)))
+    (cond
+     (failure
+      (when (and emacsvox-speak-messages (not inhibit-message))
+        (emacsvox--announce-new-message failure)))
+     ((if space (eq emacsvox-comint--expanding 'expanded) result)
+      (emacsvox-comint--present-feedback
+       (emacsvox-comint-facts
+        'command-input 'object-changed 'completion
+        '(:command-input-origin completion))
+       'edit 'complete #'emacsvox-speak-region
+       (comint-line-beginning-position) (point))))
+    result))
+
+(defun emacsvox-comint--expand-history (original &rest arguments)
+  "Use the result of ORIGINAL with ARGUMENTS even on equal-length edits."
+  (cond
+   ((eq emacsvox-comint--expanding 'pending)
+    (let ((result (apply original arguments)))
+      (when result
+        ;; Suppress typing echo for the space after the expanded input.
+        (setq emacsvox-comint--expanding 'expanded
+              emacsvox-word-echo nil emacsvox-character-echo nil))
+      result))
+   ((ems-interactive-p 'comint-replace-by-expanded-history)
+    (emacsvox-comint--expansion-feedback original arguments nil))
+   (t (apply original arguments))))
+
+(advice-add 'comint-replace-by-expanded-history :around
+            #'emacsvox-comint--expand-history '((name . emacsvox)))
 
 (defun emacsvox--advice-comint-magic-space-around
     (original argument)
   "Call ORIGINAL once with ARGUMENT, then speak its interactive result."
-  (let ((interactive-p (ems-interactive-p 'comint-magic-space)))
-    (if (not interactive-p)
-        (funcall original argument)
-      (ems-with-messages-silenced
-       (let ((origin (point))
-             (count (or argument 1)))
-         (let ((result (funcall original argument)))
-           (if (= (point) (+ origin count))
-               (save-excursion
-                 (forward-word -1)
-                 (emacsvox-comint--call-with-aural-presentation
-                  (emacsvox-comint-facts
-                   'command-input 'object-changed 'completion
-                   '(:command-input-origin current))
-                  'edit #'emacsvox-speak-word))
-             (emacsvox-comint--present-feedback
-              (emacsvox-comint-facts
-               'command-input 'object-changed 'completion
-               '(:command-input-origin completion))
-              'edit 'complete #'emacsvox-speak-region
-              (comint-line-beginning-position) (point)))
-           result))))))
+  (if (ems-interactive-p 'comint-magic-space)
+      (emacsvox-comint--expansion-feedback original (list argument) t)
+    (funcall original argument)))
 
 (advice-add
  'comint-magic-space :around
@@ -947,25 +1128,48 @@ the flush notice out of automatic speech."
  #'emacsvox--advice-comint-accumulate-after
  '((name . emacsvox)))
 
-(cl-loop
- for target in
- '(shell-forward-command shell-backward-command)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive shell command movement."
-       (when (ems-interactive-p ',target)
-         (let ((emacsvox-show-point t))
-           (emacsvox-comint--present-line-feedback
-            (emacsvox-comint-facts
-             'command-input 'focus-entered 'command-navigation
-             '(:command-input-origin current))
-            'navigation 'item 'before))))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-comint--move-input (target original &rest args)
+  "Read TARGET's destination when ORIGINAL moves point with ARGS."
+  (let ((start (point)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p target) (/= start (point)))
+        (if (memq target '(comint-previous-prompt comint-next-prompt))
+            (emacsvox-comint--present-line-feedback
+             (emacsvox-comint-facts 'command-prompt 'focus-entered 'prompt-navigation)
+             'navigation 'item 'before (unless (eolp) 1))
+          (let ((emacsvox-show-point t)
+                (boundary (eq target 'comint-bol-or-process-mark)))
+            (emacsvox-comint--present-line-feedback
+             (emacsvox-comint-facts
+              'command-input 'focus-entered
+              (if boundary 'input-boundary 'command-navigation)
+              '(:command-input-origin current))
+             'navigation (if boundary 'select-object 'item) 'before)))))))
+
+(dolist (target '(shell-forward-command shell-backward-command
+                  comint-bol-or-process-mark comint-previous-prompt comint-next-prompt))
+  (advice-add target :around (apply-partially #'emacsvox-comint--move-input target)
+              '((name . emacsvox))))
+
+(defun emacsvox-comint--next-prompt-change ()
+  "Find a Shell prompt assignment in the accessible command.
+Leave point before the value and match group 1 on the variable.
+Skip quoted and escaped command separators in ordinary arguments."
+  (let ((case-fold-search nil))
+    (catch 'found
+      (while (re-search-forward
+              (rx (or (seq "\\" anything)
+                      (seq "'" (* (not "'")) (opt "'"))
+                      (seq "\"" (* (or (not (any "\"\\")) (seq "\\" anything))) (opt "\""))
+                      (seq (or bol ";" "&&" "||") (* blank)
+                           (opt (or "builtin" "command") (+ blank))
+                           (or (seq (opt (seq (or "export" "declare" "typeset") (+ blank)
+                                              (opt "-" (+ alpha) (+ blank))))
+                                    (group-n 1 (or "PS1" "PROMPT_COMMAND") (opt "+") "="))
+                               (seq "printf" (+ blank) "-v" (+ blank)
+                                    (group-n 1 (or "PS1" "PROMPT_COMMAND")) (+ blank))))))
+              nil t)
+        (when (match-beginning 1) (throw 'found t))))))
 
 (defun emacsvox-comint--repeated-prompt-p (prompt)
   "Check that PROMPT also preceded the command whose output will be cleared.
@@ -977,10 +1181,10 @@ A changed shell prompt can still end with the old prompt."
          (not (and (derived-mode-p 'shell-mode)
                    (save-match-data
                      (save-excursion
-                       (goto-char input)
-                       (re-search-forward
-                        "\\_<\\(?:PS1\\|PROMPT_COMMAND\\)\\+?="
-                        comint-last-input-end t))))))))
+                       (save-restriction
+                         (narrow-to-region input comint-last-input-end)
+                         (goto-char input)
+                         (emacsvox-comint--next-prompt-change)))))))))
 
 (defun emacsvox-comint--output-end (start &optional clearing)
   "Find the last output boundary at or after START, excluding a known prompt.
@@ -1057,29 +1261,17 @@ When CLEARING, keep an uncertain final line as Comint does."
  #'emacsvox--advice-comint-show-maximum-output-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-comint-bol-or-process-mark-after (&rest _)
-  "Cue and speak after moving to the Comint input boundary."
-  (when (ems-interactive-p 'comint-bol-or-process-mark)
-    (let ((emacsvox-show-point t))
-      (emacsvox-comint--present-line-feedback
-       (emacsvox-comint-facts
-        'command-input 'focus-entered 'input-boundary
-        '(:command-input-origin current))
-       'navigation 'select-object 'before))))
-
-(advice-add
- 'comint-bol-or-process-mark :after
- #'emacsvox--advice-comint-bol-or-process-mark-after
- '((name . emacsvox)))
-
 (defun emacsvox--advice-comint-copy-old-input-after (&rest _)
-  "Cue and speak input copied interactively from Comint history."
-  (when (ems-interactive-p 'comint-copy-old-input)
-    (emacsvox-comint--present-line-feedback
-     (emacsvox-comint-facts
-      'command-input 'object-changed 'copy-input
-      '(:command-input-origin copied))
-     'edit 'yank-object 'before)))
+  "Read only the input copied in front of the current draft."
+  (when-let* (((ems-interactive-p 'comint-copy-old-input))
+              (process (get-buffer-process (current-buffer)))
+              (start (marker-position (process-mark process)))
+              ((< start (point))))
+    (emacsvox-comint--submit
+     (emacsvox-aural-source-substring start (point))
+     (emacsvox-comint-facts 'command-input 'object-changed 'copy-input
+                            '(:command-input-origin copied))
+     'edit 'yank-object)))
 
 (advice-add
  'comint-copy-old-input :after
@@ -1171,33 +1363,18 @@ scrolling, completion metadata, and window configuration."
  '((name . emacsvox)))
 
 (defun emacsvox-comint--read-draft (reader)
-  "Keep explicit masks and voices on the draft returned by READER.
-Comint and Shell normally return plain text.  A custom reader can
-supply different text, so check the source before copying properties."
+  "Keep explicit speech properties on input returned by READER.
+A custom reader can supply different text.  Only copy marks from
+a matching source field."
   (let* ((start (save-match-data (comint-line-beginning-position)))
          (text (funcall reader))
-         (end (+ start (length text)))
-         (pos start) copy)
-    (when (and (stringp text) (<= (point-min) start end (point-max))
-               (equal text (buffer-substring-no-properties start end)))
-      (while (< pos end)
-        (let* ((next (next-char-property-change pos end))
-               (mask (emacsvox--kill-protection-at pos))
-               (voice (emacsvox--correction-voice pos next))
-               (from (- pos start)) (to (- next start)))
-          (when (memq mask '(t hidden))
-            (unless copy (setq copy (copy-sequence text)))
-            (put-text-property from to 'emacsvox-aural--password-source mask copy)
-            (emacsvox--overlay-nonsticky from to '(emacsvox-aural--password-source) copy))
-          (when voice
-            (unless copy (setq copy (copy-sequence text)))
-            (put-text-property from to 'personality voice copy)
-            (emacsvox--overlay-nonsticky from to '(personality) copy))
-          (setq pos next))))
-    (or copy text)))
+         (end (+ start (length text))))
+    (if (and (stringp text) (<= (point-min) start end (point-max)))
+        (emacsvox--protect-choice-text text start end)
+      text)))
 
 (defun emacsvox-comint--save-draft (original &rest args)
-  "Call ORIGINAL with ARGS, preserving speech marks on unfinished input."
+  "Call ORIGINAL with ARGS, preserving speech marks when Comint copies input."
   (let* ((reader comint-get-old-input)
          (comint-get-old-input
           (lambda ()
@@ -1205,11 +1382,19 @@ supply different text, so check the source before copying properties."
               (emacsvox-comint--read-draft reader)))))
     (apply original args)))
 
-;; History navigation and history Isearch each save the unfinished
-;; input.  Leave Comint's command submission and history file alone.
-(dolist (command '(comint-previous-matching-input comint-goto-input))
+;; History navigation and copying previous input use the same reader.
+(dolist (command '(comint-previous-matching-input comint-goto-input comint-copy-old-input))
   (advice-add command :around #'emacsvox-comint--save-draft
               '((name . emacsvox-comint-draft))))
+
+(defun emacsvox-comint--resubmit (original &rest args)
+  "Keep marks when ORIGINAL uses the old input reader for Return with ARGS."
+  (if (comint-after-pmark-p)
+      (apply original args)
+    (apply #'emacsvox-comint--save-draft original args)))
+
+(advice-add 'comint-send-input :around #'emacsvox-comint--resubmit
+            '((name . emacsvox-comint-draft)))
 
 (defun emacsvox-comint--history-facts ()
   "Describe the result of cycling through input or returning to the draft."
@@ -1232,22 +1417,27 @@ supply different text, so check the source before copying properties."
             (emacsvox-aural-source-substring
              (or (marker-position comint-accum-marker)
                  (process-mark (get-buffer-process (current-buffer))))
-             (point-max)))))
-    (emacsvox-aural-submit
-     (cond (missing "No previous history command")
-           (comint-input-ring-index input)
-           ((string-empty-p input) "Input restored")
-           (t (concat "Input restored\n" input)))
-     :module (emacsvox-comint--module) :occasion 'navigation
-     :facts (if missing
-                (emacsvox-comint-facts
-                 'command-interaction 'operation-failed 'history-navigation)
-              (emacsvox-comint--history-facts))
-     :compatibility-actions
-     (unless missing
-       (list (emacsvox-aural-compatibility-icon (if match 'select-object 'item) 'before)))
-     :delivery-policy 'replaceable :replacement-key 'comint-history
-     :interruption-policy 'lane)))
+             (point-max))))
+         (text (cond (missing "No previous history command")
+                     (comint-input-ring-index input)
+                     ((string-empty-p input) "Input restored")
+                     (t (concat "Input restored\n" input))))
+         (options
+          (list :module (emacsvox-comint--module) :occasion 'navigation
+                :facts (if missing
+                           (emacsvox-comint-facts
+                            'command-interaction 'operation-failed 'history-navigation)
+                         (emacsvox-comint--history-facts))
+                :compatibility-actions
+                (unless missing
+                  (list (emacsvox-aural-compatibility-icon
+                         (if match 'select-object 'item) 'before)))
+                :delivery-policy 'replaceable :replacement-key 'comint-history
+                :interruption-policy 'lane)))
+    ;; A regexp can select an empty ring entry while the draft is saved.
+    (if (string-empty-p text)
+        (apply #'emacsvox-aural-submit-actions options)
+      (apply #'emacsvox-aural-submit text options))))
 
 (defun emacsvox-comint--call-history (target original arguments)
   "Run ORIGINAL with ARGUMENTS and present the result of TARGET once."
@@ -1310,12 +1500,10 @@ Otherwise learn the next recognized prompt."
           (narrow-to-region comint-last-input-start comint-last-input-end)
           (goto-char (point-min))
           (let ((case-fold-search nil))
-            (when (looking-at
-                   (rx (* blank) (opt "export" (+ blank))
-                       (group (or "PS1" "PROMPT_COMMAND") (opt "+") "=")))
-              (goto-char (match-end 0))
-              (setq emacsvox-comint--last-prompt
-                    (and (equal (match-string 1) "PS1=")
+            (while (emacsvox-comint--next-prompt-change)
+              (setq emacsvox-comint--prompt-directory-width nil
+                    emacsvox-comint--last-prompt
+                    (and (member (match-string 1) '("PS1=" "PS1"))
                          (looking-at (rx (group (any "'\""))
                                          (group (* (not (any "'\"\\\n"))))
                                          (backref 1) (* blank) (or eol ";")))
@@ -1343,24 +1531,6 @@ Otherwise learn the next recognized prompt."
  'comint-send-input :after
  #'emacsvox--advice-comint-send-input-after
  '((name . emacsvox)))
-
-(cl-loop
- for target in '(comint-previous-prompt comint-next-prompt)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive movement between Comint prompts."
-       (when (ems-interactive-p ',target)
-         (emacsvox-comint--present-line-feedback
-          (emacsvox-comint-facts
-           'command-prompt 'focus-entered 'prompt-navigation)
-          'navigation 'item 'before
-          (unless (eolp) 1))))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
 
 (defun emacsvox--advice-comint-dynamic-list-input-ring-around (original)
   "Call ORIGINAL with an accessible nonblocking history presentation."

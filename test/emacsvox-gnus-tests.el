@@ -1536,5 +1536,90 @@
                           (should-not (string-search "\ns\n" wire open)))
                       (should (equal "" wire)))))))))))))
 
+(ert-deftest emacsvox-gnus-html-quotation-in-a-message-reply ()
+  "Message adds one depth to a quoted article, including indented HTML and links."
+  (skip-unless (libxml-available-p))
+  (require 'mm-decode)
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert "<p>Opening</p><blockquote>First<blockquote>Second "
+            "<a href='https://example.invalid'>Link</a>"
+            "</blockquote>Outer</blockquote><p>Ending</p>")
+    (let ((handle (mm-make-handle (current-buffer) '("text/html" (charset . "utf-8")) '8bit)))
+      (with-temp-buffer
+        (let ((gnus-article-buffer (current-buffer))
+              (gnus-article-current (cons "example" 1))
+              (inhibit-read-only t) (shr-use-fonts nil) (mm-html-inhibit-images t))
+          (gnus-article-mode)
+          (insert "From: Author <author@example.invalid>\nSubject: Replies\n\n")
+          (mm-shr handle)
+          (dolist (plain '(nil t))
+            (with-temp-buffer
+              (let ((message-auto-save-directory nil)) (message-mode))
+              (setq-local buffer-file-name nil message-kill-buffer-query nil
+                          message-reply-buffer gnus-article-buffer
+                          message-cite-function #'message-cite-original-without-signature
+                          message-citation-line-function nil message-yank-prefix "> ")
+              ;; The separator can be the first line of a draft.
+              (insert mail-header-separator "\n")
+              (message-yank-original plain)
+              (goto-char (point-min))
+              (pcase-dolist (`(,word ,level)
+                             '(("Opening" 0) ("First" 1) ("Second" 2)
+                               ("Link" 2) ("Outer" 1) ("Ending" 0)))
+                (search-forward word)
+                (let* ((expected (if plain (and (> level 0) level) (1+ level)))
+                       (word-start (- (point) (length word)))
+                       (text (emacsvox-aural-source-substring word-start (point))))
+                  (should (equal (plist-get (get-text-property
+                                             0 emacsvox-aural-facts-property text) :level)
+                                 expected))
+                  (unless plain
+                    (let ((line (emacsvox-aural-source-substring
+                                 (line-beginning-position) (point))))
+                      (should (equal (plist-get (get-text-property
+                                                 0 emacsvox-aural-facts-property line) :level)
+                                     expected)))))))))))))
+
+(ert-deftest emacsvox-gnus-gmail-search-keeps-quotes-and-backslashes ()
+  "Pass one quoted Gmail expression through the Gnus search parser."
+  (require 'gnus-search)
+  (let ((gnus-group-marked nil)
+        (emacsvox-speak-messages nil)
+        (engine (gnus-search-imap))
+        submitted)
+    (cl-letf (((symbol-function 'gnus-group-group-name) (lambda () "INBOX"))
+              ((symbol-function 'gnus-server-server-name) (lambda () nil))
+              ((symbol-function 'gnus-group-native-p) (lambda (_) t))
+              ((symbol-function 'gnus-group-server) (lambda (_) "nnimap:local"))
+              ((symbol-function 'gnus-group-read-ephemeral-group)
+               (lambda (_group _method _activate _quit _number _select params &rest _)
+                 (let* ((spec (alist-get 'nnselect-specs params))
+                        (args (alist-get 'nnselect-args spec))
+                        (query (gnus-search-prepare-query (alist-get 'search-query-spec args))))
+                   (setq submitted (gnus-search-make-query-string engine query))
+                   nil))))
+      (gm-nnir-group-make-gmail-group "subject:\"red pears\" filename:folder\\draft")
+      (should (equal submitted
+                     "X-GM-RAW \"subject:\\\"red pears\\\" filename:folder\\\\draft\""))
+      (gm-nnir-group-make-gmail-group "subject:fruit")
+      (should (equal submitted "X-GM-RAW \"subject:fruit\"")))))
+
+(ert-deftest emacsvox-gnus-gmail-search-rejects-incomplete-command-lines ()
+  "Reject a line break or null before selecting a group or submitting the query."
+  (let (submitted)
+    (cl-letf (((symbol-function 'gnus-group-group-name) (lambda () "INBOX"))
+              ((symbol-function 'gnus-group-read-ephemeral-search-group)
+               (lambda (&rest _) (setq submitted t))))
+      (dolist (separator '("\r" "\n" "\r\n" "\0"))
+        (let* ((query (concat "subject:PrivateName" separator "more"))
+               (err (should-error (funcall-interactively #'gm-nnir-group-make-gmail-group query)
+                                  :type 'user-error))
+               (notice (error-message-string err)))
+          (should (string-search "one line" notice))
+          (should (string-search "null" notice))
+          (should-not (string-search "PrivateName" notice))
+          (should-not submitted))))))
+
 (provide 'emacsvox-gnus-tests)
 ;;; emacsvox-gnus-tests.el ends here

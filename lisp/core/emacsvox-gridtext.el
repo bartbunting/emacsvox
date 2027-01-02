@@ -27,23 +27,12 @@
 
 ;;; Commentary:
 
-;; Emacsvox's table browsing mode allows one to
-;; efficiently access  content that is tabular in nature.
-;; That module also provides functions for inferring table
-;; structure where possible.
-;; Often, such structure is hard to infer automatically
-;; --but might be known to the user 
-;; e.g. treat columns 1 through 30 as one column of a table
-;; and so on.
-;; This module allows the user to specify a conceptual grid
-;; that is "overlaid" on the region of text to turn it into
-;; a table for tabular browsing. For now, elements of the
-;; grid are "one line" high --but that may change in the
-;; future if necessary. This module is useful for browsing
-;; structured text files and the output from programs that
-;; tabulate their output.
-;; It's also useful for handling multicolumn text.
-;; The "grid" is specified as a list of (start end) tuples..
+;; Use Gridtext to browse fixed-width text as a table.  Select the
+;; rows, then give the character positions of the separators.  Count
+;; from one on each line.  For example, (4 11) skips characters 4
+;; and 11 and creates three columns.  On a short line, the final
+;; value stays in its column and later cells are empty.
+
 ;;; Code:
 
 ;;  required modules
@@ -71,47 +60,33 @@ future  use."
       (format "%s:%s" (buffer-name) major-mode)))
 
 (defun emacsvox-gridtext-vector-region (start end grid)
-  "Returns a vector containing the text bounded by start and
-end   as specified by grid."
-  (let ((result-grid (make-vector (count-lines start end) nil))
-        (this-line nil)
-        (this-length 0)
-        (this-row nil)
-        (num-rows (count-lines start end))
-        (num-columns(1+  (length grid))))
-    (save-excursion
-      (save-restriction
-        (narrow-to-region start end)
-        (if (< start end)
-            (goto-char start)
-          (goto-char end))
-        (cl-loop
-         for i from 0 to (1- num-rows)
-         do
-         (setq this-line
-               (buffer-substring (line-beginning-position) (line-end-position)))
-         (setq this-length (length this-line))
-         (setq this-row (make-vector num-columns ""))
-         (cl-loop
-          for j from 0 to (1- (length grid))
-          do
-          (when (< (1- (nth j grid)) this-length)
-            ;; within bounds 
-            (aset  this-row j
-                   (substring
-                    this-line
-                    (if (= j 0) 
-                        0
-                      (nth  (1- j) grid))
-                    (1- (nth j grid))))))
-         (aset this-row (length grid)
-               (if (< (nth (1- (length grid)) grid) this-length)
-                   (substring this-line
-                              (nth (1- (length grid)) grid))
-                 ""))
-         (aset result-grid i this-row)
-         (forward-line 1))
-        result-grid))))
+  "Return the rows between START and END split at GRID separators.
+GRID lists character positions from one on each line.  Omit the
+separators and keep the remaining text of short rows in its column."
+  (unless (proper-list-p grid)
+    (user-error "Specify a list of separator positions such as (4 11)"))
+  (let ((previous 0))
+    (dolist (position grid)
+      (unless (and (integerp position) (> position previous))
+        (user-error "Use increasing positive separator positions such as (4 11)"))
+      (setq previous position)))
+  (save-excursion
+    (save-restriction
+      (narrow-to-region start end)
+      (goto-char (point-min))
+      (let ((columns (1+ (length grid))) rows)
+        (while (not (eobp))
+          (let* ((line (emacsvox-table-ui--view-text (point) (pos-eol)))
+                 (size (length line)) (from 0) (column 0)
+                 (row (make-vector columns "")))
+            (dolist (position grid)
+              (let ((to (min (1- position) size)))
+                (aset row column (substring line from to))
+                (setq from (min position size) column (1+ column))))
+            (aset row column (substring line from))
+            (push row rows))
+          (forward-line 1))
+        (vconcat (nreverse rows))))))
 
 ;;;   persistent store 
 
@@ -128,8 +103,10 @@ end   as specified by grid."
   
   (gethash key emacsvox-gridtext-table))
 
+;;;###autoload
 (defun emacsvox-gridtext-load (file)
-  "Load saved grid settings."
+  "Load grid settings from FILE.
+Choose a file you trust.  This command loads it as Emacs Lisp."
   (interactive
    (list
     (read-file-name "Load grid settings  from file: "
@@ -142,6 +119,7 @@ end   as specified by grid."
     (error (message "Error loading resources from %s "
                     file))))
 
+;;;###autoload
 (defun emacsvox-gridtext-save (file)
   "Save out grid settings."
   (interactive
@@ -153,28 +131,38 @@ end   as specified by grid."
 
 ;;;  interactive commands
 
+;;;###autoload
 (defun emacsvox-gridtext-apply (start end grid)
-  "Apply grid to region."
+  "Browse the region from START to END as a table using GRID.
+Enter separator positions in increasing order, counting characters
+from one on each line.  For example, (4 11) skips characters 4 and
+11 and creates three columns.  Use () for a single column."
   (interactive
-   (list
-    (point) (mark)
-    (read-minibuffer
-     "Specify grid as a list of tuples: "
-     (format "%s" (emacsvox-gridtext-get (emacsvox-gridtext-generate-key))))))
-  (let ((grid-table (emacsvox-table-make-table
-                     (emacsvox-gridtext-vector-region start end grid))))
-    (emacsvox-gridtext-set (emacsvox-gridtext-generate-key) grid)
-    (emacsvox-table-ui--display
-     grid-table (format "*%s-grid*" (buffer-name)) (cons 'grid (current-buffer)))))
+   (let ((grid (emacsvox-gridtext-get (emacsvox-gridtext-generate-key))))
+     (list (region-beginning) (region-end)
+           (read-minibuffer
+            "Separator positions, counting from 1, for example (4 11): "
+            (and grid (prin1-to-string grid))))))
+  (let* ((rows (emacsvox-gridtext-vector-region start end grid))
+         (source (current-buffer))
+         (key (emacsvox-gridtext-generate-key)))
+    (when (zerop (length rows)) (user-error "Select text to browse as a table"))
+    (prog1 (emacsvox-table-ui--display
+            (emacsvox-table-make-table rows)
+            (format "*%s-grid*" (emacsvox-aural--spoken-buffer-name)) (cons 'grid source))
+      (with-current-buffer source (emacsvox-gridtext-set key grid)))))
 
 ;;;   keymaps 
 (defvar emacsvox-gridtext-keymap nil
   "Prefix keymap used by gridtext.")
 ;;;###autoload
 (define-prefix-command  'emacsvox-gridtext 'emacsvox-gridtext-keymap)
+;;;###autoload
 (define-key emacsvox-gridtext-keymap "a" 'emacsvox-gridtext-apply)
+;;;###autoload
 (define-key emacsvox-gridtext-keymap "l"
             'emacsvox-gridtext-load)
+;;;###autoload
 (define-key emacsvox-gridtext-keymap "s" 'emacsvox-gridtext-save)
 
 (provide 'emacsvox-gridtext)

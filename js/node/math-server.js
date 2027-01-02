@@ -64,38 +64,47 @@ let handlers = {};
 
 // Add the various handlers:
 
+// A single move can yield several ACSS expressions, including an
+// empty prefix. Keep the label and its value in one Lisp form even
+// when the socket splits the reply between them.
+function writeSpeech(socket, speech) {
+  socket.write(speech.startsWith('(exp ') ? '(exp ' + speech + ')' : speech);
+}
+
 // Accept a LaTeX math expression:
 handlers.enter = function(expr, socket) {
     promise.then((mjx) => {
         let mml = mjx.tex2mml(expr, {display: true});
-        socket.write(sre.walk(mml));
+        writeSpeech(socket, sre.walk(mml));
     });
 };
 
 // Implement Handlers:
 handlers.up = function(expr, socket) {
-  socket.write(sre.move('UP'));
+  writeSpeech(socket, sre.move('UP'));
 };
 handlers.down = function(expr, socket) {
-  socket.write(sre.move('DOWN'));
+  writeSpeech(socket, sre.move('DOWN'));
 };
 handlers.left = function(expr, socket) {
-  socket.write(sre.move('LEFT'));
+  writeSpeech(socket, sre.move('LEFT'));
 };
 handlers.right = function(expr, socket) {
-  socket.write(sre.move('RIGHT'));
+  writeSpeech(socket, sre.move('RIGHT'));
 };
 handlers.repeat = function(expr, socket) {
-  socket.write(sre.move('TAB'));
+  writeSpeech(socket, sre.move('TAB'));
 };
 handlers.depth = function(expr, socket) {
-  socket.write(sre.move('SPACE'));
+  writeSpeech(socket, sre.move('SPACE'));
 };
 handlers.root = function(expr, socket) {
-  socket.write(sre.move('HOME'));
+  writeSpeech(socket, sre.move('HOME'));
 };
 
-// Start a TCP Server on port 5000
+// Emacs launches its own local helper. Keep the standalone server's
+// existing host selection when it is started from the command line.
+const host = process.env.EMACSVOX_MATHS_LOCAL === '1' ? '127.0.0.1' : undefined;
 net.createServer(function(socket) {
      // Identify this client
      socket.name = socket.remoteAddress + ':' + socket.remotePort;
@@ -129,7 +138,6 @@ net.createServer(function(socket) {
      });
 
    })
-    .listen(5000);
-
-// Put a friendly message on the terminal of the server.
-console.log('Math server running at port 5000\n');
+    .listen(5000, host, function() {
+      console.log('Math server running at port 5000\n');
+    });

@@ -60,6 +60,52 @@ speech library load independently during native compilation.")
 
 ;;; Helper: Speak Frame Title
 
+(defun emacsvox-speak--styled-text (text)
+  "Keep each run of speech properties in styled title TEXT.
+Within :propertize, Emacs applies the first character's properties to
+the whole string.  Give it separate strings, keeping each %-escape intact."
+  (if (not (and (next-property-change 0 text)
+                (or (emacsvox-aural--marked-string-p text)
+                    (text-property-not-all 0 (length text) 'personality nil text))))
+      text
+    (let ((start 0) (size (length text)) parts)
+      (save-match-data
+        (while (< start size)
+          (let* ((end (next-property-change start text size))
+                 (escape (cl-position ?% text :start start :end end)))
+            (when escape
+              (setq end (if (and (= escape start)
+                                 (string-match (rx "%" (* (any "0-9")) anychar) text start))
+                            (match-end 0)
+                          (if (= escape start) size escape))))
+            (let ((part (substring text start end)))
+              ;; A mark inside a format code covers the expanded field.
+              (when (next-property-change 0 part)
+                (dolist (prop '(secret emacsvox-aural--password-source
+                                emacsvox--overlay-secret personality))
+                  (when-let* ((pos (text-property-not-all 0 (length part) prop nil part)))
+                    (put-text-property 0 (length part) prop (get-text-property pos prop part)
+                                       part))))
+              (push part parts))
+            (setq start end))))
+      (nreverse parts))))
+
+(defun emacsvox-speak--title-format (form &optional styled parents)
+  "Preserve marks in styled strings of FORM without evaluating Lisp.
+STYLED means that a surrounding field supplies properties.  PARENTS
+tracks nested forms so a circular reference cannot recurse forever."
+  (cond
+   ((stringp form) (if styled (emacsvox-speak--styled-text form) form))
+   ((or (not (consp form)) (eq (car form) :eval) (memq form parents)
+        (not (proper-list-p form))) form)
+   ((eq (car form) :propertize)
+    (cons :propertize
+          (cons (emacsvox-speak--title-format (cadr form) t (cons form parents))
+                (cddr form))))
+   (t
+    (let ((path (cons form parents)))
+      (mapcar (lambda (item) (emacsvox-speak--title-format item styled path)) form)))))
+
 (defun emacsvox-speak--format-frame-title (&optional window)
   "Format the current buffer's title for WINDOW without losing its properties."
   ;; Emacs 30 needs a face to distinguish adjacent %b fields in plain
@@ -67,7 +113,8 @@ speech library load independently during native compilation.")
   (let ((plain (or (stringp frame-title-format)
                    (and (proper-list-p frame-title-format)
                         (seq-every-p #'stringp frame-title-format)))))
-    (format-mode-line frame-title-format (and plain 'default) window (current-buffer))))
+    (format-mode-line (emacsvox-speak--title-format frame-title-format)
+                      (and plain 'default) window (current-buffer))))
 
 (defun emacsvox-speak--frame-title (frame)
   "Return FRAME's visible title with redaction marks intact."
@@ -349,7 +396,8 @@ name, or just the title or author as a separate field."
          (name (and protected (car emacsvox-aural--protected-source-name)))
          ;; Giving Emacs 30 a face keeps even adjacent %b expansions in
          ;; distinct intervals.  Preserve all explicit voices and faces.
-         (text (if literal form (format-mode-line form (and name 'default)))))
+         (text (if literal form
+                 (format-mode-line (emacsvox-speak--title-format form) (and name 'default)))))
     (when (and name (equal name (buffer-name)))
       (let ((property 'emacsvox-aural--password-source)
             (copies (cl-loop for (from to) in (object-intervals text)
@@ -488,7 +536,8 @@ the marked name and remaining detail, or nil without a whole field."
   (emacsvox-speak--protect-header-names
    (if (and (stringp header-line-format) (not (string-search "%" header-line-format)))
        header-line-format
-     (format-mode-line header-line-format nil nil (current-buffer)))))
+     (format-mode-line (emacsvox-speak--title-format header-line-format)
+                       nil nil (current-buffer)))))
 
 (defun emacsvox-speak--destination-text ()
   "Return the protected buffer name and distinct header detail for a move.
@@ -545,14 +594,15 @@ DESTINATION with the result to find the window to announce, if any."
            :interruption-policy 'none))))
     result))
 
-(defun emacsvox-speak--window-destination (icon &optional split)
+(defun emacsvox-speak--window-destination (icon &optional split action)
   "Announce the selected window and its usual status with ICON.
-After a SPLIT, identify the window where typing will continue."
-  (let ((emacsvox-speak--window-context
-         (when-let* ((position (emacsvox-speak--window-position)))
-           (propertize (if split (concat "Split, " position)
-                         (concat (upcase (substring position 0 1)) (substring position 1)))
-                       'personality 'voice-annotate))))
+After a SPLIT or another ACTION, name the result before the position."
+  (let* ((position (emacsvox-speak--window-position))
+         (prefix (if split (and position "Split") action))
+         (label (cond (prefix (string-join (delq nil (list prefix position)) ", "))
+                      (position (concat (upcase (substring position 0 1)) (substring position 1)))))
+         (emacsvox-speak--window-context
+          (when label (propertize label 'personality 'voice-annotate))))
     (emacsvox-speak--destination icon)))
 
 (defun emacsvox-speak-mode-line (&optional buffer-info)
@@ -696,6 +746,39 @@ Optional interactive prefix arg `log-msg' logs spoken info to
     (tts-with-punctuations 'some
                            (tts-speak  info))))
 
+(defvar-local emacsvox-speak--visited-path nil
+  "A copy of the visited path with the speech marks from its source.")
+
+(defun emacsvox-speak--copy-path-masks (target source offset)
+  "Keep marks from SOURCE on a copy of TARGET starting at OFFSET.
+Preserve stronger concealment on the destination."
+  (let ((property 'emacsvox-aural--password-source) copy)
+    (pcase-dolist (`(,start ,end ,props) (object-intervals source))
+      (when-let* ((kind (plist-get props property)))
+        (unless copy (setq copy (copy-sequence target)))
+        (cl-loop for i from (+ offset start) below (+ offset end)
+                 unless (memq (get-text-property i property copy) '(concealed concealed-text))
+                 do (put-text-property i (1+ i) property kind copy))))
+    (or copy target)))
+
+(defun emacsvox-speak--protect-path (path &optional basename)
+  "Keep marks from the visit and the buffer title on a copy of PATH.
+With BASENAME return just the last component, or the root directory itself."
+  (let* ((trimmed (directory-file-name path))
+         (base (file-name-nondirectory trimmed))
+         (offset (- (length trimmed) (length base))))
+    (when (and (equal path buffer-file-name) (equal path emacsvox-speak--visited-path))
+      (setq path (emacsvox-speak--copy-path-masks path emacsvox-speak--visited-path 0)))
+    ;; The filename functions strip properties.  Slice the original
+    ;; string to retain its own masks and voices.
+    (when (and basename (not (string-empty-p base)))
+      (setq path (substring path offset (length trimmed))
+            offset 0))
+    (when-let* (((equal base (buffer-name)))
+                (name (emacsvox-aural--source-name nil t)))
+      (setq path (emacsvox-speak--copy-path-masks path name offset)))
+    path))
+
 (defun emacsvox-speak-buffer-filename (&optional filename)
   "Speak name of file being visited in current buffer.
 Speak default directory if invoked in a dired buffer, or when the
@@ -707,10 +790,7 @@ put in the kill ring for convenience."
         (location (or (buffer-file-name) default-directory)))
     (unless (and (stringp location) (not (string-empty-p location)))
       (user-error "No file or directory for this buffer"))
-    (when filename
-      ;; A root directory is its own last component.
-      (let ((name (file-name-nondirectory (directory-file-name location))))
-        (unless (string-empty-p name) (setq location name))))
+    (setq location (emacsvox-speak--protect-path location filename))
     (kill-new location)
     (tts-with-punctuations
       (if (string-match-p "[[:alnum:]]" location) tts-punctuation-mode 'all)
@@ -831,6 +911,50 @@ Only a field shown in this title can replace its mask from PRIOR."
             (cons (emacsvox-speak--name-with-title-masks source)
                   (substring-no-properties title))))
     (emacsvox-aural--feedback-copy source t)))
+
+(defun emacsvox-speak--marked-components (text path)
+  "Keep marks from PATH on complete components of TEXT.
+Emacs can add a directory in angle brackets to distinguish two files."
+  (let ((case-fold-search nil))
+    (save-match-data
+      (dolist (part (split-string path "/" t))
+        (when (emacsvox-aural--marked-string-p part)
+          (let ((start 0)
+                (pattern (rx (or bos (any "/<|")) (group (literal part))
+                             (or eos (any "/<>|")))))
+            (while (string-match pattern text start)
+              (setq start (match-end 1)
+                    text (emacsvox-speak--copy-path-masks text part (match-beginning 1))))))))
+    text))
+
+(defun emacsvox-speak--prepare-visited-title (title)
+  "Protect TITLE after Emacs disambiguates or changes a visited file name."
+  (when emacsvox-speak--visited-path
+    (if (equal buffer-file-name emacsvox-speak--visited-path)
+        (let* ((previous (car emacsvox-aural--protected-source-name))
+               (base (if (equal previous title) previous title))
+               (marked (emacsvox-speak--marked-components base emacsvox-speak--visited-path)))
+          (unless (equal-including-properties base marked)
+            (emacsvox-speak--remember-name marked)))
+      (setq emacsvox-speak--visited-path nil)
+      (emacsvox-speak--remember-name
+       (if (equal title emacsvox-speak--header-name) emacsvox-speak--header-name title)))))
+
+(defun emacsvox-speak--remember-visited-path (source)
+  "Retain marks from SOURCE for the visited file and its buffer title.
+Leave the actual file name and buffer name alone."
+  (when (and buffer-file-name (emacsvox-aural--marked-string-p source)
+             (equal (expand-file-name source) buffer-file-name))
+    (let ((path (emacsvox-speak--name-with-title-masks source)))
+      (unless (equal path buffer-file-name)
+        ;; Normalization can drop a dot or a parent directory.
+        (setq path (emacsvox-speak--marked-components buffer-file-name path)))
+      (setq emacsvox-speak--visited-path
+            (if (equal path emacsvox-speak--visited-path)
+                (emacsvox-speak--copy-path-masks path emacsvox-speak--visited-path 0)
+              path))
+      (add-function :after (local 'emacsvox-aural--prepare-source-name-function)
+                    #'emacsvox-speak--prepare-visited-title))))
 
 (defun emacsvox-speak--remember-frame-title (title)
   "Update only the name fields protected by the frame TITLE."

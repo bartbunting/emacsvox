@@ -94,5 +94,58 @@
       (should (zerop calls))
       (should (= spoken 1)))))
 
+(ert-deftest gweb-unavailable-suggestions-leave-queries-usable ()
+  "Return no candidates for missing or failed responses and honour quit."
+  (cl-letf (((symbol-function 'sit-for) (lambda (&rest _) t)))
+    (dolist (result '(nil [] ["Pears" nil] user-error file-error json-parse-error quit))
+      (cl-letf (((symbol-function 'g-json-from-url)
+                 (lambda (_url)
+                   (if (and result (symbolp result)) (signal result nil) result))))
+        (if (eq result 'quit)
+            (should (eq 'cancelled
+                        (condition-case nil (gweb-suggest-completer "Pe" nil t)
+                          (quit 'cancelled))))
+          (should-not (gweb-suggest-completer "Pe" nil t)))))
+    (cl-letf (((symbol-function 'g-json-from-url) (lambda (_url) ["" [nil 3 "Pears"]])))
+      (should (equal '("Pears") (gweb-suggest-completer "Pe" nil t))))))
+
+(ert-deftest gweb-graphical-search-preserves-speech-marks-through-return ()
+  "Keep a word protected when accepting it, pasting or completing it."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (let ((interprogram-paste-function nil)
+        (completion-auto-help nil) (minibuffer-message-timeout 0.01))
+    (cl-letf (((symbol-function 'g-json-from-url)
+               (lambda (_) ["Pears" ["Pears tree"]]))
+              ((symbol-function 'sit-for) (lambda (&rest _) t)))
+      (dolist (kind '(secret overlay yank complete))
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "Pears")
+            (if (eq kind 'overlay)
+                (overlay-put (make-overlay 1 6) 'secret t)
+              (put-text-property 1 6 'secret t))
+            (set-mark 1)
+            (goto-char 4)
+            (let* ((mark-active (memq kind '(secret overlay)))
+                   (gweb-history nil)
+                   (kill-ring (list (propertize "Pears" 'secret t)))
+                   (kill-ring-yank-pointer kill-ring)
+                   (unread-command-events nil)
+                   value
+                   (out (emacsvox-test--command-output
+                         (lambda ()
+                           (interactive)
+                           (minibuffer-with-setup-hook
+                               (lambda ()
+                                 (setq unread-command-events
+                                       (pcase kind ('yank '(25 13))
+                                              ('complete '(25 9 13)) (_ '(13)))))
+                             (setq value (gweb-google-autocomplete)))
+                           (emacsvox-aural-submit value)))))
+              (should (equal value (if (eq kind 'complete) "Pears+tree" "Pears")))
+              (emacsvox-test--check-live-only out "Pears"))))))))
+
 (provide 'gweb-tests)
 ;;; gweb-tests.el ends here

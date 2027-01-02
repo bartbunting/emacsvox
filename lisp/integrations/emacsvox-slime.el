@@ -39,6 +39,16 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
+
+(defvar slime-repl-input-start-mark)
+(defvar slime-repl-history-pattern)
+(defvar slime-output-start)
+(defvar slime-output-end)
+(defvar slime-repl-prompt-start-mark)
+(defvar slime-repl-shortcut-dispatch-char)
+(declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
+(declare-function slime-repl-history-yank-start "slime-repl")
 
 ;;;  Map Faces:
 
@@ -85,6 +95,38 @@
   "Current Slime targets and their native advice functions.")
 (setq emacsvox-slime--advice nil)
 
+(defun emacsvox-slime--input-start ()
+  "Return the start of the current accessible SLIME input."
+  (when (and (markerp slime-repl-input-start-mark)
+             (eq (marker-buffer slime-repl-input-start-mark) (current-buffer))
+             (<= (point-min) slime-repl-input-start-mark (point-max)))
+    (marker-position slime-repl-input-start-mark)))
+
+(defun emacsvox-slime--history-pattern (pattern)
+  "Protect SLIME's literal search PATTERN, including a search from mark."
+  (emacsvox--repl-history-pattern
+   pattern slime-repl-history-pattern
+   (and (emacsvox-slime--input-start) (slime-repl-history-yank-start))))
+
+(defun emacsvox-slime--recall-prefix (args)
+  "Keep marks on the prefix in SLIME's replacement ARGS."
+  (emacsvox--repl-recall-prefix
+   args slime-repl-history-pattern
+   (and (emacsvox-slime--input-start) (slime-repl-history-yank-start))))
+
+(push '(slime-repl-history-pattern :filter-return emacsvox-slime--history-pattern)
+      emacsvox-slime--advice)
+(push '(slime-repl-replace-input :filter-args emacsvox-slime--recall-prefix)
+      emacsvox-slime--advice)
+
+(dolist (target '(slime-repl-backward-input slime-repl-forward-input
+                  slime-repl-previous-matching-input slime-repl-previous-input
+                  slime-repl-next-matching-input slime-repl-next-input))
+  (push (list target :around
+              (apply-partially #'emacsvox--repl-history-around
+                               'slime 'slime-history #'emacsvox-slime--input-start target))
+        emacsvox-slime--advice))
+
 (defun emacsvox-slime--register-after-group (targets feedback)
   "Define and register after advice for TARGETS using FEEDBACK."
   (dolist (target targets)
@@ -97,20 +139,30 @@
             (,feedback))))
       (push (list target :after advice-function) emacsvox-slime--advice))))
 
+(defvar emacsvox--inhibit-sexp-feedback)
+
+(defun emacsvox-slime--move (target original &rest arguments)
+  "Read TARGET's destination once, including delegated definition movement."
+  ;; In source buffers SLIME invokes beginning-of-defun interactively.
+  (let ((emacsvox--inhibit-sexp-feedback t))
+    (apply #'emacsvox--code-movement-around
+           'slime target 'large-movement 'before original arguments)))
+
+(dolist (target '(slime-xref-next-line slime-xref-prev-line
+                  slime-repl-end-of-defun slime-repl-beginning-of-defun
+                  slime-end-of-defun slime-beginning-of-defun
+                  slime-repl-previous-prompt slime-repl-next-prompt))
+  (push (list target :around (apply-partially #'emacsvox-slime--move target))
+        emacsvox-slime--advice))
+
 (defun emacsvox-slime--movement-feedback ()
   "Speak after moving through a Slime view."
   (emacsvox-icon 'large-movement)
   (emacsvox-speak-line))
 
 (emacsvox-slime--register-after-group
- '(slime-xref-next-line slime-xref-prev-line slime-goto-xref
-   slime-repl-backward-input slime-repl-forward-input
-   slime-repl-previous-matching-input slime-repl-previous-input
-   slime-repl-next-matching-input slime-repl-next-input
-   slime-repl-end-of-defun slime-repl-beginning-of-defun
-   slime-end-of-defun slime-beginning-of-defun
-   slime-close-all-parens-in-sexp slime-repl-previous-prompt
-   slime-repl-next-prompt slime-next-presentation slime-previous-presentation
+ '(slime-goto-xref slime-close-all-parens-in-sexp
+   slime-next-presentation slime-previous-presentation
    slime-next-location slime-previous-location slime-edit-definition
    slime-pop-find-definition-stack slime-edit-definition-other-frame
    slime-edit-definition-other-window slime-next-note slime-previous-note)
@@ -138,18 +190,44 @@
  'slime-repl-mode-hook
  'emacsvox-pronounce-refresh-pronunciations)
 
-(defun emacsvox-slime--repl-return-feedback ()
-  "Speak output produced by a Slime REPL command."
-  (save-excursion
-    (goto-char
-     (previous-single-property-change (point) 'face nil (point-min)))
-    (emacsvox-speak-range))
-  (emacsvox-icon 'close-object))
+(defun emacsvox-slime--return (target original &rest arguments)
+  "Limit feedback for TARGET to the input or result changed by ORIGINAL."
+  (let ((start (and (ems-interactive-p target) (emacsvox-slime--input-start)))
+        (position (point)))
+    (prog1 (apply original arguments)
+      (when-let* (start (current (emacsvox-slime--input-start)))
+        (emacsvox--repl-return-result
+         'slime position start current slime-output-start slime-output-end
+         slime-repl-prompt-start-mark)))))
 
-(emacsvox-slime--register-after-group
- '(slime-repl-return slime-repl-closing-return
-   slime-repl-set-package slime-handle-repl-shortcut)
- #'emacsvox-slime--repl-return-feedback)
+(dolist (target '(slime-repl-return slime-repl-closing-return))
+  (push (list target :around (apply-partially #'emacsvox-slime--return target))
+        emacsvox-slime--advice))
+
+(defun emacsvox-slime--shortcut (original &rest arguments)
+  "Echo a literal dispatch character in input and leave shortcuts alone."
+  (let ((typed (and (ems-interactive-p 'slime-handle-repl-shortcut)
+                    (> (point) slime-repl-input-start-mark) (point))))
+    (prog1 (apply original arguments)
+      (when (and typed (= (point) (1+ typed))
+                 (eq (char-before) slime-repl-shortcut-dispatch-char))
+        (emacsvox-post-self-insert-hook)))))
+
+(push '(slime-handle-repl-shortcut :around emacsvox-slime--shortcut) emacsvox-slime--advice)
+
+(defun emacsvox-slime--package-prompt (start)
+  "Read the package prompt inserted at START, leaving any draft alone."
+  (when-let* (start ((ems-interactive-p 'slime-repl-set-package))
+                    (end (emacsvox-slime--input-start))
+                    ((<= (point-min) start end)))
+    (emacsvox-aural-submit
+     (emacsvox-aural-source-substring start end)
+     :module 'slime :occasion 'navigation
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object 'after))))
+  start)
+
+(push '(slime-repl-insert-prompt :filter-return emacsvox-slime--package-prompt)
+      emacsvox-slime--advice)
 
 (defun emacsvox-slime--completion-around (target orig-fun &rest args)
   "Call ORIG-FUN once and speak completion performed by Slime TARGET."

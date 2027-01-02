@@ -387,7 +387,7 @@
     (should (equal spoken "Ispell help"))))
 
 (ert-deftest emacsvox-ispell-checks-preserve-arguments-and-result ()
-  "Keep the original call and return value for Lisp and interactive callers."
+  "Keep the original bounds and return value for Lisp and interactive callers."
   (pcase-dolist
       (`(,target ,advice ,arguments)
        '((ispell emacsvox--advice-ispell-around nil)
@@ -409,13 +409,18 @@
                      (push (plist-get options :module) feedback)))
                   ((symbol-function 'emacsvox-aural-submit)
                    (lambda (&rest _) (ert-fail "Replayed an unrelated result"))))
-          (should (eq 'original-result
-                      (apply advice
-                             (lambda (&rest args)
-                               (push (list args inhibit-message emacsvox-speak-messages)
-                                     calls)
-                               'original-result)
-                             arguments))))
+          (with-temp-buffer
+            (insert "Some sample text.")
+            (should (eq 'original-result
+                        (apply advice
+                               (lambda (&rest args)
+                                 (when (and invoke (eq target 'ispell-comments-and-strings))
+                                   (should (markerp (cadr args)))
+                                   (setq args (list (car args) (marker-position (cadr args)))))
+                                 (push (list args inhibit-message emacsvox-speak-messages)
+                                       calls)
+                                 'original-result)
+                               arguments)))))
         (should (equal calls (list (list arguments invoke (not invoke)))))
         (should (equal feedback (and invoke '(ispell))))
         (unless invoke (should (equal emacsvox-last-message "previous")))))))
@@ -454,6 +459,10 @@ If supplied, call CHECK in the source buffer after the command."
               (insert "To: Example <reader@example.invalid>\nSubject: mispeled\n"
                       mail-header-separator "\nSome mispeled text.\n\n"
                       "> A mistayke in a quote.\n"))
+             ((memq kind '(comments selected-comments))
+              (emacs-lisp-mode)
+              (insert ";; mispeled\n\"mispeled\"\n")
+              (when (eq kind 'selected-comments) (insert ";; mispeled\n")))
              ((memq command '(ispell-comments-and-strings ispell-comment-or-string-at-point))
               (emacs-lisp-mode) (insert ";; Some mispeled text.\n"))
              (t
@@ -471,9 +480,9 @@ If supplied, call CHECK in the source buffer after the command."
             (goto-char 8)
             (when (and (eq command 'ispell-continue) (not (equal keys "")))
               (set-marker ispell-region-end (point-max)))
-            (when (or (eq command 'ispell-region) (eq kind 'selection))
+            (when (or (eq command 'ispell-region) (memq kind '(selection selected-comments)))
               (goto-char 1)
-              (push-mark (point-max) t t)
+              (push-mark (if (eq kind 'selected-comments) (pos-bol 3) (point-max)) t t)
               (setq mark-active t transient-mark-mode t))
             (ispell-set-spellchecker-params)
             (ispell-accept-buffer-local-defs)
@@ -639,6 +648,24 @@ If supplied, call CHECK in the source buffer after the command."
       (should-not end)
       (should (string-search "/task-done." packets))
       (should (equal events '(operation-completed spelling-error-located))))))
+
+(ert-deftest emacsvox-ispell-comment-check-follows-edited-bounds ()
+  "Longer and shorter corrections still let Ispell reach the last string."
+  (skip-unless (display-graphic-p))
+  (dolist (kind '(comments selected-comments))
+    (pcase-dolist (`(,keys ,first) '(("0 0" "misspelled") ("r M-DEL t e x t RET 0" "text")))
+      (pcase-let ((`(,_ ,packets ,events ,end ,_)
+                   (emacsvox-test--ispell-result
+                    'ispell-comments-and-strings keys kind
+                    (lambda ()
+                      (should (equal (buffer-string)
+                                     (concat ";; " first "\n\"misspelled\"\n"
+                                             (when (eq kind 'selected-comments)
+                                               ";; mispeled\n"))))))))
+        (should-not end)
+        (should (= 2 (cl-count 'spelling-error-located events)))
+        (should (= 1 (cl-count 'operation-completed events)))
+        (should (= 2 (length (split-string packets "/task-done\\."))))))))
 
 (ert-deftest emacsvox-ispell-message-checks-report-the-whole-draft ()
   "Exiting one part need not end the check.  A skipped part stays skipped."

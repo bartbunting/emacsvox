@@ -458,6 +458,7 @@
 (defvar emacsvox-eww-pre-process-hook)
 (defvar emacsvox-eww-post-hook)
 (defvar emacsvox-feeds--post-hook)
+(defvar emacsvox-feeds--reload-target)
 (defvar emacsvox-eww-rename-buffer)
 (defvar emacsvox-last-message)
 (defvar emacsvox-speak--header-leading-icon)
@@ -825,16 +826,24 @@ are available are cued by an auditory icon on the header line."
 ;;;  Advice Interactive Commands:
 
 (defconst emacsvox-eww--related-commands
-  '(eww-up-url eww-top-url eww-next-url eww-previous-url)
+  '(eww-up-url eww-top-url eww-next-url eww-previous-url
+    eww-bookmark-browse eww-next-bookmark eww-previous-bookmark)
   "Commands that open a related page through the render hook.")
 
 (defvar-local emacsvox-eww--opening-page nil
-  "Page awaiting a navigation announcement after retrieval.")
+  "Pair of the pending page and its navigation cue.")
 
-(defun emacsvox-eww--announce-page (&optional untitled)
-  "Announce the destination, including the page tone when UNTITLED."
+(defun emacsvox-eww--navigation-icon (command)
+  "Return the existing destination cue for COMMAND."
+  (pcase command
+    ((or 'eww-next-bookmark 'eww-previous-bookmark) 'select-object)
+    ('eww-follow-link 'button)
+    (_ 'open-object)))
+
+(defun emacsvox-eww--announce-page (icon &optional untitled)
+  "Announce the destination with ICON and the page tone when UNTITLED."
   (let ((emacsvox-speak--header-leading-icon
-         (if untitled '(eww-page open-object) 'open-object)))
+         (if untitled (list 'eww-page icon) icon)))
     (emacsvox-aural-call-with-submission
      #'emacsvox-speak-header-line
      :facts '(:events (focus-entered)) :module 'eww :occasion 'navigation
@@ -843,7 +852,7 @@ are available are cued by an auditory icon on the header line."
 
 (cl-loop
  for target in
- (append emacsvox-eww--related-commands '(eww-back-url eww-forward-url))
+ (append emacsvox-eww--related-commands '(eww-back-url eww-forward-url eww-history-browse))
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
@@ -853,8 +862,9 @@ are available are cued by an auditory icon on the header line."
        (when (ems-interactive-p ',target)
          (if (or (memq ',target emacsvox-eww--related-commands)
                  (and eww-data (eq eww-data emacsvox-eww--reload-page)))
-             (setq emacsvox-eww--opening-page eww-data)
-           (emacsvox-eww--announce-page))))
+             (setq emacsvox-eww--opening-page
+                   (cons eww-data (emacsvox-eww--navigation-icon ',target)))
+           (emacsvox-eww--announce-page 'open-object))))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
@@ -871,6 +881,9 @@ are available are cued by an auditory icon on the header line."
 
 (defvar-local emacsvox-eww-url-template nil
   "Record if this eww buffer is displaying a url-template.")
+
+(defvar emacsvox-eww--reload-actions nil
+  "Reading settings to restore on the requested template page.")
 
 ;; Check cache if URL already open, otherwise cache.
 
@@ -901,23 +914,25 @@ are available are cued by an auditory icon on the header line."
 If the buffer displays a feed or URL template, reconstruct it and retain its
 speech rate and any explicit punctuation override."
   (cond
-   ((and (eww-current-url) emacsvox-eww-feed emacsvox-eww-style)
+   ((and (not (car arguments)) (eww-current-url) emacsvox-eww-feed emacsvox-eww-style)
     (let
         ((r tts-speech-rate) (u (eww-current-url))
          (s emacsvox-eww-style)
          (p tts-punctuation-mode-override))
-      (kill-buffer)
       (let ((emacsvox-eww-post-hook nil))
         (emacsvox-eww--queue-reading-settings-restore r p)
-        (let ((emacsvox-feeds--post-hook emacsvox-eww-post-hook))
+        (let ((emacsvox-feeds--post-hook emacsvox-eww-post-hook)
+              (emacsvox-feeds--reload-target (current-buffer)))
           (emacsvox-feeds-feed-display u s 'speak)))))
-   ((and (eww-current-url) emacsvox-eww-url-template)
+   ((and (not (car arguments)) (eww-current-url) emacsvox-eww-url-template)
     (let ((n emacsvox-eww-url-template)
           (r tts-speech-rate)
-          (p tts-punctuation-mode-override))
+          (p tts-punctuation-mode-override)
+          (emacsvox-eww-post-hook nil))
       (emacsvox-eww--queue-reading-settings-restore r p)
-      (kill-buffer)
-      (emacsvox-url-template-open (emacsvox-url-template-get n))))
+      (let ((emacsvox-eww--reload-actions emacsvox-eww-post-hook)
+            (emacsvox-eww-post-hook nil))
+        (emacsvox-url-template-open (emacsvox-url-template-get n)))))
    (t
     ;; A local redraw never runs the render hook.  An ordinary reload
     ;; can finish later, after another buffer has opened a different page.
@@ -933,6 +948,20 @@ speech rate and any explicit punctuation override."
 (advice-add
  'eww-reload :around #'emacsvox--advice-eww-reload-around
  '((name . emacsvox-reload-wrapper)))
+
+(defun emacsvox-eww--preserve-draft (arguments)
+  "Ask EWW for a fresh page if its default name belongs to another buffer.
+Keep the source data buffer in ARGUMENTS when rendering local HTML."
+  (let ((default (get-buffer "*eww*")))
+    (if (and (not (cadr arguments)) default
+             (not (eq major-mode 'eww-mode))
+             (with-current-buffer default
+               (or buffer-file-name (not (eq major-mode 'eww-mode)))))
+        (cons (car arguments) (cons t (cddr arguments)))
+      arguments)))
+
+(advice-add 'eww :filter-args #'emacsvox-eww--preserve-draft
+            '((name . emacsvox-eww-preserve-draft)))
 
 (cl-loop
  for target in
@@ -957,15 +986,21 @@ speech rate and any explicit punctuation override."
 (defun emacsvox-eww-after-render-hook ()
   "Setup Emacsvox for rendered buffer. "
   (emacsvox-eww--restore-feed)
+  (emacsvox-google--restore-search)
+  (setq emacsvox-eww-url-template (plist-get eww-data :emacsvox-url-template))
   (emacsvox-eww--clear-filter-choices)
   (let ((title (emacsvox-eww-current-title))
         (reload (and eww-data (eq eww-data emacsvox-eww--reload-page)))
         ;; Inline rendering runs before the command's after advice.  Later
         ;; callbacks can only claim the page that the command opened.
-        (opening (or (and eww-data (eq eww-data emacsvox-eww--opening-page))
-                     (and (eq (current-buffer) (window-buffer))
-                          (memq ems--interactive-fn-name emacsvox-eww--related-commands)
-                          (ems-interactive-p ems--interactive-fn-name))))
+        (opening (let ((command ems--interactive-fn-name))
+                   (or (and (eq (current-buffer) (window-buffer))
+                            (or (memq command emacsvox-eww--related-commands)
+                                (eq command 'eww-follow-link))
+                            (ems-interactive-p command)
+                            (emacsvox-eww--navigation-icon command))
+                       (and eww-data (eq eww-data (car emacsvox-eww--opening-page))
+                            (cdr emacsvox-eww--opening-page)))))
         (alt (dom-alternate-links (emacsvox-eww-current-dom)))
         untitled)
     (setq emacsvox-eww--reload-page nil
@@ -984,9 +1019,9 @@ speech rate and any explicit punctuation override."
     (cond
      (emacsvox-eww-post-hook
       (when untitled (emacsvox-icon 'eww-page))
-      (when opening (emacsvox-icon 'open-object))
+      (when opening (emacsvox-icon opening))
       (emacsvox-eww-run-post-process-hook))
-     (opening (emacsvox-eww--announce-page untitled))
+     (opening (emacsvox-eww--announce-page opening untitled))
      ((not reload)
       (let ((emacsvox-speak--header-leading-icon
              (if untitled 'eww-page emacsvox-speak--header-leading-icon)))
@@ -996,70 +1031,149 @@ speech rate and any explicit punctuation override."
 
 (cl-loop
  for (target icon) in
- '((eww-add-bookmark mark-object)
-   (eww-beginning-of-text large-movement)
+ '((eww-beginning-of-text large-movement)
    (eww-end-of-text mark-object)
-   (eww-bookmark-browse open-object)
-   (eww-bookmark-kill delete-object)
-   (eww-bookmark-yank yank-object)
-   (eww-list-bookmarks open-object))
+   (eww-bookmark-yank yank-object))
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
   `(progn
      (defun ,function (&rest _)
-       "Cue after an interactive EWW bookmark operation."
+       "Cue after an interactive EWW field or bookmark operation."
        (when (ems-interactive-p ',target)
          (emacsvox-icon ',icon)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
+(defun emacsvox--advice-eww-add-bookmark-after (&rest _)
+  "Cue the new bookmark only when EWW added the current URL."
+  (when (and (ems-interactive-p 'eww-add-bookmark)
+             eww-bookmarks
+             (equal (plist-get eww-data :url) (plist-get (car eww-bookmarks) :url)))
+    (emacsvox-icon 'mark-object)))
+
+(advice-add 'eww-add-bookmark :after #'emacsvox--advice-eww-add-bookmark-after
+            '((name . emacsvox)))
+
+(defun emacsvox--advice-eww-bookmark-kill-around (original &rest arguments)
+  "Cue a deletion only if ORIGINAL removed a bookmark from EWW's list.
+A row can disappear from an old display while the bookmark remains."
+  (if (not (ems-interactive-p 'eww-bookmark-kill))
+      (apply original arguments)
+    (let ((count (length eww-bookmarks)))
+      (prog1 (apply original arguments)
+        (when (< (length eww-bookmarks) count)
+          (emacsvox-icon 'delete-object))))))
+
+(advice-add 'eww-bookmark-kill :around #'emacsvox--advice-eww-bookmark-kill-around
+            '((name . emacsvox)))
+
 (cl-loop
  for target in
- '(eww-next-bookmark eww-previous-bookmark)
+ '(eww-list-bookmarks eww-list-histories)
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
   `(progn
      (defun ,function (&rest _)
-       "Speak after EWW bookmark movement and cue interactive movement."
+       "Read the first entry in the displayed EWW list."
        (when (ems-interactive-p ',target)
-         (emacsvox-icon 'select-object))
-       (emacsvox-speak-line))
+         (emacsvox-eww--saved-row)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
 ;; Emacs 31 exits EWW through `quit-window'; `eww-quit' no longer exists.
 
+(defun emacsvox--advice-eww-submit-after (&rest _)
+  "Cue an interactive form submission after dispatch."
+  (when (ems-interactive-p 'eww-submit)
+    (emacsvox-icon 'button)))
+
+(advice-add 'eww-submit :after #'emacsvox--advice-eww-submit-after
+            '((name . emacsvox)))
+
+(defun emacsvox-eww--control-value (input)
+  "Return the selection or boolean checked state of INPUT."
+  (if (member (plist-get input :type) '("checkbox" "radio"))
+      (and (plist-get input :checked) t)
+    (plist-get input :value)))
+
+(defun emacsvox-eww--event-property (event property)
+  "Return PROPERTY at the click in EVENT or at point for a key."
+  (let* ((click (and event (mouse-event-p event) (event-start event)))
+         (window (and click (posn-window click)))
+         (pos (if click (posn-point click) (point))))
+    (and (integer-or-marker-p pos)
+         (get-text-property pos property (when (window-live-p window) (window-buffer window))))))
+
+(defun emacsvox-eww--change-control (original arguments)
+  "Run ORIGINAL with ARGUMENTS and read the control only if it changed."
+  (let* ((input (emacsvox-eww--event-property (car arguments) 'eww-form))
+         (before (emacsvox-eww--control-value input)))
+    (prog1 (apply original arguments)
+      (when (and input (not (equal before (emacsvox-eww--control-value input))))
+        ;; A radio change can redraw several fields and move point.
+        (when-let* ((start (text-property-any (point-min) (point-max) 'eww-form input)))
+          (emacsvox-shr--speak-control start 'button))))))
+
 (cl-loop
- for target in
- '(eww-change-select
-   eww-toggle-checkbox
-   eww-submit)
- for function = (intern (format "emacsvox--advice-%s-after" target))
+ for target in '(eww-change-select eww-toggle-checkbox)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
-     (defun ,function (&rest _)
-       "Cue after an interactive EWW form operation."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'button)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
-;; Handle emacsvox-we-url-executor
+     (defun ,function (original &rest arguments)
+       "Read the result of an interactive EWW form change."
+       (if (ems-interactive-p ',target)
+           (emacsvox-eww--change-control original arguments)
+         (apply original arguments)))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
+(defun emacsvox-eww--link-destination (buffer page tick)
+  "Report where the link from BUFFER, PAGE and modification TICK led."
+  (let* ((url (plist-get eww-data :url))
+         (target (and (eq buffer (current-buffer))
+                      (= tick (buffer-chars-modified-tick))
+                      (not (eq page eww-data))
+                      url (plist-get page :url)
+                      (eww-same-page-p url (plist-get page :url))
+                      (url-target (url-generic-parse-url url)))))
+    (cond
+     (target
+      ;; Emacs 30 resets the page even for a fragment jump.  Keep the
+      ;; original DOM for subsequent structural navigation as Emacs 31 does.
+      (when (and (plist-get page :dom) (not (plist-get eww-data :dom)))
+        (setq eww-data (plist-put (copy-sequence page) :url url)))
+      (when (or (member target (get-text-property (point) 'shr-target-id))
+                (and (equal target "top") (bobp)))
+        (emacsvox-aural-call-with-submission
+         #'emacsvox-speak--present-physical-line
+         :module 'eww :occasion 'navigation :facts '(:events (focus-entered))
+         :interruption-policy (if tts-stop-immediately 'lane 'none)
+         :arguments (list nil (list (emacsvox-aural-compatibility-icon 'button))
+                          (list 'eww 'position (point))))))
+     ((and (derived-mode-p 'eww-mode) url (not (eq page eww-data))
+           (not (emacsvox-eww-current-dom)))
+      (setq emacsvox-eww--opening-page (cons eww-data 'button)))
+     (t (emacsvox-icon 'button)))))
 
 (defun emacsvox--advice-eww-follow-link-around (original &rest arguments)
   "Call ORIGINAL or offer the configured custom URL executor."
-  (emacsvox-icon 'button)
-  (let ((emacsvox-eww-masquerade t))
+  (let ((emacsvox-eww-masquerade t)
+        (url (and (eq ems--interactive-fn-name 'eww-follow-link)
+                  (emacsvox-eww--event-property (cadr arguments) 'shr-url))))
     (cond
-     ((and (ems-interactive-p 'eww-follow-link)
-           (functionp emacsvox-we-url-executor)
+     ((not url) (apply original arguments))
+     ((and (functionp emacsvox-we-url-executor)
            (y-or-n-p "Use custom executor? "))
-      (let ((url (get-text-property (point) 'shr-url)))
-        (unless url (error "No URL  under point"))
-        (funcall emacsvox-we-url-executor url)))
-     (t (apply original arguments)))))
+      (ems-interactive-p 'eww-follow-link)
+      (prog1 (funcall emacsvox-we-url-executor url)
+        (emacsvox-icon 'button)))
+     (t
+      (let ((buffer (current-buffer)) (page eww-data) (tick (buffer-chars-modified-tick)))
+        (prog1 (apply original arguments)
+          ;; An immediate render already announced its title.
+          (when (ems-interactive-p 'eww-follow-link)
+            (emacsvox-eww--link-destination buffer page tick))))))))
 
 (advice-add
  'eww-follow-link :around
@@ -1068,18 +1182,18 @@ speech rate and any explicit punctuation override."
 
 ;;;  web-pre-process
 
+(defun emacsvox-eww--read-first-window ()
+  "Apply the reading policy and speak the first windowful."
+  (setq emacsvox-we-xpath-filter emacsvox-we-paragraphs-xpath-filter)
+  (tts-apply-punctuation-mode-policy)
+  (when (eq (window-buffer) (current-buffer))
+    (let ((emacsvox-aural-module 'eww))
+      (emacsvox-speak--windowful-in-range (point) (point-max)))))
+
 ;;;###autoload
 (defun emacsvox-eww-autospeak()
   "Setup post process hook to speak the first windowful . "
-  (add-hook
-   'emacsvox-eww-post-hook
-   #'(lambda nil
-       
-       (setq emacsvox-we-xpath-filter
-             emacsvox-we-paragraphs-xpath-filter)
-       (tts-apply-punctuation-mode-policy)
-       (emacsvox-speak-windowful))
-   'at-end))
+  (add-hook 'emacsvox-eww-post-hook #'emacsvox-eww--read-first-window 'at-end))
 
 ;;;###autoload
 (defvar emacsvox-eww-pre-process-hook nil
@@ -1088,14 +1202,14 @@ speech rate and any explicit punctuation override."
 (defun emacsvox-eww-run-pre-process-hook (&rest _ignore)
   "Run web pre process hook."
   
-  (when     emacsvox-eww-pre-process-hook
-    (condition-case
-        nil
-        (let ((inhibit-read-only t))
-          (run-hooks  'emacsvox-eww-pre-process-hook))
-      ((debug error)  (message "Caught error  in pre-process hook.")
-       (setq emacsvox-eww-pre-process-hook nil)))
-    (setq emacsvox-eww-pre-process-hook nil)))
+  (when emacsvox-eww-pre-process-hook
+    (unwind-protect
+        (condition-case err
+            (let ((inhibit-read-only t))
+              (run-hooks 'emacsvox-eww-pre-process-hook))
+          (user-error (signal (car err) (cdr err)))
+          ((debug error) (message "Caught error  in pre-process hook.")))
+      (setq emacsvox-eww-pre-process-hook nil))))
 
 ;;;  web-post-process
 
@@ -1146,6 +1260,23 @@ or when the waiting buffer is killed."
         (add-hook 'eww-after-render-hook prepare -10 t)
         t))))
 
+(defun emacsvox-eww--hand-off-file (file)
+  "Give an external browser a minute to open generated FILE.
+Remove the original file sooner if Emacs exits.  Leave any replacement alone."
+  (let ((original (file-attributes file)) cleanup timer)
+    (setq cleanup
+          (lambda ()
+            (remove-hook 'kill-emacs-hook cleanup)
+            (cancel-timer timer)
+            (when-let* (original (current (file-attributes file))
+                        ((equal (file-attribute-file-identifier original)
+                                (file-attribute-file-identifier current)))
+                        ((equal (file-attribute-modification-time original)
+                                (file-attribute-modification-time current))))
+              (delete-file file))))
+    (setq timer (run-at-time 60 nil cleanup))
+    (add-hook 'kill-emacs-hook cleanup)))
+
 (defun emacsvox-eww--browse-with-reader (reader &optional file transient)
   "Open local FILE or browse this buffer, running READER only for its EWW page.
 For a TRANSIENT buffer release its generated HTML file after use."
@@ -1162,28 +1293,147 @@ For a TRANSIENT buffer release its generated HTML file after use."
             (when (and (emacsvox-eww--defer-reader
                         url reader (and transient browse-url-temp-file-name))
                        transient)
-              (setq browse-url-temp-file-name nil)))))
+              (setq browse-url-temp-file-name nil))))
+        (when (and transient (not file) browse-url-temp-file-name
+                   (memq reader emacsvox-eww-post-hook))
+          ;; The handler accepted the page without loading it into EWW.
+          (emacsvox-eww--hand-off-file browse-url-temp-file-name)
+          (setq browse-url-temp-file-name nil)))
     (remove-hook 'emacsvox-eww-post-hook reader)
     (when (and transient browse-url-temp-file-name)
       (browse-url-delete-temp-file))))
 
 ;;;  xslt transform on request:
 
+(defvar emacsvox-eww--requested-transform nil
+  "Address and transformation for the current call to `browse-url'.
+Use t for the address when the browser generates the file name.")
+
+(defvar emacsvox-eww--post-url nil
+  "Address awaiting page actions, or t for a custom fetcher that chooses it.")
+
+(defun emacsvox-eww--browse-search-results (browser terms)
+  "Open generated HTML with BROWSER, protecting repeated search TERMS."
+  (let* ((browse-url-browser-function browser)
+         (actions (and (eq emacsvox-eww--post-url t) emacsvox-eww-post-hook))
+         (emacsvox-eww--post-url nil)
+         (emacsvox-eww-post-hook nil)
+         (emacsvox-we-xsl-p nil)
+         (emacsvox-eww--requested-transform
+          (when (emacsvox-aural--marked-string-p terms)
+            (cons t (lambda () (emacsvox-we--remember-filter terms))))))
+    (emacsvox-eww--browse-with-reader
+     (lambda ()
+       (let ((emacsvox-eww-post-hook (copy-sequence actions)))
+         (emacsvox-eww-autospeak)
+         (emacsvox-eww-run-post-process-hook)))
+     nil 'transient)))
+
+(defun emacsvox-eww--call-with-page-actions (url actions function &rest arguments)
+  "Run ACTIONS on the page FUNCTION opens for URL with ARGUMENTS.
+A custom fetcher may hand its page to another reader or to a feed."
+  (let* ((inherited (and (eq emacsvox-eww--post-url t) emacsvox-eww-post-hook))
+         (emacsvox-eww--post-url url)
+         (emacsvox-eww-post-hook (append inherited actions nil))
+         (emacsvox-feeds--post-hook emacsvox-eww-post-hook))
+    (apply function arguments)))
+
+(defvar emacsvox-eww--render-transform nil
+  "Destination and transformation for the current call to `eww-render'.")
+
+(defun emacsvox-eww--browse-with-transform (url transform)
+  "Apply TRANSFORM only to the EWW page opened for URL."
+  (let ((emacsvox-eww--requested-transform (cons url transform)))
+    (browse-url url)))
+
+(defun emacsvox-eww--scope-transform (original url &rest arguments)
+  "Keep another URL opened by ORIGINAL free of pending page actions."
+  (when (eq t (car emacsvox-eww--requested-transform))
+    (setcar emacsvox-eww--requested-transform url))
+  (cl-flet ((open-page ()
+              (if (and (stringp emacsvox-eww--post-url)
+                       (not (equal url emacsvox-eww--post-url)))
+                  (let ((emacsvox-eww--post-url nil)
+                        (emacsvox-eww-post-hook nil))
+                    (apply original url arguments))
+                (apply original url arguments))))
+    (if (and emacsvox-eww--requested-transform
+             (not (equal url (car emacsvox-eww--requested-transform))))
+        (let ((emacsvox-eww--requested-transform nil))
+          (open-page))
+      (open-page))))
+
+(advice-add 'eww :around #'emacsvox-eww--scope-transform
+            '((name . emacsvox-scope-transform)))
+
+(defun emacsvox-eww--transform-request (arguments)
+  "Keep a filter, bypass or page action with its callback in ARGUMENTS.
+EWW normalizes the URL before retrieval and redirects can change it
+again.  Use the page object to identify the response instead."
+  (let ((transform (or (cdr emacsvox-eww--requested-transform)
+                       (and emacsvox-xslt--bypass #'ignore)))
+        (scoped emacsvox-eww--post-url)
+        (actions emacsvox-eww-post-hook)
+        (render (nth 1 arguments))
+        (parameters (nth 2 arguments)))
+    (if (not (and (or scoped transform) (eq render #'eww-render)
+                  (eq (nth 2 parameters) (current-buffer))))
+        arguments
+      (setq emacsvox-eww--requested-transform nil)
+      (when scoped (setq emacsvox-eww--post-url nil emacsvox-eww-post-hook nil))
+      (let ((target (current-buffer)) (page eww-data))
+        (list (car arguments)
+              (lambda (status &rest args)
+                (if (and (buffer-live-p target)
+                         (eq page (buffer-local-value 'eww-data target)))
+                    (let ((emacsvox-eww--render-transform
+                           (and transform (cons target transform))))
+                      (if (not scoped) (apply render status args)
+                        (let ((emacsvox-eww-post-hook
+                               (unless (plist-get status :error) actions)))
+                          ;; A page can echo a marked term in the title or
+                          ;; body.  Capture it before rendering drops marks.
+                          (when (and (stringp scoped)
+                                     (emacsvox-aural--marked-string-p scoped))
+                            (emacsvox-we--remember-filter
+                             (g--decode-url-value (subst-char-in-string ?+ ?\s scoped))))
+                          (apply render status args))))
+                  ;; Let EWW discard the response as for a closed destination.
+                  (apply render status (car args) (cadr args) nil (nthcdr 3 args))))
+              parameters)))))
+
+(advice-add 'eww-retrieve :filter-args #'emacsvox-eww--transform-request
+            '((name . emacsvox-transform-request)))
+
+(defun emacsvox-eww--take-transform (buffer url)
+  "Consume the current transformation for BUFFER or an inline page at URL."
+  (cond
+   ((and emacsvox-eww--render-transform (eq buffer (car emacsvox-eww--render-transform)))
+    (prog1 (cdr emacsvox-eww--render-transform)
+      (setq emacsvox-eww--render-transform nil)))
+   ((and emacsvox-eww--requested-transform (buffer-live-p buffer)
+         (equal url (car emacsvox-eww--requested-transform))
+         (equal url (with-current-buffer buffer (eww-current-url))))
+    (prog1 (cdr emacsvox-eww--requested-transform)
+      (setq emacsvox-eww--requested-transform nil)))))
+
 (defun emacsvox--advice-eww-display-html-before
     (_charset url &optional _document _point buffer)
   "Apply XSLT transform if requested."
   (save-excursion
-    (cond
-     (emacsvox-eww-pre-process-hook
-      (emacsvox-eww-run-pre-process-hook))
-     ((and (buffer-live-p buffer)
-           (with-current-buffer buffer
-             (and emacsvox-eww--preprocessed-page
-                  (eq eww-data emacsvox-eww--preprocessed-page)
-                  (equal url (eww-current-url))))) nil)
-     ((and emacsvox-we-xsl-p emacsvox-we-xsl-transform)
-      (emacsvox-xslt-region emacsvox-we-xsl-transform (point)
-                            (point-max) emacsvox-we-xsl-params)))))
+    (let ((transform (emacsvox-eww--take-transform buffer url)))
+      (cond
+       ((or transform emacsvox-eww-pre-process-hook)
+        (when transform (funcall transform))
+        (emacsvox-eww-run-pre-process-hook))
+       ((and (buffer-live-p buffer)
+             (with-current-buffer buffer
+               (and emacsvox-eww--preprocessed-page
+                    (eq eww-data emacsvox-eww--preprocessed-page)
+                    (equal url (eww-current-url))))) nil)
+       ((and emacsvox-we-xsl-p emacsvox-we-xsl-transform)
+        (emacsvox-xslt-region emacsvox-we-xsl-transform (point)
+                              (point-max) emacsvox-we-xsl-params))))))
 
 (advice-add
  'eww-display-html :before
@@ -1301,6 +1551,8 @@ For a TRANSIENT buffer release its generated HTML file after use."
   "Restore the automatic buffer title and the page's filter choices."
   ;; History can restore saved text without running the render hook.
   (emacsvox-eww--restore-feed)
+  (emacsvox-google--restore-search)
+  (setq emacsvox-eww-url-template (plist-get eww-data :emacsvox-url-template))
   (when-let* ((title (plist-get eww-data :emacsvox-buffer-title))
               (emacsvox-eww-rename-buffer)
               ((equal (buffer-name) emacsvox-eww--automatic-name)))
@@ -1336,6 +1588,9 @@ For a TRANSIENT buffer release its generated HTML file after use."
 
 (defun emacsvox-eww--clear-filter-choices ()
   "Discard the previous page's element and attribute choices."
+  (dolist (variable '(emacsvox-we-buffer-class-cache emacsvox-we-buffer-id-cache
+                      emacsvox-we-buffer-role-cache))
+    (kill-local-variable variable))
   (setq emacsvox-eww-cache-updated nil
         emacsvox-eww-el-cache nil
         eww-id-cache nil
@@ -2368,42 +2623,130 @@ Compare both the PROPERTY value and its END to distinguish nearby links."
 
 ;;;  Speech-enable EWW buffer list:
 
+(declare-function vtable-current-object "vtable" ())
+
+(defun emacsvox-eww--listed-buffer ()
+  "Return the page on this row of the EWW buffer list.
+Emacs 30 puts it on the first character.  Emacs 31 uses a Vtable."
+  (when (and (derived-mode-p 'eww-buffers-mode) (< (pos-bol) (point-max)))
+    (or (get-text-property (pos-bol) 'eww-buffer)
+        (and (fboundp 'vtable-current-object)
+             (nth 2 (vtable-current-object))))))
+
+(defun emacsvox-eww--row-title (data &optional page)
+  "Return the title in DATA with its row marks, falling back to PAGE."
+  (let* ((title (plist-get data :title))
+         (text (if (string-blank-p (or title "")) (plist-get data :url) title))
+         (case-fold-search nil))
+    (cond
+     ((string-blank-p (or text "")) (and page (emacsvox-aural--spoken-buffer-name page)))
+     (t
+      (save-excursion
+        (goto-char (pos-bol))
+        (if (search-forward text (pos-eol) t)
+            (let ((row (emacsvox-aural-source-substring (- (point) (length text)) (point))))
+              (remove-list-of-text-properties
+               0 (length row) '(eww-buffer eww-bookmark eww-history vtable vtable-object) row)
+              row)
+          (emacsvox-aural--feedback-copy text t)))))))
+
+(defun emacsvox-eww--listed-title (page)
+  "Return the title of PAGE in the buffer list."
+  (emacsvox-eww--row-title (buffer-local-value 'eww-data page) page))
+
+(defun emacsvox-eww--saved-row ()
+  "Announce the selected bookmark or history entry without its saved page."
+  (let* ((data (or (get-text-property (pos-bol) 'eww-history)
+                   (get-text-property (pos-bol) 'eww-bookmark)
+                   (and (derived-mode-p 'eww-bookmark-mode)
+                        (fboundp 'vtable-current-object)
+                        (nth 3 (vtable-current-object)))))
+         (label (and data (emacsvox-eww--row-title data))))
+    (if label
+        (emacsvox-aural-submit
+         label :module 'eww :occasion 'navigation :facts '(:events (focus-entered))
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'open-object)))
+      (emacsvox-icon 'open-object))))
+
+(defun emacsvox-eww--buffer-row (&optional icon)
+  "Present the selected page and optional ICON together."
+  (when-let* ((page (emacsvox-eww--listed-buffer))
+              ((buffer-live-p page)))
+    (emacsvox-aural-submit
+     (emacsvox-eww--listed-title page)
+     :module 'eww :occasion 'navigation :facts '(:events (focus-entered))
+     :compatibility-actions (when icon (list (emacsvox-aural-compatibility-icon icon))))))
+
 (defun emacsvox-eww-speak-buffer-line ()
   "Speak EWW buffer line."
   (cl-assert (eq major-mode 'eww-buffers-mode) nil
              "Not in an EWW buffer listing.")
-  (let ((buffer (get-text-property (line-beginning-position) 'eww-buffer)))
-    (if buffer
-        (tts-speak (buffer-name buffer))
-      (message "Can't find an EWW buffer for this line. "))))
+  (if (emacsvox-eww--listed-buffer)
+      (emacsvox-eww--buffer-row)
+    (message "Can't find an EWW buffer for this line. ")))
 
-(cl-loop
- for (target icon) in
- '((eww-list-buffers open-object)
-   (eww-buffer-kill close-object))
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after an interactive EWW buffer-list operation."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon ',icon)
-         (emacsvox-eww-speak-buffer-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox--advice-eww-list-buffers-after (&rest _)
+  "Read the first row only when EWW displays a list."
+  (when (ems-interactive-p 'eww-list-buffers)
+    (emacsvox-eww--buffer-row 'open-object)))
 
-(defun emacsvox--advice-eww-buffer-select-after (&rest _)
-  "Cue and speak after interactively selecting an EWW buffer."
-  (when (ems-interactive-p 'eww-buffer-select)
-    (emacsvox-icon 'select-object)
-    (emacsvox-speak-mode-line)
-    (emacsvox-icon 'open-object)))
+(advice-add 'eww-list-buffers :after #'emacsvox--advice-eww-list-buffers-after
+            '((name . emacsvox)))
 
-(advice-add
- 'eww-buffer-select :after
- #'emacsvox--advice-eww-buffer-select-after
- '((name . emacsvox)))
+(defvar emacsvox-eww--closing-page nil
+  "Buffer list and target of an interactive EWW close.")
+
+(defun emacsvox-eww--preview-after-close (original &rest args)
+  "Let ORIGINAL preview with ARGS only when a different page remains."
+  (cond
+   ((not (eq (current-buffer) (car emacsvox-eww--closing-page))) (apply original args))
+   ;; EWW deletes the row even when the page vetoes the kill, then
+   ;; always attempts a preview, including on an empty list.
+   ((buffer-live-p (cdr emacsvox-eww--closing-page)) (throw 'emacsvox-eww-keep-page nil))
+   ((not (= (point-min) (point-max))) (apply original args))))
+
+(defun emacsvox--advice-eww-buffer-kill-around (original &rest args)
+  "Keep the selected row if ORIGINAL with ARGS cannot close the page."
+  (if-let* (((ems-interactive-p 'eww-buffer-kill))
+            (page (emacsvox-eww--listed-buffer))
+            ((buffer-live-p page)))
+      (let* ((start (point))
+             (emacsvox-eww--closing-page (cons (current-buffer) page))
+             (result (catch 'emacsvox-eww-keep-page
+                       (atomic-change-group (apply original args)))))
+        (cond ((buffer-live-p page) (goto-char start))
+              ((= (point-min) (point-max))
+               (emacsvox-aural-submit
+                "No EWW buffers" :module 'eww :occasion 'navigation
+                :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object))))
+              (t (emacsvox-eww--buffer-row 'close-object)))
+        result)
+    (apply original args)))
+
+(advice-add 'eww-buffer-show :around #'emacsvox-eww--preview-after-close
+            '((name . emacsvox)))
+(advice-add 'eww-buffer-kill :around #'emacsvox--advice-eww-buffer-kill-around
+            '((name . emacsvox)))
+
+(defun emacsvox--advice-eww-buffer-select-around (original &rest args)
+  "Keep both selection cues with the page reached by ORIGINAL with ARGS."
+  (if-let* (((ems-interactive-p 'eww-buffer-select))
+            (page (emacsvox-eww--listed-buffer))
+            ((buffer-live-p page))
+            (label (emacsvox-eww--listed-title page)))
+      (prog1 (apply original args)
+        (when (eq page (window-buffer))
+          (with-current-buffer page
+            (emacsvox-aural-submit
+             label :module 'eww :occasion 'navigation :facts '(:events (focus-entered))
+             :compatibility-actions
+             (list (emacsvox-aural-compatibility-icon 'select-object)
+                   (emacsvox-aural-compatibility-icon 'open-object 'after))))))
+    (apply original args)))
+
+(advice-add 'eww-buffer-select :around
+            #'emacsvox--advice-eww-buffer-select-around
+            '((name . emacsvox)))
 
 (cl-loop
  for target in
@@ -2415,8 +2758,7 @@ Compare both the PROPERTY value and its END to distinguish nearby links."
      (defun ,function (&rest _)
        "Cue and speak after interactive EWW buffer-list movement."
        (when (ems-interactive-p ',target)
-         (emacsvox-icon 'select-object)
-         (emacsvox-eww-speak-buffer-line)))
+         (emacsvox-eww--buffer-row 'select-object)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
@@ -2503,9 +2845,9 @@ Keep the working set intact if writing the file fails."
      ((gethash name updated) (remhash name updated))
      (t (user-error "No such EWW mark")))
     (let ((emacsvox-eww-marks updated))
-      (when (eq (ems-with-messages-silenced (emacsvox-eww-marks-save))
-                'unsaved-edits)
-        (user-error "EWW marks file has unsaved edits")))
+      (pcase (ems-with-messages-silenced (emacsvox-eww-marks-save))
+        ('unsaved-edits (user-error "EWW marks file has unsaved edits"))
+        ('file-changed (user-error "EWW marks file changed on disk"))))
     (setq emacsvox-eww-marks updated)))
 
 (defun emacsvox-eww-add-mark (name)
@@ -2684,26 +3026,59 @@ via command `org-insert-link' bound to \\[org-insert-link]."
   (setq header-line-format "EWW Marks Browser")
   t)
 
+(defvar emacsvox-eww--marks-buffer nil
+  "Last marks browser and its character modification tick.")
+
+(defun emacsvox-eww--listing-buffer (previous name mode)
+  "Reuse PREVIOUS only if its MODE and contents are intact.
+PREVIOUS pairs a buffer with its character modification tick.
+Otherwise create a new buffer using NAME."
+  (let ((buffer (car previous)))
+    (if (and (buffer-live-p buffer)
+             (with-current-buffer buffer
+               (and (eq major-mode mode)
+                    (not buffer-file-name)
+                    (not (buffer-modified-p))
+                    (not (buffer-narrowed-p))
+                    (equal (cdr previous) (buffer-chars-modified-tick)))))
+        buffer
+      (generate-new-buffer name))))
+
 ;;;###autoload
 (defun emacsvox-eww-marks-browse ()
   "List EWW Marks as actionable buttons."
   (interactive)
-  
-  (let ((buffer (get-buffer-create "EWW Marks"))
-        (inhibit-read-only t))
+  (let ((buffer (emacsvox-eww--listing-buffer
+                 emacsvox-eww--marks-buffer "EWW Marks" 'emacsvox-eww-marks-mode))
+        (speak (ems-interactive-p 'emacsvox-eww-marks-browse)))
     (with-current-buffer buffer
-      (emacsvox-eww-marks-mode)
-      (erase-buffer)
-      (setq buffer-undo-list  t)
-      (cl-loop
-       for k being the hash-keys of emacsvox-eww-marks do
-       (insert-text-button
-        (format "%s" k)
-        'action
-        #'(lambda (b) (emacsvox-eww-open-mark (button-label b))))
-       (insert "\n"))
-      (goto-char (point-min)))
-    (funcall-interactively #'switch-to-buffer buffer)))
+      (unless (eq major-mode 'emacsvox-eww-marks-mode)
+        (emacsvox-eww-marks-mode)
+        (buffer-disable-undo))
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (cl-loop for name being the hash-keys of emacsvox-eww-marks do
+                 (insert-text-button
+                  name 'action (lambda (b) (emacsvox-eww-open-mark (button-label b))))
+                 (insert "\n"))
+        (set-buffer-modified-p nil)
+        (setq emacsvox-eww--marks-buffer
+              (cons buffer (buffer-chars-modified-tick)))))
+    (switch-to-buffer buffer)
+    (goto-char (point-min))
+    (when speak
+      (if (eobp)
+          (emacsvox-aural-submit
+           "No Emacsvox EWW Marks found." :module 'eww :occasion 'navigation
+           :facts '(:role field :field-kind summary :states (empty))
+           :interruption-policy (if tts-stop-immediately 'lane 'none))
+        (emacsvox-aural-call-with-submission
+         #'emacsvox-speak--present-physical-line
+         :module 'eww :occasion 'navigation :facts '(:events (focus-entered))
+         :interruption-policy (if tts-stop-immediately 'lane 'none)
+         :arguments (list nil (list (emacsvox-aural-compatibility-icon 'select-object))
+                          (list 'eww 'position (point)) nil "EWW Marks Browser"))))
+    buffer))
 
 ;;;  quick setup for reading:
 

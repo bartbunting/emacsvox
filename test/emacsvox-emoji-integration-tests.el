@@ -98,6 +98,43 @@
               (should (equal (plist-get (car input) :text) "🔮")))))
       (kill-buffer source))))
 
+(ert-deftest emacsvox-emoji-preview-uses-source-for-visibility-and-recording ()
+  "Respect the source's folds and mute.  Explain only public emoji."
+  (with-temp-buffer
+    (setq-local emacsvox-emoji-naming-enabled t)
+    (setq-local voice-lock-mode t)
+    (setq-local emacsvox-pronounce-table (make-hash-table :test #'equal))
+    (puthash "Pear" "Fruit" emacsvox-pronounce-table)
+    (setq buffer-invisibility-spec '(fold))
+    (let ((source (current-buffer)) wire received)
+      (with-temp-buffer
+        (setq-local emacsvox-aural-ui-interface-buffer t)
+        (setq-local voice-lock-mode nil)
+        (setq buffer-invisibility-spec nil)
+        (emacsvox-aural-inspection-attach-source source)
+        (let* ((sample (concat "Blue " (propertize "Pear 🔮" 'secret t)
+                               (propertize " Peach" 'invisible 'fold)
+                               (propertize " Plum" 'personality 'inaudible) " ✨"))
+               (tts-voice-preview-function
+                (lambda (entries callback)
+                  (setq wire (plist-get (car entries) :text))
+                  (funcall callback (list :status 'queued :results (list (list :status 'queued)))))))
+          (tts-preview-voices (list (list :text sample :selector nil))
+                              (lambda (value) (setq received value)))
+          (should (equal wire "Blue Fruit crystal ball sparkles"))
+          (let* ((snapshot (plist-get (car (plist-get received :results)) :request-snapshot))
+                 (naming (plist-get snapshot :emoji-naming)))
+            (should (equal (mapcar (lambda (item) (plist-get item :sequence))
+                                   (plist-get naming :replacements))
+                           '("✨")))
+            (should-not (string-match-p (regexp-opt '("Pear" "Fruit" "🔮" "crystal ball" "Peach" "Plum"))
+                                        (prin1-to-string received))))
+          (with-current-buffer source
+            (setq-local voice-lock-mode nil)
+            (setq buffer-invisibility-spec nil))
+          (tts-preview-voices (list (list :text sample :selector nil)) #'ignore)
+          (should (equal wire "Blue Fruit crystal ball Peach Plum sparkles")))))))
+
 (ert-deftest emacsvox-emoji-preview-operation-freezes-text-before-callback ()
   (let ((emacsvox-emoji-naming-enabled t) submitted finish)
     (let ((tts-voice-preview-function
@@ -158,6 +195,16 @@
            (preview (emacsvox-emoji-test--check-speech-and-preview
                      text "Thank you for 1 000 replies")))
       (should (eq (get-text-property 9 'face preview) 'bold)))))
+
+(ert-deftest emacsvox-emoji-zero-width-space-in-mail ()
+  "Keep word breaks and styling without sending U+200B to the engine."
+  (dolist (emacsvox-emoji-naming-enabled '(nil t))
+    (let* ((text (concat "Docs " (propertize "@\u200bexample/tools" 'face 'bold)
+                         " and red\u200bpears"))
+           (preview (emacsvox-emoji-test--check-speech-and-preview
+                     text "Docs @ example/tools and red pears")))
+      (should (eq (get-text-property 6 'face preview) 'bold))
+      (should (eq (get-text-property 7 'face preview) 'bold)))))
 
 (ert-deftest emacsvox-emoji-zero-width-no-break-space-in-mail ()
   "Ignore invisible markers without splitting words or losing nearby styling."

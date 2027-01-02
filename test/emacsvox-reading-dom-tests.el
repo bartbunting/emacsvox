@@ -173,8 +173,8 @@
                       ((symbol-function 'browse-url)
                        (lambda (url &rest _)
                          (with-current-buffer target (eww-browse-url url))))
-                      ((symbol-function 'emacsvox-speak-windowful)
-                       (lambda (&rest _) (push (buffer-string) readings))))
+                      ((symbol-function 'emacsvox-aural--submit-passage)
+                       (lambda (text &optional _icon) (push text readings))))
               (eww-mode)
               (switch-to-buffer target)
               (emacsvox-librivox-search-by-title "Pear")
@@ -870,6 +870,249 @@
             (funcall reader directory)))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-xslt-region-preview-keeps-the-draft-and-selection ()
+  "Transform just the selection and leave the source intact on success and error."
+  (emacsvox-test--bookshare-render
+   (lambda (_directory)
+     (write-region "#!/bin/sh\ncat\n" nil emacsvox-xslt nil 'quiet)
+     (with-temp-buffer
+       (buffer-enable-undo)
+       (insert "Before\n<p>Red &amp; green</p>\nAfter")
+       (goto-char (point-min))
+       (forward-line)
+       (push-mark (pos-eol) nil t)
+       (let ((src (current-buffer)) (text (buffer-string))
+             (here (point)) (there (mark)) (undo buffer-undo-list)
+             (emacsvox-we-xsl-p t) preview)
+         (dolist (modified '(nil t))
+           (set-buffer-modified-p modified)
+           (cl-letf (((symbol-function 'browse-url-of-buffer)
+                      (lambda ()
+                        (should-not (eq src (current-buffer)))
+                        (should-not buffer-file-name)
+                        (should-not emacsvox-we-xsl-p)
+                        (setq preview (buffer-string)))))
+             (emacsvox-xslt-view-region "example.xsl" there here t))
+           (should (equal preview "<p>Red & green</p>"))
+           (cl-letf (((symbol-function 'browse-url-of-buffer)
+                      (lambda () (error "Browser unavailable"))))
+             (should-error (emacsvox-xslt-view-region "example.xsl" here there)))
+           (should (buffer-live-p src))
+           (should (eq src (current-buffer)))
+           (should (equal text (buffer-string)))
+           (should (eq undo buffer-undo-list))
+           (should (eq modified (buffer-modified-p)))
+           (should (= here (point)))
+           (should (= there (mark)))
+           (should mark-active)
+           (should emacsvox-we-xsl-p)
+           (should-not emacsvox-eww-post-hook)))))))
+
+(ert-deftest emacsvox-xslt-region-preview-avoids-an-existing-eww-buffer ()
+  "Do not let EWW overwrite a draft with the default browser buffer name."
+  (skip-unless (libxml-available-p))
+  (skip-when (get-buffer "*eww*"))
+  (require 'eww)
+  (emacsvox-test--bookshare-render
+   (lambda (_directory)
+     (with-temp-buffer
+       (rename-buffer "*eww*")
+       (switch-to-buffer (current-buffer))
+       (setq-local browse-url-new-window-flag nil)
+       (insert "Unsaved selection")
+       (let ((original (current-buffer)) (before (buffer-list))
+             (eww-mode-hook nil) (eww-browse-url-new-window-is-tab nil)
+             (browse-url-handlers nil) (eww-auto-rename-buffer nil)
+             (emacsvox-eww-rename-buffer nil) preview)
+         (unwind-protect
+             (progn
+               (emacsvox-xslt-view-region "example.xsl" (point-min) (point-max))
+               (setq preview (window-buffer))
+               (should (eq original (get-buffer "*eww*")))
+               (should (equal (buffer-string) "Unsaved selection"))
+               (should-not (memq preview before))
+               (with-current-buffer preview
+                 (should (derived-mode-p 'eww-mode))
+                 (should (string-match-p "Sample[ \n]+book" (buffer-string)))))
+           (when (and (buffer-live-p preview) (not (memq preview before)))
+             (kill-buffer preview))))))))
+
+(ert-deftest emacsvox-xslt-converters-return-independent-results ()
+  "Do not replace another conversion, an edited result or an unrelated draft."
+  (skip-when (get-buffer " *xslt result*"))
+  (skip-unless (executable-find "curl"))
+  (emacsvox-test--bookshare-render
+   (lambda (_)
+     (let ((draft (get-buffer-create " *xslt result*"))
+           (url (browse-url-file-url (expand-file-name "book.xml")))
+           (program (expand-file-name "Reader's converter"))
+           results)
+       (unwind-protect
+           (progn
+             (with-current-buffer draft (insert "Other work"))
+             (copy-file emacsvox-xslt program)
+             (let ((emacsvox-xslt program))
+               (dolist (fn '(emacsvox-xslt-url emacsvox-xslt-xml-url))
+                 (let ((result (funcall fn "Book's style.xsl" url)))
+                   (should-not (eq draft result))
+                   (should-not (memq result results))
+                   (push result results)
+                   (with-current-buffer result
+                     (should (looking-at "<html>"))
+                     (when (eq fn 'emacsvox-xslt-xml-url)
+                       (should-not (string-search url (buffer-string))))
+                     (insert "My notes\n"))))
+               (dolist (result results)
+                 (should (with-current-buffer result (string-prefix-p "My notes" (buffer-string)))))
+               (should (equal "Other work" (with-current-buffer draft (buffer-string))))
+               (let ((before (buffer-list)))
+                 (cl-letf (((symbol-function 'shell-command-on-region)
+                            (lambda (&rest _) (error "Interrupted"))))
+                   (should-error (emacsvox-xslt-xml-url "style.xsl" url)))
+                 (should-not (cl-find-if
+                              (lambda (buf) (string-prefix-p " *xslt result*" (buffer-name buf)))
+                              (seq-difference (buffer-list) before))))))
+         (dolist (buf (cons draft results))
+           (when (buffer-live-p buf) (kill-buffer buf))))))))
+
+(ert-deftest emacsvox-xslt-preview-keeps-paths-together ()
+  "Send a spaced or quoted filename to the converter as one argument."
+  (emacsvox-test--bookshare-render
+   (lambda (_)
+     (let ((input (expand-file-name "Fruit's page.xml"))
+           (style (expand-file-name "Table of contents.xsl"))
+           (emacsvox-xslt (expand-file-name "Reader's converter"))
+           shown)
+       (with-temp-file input (insert "<page/>"))
+       (with-temp-file emacsvox-xslt
+         (insert "#!/bin/sh\nfor arg do printf '%s\\n' \"$arg\"; done\n"))
+       (set-file-modes emacsvox-xslt #o700)
+       (cl-letf (((symbol-function 'browse-url-of-buffer)
+                  (lambda () (setq shown (split-string (buffer-string) "\n" t)))))
+         (emacsvox-xslt-view-file style input)
+         (should (equal (last shown 2) (list style input)))
+         (with-temp-buffer
+           (insert "<page/>")
+           (emacsvox-xslt-view-region style (point-min) (point-max)))
+         (should (equal (last shown 2) (list style "-"))))))))
+
+(ert-deftest emacsvox-bookshare-extract-keeps-the-reader-with-its-page ()
+  "Release the extract on failure and keep a delayed page file until rendering."
+  (require 'emacsvox-eww)
+  (dolist (outcome '(fail render close))
+    (emacsvox-test--bookshare-render
+     (lambda (directory)
+       (let ((target (generate-new-buffer " *sample extract*"))
+             (result (generate-new-buffer " *transformed extract*"))
+             (eww-mode-hook nil) (emacsvox-eww-rename-buffer nil)
+             (eww-retrieve-command '("delayed-reader"))
+             (browse-url-temp-dir directory)
+             (emacsvox-eww-post-hook (list #'ignore))
+             file spoken)
+         (unwind-protect
+             (progn
+               (switch-to-buffer target)
+               (eww-mode)
+               (with-current-buffer result (insert "<html><body>Extract</body></html>"))
+               (cl-letf (((symbol-function 'emacsvox-bookshare-extract-xml)
+                          (lambda (_) result))
+                         ((symbol-function 'browse-url-of-file)
+                          (lambda (path)
+                            (setq file path)
+                            (when (eq outcome 'fail) (error "Browser unavailable"))
+                            (with-current-buffer target
+                              (setq-local eww-data (list :url (browse-url-file-url path)
+                                                         :title "Extract")))))
+                         ((symbol-function 'emacsvox-aural--submit-passage)
+                          (lambda (&rest _) (push (current-buffer) spoken))))
+                 (if (eq outcome 'fail)
+                     (should-error (emacsvox-bookshare-extract-and-view "file:///book#p"))
+                   (emacsvox-bookshare-extract-and-view "file:///book#p"))
+                 (should-not (buffer-live-p result))
+                 (should (equal emacsvox-eww-post-hook (list #'ignore)))
+                 (should-not spoken)
+                 (unless (eq outcome 'fail)
+                   (should (file-exists-p file))
+                   (if (eq outcome 'close)
+                       (kill-buffer target)
+                     (with-current-buffer target (run-hooks 'eww-after-render-hook))
+                     (should (equal spoken (list target)))))
+                 (should-not (file-exists-p file))))
+           (dolist (buf (list target result))
+             (when (buffer-live-p buf) (kill-buffer buf)))))))))
+
+(ert-deftest emacsvox-xslt-failures-do-not-open-or-replace-content ()
+  "Reject missing, empty and partial conversions before touching the source."
+  (require 'emacsvox-eww)
+  (emacsvox-test--bookshare-render
+   (lambda (_)
+     (let ((converter emacsvox-xslt) (file (expand-file-name "book.xml"))
+           (emacsvox-eww-post-hook (list #'ignore)) opened)
+       (cl-letf (((symbol-function 'browse-url-of-buffer) (lambda () (setq opened t))))
+         (dolist (case '(missing partial empty))
+           (let ((emacsvox-xslt (unless (eq case 'missing) converter))
+                 (reason (pcase case ('missing "xsltproc") ('partial "failed") (_ "no output"))))
+             (write-region (if (eq case 'partial)
+                               "#!/bin/sh\nprintf 'incomplete\\n'\nexit 4\n"
+                             "#!/bin/sh\nprintf '  \\n'\n")
+                           nil converter nil 'quiet)
+             (with-temp-buffer
+               (insert "Original document")
+               (set-buffer-modified-p nil)
+               (goto-char (point-min))
+               (dolist (action (list (lambda () (emacsvox-xslt-view-file "test.xsl" file))
+                                     (lambda () (emacsvox-xslt-view-xml "test.xsl" file))
+                                     (lambda () (emacsvox-xslt-view-region "test.xsl" 1 (point-max)))
+                                     (lambda () (emacsvox-xslt-region "test.xsl" 1 (point-max)))
+                                     (lambda ()
+                                       (let ((emacsvox-eww-pre-process-hook
+                                              (list (emacsvox-xslt-make-xsl-transformer "test.xsl"))))
+                                         (unwind-protect (emacsvox-eww-run-pre-process-hook)
+                                           (should-not emacsvox-eww-pre-process-hook))))))
+                 (let ((failure (should-error (funcall action) :type 'user-error)))
+                   (should (string-search reason (error-message-string failure)))
+                   (should-not opened)
+                   (should (equal "Original document" (buffer-string)))
+                   (should-not (buffer-modified-p))
+                   (should (= (point) 1))
+                   (should (equal emacsvox-eww-post-hook (list #'ignore)))))))))))))
+
+(ert-deftest emacsvox-xslt-pipeline-stops-at-the-failed-stage ()
+  "A later stage must not hide an error or leave a partial web filter."
+  (require 'emacsvox-we)
+  (require 'emacsvox-eww)
+  (emacsvox-test--bookshare-render
+   (lambda (_)
+     (write-region (concat "#!/bin/sh\nfor arg do\n"
+                           "  case \"$arg\" in bad.xsl) echo partial; exit 4;; esac\n"
+                           "done\nprintf 'Converted\\n'\n")
+                   nil emacsvox-xslt nil 'quiet)
+     (dolist (bad '(0 1))
+       (let* ((url "https://example.invalid/page")
+              (specs (cl-loop for i from 0 to 1
+                              collect (list (if (= i bad) "bad.xsl" "ok.xsl") "//p")))
+              (emacsvox-eww-post-hook (list #'ignore))
+              (emacsvox-we-filters-rename-buffer t)
+              (emacsvox-eww-pre-process-hook nil)
+              opened)
+         (with-temp-buffer
+           (insert "Header\n\nDocument")
+           (goto-char 9)
+           (cl-letf (((symbol-function 'emacsvox-eww--browse-with-transform)
+                      (lambda (_url transform) (funcall transform))))
+             (should-error (emacsvox-we-xslt-pipeline-filter specs url) :type 'user-error))
+           (should (equal (buffer-string) "Header\n\nDocument"))
+           (should (= (point) 9))
+           (should (equal emacsvox-eww-post-hook (list #'ignore))))
+         (cl-letf (((symbol-function 'url-retrieve-synchronously)
+                    (lambda (_url)
+                      (with-current-buffer (generate-new-buffer " *sample retrieval*")
+                        (insert "Header\n\nDocument")
+                        (current-buffer))))
+                   ((symbol-function 'browse-url-of-buffer) (lambda () (setq opened t))))
+           (should-error (emacsvox-xslt-pipeline-url specs url) :type 'user-error)
+           (should-not opened)))))))
+
 (ert-deftest emacsvox-bookshare-owned-render-buffers ()
   "Neither Bookshare reader can overwrite another buffer named Full Text."
   (skip-when (get-buffer "Full Text"))
@@ -1230,6 +1473,315 @@
                           'bookshare))
               (should (memq 'operation-completed
                             (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))))))
+
+(ert-deftest emacsvox-xslt-download-failures-stop-before-conversion ()
+  "A converter must not see a failed or empty download as a complete page."
+  (emacsvox-test--bookshare-render
+   (lambda (_)
+     (let ((url (browse-url-file-url (expand-file-name "book.xml")))
+           (curl (expand-file-name "curl"))
+           (before (buffer-list)))
+       (dolist (outcome '(missing failed empty))
+         (let ((original (symbol-function 'executable-find))
+               (reason (pcase outcome ('missing "curl") ('failed "retrieve") (_ "body"))))
+           (with-temp-file curl
+             (insert "#!/bin/sh\n"
+                     (if (eq outcome 'failed)
+                         "printf '<html><body>Incomplete</body></html>'\nexit 18\n"
+                       "exit 0\n")))
+           (set-file-modes curl #o700)
+           (cl-letf (((symbol-function 'executable-find)
+                      (lambda (name &rest options)
+                        (if (equal "curl" name) (unless (eq outcome 'missing) curl)
+                          (apply original name options)))))
+             (let ((error (should-error (emacsvox-xslt-url "example.xsl" url) :type 'user-error)))
+               (should (string-search reason (error-message-string error)))))
+           (should-not (cl-find-if
+                        (lambda (buf) (string-prefix-p " *xslt result*" (buffer-name buf)))
+                        (seq-difference (buffer-list) before)))))))))
+
+(ert-deftest emacsvox-xslt-pipeline-checks-the-response-and-releases-it ()
+  "An HTTP error can have a body that a converter would accept."
+  (require 'emacsvox-eww)
+  (emacsvox-test--bookshare-render
+   (lambda (_)
+     (let ((url "https://example.invalid/book")
+           (specs '(("example.xsl" "//p")))
+           (emacsvox-eww-post-hook (list #'ignore)))
+       (dolist (status '(404 200))
+         (let (retrieval opened)
+           (cl-letf (((symbol-function 'url-retrieve-synchronously)
+                      (lambda (_)
+                        (setq retrieval (generate-new-buffer " *Sample response*"))
+                        (with-current-buffer retrieval
+                          (setq-local url-http-response-status status)
+                          (insert "Content-Type: text/html\r\n\r\n<p>Sample</p>"))
+                        retrieval))
+                     ((symbol-function 'browse-url-of-buffer)
+                      (lambda () (setq opened (buffer-string)))))
+             (if (= status 404)
+                 (let ((error (should-error (emacsvox-xslt-pipeline-url specs url)
+                                            :type 'user-error)))
+                   (should (string-search "404" (error-message-string error)))
+                   (should-not opened))
+               (emacsvox-xslt-pipeline-url specs url t)
+               (should (string-prefix-p "<html>" opened)))
+             (should-not (buffer-live-p retrieval))
+             (should (equal emacsvox-eww-post-hook (list #'ignore))))))))))
+
+(ert-deftest emacsvox-bookshare-contents-handler-stays-with-its-page ()
+  "A failed preview cannot redirect other links.  Back restores the handler."
+  (skip-unless (libxml-available-p))
+  (require 'emacsvox-eww)
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--bookshare-render
+   (lambda (directory)
+     (let* ((book (expand-file-name "Sue's book" directory))
+            (document (expand-file-name "the book.xml" book))
+            (other (expand-file-name "other.html" directory))
+            (target (expand-file-name "book.xml" directory))
+            (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+            (eww-header-line-format "%t ") (eww-retrieve-command nil)
+            (eww-mode-hook nil) (eww-browse-url-new-window-is-tab nil)
+            (browse-url-handlers nil) (browse-url-new-window-flag t)
+            (emacsvox-eww-post-hook (list #'ignore))
+            (tts-quiet nil) page)
+       (make-directory book)
+       (with-temp-file other (insert "<html><body>Another page</body></html>"))
+       (with-temp-file emacsvox-xslt
+         (insert "#!/bin/sh\nfor file do :; done\ntest -f \"$file\" || exit 1\n"
+                 "printf '<html><head><title>Orchard</title></head><body>Mango</body></html>'\n"))
+       (with-temp-buffer
+         (switch-to-buffer (current-buffer))
+         (insert (propertize "Fruit" 'target target 'directory book))
+         (goto-char (point-min))
+         (use-local-map emacsvox-bookshare-mode-map)
+         (let ((command (key-binding (kbd "RET"))))
+           (should-error (call-interactively command) :type 'user-error)
+           (should-error (emacsvox-bookshare-view-at-point) :type 'user-error)
+           (with-temp-file document (insert "<book/>"))
+           (let ((emacsvox-xslt nil))
+             (should-error (call-interactively command) :type 'user-error)
+             (should-error (emacsvox-bookshare-toc book) :type 'user-error))
+           (should (equal emacsvox-eww-post-hook (list #'ignore)))
+           (unwind-protect
+               (let ((out (emacsvox-test--command-output command)))
+                 (setq page (window-buffer))
+                 (should (equal emacsvox-eww-post-hook (list #'ignore)))
+                 (should (string-search "/open-object." (car out)))
+                 (should (string-search "Orchard" (car out)))
+                 (with-current-buffer page
+                   (should (string-search "Mango" (buffer-string)))
+                   (should (eq emacsvox-we-url-executor #'emacsvox-bookshare-url-executor))
+                   (let ((emacsvox-eww-post-hook nil))
+                     (eww-open-file other)
+                     (should-not emacsvox-we-url-executor)
+                     (eww-back-url)
+                     (should (eq emacsvox-we-url-executor #'emacsvox-bookshare-url-executor))
+                     (eww-forward-url)
+                     (should-not emacsvox-we-url-executor))))
+             (when (buffer-live-p page) (kill-buffer page)))))))))
+
+(ert-deftest emacsvox-bookshare-ranges-stop-at-the-next-marker-or-book-end ()
+  "Keep inline page breaks, nested text and the final page in reading order."
+  (skip-unless (and emacsvox-xslt (executable-find emacsvox-xslt) (libxml-available-p)))
+  (require 'emacsvox-eww)
+  (let* ((directory (make-temp-file "bookshare-pages-" t))
+         (file (expand-file-name "Sue's pages.xml" directory))
+         (link (concat (browse-url-file-url file) "?"))
+         (emacsvox-bookshare-browser-function 'eww-browse-url)
+         (eww-retrieve-command nil) (eww-mode-hook nil) (emacsvox-we-xsl-p nil)
+         (emacsvox-eww-post-hook nil) (emacsvox-eww-rename-buffer nil)
+         (eww-browse-url-new-window-is-tab nil) (eww-auto-rename-buffer nil)
+         (browse-url-new-window-flag t) (browse-url-handlers nil)
+         (shr-width 70) (shr-use-fonts nil) (tts-quiet t))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (edition '(legacy modern prefixed))
+            (with-temp-file file
+              (insert (pcase edition
+                        ('legacy "<dtbook3>")
+                        ('modern "<dtbook xmlns='http://www.daisy.org/z3986/2005/dtbook/'>")
+                        ('prefixed "<dtbook xmlns:dtb='http://www.daisy.org/z3986/2005/dtbook/'>"))
+                      "<book><p>Before <pagenum>1</pagenum>Yellow <em>Mango "
+                      "<pagenum>2</pagenum>Green</em> Apple</p><p>Then "
+                      "<pagenum>5</pagenum>Last <strong>Rose</strong></p></book>"
+                      (if (eq edition 'legacy) "</dtbook3>" "</dtbook>"))
+              (when (eq edition 'prefixed)
+                (goto-char (point-min))
+                (while (re-search-forward "</?" nil t) (insert "dtb:"))))
+            (dolist (range '(("1" "1" "Yellow Mango") ("2" "2" "Green Apple Then")
+                             ("5" "5" "Last Rose") ("1" "5" "Yellow Mango 2 Green Apple Then 5 Last Rose")
+                             ("9" "9" nil) ("2" "1" nil)))
+              (let ((numbers (copy-sequence range)) (expected (nth 2 range))
+                    (before (buffer-list)) spoken page)
+                (unwind-protect
+                    (cl-letf (((symbol-function 'read-from-minibuffer)
+                               (lambda (&rest _) (pop numbers)))
+                              ((symbol-function 'emacsvox-eww--read-first-window)
+                               (lambda ()
+                                 (setq page (current-buffer))
+                                 (push (string-join (split-string (buffer-string)) " ") spoken))))
+                      (if expected
+                          (progn
+                            (emacsvox-bookshare-url-executor link)
+                            (should (equal spoken (list expected))))
+                        (let ((failure (should-error (emacsvox-bookshare-url-executor link)
+                                                     :type 'user-error)))
+                          (should (string-search "Page range" (error-message-string failure)))
+                          (should-not spoken)))
+                      (should-not emacsvox-eww-post-hook))
+                  (when (and (buffer-live-p page) (not (memq page before)))
+                    (kill-buffer page)))))))
+      (delete-directory directory t))))
+
+(ert-deftest emacsvox-bookshare-contents-link-reads-only-the-selected-section ()
+  "Follow an encoded chapter name and retain the boundaries between paragraphs."
+  (skip-unless (and emacsvox-xslt (executable-find emacsvox-xslt) (libxml-available-p)))
+  (require 'emacsvox-eww)
+  (require 'emacsvox-test-speech)
+  (let* ((directory (make-temp-file "bookshare-toc-" t))
+         (file (expand-file-name "Sue's book.xml" directory))
+         (emacsvox-bookshare-browser-function 'eww-browse-url)
+         (eww-retrieve-command nil) (eww-mode-hook nil) (emacsvox-we-xsl-p nil)
+         (emacsvox-eww-post-hook nil) (emacsvox-eww-rename-buffer nil)
+         (eww-browse-url-new-window-is-tab nil) (eww-auto-rename-buffer nil)
+         (browse-url-new-window-flag t) (browse-url-handlers nil)
+         (shr-width 70) (shr-use-fonts nil) (emacsvox-speak-messages nil)
+         (before (buffer-list)) toc page)
+    (save-window-excursion
+      (unwind-protect
+          (progn
+            (with-temp-file file
+              (insert "<dtb:dtbook xmlns:dtb='http://www.daisy.org/z3986/2005/dtbook/'>"
+                      "<dtb:book><dtb:bodymatter><dtb:level2 id='été'><dtb:h2>Summer</dtb:h2>"
+                      "<dtb:p>Red</dtb:p><dtb:p>Apples</dtb:p></dtb:level2>"
+                      "<dtb:level2 id='other'><dtb:h2>Autumn</dtb:h2></dtb:level2>"
+                      "</dtb:bodymatter></dtb:book></dtb:dtbook>"))
+            (emacsvox-bookshare-toc directory)
+            (setq toc (window-buffer))
+            (switch-to-buffer toc)
+            (goto-char (point-min))
+            (search-forward "Summer")
+            (goto-char (match-beginning 0))
+            (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+              (let ((wire (car (emacsvox-test--command-output (key-binding (kbd "RET"))))))
+                (setq page (window-buffer))
+                (should-not (eq page toc))
+                (should (string-search "Apples" wire))
+                (should-not (string-match-p "Autumn\\|Matching" wire))
+                (with-current-buffer page
+                  (should (equal "Summer Red Apples"
+                                 (string-join (split-string (buffer-string)) " "))))))
+            (let ((failure (should-error
+                            (emacsvox-bookshare-extract-xml
+                             (concat (browse-url-file-url file) "#missing"))
+                            :type 'user-error)))
+              (should (string-search "Section unavailable" (error-message-string failure)))))
+        (dolist (buffer (list page toc))
+          (when (and (buffer-live-p buffer) (not (memq buffer before))) (kill-buffer buffer)))
+        (delete-directory directory t)))))
+
+(ert-deftest emacsvox-xslt-entities-stay-inside-the-selection ()
+  "Each entity shrinks without bringing the following text into range."
+  (dolist (backward '(nil t))
+    (with-temp-buffer
+      (insert "&lt;")
+      (let ((start (point)) end)
+        (insert "&lt;&lt;&gt;&AMP;&amp;lt;")
+        (setq end (point))
+        (insert "&gt;&amp;")
+        (emacsvox-xslt-unescape-charent (if backward end start) (if backward start end))
+        (should (equal "&lt;<<>&AMP;&lt;&gt;&amp;" (buffer-string)))))))
+
+(ert-deftest emacsvox-xslt-region-keeps-xml-names-and-rejects-malformed-input ()
+  "Read case-sensitive XML and namespaces as in the file preview."
+  (skip-unless (and emacsvox-xslt (executable-find emacsvox-xslt)))
+  (ert-with-temp-directory directory
+    (let ((style (expand-file-name "read.xsl" directory))
+          (file (expand-file-name "fruit.xml" directory))
+          (xml (concat "<Fruit xmlns:w='urn:fruit'><Name fruitID='A'>Pears</Name>"
+                       "<w:Name>Été</w:Name></Fruit>"))
+          previews)
+      (with-temp-file style
+        (insert "<xsl:stylesheet version='1.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'"
+                " xmlns:w='urn:fruit'><xsl:output method='text'/><xsl:template match='/'>"
+                "Fruit <xsl:value-of select='/Fruit/Name'/>|<xsl:value-of select='/Fruit/w:Name'/>"
+                "|<xsl:value-of select='/Fruit/Name/@fruitID'/></xsl:template></xsl:stylesheet>"))
+      (with-temp-file file (insert xml))
+      (cl-letf (((symbol-function 'browse-url-of-buffer)
+                 (lambda () (push (buffer-string) previews))))
+        (emacsvox-xslt-view-file style file)
+        (with-temp-buffer
+          (insert "Before" xml "After")
+          (emacsvox-xslt-view-region style (- (point-max) 5) 7))
+        (with-temp-buffer
+          (insert "<Fruit><Name>Partial</Fruit>")
+          (should-error (emacsvox-xslt-view-region style 1 (point-max)) :type 'user-error))
+        (should (equal previews '("Fruit Pears|Été|A" "Fruit Pears|Été|A")))))))
+
+(ert-deftest emacsvox-xslt-diagnostics-avoid-drafts-and-edited-results ()
+  "Reuse unchanged converter diagnostics without appending to other work."
+  (skip-when (get-buffer "*xslt errors*"))
+  (emacsvox-test--bookshare-render
+   (lambda (_)
+     (let ((draft (get-buffer-create "*xslt errors*"))
+           (emacsvox-xslt-keep-errors t)
+           (emacsvox-xslt--last-errors nil)
+           first)
+       (unwind-protect
+           (progn
+             (with-current-buffer draft (insert "Unrelated work"))
+             (cl-labels ((fail ()
+                           (with-temp-buffer
+                             (insert "Sample")
+                             (should-error (emacsvox-xslt--convert "echo Failed >&2; exit 1")
+                                           :type 'user-error))
+                           (car emacsvox-xslt--last-errors)))
+               (setq first (fail))
+               (should-not (eq first draft))
+               (should (eq first (fail)))
+               (with-current-buffer first
+                 (should (= 2 (how-many "Failed" (point-min) (point-max))))
+                 (erase-buffer)
+                 (insert "My notes"))
+               (should-not (eq first (fail)))
+               (should (equal "My notes" (with-current-buffer first (buffer-string))))
+               (should (equal "Unrelated work" (with-current-buffer draft (buffer-string))))))
+         (dolist (buffer (list draft first (car emacsvox-xslt--last-errors)))
+           (when (buffer-live-p buffer) (kill-buffer buffer))))))))
+
+(ert-deftest emacsvox-xslt-uses-byte-offsets-in-raw-responses ()
+  "Do not change the surrounding bytes or the buffer representation."
+  (skip-unless (and emacsvox-xslt (executable-find emacsvox-xslt)))
+  (ert-with-temp-directory directory
+    (let ((style (expand-file-name "value.xsl" directory))
+          (emacsvox-xslt-options "--nonet --novalid"))
+      (with-temp-file style
+        (insert "<xsl:stylesheet version='1.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>"
+                "<xsl:output method='text' encoding='UTF-8'/><xsl:template match='/'>"
+                "café:<xsl:value-of select='/name'/></xsl:template></xsl:stylesheet>"))
+      (dolist (multibyte '(nil t))
+        (dolist (end-text '("|After the selection" "" nil))
+          (with-temp-buffer
+            (set-buffer-multibyte multibyte)
+            (cl-flet ((text (s) (if multibyte s (encode-coding-string s 'utf-8-unix))))
+              (insert (text "日本語|"))
+              (let ((start (point)) end)
+                (insert (text "<name>日 café</name>"))
+                (setq end (point))
+                (when end-text (insert (text end-text)))
+                (goto-char start)
+                (set-buffer-modified-p nil)
+                (if end-text
+                    (emacsvox-xslt-region style end start nil t)
+                  (emacsvox-xslt--pipeline
+                   (list (list style "//*")) "https://example.invalid/" t))
+                (should (eq multibyte enable-multibyte-characters))
+                (should-not (buffer-modified-p))
+                (should (= (point) start))
+                (should (equal (buffer-string)
+                               (text (concat "日本語|café:日 café" end-text))))))))))))
 
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here

@@ -107,18 +107,12 @@ The bounds default to the current line.
 Consult can add a space for a mark at the end or an invisible suffix
 to distinguish duplicate lines.  The choice has its own visibility."
   (let* ((start (or start (pos-bol))) (end (or end (pos-eol))) (len (- end start)))
-    (if (or (zerop len)
-            (not (string-prefix-p (buffer-substring-no-properties start end) choice)))
+    (if (or (zerop len) (> len (length choice)))
         choice
       (let* ((line (substring choice 0 len))
-             (copy (emacsvox--protect-typed-text line start end)))
+             (copy (emacsvox--protect-choice-text line start end)))
         (if (eq copy line) choice
-          ;; A voice in the document must not override a mute on a choice.
-          (pcase-dolist (`(,from ,to ,props) (object-intervals line))
-            (when-let* ((voice (plist-get props 'personality))
-                        ((emacsvox-aural-voice-inaudible-p voice)))
-              (put-text-property from to 'personality voice copy)))
-          (concat (emacsvox--text-for-insertion copy) (substring choice len)))))))
+          (concat copy (substring choice len)))))))
 
 (defun emacsvox-consult--marked-buffer-p ()
   "Return non-nil when the accessible text can have speech marks."

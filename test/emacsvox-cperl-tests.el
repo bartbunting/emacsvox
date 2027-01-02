@@ -22,10 +22,7 @@
     cperl-info-on-current-command
     cperl-info-on-command
     cperl-invert-if-unless
-    cperl-comment-region
-    cperl-uncomment-region
     cperl-indent-command
-    cperl-indent-region
     cperl-fill-paragraph
     cperl-switch-to-doc-buffer
     cperl-find-bad-style)
@@ -40,7 +37,8 @@
       (should (fboundp function))
       (should (advice-member-p function target))))
   (dolist
-      (target '(cperl-electric-backspace cperl-linefeed))
+      (target '(cperl-electric-backspace cperl-linefeed cperl-comment-region
+                cperl-uncomment-region cperl-indent-region))
     (let ((function
            (intern (format "emacsvox--advice-%s-around" target))))
       (should (advice-member-p function target)))))
@@ -116,22 +114,45 @@
         '((speech voice-annotate "indent 6") original))))))
 
 (ert-deftest emacsvox-cperl-comment-feedback-uses-native-region ()
-  "CPerl comment feedback uses Emacs's explicit bounds and prefix."
+  "Count the selected lines before changing their length in either direction."
   (with-temp-buffer
-    (insert "one\ntwo\nthree\n")
-    (let ((ems--interactive-fn-name 'cperl-comment-region)
-          events)
-      (cl-letf (((symbol-function 'message)
-                 (lambda (format-string &rest arguments)
-                   (push (apply #'format format-string arguments) events))))
-        (emacsvox--advice-cperl-uncomment-region-after
-         (point-min) (point-max) -1)
-        (emacsvox--advice-cperl-comment-region-after
-         (point-min) (point-max) -1))
-      (should
-       (equal
-        events
-        '("Uncommented region containing 3 lines"))))))
+    (cperl-mode)
+    (insert "a;\nb;\nc;\nd;\n")
+    (let ((plain (buffer-string)))
+      (dolist (item '((cperl-comment-region nil "Commented")
+                      (cperl-uncomment-region nil "Uncommented")
+                      (cperl-uncomment-region nil "No change")
+                      (cperl-uncomment-region -1 "Commented")
+                      (cperl-comment-region -1 "Uncommented")))
+        (goto-char (point-min))
+        (push-mark (point-max) t t)
+        (let* ((action (nth 2 item))
+               (out (emacsvox-test--command-output (car item) (nth 1 item))))
+          (should (= 1 (length (nth 1 out))))
+          (should (string-search action (car out)))
+          (unless (equal action "No change")
+            (should (string-search "4 selected lines" (car out))))
+          (if (equal action "Commented")
+              (should (looking-at "#"))
+            (should (equal (buffer-string) plain))))))))
+
+(ert-deftest emacsvox-cperl-indentation-can-shorten-the-region ()
+  "Report the indentation of the original selection once."
+  (with-temp-buffer
+    (cperl-mode)
+    (insert "sub apple {\n                 print 1;\n}\n")
+    (let ((end (point-max)))
+      (goto-char 1)
+      (push-mark end t t)
+      (let ((out (emacsvox-test--command-output #'cperl-indent-region)))
+        (should (< (point-max) end))
+        (should (string-search "Indented 3 selected lines" (car out)))
+        (should (= 1 (length (nth 1 out))))))
+    (goto-char 1)
+    (push-mark (point-max) t t)
+    (let ((wire (car (emacsvox-test--command-output #'cperl-indent-region))))
+      (should (string-search "No change" wire))
+      (should-not (string-search "/fill-object." wire)))))
 
 (ert-deftest emacsvox-cperl-feedback-is-target-aware ()
   "Only the matching CPerl command produces feedback."

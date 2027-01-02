@@ -41,6 +41,28 @@
 (require 'org)
 
 (defvar emacsvox-speak-messages)
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-org--checkbox-notice nil
+  "Org's reason for leaving a checkbox unchanged.")
+
+(defun emacsvox-org--checkbox-presenter (outer)
+  "Collect checkbox notices and pass unrelated messages to OUTER."
+  (lambda (args text)
+    (pcase (car args)
+      ("Cannot update this checkbox"
+       (setq emacsvox-org--checkbox-notice (car args)))
+      ((or "Checkboxes were removed due to empty box at line %d"
+           "Checkboxes were removed due to unchecked box at line %d")
+       ;; Ordered lists can reject a group with every box still in place.
+       (setq emacsvox-org--checkbox-notice
+             (format "Blocked by unchecked box at line %d" (cadr args))))
+      (_ (and outer (funcall outer args text))))))
+
+(defun emacsvox-org--checkbox-result (text)
+  "Keep the reason for a blocked change with its resulting TEXT."
+  (if emacsvox-org--checkbox-notice
+      (concat emacsvox-org--checkbox-notice ". " text)
+    text))
 
 (defun emacsvox-org--checkbox-state ()
   "Return the current item's checkbox state, or nil outside an item."
@@ -81,8 +103,15 @@ MODULE identifies the list integration, defaulting to Org."
   (let* ((changed (not (eq before state)))
          (action (if radio 'radio-button-toggled 'checkbox-toggled)))
     (emacsvox-aural-submit
-     (if (and (eq state 'absent) (not changed)) "No checkbox"
-       (emacsvox-org--checkbox-text state))
+     (emacsvox-org--checkbox-result
+      (cond
+       ((and (eq state 'absent) (not changed)) "No checkbox")
+       ((and (derived-mode-p 'org-mode)
+             (org-fold-folded-p (line-beginning-position) 'outline))
+        ;; A state word copied from a folded item would itself be silent.
+        (if (eq state 'absent) "Checkbox removed"
+          (propertize (capitalize (symbol-name state)) 'face 'org-checkbox)))
+       (t (emacsvox-org--checkbox-text state))))
      :module (or module 'org)
      :facts (append (emacsvox-org--feedback-facts
                      'org-item (and changed 'state-changed) (and changed action))
@@ -133,14 +162,34 @@ MODULE identifies the list integration, defaulting to Org."
             (push (if (eq after 'absent) "removed" (symbol-name after)) states))
            ((not (eq after 'absent)) (cl-incf unchanged))))))
     (emacsvox-org--submit-text
-     (if (or states (> unchanged 0))
-         (emacsvox-org--state-totals (nreverse states) unchanged)
-       "No checkbox")
+     (emacsvox-org--checkbox-result
+      (if (or states (> unchanged 0))
+          (emacsvox-org--state-totals (nreverse states) unchanged)
+        "No checkbox"))
      (emacsvox-org--feedback-facts
       'org-content (and states 'state-changed) (and states 'checkbox-toggled))
      (if states 'state-change 'inspection) (and states 'button))))
 
 ;;; Org list commands
+
+(defun emacsvox-org--reset-checkboxes (target original arguments)
+  "Count changes when TARGET resets boxes via ORIGINAL and ARGUMENTS."
+  (if (or (not (ems-interactive-p target)) (org-before-first-heading-p))
+      (apply original arguments)
+    ;; A reset includes child headings, unlike a toggle on a heading.
+    (let ((before
+           (save-match-data
+             (save-excursion
+               (save-restriction
+                 (org-narrow-to-subtree)
+                 (goto-char (point-min))
+                 (let (items)
+                   (while (not (eobp))
+                     (when (org-at-item-checkbox-p) (push (point) items))
+                     (forward-line))
+                   (emacsvox-org--checkbox-snapshot (nreverse items))))))))
+      (prog1 (apply original arguments)
+        (emacsvox-org--present-checkbox-group before)))))
 
 (defun emacsvox--advice-org-toggle-checkbox-around (original &rest arguments)
   "Describe the resulting item after an interactive checkbox command."
@@ -150,7 +199,10 @@ MODULE identifies the list integration, defaulting to Org."
            (group (and (not radio) (or (org-region-active-p) (org-at-heading-p))))
            (before (if group
                        (emacsvox-org--checkbox-snapshot (emacsvox-org--checkbox-selection))
-                     (emacsvox-org--checkbox-state))))
+                     (emacsvox-org--checkbox-state)))
+           (emacsvox-org--checkbox-notice nil)
+           (emacsvox--message-presenter
+            (emacsvox-org--checkbox-presenter emacsvox--message-presenter)))
       (prog1 (apply original arguments)
         (if group
             (emacsvox-org--present-checkbox-group before)

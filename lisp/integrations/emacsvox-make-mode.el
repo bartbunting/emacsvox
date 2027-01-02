@@ -35,6 +35,7 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'make-mode)
 
 ;; Emacs 30.1 retired the Makefile target browser in favor of Imenu.
@@ -42,34 +43,25 @@
 
 ;;;  advice
 
-(defun emacsvox--advice-makefile-next-dependency-after (&rest _)
-  "Speak line we moved to"
-  (when (ems-interactive-p 'makefile-next-dependency)
-    (let ((emacsvox-show-point t))
-      (emacsvox-speak-line) (emacsvox-icon 'large-movement))))
+(defun emacsvox-make-mode--dependency (target original &rest arguments)
+  "Highlight point when TARGET selects a dependency via ORIGINAL."
+  (let ((emacsvox-show-point t))
+    (apply #'emacsvox--code-movement-around
+           'make-mode target 'large-movement 'after original arguments)))
 
-(advice-add 'makefile-next-dependency :after
-            #'emacsvox--advice-makefile-next-dependency-after)
+(dolist (target '(makefile-next-dependency makefile-previous-dependency))
+  (advice-add target :around (apply-partially #'emacsvox-make-mode--dependency target)
+              '((name . emacsvox))))
 
-(defun emacsvox--advice-makefile-previous-dependency-after (&rest _)
-  "Speak line we moved to"
-  (when (ems-interactive-p 'makefile-previous-dependency)
-    (let ((emacsvox-show-point t))
-      (emacsvox-speak-line) (emacsvox-icon 'large-movement))))
+(defun emacsvox--advice-makefile-backslash-region-around (original &rest arguments)
+  "Describe the requested operation on the original Makefile selection."
+  (emacsvox--region-edit-around
+   'makefile-backslash-region
+   (if (nth 2 arguments) "Removed backslashes from" "Aligned backslashes in")
+   original arguments 'select-object))
 
-(advice-add 'makefile-previous-dependency :after
-            #'emacsvox--advice-makefile-previous-dependency-after)
-
-(defun emacsvox--advice-makefile-backslash-region-after
-    (from to &rest _)
-  "Speak how many lines we backslashed"
-  (when (ems-interactive-p 'makefile-backslash-region)
-    (message "Backslashed region containing %s lines"
-             (count-lines from to))
-    (emacsvox-icon 'select-object)))
-
-(advice-add 'makefile-backslash-region :after
-            #'emacsvox--advice-makefile-backslash-region-after)
+(advice-add 'makefile-backslash-region :around
+            #'emacsvox--advice-makefile-backslash-region-around)
 
 ;;;  personalities 
 

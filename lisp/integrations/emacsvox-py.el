@@ -35,6 +35,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-workflows)
@@ -43,6 +44,12 @@
 
 (declare-function py-beginning-of-block "ext:python-mode" ())
 (declare-function py-forward-block "ext:python-mode" (&optional bol))
+(declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
+(declare-function emacsvox-advice-completion--in-region "emacsvox-advice-completion")
+(declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
+(defvar py-dotted-expression-syntax-table)
+(defvar py-result)
+(defvar py-output-buffer)
 
 ;;;  Semantic aural presentation:
 
@@ -110,7 +117,8 @@ BEFORE-ICONS and AFTER-ICONS preserve package feedback inside the transaction."
 (defun emacsvox-py--buffer-summary ()
   "Return a concise voice-preserving summary of the selected buffer."
   (concat
-   (propertize (buffer-name) 'personality 'voice-lighten-medium)
+   (propertize (emacsvox--protect-buffer-name (buffer-name))
+               'personality 'voice-lighten-medium)
    ", "
    (propertize
     (downcase (format-mode-line mode-name))
@@ -230,7 +238,7 @@ package-specific feedback around speech."
       ((string-match-p "class" name) 'class)
       ((string-match-p "def\\|function" name) 'function)
       ((string-match-p "block\\|clause" name) 'block)
-      ((string-match-p "statement" name) 'statement)
+      ((string-match-p "statement\\|assignment" name) 'statement)
       ((string-match-p "expression\\|paren\\|list" name) 'expression)
       ((string-match-p "comment" name) 'comment)
       ((string-match-p "section" name) 'section)
@@ -317,15 +325,26 @@ package-specific feedback around speech."
 
 ;;;  interactive programming
 
-(defun emacsvox--advice-py-shell-after (&rest _)
-  "Present the destination of an interactive Python Mode shell command."
-  (when (ems-interactive-p 'py-shell)
-    (emacsvox-py--submit-text
-     (emacsvox-py--buffer-summary)
-     '(:role command-interaction
-       :events (focus-entered)
-       :command-interaction-kind repl)
-     'state-change '(open-object))))
+(defun emacsvox--advice-py-shell-around (original &rest args)
+  "Read the interpreter opened or selected by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'py-shell))
+      (apply original args)
+    (let* ((prior (window-buffer))
+           (running (process-list))
+           (result (apply original args)))
+      (when-let* (((buffer-live-p result))
+                  (process (get-buffer-process result))
+                  ((process-live-p process))
+                  ((or (not (memq process running))
+                       (and (eq result (window-buffer)) (not (eq prior result))))))
+        (with-current-buffer result
+          (emacsvox-py--submit-text
+           (emacsvox-py--buffer-summary)
+           '(:role command-interaction
+             :events (focus-entered)
+             :command-interaction-kind repl)
+           'state-change '(open-object))))
+      result)))
 
 (cl-loop
  for target in '(py-clear-queue py-execute-region py-execute-buffer)
@@ -355,24 +374,60 @@ package-specific feedback around speech."
         'navigation '(large-movement)))))
  (push (list target :after advice-function) emacsvox-py--advice))
 
-(push '(py-shell :after emacsvox--advice-py-shell-after)
+(push '(py-shell :around emacsvox--advice-py-shell-around)
       emacsvox-py--advice)
 
 ;;;   whitespace management and indentation
 
-(cl-loop
- for target in
- (list 'py-fill-paragraph 'py-fill-comment 'py-fill-string)
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "Present an interactive Python Mode fill operation."
-     (when (ems-interactive-p ',target)
-       (emacsvox-py--submit-actions
-        (emacsvox-py--edit-facts 'fill-paragraph 'paragraph)
-        'edit))))
- (push (list target :after advice-function) emacsvox-py--advice))
+(defun emacsvox-py--fill (target original &rest arguments)
+  "Cue interactive TARGET if ORIGINAL fills text with ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((tick (buffer-chars-modified-tick)))
+      (prog1 (apply original arguments)
+        (unless (= tick (buffer-chars-modified-tick))
+          (emacsvox-py--submit-actions
+           (emacsvox-py--edit-facts 'fill-paragraph 'paragraph) 'edit))))))
+
+(dolist (target '(py-fill-paragraph py-fill-comment py-fill-string))
+  (push (list target :around (apply-partially #'emacsvox-py--fill target))
+        emacsvox-py--advice))
+
+(defun emacsvox-py--indent-line (original &rest arguments)
+  "Read the resulting column if ORIGINAL with ARGUMENTS changes indentation."
+  (if (not (or (ems-interactive-p 'py-indent-line)
+               (ems-interactive-p 'py-indent-or-complete)))
+      (apply original arguments)
+    (let ((indent (current-indentation)) (column (current-column)))
+      (prog1 (apply original arguments)
+        (when (or (/= indent (current-indentation)) (/= column (current-column)))
+          (emacsvox-py--submit-text
+           (format "Column %d" (current-column))
+           (emacsvox-py--edit-facts 'indent-line 'indentation)
+           'edit '(fill-object)))))))
+
+(defun emacsvox-py--tab (original &rest arguments)
+  "Follow Python Mode's choice of indentation or completion through ORIGINAL.
+Pass ARGUMENTS once.  Tab can restore point and return nil after a
+successful completion, so use the observed edit to identify the result."
+  (cond
+   ((not (eq ems--interactive-fn-name 'py-indent-or-complete))
+    (apply original arguments))
+   ((use-region-p)
+    (let ((ems--interactive-fn-name 'py-indent-region))
+      (apply original arguments)))
+   (t
+    (let ((tick (buffer-chars-modified-tick)) result)
+      (emacsvox-advice-completion--in-region
+       'py-indent-or-complete
+       (lambda ()
+         (setq result (apply original arguments))
+         (or result (/= tick (buffer-chars-modified-tick))))
+       nil)
+      result))))
+
+(push '(py-indent-line :around emacsvox-py--indent-line) emacsvox-py--advice)
+(push '(py-indent-or-complete :around emacsvox-py--tab) emacsvox-py--advice)
 
 (defun emacsvox--advice-py-newline-and-indent-after (&rest _)
   "Present the indentation of a newly inserted line."
@@ -384,61 +439,97 @@ package-specific feedback around speech."
      (emacsvox-py--edit-facts 'newline-and-indent 'indentation)
      'edit)))
 
+(push '(py-newline-and-indent :after emacsvox--advice-py-newline-and-indent-after)
+      emacsvox-py--advice)
+
 (defun emacsvox-py--region-line-count ()
-  "Return the active region line count, or one for the current line."
-  (if (use-region-p)
+  "Return the number of selected lines, or zero for an empty selection."
+  (if (and (mark t) (/= (mark t) (point)))
       (count-lines (region-beginning) (region-end))
-    1))
+    0))
 
-(defun emacsvox--advice-py-shift-region-left-after (&rest _)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'py-shift-region-left)
-    (emacsvox-py--submit-text
-     (format "Left shifted block  containing %s lines"
-             (emacsvox-py--region-line-count))
-     (emacsvox-py--edit-facts 'shift-left 'block)
-     'edit)))
+(defun emacsvox-py--columns (start lines)
+  "Return the indentation of LINES starting at START."
+  (save-excursion
+    (goto-char start)
+    (cl-loop repeat lines collect (prog1 (current-indentation) (forward-line 1)))))
 
-(defun emacsvox--advice-py-shift-region-right-after (&rest _)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'py-shift-region-right)
-    (emacsvox-py--submit-text
-     (format "Right shifted block  containing %s lines"
-             (emacsvox-py--region-line-count))
-     (emacsvox-py--edit-facts 'shift-right 'block)
-     'edit)))
+(defun emacsvox-py--region-edit (target original &rest arguments)
+  "Report the block edit made by TARGET through ORIGINAL with ARGUMENTS.
+Python Mode can collapse the selection or rewrite identical indentation.
+Compare the original lines to distinguish both directions of a shift."
+  (if (not (and (ems-interactive-p target) (mark t)))
+      (apply original arguments)
+    (let* ((lines (emacsvox-py--region-line-count))
+           (start (save-excursion (goto-char (region-beginning)) (pos-bol)))
+           (comment (eq target 'py-comment-region))
+           (before (if comment (buffer-size) (emacsvox-py--columns start lines))))
+      (prog1 (apply original arguments)
+        (let* ((after (if comment (buffer-size) (emacsvox-py--columns start lines)))
+               (kind
+                (cond
+                 ((or (zerop lines) (equal before after)) nil)
+                 (comment (if (< after before) 'uncomment-region 'comment-region))
+                 ((eq target 'py-indent-region) 'indent-region)
+                 (t (cl-loop for old in before for new in after
+                             unless (= old new)
+                             return (if (< new old) 'shift-left 'shift-right))))))
+          (when kind
+            (emacsvox-py--submit-text
+             (format "%s containing %d line%s"
+                     (pcase kind
+                       ('shift-left "Left shifted block")
+                       ('shift-right "Right shifted block")
+                       ('indent-region "Indented region")
+                       ('comment-region "Commented block")
+                       ('uncomment-region "Uncommented block"))
+                     lines (if (= lines 1) "" "s"))
+             (emacsvox-py--edit-facts kind 'block) 'edit)))))))
 
-(defun emacsvox--advice-py-indent-region-after (&rest _)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'py-indent-region)
-    (emacsvox-py--submit-text
-     (format "Indented region   containing %s lines"
-             (emacsvox-py--region-line-count))
-     (emacsvox-py--edit-facts 'indent-region 'block)
-     'edit)))
-
-(defun emacsvox--advice-py-comment-region-after (&rest _)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'py-comment-region)
-    (emacsvox-py--submit-text
-     (format "Commented  block  containing %s lines"
-             (emacsvox-py--region-line-count))
-     (emacsvox-py--edit-facts 'comment-region 'block)
-     'edit)))
-
-(dolist
-    (entry
-     '((py-newline-and-indent emacsvox--advice-py-newline-and-indent-after)
-       (py-shift-region-left emacsvox--advice-py-shift-region-left-after)
-       (py-shift-region-right emacsvox--advice-py-shift-region-right-after)
-       (py-indent-region emacsvox--advice-py-indent-region-after)
-       (py-comment-region emacsvox--advice-py-comment-region-after)))
-  (push (list (car entry) :after (cadr entry)) emacsvox-py--advice))
+(dolist (target '(py-shift-region-left py-shift-region-right
+                  py-indent-region py-comment-region))
+  (push (list target :around (apply-partially #'emacsvox-py--region-edit target))
+        emacsvox-py--advice))
 
 ;;;   buffer navigation
+
+(defun emacsvox-py--navigate (target original &rest arguments)
+  "Report movement by interactive TARGET through ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((start (point)) (tick (buffer-chars-modified-tick)))
+      (prog1 (apply original arguments)
+        (cond
+         ((= (point) start))
+         ((and (eq target 'py-match-paren)
+               (/= tick (buffer-chars-modified-tick))
+               (= (point) (1+ start)) (eq (char-before) ?%))
+          (let ((last-command-event ?%)) (emacsvox-post-self-insert-hook)))
+         ((memq target '(py-forward-into-nomenclature py-backward-into-nomenclature))
+          ;; Forward motion ends immediately after the word component.
+          (emacsvox-py--submit-text
+           (emacsvox-aural-source-substring (min start (point)) (max start (point)))
+           '(:role code-construct :events (focus-entered) :syntax-role identifier)
+           'navigation))
+         (t (emacsvox-py--present-current-line
+             (emacsvox-py--navigation-facts target) 'navigation)))))))
+
 (cl-loop
  for target in
  '(
+   py-forward-into-nomenclature py-backward-into-nomenclature
+   py-forward-assignment py-forward-assignment-bol
+   py-forward-indent py-forward-indent-bol py-forward-region
+   py-backward-assignment py-backward-assignment-bol
+   py-backward-block-current-column py-backward-indent py-backward-indent-bol
+   py-backward-region py-beginning-of-assignment py-beginning-of-block-or-clause-bol
+   py-beginning-of-def py-beginning-of-def-bol py-beginning-of-def-or-class-bol
+   py-end-of-block-bol py-end-of-block-or-clause-bol py-end-of-class-bol
+   py-end-of-clause-bol py-end-of-def py-end-of-def-bol py-end-of-def-or-class-bol
+   py-up-block py-up-block-bol py-up-block-or-clause py-up-block-or-clause-bol
+   py-up-class py-up-class-bol py-up-clause py-up-clause-bol
+   py-up-def py-up-def-bol py-up-def-or-class py-up-def-or-class-bol
+   py-up-minor-block py-up-minor-block-bol py-up-statement
    py-goto-block-or-clause-up py-goto-clause-up
    py-previous-class py-previous-clause py-previous-def-or-class
    py-forward-block
@@ -494,7 +585,7 @@ package-specific feedback around speech."
    py-backward-section py-backward-statement-bol py-backward-statements
    py-backward-top-level py-backward-top-level-p
    py-backward-try-block py-backward-try-block-bol
-   py-match-paren py-indent-or-complete
+   py-match-paren
    py-beginning py-beginning-of-block-bol
    py-beginning-of-block-current-column
    py-beginning-of-block-or-clause py-beginning-of-class
@@ -535,20 +626,14 @@ package-specific feedback around speech."
    py-backward-def py-forward-def
    py-backward-def-or-class py-forward-def-or-class
    py-beginning-of-def-or-class py-end-of-def-or-class)
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "Speak current statement after moving"
-     (when (ems-interactive-p ',target)
-       (emacsvox-py--present-current-line
-        (emacsvox-py--navigation-facts ',target)
-        'navigation))))
- (push (list target :after advice-function) emacsvox-py--advice))
+ do (push (list target :around (apply-partially #'emacsvox-py--navigate target))
+          emacsvox-py--advice))
 
 (cl-loop
  for target in
  '(
+   py-mark-assignment py-mark-block py-mark-block-or-clause py-mark-class
+   py-mark-elif-block py-mark-else-block py-mark-for-block py-mark-indent
    py-mark-class-bol py-mark-clause py-mark-clause-bol py-mark-comment
    py-mark-comment-bol py-mark-def py-mark-def-bol
    py-mark-def-or-class py-mark-def-or-class-bol py-mark-except-block
@@ -564,11 +649,12 @@ package-specific feedback around speech."
  (eval
   `(defun ,advice-function (&rest _)
      "Speak number of lines marked"
-     (when (ems-interactive-p ',target)
+     (when-let* (((ems-interactive-p ',target))
+                 (lines (emacsvox-py--region-line-count))
+                 ((> lines 0)))
        (emacsvox-py--submit-message
-        (format
-         "Marked block containing %s lines"
-         (emacsvox-py--region-line-count))
+        (format "Marked block containing %d line%s"
+                lines (if (= lines 1) "" "s"))
         '(:role code-construct
           :events (code-selection-created)
           :syntax-role construct)
@@ -596,47 +682,6 @@ package-specific feedback around speech."
         (emacsvox-py--operation-facts ',target 'completed)
         'state-change))))
  (push (list target :after advice-function) emacsvox-py--advice))
-
-(defun emacsvox-py--word-tail ()
-  "Return the identifier text from point to its syntactic end."
-  (let ((start (point)))
-    (save-excursion
-      (skip-syntax-forward "w_")
-      (when (> (point) start)
-        (emacsvox-aural-source-substring start (point))))))
-
-(defun emacsvox-py--present-word-tail ()
-  "Present the current identifier tail as navigation."
-  (if-let* ((content (emacsvox-py--word-tail)))
-      (emacsvox-py--submit-text
-       content
-       '(:role code-construct
-         :events (focus-entered)
-         :syntax-role identifier)
-       'navigation)
-    (emacsvox-py--submit-actions
-     '(:role code-construct
-       :events (focus-entered)
-       :syntax-role identifier)
-     'navigation)))
-
-(defun emacsvox--advice-py-forward-into-nomenclature-after (&rest _)
-  "Speak rest of current word"
-  (when (ems-interactive-p 'py-forward-into-nomenclature)
-    (emacsvox-py--present-word-tail)))
-
-(defun emacsvox--advice-py-backward-into-nomenclature-after (&rest _)
-  "Speak rest of current word"
-  (when (ems-interactive-p 'py-backward-into-nomenclature)
-    (emacsvox-py--present-word-tail)))
-
-(dolist
-    (entry
-     '((py-forward-into-nomenclature
-        emacsvox--advice-py-forward-into-nomenclature-after)
-       (py-backward-into-nomenclature
-        emacsvox--advice-py-backward-into-nomenclature-after)))
-  (push (list (car entry) :after (cadr entry)) emacsvox-py--advice))
 
 ;;;  the process buffer
 
@@ -692,45 +737,72 @@ package-specific feedback around speech."
 
 ;;;  pydoc advice:
 
-(defun emacsvox--advice-py-pydoc-after (&rest _)
-  "Present documentation opened by an interactive Pydoc command."
-  (when (ems-interactive-p 'pydoc)
-    (let ((content
-           (emacsvox-aural-source-substring (point) (point-max))))
-      (if (> (length content) 0)
-          (emacsvox-py--submit-text
-           content
-           '(:role code-construct
-             :events (focus-entered)
-             :syntax-role documentation)
-           'navigation '(open-object))
-        (emacsvox-py--submit-actions
-         '(:role code-construct
-           :events (focus-entered)
-           :syntax-role documentation)
+(defun emacsvox--advice-py-pydoc-after (name)
+  "Follow the displayed Pydoc window for NAME when using Python Mode alone."
+  (when-let* (((ems-interactive-p 'pydoc))
+              (window (get-buffer-window
+                       (if (derived-mode-p 'pydoc-mode) (current-buffer) "*pydoc*"))))
+    (with-selected-window window
+      (when (derived-mode-p 'pydoc-mode)
+        (emacsvox--protect-symbol-copies name (point-min) (point-max))
+        (emacsvox-py--submit-text
+         (emacsvox-aural-source-substring (point-min) (point-max))
+         '(:role code-construct :events (focus-entered) :syntax-role documentation)
          'navigation '(open-object))))))
 
-(defun emacsvox--advice-py-help-at-point-after (&rest _)
-  "Present the buffer displayed by interactive Python Mode help."
-  (when (ems-interactive-p 'py-help-at-point)
-    (let ((content
-           (emacsvox-aural-source-substring (point-min) (point-max))))
-      (if (> (length content) 0)
+(defun emacsvox-py--help-name ()
+  "Return the selection or dotted symbol being looked up, with speech marks."
+  (when-let* ((bounds (if (use-region-p)
+                          (cons (region-beginning) (region-end))
+                        (with-syntax-table py-dotted-expression-syntax-table
+                          (bounds-of-thing-at-point 'symbol)))))
+    (emacsvox--protect-choice-text
+     (buffer-substring-no-properties (car bounds) (cdr bounds))
+     (car bounds) (cdr bounds))))
+
+(defun emacsvox-py--help-reply (text name prior)
+  "Return new Help TEXT with marks on NAME after the PRIOR output position."
+  ;; The first request can include the interpreter's startup banner.
+  (when (and (string-prefix-p "Python " text)
+             (string-match "^\\(?:Help on \\|No Python documentation found\\)" text))
+    (setq text (substring text (match-beginning 0))))
+  (or (when-let* ((output (and py-output-buffer (get-buffer py-output-buffer))))
+        (with-current-buffer output
+          (save-excursion
+            (goto-char (point-max))
+            (let ((case-fold-search nil)
+                  (start (if (eq output (car prior)) (cdr prior) (point-min))))
+              (when (and (<= (point-min) start (point-max))
+                         (search-backward text start t))
+                (let ((end (+ (point) (length text))))
+                  (emacsvox--protect-symbol-copies name (point) end)
+                  (emacsvox-aural-source-substring (point) end)))))))
+      ;; Process filters may already have removed prompts from the reply.
+      (with-temp-buffer
+        (insert text)
+        (emacsvox--protect-symbol-copies name (point-min) (point-max))
+        (buffer-string))))
+
+(defun emacsvox--advice-py-help-at-point-around (original &rest args)
+  "Read only a fresh Help reply from ORIGINAL with ARGS."
+  (if (not (or (ems-interactive-p 'py-help-at-point)
+               (ems-interactive-p 'py-describe-symbol)))
+      (apply original args)
+    (let ((name (emacsvox-py--help-name))
+          (prior (when-let* ((output (and py-output-buffer (get-buffer py-output-buffer))))
+                   (cons output (with-current-buffer output (point-max)))))
+          (previous py-result))
+      (prog1 (apply original args)
+        (when (and (stringp py-result) (not (eq previous py-result))
+                   (not (string-blank-p py-result)))
           (emacsvox-py--submit-text
-           content
-           '(:role code-construct
-             :events (focus-entered)
-             :syntax-role documentation)
-           'navigation '(help))
-        (emacsvox-py--submit-actions
-         '(:role code-construct
-           :events (focus-entered)
-           :syntax-role documentation)
-         'navigation '(help))))))
+           (save-match-data (emacsvox-py--help-reply py-result name prior))
+           '(:role code-construct :events (focus-entered) :syntax-role documentation)
+           'navigation '(help)))))))
 
 (push '(pydoc :after emacsvox--advice-py-pydoc-after)
       emacsvox-py--advice)
-(push '(py-help-at-point :after emacsvox--advice-py-help-at-point-after)
+(push '(py-help-at-point :around emacsvox--advice-py-help-at-point-around)
       emacsvox-py--advice)
 
 (defun emacsvox-py--install-advice ()

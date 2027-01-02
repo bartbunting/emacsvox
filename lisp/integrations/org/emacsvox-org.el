@@ -256,26 +256,31 @@ its argument list, then the literal ARG values from the entry."
 (emacsvox-org--advise :after emacsvox-org--item-moved
   org-next-item org-previous-item)
 
-(emacsvox-org--advise :after emacsvox-org--outline-moved
-  org-mark-ring-goto org-mark-ring-push
+(emacsvox-org--advise :around emacsvox-org--move-heading
   org-next-visible-heading org-previous-visible-heading
-  org-forward-heading-same-level org-backward-heading-same-level
+  org-forward-heading-same-level org-backward-heading-same-level)
+
+(emacsvox-org--advise :after emacsvox-org--outline-moved
   org-backward-element org-forward-element
   org-next-block org-previous-block
   org-up-element org-down-element org-up-heading
-  org-next-link org-previous-link
   org-goto org-goto-ret
-  org-goto-left org-goto-right
-  org-goto-quit
-  org-mark-element org-mark-subtree)
+  org-goto-left org-goto-right org-goto-quit)
+
+(emacsvox-org--advise :around emacsvox-org--move-link org-next-link org-previous-link)
+(emacsvox-org--advise :around emacsvox-org--return-to-mark org-mark-ring-goto)
+(emacsvox-org--advise :around emacsvox-org--save-mark org-mark-ring-push)
+(emacsvox-org--advise :after emacsvox-org--link-display org-toggle-link-display)
+
+(emacsvox-org--advise :after emacsvox-org--mark-element org-mark-element)
+(emacsvox-org--advise :around emacsvox-org--mark-subtree org-mark-subtree)
 
 (emacsvox-org--advise :around emacsvox-org--move-or-edit
   org-metaleft org-metaright org-metaup org-metadown org-meta-return
   org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown)
 
-(emacsvox-org--advise :after emacsvox-org--paragraph-moved
-  org-backward-paragraph org-forward-paragraph
-  org-agenda-forward-block org-agenda-backward-block)
+(emacsvox-org--advise :around emacsvox-org--move-paragraph
+  org-backward-paragraph org-forward-paragraph)
 
 (advice-add
  'org-cycle-list-bullet :after
@@ -291,26 +296,51 @@ its argument list, then the literal ARG values from the entry."
   org-move-subtree-up org-move-subtree-down
   org-convert-to-odd-levels org-convert-to-oddeven-levels)
 
-(emacsvox-org--advise :after emacsvox-org--subtree-edited
-  org-cut-subtree org-copy-subtree
-  org-paste-subtree
-  org-narrow-to-subtree)
+(emacsvox-org--advise :around emacsvox-org--copy-subtree org-copy-subtree org-cut-subtree)
+(emacsvox-org--advise :around emacsvox-org--copy-visible org-copy-visible)
+(emacsvox-org--advise :around emacsvox-org--paste-subtree org-paste-subtree)
+
+(emacsvox-org--advise :around emacsvox-org--restrict
+  org-narrow-to-subtree org-toggle-narrow-to-subtree
+  org-narrow-to-block org-narrow-to-element)
+
+(emacsvox-org--advise :around emacsvox-org--outline-view
+  org-overview org-cycle-overview org-content org-cycle-content org-fold-hide-sublevels)
+
+(emacsvox-org--advise :around emacsvox-org--show-all org-fold-show-all)
+
+(emacsvox-org--advise :around emacsvox-org--hide-wrappers
+  (org-fold-hide-block-all block "Blocks folded")
+  (org-fold-hide-drawer-all drawer "Drawers folded"))
+
+(emacsvox-org--advise :around emacsvox-org--fold-area
+  (org-fold-hide-entry "Body hidden" close-object)
+  (org-fold-show-entry "Body shown" open-object)
+  (org-fold-hide-subtree "Folded" close-object)
+  (org-fold-show-subtree "Opened" open-object)
+  (org-fold-show-children "Children" open-object)
+  (org-fold-show-branches "Branches" open-object))
 
 (advice-add
- 'org-overview :after #'emacsvox--advice-org-overview-after
- '((name . emacsvox)))
+ 'org-tree-to-indirect-buffer :before #'emacsvox-org--check-indirect-level
+ '((name . emacsvox-org-indirect-level)))
 
-(advice-add
- 'org-content :after #'emacsvox--advice-org-content-after
- '((name . emacsvox)))
-
-(advice-add
- 'org-tree-to-indirect-buffer :after
- #'emacsvox--advice-org-tree-to-indirect-buffer-after
- '((name . emacsvox)))
+(emacsvox-org--advise :after emacsvox-org--indirect-opened
+  org-tree-to-indirect-buffer org-agenda-tree-to-indirect-buffer)
 
 (emacsvox-org--advise :around emacsvox-org--search-outline
-  org-occur org-sparse-tree org-match-sparse-tree)
+  org-occur org-sparse-tree org-match-sparse-tree org-tags-sparse-tree
+  org-show-todo-tree org-check-deadlines org-check-before-date
+  org-check-after-date org-check-dates-range)
+
+(advice-add
+ 'org-fold-show-context :before #'emacsvox-org--count-sparse-match
+ '((name . emacsvox-org-count-sparse-match)))
+
+(advice-add 'next-error :around #'emacsvox-org--search-navigation
+            '((name . emacsvox-org-search-navigation)))
+(advice-add 'org-occur-next-match :around #'emacsvox-org--visit-match
+            '((name . emacsvox)))
 
 ;;; Tables
 
@@ -338,6 +368,12 @@ Before doing so, re-align the table if necessary."
 
 (advice-add 'org-table-previous-row :around
             #'emacsvox--advice-org-table-previous-row-around
+            '((name . emacsvox)))
+
+(emacsvox-org--advise :around emacsvox-org--copy-table-region
+  org-table-copy-region org-table-cut-region)
+
+(advice-add 'org-table-align :around #'emacsvox--advice-org-table-align-around
             '((name . emacsvox)))
 
 (emacsvox-org--advise :around emacsvox-org--edit-table
@@ -382,8 +418,23 @@ Before doing so, re-align the table if necessary."
  #'emacsvox--advice-org-table-edit-field-around
  '((name . emacsvox)))
 
+(advice-add 'org-table-finish-edit-field :around
+            #'emacsvox--advice-org-table-finish-edit-field-around
+            '((name . emacsvox)))
+
+(emacsvox-org--advise :around emacsvox-org--field-follow
+  org-table-follow-field-mode)
+
+(advice-add 'org-table-follow-fields-with-editor :around
+            #'emacsvox--advice-org-table-follow-fields-with-editor-around
+            '((name . emacsvox)))
+
 (emacsvox-org--advise :around emacsvox-org--close-formula-editor
   org-table-fedit-finish org-table-fedit-abort)
+
+(advice-add 'org-table-fedit-convert-buffer :around
+            #'emacsvox--advice-org-table-fedit-convert-buffer-around
+            '((name . emacsvox)))
 
 (emacsvox-org--advise :around emacsvox-org--edit-formula-reference
   org-table-fedit-ref-up org-table-fedit-ref-down
@@ -398,19 +449,18 @@ Before doing so, re-align the table if necessary."
 ;;; Context-sensitive commands
 
 (emacsvox-org--advise :around emacsvox-org--cycle
-  org-cycle org-shifttab)
+  org-cycle org-shifttab org-cycle-force-archived
+  org-cycle-global org-global-cycle org-force-cycle-archived
+  org-fold-hide-block-toggle org-fold-hide-drawer-toggle)
 
 (emacsvox-org--advise :around emacsvox-org--show-outline
-  org-fold-reveal org-fold-show-children org-fold-show-subtree
-  org-cycle-force-archived org-ctrl-c-tab)
+  org-fold-reveal org-ctrl-c-tab)
 
 (emacsvox-org--advise :after emacsvox-org--option-toggled
   org-toggle-archive-tag org-toggle-comment)
 
 (emacsvox-org--advise :around emacsvox-org--change-document
   (org-set-tags-command tags-changed button)
-  (org-schedule planning-changed button)
-  (org-deadline planning-changed button)
   (org-set-effort effort-changed button)
   (org-inc-effort effort-changed button)
   (org-set-property property-changed button)
@@ -430,8 +480,6 @@ Before doing so, re-align the table if necessary."
   (org-transpose-element subtree-changed button)
   (org-sort subtree-changed button)
   (org-date-from-calendar timestamp-changed select-object)
-  (org-timestamp timestamp-changed select-object)
-  (org-timestamp-inactive timestamp-changed select-object)
   (org-shiftleft context-action button)
   (org-shiftright context-action button)
   (org-shiftup context-action button)
@@ -454,9 +502,7 @@ Before doing so, re-align the table if necessary."
   (org-increase-number-at-point special-edit button)
   (org-decrease-number-at-point special-edit button)
   (org-footnote-action special-edit button)
-  (org-latex-preview preview-changed button)
-  (org-narrow-to-block narrowed button)
-  (org-narrow-to-element narrowed button))
+  (org-latex-preview preview-changed button))
 
 (advice-add
  'org-ctrl-c-ctrl-c :around
@@ -514,6 +560,8 @@ Before doing so, re-align the table if necessary."
  #'emacsvox--advice-org-toggle-radio-button-around
  '((name . emacsvox)))
 
+(emacsvox-org--advise :around emacsvox-org--reset-checkboxes org-reset-checkbox-state-subtree)
+
 ;;; Tasks and priorities
 
 (advice-add
@@ -521,16 +569,25 @@ Before doing so, re-align the table if necessary."
  '((name . emacsvox)))
 
 (emacsvox-org--advise :around emacsvox-org--priority
-  org-priority org-agenda-priority org-agenda-priority-up
+  org-priority org-priority-up org-priority-down
+  org-agenda-priority org-agenda-priority-up
   org-agenda-priority-down org-priority-show org-show-priority)
 
 ;;; Dates, clocks and timers
 
-(emacsvox-org--advise :after emacsvox-org--day-changed
-  org-timestamp-down-day org-timestamp-up-day)
+(advice-add 'org--deadline-or-schedule :around #'emacsvox-org--observe-planning
+            '((name . emacsvox)))
 
-(emacsvox-org--advise :after emacsvox-org--timestamp-changed
-  org-timestamp-down org-timestamp-up)
+(emacsvox-org--advise :around emacsvox-org--agenda-plan
+  org-schedule org-deadline org-agenda-schedule org-agenda-deadline)
+
+(advice-add 'org-timestamp-change :around #'emacsvox-org--preserve-timestamp
+            '((name . emacsvox)))
+
+(emacsvox-org--advise :around emacsvox-org--adjust-timestamp
+  org-timestamp org-timestamp-inactive org-time-stamp org-time-stamp-inactive
+  org-timestamp-down-day org-timestamp-up-day
+  org-timestamp-down org-timestamp-up org-toggle-timestamp-type)
 
 (advice-add
  'org-eval-in-calendar :after
@@ -583,6 +640,10 @@ Before doing so, re-align the table if necessary."
               #'emacsvox-org--agenda-reading-text))
 
 (add-hook 'org-agenda-mode-hook #'emacsvox-org--agenda-mode-setup)
+(add-hook 'org-agenda-finalize-hook #'emacsvox-org--protect-generated-agenda)
+(advice-add 'emacsvox-aural-source-substring :before #'emacsvox-org--protect-agenda)
+(advice-add 'emacsvox-speak--character-placeholder :before
+            #'emacsvox-org--protect-agenda-character)
 
 ;; An agenda can predate speech activation.  Preserve its reading setup.
 (when (featurep 'org-agenda)
@@ -592,6 +653,9 @@ Before doing so, re-align the table if necessary."
         (emacsvox-org--agenda-set-boundaries)))))
 
 ;;; Agenda navigation
+
+(emacsvox-org--advise :around emacsvox-org--agenda-block
+  org-agenda-forward-block org-agenda-backward-block)
 
 (emacsvox-org--advise :around emacsvox-org--agenda-navigate
   org-agenda-next-line org-agenda-previous-line
@@ -607,13 +671,13 @@ Before doing so, re-align the table if necessary."
   org-agenda-goto-mouse
   org-agenda-goto-today)
 
-(emacsvox-org--advise :after emacsvox-org--agenda-closed
+(emacsvox-org--advise :around emacsvox-org--agenda-closed
   org-agenda-quit org-agenda-exit org-agenda-Quit)
 
 (emacsvox-org--advise :after emacsvox-org--agenda-opened
   org-agenda org-agenda-goto org-agenda-switch-to
   org-agenda-open-link org-agenda-clock-goto
-  org-agenda-tree-to-indirect-buffer org-agenda-goto-calendar
+  org-agenda-goto-calendar
   org-agenda-holidays org-agenda-phases-of-moon
   org-agenda-sunrise-sunset)
 
@@ -639,8 +703,15 @@ Before doing so, re-align the table if necessary."
             #'emacsvox--advice-org-agenda-set-tags-around '((name . emacsvox)))
 
 (emacsvox-org--advise :around emacsvox-org--agenda-edit-command
-  (org-agenda-schedule emacsvox-org--agenda-plan)
-  (org-agenda-deadline emacsvox-org--agenda-plan)
+  (org-agenda-do-date-earlier emacsvox-org--agenda-adjust-time)
+  (org-agenda-do-date-later emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-earlier emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-later emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-earlier-hours emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-later-hours emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-earlier-minutes emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-later-minutes emacsvox-org--agenda-adjust-time)
+  (org-agenda-date-prompt emacsvox-org--agenda-adjust-time)
   (org-agenda-kill emacsvox-org--agenda-delete)
   (org-agenda-toggle-archive-tag emacsvox-org--agenda-archive-tag)
   (org-agenda-set-effort emacsvox-org--agenda-property)
@@ -649,8 +720,6 @@ Before doing so, re-align the table if necessary."
 ;; Report changes to the current entry.
 
 (emacsvox-org--advise :around emacsvox-org--agenda-change
-  (org-agenda-do-date-earlier planning-changed button)
-  (org-agenda-do-date-later planning-changed button)
   (org-agenda-drag-line-forward agenda-entry-reordered button)
   (org-agenda-drag-line-backward agenda-entry-reordered button)
   (org-agenda-clock-in agenda-clock-changed button)
@@ -704,8 +773,6 @@ Before doing so, re-align the table if necessary."
                     "Later agenda view")
   (org-agenda-goto-date agenda-view-changed large-movement
                         "Agenda date changed")
-  (org-agenda-date-prompt agenda-view-changed large-movement
-                          "Agenda date changed")
   (org-agenda-day-view agenda-view-changed large-movement
                        "Agenda day view")
   (org-agenda-week-view agenda-view-changed large-movement
@@ -838,6 +905,11 @@ Before doing so, re-align the table if necessary."
  '((name . emacsvox)))
 
 (advice-add
+ 'org-capture-refile :around
+ #'emacsvox--advice-org-capture-refile-around
+ '((name . emacsvox)))
+
+(advice-add
  'org-capture-kill :after
  #'emacsvox--advice-org-capture-kill-after
  '((name . emacsvox)))
@@ -955,8 +1027,6 @@ arg just opens the file"
                                    "Agenda restriction set")
   (org-columns org-content column-view-changed open-object
                "Org column view changed")
-  (org-copy-visible org-content special-edit mark-object
-                    "Visible Org text copied")
   (org-evaluate-time-range org-content time-range-evaluated button
                            "Org time range evaluated")
   (org-remove-file org-content agenda-file-changed delete-object

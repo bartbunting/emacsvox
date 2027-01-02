@@ -34,6 +34,7 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'sh-script)
 
 ;;;   advice interactive commands
@@ -72,21 +73,11 @@
 (advice-add 'sh--maybe-here-document :around
             #'emacsvox--advice-sh--maybe-here-document-around)
 
-(defun emacsvox--advice-sh-beginning-of-command-after (&rest _)
-  "Speak point moved to."
-  (when (ems-interactive-p 'sh-beginning-of-command)
-    (emacsvox-icon 'large-movement) (emacsvox-speak-line)))
-
-(advice-add 'sh-beginning-of-command :after
-            #'emacsvox--advice-sh-beginning-of-command-after)
-
-(defun emacsvox--advice-sh-end-of-command-after (&rest _)
-  "Speak point moved to."
-  (when (ems-interactive-p 'sh-end-of-command)
-    (emacsvox-icon 'large-movement) (emacsvox-speak-line)))
-
-(advice-add 'sh-end-of-command :after
-            #'emacsvox--advice-sh-end-of-command-after)
+(dolist (target '(sh-beginning-of-command sh-end-of-command))
+  (advice-add target :around
+              (apply-partially #'emacsvox--code-movement-around
+                               'sh-script target 'large-movement 'before)
+              '((name . emacsvox))))
 
 (provide 'emacsvox-sh-script)
 

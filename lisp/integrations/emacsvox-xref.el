@@ -39,8 +39,10 @@
 (require 'emacsvox-input-protection)
 (require 'xref)
 
-(declare-function emacsvox-advice-completion--restore-typed-voices
-                  "emacsvox-advice-completion")
+(declare-function emacsvox--protect-source-copy "emacsvox-advice-completion")
+(declare-function emacsvox-compile--take-next-error "emacsvox-compile")
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(declare-function emacsvox-speak--present-source-line "emacsvox-speak")
 
 (defun emacsvox-xref--goto-source (location entry)
   "Locate LOCATION in the current buffer, using ENTRY for a file location.
@@ -101,11 +103,14 @@ call READER with the line bounds in that buffer to prepare the result."
                     ;; Multiple matches on one line share a single prefix.
                     (first (next-single-property-change (point) 'xref-item nil end))
                     (beg (- first (length (xref-item-summary item))))
-                    ((<= (point) beg end))
-                    ((equal text (buffer-substring-no-properties beg end))))
-          (emacsvox--restore-inserted-masks beg (emacsvox-aural--mask-passwords text))
-          ;; As with a completion, keep an explicit mute on either copy.
-          (emacsvox-advice-completion--restore-typed-voices text beg end))
+                    ((<= (point) beg first)))
+          ;; Some backends split one line across matches.  Others repeat
+          ;; the full line for each match, possibly beside a stale copy.
+          (unless (or (emacsvox--protect-source-copy text beg end) (= first end))
+            (while (< beg end)
+              (emacsvox--protect-source-copy text beg first)
+              (setq beg first
+                    first (next-single-property-change beg 'xref-item nil end)))))
         (forward-line 1)))))
 
 (add-hook 'xref-after-update-hook #'emacsvox-xref--protect-results)
@@ -116,12 +121,15 @@ call READER with the line bounds in that buffer to prepare the result."
 Opening a list can leave the caller's buffer current even after
 selecting the window that shows the results."
   (with-current-buffer (window-buffer)
-    (emacsvox-speak-line)
-    (emacsvox-icon icon)))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak--present-physical-line
+     :arguments (list nil (list (emacsvox-aural-compatibility-icon icon 'after)))
+     :module 'xref :occasion 'navigation :facts '(:events (focus-entered)))))
 
 (cl-loop
  for target in
- '(xref-pop-marker-stack pop-tag-mark xref-go-back)
+ '(xref-pop-marker-stack pop-tag-mark xref-go-back xref-go-forward
+   xref-quit-and-pop-marker-stack)
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
@@ -133,23 +141,58 @@ selecting the window that shows the results."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
-(defun emacsvox-xref--displayed ()
-  "Announce a displayed cross-reference."
-  (message "Displayed cross-reference.")
-  (emacsvox-icon 'select-object))
-
 (defvar emacsvox-xref--visit-status nil
   "Status of a location display during the current interactive Xref command.")
 
-(defun emacsvox-xref--check-location (result)
-  "Remember whether Xref displayed a location and return RESULT unchanged.
-A failed display returns the error message in place of a window.
-Both the jump and the automatic first jump discard this result."
-  (when emacsvox-xref--visit-status
-    (setq emacsvox-xref--visit-status (if (window-live-p result) 'shown 'failed)))
-  result)
+(defun emacsvox-xref--at-location-p (location window)
+  "Check that WINDOW shows LOCATION, including the requested line and column.
+Xref can approximate a stale position by moving to the end of the file
+or counting a column past the end of a shortened line."
+  (and (window-live-p window)
+       (with-current-buffer (window-buffer window)
+         (let ((pos (window-point window)))
+           (cond
+            ((xref-buffer-location-p location)
+             (let ((target (xref-buffer-location-position location)))
+               (and (eq (current-buffer) (get-buffer (xref-buffer-location-buffer location)))
+                    (integer-or-marker-p target)
+                    (or (not (markerp target)) (eq (marker-buffer target) (current-buffer)))
+                    (= pos target))))
+            ((xref-file-location-p location)
+             (save-restriction
+               (widen)
+               (save-excursion
+                 (goto-char pos)
+                 (let ((inhibit-field-text-motion t)
+                       (column (xref-file-location-column location)))
+                   (and (equal (line-number-at-pos) (xref-file-location-line location))
+                        (or (null column) (equal (- pos (line-beginning-position)) column)))))))
+            ;; Backends can supply their own opaque location types.
+            (t t))))))
 
-(advice-add 'xref--show-location :filter-return #'emacsvox-xref--check-location
+(defun emacsvox-xref--check-location (original location &rest arguments)
+  "Track the window that ORIGINAL displays for LOCATION with ARGUMENTS.
+A failed display returns the error message in place of a window."
+  (let ((result (apply original location arguments)))
+    (when (or emacsvox-xref--visit-status ems--interactive-fn-name)
+      (let ((shown (emacsvox-xref--at-location-p location result)))
+        (when emacsvox-xref--visit-status
+          (setq emacsvox-xref--visit-status (if shown 'shown 'failed)))
+        ;; Next Error ignores the return value too.
+        (when (and (not shown) (fboundp 'emacsvox-compile--take-next-error))
+          (emacsvox-compile--take-next-error))))
+    result))
+
+(advice-add 'xref--show-location :around #'emacsvox-xref--check-location
+            '((name . emacsvox)))
+
+(defun emacsvox-xref--check-direct-visit (item &rest _)
+  "Check a sole definition or other direct visit to ITEM without a list."
+  (when (and emacsvox-xref--visit-status
+             (not (emacsvox-xref--at-location-p (xref-item-location item) (selected-window))))
+    (setq emacsvox-xref--visit-status 'failed)))
+
+(advice-add 'xref-pop-to-location :after #'emacsvox-xref--check-direct-visit
             '((name . emacsvox)))
 
 (defun emacsvox-xref--visit (command original &rest arguments)
@@ -162,18 +205,22 @@ Both the jump and the automatic first jump discard this result."
       (unless (eq emacsvox-xref--visit-status 'failed)
         (pcase command
           ('xref-show-location-at-point
-           (when (window-live-p result) (emacsvox-xref--displayed)))
+           (when (window-live-p result)
+             (with-selected-window result
+               (emacsvox-speak--present-source-line 'xref t))))
           ((or 'xref-find-definitions-other-frame 'xref-find-definitions-other-window)
-           (emacsvox-xref--displayed))
-          ((or 'xref-next-line 'xref-prev-line)
-           (when (and (window-live-p result) (/= start (point)))
+           (emacsvox-xref--read-destination 'select-object))
+          ((or 'xref-next-line 'xref-prev-line 'xref-next-line-no-show
+               'xref-prev-line-no-show 'xref-next-group 'xref-prev-group)
+           (when (and (/= start (point)) (xref--item-at-point))
              (emacsvox-xref--read-destination 'large-movement)))
           ('xref-find-references (emacsvox-xref--read-destination 'task-done))
           (_ (emacsvox-xref--read-destination 'large-movement))))
       result)))
 
 (dolist (command '(xref-next-line xref-prev-line xref-show-location-at-point
-                   xref-goto-xref xref-find-definitions xref-find-apropos
+                   xref-next-line-no-show xref-prev-line-no-show xref-next-group xref-prev-group
+                   xref-goto-xref xref-quit-and-goto-xref xref-find-definitions xref-find-apropos
                    xref-find-references xref-find-definitions-other-frame
                    xref-find-definitions-other-window))
   (advice-add command :around (apply-partially #'emacsvox-xref--visit command)

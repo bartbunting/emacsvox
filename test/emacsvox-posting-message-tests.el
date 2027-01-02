@@ -34,8 +34,6 @@
     message-beginning-of-line
     message-goto-distribution
     message-insert-citation-line
-    message-insert-to
-    message-insert-newsgroups
     message-insert-courtesy-copy
     message-goto-from
     message-goto-mail-followup-to
@@ -1183,6 +1181,675 @@
             (should-not (string-match-p (rx (or "First" "link" "Second" "My reply")) output))))
         (should mark-active)
         (should-not (buffer-modified-p))))))
+
+(ert-deftest emacsvox-posting-message-subject-preserves-headers-and-marks ()
+  "A replacement covers the entire folded Subject and retains both values."
+  (skip-unless (display-graphic-p))
+  (dolist (break '(" " "\n   " "\n\t " "\nSubject: "))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil voice-lock-mode t)
+        (insert "To: team@example.invalid\nSubject: Re: " (propertize "Pears" 'secret t)
+                break (propertize "Mute" 'personality 'inaudible) " subject\n"
+                "Cc: other@example.invalid\n" mail-header-separator "\nHello\n")
+        (let* ((original (buffer-string))
+               (repeated (equal break "\nSubject: "))
+               (select-enable-clipboard nil) (select-enable-primary nil)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               (kill-ring (list (concat (propertize "Peach" 'secret t) " New "
+                                        (propertize "Still" 'personality 'inaudible))))
+               (kill-ring-yank-pointer kill-ring)
+               (minibuffer-history nil) (unread-command-events '(25 13)))
+          (set-buffer-modified-p nil)
+          (buffer-enable-undo)
+          (let ((out (emacsvox-test--command-output #'message-change-subject)))
+            (should (string-search "modified-object" (car out)))
+            (dolist (speech (list out (emacsvox-test--command-output
+                                       #'emacsvox-message-speak-compose-status)))
+              (emacsvox-test--check-live-only speech "Peach")
+              (emacsvox-test--check-live-only speech "Pears")
+              (should-not (string-search "Mute" (car speech)))
+              (should-not (string-search "Still" (car speech)))))
+          (should-not (string-search "Peach" (emacsvox-aural--feedback-copy
+                                               (car minibuffer-history))))
+          (should (equal (buffer-string)
+                         (concat "To: team@example.invalid\n"
+                                 "Subject: Peach New Still (was: Pears"
+                                 (if repeated ", " " ") "Mute subject)\n"
+                                 (when repeated "Subject: Mute subject\n")
+                                 "Cc: other@example.invalid\n" mail-header-separator "\nHello\n")))
+          (undo-boundary)
+          (undo 1)
+          (should (equal original (buffer-string))))))))
+
+(ert-deftest emacsvox-posting-message-declined-subject-leaves-a-folded-field-alone ()
+  "Keep the continuation line and skip edit feedback on unchanged or empty input."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (message-mode)
+      (setq-local buffer-file-name nil message-kill-buffer-query nil)
+      (insert "Subject: Old\n  title\n" mail-header-separator "\nBody\n")
+      (set-buffer-modified-p nil)
+      (let ((original (buffer-string)) (minibuffer-history nil))
+        (dolist (answer '("Old title" "" "   "))
+          (let* ((unread-command-events (append answer '(13)))
+                 (out (emacsvox-test--command-output #'message-change-subject)))
+            (should-not (string-search "modified-object" (car out)))
+            (should (equal original (buffer-string)))))
+        (let ((unread-command-events '(7)))
+          (should (eq 'cancel
+                      (condition-case nil
+                          (emacsvox-test--command-output #'message-change-subject)
+                        (quit 'cancel))))
+          (should (equal original (buffer-string))))))))
+
+(ert-deftest emacsvox-posting-message-folded-to-replacement ()
+  "Moving copies to To must not leave earlier recipients or expose a blind copy."
+  (dolist (header '("Cc" "Bcc" nil))
+    (dolist (first '(t nil))
+      (with-temp-buffer
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil voice-lock-mode t)
+        (let ((copy (when header
+                      (concat header ": " (propertize "Peach" 'secret t) " "
+                              (propertize "Mute" 'personality 'inaudible)
+                              " <copy@example.invalid>,\n  extra@example.invalid\n"))))
+          (when (and copy first) (insert copy))
+          (insert "To: earlier@example.invalid,\n  middle@example.invalid,\n  last@example.invalid\n")
+          (when (and copy (not first)) (insert copy)))
+        (insert "Subject: Example\n" mail-header-separator "\nBody\n")
+        (set-buffer-modified-p nil)
+        (buffer-enable-undo)
+        (let* ((original (buffer-string))
+               (wire (car (emacsvox-test--command-output #'message-reduce-to-to-cc))))
+          (if (not header)
+              (progn (should (equal original (buffer-string)))
+                     (should-not (string-search "modified-object" wire)))
+            (should (string-search "modified-object" wire))
+            (should (string-search (if (equal header "Cc") "C C addresses" "B C C addresses")
+                                   wire))
+            (should-not (string-search "copy@example.invalid" wire))
+            (should (equal (buffer-string)
+                           (concat "To: Peach Mute <copy@example.invalid>, extra@example.invalid\n"
+                                   "Subject: Example\n" mail-header-separator "\nBody\n")))
+            (let ((out (emacsvox-test--command-output #'emacsvox-message-speak-compose-status)))
+              (emacsvox-test--check-live-only out "Peach")
+              (should-not (string-search "Mute" (car out))))
+            (undo-boundary)
+            (undo 1)
+            (should (equal original (buffer-string)))))))))
+
+(ert-deftest emacsvox-posting-message-list-only-ignores-forwarded-headers ()
+  "A list address in the body must neither become a recipient nor disappear."
+  (dolist (in-headers '(nil t))
+    (with-temp-buffer
+      (message-mode)
+      (setq-local buffer-file-name nil message-kill-buffer-query nil)
+      (let ((message-subscribed-address-file nil)
+            (message-subscribed-addresses nil)
+            (message-subscribed-address-functions nil)
+            (message-subscribed-regexps '("@list\\.invalid"))
+            (note "Forwarded note\nTo: quoted@list.invalid\nCc: other@example.invalid\nText\n"))
+        (insert "To: person@example.invalid\nCc: "
+                (if in-headers (propertize "team@list.invalid" 'secret t) "copy@example.invalid")
+                "\nSubject: Test\n" mail-header-separator "\n" note)
+        (let* ((before (buffer-string))
+               (out (emacsvox-test--command-output #'message-to-list-only)))
+          (should (eobp))
+          (should (string-suffix-p note (buffer-string)))
+          (should-not (string-search "quoted" (car out)))
+          (if in-headers
+              (progn
+                (should (equal (message-field-value "To") "team@list.invalid"))
+                (should-not (message-field-value "Cc"))
+                (should (string-search "modified-object" (car out)))
+                (emacsvox-test--check-live-only out "team@list.invalid")
+                (emacsvox-test--check-live-only
+                 (emacsvox-test--command-output #'emacsvox-message-speak-compose-status)
+                 "team@list.invalid"))
+            (should (equal before (buffer-string)))
+            (should-not (string-search "modified-object" (car out)))))))))
+
+(ert-deftest emacsvox-posting-message-reply-addresses-keep-source-marks ()
+  "A protected name in the parent remains protected in the draft and on review."
+  (dolist (command '(message-insert-to message-insert-wide-reply
+                     message-widen-reply message-insert-newsgroups))
+    (ert-info ((symbol-name command))
+      (with-temp-buffer
+        (insert "From: " (propertize "Peach" 'secret t) " "
+                (propertize "Mute" 'personality 'inaudible) " <author@example.invalid>\n"
+                "To: list@example.invalid\nNewsgroups: " (propertize "Peach" 'secret t)
+                ".group\nSubject: Parent\n\nOriginal body\n")
+        (let ((parent (current-buffer)))
+          (with-temp-buffer
+            (message-mode)
+            (setq-local buffer-file-name nil message-kill-buffer-query nil
+                        voice-lock-mode t message-reply-buffer parent)
+            (insert "To: other@example.invalid\nSubject: Draft\n" mail-header-separator
+                    "\nForwarded note\nTo: Peach Mute <author@example.invalid>\n"
+                    "Newsgroups: Peach.group\n")
+            (let ((message-dont-reply-to-names nil)
+                  (message-use-mail-followup-to nil))
+              (let ((out (emacsvox-test--command-output command)))
+                (should (string-search "modified-object" (car out)))
+                (should (= 1 (length (nth 1 out))))
+                (emacsvox-test--check-live-only out "Peach")
+                (should-not (string-search "Mute" (car out))))
+              (let ((review (emacsvox-test--command-output
+                             #'emacsvox-message-speak-compose-status)))
+                (emacsvox-test--check-live-only review "Peach")
+                (should-not (string-search "Mute" (car review))))
+              (unless (eq command 'message-insert-newsgroups)
+                (let* ((emacsvox-speak-messages t) (inhibit-message nil)
+                       (again (emacsvox-test--command-output command)))
+                  (should-not (string-search "modified-object" (car again)))
+                  (should-not (string-search "Peach" (prin1-to-string (cdr again)))))))))))))
+
+(ert-deftest emacsvox-posting-message-skipped-reply-keeps-point ()
+  "A missing group or a request to omit copies leaves the draft alone."
+  (with-temp-buffer
+    (insert "Mail-Copies-To: never\nFrom: author@example.invalid\n\nBody\n")
+    (let ((parent (current-buffer)))
+      (with-temp-buffer
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil
+                    message-reply-buffer parent)
+        (insert "Subject: Reply\n" mail-header-separator "\nBody\n")
+        (let* ((before (buffer-string)) (start (point))
+               (wire (car (emacsvox-test--command-output #'message-insert-to))))
+          (should-not (string-search "modified-object" wire))
+          (should-not (string-search "large-movement" wire))
+          (should (= start (point)))
+          (should-error (emacsvox-test--command-output #'message-insert-newsgroups))
+          (should (= start (point)))
+          (should (equal before (buffer-string))))))))
+
+(ert-deftest emacsvox-posting-message-header-changes-only ()
+  "Read the new importance or delivery preference when the field changes."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil message-kill-buffer-query nil
+                user-mail-address "author@example.invalid")
+    (insert "From: " (propertize "Oranges" 'secret t) " <author@example.invalid>\n"
+            "To: " (propertize "Plums" 'secret t) " <team@example.invalid>\n"
+            "Subject: Test\n" mail-header-separator "\nBody\n")
+    (dolist (word '("high" "low" "normal"))
+      (let ((wire (car (emacsvox-test--command-output #'message-insert-or-toggle-importance))))
+        (should (string-search (concat "Importance " word) wire))
+        (should (string-search "modified-object" wire))))
+    (dolist (cmd '(message-insert-importance-low message-insert-importance-high))
+      (should (string-search "modified-object" (car (emacsvox-test--command-output cmd))))
+      (should-not (string-search "modified-object" (car (emacsvox-test--command-output cmd)))))
+    (pcase-dolist (`(,command ,word)
+                   '((message-insert-disposition-notification-to "Oranges")
+                     (message-generate-unsubscribed-mail-followup-to "Plums")))
+      (emacsvox-test--check-live-only (emacsvox-test--command-output command) word)
+      (should-not (string-search "modified-object"
+                                 (car (emacsvox-test--command-output command)))))))
+
+(ert-deftest emacsvox-posting-message-end-and-start-of-headers ()
+  "Both jumps report the destination once, including from a narrowed body."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil message-kill-buffer-query nil)
+    (insert "Subject: " (propertize "Oranges" 'secret t) "\n"
+            mail-header-separator "\nA reply\n")
+    (let ((wire (car (emacsvox-test--command-output #'message-goto-eoh))))
+      (should (looking-at-p (regexp-quote mail-header-separator)))
+      (should (string-search "large-movement" wire)))
+    (narrow-to-region (point) (point-max))
+    (let ((out (emacsvox-test--command-output #'message-widen-and-recenter)))
+      (should (= (point) 1))
+      (should (string-search "large-movement" (car out)))
+      (emacsvox-test--check-live-only out "Oranges"))))
+
+(ert-deftest emacsvox-posting-message-fill-and-sort-once ()
+  "Only an actual change should trigger sorting or filling feedback."
+  (pcase-dolist (`(,cmd ,cue)
+                 '((message-sort-headers "task-done")
+                   (message-fill-paragraph "fill-object")
+                   (fill-paragraph "fill-object")
+                   (message-fill-yanked-message "fill-object")))
+    (ert-info ((symbol-name cmd))
+      (with-temp-buffer
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil fill-column 25)
+        (insert "Subject: Reply\nFrom: Author <author@example.invalid>\n"
+                mail-header-separator "\n> one two three four\n> five six\n")
+        (goto-char (point-min))
+        (search-forward "one ")
+        (let ((before (buffer-string))
+              (first (emacsvox-test--command-output cmd)))
+          (should-not (equal before (buffer-string)))
+          (should (string-search cue (car first)))
+          (should (= 1 (length (nth 1 first)))))
+        (let ((before (buffer-string))
+              (again (emacsvox-test--command-output cmd)))
+          (should (equal before (buffer-string)))
+          (should-not (string-search cue (car again))))))))
+
+(ert-deftest emacsvox-posting-message-edit-feedback ()
+  "Use the normal edit cues for draft cuts, marked text and line breaks."
+  (pcase-dolist (`(,cmd ,start ,cue)
+                 '((message-kill-address "To: " "delete-object")
+                   (message-kill-to-signature "Hello " "delete-object")
+                   (message-elide-region "Hello " "delete-object")
+                   (message-mark-inserted-region "Hello " "modified-object")
+                   (message-split-line "> One " "open-object")))
+    (ert-info ((symbol-name cmd))
+      (with-temp-buffer
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil)
+        (insert "To: " (propertize "Pears" 'secret t) " <pear@example.invalid>,\n"
+                "   two@example.invalid\nSubject: Reply\n"
+                mail-header-separator "\nHello world\n> One two\n\n-- \nWriter\n")
+        (goto-char (point-min))
+        (search-forward start)
+        (when (memq cmd '(message-elide-region message-mark-inserted-region))
+          (set-mark (point))
+          (search-forward "One"))
+        (let* ((interprogram-cut-function nil) (kill-ring nil)
+               (before (buffer-string))
+               (out (emacsvox-test--command-output cmd)))
+          (should-not (equal before (buffer-string)))
+          (should (string-search cue (car out)))
+          (should (= 1 (length (nth 1 out))))
+          (should-not (string-search "Pears" (prin1-to-string (cdr out))))
+          (when (eq cmd 'message-kill-address)
+            (should (equal (message-field-value "To") "two@example.invalid")))
+          (should (string-suffix-p "-- \nWriter\n" (buffer-string))))))))
+
+(ert-deftest emacsvox-posting-message-reviews-actual-expiry ()
+  "Read the whole Expires field, including any date already in the draft."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil message-kill-buffer-query nil)
+    (insert "Expires: " (propertize "Earlier" 'secret t) "\nSubject: Reply\n"
+            mail-header-separator "\nText\n")
+    (let ((out (emacsvox-test--command-output #'message-insert-expires 3)))
+      (should (string-search "modified-object" (car out)))
+      (should (string-search "Expires" (car out)))
+      (should (string-match-p "[0-9]\\{4\\}" (car out)))
+      (when (string-search "Earlier" (message-field-value "Expires"))
+        (emacsvox-test--check-live-only out "Earlier")))))
+
+(ert-deftest emacsvox-posting-message-quotation-keeps-source-marks ()
+  "Read attribution and quotation with the sender and body's speech marks."
+  (dolist (format '(message-insert-citation-line message-insert-formatted-citation-line))
+    (ert-info ((symbol-name format))
+      (with-temp-buffer
+        (insert "From: " (propertize "Peach" 'secret t) " "
+                (propertize "Mute" 'personality 'inaudible) " <author@example.invalid>\n"
+                "Date: Thu, 1 Jan 2026 12:00:00 +0000\nSubject: Parent\n\n"
+                (propertize "Plums" 'secret t) " and "
+                (propertize "Quiet" 'personality 'inaudible) " here.\n")
+        (let ((parent (current-buffer)))
+          (with-temp-buffer
+            (message-mode)
+            (setq-local buffer-file-name nil message-kill-buffer-query nil voice-lock-mode t
+                        message-reply-buffer parent message-citation-line-function format
+                        message-citation-line-format "On %Y, %N wrote:"
+                        message-cite-function #'message-cite-original-without-signature)
+            (insert "Subject: Reply\n" mail-header-separator "\nMy draft\n")
+            (message-goto-body)
+            (let ((out (emacsvox-test--command-output #'message-yank-original)))
+              (should (string-search "yank-object" (car out)))
+              (should (= (length (nth 1 out)) 1)))
+            (message-goto-body)
+            (pcase-dolist (`(,word ,silent) '(("Peach" "Mute") ("Plums" "Quiet")))
+              (search-forward word)
+              (beginning-of-line)
+              (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+                (emacsvox-test--check-live-only out word)
+                (should-not (string-search silent (car out)))))))))))
+
+(ert-deftest emacsvox-posting-message-citation-failure-and-undo ()
+  "Keep the reply above the quotation after a failed hook or a single undo."
+  (with-temp-buffer
+    (insert "From: Writer <sender@example.invalid>\nSubject: Hello\n\nAn old message.\n")
+    (let ((parent (current-buffer)))
+      (with-temp-buffer
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil
+                    message-reply-buffer parent message-cite-reply-position 'above)
+        (insert "Subject: Reply\n" mail-header-separator "\nMy draft\nMore text.\n")
+        (message-goto-body)
+        (set-mark (point-max))
+        (buffer-enable-undo)
+        (set-buffer-modified-p nil)
+        (let ((before (buffer-string)) (start (point)) (end (mark)))
+          (let ((message-cite-function nil))
+            (should-not (string-search "yank-object"
+                                       (car (emacsvox-test--command-output
+                                             #'message-yank-original)))))
+          (let ((message-cite-function (lambda () (error "Failed to quote"))))
+            (should-error (emacsvox-test--command-output #'message-yank-original))
+            (should (equal before (buffer-string)))
+            (should-not (buffer-modified-p))
+            (should (= start (point)))
+            (should (= end (mark))))
+          (let ((message-cite-function #'message-cite-original-without-signature))
+            (emacsvox-test--command-output #'message-yank-original)
+            (should (string-search "An old message" (buffer-string)))
+            (should (string-search "My draft" (buffer-string)))
+            (undo-boundary)
+            (let ((last-command nil)) (undo 1))
+            (should (equal before (buffer-string)))))))))
+
+(ert-deftest emacsvox-posting-message-yank-buffer-once ()
+  "Quoting a selected buffer also gives a single insertion cue."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer "example-parent-for-insertion" t)
+      (insert "From: Writer <writer@example.invalid>\nSubject: Test\n\nA quoted note.\n")
+      (let ((name (buffer-name)))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (message-mode)
+          (setq-local buffer-file-name nil message-kill-buffer-query nil)
+          (insert "Subject: Reply\n" mail-header-separator "\nMy reply\n")
+          (message-goto-body)
+          (let* ((unread-command-events (append name '(13)))
+                 (out (emacsvox-test--command-output #'message-yank-buffer)))
+            (should (string-search "A quoted note" (buffer-string)))
+            (should (= 1 (cl-count 'yank-object
+                                   (emacsvox-test--posting-sequence (car out)))))))))))
+
+(ert-deftest emacsvox-posting-message-archive-prompt-protects-the-next-draft ()
+  "Keep a protected reason in this draft and keep ordinary defaults reusable."
+  (skip-unless (display-graphic-p))
+  (dolist (protected '(t nil))
+    (let ((message-archive-note "Regular")
+          (minibuffer-history nil)
+          (select-enable-clipboard nil) (select-enable-primary nil)
+          (interprogram-cut-function nil) (interprogram-paste-function nil)
+          (kill-ring (list (if protected
+                               (concat (propertize "Peach" 'secret t) " "
+                                       (propertize "Mute" 'personality 'inaudible) " ")
+                             "General "))))
+      (dolist (first '(t nil))
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (message-mode)
+            (setq-local buffer-file-name nil message-kill-buffer-query nil voice-lock-mode t)
+            (insert "Subject: Test\n" mail-header-separator "\nMy draft\n")
+            (let* ((kill-ring-yank-pointer kill-ring)
+                   (unread-command-events (when first '(1 25 13)))
+                   (out (emacsvox-test--command-output
+                         #'message-add-archive-header (when first '(4)))))
+              (should (string-search "modified-object" (car out)))
+              (should (string-search "X-No-Archive Yes" (car out)))
+              (should (equal (message-field-value "X-No-Archive") "Yes"))
+              (should-not (string-search "Peach" (prin1-to-string (cdr out)))))
+            (goto-char (point-min))
+            (cond
+             ((not protected) (should (search-forward "General Regular" nil t)))
+             (first
+              (should-not (string-search "Peach"
+                                         (emacsvox-aural--feedback-copy (car minibuffer-history))))
+              (search-forward "Peach")
+              (beginning-of-line)
+              (let ((line (emacsvox-test--command-output #'emacsvox-speak-line)))
+                (emacsvox-test--check-live-only line "Peach")
+                (should-not (string-search "Mute" (car line)))))
+             (t
+              (should (search-forward "Regular" nil t))
+              (should-not (string-search "Peach" (buffer-string)))))))))))
+
+(ert-deftest emacsvox-posting-message-archive-uses-the-existing-header ()
+  "An inserted note does not override a conflicting header."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil message-kill-buffer-query nil)
+    (insert "Subject: Reply\nX-No-Archive: No\n" mail-header-separator "\nDraft\n")
+    (let* ((message-archive-note "An explanation")
+           (out (emacsvox-test--command-output #'message-add-archive-header)))
+      (should (string-search "X-No-Archive No" (car out)))
+      (should-not (string-search "X-No-Archive Yes" (car out)))
+      (let ((message-archive-note nil))
+        (should-not (string-search "modified-object"
+                                   (car (emacsvox-test--command-output
+                                         #'message-add-archive-header)))))
+      (let ((message-archive-header "Invalid") (before (buffer-string)))
+        (should-error (emacsvox-test--command-output #'message-add-archive-header))
+        (should (equal before (buffer-string)))))))
+
+(ert-deftest emacsvox-posting-message-rename-keeps-the-recipient-private ()
+  "Protect recipient names in the prompt, mode line and later draft feedback."
+  (skip-unless (display-graphic-p))
+  (dolist (prompt '(nil t))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil voice-lock-mode t)
+        (insert "To: " (propertize "Pears" 'secret t) " <writer@example.invalid>\n"
+                "Subject: Test\n" mail-header-separator "\nDraft\n")
+        (let* ((select-enable-clipboard nil) (select-enable-primary nil)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               (kill-ring (list (concat (propertize "Plums" 'secret t) " ")))
+               (kill-ring-yank-pointer kill-ring) (minibuffer-history nil)
+               (unread-command-events (and prompt '(1 25 13)))
+               (rename (emacsvox-test--command-output #'message-rename-buffer
+                                                      (and prompt '(4)))))
+          (dolist (out (list rename (emacsvox-test--command-output #'emacsvox-speak-mode-line)))
+            (emacsvox-test--check-live-only out "Pears")
+            (when prompt (emacsvox-test--check-live-only out "Plums")))
+          (should-not (string-search "Pears" (emacsvox-aural--feedback-buffer-name)))
+          (unless prompt
+            (should-not (nth 1 (emacsvox-test--command-output #'message-rename-buffer)))))))))
+
+(ert-deftest emacsvox-posting-message-query-can-keep-a-draft ()
+  "Do not run close actions or forget the draft file when a query says no."
+  (save-window-excursion
+    ;; An ordinary buffer is needed because temporary buffers suppress kill hooks.
+    (let ((draft (generate-new-buffer "example-draft"))
+          (file (make-temp-name (expand-file-name "example-draft" temporary-file-directory)))
+          calls closed)
+      (unwind-protect
+          (progn
+            (switch-to-buffer draft)
+            (message-mode)
+            (setq-local buffer-file-name file buffer-auto-save-file-name nil
+                        message-kill-buffer-query nil
+                        message-kill-actions (list (lambda () (setq closed t)))
+                        kill-buffer-query-functions (list (lambda () (push 'query calls) nil)))
+            (insert "Subject: Test\n" mail-header-separator "\nUnsaved draft.\n")
+            (let ((wire (car (emacsvox-test--command-output #'message-kill-buffer))))
+              (should-not (string-search "close-object" wire))
+              (should (eq (current-buffer) draft))
+              (should (equal buffer-file-name file))
+              (should (equal calls '(query)))
+              (should-not closed))
+            (setq-local kill-buffer-query-functions (list (lambda () (push 'allowed calls) t)))
+            (let ((wire (car (emacsvox-test--command-output #'message-kill-buffer))))
+              (should-not (buffer-live-p draft))
+              (should closed)
+              (should (equal calls '(allowed query)))
+              (should (string-search "close-object" wire))))
+        (when (buffer-live-p draft)
+          (with-current-buffer draft
+            (setq-local buffer-file-name nil kill-buffer-query-functions nil))
+          (kill-buffer draft))))))
+
+(ert-deftest emacsvox-posting-message-postpone-reviews-destination ()
+  "A confirmed write before postponement reports the new buffer and save cue."
+  (save-window-excursion
+    (let* ((dir (make-temp-file "postpone" t))
+           (file (expand-file-name "draft" dir)))
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (message-mode)
+            (setq-local buffer-file-name file message-kill-buffer-query nil
+                        buffer-auto-save-file-name nil
+                        message-postpone-actions nil message-return-action nil)
+            (insert "Subject: Postpone\n" mail-header-separator "\nA draft.\n")
+            (let ((draft (current-buffer))
+                  (wire (car (emacsvox-test--command-output #'message-dont-send))))
+              (should-not (eq (window-buffer) draft))
+              (should (string-search "save-object" wire))
+              (should-not (string-search "sent" wire))
+              (with-temp-buffer
+                (insert-file-contents file)
+                (should (string-search "A draft." (buffer-string))))))
+        (delete-directory dir t)))))
+
+(ert-deftest emacsvox-posting-message-generated-titles-and-copied-headers ()
+  "Retain masks before the first announcement and on later title and field review."
+  (ert-with-temp-directory directory
+    (let* ((mail-user-agent 'message-user-agent)
+           (message-setup-hook nil) (message-default-mail-headers nil)
+           (message-directory directory) (message-auto-save-directory nil)
+           (message-signature nil) (message-default-headers nil)
+           (message-dont-reply-to-names nil) (message-generate-new-buffers 'unsent)
+           (user-mail-address "reader@example.invalid") (user-full-name "Test Reader")
+           (author (concat (propertize "Peach" 'secret t) " "
+                           (propertize "Mute" 'personality 'inaudible)
+                           " <author@example.invalid>"))
+           (subject (concat "Re: " (propertize "Pears" 'secret t) " subject"))
+           (new (lambda () (interactive) (message-mail author subject))))
+      (dolist (cmd (list new 'message-reply 'message-wide-reply 'message-followup 'message-forward))
+        (ert-info ((if (eq cmd new) "New draft" (symbol-name cmd)))
+          (save-window-excursion
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (insert "From: " author "\nTo: " (propertize "Plum" 'secret t)
+                      " <team@example.invalid>\nNewsgroups: " (propertize "Tart" 'secret t)
+                      ".group\nSubject: " subject "\n\nBody\n")
+              (let ((existing (buffer-list)))
+                (unwind-protect
+                    (let ((out (emacsvox-test--command-output cmd)))
+                      (should (derived-mode-p 'message-mode))
+                      (should-not (memq (current-buffer) existing))
+                      (setq-local voice-lock-mode t)
+                      (dolist (word '("Pears" "Peach" "Plum" "Tart"))
+                        (should-not (string-search word (prin1-to-string (cdr out)))))
+                      (unless (eq cmd 'message-forward)
+                        (let ((title (emacsvox-test--command-output #'emacsvox-speak-mode-line)))
+                          (emacsvox-test--check-live-only title "Peach")
+                          (should-not (string-search "Mute" (car title)))))
+                      (let ((summary (emacsvox-test--command-output
+                                      #'emacsvox-message-speak-compose-status)))
+                        (emacsvox-test--check-live-only summary "Pears")
+                        (should-not (string-search "Mute" (car summary)))
+                        (when (memq cmd '(message-wide-reply message-reply))
+                          (emacsvox-test--check-live-only summary "Peach"))
+                        (when (eq cmd 'message-wide-reply)
+                          (emacsvox-test--check-live-only summary "Plum"))
+                        (when (eq cmd 'message-followup)
+                          (emacsvox-test--check-live-only summary "Tart"))))
+                  (when (and (derived-mode-p 'message-mode)
+                             (not (memq (current-buffer) existing)))
+                    (setq-local buffer-file-name nil message-kill-buffer-query nil)
+                    (set-buffer-modified-p nil)
+                    (kill-buffer (current-buffer))))))))))))
+
+(ert-deftest emacsvox-posting-message-deleting-outside-keeps-text-and-headers ()
+  "Cancel a cut into the selection or a header and warn once without reading either."
+  (dolist (target '("Recipient" "Subject" "Start" "Second" "Near" "Writer"))
+    (dolist (reverse '(nil t))
+      (ert-info ((format "Keep %s, reverse %s" target reverse))
+        (with-temp-buffer
+          (message-mode)
+          (setq-local buffer-file-name nil message-kill-buffer-query nil)
+          (insert "To: Recipient <to@example.invalid>\nSubject: Test\n"
+                  mail-header-separator "\nStart here\nSecond line\n> Near the end\n-- \nWriter\n")
+          (goto-char (point-min))
+          (search-forward target)
+          (put-text-property (match-beginning 0) (point) 'secret t)
+          (set-mark (match-beginning 0))
+          (when reverse (exchange-point-and-mark))
+          (activate-mark)
+          (set-buffer-modified-p nil)
+          (let* ((before (buffer-string)) (where (point)) (anchor (mark))
+                 (inhibit-modification-hooks (equal target "Second"))
+                 (out (emacsvox-test--command-output
+                       (lambda ()
+                         (interactive)
+                         (condition-case err
+                             (call-interactively #'message-delete-not-region)
+                           (user-error (emacsvox-error-handler
+                                        err nil 'message-delete-not-region))))))
+                 (wire (car out)))
+            (should (= 1 (cl-count 'warn-user (emacsvox-test--posting-sequence wire))))
+            (should (string-search (if (member target '("Recipient" "Subject"))
+                                       "message header" "selected text") wire))
+            (should-not (string-search "delete-object" wire))
+            (should-not (string-search target wire))
+            (should (equal-including-properties before (buffer-string)))
+            (should-not (buffer-modified-p))
+            (should (= where (point)))
+            (should (= anchor (mark)))
+            (should mark-active)))))))
+
+(ert-deftest emacsvox-posting-message-deleting-outside-preserves-a-safe-cut ()
+  "Retain the normal quotation prefix, body introduction, signature and Undo."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil message-kill-buffer-query nil)
+    (insert "Subject: Test\n" mail-header-separator
+            "\nStart\n\n> Before\n> Keep " (propertize "Peach" 'secret t)
+            " here\n> Later\n\n-- \nWriter\n")
+    (goto-char (point-min))
+    (search-forward "Peach")
+    (set-mark (match-beginning 0))
+    (activate-mark)
+    (buffer-enable-undo)
+    (let* ((before (buffer-string))
+           (wire (car (emacsvox-test--command-output #'message-delete-not-region))))
+      (should (= 1 (cl-count 'delete-object (emacsvox-test--posting-sequence wire))))
+      (should-not (string-search "warn-user" wire))
+      (should (equal (buffer-string)
+                     (concat "Subject: Test\n" mail-header-separator
+                             "\nStart\n\n>Peach\n\n-- \nWriter\n")))
+      (undo-boundary)
+      (deactivate-mark t)
+      (let ((last-command nil)) (undo 1))
+      (should (equal before (buffer-string))))))
+
+(ert-deftest emacsvox-posting-message-resend-skips-temporary-draft ()
+  "Report a resend once without reading the internal draft or recording the address."
+  (dolist (fail '(nil t))
+    (with-temp-buffer
+      (insert "From: fruit@example.invalid\nTo: reader@example.invalid\n"
+              "Subject: Apples\nMessage-Id: <first@example.invalid>\n\nA message\n")
+      (let* ((source (current-buffer))
+             (user-full-name "Reader") (user-mail-address "reader@example.invalid")
+             (message-sent-hook nil) (message-setup-hook nil)
+             (message-auto-save-directory nil)
+             (address "PrivateName@example.invalid")
+             temporary out)
+        (unwind-protect
+            (cl-letf (((symbol-function 'message-send-mail)
+                       (lambda (&rest _)
+                         (setq temporary (current-buffer))
+                         (when fail (error "Transport unavailable"))
+                         t)))
+              (setq out
+                    (emacsvox-test--posting-output
+                     (lambda ()
+                       (let ((emacsvox-speak-messages t) (inhibit-message nil))
+                         (if fail
+                             (should-error (funcall-interactively #'message-resend address))
+                           (funcall-interactively #'message-resend address)))))))
+          (when (and (buffer-live-p temporary) (not (eq source temporary)))
+            (with-current-buffer temporary
+              (setq-local buffer-file-name nil message-kill-buffer-query nil)
+              (set-buffer-modified-p nil))
+            (kill-buffer temporary)))
+        (should temporary)
+        (should (string-search "Sending message" (car out)))
+        (should (string-search (if fail "Send failed" "Message sent") (car out)))
+        (when fail (should-not (string-search "Message sent" (car out))))
+        (should-not (string-search "Compose message" (car out)))
+        (should-not (string-search "PrivateName" (prin1-to-string out)))))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

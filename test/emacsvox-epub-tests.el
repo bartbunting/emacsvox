@@ -261,19 +261,30 @@
            (emacsvox-speak-messages nil)
            (emacsvox-mail-alert nil)
            (shelf (generate-new-buffer " *Test Calibre shelf*"))
+           (draft (generate-new-buffer "*Calibre Results*"))
+           (emacsvox-epub--calibre-buffer nil)
            results listing)
       (make-directory (expand-file-name "First" directory))
       (make-directory (expand-file-name "Second" directory))
       (save-window-excursion
         (unwind-protect
             (progn
+              (with-current-buffer draft
+                (buffer-enable-undo)
+                (insert "Unsaved notes"))
               (switch-to-buffer shelf)
               (use-local-map emacsvox-epub-mode-map)
               (dotimes (_ 2)
                 (pcase-let* ((`(,wire ,plans . ,_)
                               (emacsvox-test--command-output (key-binding "/")))
                              (cue (string-search "/open-object." wire)))
-                  (setq results (current-buffer))
+                  (if results (should (eq results (current-buffer)))
+                    (setq results (current-buffer)))
+                  (should-not (eq results draft))
+                  (should-not (buffer-modified-p))
+                  (with-current-buffer draft
+                    (should (equal "Unsaved notes" (buffer-string)))
+                    (should (consp buffer-undo-list)))
                   (should (eq major-mode 'emacsvox-calibre-mode))
                   (should (looking-at "Summer Rain\tJane Lake\tEPUB$"))
                   (should cue)
@@ -305,7 +316,7 @@
                 (switch-to-buffer results)
                 (kill-buffer listing)
                 (forward-line -1)))
-          (dolist (buffer (list listing results shelf))
+          (dolist (buffer (list listing results shelf draft))
             (when (buffer-live-p buffer) (kill-buffer buffer))))))))
 
 (ert-deftest emacsvox-epub-calibre-search-reports-unavailable-sqlite ()
@@ -440,11 +451,118 @@
         (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-epub-refresh-refuses-damaged-lists-before-deletion ()
+  "A damaged list must not clear the view, change the selection or delete a book."
+  (ert-with-temp-directory directory
+    (with-temp-buffer
+      (let* ((default-directory (file-name-as-directory directory))
+             (emacsvox-epub-db-file (expand-file-name "Fiction.bsf"))
+             (emacsvox-epub-db (make-hash-table :test #'equal))
+             (emacsvox-epub--named-shelf "Fiction")
+             (major-mode 'emacsvox-epub-mode)
+             (file (expand-file-name "Book.epub"))
+             (key (shell-quote-argument file))
+             (books emacsvox-epub-db)
+             (bad (make-hash-table :test #'equal)))
+        (with-temp-file file)
+        (puthash key (make-emacsvox-epub-metadata :title "Book") books)
+        (puthash key (make-emacsvox-epub-metadata :title 9) bad)
+        (emacsvox-epub-bookshelf-redraw t)
+        (end-of-line)
+        (let ((row (buffer-string)) (start (point)))
+          (dolist (text (list "not-a-shelf" (prin1-to-string bad)
+                              (concat (prin1-to-string books) "\nmore data")))
+            (with-temp-file emacsvox-epub-db-file (insert text))
+            (should-error (call-interactively #'emacsvox-epub-bookshelf-refresh))
+            (should (eq books emacsvox-epub-db))
+            (should (equal row (buffer-string)))
+            (should (= start (point)))
+            (should (equal key (get-text-property (point) 'epub)))
+            (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+              (should-error (call-interactively #'emacsvox-epub-delete)))
+            (should (file-exists-p file))
+            (should (equal text (with-temp-buffer
+                                  (insert-file-contents emacsvox-epub-db-file)
+                                  (buffer-string))))))))))
+
+(ert-deftest emacsvox-epub-save-preserves-edits-made-while-visiting-the-list ()
+  "An edit made by a file hook belongs to the visiting buffer."
+  (ert-with-temp-directory directory
+    (let ((emacsvox-epub-db-file (expand-file-name "Fiction.bsf" directory))
+          (emacsvox-epub-db (make-hash-table :test #'equal)))
+      (dolist (stage '(visit saved))
+        (with-temp-file emacsvox-epub-db-file (insert "original\n"))
+        (let* ((edit (lambda () (goto-char (point-max)) (insert "draft")))
+               (find-file-hook (and (eq stage 'visit) (list edit)))
+               (after-save-hook (and (eq stage 'saved) (list edit)))
+               editor)
+          (unwind-protect
+              (progn
+                (if (eq stage 'visit)
+                    (should-error (emacsvox-epub-bookshelf-save) :type 'user-error)
+                  (emacsvox-epub-bookshelf-save))
+                (setq editor (find-buffer-visiting emacsvox-epub-db-file))
+                (should (buffer-live-p editor))
+                (should (buffer-modified-p editor))
+                (should (string-suffix-p "draft" (with-current-buffer editor (buffer-string))))
+                (with-temp-buffer
+                  (insert-file-contents emacsvox-epub-db-file)
+                  (if (eq stage 'visit)
+                      (should (equal "original\n" (buffer-string)))
+                    (should (hash-table-p (read (current-buffer))))
+                    (should-not (search-forward "draft" nil t)))))
+            (when-let* ((buffer (find-buffer-visiting emacsvox-epub-db-file)))
+              (with-current-buffer buffer
+                (set-buffer-modified-p nil)
+                (kill-buffer)))))))))
+
 (defun emacsvox-test--saved-books (file)
   "Return the book keys in the persisted shelf FILE."
   (with-temp-buffer
     (insert-file-contents file)
     (sort (hash-table-keys (read (current-buffer))) #'string<)))
+
+(ert-deftest emacsvox-epub-failed-saves-and-deletions-keep-the-selected-book ()
+  "Keep the shelf, the file and the selected row together on a failed change."
+  (ert-with-temp-directory directory
+    (with-temp-buffer
+      (let* ((default-directory (file-name-as-directory directory))
+             (emacsvox-epub-db-file (expand-file-name "Fiction.bsf"))
+             (emacsvox-epub-db (make-hash-table :test #'equal))
+             (emacsvox-epub--named-shelf "Fiction")
+             (major-mode 'emacsvox-epub-mode)
+             (file (expand-file-name "Book.epub"))
+             (key (shell-quote-argument file))
+             (delete (symbol-function 'delete-file)))
+        (use-local-map emacsvox-epub-mode-map)
+        (with-temp-file file)
+        (puthash key (make-emacsvox-epub-metadata :title "Book") emacsvox-epub-db)
+        (emacsvox-epub-bookshelf-save)
+        (emacsvox-epub-bookshelf-redraw t)
+        (end-of-line)
+        (let ((start (point)) (row (buffer-string)))
+          (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+            (dolist (action '("C-x C-q" "C-k" "d" "c" delete))
+              (if (eq action 'delete)
+                  (cl-letf (((symbol-function 'delete-file)
+                             (lambda (path &rest args)
+                               (if (equal path file)
+                                   (signal 'file-error '("Cannot delete book"))
+                                 (apply delete path args)))))
+                    (should-error (call-interactively (key-binding (kbd "C-k")))
+                                  :type 'file-error))
+                (cl-letf (((symbol-function 'save-buffer)
+                           (lambda (&rest _) (signal 'file-error '("Cannot save shelf")))))
+                  (should-error (call-interactively (key-binding (kbd action)))
+                                :type 'file-error)))
+              (should (file-exists-p file))
+              (should (equal (list key) (emacsvox-test--saved-books emacsvox-epub-db-file)))
+              (should (gethash key emacsvox-epub-db))
+              (should (equal row (buffer-string)))
+              (should (= start (point)))
+              (when-let* ((editor (find-buffer-visiting emacsvox-epub-db-file)))
+                (should-not (buffer-modified-p editor))
+                (kill-buffer editor)))))))))
 
 (defun emacsvox-test--epub-import (key argument expected changed)
   "Use KEY with ARGUMENT.  Check EXPECTED speech and whether the shelf CHANGED."
@@ -745,7 +863,21 @@
           (funcall-interactively (key-binding "r") "Reading" '(4))
           (should (equal (emacsvox-test--saved-books target) '("novel")))
           (setq editor (find-file-noselect target))
-          (with-current-buffer editor (insert "draft"))
+          (should-error (funcall-interactively (key-binding "r") "Reading")
+                        :type 'file-already-exists)
+          (with-temp-file target (insert "newer list"))
+          (let ((err (should-error (funcall-interactively (key-binding "r") "Reading" '(4))
+                                   :type 'user-error)))
+            (should (equal (error-message-string err) "Shelf changed on disk")))
+          (with-current-buffer editor
+            (should (string-search "Novel" (buffer-string)))
+            (revert-buffer t t)
+            (should (equal "newer list" (buffer-string))))
+          (funcall-interactively (key-binding "r") "Reading" '(4))
+          (with-current-buffer editor
+            (should (string-search "Novel" (buffer-string)))
+            (should-not (buffer-modified-p))
+            (insert "draft"))
           (let ((err (should-error (funcall-interactively (key-binding "r") "Reading" '(4))
                                    :type 'user-error)))
             (should (equal (error-message-string err) "Shelf has unsaved edits")))
@@ -1009,18 +1141,80 @@
                                (shell-quote-argument new)))))))
       (delete-directory directory t))))
 
-(ert-deftest emacsvox-epub-delete-decodes-only-the-selected-bookshelf-key ()
-  "Deleting a bookshelf entry passes its literal filename to the file API."
-  (let ((file "/tmp/a book's;$cash.epub") deleted)
+(ert-deftest emacsvox-epub-shelf-follows-the-file-through-refresh-and-deletion ()
+  "Keep the selected file or its nearest surviving neighbour in the chosen order."
+  (ert-with-temp-directory directory
     (with-temp-buffer
-      (insert (propertize "Book" 'epub (shell-quote-argument file)))
-      (goto-char (point-min))
-      (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t))
-                ((symbol-function 'delete-file) (lambda (name &rest _) (setq deleted name)))
-                ((symbol-function 'emacsvox-epub-bookshelf-refresh) #'ignore)
-                ((symbol-function 'emacsvox-icon) #'ignore))
-        (call-interactively #'emacsvox-epub-delete))
-      (should (equal deleted file)))))
+      (let* ((default-directory (file-name-as-directory directory))
+             (emacsvox-epub-db-file (expand-file-name "Fiction.bsf"))
+             (emacsvox-epub-db (make-hash-table :test #'equal))
+             (emacsvox-epub--named-shelf "Fiction")
+             (emacsvox-speak-messages nil)
+             (major-mode 'emacsvox-epub-mode)
+             (files '("first book.epub" "second.epub" "third.epub" "fourth.epub"))
+             (keys (mapcar (lambda (file) (shell-quote-argument (expand-file-name file)))
+                           files)))
+        (use-local-map emacsvox-epub-mode-map)
+        (cl-loop for file in files for key in keys
+                 for title in '("Delta" "Charlie" "Charlie" "Alpha")
+                 for author in '("Adams" "Brown" "Cohen" "Young")
+                 do (with-temp-file file)
+                 (puthash key (make-emacsvox-epub-metadata :title title :author author)
+                          emacsvox-epub-db))
+        (emacsvox-epub-bookshelf-save)
+        (emacsvox-epub-bookshelf-redraw t)
+        (forward-line 1)
+        (end-of-line)
+        (dolist (step '(("C-x C-q" nil t) ("C-l" nil nil) ("C-l" (4) t)))
+          (pcase-let ((`(,command ,prefix ,by-author) step))
+            (let ((result (emacsvox-test--shelf-command command prefix)))
+              (should (= 1 (length (cadr result))))
+              (should (string-search "/task-done." (car result)))
+              (should (eq by-author (and emacsvox-epub--author-first t)))
+              (should (equal (nth 1 keys) (get-text-property (point) 'epub))))))
+        ;; One more book has disappeared since the last refresh.
+        (delete-file (nth 2 files))
+        (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+          (dolist (step '((1 3 "Young") (3 0 "Adams") (0 nil "No books")))
+            (pcase-let ((`(,from ,to ,words) step))
+              (end-of-line)
+              (should (equal (nth from keys) (get-text-property (point) 'epub)))
+              (pcase-let* ((`(,wire (,plan) . ,_) (emacsvox-test--shelf-command "C-k"))
+                           (facts (emacsvox-aural-concrete-plan-facts plan))
+                           (cue (string-search "/delete-object." wire)))
+                (should-not (file-exists-p (nth from files)))
+                (should (equal (and to (nth to keys)) (get-text-property (point) 'epub)))
+                (should (bolp))
+                (should (memq 'operation-completed (plist-get facts :events)))
+                (should (or to (memq 'empty (plist-get facts :states))))
+                (should cue)
+                (should (string-search words wire cue))
+                (should-not (string-search "/task-done." wire))))))))))
+
+(ert-deftest emacsvox-epub-delete-decodes-only-the-selected-bookshelf-key ()
+  "The deletion prompt and file operation agree on the literal file name."
+  (ert-with-temp-directory directory
+    (let* ((file (expand-file-name "a book's;$cash.epub" directory))
+           (emacsvox-epub-db-file (expand-file-name "shelf.bsf" directory))
+           (emacsvox-epub-db (make-hash-table :test #'equal)))
+      (with-temp-file file)
+      (puthash (shell-quote-argument file) (make-emacsvox-epub-metadata :title "Book")
+               emacsvox-epub-db)
+      (with-temp-buffer
+        (setq major-mode 'emacsvox-epub-mode
+              emacsvox-epub--named-shelf "shelf")
+        (emacsvox-epub-bookshelf-save)
+        (emacsvox-epub-bookshelf-redraw)
+        (cl-letf (((symbol-function 'y-or-n-p)
+                   (lambda (prompt) (should (equal prompt (concat "Delete " file))) t)))
+          (let ((rows (buffer-string)))
+            (call-interactively #'emacsvox-epub-delete)
+            (should-not (file-exists-p file))
+            (should (zerop (buffer-size)))
+            (insert rows)
+            (goto-char (point-min))
+            (should-error (call-interactively #'emacsvox-epub-delete)
+                          :type 'user-error)))))))
 
 (ert-deftest emacsvox-epub-locate-uses-case-insensitive-command ()
   "EPUB Locate searches dynamically install a case-insensitive command."
@@ -1198,6 +1392,7 @@ If DISPLAY is non-nil, show the chapter in the selected window."
               (emacsvox-epub-scratch (generate-new-buffer " *epub-test*"))
               (book (make-emacsvox-epub :base "OPS/" :html '("OPS/part.xhtml")))
               (url "file:///tmp/epub-test.html")
+              (page (make-temp-file "epub-test-" nil ".html"))
               spoken)
           (unwind-protect
               (progn
@@ -1205,8 +1400,7 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                 (setq-local eww-data (list :url url :title ""))
                 (switch-to-buffer target)
                 (cl-letf (((symbol-function 'browse-url-of-buffer)
-                           (lambda () (setq-local browse-url-temp-file-name
-                                                  "/tmp/epub-test.html")))
+                           (lambda () (setq-local browse-url-temp-file-name page)))
                           ((symbol-function 'browse-url-file-url) (lambda (_) url))
                           ((symbol-function 'emacsvox-speak-header-line) #'ignore)
                           ((symbol-function 'emacsvox-speak-buffer)
@@ -1220,6 +1414,7 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                   (run-hooks 'eww-after-render-hook)
                   (should (equal spoken (unless navigate (list target))))
                   (should-not emacsvox-eww-post-hook)))
+            (when (file-exists-p page) (delete-file page))
             (kill-buffer emacsvox-epub-scratch)))))))
 
 (ert-deftest emacsvox-epub-eww-history-follows-the-displayed-book ()
@@ -1718,13 +1913,17 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                (member "OPS/chapter one's [1].xhtml")
                (emacsvox-eww-marks-file (expand-file-name "marks"))
                (emacsvox-eww-marks (make-hash-table :test #'equal))
-               (emacsvox-epub-scratch (generate-new-buffer-name " *chapter-html*"))
+               (draft (generate-new-buffer " *chapter-html*"))
+               (emacsvox-epub-scratch (buffer-name draft))
                (emacsvox-speak-directory-settings ".no-fixture-settings")
                (eww-mode-hook nil) (eww-auto-rename-buffer nil)
                (emacsvox-eww-rename-buffer nil) (emacsvox-eww-post-hook nil)
                (emacsvox-speak-messages nil) (tts-quiet t)
                (org-stored-links nil) (shr-width 64) (shr-use-fonts nil)
                (target (current-buffer)) (renders 0))
+          (with-current-buffer draft
+            (buffer-enable-undo)
+            (insert "Unsaved notes"))
           (with-temp-file "OPS/other.xhtml"
             (insert "<html><body>Another chapter in the same book.</body></html>"))
           (should (zerop (call-process "zip" nil nil nil "-q" file "OPS/other.xhtml")))
@@ -1742,6 +1941,10 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                              (with-current-buffer target
                                (eww "file:///tmp/book-view.html" nil data))))))
                 (let ((book (emacsvox-epub-make-epub file)))
+                  (should (buffer-live-p draft))
+                  (with-current-buffer (emacsvox-epub-get-contents book member)
+                    (should-not (eq draft (current-buffer)))
+                    (kill-buffer))
                   (emacsvox-epub-browse-content book member nil)
                   (search-forward "Saved")
                   (goto-char (match-beginning 0))
@@ -1759,10 +1962,13 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                   (should (looking-at "Saved"))
                   (should (equal (plist-get eww-data :emacsvox-epub-member) member))
                   (should-not emacsvox-eww-post-hook)
+                  (with-current-buffer draft
+                    (should (equal (buffer-string) "Unsaved notes"))
+                    (should (consp buffer-undo-list)))
                   (with-temp-buffer
                     (insert-file-contents emacsvox-eww-marks-file)
                     (should-not (string-search "Fixture Author" (buffer-string))))))
-            (kill-buffer emacsvox-epub-scratch)))))))
+            (when (buffer-live-p draft) (kill-buffer draft))))))))
 
 (ert-deftest emacsvox-epub-mark-remembers-contents-order ()
   "An open copy in filename order cannot receive a mark from contents order."
@@ -1868,6 +2074,71 @@ If DISPLAY is non-nil, show the chapter in the selected window."
             (should (= (point) 4))
             (should (eq mark (gethash "Contents" emacsvox-eww-marks)))
             (should-not emacsvox-eww-post-hook)))))))
+
+(ert-deftest emacsvox-epub-pending-lists-keep-separate-html ()
+  "Opening a second book cannot replace the file awaited by the first."
+  (save-window-excursion
+    (ert-with-temp-directory directory
+      (let ((eww-mode-hook nil) (emacsvox-eww-rename-buffer nil)
+            (eww-retrieve-command '("delayed-reader"))
+            (browse-url-temp-dir directory)
+            (emacsvox-eww-post-hook nil)
+            (one (generate-new-buffer " *First chapter list*"))
+            (two (generate-new-buffer " *Second chapter list*"))
+            files read)
+        (unwind-protect
+            (cl-letf (((symbol-function 'browse-url-of-file)
+                       (lambda (path)
+                         (push path files)
+                         (with-current-buffer (window-buffer)
+                           (setq-local eww-data (list :url (browse-url-file-url path))))))
+                      ((symbol-function 'emacsvox-speak-buffer)
+                       (lambda () (push (emacsvox-epub-title emacsvox-epub-this-epub) read))))
+              (dolist (target (list one two))
+                (switch-to-buffer target)
+                (eww-mode)
+                (let ((label (if (eq target one) "Apple" "Melon")))
+                  (emacsvox-epub-browse-files
+                   (make-emacsvox-epub :base "OPS/" :title label
+                                       :html (list (concat "OPS/" label ".xhtml"))))))
+              (should-not (equal (car files) (cadr files)))
+              (with-temp-buffer
+                (insert-file-contents (cadr files))
+                (should (string-search "Apple.xhtml" (buffer-string)))
+                (should-not (string-search "Melon" (buffer-string))))
+              (dolist (target (list two one))
+                (with-current-buffer target (run-hooks 'eww-after-render-hook)))
+              (should (equal '("Apple" "Melon") read))
+              (should-not (cl-some #'file-exists-p files)))
+          (dolist (buffer (list one two))
+            (when (buffer-live-p buffer) (kill-buffer buffer))))))))
+
+(ert-deftest emacsvox-epub-other-browser-can-open-the-handed-off-file ()
+  "A separate browser can still read the page when the command returns."
+  (ert-with-temp-directory directory
+    (dolist (replace '(nil t))
+      (let* ((browse-url-temp-dir directory)
+             (emacsvox-eww-post-hook '(ignore))
+             (book (make-emacsvox-epub :base "OPS/" :html '("Pear.xhtml")))
+             (kill-emacs-hook nil) file)
+        (unwind-protect
+            (cl-letf (((symbol-function 'browse-url-of-file)
+                       (lambda (path) (setq file path))))
+              (emacsvox-epub-browse-files book)
+              (should (equal emacsvox-eww-post-hook '(ignore)))
+              (with-temp-buffer
+                (insert-file-contents file)
+                (should (string-search "Pear.xhtml" (buffer-string))))
+              (when replace
+                (rename-file file (expand-file-name "old.html" directory))
+                (with-temp-file file (insert "New document"))))
+          (run-hooks 'kill-emacs-hook))
+        (should-not kill-emacs-hook)
+        (if replace
+            (with-temp-buffer
+              (insert-file-contents file)
+              (should (equal "New document" (buffer-string))))
+          (should-not (file-exists-p file)))))))
 
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here

@@ -14,6 +14,8 @@
 (require 'emacsvox-advice)
 (require 'emacsvox-test-speech)
 
+(defvar tts-default-voice)
+
 (defconst emacsvox-test--completion-after-targets
   '(next-history-element previous-history-element
     next-line-or-history-element previous-line-or-history-element
@@ -1985,6 +1987,7 @@ Return the inserted text and both queued utterances."
          (left (generate-new-buffer "YarrowSecret: Reader"))
          (right (generate-new-buffer "YarrowSecret: Worker"))
          (tts-speaker-process (make-pipe-process :name "read-buffer" :noquery t))
+         (tts-default-voice 'neutral)
          (tts-notify-process nil) (tts-program "log-null")
          (queue (symbol-function 'tts--protocol-queue-text))
          (tts-quiet nil) (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
@@ -2060,6 +2063,7 @@ Return the inserted text and both queued utterances."
   (let* ((left (generate-new-buffer "YarrowSecret: Reader"))
          (right (generate-new-buffer "YarrowSecret: Worker"))
          (tts-speaker-process (make-pipe-process :name "buffer-list" :noquery t))
+         (tts-default-voice 'neutral)
          (tts-notify-process nil) (tts-program "log-null")
          (queue (symbol-function 'tts--protocol-queue-text))
          (tts-quiet nil) (emacsvox-speak-messages nil) (emacsvox-use-icons nil)

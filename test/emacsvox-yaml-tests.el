@@ -19,6 +19,7 @@
   (dolist
       (entry
        '((yaml-indent-line nil)
+         (yaml-narrow-to-block-literal nil)
          (yaml-mode nil)
          (yaml-fill-paragraph (&optional justify region))
          (yaml-electric-backspace (arg))
@@ -126,15 +127,102 @@
       (should (= calls 1))
       (should-not feedback))))
 
-(ert-deftest emacsvox-yaml-feedback-is-target-aware ()
-  "Only matching interactive YAML motion speaks."
-  (let ((ems--interactive-fn-name 'yaml-indent-line)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-yaml-electric-bar-and-angle-after)
-      (emacsvox--advice-yaml-indent-line-after))
-    (should (equal events '(line)))))
+(ert-deftest emacsvox-yaml-electric-typing-follows-echo ()
+  "Ordinary punctuation uses typing echo once, including after a repeated key."
+  (with-temp-buffer
+    (yaml-mode)
+    (let ((post-self-insert-hook '(emacsvox-post-self-insert-hook))
+          (electric-pair-mode nil) (emacsvox-word-echo nil))
+      (dolist (event '(?| ?> ?. ?-))
+        (let ((cmd (key-binding (vector event)))
+              (last-input-event event) (last-command-event event))
+          (dolist (emacsvox-character-echo '(nil t))
+            (dolist (at-start '(nil t))
+              (erase-buffer)
+              (insert "    Fruit: Apple ")
+              (when at-start (goto-char 1))
+              (dolist (count '(nil 0 2))
+                (let* ((before (point))
+                       (out (emacsvox-test--command-output cmd count)))
+                  (should (= (point) (+ before (prefix-numeric-value count))))
+                  (should-not (string-search "Apple" (car out)))
+                  (should (= (length (cadr out))
+                             (if (and (not noninteractive) emacsvox-character-echo
+                                      (not (eq count 0)))
+                                 1 0))))))))))))
+
+(ert-deftest emacsvox-yaml-block-cue-follows-the-key ()
+  "Keep the new line's usual cue without stopping or echoing a second key."
+  (with-temp-buffer
+    (yaml-mode)
+    (let ((post-self-insert-hook '(emacsvox-post-self-insert-hook))
+          (electric-pair-mode nil) (emacsvox-word-echo nil)
+          (yaml-indent-offset 2) (yaml-block-literal-electric-alist '((?| . "") (?> . "-"))))
+      (dolist (event '(?| ?>))
+        (let ((last-command-event event) (last-input-event event))
+          (dolist (emacsvox-character-echo '(nil t))
+            (erase-buffer) (insert "Fruit: ")
+            (let* ((out (emacsvox-test--command-output (key-binding (vector event))))
+                   (wire (car out))
+                   (echo (and (not noninteractive) emacsvox-character-echo)))
+              (should (equal (buffer-string)
+                             (if (eq event ?|) "Fruit: |\n  " "Fruit: >-\n  ")))
+              (should (= (length (cadr out)) (if echo 2 1)))
+              (should-not (string-search "newline" wire))
+              (when echo
+                (let ((position (string-search (if (eq event ?|) "pipe" "greater than") wire)))
+                  (should position)
+                  (should-not (string-match "^s$" wire position)))))))))))
+
+(ert-deftest emacsvox-yaml-fill-cues-only-a-changed-block ()
+  "Check both the mode command and the usual paragraph key."
+  (dolist (command '(yaml-fill-paragraph fill-paragraph))
+    (with-temp-buffer
+      (yaml-mode)
+      (insert "Fruit: |\n  apple Pears cheese peach banana\nBanana: 2\n")
+      (goto-char 1) (search-forward "Pears")
+      (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+      (let ((fill-column 20) (emacsvox-speak-messages nil) (emacsvox-show-point nil))
+        (should (string-search "/fill-object." (car (emacsvox-test--command-output command))))
+        (should (equal (buffer-string) "Fruit: |\n  apple Pears cheese\n  peach banana\nBanana: 2\n"))
+        (should-not (cadr (emacsvox-test--command-output command)))
+        (emacsvox-test--check-live-only
+         (emacsvox-test--command-output 'emacsvox-speak-line) "Pears")))))
+
+(ert-deftest emacsvox-yaml-indent-follows-the-line ()
+  "Read a changed line once, including movement to its indentation."
+  (with-temp-buffer
+    (yaml-mode)
+    (insert "Name: test\nFruit:\nPears\n")
+    (goto-char 1)
+    (let ((last-command nil) (yaml-indent-offset 2) (emacsvox-show-point nil))
+      (should-not (cadr (emacsvox-test--command-output 'yaml-indent-line)))
+      (forward-line 2)
+      (overlay-put (make-overlay (point) (pos-eol)) 'secret t)
+      (dotimes (_ 2)
+        (beginning-of-line)
+        (emacsvox-test--check-live-only
+         (emacsvox-test--command-output 'yaml-indent-line) "Pears")
+        (should (= (current-column) 2))
+        (should-not (cadr (emacsvox-test--command-output 'yaml-indent-line)))))))
+
+(ert-deftest emacsvox-yaml-narrow-reports-the-visible-lines ()
+  "Use the restriction cue only when the accessible block changes."
+  (with-temp-buffer
+    (yaml-mode)
+    (insert "Fruit: |\n  Pears\n  Apples\nOther: Peach\n")
+    (goto-char 1) (forward-line 1)
+    (let ((cmd 'yaml-narrow-to-block-literal) (emacsvox-speak-messages nil))
+      (let ((wire (car (emacsvox-test--command-output cmd))))
+        (should (equal "  Pears\n  Apples\n" (buffer-string)))
+        (should (string-search "Narrowed to 2 lines" wire))
+        (should (string-search "/mark-object." wire)))
+      (should-not (string-search "/mark-object." (car (emacsvox-test--command-output cmd))))
+      (widen)
+      (goto-char 1)
+      (let ((wire (car (emacsvox-test--command-output cmd))))
+        (should (string-search "Whole buffer accessible" wire))
+        (should-not (string-search "/mark-object." wire))))))
 
 (provide 'emacsvox-yaml-tests)
 ;;; emacsvox-yaml-tests.el ends here

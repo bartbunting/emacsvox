@@ -1,36 +1,40 @@
 #+title: Remaining work in the second speech audit
-#+date: 2026-12-22
+#+date: 2027-01-02
 #+startup: overview
 
 * How to use this list
 
-Start with the [[file:speech-audit-2.org::*Restart checkpoint for 22 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Resume at [[*Errors, code navigation and debugging][diagnostics and source navigation]] in group 4. Keep the
-remaining checks in groups 2 and 3 on the list.
+The [[file:speech-audit-packages.org][package index for 2 January]] groups the current source files
+by the next check for each package. Use the priorities below for
+the order of work and the remaining listening checks.
 
-- [[*4. Development, navigation and settings][Group 4, development, navigation and settings]]. Check diagnostics,
-  source jumps, language tools, version control, packages, Help,
-  preferences and startup.
-- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with [[*Files, buffers and bookmarks][files, buffers and bookmarks]],
-  [[*Questions, credentials and private fields][widget Help]] and [[*Interruption, replay and engine support][interruption and replay]].
-  Revisit the open [[*Completion and choice][completion choices]]. Check prompts, rapid
-  repeats, interruptions and replay. Then cover editing, search,
-  presentation rules, voices and sounds.
+Start with the [[file:speech-audit-2.org::*Restart checkpoint for 2 January 2027][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
+Prioritise [[*Org][Org]], [[*Version control and package management][Magit]], [[*Notmuch][Notmuch]] and [[*Shell and assistant output][shell interaction]].
+Defer further checks of Bookshare, CalibreDB, Feeds, Nov
+and Webspace. Keep their remaining checks in [[*Web pages, feeds, reading and libraries][group 3]].
+
+- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Check editing, search,
+  [[*Interruption, replay and engine support][interruption and replay]], presentation rules, voices and sounds.
+  Listen to [[*Questions, credentials and private fields][widget Help]] and [[*Completion and choice][completion choices]] with rapid repeats.
 - [[*3. Other documents and communication][Group 3, documents and communication]]. Check tables and structured
   text, mail, chat, web pages, feeds and reading tools.
+- [[*4. Development, navigation and settings][Group 4, development, navigation and settings]]. The first pass
+  through startup is complete. Check actual devices, installed tools
+  and speech on the supported systems.
 
-Then return to [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][group 1]], especially the [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS]] checks.
-Follow with [[*5. Specialist tools][specialist tools]] and [[*6. Final verification and listening][final verification]]. Move any risk
+Continue with [[*5. Specialist tools][specialist tools]] and [[*6. Final verification and listening][final verification]]. Review outstanding decisions
+and listen to the high-use commands in [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][group 1]]. Move any risk
 to data or privacy to the top. Run focused tests with each fix.
 
-/Estimated progress on 22 December 2026/
+/Estimated progress on 2 January 2027/
 
-The audit is about 60% complete. Allow a range of 50–70% for planning.
-The five areas in group 1 are further along, roughly 75–85% complete.
-These estimates give more weight to common commands and shared
-speech behaviour. Many smaller integrations still need command tests.
-Listening and a final manual review also remain. Reassess after
-the first pass through group 4.
+Allow roughly a fifth of the work for the remaining command
+checks, listening and manual review. This estimate gives more
+weight to everyday commands and shared speech behaviour. The
+[[file:speech-audit-packages.org][package index]] separates 32 specialist integrations from the
+follow-ups in other areas. The terminal audit runs separately.
+
+/Earlier counts on 22 December 2026/
 
 At =fd00968f8= the 27 areas below account for 393 of the 446 tracked
 Lisp files. The [[*Terminal integrations][terminal audit]] covers the other 53. Each file has one
@@ -54,12 +58,18 @@ with =2c27b7204=. At that point 86 Lisp files differed, including
 
 ** Org
 
-Check headings, body movement, folds and visibility, links, lists,
-TODO states and timestamps. Trace table movement and edits, row and
-column names, formulas, empty cells and repeated keys. Check captures,
-agenda actions and return to the original window.
+Listen to [[file:speech-audit-2.org::*Moving through an outline][heading and paragraph movement]], [[file:speech-audit-2.org::*Selecting, copying and cutting a subtree][subtree edits]] and
+[[file:speech-audit-2.org::*Opening an indirect subtree][indirect views]]. Check [[file:speech-audit-2.org::*Folding and opening entries][folding]], [[file:speech-audit-2.org::*Sparse trees and search results][search results]] and [[file:speech-audit-2.org::*Visiting Org links and returning][link destinations]] by ear.
+Listen to [[file:speech-audit-2.org::*Checkboxes and radio choices][checkboxes]], [[file:speech-audit-2.org::*Changing tasks][TODO states]], [[file:speech-audit-2.org::*Editing timestamps][date edits]] and [[file:speech-audit-2.org::*Agenda time grid][Agenda times]].
+Listen to the second completion of a repeating task. Check [[file:speech-audit-2.org::*Org table edits and inspection][table edits and totals]],
+[[file:speech-audit-2.org::*Editing a field or formula][field and formula editors]] and [[file:speech-audit-2.org::*Empty fields and table separators][empty cells and separators]] by ear. Review
+[[file:speech-audit-2.org::*Keeping field and formula drafts][draft conflicts and cancellation]]. Listen to [[file:speech-audit-2.org::*Storing and revisiting captures][captures]],
+[[file:speech-audit-2.org::*Refile results and destinations][refiling]], [[file:speech-audit-2.org::*Reading and changing Agenda marks][bulk actions]] and [[file:speech-audit-2.org::*Agenda navigation and outline paths][leaving Agenda]].
 
 Recheck changes in =org=, =outline=.
+
+Listen to [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS]] in a heading, paragraph and table. Try a
+marked hint and an unmarked answer, then reverse the marks.
 
 Listen to [[file:speech-audit-2.org::*Orgalist in text and mail][Orgalist]] with a checkbox and a new item in a draft.
 Also check =org-srs=, =muggle-org-navigation=,
@@ -68,10 +78,11 @@ Also check =org-srs=, =muggle-org-navigation=,
 
 ** Markdown
 
-Compare reading and navigation through headings, links, emphasis,
-lists, task boxes, tables, code spans and fenced blocks. Check what
-survives rendering, folding, editing and review, including voice
-overrides and boundary cues.
+Listen to headings, links, emphasis, lists, tasks, tables, inline
+code and fences in both reading modes. Compare [[file:speech-audit-2.org::*Copying and editing Markdown][copies and edits]]
+with later review. Check [[file:speech-audit-2.org::*Markdown exports and Live Preview][exports and Live Preview]] in a disposable
+directory. Try a narrowed draft, a relative link, an export during
+preview and a refused cut.
 
 Check =markdown=, =aural-provider-markdown=.
 
@@ -83,6 +94,12 @@ search. Include empty searches, repeated keys, prefixes and updates
 after a buffer switch. In [[file:speech-audit-2.org::*Search fields in Notmuch Hello][Notmuch Hello]], check the search field and
 saved searches in both widget load orders.
 
+Listen to [[file:speech-audit-2.org::*Marked fields in Search and Show][Search and Show]], [[file:speech-audit-2.org::*Keeping marks through tag edits and refreshes][tag edits and refreshes]],
+[[file:speech-audit-2.org::*Notmuch reply headers and quoted text][reply headers and quotations]] and [[file:speech-audit-2.org::*Attachment names and sizes][attachment names]]. Include
+an overwrite refusal. In [[file:speech-audit-2.org::*Marked fields in Tree and the flat list][Tree and the flat list]], compare speech
+with Recent Feedback before and after switching layouts. Check the
+destination after [[file:speech-audit-2.org::*Tagging and archiving in Tree][tagging and archiving]].
+
 Recheck changes in =notmuch-show=, =notmuch=.
 
 Also check =notmuch-events=, =notmuch-operations=, =notmuch-search=,
@@ -90,10 +107,20 @@ Also check =notmuch-events=, =notmuch-operations=, =notmuch-search=,
 
 ** Shell and assistant output
 
-Exercise Eshell and Comint, especially the prompt
-after empty input, silent commands and output arriving in pieces.
-Check assistant text as it streams, focus changes, action prompts and
-table review. Coordinate changes to Agent Shell with other work.
+Listen to [[file:speech-audit-2.org::*Copying and expanding Shell input][copied input and history expansion]] and [[file:speech-audit-2.org::*Changing the Shell prompt][directory prompts]].
+Try [[file:speech-audit-2.org::*Unfinished Comint output and focus][unfinished output]] after switching frames and listen for
+[[file:speech-audit-2.org::*History and input checks to finish][questions without a newline]].
+Listen to [[file:speech-audit-2.org::*Eshell output in pieces][Eshell output]] after empty input and silent commands.
+Try [[file:speech-audit-2.org::*Eshell history and command references][Eshell history and argument edits]] with a marked draft.
+Listen to [[file:speech-audit-2.org::*GPTel submissions and interrupted replies][GPTel submissions and interrupted replies]] and [[file:speech-audit-2.org::*GPTel review and speech connections][review on two connections]].
+Check [[file:speech-audit-2.org::*Ellama chat and edits][Ellama chat and edits]] and [[file:speech-audit-2.org::*Ellama webpage summaries][webpage summaries]]. Review the
+[[file:speech-audit-2.org::*Ellama completion and recovery][completion and recovery warnings]] with disposable text. Type
+while a replacement is pending, then check a failed reply.
+Check [[file:speech-audit-2.org::*Agent Shell questions and answers][Agent Shell questions and answers]] and [[file:speech-audit-2.org::*Agent Shell session names and focus][session names and focus]] on two outputs.
+Listen to [[file:speech-audit-2.org::*Agent Shell completed replies][completed replies]], [[file:speech-audit-2.org::*Returning to a restored reply][restored history]],
+[[file:speech-audit-2.org::*Agent Shell tools and permission prompts][tools and permissions]], [[file:speech-audit-2.org::*Agent Shell tables and blocks][table review and block navigation]] and
+[[file:speech-audit-2.org::*Agent Shell item navigation and copying][item navigation and copying]] in both views.
+Coordinate changes to Agent Shell with other work.
 
 Recheck changes in =comint=, =agent-shell-motion=, =agent-shell=.
 
@@ -104,11 +131,11 @@ Also check =eshell=, =agent-shell-events=,
 
 ** Flyspell
 
-Check the voice and tone when you type a misspelling, move into it
-and read it again. Compare the selected correction with the word
-inserted. Try repeated corrections, cancellation, no suggestions
-and the last error in a buffer. Include quoted mail, ordinary text
-and code, with automatic checking both on and off.
+Listen to the voice and tone when typing a misspelling, moving
+into it and reading it again. Check [[file:speech-audit-2.org::*Hearing the previous correction][previous-word corrections]] and
+[[file:speech-audit-2.org::*Moving to the next misspelling][wrapping to the first error]]. Compare rapid corrections, cancellation
+and empty choices in ordinary text, quoted mail and code. Review
+stale choices and failed insertions.
 
 Check =flyspell=.
 
@@ -117,7 +144,8 @@ Check =flyspell=.
 ** Files, buffers and bookmarks
 
 The [[file:speech-audit-2.org::*Ibuffer names and copies][Ibuffer checks]] cover marked names, saves and both copy commands.
-Check the result on a group heading with no marks.
+Listen on an empty group heading with no marks. Check ~C-k~ and ~C-y~
+with a marked name and with an empty group ring.
 Listen to the [[file:speech-audit-2.org::*BS and Buffer Menu][buffer list checks]] for marks, pending saves, refusals and empty lists.
 The [[file:speech-audit-2.org::*Bookmark windows and prompts][bookmark checks]] cover names, annotations, opening and jumps.
 Listen to the confirmation before reopening a saved plain name.
@@ -127,7 +155,8 @@ The [[file:speech-audit-2.org::*Preserving a Desktop buffer][Desktop check]] cov
 The [[file:speech-audit-2.org::*Archive members][archive checks]] cover inspection, marks, visits and failed copies.
 Retest the extraction guard on disposable files after an Emacs upgrade.
 The [[file:speech-audit-2.org::*File choosers and Ebuku][file chooser checks]] cover FFAP, project files and Ebuku.
-Retest Ebuku’s first result on upgrade. Revisit FFAP browser handoffs.
+Retest Ebuku’s first result and FFAP browser handoffs on upgrade.
+Listen to [[file:speech-audit-2.org::*The Emacsvox file clipboard][file clipboard]] counts, [[file:speech-audit-2.org::*Virtual Dired and mouse permission changes][virtual listings and Wdired permission changes]].
 Compare the selected name with the object actually renamed, removed,
 opened or restored. Try declined confirmations, read-only buffers,
 missing files, duplicate names and empty lists. Include remote
@@ -139,9 +168,9 @@ Recheck =desktop=, =arc=, =tar=, =ffap=, =ffip= and =ebuku=.
 
 ** EPUB shelves
 
-Verify the opening cue and the announcement after deleting a file.
-Check for duplicate sounds on refresh. Recheck file identity, named
-lists, unsaved edits, copies, marks and book links after changes.
+Listen to the opening cue and the [[file:speech-audit-2.org::*Keeping the selected book][selection after deletion]].
+Recheck file identity, named lists, unsaved edits, copies, marks
+and book links after changes.
 
 Recheck changes in =epub=.
 
@@ -177,8 +206,8 @@ Listen to [[file:speech-audit-2.org::*Popup menus][Popup]] filters and page turn
 Compare Tab and Return.
 The [[file:speech-audit-2.org::*Browse Kill Ring][Browse Kill Ring checks]] cover masks, Return and list movement.
 Check typing, empty results, a single choice, marks, previews,
-dismissal, delayed updates and repeated movement. Recheck Vertico
-with Orderless in Doom.
+dismissal, delayed updates and repeated movement. Listen to the
+[[file:speech-audit-2.org::*Checking the only Vertico match][sole match in Vertico]] with Orderless in Doom.
 
 Recheck changes in =advice-completion=, =speak-completion=, =corfu=,
 =company=, =consult=, =ivy=, =vertico=, =ido= and =icomplete=.
@@ -247,7 +276,8 @@ Recheck changes in =advice=, =advice-editing=, =speak=,
 =speak-navigation=, =hide=, =evil=.
 
 Recheck [[file:speech-audit-2.org::*Character ranges and indentation][column filters and indentation]], [[file:speech-audit-2.org::*Screen row identity][screen row position]] and [[file:speech-audit-2.org::*Evil paste][Evil paste]].
-Check Evil search and paging, then [[file:speech-audit-2.org::*Templates, typing and keyboard macros][Tempo, Typo and Yasnippet]].
+Listen to [[file:speech-audit-2.org::*Templates, typing and keyboard macros][Yasnippet triggers and Typo substitutions]].
+Listen to [[file:speech-audit-2.org::*Evil search][Evil search]], [[file:speech-audit-2.org::*Evil motion][paging and horizontal movement]] and Tempo insertions.
 Include [[file:speech-audit-2.org::*Editing repeated matches][Multiple Cursors, Iedit and FilterText]], [[file:speech-audit-2.org::*Browse Kill Ring][both kill ring choosers]]
 and [[file:speech-audit-2.org::*Templates, typing and keyboard macros][keyboard macro recording]] in listening checks.
 
@@ -257,10 +287,12 @@ Compare visible matches, the selected correction and inserted text.
 Try no match, failed replacement, a changed query, a repeat and a
 cancelled suggestion. Recheck Query Replace after a speech restart.
 
+Check [[file:speech-audit-2.org::*Leaving incremental search][quick Return and cancellation]] in both directions.
 The match voice remained Bolden after two speech restarts on both
 Emacs versions. Listen with a speech engine. Try [[file:speech-audit-2.org::*Occur listings][literal Occur matches]]
 with a partly marked query. Listen to [[file:speech-audit-2.org::*Ispell completion and message checks][spelling in drafts]] after a
-full check and after skipping one or more sections.
+full check and after skipping one or more sections. Compare longer
+and shorter corrections in comments and strings.
 
 Listen to [[file:speech-audit-2.org::*RE Builder][RE Builder]], [[file:speech-audit-2.org::*Ripgrep results][rg]], [[file:speech-audit-2.org::*Folding a file in Deadgrep][Deadgrep]], [[file:speech-audit-2.org::*Dictionary lookups][Dictionary]] and [[file:speech-audit-2.org::*SDCV lookups][SDCV]].
 Check repeated navigation and the first result after a new search.
@@ -274,15 +306,15 @@ row and column movement, prefix arguments, links, export messages and
 review of hidden material. Include XML, TeX and text tables.
 
 Listen to the [[file:speech-audit-2.org::*Structured documents][reStructuredText, XML, SGML and HTML checks]].
-Review Texinfo insertion, including the text that survives reindentation.
+Listen to [[file:speech-audit-2.org::*Texinfo insertions][Texinfo commands]], including the directive that survives reindentation.
 Listen to [[file:speech-audit-2.org::*AUCTeX][AUCTeX and Wizards]], [[file:speech-audit-2.org::*BibTeX][BibTeX]] and [[file:speech-audit-2.org::*Enriched text][Enriched text]].
 Listen to [[file:speech-audit-2.org::*RefTeX contents and index][RefTeX previews, jumps and index entries]].
 Listen to [[file:speech-audit-2.org::*Hideshow and Hide Lines][Hideshow and Hide Lines]] and [[file:speech-audit-2.org::*Folding mode commands][Folding mode]]. Recheck
 [[file:speech-audit-2.org::*Reading selective display and saving folded files][selective display and saved line breaks]] after an Emacs upgrade.
 Listen to [[file:speech-audit-2.org::*Annotate and Denote][Annotate and Denote]], the [[file:speech-audit-2.org::*Gridtext and the table browser][table browser]], [[file:speech-audit-2.org::*Editable text tables and spreadsheets][editable tables and SES]].
-Recheck Gridtext activation, its input format and short rows. Continue
-with table filters, entry speech and sorting. Check empty cells,
-ranges and covered cells in SES. Listen to the [[file:speech-audit-2.org::*Settings titles and rule previews][table settings preview]]
+Listen to short rows, filters and sorting. Compare word echo in a
+text table with SES movement and range recalculation. Repeat a
+marked result. Listen to the [[file:speech-audit-2.org::*Settings titles and rule previews][table settings preview]]
 and [[file:speech-audit-2.org::*Text trees in documents][text tree transitions]]. Check the separate =tabulate= helper if a
 reader starts using it.
 
@@ -296,14 +328,16 @@ synthetic mail and chat.
 Listen to [[file:speech-audit-2.org::*Gnus article buttons][Gnus article buttons]], [[file:speech-audit-2.org::*Completing and choosing BBDB addresses][BBDB addresses]], [[file:speech-audit-2.org::*Directory forms and results][EUDC forms]] and
 [[file:speech-audit-2.org::*Ignored chat input][ERC input]]. Listen for [[file:speech-audit-2.org::*Names and monitoring options][ERC senders and mentions]] in actions and
 messages with status prefixes. Compare [[file:speech-audit-2.org::*Rmail messages and deletion flags][Rmail summaries and flags]]
-with the displayed message. Try several deletions and a partial
-restore. Listen to [[file:speech-audit-2.org::*Supercite edits][Supercite]] with short and long selections,
+with the displayed message. Try [[file:speech-audit-2.org::*Rmail search and summary rows][search and scrolling]] and [[file:speech-audit-2.org::*Empty Rmail summaries][a partial restore]]
+in a disposable folder. Listen to [[file:speech-audit-2.org::*Supercite edits][Supercite]] with short and long selections,
 including a reference style that inserts nothing.
 
-Listen to [[file:speech-audit-2.org::*Reviewing a draft][Message draft summaries]] and [[file:speech-audit-2.org::*Quotation depth][marked quotations]].
-Check =message=, =mail-quotes= and =mail-quote-settings= together.
-Follow up [[file:speech-audit-2.org::*Reading mu4e headers and messages][mu4e]] marks, boundaries and search. Check [[file:speech-audit-2.org::*Gmail searches from Gnus][Gnus mail searches]]
-with =gm-nnir= when a test account is available.
+Listen to [[file:speech-audit-2.org::*Editing a draft and its recipients][recipient edits]], [[file:speech-audit-2.org::*Keeping the selection in Message][Delete Outside Region]] and [[file:speech-audit-2.org::*Reviewing a draft][Message draft summaries]].
+Compare [[file:speech-audit-2.org::*Quotation depth][marked quotations]] with and without links. Review the
+options for [[file:speech-audit-2.org::*Changing a subject with pasted lines][pasted subject lines]] before changing how Message handles them.
+Listen to [[file:speech-audit-2.org::*Reading mu4e headers and messages][mu4e]] rows, [[file:speech-audit-2.org::*Marking a message from a linked view][marks]], [[file:speech-audit-2.org::*Moving in mu4e and folding threads][folds]], [[file:speech-audit-2.org::*Search results in mu4e][searches]] and [[file:speech-audit-2.org::*Drafts and resends in mu4e][drafts]].
+Check [[file:speech-audit-2.org::*Gmail searches from Gnus][Gnus mail searches]] with =gm-nnir= when a test account
+is available. Try a quoted single-line search.
 
 ** Web pages, feeds, reading and libraries
 
@@ -311,6 +345,15 @@ Check rendered links, title versus content, page movement, failed
 retrieval, media markers and filtering. Check library searches,
 downloads, local files and reading marks. Use local pages and fixtures
 before any live service checks.
+
+Listen to [[file:speech-audit-2.org::*EWW page lists and saved pages][EWW lists and bookmarks]], [[file:speech-audit-2.org::*Form controls and links][form controls and links]] and
+[[file:speech-audit-2.org::*Reading marks in EWW][reading marks]]. Reopen the bookmark list after another session changes it.
+Try [[file:speech-audit-2.org::*Transforming a page or selection][page and selection previews]] with successful and failed conversions.
+Check [[file:speech-audit-2.org::*Reading filtered pages][web filters]] across redirects and [[file:speech-audit-2.org::*DAISY contents, chapters and page ranges][DAISY page ranges]] at the end of a book.
+Check [[file:speech-audit-2.org::*Opening pages and books without losing drafts][book pages and Calibre results]] with two books open.
+Check [[file:speech-audit-2.org::*Search terms and result links][search terms and result links]], [[file:speech-audit-2.org::*Opening a URL template][URL templates]] and [[file:speech-audit-2.org::*Exporting to an open file][export conflicts]].
+Listen to [[file:speech-audit-2.org::*Google searches and generated results][Google results and previews]] and check [[file:speech-audit-2.org::*Google Network TTS][Network TTS]]
+with public sample text. Keep private data out of live requests.
 
 Listen to [[file:speech-audit-2.org::*Feed titles and saved subscriptions][feed titles and subscriptions]], [[file:speech-audit-2.org::*Feed requests and EWW history][feed reloads]], [[file:speech-audit-2.org::*Webspace lists][Webspace]] and [[file:speech-audit-2.org::*Nov chapter turns and links][Nov chapter changes]].
 Check Nov history and listen to [[file:speech-audit-2.org::*Copying links in Nov and Elpher][link copying in Nov and Elpher]].
@@ -320,7 +363,7 @@ disposable draft. Listen at both feed boundaries. Check real playback
 after the local [[file:speech-audit-2.org::*LibriVox playlist failures][LibriVox failure tests]]. Listen to the
 [[file:speech-audit-2.org::*LibriVox searches and playlists][results page and cache directory]].
 
-Recheck changes in =eww=, =shr=, =we=, =url-template=, =google=,
+Recheck changes in =we=, =url-template=, =google=,
 =bookshare=, =calibredb=, =feeds=, =elfeed=, =webspace=, =nov=,
 =elpher=, =librivox= and =newsticker=.
 
@@ -334,15 +377,13 @@ Match the reported error, symbol, function and source location with
 point. Check stale diagnostics, empty results, narrowing, failed
 jumps, returning from a definition, evaluation and debugger exits.
 
-Recheck changes in =compile=, =debugger=, =treesit= and =combobulate=.
-Follow up [[file:speech-audit-2.org::*Flymake diagnostic before the source line][Flymake]], [[file:speech-audit-2.org::*Flycheck diagnostics and ElDoc][Flycheck]] and [[file:speech-audit-2.org::*Following Xref results and source visits][Xref]] in their lists. Include previews,
-stale destinations and automatic jumps. Recheck [[file:speech-audit-2.org::*Marks and voices on Xref results][Xref result voices]].
-
-Recheck [[file:speech-audit-2.org::*Source visits and debugger stops][source visits]] in =eglot=, =dumb-jump= and =gud=. Follow up
-[[file:speech-audit-2.org::*Project commands][project commands]] in =project=, =projectile= and =related=.
-Listen to [[file:speech-audit-2.org::*Elisp Refs, DevDocs and Speedbar][Elisp Refs, DevDocs and Speedbar]]. Check Speedbar's side
-window and list boundaries. Continue with =smartparens= and
-=muggle-smartparens=.
+Listen to [[file:speech-audit-2.org::*Flymake diagnostic before the source line][Flymake]], [[file:speech-audit-2.org::*Flycheck diagnostics and ElDoc][Flycheck]] and [[file:speech-audit-2.org::*Following Xref results and source visits][Xref]] with both the list and source visible.
+Compare previews, automatic jumps and stale locations. Check [[file:speech-audit-2.org::*Marks and voices on Xref results][Xref result voices]],
+[[file:speech-audit-2.org::*Source visits and debugger stops][source visits and stops]] and [[file:speech-audit-2.org::*Project commands][project commands]] in a working project.
+Check process starts separately from exit reports. Listen to
+[[file:speech-audit-2.org::*Elisp Refs, DevDocs and Speedbar][Elisp Refs, DevDocs and Speedbar]] in a side window and at list boundaries.
+Try [[file:speech-audit-2.org::*Syntax trees][syntax navigation]] and Smartparens edits with speech and sounds on,
+including repeated commands that leave point and text unchanged.
 
 ** Languages and interactive evaluation
 
@@ -350,25 +391,45 @@ Use actual mode commands, structured edits and local interpreters
 where available. Check error locations, prompt voices, folded syntax,
 evaluation results and changes in mapped faces.
 
-Recheck changes in =cider=.
+Listen to [[file:speech-audit-2.org::*Racket source and Help][Racket source and Help]], [[file:speech-audit-2.org::*Sage input and results][Sage input and results]] and [[file:speech-audit-2.org::*SQL statements and submissions][SQL commands]] with the
+interpreters installed. Compare a delayed reply, a database error
+and a rejected send. Listen for one confirmation per submission.
 
-Also check =c=, =clojure=, =cmuscheme=, =cperl=, =ein=, =elpy=, =ess=,
-=geiser=, =go-mode=, =haskell=, =js2=, =lispy=, =lua=, =make-mode=,
-=perl=, =py=, =pydoc=, =python=, =racket=, =rpm-spec=, =ruby=,
-=rust-mode=, =sage=, =sh-script=, =slime=, =sql=, =tcl=, =yaml=.
+Listen to [[file:speech-audit-2.org::*YAML, formatting and Tab][YAML and Tab]] and [[file:speech-audit-2.org::*Lispy][Lispy]]. Compare typing, wrapping and
+repeating a command with no change. Review protected names in Help.
+Test Space on a selection, Return with line echo and flattening
+a string that has a marked word on its second line.
+
+Listen to [[file:speech-audit-2.org::*ESS source and Help][ESS]] with R, [[file:speech-audit-2.org::*Haskell and Cabal][Haskell and Cabal]] with GHCi and [[file:speech-audit-2.org::*RPM builds and tag values][RPM]] with =rpmbuild=.
+Compare queued and immediate input, formatting and folding.
+Decide whether GHCi should also read the result at the active prompt.
+Compare Change Tag, Quiet and Ignore Dependencies with message
+speech on and off. Try editing Group with Vertico enabled.
+
+Listen to [[file:speech-audit-2.org::*Python source, Help and shell input][Python source, Help and shell input]] with Elpy connected.
+Check [[file:speech-audit-2.org::*Notebook cells and tracebacks][notebook cells and tracebacks]] with a live Jupyter kernel.
+
+Listen to [[file:speech-audit-2.org::*Source edits and movement][source edits and movement]], [[file:speech-audit-2.org::*Compiler and formatter results][compiler and formatter results]] and
+[[file:speech-audit-2.org::*Interpreter input and results][interpreter input and results]]. Include an attached CIDER, SLIME and
+Geiser session and a project with Go tools installed.
 
 ** Version control and package management
 
-Compare selected files, hunks, marks, pending operations and
-confirmation questions with the change applied. Check partial success,
-cancellation, updates arriving after leaving and commands with the
-same name in several modes. Check [[file:speech-audit-2.org::*Reading a highlighted word][temporary highlights]] after loading both
-Magit and RefTeX.
+Follow a change from Status to [[file:speech-audit-2.org::*Visiting files and addresses in Magit][the file]], Log and [[file:speech-audit-2.org::*Reading a revision after a refresh][a revision]].
+Compare the selected window and line with speech and the retained
+text. Try [[file:speech-audit-2.org::*Magit menus and Blame][menus and Blame]] with compiled Transient.
 
-Recheck changes in =magit-repositories=, =magit=, =package=.
+Listen to [[file:speech-audit-2.org::*Repository lists and status][repository lists and status]], [[file:speech-audit-2.org::*Commit drafts and revisions][commit drafts and revisions]]
+and [[file:speech-audit-2.org::*Rebase edits and revision windows][rebase edits and revision windows]]. Include [[file:speech-audit-2.org::*Section descriptions and folds][section descriptions and folds]],
+[[file:speech-audit-2.org::*Reading a highlighted word][temporary highlights]] with RefTeX and [[file:speech-audit-2.org::*Fetching repositories][a fetch that asks for credentials]].
 
-Also check =magit-commit=, =magit-rebase=, =forge=, =add-log=,
-=diff-mode=, =ediff=, =vdiff=.
+Listen to [[file:speech-audit-2.org::*Forge lists and drafts][Forge lists and drafts]] and [[file:speech-audit-2.org::*Comparing changes][comparisons]]. Include the
+separate Ediff control frame and the three-way VDiff prompts.
+Try toggling a mix of open and closed folds in Magit and VDiff.
+For [[file:speech-audit-2.org::*Package Menu][Package Menu]], compare the printed row, Help, mark and
+question. Try marking several obsolete versions with tilde.
+Check partial success, cancellation and a refresh that finishes
+after you leave the list.
 
 ** Windows, Help, shortcuts and lists
 
@@ -377,13 +438,22 @@ speaking. Test repeated moves, boundary sounds, hidden windows, exit,
 prefix Help and the last page. Include process identity, list sorting,
 window tones, and manual pages.
 
-Recheck changes in =advice-windows=, =speak-windows=, =speak-status=,
-=advice-help=, =which-key=, =info=, =woman=, =proced=, =transient=.
+Listen to [[file:speech-audit-2.org::*Selecting, rearranging and closing windows][Windmove and Ace Window]], [[file:speech-audit-2.org::*Tabs and Tab Switcher][Tab Switcher]], [[file:speech-audit-2.org::*Avy jumps and copies][Avy]] and [[file:speech-audit-2.org::*EXWM windows and workspaces][EXWM]].
+Include window location cues and protected titles.
 
-Also check =ace-window=, =windmove=, =tab-bar=, =exwm=, =avy=,
-=helpful=, =muggle-info=, =muggle-navigate=, =man=, =view=,
-=muggle-view=, =tabulated-list=, =keymap=, =hydra=, =muggles-core=,
-=muggles=, =muggles-ui=, =extra-muggles=.
+Listen to [[file:speech-audit-2.org::*Helpful settings and source links][Helpful]], [[file:speech-audit-2.org::*Apropos matches and values][Apropos]], [[file:speech-audit-2.org::*Help pages and source locations][Help links]], [[file:speech-audit-2.org::*Info nodes, links and pages][Info and its shortcut menu]] and
+[[file:speech-audit-2.org::*Tabulated List cells][Tabulated List cells]]. Check focus in both windows and a return to
+the middle of a node.
+
+Check [[file:speech-audit-2.org::*Man and WoMan pages][Man and WoMan]], [[file:speech-audit-2.org::*View pages and shortcuts][View and its shortcut menu]], [[file:speech-audit-2.org::*Messages and News][Messages and News]] and
+[[file:speech-audit-2.org::*Line and page scrolling][scrolling on one or two speakers]]. Keep a second window open.
+
+Listen to [[file:speech-audit-2.org::*Which-Key parent bindings and standard Help][Which-Key]] and [[file:speech-audit-2.org::*Hydra hints and shortcut menus][Hydra and the shortcut menus]]. Check
+the shortcut browser, prefix recovery and key conflicts with your
+own bindings. Try the media and folding menus with their packages.
+
+Listen to [[file:speech-audit-2.org::*Transient commands, review and suspension][Transient menu commands and review]] with immediate and delayed
+display. Check [[file:speech-audit-2.org::*Proced process summaries and refreshes][Proced rows]] with message speech on and off.
 
 ** Settings, previews and diagnostics
 
@@ -393,7 +463,8 @@ overrides, new sessions, missing devices and connection failures. Pay
 particular attention to voice, language, tone and routing controls.
 Listen to the [[file:speech-audit-2.org::*Settings titles and rule previews][settings titles, voice reports and rule previews]].
 Compare the live name with its redaction when you record interface
-feedback. Keep checking the other settings and preview paths.
+feedback. Listen to [[file:speech-audit-2.org::*Voice samples and recorded choices][voice samples]] and [[file:speech-audit-2.org::*Changed Settings and private values][Changed Settings]].
+Check [[file:speech-audit-2.org::*Copying reports and startup lines][copy confirmations]] with a filter that refuses a copy.
 
 Recheck changes in =aural-menu=, =aural-ui=, =settings-integrations=,
 =settings=.
@@ -425,6 +496,7 @@ Also check =aural-preview=, =aural-profile-service=,
 Check loading order, optional packages, absent services and startup
 feedback in a clean profile. Review templates and metadata only where
 they affect loading or generated guidance.
+Listen to [[file:speech-audit-2.org::*The first Welcome screen and readiness][Welcome and readiness]] with the actual adapter.
 
 Recheck changes in =emacsvox=, =setup=, =wizards=.
 
@@ -438,10 +510,21 @@ Also check =preamble=, =autoload=, =paths=, =version=, =.skeleton=,
 Check time, date and unit announcements, arithmetic, mathematical
 notation, plots, diagrams, OCR, locations and map search results.
 
-Recheck changes in =gmaps=.
+Listen to [[file:speech-audit-2.org::*Locations, filters and directions][Maps searches and directions]]. Check place
+details, reviews and opening hours separately.
 
-Also check =calendar=, =speak-time=, =todo-mode=, =calc=,
-=calculator=, =maths=, =gnuplot=, =mermaid=, =ocr=, =omaps=.
+Listen to [[file:speech-audit-2.org::*Calendar movement and diary entries][Calendar and the diary]], [[file:speech-audit-2.org::*Alarms and appointments][appointments]] and
+[[file:speech-audit-2.org::*Locations and dates in Calendar][sunrise and video searches]]. Use a disposable diary if another
+session could change it.
+
+Listen to [[file:speech-audit-2.org::*World clock and timestamp conversions][the world clock and time conversions]], [[file:speech-audit-2.org::*Todo tasks and categories][Todo navigation]]
+and [[file:speech-audit-2.org::*Speech marks on Todo items][task edits]]. Retest [[file:speech-audit-2.org::*Todo issues reproduced without Emacsvox][Todo issues]] after Emacs upgrades.
+
+Listen to [[file:speech-audit-2.org::*Calc stack and trail][Calc stack changes]], [[file:speech-audit-2.org::*Quick Calc and protected operands][Quick Calc answers]], [[file:speech-audit-2.org::*Pocket calculator][Calculator prompts]],
+[[file:speech-audit-2.org::*Entering and navigating Maths][Maths navigation]] and [[file:speech-audit-2.org::*Page boundaries and marks][page changes]]. Retest [[file:speech-audit-2.org::*Calculator issues reproduced without Emacsvox][calculator issues]]
+after Emacs upgrades.
+
+Check =gnuplot=, =mermaid=, =ocr=, =gmaps= and =omaps=.
 
 ** Media, sound controls and audio marks
 

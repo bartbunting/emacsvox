@@ -769,6 +769,41 @@ With PREVIOUS, invoke the wrapper from the end of the sentence."
                       (should-not (emacsvox-aural--password-at-p (+ 6 (length actual)))))))))))
       (when (process-live-p ispell-process) (delete-process ispell-process)))))
 
+(ert-deftest emacsvox-flyspell-previous-word-with-message-speech-off ()
+  "Cycle an earlier word without losing the confirmation or moving point."
+  (skip-unless (executable-find "hunspell"))
+  (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil) (flyspell-abbrev-p nil)
+        (flyspell-issue-message-flag nil) (flyspell-issue-welcome-flag nil))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (text-mode)
+            (insert "Some mispeled text today.")
+            (overlay-put (make-overlay 6 14) 'secret t)
+            (flyspell-mode 1)
+            (flyspell-buffer)
+            (goto-char (point-max))
+            (let ((flyspell-auto-correct-previous-pos nil)
+                  (this-command 'flyspell-auto-correct-previous-word)
+                  (last-command nil))
+              (dotimes (_ 2)
+                (pcase-let* ((`(,plans ,wire)
+                              (emacsvox-test--flyspell-output
+                               (lambda () (call-interactively this-command))))
+                             (actual (car flyspell-auto-correct-ring)))
+                  (should (equal (buffer-string) (concat "Some " actual " text today.")))
+                  (should (eobp))
+                  (should (length= plans 1))
+                  (should (string-search actual wire))
+                  (should-not (string-search "Corrections" wire))
+                  (should-not (string-search "today" wire))
+                  (should-not (string-search actual (prin1-to-string plans)))
+                  (setq last-command this-command))))))
+      (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
 (defun emacsvox-test--flyspell-after-command ()
   "Return the occasions of the spelling sounds after an editing command."
   (let ((emacsvox-flyspell-use-tone nil))
@@ -1492,5 +1527,117 @@ Scanning a buffer or a region should still mark errors quietly."
                                      (plist-get (emacsvox-aural-concrete-plan-facts plan)
                                                 :events))))))))))
       (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
+(ert-deftest emacsvox-flyspell-wrap-includes-a-flag-at-point-min ()
+  "Wrap to a flagged first word, then continue to the next one."
+  (dolist (messages '(nil t))
+    (dolist (second '(nil t))
+      (with-temp-buffer
+        (text-mode)
+        (insert "mispeled first.\nAnother mispeled word.")
+        (setq-local flyspell-mode t)
+        (make-flyspell-overlay 1 9 'flyspell-incorrect 'highlight)
+        (when second (make-flyspell-overlay 25 33 'flyspell-incorrect 'highlight))
+        (let ((flyspell-old-buffer-error nil) (flyspell-old-pos-error nil))
+          (goto-char (point-max))
+          (emacsvox-test--flyspell-navigate nil messages)
+          (should (eobp))
+          (let ((wire (emacsvox-test--flyspell-navigate nil messages)))
+            (should (bobp))
+            (should (eq messages (and (string-search "From the beginning" wire) t))))
+          (emacsvox-test--flyspell-navigate nil messages)
+          (should (= (point) (if second 25 (point-max)))))))))
+
+(defun emacsvox-test--flyspell-edit (text function)
+  "Run FUNCTION on a checked TEXT with a private spelling process."
+  (unless (and (executable-find "hunspell")
+               (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+    (ert-skip "Needs Hunspell with en_AU"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil) (flyspell-abbrev-p nil)
+        (flyspell-issue-message-flag nil) (flyspell-issue-welcome-flag nil)
+        (emacsvox-speak-messages nil) (last-command nil))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (text-mode)
+            (insert text)
+            (flyspell-mode 1)
+            (flyspell-buffer)
+            (goto-char 9)
+            (funcall function)))
+      (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
+(ert-deftest emacsvox-flyspell-chooser-keeps-edits-made-while-waiting ()
+  "Never replace a newer word or an identical word inserted before the target."
+  (dolist (action '(move same change extend later))
+    (ert-info ((symbol-name action))
+      (emacsvox-test--flyspell-edit
+       "Keep mispeled today."
+       (lambda ()
+         (let* (edited
+                (flyspell-correct-interface
+                 (lambda (_choices _word)
+                   (save-excursion
+                     (pcase action
+                       ('move (goto-char 1) (insert "Blue "))
+                       ('same (goto-char 6) (insert "mispeled "))
+                       ('change (delete-region 6 14) (goto-char 6) (insert "rewritten"))
+                       ('extend (goto-char 14) (insert "more"))
+                       ('later (goto-char (point-max)) (insert " More."))))
+                   (setq edited (buffer-string))
+                   "misspelled")))
+           (if (eq action 'later)
+               (progn
+                 (cl-letf (((symbol-function 'emacsvox-aural-submit) #'ignore))
+                   (call-interactively #'flyspell-correct-at-point))
+                 (should (equal (buffer-string) "Keep misspelled today. More.")))
+             (should-error (call-interactively #'flyspell-correct-at-point) :type 'user-error)
+             (should (equal (buffer-string) edited)))))))))
+
+(ert-deftest emacsvox-flyspell-failed-insertion-restores-word-and-protection ()
+  "A refused or partial replacement leaves the word and its privacy mark intact."
+  (dolist (command '(flyspell-correct-at-point flyspell-auto-correct-word
+                     flyspell-auto-correct-previous-word))
+    (dolist (failure '(empty partial))
+      (ert-info ((format "%S %S" command failure))
+        (emacsvox-test--flyspell-edit
+         "Keep mispeled today."
+         (lambda ()
+           (let* ((overlay (make-overlay 6 14))
+                  (flyspell-correct-interface (lambda (_choices _word) "misspelled"))
+                  (flyspell-insert-function
+                   (lambda (_word)
+                     (when (eq failure 'partial)
+                       (insert "m")
+                       (user-error "Failed insertion")))))
+             (overlay-put overlay 'secret t)
+             (overlay-put overlay 'evaporate t)
+             (when (eq command 'flyspell-auto-correct-previous-word)
+               (goto-char (point-max)))
+             (should-error (call-interactively command) :type 'user-error)
+             (should (equal (buffer-string) "Keep mispeled today."))
+             (should (= (overlay-start overlay) 6))
+             (should (= (overlay-end overlay) 14))
+             (should (emacsvox-aural--password-at-p 7))
+             (should-not (emacsvox-aural--password-at-p 14))
+             (should (seq-find #'flyspell-overlay-p (overlays-at 7))))))))))
+
+(ert-deftest emacsvox-flyspell-refused-second-correction-keeps-the-first ()
+  "Only the failing replacement in a rapid correction is undone."
+  (emacsvox-test--flyspell-edit
+   "My mispeled word in a sentnce."
+   (lambda ()
+     (buffer-enable-undo)
+     (goto-char (point-min))
+     (let ((current-prefix-arg '(4))
+           (flyspell-correct-interface
+            (lambda (_choices word)
+              (if (equal word "mispeled") "misspelled" "sentence")))
+           (flyspell-insert-function (lambda (word)
+                                       (unless (equal word "sentence") (insert word)))))
+       (should-error (call-interactively #'flyspell-correct-next) :type 'user-error)
+       (should (equal (buffer-string) "My misspelled word in a sentnce."))))))
 
 (provide 'emacsvox-flyspell-tests)

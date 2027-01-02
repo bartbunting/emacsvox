@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'windmove)
 
 (let ((module
@@ -17,32 +18,24 @@
   ;; Exercise source even when a compiled integration module exists.
   (load module nil nil))
 
-(defconst emacsvox-test--windmove-after-targets
-  '(windmove-left windmove-right windmove-up windmove-down)
-  "Windmove commands using generated native after advice.")
-
 (ert-deftest emacsvox-windmove-advice-is-directly-registered ()
-  "Migrated Windmove advice uses native advice directly."
-  (dolist (target emacsvox-test--windmove-after-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (should (fboundp function))
-      (should (advice-member-p function target)))))
+  "Register movement, swapping and deletion in each direction."
+  (dolist (direction '(left right up down))
+    (dolist (prefix '("windmove-" "windmove-delete-" "windmove-swap-states-"))
+      (let ((command (intern (format "%s%s" prefix direction))))
+        (should (commandp command))
+        (should (advice-member-p 'emacsvox command))))))
 
 (ert-deftest emacsvox-windmove-feedback-is-target-aware ()
-  "Only the matching interactive Windmove command produces feedback."
-  (let ((ems--interactive-fn-name 'windmove-right)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
-      (emacsvox--advice-windmove-left-after)
-      (emacsvox--advice-windmove-right-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) speak-mode-line)))))
+  "A programmatic call cannot consume a different move or signal selection."
+  (save-window-excursion
+    (delete-other-windows)
+    (select-window (split-window-right))
+    (let ((ems--interactive-fn-name 'windmove-right))
+      (cl-letf (((symbol-function 'emacsvox-speak--window-destination)
+                 (lambda (&rest _) (ert-fail "Unexpected selection feedback"))))
+        (windmove-left)
+        (should (eq ems--interactive-fn-name 'windmove-right))))))
 
 (ert-deftest emacsvox-windmove-announces-the-selected-window-once ()
   "Identify the destination even when movement wraps to the opposite edge."
@@ -60,6 +53,39 @@
           (call-interactively #'windmove-right)
           (windmove-right)
           (should (equal (nreverse speech) '("Right window draft" "Left window draft"))))))))
+
+(ert-deftest emacsvox-windmove-swap-and-delete ()
+  "Announce real swaps and closes, including a prefix that moves focus."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq-local mode-line-format "Draft" header-line-format nil)
+      (let ((left (selected-window)) (right (split-window-right))
+            (windmove-wrap-around nil) (windmove-create-window nil))
+        (with-temp-buffer
+          (setq-local mode-line-format "Review" header-line-format nil)
+          (set-window-buffer right (current-buffer))
+          (select-window left)
+          (set-window-parameter right 'delete-window 'ignore)
+          (should-not (cadr (emacsvox-test--command-output 'windmove-delete-right)))
+          (should (window-live-p right))
+          (set-window-parameter right 'delete-window nil)
+          (let ((wire (car (emacsvox-test--command-output 'windmove-swap-states-right))))
+            (should (eq (selected-window) right))
+            (should (< (string-search "/task-done." wire) (string-search "Swapped windows" wire)
+                       (string-search "right window" wire) (string-search "draft" wire))))
+          (let ((wire (car (emacsvox-test--command-output 'windmove-delete-left 0))))
+            (should (eq (selected-window) left))
+            (should-not (window-live-p right))
+            (should (< (string-search "/close-object." wire) (string-search "review" wire)))
+            (should-not (string-search "/select-object." wire)))
+          (setq right (split-window-right))
+          (should (string-search "/close-object."
+                                 (car (emacsvox-test--command-output 'windmove-delete-right))))
+          (should-not (window-live-p right))
+          (let ((windmove-create-window (lambda (&rest _) (selected-window))))
+            (should-not (cadr (emacsvox-test--command-output 'windmove-right)))))))))
 
 (provide 'emacsvox-windmove-tests)
 ;;; emacsvox-windmove-tests.el ends here

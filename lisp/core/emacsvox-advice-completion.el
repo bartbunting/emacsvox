@@ -490,6 +490,9 @@ the range passed to Emacs without requesting completions a second time."
 (defun emacsvox--advice-completion-at-point-around
     (original &rest arguments)
   "Speak text completed by an interactive `completion-at-point' call."
+  (when (eq ems--interactive-fn-name 'indent-for-tab-command)
+    ;; Let the completion provider own Tab, including its no-match message.
+    (setq ems--interactive-fn-name 'completion-at-point))
   (if (memq ems--interactive-fn-name '(completion-at-point dabbrev-completion))
       (emacsvox-advice-completion--in-region ems--interactive-fn-name original arguments)
     (apply original arguments)))
@@ -643,6 +646,28 @@ The completion may already have supplied a mute on part of the prefix."
              (- pos start) (- next start) '(personality) source))
           (setq pos next)))
       (emacsvox--restore-inserted-voices start limit source))))
+
+(defun emacsvox--protect-source-copy (text beg end)
+  "Restore marks from TEXT if it matches BEG through END and report success.
+The new view has its own folds.  Keep an explicit mute on either copy."
+  (when (and (= (length text) (- end beg))
+             (equal text (buffer-substring-no-properties beg end)))
+    (emacsvox--restore-inserted-masks beg (emacsvox-aural--mask-passwords text))
+    (emacsvox-advice-completion--restore-typed-voices text beg end)
+    t))
+
+(defun emacsvox--protect-symbol-copies (name beg end)
+  "Keep speech marks on whole occurrences of NAME between BEG and END."
+  (when (and (stringp name) (> (length name) 0)
+             (or (emacsvox-aural--marked-string-p name)
+                 (text-property-not-all 0 (length name) 'personality nil name)))
+    (save-match-data
+      (save-excursion
+        (goto-char beg)
+        (let ((case-fold-search nil)
+              (pattern (concat "\\_<" (regexp-quote name) "\\_>")))
+          (while (re-search-forward pattern end t)
+            (emacsvox--protect-source-copy name (match-beginning 0) (point))))))))
 
 (defun emacsvox-advice-completion--restore-input (input start end)
   "Restore masks and voices on INPUT after completion replaces START through END."

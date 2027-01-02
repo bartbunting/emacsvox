@@ -27,18 +27,42 @@
     (pcase-let ((`(,target ,where ,function) entry))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-hydra-delete-window-feedback-is-unconditional ()
-  "LV window deletion retains its unconditional stop and icon cues."
-  (let (events)
-    (cl-letf (((symbol-function 'tts-stop)
-               (lambda (scope) (push (list 'stop scope) events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-lv-delete-window-after))
-    (should
-     (equal
-      (nreverse events)
-      '((stop all) (icon delete-object))))))
+(ert-deftest emacsvox-hydra-hint-protects-repeated-text-and-closes-once ()
+  "Read the hint after its cue and keep marks added to unchanged text."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (let ((saved (get-buffer " *LV*")) (source (selected-window))
+          (lv-wnd nil) (lv-force-update nil) (lv-use-separator nil)
+          (close (lambda () (interactive) (lv-delete-window))))
+      (when saved (with-current-buffer saved (rename-buffer " *saved LV*" t)))
+      (unwind-protect
+          (dolist (lv-use-padding '(nil t))
+            (let* ((fruit "Peach")
+                   (show (lambda () (interactive) (lv-message "Pears and %s" fruit)))
+                   (wire (car (emacsvox-test--command-output show)))
+                   (stop (string-search "s\n" wire))
+                   (cue (string-search "/help." wire)))
+              (should (and stop cue (< stop cue)))
+              (should (string-search "Pears and Peach" wire cue))
+              (should-not (string-search "s\n" wire cue))
+              (should (eq (selected-window) source))
+              (with-current-buffer (window-buffer lv-wnd)
+                (save-excursion
+                  (goto-char (point-min))
+                  (search-forward "Pears")
+                  (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)))
+              (setq fruit (propertize fruit 'secret t))
+              (let ((out (emacsvox-test--command-output show)))
+                (emacsvox-test--check-live-only out "Peach")
+                (emacsvox-test--check-live-only out "Pears"))
+              (let ((end (car (emacsvox-test--command-output close))))
+                (should (string-search "s\n" end))
+                (should (string-search "/delete-object." end))
+                (should-not (window-live-p lv-wnd)))
+              (should (string-empty-p (car (emacsvox-test--command-output close))))))
+        (when (window-live-p lv-wnd) (emacsvox-test--command-output close))
+        (when saved (with-current-buffer saved (rename-buffer " *LV*")))))))
 
 (provide 'emacsvox-hydra-tests)
 ;;; emacsvox-hydra-tests.el ends here

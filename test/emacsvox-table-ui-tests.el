@@ -687,5 +687,289 @@
                   (should (string-prefix-p "Edit" (buffer-string))))))
           (mapc #'kill-buffer tables))))))
 
+(ert-deftest emacsvox-table-ui-gridtext-startup ()
+  "Check the three prefix commands before loading the implementation."
+  (require 'emacsvox-optional-module-test-utils)
+  (emacsvox-optional-module-test-load
+   "emacsvox-loaddefs.el" '(require 'emacsvox-preamble)
+   '(progn
+      (dolist (pair '(("C-e # a" . emacsvox-gridtext-apply)
+                      ("C-e # s" . emacsvox-gridtext-save)
+                      ("C-e # l" . emacsvox-gridtext-load)))
+        (let ((binding (key-binding (kbd (car pair)))))
+          (unless (and (eq binding (cdr pair)) (commandp binding))
+            (error "Missing Gridtext binding %s" (car pair)))))
+      (when (featurep 'emacsvox-gridtext) (error "Gridtext loaded before its first command")))))
+
+(ert-deftest emacsvox-table-ui-gridtext-short-rows ()
+  "Keep the tail of a short row and honour separators in either direction."
+  (require 'emacsvox-gridtext)
+  (with-temp-buffer
+    (insert "Omit\nTan|Pears |Red\nTan|Fig\nZ\nA  |\n\nΩβγ|End")
+    (let ((start 6) (end (point))
+          (rows [["Tan" "Pears " "Red"] ["Tan" "Fig" ""] ["Z" "" ""]
+                 ["A  " "" ""] ["" "" ""] ["Ωβγ" "End" ""]]))
+      (goto-char 2)
+      (set-buffer-modified-p nil)
+      (should (equal rows (emacsvox-gridtext-vector-region start end '(4 11))))
+      (should (equal rows (emacsvox-gridtext-vector-region end start '(4 11))))
+      (should (equal [["Tan|Fig"]] (emacsvox-gridtext-vector-region 21 28 nil)))
+      (should (equal [["" "" "n"]] (emacsvox-gridtext-vector-region 6 9 '(1 2))))
+      (dolist (grid '(3 (4 . 11) (4 4) (0) (11 4) ((1 3) (5 7))))
+        (should-error (emacsvox-gridtext-vector-region start end grid) :type 'user-error))
+      (should-error (emacsvox-gridtext-apply start start '(4)) :type 'user-error)
+      (should (= (point) 2))
+      (should-not (buffer-narrowed-p))
+      (should-not (buffer-modified-p)))))
+
+(ert-deftest emacsvox-table-ui-gridtext-browses-and-remembers-short-rows ()
+  "Remember the accepted grid and use the marked heading when changing rows."
+  (require 'emacsvox-gridtext)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (let ((source (generate-new-buffer " *grid-source*"))
+          (file (make-temp-file "gridtext-" nil ".el"))
+          (transient-mark-mode t) view key)
+      (unwind-protect
+          (cl-progv '(emacsvox-gridtext-table) (list (make-hash-table :test 'equal))
+            (switch-to-buffer source)
+            (setq key (emacsvox-gridtext-generate-key))
+            (insert "Tan|Pears |Red\nTan|Fig\nZ")
+            (push-mark 1 t t)
+            (overlay-put (make-overlay 5 10) 'secret t)
+            (cl-letf (((symbol-function 'read-minibuffer)
+                       (lambda (&rest _) '(4 11))))
+              (emacsvox-test--command-output 'emacsvox-gridtext-apply))
+            (should (derived-mode-p 'emacsvox-table-mode))
+            (setq view (current-buffer))
+            (should (equal (emacsvox-table-elements emacsvox-table)
+                           [["Tan" "Pears " "Red"] ["Tan" "Fig" ""] ["Z" "" ""]]))
+            (emacsvox-test--check-live-only
+             (emacsvox-test--command-output (key-binding (kbd "TAB"))) "Pears")
+            (let ((out (emacsvox-test--command-output (key-binding (kbd "<down>")))))
+              (should (looking-at "Fig"))
+              (should (string-search "Fig" (car out)))
+              (emacsvox-test--check-live-only out "Pears"))
+            (emacsvox-gridtext-save file)
+            (clrhash (symbol-value 'emacsvox-gridtext-table))
+            (emacsvox-gridtext-load file)
+            (should (equal (emacsvox-gridtext-get key) '(4 11)))
+            (with-current-buffer source
+              (should (equal (buffer-string) "Tan|Pears |Red\nTan|Fig\nZ"))))
+        (when (buffer-live-p view) (kill-buffer view))
+        (when (buffer-live-p source) (kill-buffer source))
+        (delete-file file)))))
+
+(ert-deftest emacsvox-table-ui-filters-check-coordinates-before-reading ()
+  "A bad filter must never include the row in an error."
+  (emacsvox-table-ui-test--with-view [["Name" "Fruit"] ["Red" "Pears"]]
+    (emacsvox-table-goto 1 1)
+    (dolist (handler '(emacsvox-table-handle-row-filter-token
+                       emacsvox-table-handle-column-filter-token))
+      (dolist (token '(2 -1 0.5 bad (0 . 1) (2 0) (0 2) (upcase 3) (upcase 0 2)))
+        (let ((err (should-error (funcall handler token) :type 'user-error)))
+          (should-not (string-search "Pears" (prin1-to-string err)))))
+      (should (equal (string-trim (funcall handler '(0 1))) "Fruit"))
+      (should (equal (string-trim (funcall handler '(upcase 1 0))) "RED")))
+    (should (= 1 (emacsvox-table-current-row emacsvox-table)))
+    (should (= 1 (emacsvox-table-current-column emacsvox-table)))))
+
+(ert-deftest emacsvox-table-ui-formatters-keep-marked-and-muted-words ()
+  "Keep the same protection when a formatter returns plain text."
+  (skip-unless (display-graphic-p))
+  (emacsvox-table-ui-test--with-marked-cell
+    (dolist (cmd '(emacsvox-table-speak-row-filtered emacsvox-table-speak-column-filtered))
+      (dolist (formatter '(substring-no-properties upcase))
+        (let* ((emacsvox-speak-messages t)
+               (emacsvox-last-message nil)
+               (emacsvox-table-speak-row-filter (list (list formatter 1)))
+               (emacsvox-table-speak-column-filter (list (list formatter 1 1)))
+               (out (emacsvox-test--command-output cmd)))
+          (emacsvox-test--check-live-only out (funcall formatter "Berries"))
+          (should (string-search (funcall formatter "Oranges") (car out)))
+          (should (string-search (funcall formatter "Oranges") (prin1-to-string (cdr out))))
+          (should-not (string-search (funcall formatter "Plum") (car out))))))))
+
+(ert-deftest emacsvox-table-ui-filters-round-trip-independently ()
+  "Recall quoted labels for both directions and keep a working filter on error."
+  (emacsvox-table-ui-test--with-view [["Name" "Fruit"] ["Red" "Pears"]]
+    (let ((emacsvox-table-ui-filter-table (make-hash-table :test 'equal))
+          (file (make-temp-file "table-filter-" nil ".el"))
+          (minibuffer-default '("Original"))
+          (row '(0 "Fruit \"name\"" 1))
+          (column '(1 "Kind" (0 0))))
+      (unwind-protect
+          (progn
+            (emacsvox-table-goto 1 1)
+            (cl-letf (((symbol-function 'read-string)
+                       (lambda (&rest _) (prin1-to-string row))))
+              (emacsvox-table-speak-row-filtered))
+            (cl-letf (((symbol-function 'read-string)
+                       (lambda (&rest _) (prin1-to-string column))))
+              (emacsvox-table-speak-column-filtered))
+            (dolist (bad '("(0 . 1)" "(1" "(1) extra" "(2)" "1"))
+              (cl-letf (((symbol-function 'read-string) (lambda (&rest _) bad)))
+                (should-error (emacsvox-table-speak-row-filtered t) :type 'user-error)
+                (should-error (emacsvox-table-speak-column-filtered t) :type 'user-error))
+              (should (equal emacsvox-table-speak-row-filter row))
+              (should (equal emacsvox-table-speak-column-filter column)))
+            (emacsvox-table-ui-filter-save file)
+            (clrhash emacsvox-table-ui-filter-table)
+            (setq emacsvox-table-speak-row-filter nil
+                  emacsvox-table-speak-column-filter nil)
+            (emacsvox-table-ui-filter-load file)
+            (cl-letf (((symbol-function 'read-string)
+                       (lambda (_prompt default) default)))
+              (emacsvox-table-speak-row-filtered)
+              (emacsvox-table-speak-column-filtered))
+            (should (equal emacsvox-table-speak-row-filter row))
+            (should (equal emacsvox-table-speak-column-filter column))
+            (should (equal minibuffer-default '("Original"))))
+        (delete-file file)))))
+
+(ert-deftest emacsvox-table-ui-filter-labels-keep-their-own-marks ()
+  "Read marked labels live on first entry and on recall."
+  (skip-unless (display-graphic-p))
+  (emacsvox-table-ui-test--with-marked-cell
+    (let* ((emacsvox-table-ui-filter-table (make-hash-table :test 'equal))
+           (kill-ring (list (concat "\"Title\" \"Title\" \"Hi \\\""
+                                    (propertize "Peach" 'secret t)
+                                    "\\\" " (propertize "Mute" 'personality 'inaudible)
+                                    "\" 1)")))
+           (kill-ring-yank-pointer kill-ring)
+           (minibuffer-history nil)
+           (emacsvox-speak-messages t))
+      (dolist (cmd '(emacsvox-table-speak-row-filtered emacsvox-table-speak-column-filtered))
+        (dolist (events '((25 13) nil (13)))
+          (let* ((emacsvox-last-message nil)
+                 (unread-command-events events)
+                 (out (emacsvox-test--command-output cmd (when (equal events '(13)) '(4)))))
+            (emacsvox-test--check-live-only out "Peach")
+            (emacsvox-test--check-live-only out "Berries")
+            (should (string-search "Hi" (car out)))
+            (should-not (string-search "Mute" (car out)))
+            (should-not (string-search "Peach" (emacsvox-aural--feedback-copy
+                                                 (car minibuffer-history))))))))))
+
+(ert-deftest emacsvox-table-ui-duplicate-labels-keep-separate-marks-on-disk ()
+  "Preserve which copy has a mark, even after a comment or a repeat."
+  (emacsvox-table-ui-test--with-view [["Name" "Fruit"] ["Red" "Pears"]]
+    (let* ((emacsvox-table-ui-filter-table (make-hash-table :test 'equal))
+           (file (make-temp-file "table-filter-" nil ".el"))
+           (input (concat "(; \"Title\"\n\"Title\" \""
+                          (propertize "Title" 'secret t) "\" \""
+                          (propertize "Title" 'personality 'inaudible) "\" 1)")))
+      (unwind-protect
+          (progn
+            (cl-letf (((symbol-function 'read-string) (lambda (&rest _) input)))
+              (emacsvox-table-speak-column-filtered))
+            (emacsvox-table-ui-filter-save file)
+            (clrhash emacsvox-table-ui-filter-table)
+            (setq emacsvox-table-speak-column-filter nil)
+            (emacsvox-table-ui-filter-load file)
+            (cl-letf (((symbol-function 'read-string) (lambda (_prompt default) default)))
+              (emacsvox-table-speak-column-filtered))
+            (pcase-let ((`(,a ,b ,c 1) emacsvox-table-speak-column-filter))
+              (should (equal (emacsvox-aural--feedback-copy a) "Title"))
+              (should-not (string-search "Title" (emacsvox-aural--feedback-copy b)))
+              (should (equal (emacsvox-aural--feedback-copy c) "Title"))
+              (should (eq 'inaudible (get-text-property 0 'personality c)))))
+        (delete-file file)))))
+
+(ert-deftest emacsvox-table-ui-sort-reports-the-first-result-once ()
+  "Keep equal keys in order and read the final cell, including its heading."
+  (emacsvox-table-ui-test--with-view
+      [["Name" "Count"] ["Pears" "56"] ["Kiwi" "6"] ["Nuts" "6"]]
+    (emacsvox-table-goto 1 1)
+    (let ((source (current-buffer)) sorted)
+      (unwind-protect
+          (progn
+            (setq spoken nil)
+            (execute-kbd-macro "#")
+            (should-not (eq source (current-buffer)))
+            (setq sorted (current-buffer))
+            (should (looking-at "6"))
+            (should (equal (mapcar #'car emacsvox-table-ui--rows)
+                           '("Name" "Kiwi" "Nuts" "Pears")))
+            (should (equal (mapcar #'car spoken) '("6, Count."))))
+        (when (buffer-live-p sorted) (kill-buffer sorted))))))
+
+(ert-deftest emacsvox-table-ui-entry-reports-the-table-and-protects-its-title ()
+  "Read the destination once and retain marks when a view needs a suffix."
+  (require 'emacsvox-gridtext)
+  (require 'emacsvox-test-speech)
+  (dolist (command '(emacsvox-table-view-csv-buffer emacsvox-gridtext-apply))
+    (save-window-excursion
+      (let* ((source (generate-new-buffer "Red Peach Blue"))
+             (csv (eq command 'emacsvox-table-view-csv-buffer))
+             (name (format (if csv "*%s-table*" "*%s-grid*") (buffer-name source)))
+             (draft (generate-new-buffer name))
+             (emacsvox-speak-messages t) (transient-mark-mode t)
+             view out next)
+        (unwind-protect
+            (cl-progv '(emacsvox-gridtext-table) (list (make-hash-table :test 'equal))
+              (switch-to-buffer source)
+              (setq header-line-format
+                    (concat "Red " (propertize "Peach" 'secret t) " Blue Old details"))
+              (should-not (string-search "Peach" (emacsvox-aural--feedback-buffer-name)))
+              (insert "Name,Count\nPears,56\nKiwi,6\n")
+              (push-mark 1 t t)
+              (overlay-put (make-overlay 12 17) 'secret t)
+              (cl-letf (((symbol-function 'read-minibuffer) (lambda (&rest _) '(5))))
+                (setq out (emacsvox-test--command-output command)))
+              (should (derived-mode-p 'emacsvox-table-mode))
+              (setq view (current-buffer))
+              (should-not (eq view draft))
+              (should (string-prefix-p name (buffer-name)))
+              (should-not (string-search "Peach" (emacsvox-aural--feedback-buffer-name)))
+              (should-not (string-search "Old details" (car out)))
+              (should (string-search (if csv "-table" "-grid") (car out)))
+              (should (string-search "/open-object." (car out)))
+              (should-not (string-search "/select-object." (car out)))
+              (setq next (emacsvox-test--command-output 'emacsvox-table-ui-next-row)))
+          ;; Live buffer references print their current names until they close.
+          (dolist (buffer (list draft view source))
+            (when (buffer-live-p buffer) (kill-buffer buffer))))
+        (emacsvox-test--check-live-only out "Peach")
+        (should-not (string-search "Peach" (prin1-to-string (cdr next))))
+        (when csv (emacsvox-test--check-live-only next "Pears"))))))
+
+(ert-deftest emacsvox-table-ui-url-checks-status-and-decodes-the-body ()
+  "Keep a failed reply out of the browser and show successful UTF-8 data once."
+  (require 'emacsvox-test-speech)
+  (require 'url)
+  (save-window-excursion
+    (let ((response (generate-new-buffer " *table-response*"))
+          (draft (generate-new-buffer "CSV Data Table"))
+          (status '(:error (error http 404)))
+          (start (window-buffer)) view)
+      (unwind-protect
+          (cl-letf (((symbol-function 'url-retrieve)
+                     (lambda (_url callback args &rest _)
+                       (with-current-buffer response (apply callback status args)))))
+            (with-current-buffer draft (insert "Unsaved"))
+            (with-current-buffer response
+              (set-buffer-multibyte nil)
+              (insert "Content-Type: text/csv\r\n\r\n"
+                      (encode-coding-string "Name,Count\r\nPêche,32\r\n" 'utf-8-unix))
+              (goto-char 2) (set-buffer-modified-p nil))
+            (emacsvox-table-view-csv-url "data:text/csv,")
+            (should (eq start (window-buffer)))
+            (setq status nil)
+            (emacsvox-table-view-csv-url "data:text/csv," '(4))
+            (should (eq (buffer-local-value 'major-mode (window-buffer)) 'emacsvox-table-mode))
+            (setq view (window-buffer))
+            (should-not (eq draft view))
+            (should (string-prefix-p "CSV Data Table" (buffer-name view)))
+            (with-current-buffer view
+              (should (equal (emacsvox-table-elements emacsvox-table)
+                             [["Name" "Count"] ["Pêche" "32"]])))
+            (should (equal "Unsaved" (with-current-buffer draft (buffer-string))))
+            (with-current-buffer response
+              (should (= 2 (point)))
+              (should-not (buffer-modified-p))))
+        (dolist (buffer (list response draft view))
+          (when (buffer-live-p buffer) (kill-buffer buffer)))))))
+
 (provide 'emacsvox-table-ui-tests)
 ;;; emacsvox-table-ui-tests.el ends here

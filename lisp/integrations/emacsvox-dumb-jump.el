@@ -35,6 +35,7 @@
 ;;   Required modules:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-input-protection)
 
 ;;;  Interactive Commands:
 
@@ -57,8 +58,33 @@
         (emacsvox-speak-line))
       (emacsvox-icon 'large-movement))))
 
+(defun emacsvox-dumb-jump--protect-result (arguments)
+  "Keep marks on an open file's matching line in formatter ARGUMENTS.
+Check the complete text before Dumb Jump trims it for previews and choices."
+  (let* ((result (cadr arguments))
+         (path (plist-get result :path))
+         (line (plist-get result :line))
+         (text (plist-get result :context)))
+    (if-let* (((stringp path)) ((stringp text)) ((integerp line)) ((> line 0))
+              (file (if (and (file-name-absolute-p path) (not (file-remote-p path)))
+                        (concat (file-remote-p default-directory) path)
+                      (expand-file-name path)))
+              (source (get-file-buffer file))
+              (copy (with-current-buffer source
+                      (save-excursion
+                        (save-restriction
+                          (widen)
+                          (goto-char (point-min))
+                          (when (zerop (forward-line (1- line)))
+                            (emacsvox--protect-choice-text text (point) (pos-eol)))))))
+              ((not (eq copy text))))
+        (list (car arguments) (plist-put (copy-sequence result) :context copy))
+      arguments)))
+
 ;; The same commands can also preview a result or refuse a visit.
 (with-eval-after-load 'dumb-jump
+  (when (fboundp 'dumb-jump--format-result)
+    (advice-add 'dumb-jump--format-result :filter-args #'emacsvox-dumb-jump--protect-result))
   (add-hook 'dumb-jump-after-jump-hook #'emacsvox-dumb-jump--destination))
 
 (provide 'emacsvox-dumb-jump)

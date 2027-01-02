@@ -474,6 +474,7 @@ Use the first body line in case the visible header has been edited."
           (emacsvox-aural-source-substring start end))
       (when hidden (overlay-put body 'invisible hidden)))))
 
+;;;###autoload
 (defun emacsvox-hide-speak-block-sans-prefix ()
   "Speaks current block after stripping its prefix. "
   (interactive)

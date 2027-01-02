@@ -140,13 +140,17 @@ kind."
      event nil
      (append (list :agent-block-kind kind) attributes))))
 
+(defun emacsvox-agent-shell--source-language-facts (location)
+  "Keep protected language labels in live speech only for LOCATION."
+  (when-let* ((language (plist-get location :language))
+              ((not (text-property-not-all
+                     0 (length language) 'emacsvox-aural--password-source nil language))))
+    (list :agent-source-language (substring-no-properties language))))
+
 (defun emacsvox-agent-shell--block-location-facts (location &optional event)
   "Return semantic facts for block LOCATION and optional EVENT."
   (let ((type (or (plist-get location :type) 'other))
-        attributes)
-    (when-let* ((language (plist-get location :language)))
-      (setq attributes
-            (append attributes (list :agent-source-language language))))
+        (attributes (emacsvox-agent-shell--source-language-facts location)))
     (when-let* ((visibility (plist-get location :visibility)))
       (setq attributes
             (append attributes (list :visibility visibility))))
@@ -192,11 +196,112 @@ When ACCEPT-KEY is non-nil, let it accept the default on empty input."
     (if (eq type 'annotations) type
       (setq emacsvox-agent-shell--block-navigation-type type))))
 
+(defvar-local emacsvox-agent-shell--answer-sources nil
+  "Completed answer and locations of its rendered parts in this session.")
+
+(defun emacsvox-agent-shell--answer-source (start body)
+  "Locate trimmed BODY at START for later checks of its speech marks.
+Keep a marker and a digest so that edits or a different turn at the
+same location cannot substitute new text for the completed reply."
+  (let ((size (length body)))
+    (or (when (or (integerp start)
+                  (and (markerp start) (eq (marker-buffer start) (current-buffer))))
+          (save-restriction
+            (widen)
+            (save-excursion
+              (goto-char start)
+              (skip-chars-forward " \t\r\n")
+              (when (<= (+ (point) size) (point-max))
+                (list size (copy-marker (point) t)
+                      (secure-hash 'sha256 (current-buffer) (point) (+ (point) size)))))))
+        (list size))))
+
+(defun emacsvox-agent-shell--review-answer (answer)
+  "Read ANSWER with current marks on parts still present in the shell.
+Keep the completed snapshot for an edited or removed section.  Only
+the original response is eligible, even during another turn."
+  (if (not (and answer (eq answer (car emacsvox-agent-shell--answer-sources))))
+      answer
+    (save-restriction
+      (widen)
+      (let ((offset 0) pieces)
+        (dolist (source (cdr emacsvox-agent-shell--answer-sources))
+          (let* ((size (car source))
+                 (marker (cadr source))
+                 (start (and marker (eq (marker-buffer marker) (current-buffer))
+                             (marker-position marker)))
+                 (end (and start (+ start size))))
+            (push (if (and end (<= end (point-max))
+                           (equal (nth 2 source)
+                                  (secure-hash 'sha256 (current-buffer) start end)))
+                      (emacsvox-aural-source-substring start end)
+                    (substring answer offset (+ offset size)))
+                  pieces)
+            (setq offset (+ offset size 1))))
+        ;; Keep the last checked protection if the transcript is later cleared.
+        (setq emacsvox-agent-shell--last-completed-answer
+              (string-join (nreverse pieces) "\n"))
+        (setcar emacsvox-agent-shell--answer-sources
+                emacsvox-agent-shell--last-completed-answer)))))
+
+(defun emacsvox-agent-shell--response-start (response)
+  "Find RESPONSE after a real Shell Maker prompt marker in the transcript.
+A draft can contain the same text.  Never use it to refresh a reply."
+  (when (and (stringp response) (not (string-empty-p response)))
+    (save-excursion
+      (goto-char (point-max))
+      (let ((case-fold-search nil) (search-spaces-regexp nil)
+            (marker "<shell-maker-end-of-prompt>"))
+        (cl-loop while (search-backward response nil t)
+                 when (and
+                       (save-excursion
+                         (skip-chars-backward " \t\n\r")
+                         (and (>= (- (point) (point-min)) (length marker))
+                              (get-text-property (1- (point)) 'shell-maker--marker)
+                              (equal marker (buffer-substring-no-properties
+                                             (- (point) (length marker)) (point)))))
+                       ;; A failed exchange can start with the same words.
+                       (save-excursion
+                         (forward-char (length response))
+                         (skip-chars-forward " \t\n\r")
+                         (or (eobp)
+                             (memq 'comint-highlight-prompt
+                                   (ensure-list (get-text-property (point) 'font-lock-face))))))
+                 return (point))))))
+
+(defun emacsvox-agent-shell--interrupted-response-p (response)
+  "Whether Shell Maker marked RESPONSE interrupted in restored history."
+  (when (stringp response)
+    (let ((start 0) (case-fold-search nil) found)
+      (while (and (not found)
+                  (string-match "<shell-maker-interrupted-command>" response start))
+        (setq found (get-text-property (match-beginning 0) 'shell-maker--marker response)
+              start (match-end 0)))
+      found)))
+
+(defun emacsvox-agent-shell--history-answer (response)
+  "Find the answer parts of RESPONSE and remember their original locations."
+  (let* (parts
+         (answer (emacsvox-agent-shell--agent-answer-from-response
+                  response (lambda (offset body) (push (cons offset body) parts)))))
+    (when-let* (answer
+                (start (emacsvox-agent-shell--response-start response)))
+      (setq emacsvox-agent-shell--answer-sources
+            (cons answer
+                  (mapcar (lambda (part)
+                            (emacsvox-agent-shell--answer-source
+                             (+ start (car part)) (cdr part)))
+                          (nreverse parts)))))
+    answer))
+
 (defun emacsvox-agent-shell--rendered-latest-agent-answer ()
   "Return the latest rendered answer from the current Agent Shell buffer."
-  ;; Reading history preserves point and avoids interactive prompt feedback.
-  (cl-loop for (_prompt . response) in (reverse (ignore-errors (shell-maker-history)))
-           thereis (emacsvox-agent-shell--agent-answer-from-response response)))
+  (save-restriction
+    (widen)
+    (save-match-data
+      (cl-loop for (_prompt . response) in (reverse (ignore-errors (shell-maker-history)))
+               thereis (unless (emacsvox-agent-shell--interrupted-response-p response)
+                         (emacsvox-agent-shell--history-answer response))))))
 
 (defun emacsvox-agent-shell--response-in-progress-p (shell-buffer)
   "Return non-nil when SHELL-BUFFER has an incomplete agent turn."
@@ -221,7 +326,8 @@ When ACCEPT-KEY is non-nil, let it accept the default on empty input."
                               (rendered (emacsvox-agent-shell--rendered-latest-agent-answer)))
                     (setq emacsvox-agent-shell--latest-turn-outcome 'completed
                           emacsvox-agent-shell--last-completed-answer rendered)))))
-        (list :answer answer :in-progress in-progress)))))
+        (list :answer (emacsvox-agent-shell--review-answer answer)
+              :in-progress in-progress)))))
 
 (defun emacsvox-agent-shell--latest-agent-answer ()
   "Return the latest completed answer for the current Agent Shell session."
@@ -247,7 +353,11 @@ PREDICATE receives TEXT and the start position of each property run."
         active-p
         (count 0))
     (while (< position end)
-      (let ((match-p (funcall predicate text position)))
+      ;; A password mask discards renderer properties.  It cannot start
+      ;; another block, heading or diagram in the middle of the same one.
+      (let ((match-p (or (and active-p
+                              (get-text-property position 'emacsvox-aural--masked-password text))
+                         (funcall predicate text position))))
         (when (and match-p (not active-p))
           (setq count (1+ count)))
         (setq active-p match-p
@@ -282,7 +392,10 @@ PREDICATE receives TEXT and the start position of each property run."
   (let* ((plain
           (string-trim
            (replace-regexp-in-string
-            "[[:space:]]+" " " (substring-no-properties answer))))
+            "[[:space:]]+" " "
+            (emacsvox-agent-shell--plain-text-with-facts
+             (emacsvox-aural--describe-folds
+              (emacsvox-aural--describe-passwords answer t))))))
          (limit emacsvox-agent-shell--response-overview-preview-limit)
          (sentence-start
           (string-match "[.!?]\\(?:[[:space:]]\\|\\'\\)" plain))
@@ -397,20 +510,27 @@ PREDICATE receives TEXT and the start position of each property run."
           plain)))))
 
 (defun emacsvox-agent-shell--plain-text-with-facts (text)
-  "Copy TEXT with explicit facts and their structural cue boundaries.
+  "Copy TEXT retaining explicit presentation facts, voices and speech marks.
 Discard renderer metadata so prepared tree speech is not described twice."
-  (let ((plain (substring-no-properties text)) (offset 0))
-    (while (< offset (length text))
-      (let ((next (next-single-property-change
-                   offset 'emacsvox-aural-facts text (length text)))
-            (facts (get-text-property offset 'emacsvox-aural-facts text)))
-        (when facts
-          (put-text-property offset next 'emacsvox-aural-facts facts plain)
-          (when (eq (plist-get facts :role) 'tree-indicator)
-            (put-text-property offset next 'emacsvox-aural-object
-                               (get-text-property offset 'emacsvox-aural-object text) plain)))
-        (setq offset next)))
+  (let ((plain (substring-no-properties text)) (size (length text)))
+    (dolist (key '(emacsvox-aural-facts emacsvox-aural--password-source personality))
+      (let ((offset 0))
+        (while (setq offset (text-property-not-all offset size key nil text))
+          (let ((next (next-single-property-change offset key text size))
+                (value (get-text-property offset key text)))
+            (put-text-property offset next key value plain)
+            ;; Each tree cue belongs to its own transition in the response.
+            (when (and (eq key 'emacsvox-aural-facts)
+                       (eq (plist-get value :role) 'tree-indicator))
+              (put-text-property offset next 'emacsvox-aural-object
+                                 (get-text-property offset 'emacsvox-aural-object text) plain))
+            (setq offset next)))))
     plain))
+
+(defun emacsvox-agent-shell--block-span (start end)
+  "Read START through END with current marks before shortening a preview."
+  (emacsvox-aural--describe-folds
+   (emacsvox-aural--describe-passwords (emacsvox-aural-source-substring start end) t)))
 
 (defun emacsvox-agent-shell--bounded-block-preview (body limit)
   "Read up to LIMIT characters of normalized BODY and count the omitted text."
@@ -480,8 +600,7 @@ Discard renderer metadata so prepared tree speech is not described twice."
                  end)))
         (when (eq (get-text-property position 'agent-shell-ui-section)
                   section)
-          (setq result
-                (buffer-substring position next)))
+          (setq result (emacsvox-agent-shell--block-span position next)))
         (setq position next)))
     (emacsvox-agent-shell--concise-block-text
      (and result
@@ -512,7 +631,7 @@ With BOUNDED, process long spans in chunks and preserve tree context."
           (let ((visible-start position))
             (while (< position boundary)
               (let* ((next (if bounded (min boundary (+ position 4096)) boundary))
-                     (span (buffer-substring position next)))
+                     (span (emacsvox-agent-shell--block-span position next)))
                 ;; A split within one diff label must say “File” only once.
                 (when (and (> position visible-start)
                            (eq (get-text-property (1- position) 'emacsvox-agent-shell-diff-heading) 'label)
@@ -722,13 +841,26 @@ When METADATA-ONLY is non-nil, do not copy its labels or body."
           :type 'table
           :state (get-text-property cell 'agent-shell-ui-state))))
 
-(defun emacsvox-agent-shell--source-block-language (source)
-  "Return the fenced code language recorded in Markdown SOURCE."
+(defun emacsvox-agent-shell--source-block-language (source start body)
+  "Read the fenced language from SOURCE as displayed between START and BODY."
   (when (and (stringp source)
              (string-match
               "\\`[ \t]*`\\{3,\\}[ \t]*\\([[:alnum:]+#-]*\\)"
               source))
-    (emacsvox-agent-shell--nonempty-text (match-string 1 source))))
+    (when-let* ((language (emacsvox-agent-shell--nonempty-text (match-string 1 source))))
+      (save-excursion
+        (goto-char start)
+        (if (search-forward language body t)
+            (let ((text (emacsvox-aural-source-substring
+                         (- (point) (length language)) (point))))
+              (unless (or (text-property-not-all 0 (length text)
+                                                 'emacsvox-aural--masked-password nil text)
+                          (text-property-not-all 0 (length text)
+                                                 emacsvox-aural-source-invisible-property nil text))
+                (emacsvox-agent-shell--plain-text-with-facts text)))
+          ;; Older renderers can supply a fence without a displayed label.
+          (unless (get-text-property body 'agent-shell-markdown-source-block-rendered)
+            language))))))
 
 (defun emacsvox-agent-shell--source-block-panel-start (body-start)
   "Return the rendered panel start preceding BODY-START."
@@ -763,7 +895,8 @@ When METADATA-ONLY is non-nil, do not copy its labels or body."
                    nil (point-max))
                   (point-max))))
         (when body-p
-          (let* ((source
+          (let* ((start (emacsvox-agent-shell--source-block-panel-start position))
+                 (source
                   (get-text-property
                    position 'agent-shell-markdown-source))
                  (body
@@ -771,13 +904,12 @@ When METADATA-ONLY is non-nil, do not copy its labels or body."
             (push
              (list
               :position position
-              :start
-              (emacsvox-agent-shell--source-block-panel-start position)
+              :start start
               :end (emacsvox-agent-shell--source-block-panel-end next)
               :type 'source-block
               :state (get-text-property position 'agent-shell-ui-state)
               :language
-              (emacsvox-agent-shell--source-block-language source)
+              (emacsvox-agent-shell--source-block-language source start position)
               :line-count
               (emacsvox-agent-shell--source-block-line-count body)
               :body body)
@@ -792,6 +924,7 @@ When METADATA-ONLY is non-nil, do not copy its labels or body."
                 'agent-shell-markdown-source-block-body position))
               (body-start (car range))
               (body-end (cdr range))
+              (start (emacsvox-agent-shell--source-block-panel-start body-start))
               (source
                (get-text-property
                 body-start 'agent-shell-markdown-source))
@@ -799,11 +932,11 @@ When METADATA-ONLY is non-nil, do not copy its labels or body."
                (agent-shell-markdown-source-block-at-point body-start)))
     (list
      :position body-start
-     :start (emacsvox-agent-shell--source-block-panel-start body-start)
+     :start start
      :end (emacsvox-agent-shell--source-block-panel-end body-end)
      :type 'source-block
      :state (get-text-property body-start 'agent-shell-ui-state)
-     :language (emacsvox-agent-shell--source-block-language source)
+     :language (emacsvox-agent-shell--source-block-language source start body-start)
      :line-count (emacsvox-agent-shell--source-block-line-count body)
      :body body)))
 
@@ -1353,7 +1486,7 @@ the legacy fallback when its local boundary metadata is incomplete."
               :state (prop-match-value match))))))
 
 (defun emacsvox-agent-shell--expand-block-parent (location)
-  "Expand LOCATION's collapsed parent group when necessary."
+  "Expand LOCATION's collapsed parent and return any refreshed fragment."
   (when-let* ((state (plist-get location :state))
               (group-id (map-elt state :group-id))
               ((invisible-p (plist-get location :position)))
@@ -1363,7 +1496,12 @@ the legacy fallback when its local boundary metadata is incomplete."
               (parent-state (plist-get parent :state))
               ((map-elt parent-state :collapsed)))
     (goto-char (plist-get parent :position))
-    (agent-shell-ui-toggle-fragment)))
+    (agent-shell-ui-toggle-fragment)
+    ;; The label was hidden when we chose this destination.  Read its
+    ;; current marks after opening the group, leaving nested targets alone.
+    (when (plist-member location :label)
+      (emacsvox-agent-shell--fragment-location-at-position
+       (plist-get location :position)))))
 
 (defun emacsvox-agent-shell--source-block-summary (location)
   "Return a concise spoken summary of source block LOCATION."
@@ -1377,20 +1515,20 @@ the legacy fallback when its local boundary metadata is incomplete."
 
 (defun emacsvox-agent-shell--source-block-speech (location)
   "Return full voiced speech for source block LOCATION."
-  (concat
-   (propertize
-    (emacsvox-agent-shell--source-block-summary location)
-    'face 'agent-shell-markdown-source-block-language)
-   " "
-   (propertize
-    ;; Agent Shell's copy API returns an unmarked string.  Keep the
-    ;; renderer's annotations when reading an enclosing diagram panel.
-    (let ((range (emacsvox-agent-shell--property-range-at-position
-                  'agent-shell-markdown-source-block-body (plist-get location :position))))
-      (if (and range (text-property-not-all (car range) (cdr range) 'emacsvox-text-tree-id nil))
-          (concat (emacsvox-aural-source-substring (car range) (cdr range)) "\n")
-        (or (plist-get location :body) "")))
-    'face 'agent-shell-markdown-source-block)))
+  (let* ((start (plist-get location :position))
+         (end (+ start (length (plist-get location :body))))
+         (span (emacsvox-agent-shell--block-span start end))
+         ;; Describe the drawing before discarding renderer properties.
+         ;; A final newline closes the last diagram in a trimmed code block.
+         (body (emacsvox-agent-shell--plain-text-with-facts
+                (if (text-property-not-all 0 (length span) 'emacsvox-text-tree-id nil span)
+                    (car (emacsvox-text-tree--describe (concat span "\n")))
+                  span))))
+    (concat
+     (propertize
+      (emacsvox-agent-shell--source-block-summary location)
+      'face 'agent-shell-markdown-source-block-language)
+     " " (propertize body 'face 'agent-shell-markdown-source-block))))
 
 (defun emacsvox-agent-shell--activity-group-speech-label (label)
   "Return a semantic activity-group heading for rendered LABEL."
@@ -1450,7 +1588,7 @@ Use ORIGIN instead of point as the navigation boundary when non-nil."
            type direction origin)))
     (if target
         (progn
-          (emacsvox-agent-shell--expand-block-parent target)
+          (setq target (or (emacsvox-agent-shell--expand-block-parent target) target))
           (goto-char (plist-get target :position))
           (tts-stop)
           (let ((emacsvox-agent-shell--tree-navigation-speech-p t))
@@ -1671,8 +1809,7 @@ RECURSIVE selects the enclosing group when the command toggles its children."
      (emacsvox-agent-shell--source-block-speech location)
      (emacsvox-agent-shell--block-facts
       'source-block 'agent-content-inspected
-      (when-let* ((language (plist-get location :language)))
-        (list :agent-source-language language)))
+      (emacsvox-agent-shell--source-language-facts location))
      'inspection 'item)))
 
 (defun emacsvox-agent-shell--source-block-copy-command ()
@@ -1681,21 +1818,27 @@ RECURSIVE selects the enclosing group when the command toggles its children."
       'agent-shell-markdown-copy-source-block-at-point
     'agent-shell-copy-source-block-at-point))
 
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
+
 (defun emacsvox-agent-shell-copy-source-block ()
   "Copy the rendered Markdown source block at point using agent-shell."
   (interactive)
-  (let ((location (emacsvox-agent-shell--source-block-at-point)))
-    (prog1
-        (let ((inhibit-message t))
-          (funcall (emacsvox-agent-shell--source-block-copy-command)
-                   (plist-get location :position)))
+  (require 'emacsvox-advice-editing)
+  (let* ((location (emacsvox-agent-shell--source-block-at-point))
+         (outcome (let ((inhibit-message t))
+                    (emacsvox--observe-copy
+                     (emacsvox-agent-shell--source-block-copy-command)
+                     (list (plist-get location :position))))))
+    (if (not (cdr outcome))
+        (emacsvox--present-copy 'agent-shell 'declined)
       (emacsvox-agent-shell--submit-text-feedback
        "Copied source block"
        (emacsvox-agent-shell--block-facts
         'source-block 'agent-content-copied
-        (when-let* ((language (plist-get location :language)))
-          (list :agent-source-language language)))
-       'state-change 'yank-object))))
+        (emacsvox-agent-shell--source-language-facts location))
+       'state-change 'yank-object))
+    (car outcome)))
 
 (defun emacsvox-agent-shell--yank-dwim-around (original &rest arguments)
   "Let an interactive Agent Shell text paste use normal yank feedback."
@@ -1922,7 +2065,11 @@ Move point there so you can follow the path back to its start."
                        (user-error "No previous sibling")))))
                (destination (aref nodes target)))
           (goto-char (plist-get destination :position))
-          (concat (emacsvox-text-tree--diagram-step destination node)
+          (concat (emacsvox-text-tree--diagram-step
+                   destination node
+                   (lambda (index)
+                     (let ((name (plist-get (aref nodes index) :label)))
+                       (emacsvox-text-tree--branch-label 0 (length name) name))))
                   (plist-get destination :label))))))))
 
 (defvar emacsvox-agent-shell-diagram-mode-map
@@ -1975,9 +2122,10 @@ first connection.  Press p for the path, s for a summary and q to return."
           (when (and (not selected) (<= origin (pos-eol)))
             (setq selected (plist-get node :index)))
           (cl-incf count)
-          (let ((label (emacsvox-text-tree--speech-text
-                        (buffer-substring (point) (pos-eol)))))
-            (push (append (list :position nil :label (substring-no-properties label))
+          (let ((label (emacsvox-agent-shell--plain-text-with-facts
+                        (emacsvox-text-tree--speech-text
+                         (emacsvox-agent-shell--block-span (point) (pos-eol))))))
+            (push (append (list :position nil :label label)
                           node)
                   items)))
         (forward-line 1)))
@@ -2084,19 +2232,25 @@ At an editable prompt, a directly bound character key inserts itself instead."
   (interactive)
   (emacsvox-agent-shell--navigate-block-at-point 'backward 'error))
 
+(defun emacsvox-agent-shell--repeat-block (direction)
+  "Repeat the selected jump in DIRECTION, or insert at an editable prompt."
+  ;; A jump past the final response can land at the live input while
+  ;; the temporary bracket bindings are still active.
+  (if (emacsvox-agent-shell--literal-character-input-p)
+      (self-insert-command 1)
+    (when (emacsvox-agent-shell--jump-block-of-type
+           emacsvox-agent-shell--block-navigation-type direction)
+      (emacsvox-agent-shell--activate-block-repeat-map))))
+
 (defun emacsvox-agent-shell-repeat-next-block ()
   "Move to the next occurrence of the selected semantic block type."
   (interactive)
-  (when (emacsvox-agent-shell--jump-block-of-type
-         emacsvox-agent-shell--block-navigation-type 'forward)
-    (emacsvox-agent-shell--activate-block-repeat-map)))
+  (emacsvox-agent-shell--repeat-block 'forward))
 
 (defun emacsvox-agent-shell-repeat-previous-block ()
   "Move to the previous occurrence of the selected semantic block type."
   (interactive)
-  (when (emacsvox-agent-shell--jump-block-of-type
-         emacsvox-agent-shell--block-navigation-type 'backward)
-    (emacsvox-agent-shell--activate-block-repeat-map)))
+  (emacsvox-agent-shell--repeat-block 'backward))
 
 (provide 'emacsvox-agent-shell-navigation)
 

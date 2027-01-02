@@ -1240,6 +1240,39 @@ Return the reader's result and the speech and stop events in order."
                             (and (eq kind 'fold) (eq review 'emacsvox-speak-current-kill)))
                     (should-not (string-search "SamplePhrase" (prin1-to-string (cdr output))))))))))))))
 
+(ert-deftest emacsvox-input-kill-transform-keeps-passwords-concealed-during-review ()
+  "A filter must not turn a masked password into a visible private word."
+  (require 'emacsvox-test-speech)
+  (dolist (command '(kill-ring-save kill-region))
+    (dolist (kind '(strip in-place changed))
+      (dolist (password-first '(nil t))
+        (let ((kill-ring nil) (kill-ring-yank-pointer nil) (last-command nil)
+              (interprogram-cut-function nil) (interprogram-paste-function nil)
+              (transient-mark-mode t) (select-active-regions nil)
+              (kill-transform-function
+               (pcase kind
+                 ('strip #'substring-no-properties)
+                 ('in-place (lambda (text) (set-text-properties 0 (length text) nil text) text))
+                 ('changed (lambda (text) (concat "Item " (substring-no-properties text)))))))
+          (with-temp-buffer
+            (insert (if password-first "Tulip Pears" "Pears Tulip"))
+            (goto-char (point-min))
+            (search-forward "Tulip")
+            (put-text-property (match-beginning 0) (point) 'eww-form '(:type "password"))
+            (goto-char (point-min))
+            (search-forward "Pears")
+            (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+            (goto-char (point-min))
+            (push-mark (point-max) t t)
+            (emacsvox-test--isolated-copy-output command))
+          (should (string-search "Tulip" (car kill-ring)))
+          (let* ((out (emacsvox-test--command-output #'emacsvox-speak-current-kill))
+                 (wire (car out)))
+            (should (string-search "hidden password" wire))
+            (should-not (string-search "Tulip" (prin1-to-string out)))
+            (unless (eq kind 'changed)
+              (emacsvox-test--check-live-only out "Pears"))))))))
+
 (ert-deftest emacsvox-input-kill-review-uses-visibility-from-the-source ()
   "Review a copied or killed fold after leaving its buffer and visibility settings."
   (require 'org)

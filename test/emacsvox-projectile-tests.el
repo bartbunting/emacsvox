@@ -2,6 +2,7 @@
 
 ;;; Code:
 (require 'ert)
+(require 'ert-x)
 (require 'package)
 (package-initialize)
 (require 'projectile)
@@ -77,6 +78,45 @@
                            projectile-run-async-shell-command-in-root))
           (should-not (nth 1 (emacsvox-test--command-output command))))
         (should (equal (nreverse commands) '(compile test run command shell async)))))))
+
+(ert-deftest emacsvox-projectile-list-and-settings-keep-their-cues ()
+  "Read the filtered Ibuffer row and the directory settings after their cues."
+  (require 'emacsvox-ibuffer)
+  (save-window-excursion
+    (ert-with-temp-directory dir
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (rename-buffer "Garden Pears" t)
+        (setq-local header-line-format (list (propertize "Pears" 'secret t)))
+        (setq default-directory (file-name-as-directory dir)
+              buffer-file-name (expand-file-name "Fruit.txt" dir))
+        (let* ((source (current-buffer))
+               (root default-directory)
+               (settings (expand-file-name ".dir-locals.el" dir))
+               (name (format "*%s Buffers*" (funcall projectile-project-name-function root)))
+               (inhibit-message nil) (emacsvox-speak-messages t)
+               (ibuffer-expert nil) (ibuffer-hook nil))
+          (write-region ";; Directory settings\n" nil settings nil 'quiet)
+          (unwind-protect
+              (cl-letf (((symbol-function 'projectile-acquire-root) (lambda () root))
+                        ((symbol-function 'projectile-project-root) (lambda (&rest _) root))
+                        ((symbol-function 'projectile-project-buffer-p)
+                         (lambda (buffer &rest _) (eq buffer source))))
+                (let* ((out (emacsvox-test--command-output #'projectile-ibuffer))
+                       (wire (car out)))
+                  (should (eq source (ibuffer-current-buffer)))
+                  (should (string-search "Garden" wire))
+                  (should-not (string-match-p "Commands:\\|Formats have\\|Updating buffer" wire))
+                  (should-not (string-match "^s$" wire (string-search "/task-done." wire)))
+                  (should (string-search "/task-done." wire))
+                  (when (display-graphic-p) (emacsvox-test--check-live-only out "Pears")))
+                (switch-to-buffer source)
+                (let ((wire (car (emacsvox-test--command-output #'projectile-edit-dir-locals))))
+                  (should (< (string-search "/open-object." wire)
+                             (string-search "Directory settings" wire)))
+                  (should-not (string-match "^s$" wire (string-search "/open-object." wire)))))
+            (when-let* ((buf (get-buffer name))) (kill-buffer buf))
+            (when-let* ((buf (get-file-buffer settings))) (kill-buffer buf))))))))
 
 (provide 'emacsvox-projectile-tests)
 ;;; emacsvox-projectile-tests.el ends here

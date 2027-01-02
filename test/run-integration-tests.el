@@ -49,6 +49,8 @@
     emacsvox-notmuch-boundary-preserves-the-reading-window
     emacsvox-notmuch-search-in-another-frame-keeps-results-private
     emacsvox-notmuch-html-table-graphical-wrapped-cells
+    emacsvox-notmuch-part-save-and-overwrite-prompts-protect-the-name
+    emacsvox-notmuch-part-save-all-keeps-marked-names-on-questions
     emacsvox-notmuch-tree-fold-speech-follows-visible-replies
     emacsvox-notmuch-tree-scroll-and-advance
     emacsvox-notmuch-tree-scroll-reads-just-new-lines

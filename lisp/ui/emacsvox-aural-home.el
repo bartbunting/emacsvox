@@ -133,14 +133,18 @@
           (emacsvox-aural-inspection-source-description)
           (length (emacsvox-aural-home--pending-drafts))))
 
+(defun emacsvox-aural-home--draft-name (draft)
+  "Return a label for DRAFT with its editor name's speech marks."
+  (if (bufferp draft) (emacsvox-aural--spoken-buffer-name draft)
+    (format "Voice %s in %s" (or (plist-get draft :voice) "experiment")
+            (or (plist-get draft :palette) "no destination"))))
+
 (defun emacsvox-aural-home-drafts ()
   "Resume an unfinished rule, voice, or routing editor, including retained drafts."
   (interactive)
   (let* ((drafts (emacsvox-aural-home--pending-drafts))
-         (choices (mapcar (lambda (draft)
-                            (cons (if (bufferp draft) (buffer-name draft)
-                                    (format "Voice %s in %s" (or (plist-get draft :voice) "experiment")
-                                            (or (plist-get draft :palette) "no destination"))) draft)) drafts)))
+         (choices (mapcar (lambda (draft) (cons (emacsvox-aural-home--draft-name draft) draft))
+                          drafts)))
     (unless drafts (user-error "There are no unfinished Aural drafts"))
     (let ((selected (if (cdr choices)
                         (cdr (assoc (completing-read "Resume draft: " choices nil t) choices))

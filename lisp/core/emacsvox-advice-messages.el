@@ -57,6 +57,57 @@
       (setq ems--message-filter (regexp-opt val)))
   :group 'emacsvox-speak)
 
+(defvar ems--message-filter)
+
+(defun emacsvox--spoken-process-status (text)
+  "Return the speakable part of TEXT when message feedback is enabled."
+  (when (and emacsvox-speak-messages (not inhibit-message))
+    (let ((copy (string-trim (emacsvox-aural--feedback-copy text t))))
+      (unless (or (string-empty-p copy)
+                  (and (bound-and-true-p ems--message-filter)
+                       (string-match-p ems--message-filter copy)))
+        copy))))
+
+(defun emacsvox--report-process-start (text module &optional facts)
+  "Confirm a started process with TEXT and a progress cue for MODULE and FACTS."
+  (condition-case err
+      (let* ((status (let ((emacsvox-speak-messages nil)) (message "%s" text)))
+             (spoken (emacsvox--spoken-process-status status))
+             (args (list :module module :occasion 'state-change :lane 'main
+                         :facts (append facts '(:events (operation-started)))
+                         :compatibility-actions
+                         (list (emacsvox-aural-compatibility-icon 'progress)))))
+        (if spoken
+            (progn
+              (setq emacsvox-last-message (emacsvox-aural--replay-copy spoken))
+              (apply #'emacsvox-aural-submit spoken args))
+          (apply #'emacsvox-aural-submit-actions args)))
+    (error
+     (emacsvox-aural-diagnostic-log-event
+      'message-feedback-error :outcome 'operation-started :condition (car err)))))
+
+(defun emacsvox--advice-shell-command-around (original command &rest args)
+  "Confirm an interactive background COMMAND after ORIGINAL accepts ARGS.
+Emacs sets up the output buffer's mode once it has started the process.
+Leave the window choice, process filter and exit message to Emacs."
+  (let ((target ems--interactive-fn-name))
+    (if (not (and (memq target '(shell-command async-shell-command
+                                 project-shell-command project-async-shell-command
+                                 projectile-run-shell-command-in-root
+                                 projectile-run-async-shell-command-in-root))
+                  (string-match-p (rx "&" (* (any " \t")) string-end) command)))
+        (apply original command args)
+      (let ((mode async-shell-command-mode) job)
+        (prog1
+            (let ((async-shell-command-mode
+                   (lambda ()
+                     (setq job (get-buffer-process (current-buffer)))
+                     (let ((async-shell-command-mode mode)) (funcall mode)))))
+              (apply original command args))
+          (when (and (processp job) (process-live-p job) (ems-interactive-p target))
+            (emacsvox--report-process-start
+             "Asynchronous shell command started" 'core)))))))
+
 (defun emacsvox--message-lane-ready-p (_)
   "Check startup readiness on the lane selected by `tts-notify-apply'."
   (let ((lane tts-speaker-process))
@@ -114,17 +165,17 @@ the existing Emacs message log."
       (apply original arguments))))
 
 (defvar emacsvox--quiet-progress-text nil
-  "Progress message whose cues are supplied by the current command.")
+  "Progress message or list of messages already covered by the current command.")
 
 (defun emacsvox--quiet-progress-p (reporter)
   "Whether REPORTER already has feedback from its calling command."
   (and emacsvox--quiet-progress-text
        (consp reporter)
-       (equal emacsvox--quiet-progress-text
-              (if (fboundp 'progress-reporter-text)
-                  (progress-reporter-text reporter)
-                ;; Emacs 30 has the same slot but no accessor.
-                (aref (cdr reporter) 3)))))
+       (member (if (fboundp 'progress-reporter-text)
+                   (progress-reporter-text reporter)
+                 ;; Emacs 30 has the same slot but no accessor.
+                 (aref (cdr reporter) 3))
+               (ensure-list emacsvox--quiet-progress-text))))
 
 (defun emacsvox--advice-progress-reporter-do-update-around
     (original &rest arguments)
@@ -155,6 +206,19 @@ the existing Emacs message log."
   "Temporary presenter for an operation's own echo-area result.
 Called with the message arguments and result.  Return non-nil only when
 the operation owns the announcement.")
+
+(defun emacsvox--advice-map-y-or-n-p-around (original &rest arguments)
+  "Read the questions from ORIGINAL with ARGUMENTS, skipping the old echo.
+After the last question Emacs restores the previous message without
+logging it.  This can repeat a previous build result before a new job."
+  (let* ((old (current-message))
+         (presenter emacsvox--message-presenter)
+         (emacsvox--message-presenter
+          (lambda (args text)
+            (or (and old (null message-log-max)
+                     (equal (car args) "%s") (equal (cadr args) old))
+                (and presenter (funcall presenter args text))))))
+    (apply original arguments)))
 
 (defun emacsvox--message-around (original arguments)
   "Call ORIGINAL with ARGUMENTS and speak a new echo-area message."
@@ -524,6 +588,10 @@ from records if the printer changed the marked text."
   "Read the visible details of DATA using the string’s own marks."
   (let ((detail (cadr data)))
     (cond
+     ;; Printing a styled search pattern as Lisp exposes property names and values.
+     ((and (eq (car data) 'search-failed) (stringp detail) (null (cddr data)))
+      (concat (error-message-string '(search-failed)) ": "
+              (emacsvox--quoted-choice (emacsvox-aural--replay-copy detail t))))
      ;; A quit can include a progress report.  Avoid reading quotation
      ;; marks around the report as part of the error.
      ((and (stringp detail) (null (cddr data))

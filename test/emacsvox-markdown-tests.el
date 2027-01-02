@@ -3259,5 +3259,533 @@
               (should (equal (nreverse spoken) '("Tree. Root" "Level 1. One" "Two")))
             (should-not (seq-some (lambda (s) (string-prefix-p "Tree." s)) spoken))))))))
 
+(defun emacsvox-markdown-test--export (check)
+  "Run CHECK on a private Markdown document and its HTML destination."
+  (let* ((directory (make-temp-file "emacsvox-markdown-" t))
+         (input (expand-file-name "story.md" directory))
+         (output (expand-file-name "story.html" directory))
+         (auto-save-default nil)
+         (make-backup-files nil)
+         (markdown-export-kill-buffer t)
+         (markdown-before-export-hook nil)
+         (markdown-after-export-hook nil)
+         (markdown-command-needs-filename nil)
+         (markdown-command (lambda (_beg _end buffer)
+                             (with-current-buffer buffer (insert "<p>Fruit</p>")))))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-file input (insert "# Fruit\n"))
+          (with-temp-file output (insert "Original\n"))
+          (switch-to-buffer (find-file-noselect input))
+          (unless (derived-mode-p 'markdown-mode) (markdown-mode))
+          (funcall check output (find-file-noselect output)))
+      (dolist (file (list input output))
+        (when-let* ((buffer (find-buffer-visiting file)))
+          (with-current-buffer buffer
+            (set-buffer-modified-p nil)
+            (kill-buffer buffer))))
+      (delete-directory directory t))))
+
+(ert-deftest emacsvox-markdown-export-preserves-buffer-and-file ()
+  "An export cannot overwrite edits before or during conversion."
+  (dolist (case '(draft stale converter edit))
+    (emacsvox-markdown-test--export
+     (lambda (file target)
+       (let ((mark (with-current-buffer target (make-overlay 1 5)))
+             (invoked nil))
+         (overlay-put mark 'secret t)
+         (pcase case
+           ('draft (with-current-buffer target (goto-char (point-max)) (insert "Draft")))
+           ('stale
+            (let ((time (file-attribute-modification-time (file-attributes file))))
+              (with-temp-file file (insert "External\n"))
+              (set-file-times file time))))
+         (let ((markdown-command
+                (lambda (_beg _end buffer)
+                  (setq invoked t)
+                  (with-current-buffer buffer (insert "Partial"))
+                  (pcase case
+                    ('converter (user-error "Conversion failed"))
+                    ('edit (with-current-buffer target (goto-char (point-max)) (insert "Draft")))))))
+           (should-error (call-interactively #'markdown-export) :type 'user-error))
+         (should (eq invoked (and (memq case '(converter edit)) t)))
+         (should (buffer-live-p target))
+         (should (equal '(1 5) (list (overlay-start mark) (overlay-end mark))))
+         (with-current-buffer target
+           (if (memq case '(draft edit))
+               (should (equal (buffer-string) "Original\nDraft"))
+             (should-not (buffer-modified-p))
+             (should (equal (buffer-string) "Original\n"))))
+         (with-temp-buffer
+           (insert-file-contents file)
+           (should (equal (buffer-string)
+                          (if (eq case 'stale) "External\n" "Original\n")))))))))
+
+(ert-deftest emacsvox-markdown-export-announces-only-a-saved-file ()
+  "Report a successful save once and stay quiet in a scratch buffer."
+  (with-temp-buffer
+    (markdown-mode)
+    (should-not (cadr (emacsvox-markdown-test--command 'markdown-export))))
+  (emacsvox-markdown-test--export
+   (lambda (file target)
+     (let ((output (emacsvox-markdown-test--command 'markdown-export)))
+       (should (string-search "Markdown export complete" (car output)))
+       (should (= 1 (length (cadr output)))))
+     (should-not (buffer-live-p target))
+     (with-temp-buffer
+       (insert-file-contents file)
+       (should (search-forward "<title>story.html</title>" nil t))
+       (should (search-forward "<p>Fruit</p>" nil t))))))
+
+(ert-deftest emacsvox-markdown-export-failed-preview-preserves-html ()
+  "Closing a failed preview must not remove a pre-existing file."
+  (emacsvox-markdown-test--export
+   (lambda (file target)
+     (let ((markdown-live-preview-delete-export 'delete-on-destroy)
+           (markdown-command (lambda (&rest _) (user-error "Conversion failed"))))
+       (should-error (markdown-live-preview-export) :type 'user-error)
+       (markdown-live-preview-remove)
+       (should-not (directory-files (file-name-directory file) nil
+                                    "\\`\\.markdown-preview-"))
+       (should (buffer-live-p target))
+       (should-not (buffer-modified-p target))
+       (with-temp-buffer
+         (insert-file-contents file)
+         (should (equal "Original\n" (buffer-string))))))))
+
+(ert-deftest emacsvox-markdown-export-changed-preview-survives-refresh-and-close ()
+  "A later edit of the preview file takes priority over automatic refresh."
+  (emacsvox-markdown-test--export
+   (lambda (_file _target)
+     (let ((markdown-live-preview-delete-export 'delete-on-destroy)
+           (markdown-live-preview-window-function
+            (lambda (_file) (generate-new-buffer " *Preview*"))))
+       (unwind-protect
+           (progn
+             (markdown-live-preview-export)
+             (let ((preview (markdown-live-preview-get-filename)))
+               (with-temp-file preview (insert "Another editor\n"))
+               (should-error (markdown-live-preview-export) :type 'user-error)
+               (markdown-live-preview-remove)
+               (with-temp-buffer
+                 (insert-file-contents preview)
+                 (should (equal (buffer-string) "Another editor\n")))))
+         (when (buffer-live-p markdown-live-preview-buffer)
+           (kill-buffer markdown-live-preview-buffer)))))))
+
+(ert-deftest emacsvox-markdown-copy-html-uses-the-converted-text ()
+  "Speech marks survive conversion, copying, yanking and subsequent review."
+  (dolist (case '(paragraph markup escaped))
+    (save-window-excursion
+      (with-temp-buffer
+        (markdown-mode)
+        (switch-to-buffer (current-buffer))
+        (let* ((word (if (eq case 'escaped) "Pear&Apple" "PrivateWord"))
+               (value (if (eq case 'escaped) "Pear&amp;Apple" word))
+               (html (format "<p>Public %s Mute After</p>" value))
+               (markdown-command-needs-filename nil)
+               (markdown-command
+                (lambda (_from _to buffer) (with-current-buffer buffer (insert html))))
+               (markdown-output-buffer-name (generate-new-buffer-name " *HTML*"))
+               (kill-ring nil) (kill-ring-yank-pointer nil)
+               (interprogram-cut-function nil) (interprogram-paste-function nil))
+          (unwind-protect
+              (progn
+                (insert (if (eq case 'markup) "**Public** " "Public ") word " "
+                        (propertize "Mute" 'personality 'inaudible) " After\n")
+                (emacsvox-markdown-test--protect word 'overlay)
+                (let ((out (emacsvox-markdown-test--command (key-binding (kbd "C-c C-c w")))))
+                  (should (= (length (cadr out)) 1))
+                  (should (string-search (format "Copied %d characters" (length html)) (car out)))
+                  (should-not (string-search word (car out))))
+                (should (equal html (car kill-ring)))
+                (with-temp-buffer
+                  (switch-to-buffer (current-buffer))
+                  (setq-local voice-lock-mode t)
+                  (let ((yank (emacsvox-markdown-test--command 'yank)))
+                    (should (equal html (buffer-string)))
+                    (goto-char (point-min))
+                    (dolist (out (list yank (emacsvox-markdown-test--command 'emacsvox-speak-line)))
+                      (emacsvox-test--check-live-only out (if (eq case 'escaped) "Apple" word))
+                      (should-not (string-search "Mute" (car out)))
+                      (should (string-search "After" (nth 2 out)))))))
+            (when (get-buffer markdown-output-buffer-name)
+              (kill-buffer markdown-output-buffer-name))))))))
+
+(ert-deftest emacsvox-markdown-copy-html-reports-the-accepted-count ()
+  "Respect a copy filter that replaces or refuses the HTML."
+  (dolist (accepted '(nil "x"))
+    (with-temp-buffer
+      (markdown-mode)
+      (insert "Story\n")
+      (let ((markdown-command-needs-filename nil)
+            (markdown-command
+             (lambda (_from _to buffer) (with-current-buffer buffer (insert "<p>Story</p>"))))
+            (markdown-output-buffer-name (generate-new-buffer-name " *HTML*"))
+            (kill-ring '("Older")) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (kill-transform-function (lambda (_text) accepted)))
+        (unwind-protect
+            (let ((out (emacsvox-markdown-test--command 'markdown-kill-ring-save)))
+              (should (equal (car kill-ring) (or accepted "Older")))
+              (should (= 1 (length (cadr out))))
+              (should (string-search (if accepted "Copied 1 character" "Nothing copied")
+                                     (car out))))
+          (when (get-buffer markdown-output-buffer-name)
+            (kill-buffer markdown-output-buffer-name)))))))
+
+(ert-deftest emacsvox-markdown-complete-reads-the-edited-heading ()
+  "Announce the changed title once, keeping Markdown's final point."
+  (dolist (command '(markdown-complete-buffer markdown-complete-region
+                     markdown-complete-at-point markdown-complete))
+    (dolist (heading '("#   Public PrivateWord Mute After"
+                       "Public  PrivateWord Mute After\n---"))
+      (with-temp-buffer
+        (markdown-mode)
+        (setq-local voice-lock-mode t)
+        (let ((markdown-asymmetric-header nil) (transient-mark-mode t)
+              (region (memq command '(markdown-complete-region markdown-complete))))
+          (insert heading "\n\nUnrelated")
+          (emacsvox-markdown-test--protect "PrivateWord" 'overlay)
+          (goto-char (point-min))
+          (search-forward "Mute")
+          (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+          (goto-char 3)
+          (when region (goto-char 1) (push-mark (point-max) t t))
+          (let ((out (emacsvox-markdown-test--command command)))
+            (should (= 1 (length (cadr out))))
+            (should (string-search "complete" (car out)))
+            (emacsvox-test--check-live-only out "PrivateWord")
+            (should-not (string-search "Mute" (car out)))
+            (should-not (string-search "Unrelated" (car out)))
+            (when (or region (eq command 'markdown-complete-buffer))
+              (ert-info ((format "%s with %s" command heading))
+                (should (= (point) (point-max)))))))))))
+
+(ert-deftest emacsvox-markdown-complete-does-not-claim-unchanged-text ()
+  "A rule can be completed once.  A second pass has no edit to announce."
+  (with-temp-buffer
+    (markdown-mode)
+    (let ((markdown-hr-strings '("--------")))
+      (insert "Title\n\n----\n\nUnrelated")
+      (let ((out (emacsvox-markdown-test--command 'markdown-complete-buffer)))
+        (should (string-search "--------" (buffer-string)))
+        (should (= 1 (length (cadr out))))
+        (should-not (string-search "Unrelated" (car out))))
+      (should-not (cadr (emacsvox-markdown-test--command 'markdown-complete-buffer)))
+      (goto-char (point-min))
+      (should-error (call-interactively #'markdown-complete-at-point) :type 'user-error))))
+
+(ert-deftest emacsvox-markdown-cut-announces-the-size-of-an-actual-cut ()
+  "Count removed characters once even when the saved text excludes markup."
+  (dolist (entry '((markdown-kill-thing-at-point "Public **PrivateWord** After\n")
+                   (markdown-kill-block "\n\nPrivateWord\n\nNext\n")
+                   (markdown-kill-outline "# Title\n\nPrivateWord\n\n# Next\n")
+                   (markdown-footnote-kill "Title[^1]\n\n[^1]: PrivateWord\n\nAfter\n")
+                   (markdown-kill-thing-at-point "Title[^1]\n\n[^1]: PrivateWord\n\nAfter\n")))
+    (with-temp-buffer
+      (markdown-mode)
+      (insert (cadr entry))
+      (let ((kill-ring '("Previous")) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (original (buffer-size)))
+        (goto-char (point-min))
+        (search-forward "PrivateWord")
+        (backward-char 3)
+        (let* ((out (emacsvox-markdown-test--command (car entry)))
+               (count (- original (buffer-size)))
+               (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+          (should (> count 0))
+          (should (string-search "PrivateWord" (car kill-ring)))
+          (should (= 1 (length (cadr out))))
+          (should (eq 'cut (plist-get facts :kill-ring-result)))
+          (should (string-search (format "Cut %d characters" count) (car out)))
+          (should (string-search "delete-object" (car out)))
+          (should-not (string-search "large-movement" (car out)))
+          (should-not (string-search "PrivateWord" (car out))))))))
+
+(ert-deftest emacsvox-markdown-cut-region-keeps-the-deletion-cue ()
+  "The usual region cut has no Markdown movement cue."
+  (dolist (decline '(nil t))
+    (with-temp-buffer
+      (markdown-mode)
+      (insert "Public After")
+      (let ((kill-ring nil) (kill-ring-yank-pointer nil) (transient-mark-mode t)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (kill-transform-function (and decline (lambda (_) nil))))
+        (goto-char (point-min))
+        (push-mark 8 t t)
+        (let ((out (emacsvox-markdown-test--command 'kill-region)))
+          (should (equal (buffer-string) "After"))
+          (should (eq (null kill-ring) decline))
+          (should (= 1 (length (cadr out))))
+          (should (string-search "delete-object" (car out)))
+          (should-not (string-search "large-movement" (car out))))))))
+
+(ert-deftest emacsvox-markdown-cut-preserves-a-failed-footnote ()
+  "A missing or locked definition must not cost the reference in the text."
+  (dolist (command '(markdown-footnote-kill markdown-kill-thing-at-point))
+    (dolist (locked '(nil t))
+      (with-temp-buffer
+        (markdown-mode)
+        (buffer-enable-undo)
+        (insert "Public[^1] After\n")
+        (when locked
+          (insert "\n[^1]: Locked\n")
+          (put-text-property (- (point-max) 7) (1- (point-max)) 'read-only t))
+        (let ((kill-ring '("Previous")) (kill-ring-yank-pointer nil)
+              (interprogram-cut-function nil) (interprogram-paste-function nil)
+              (marker (make-overlay 7 11)) (original (buffer-string)))
+          (overlay-put marker 'secret t)
+          (overlay-put marker 'evaporate t)
+          (goto-char 9)
+          (set-buffer-modified-p nil)
+          (should-error (call-interactively command)
+                        :type (if locked 'text-read-only 'error))
+          (should (= (point) 9))
+          (should (equal (buffer-string) original))
+          (should-not (buffer-modified-p))
+          (should (equal '("Previous") kill-ring))
+          (should (equal '(7 11) (list (overlay-start marker) (overlay-end marker))))
+          (should (emacsvox-aural--marked-at-p 9))
+          (delete-overlay marker)
+          (should-not (emacsvox-aural--marked-at-p 9)))))))
+
+(ert-deftest emacsvox-markdown-refused-cut-keeps-text-and-protection ()
+  "A refused Markdown cut preserves point, private text and the old kill."
+  (dolist (entry '((markdown-kill-thing-at-point "Public **PrivateWord** After\n")
+                   (markdown-kill-thing-at-point "- PrivateWord\n- Next\n")
+                   (markdown-kill-block "\n\nPrivateWord\n\nNext\n")
+                   (markdown-kill-outline "# Title\n\nPrivateWord\n\n# Next\n")
+                   (markdown-footnote-kill "Title[^1]\n\n[^1]: PrivateWord\n\nAfter\n")
+                   (markdown-kill-thing-at-point "Title[^1]\n\n[^1]: PrivateWord\n\nAfter\n")))
+    (ert-info ((format "%S" entry))
+      (with-temp-buffer
+        (markdown-mode)
+        (buffer-enable-undo)
+        (insert (cadr entry))
+        (goto-char (point-min))
+        (search-forward "PrivateWord")
+        (let* ((marker (make-overlay (match-beginning 0) (match-end 0)))
+               (start (overlay-start marker)) (end (overlay-end marker))
+               (original (buffer-string)) (origin (- (point) 3))
+               (kill-ring (list "Previous")) (kill-ring-yank-pointer kill-ring)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               (kill-transform-function (lambda (_text) nil)))
+          (overlay-put marker 'secret t)
+          (overlay-put marker 'evaporate t)
+          (goto-char origin)
+          (set-buffer-modified-p nil)
+          (should-error (call-interactively (car entry)) :type 'user-error)
+          (should (= (point) origin))
+          (should (equal original (buffer-string)))
+          (should-not (buffer-modified-p))
+          (should (equal kill-ring '("Previous")))
+          (should (eq kill-ring kill-ring-yank-pointer))
+          (should (= (overlay-start marker) start))
+          (should (= (overlay-end marker) end))
+          (should (emacsvox-aural--marked-at-p origin))
+          (delete-overlay marker)
+          (should-not (emacsvox-aural--marked-at-p origin)))))))
+
+(ert-deftest emacsvox-markdown-disposable-preview-leaves-the-normal-export-alone ()
+  "Refresh and close a disposable preview without touching a sibling HTML file."
+  (dolist (policy '(delete-on-destroy delete-on-export))
+    (emacsvox-markdown-test--export
+     (lambda (file target)
+       (let* ((markdown-live-preview-delete-export policy)
+              (make-backup-files t) (backup-directory-alist nil)
+              (files nil)
+              (markdown-live-preview-window-function
+               (lambda (name)
+                 (push name files)
+                 (should (file-exists-p name))
+                 (or markdown-live-preview-buffer (generate-new-buffer " *Preview*")))))
+         (with-current-buffer target (goto-char (point-max)) (insert "Draft\n"))
+         (unwind-protect
+             (progn
+               (dotimes (_ 2)
+                 (markdown-live-preview-export)
+                 (should-not (equal file (car files)))
+                 (should (equal (file-name-directory file) (file-name-directory (car files))))
+                 (should (eq (file-exists-p (car files)) (eq policy 'delete-on-destroy))))
+               (when (eq policy 'delete-on-destroy)
+                 (should (equal (car files) (cadr files)))))
+           (markdown-live-preview-remove))
+         (should (buffer-live-p target))
+         (with-current-buffer target
+           (should (buffer-modified-p))
+           (should (equal (buffer-string) "Original\nDraft\n")))
+         (with-temp-buffer
+           (insert-file-contents file)
+           (should (equal "Original\n" (buffer-string))))
+         (dolist (preview files)
+           (should-not (file-exists-p preview))
+           (should-not (file-exists-p (concat preview "~")))))))))
+
+(ert-deftest emacsvox-markdown-disposable-preview-survives-explicit-export ()
+  "Closing Live Preview cannot delete the separately saved export."
+  (emacsvox-markdown-test--export
+   (lambda (file _target)
+     (let ((markdown-live-preview-delete-export 'delete-on-destroy)
+           (markdown-live-preview-window-function
+            (lambda (_file) (generate-new-buffer " *Preview*"))))
+       (markdown-live-preview-export)
+       (let ((preview (markdown-live-preview-get-filename)))
+         (unwind-protect
+             (progn
+               (should-not (equal file preview))
+               (should (equal file (markdown-export))))
+           (markdown-live-preview-remove))
+         (should (file-exists-p file))
+         (should-not (file-exists-p preview)))))))
+
+(ert-deftest emacsvox-markdown-preview-keeps-a-requested-export ()
+  "A retained preview uses the normal filename and survives closing the view."
+  (emacsvox-markdown-test--export
+   (lambda (file _target)
+     (let ((markdown-live-preview-delete-export nil)
+           (markdown-live-preview-window-function
+            (lambda (name)
+              (should (equal name file))
+              (generate-new-buffer " *Preview*"))))
+       (unwind-protect (markdown-live-preview-export)
+         (markdown-live-preview-remove))
+       (with-temp-buffer
+         (insert-file-contents file)
+         (should (search-forward "<p>Fruit</p>" nil t)))))))
+
+(ert-deftest emacsvox-markdown-preview-preserves-a-viewer-edit ()
+  "Leave a later version of the temporary file alone after displaying it."
+  (emacsvox-markdown-test--export
+   (lambda (_file _target)
+     (let* ((markdown-live-preview-delete-export 'delete-on-export)
+            (preview nil)
+            (markdown-live-preview-window-function
+             (lambda (name)
+               (setq preview name)
+               (with-temp-file name (insert "Viewer edits\n"))
+               (generate-new-buffer " *Preview*"))))
+       (unwind-protect (markdown-live-preview-export)
+         (markdown-live-preview-remove))
+       (with-temp-buffer
+         (insert-file-contents preview)
+         (should (equal (buffer-string) "Viewer edits\n")))))))
+
+(ert-deftest emacsvox-markdown-export-keeps-source-speech-marks-on-save ()
+  "Automatic source saves retain secret and muted spans through reinsertion."
+  (dolist (evaporate '(nil t))
+    (emacsvox-markdown-test--export
+     (lambda (_file _target)
+       (goto-char (point-max))
+       (insert "Public PrivateWord Mute After\n")
+       (let* ((line (progn (forward-line -1) (point)))
+              (secret (make-overlay (+ line 7) (+ line 18)))
+              (mute (make-overlay (+ line 19) (+ line 23)))
+              (voice-lock-mode t)
+              (source buffer-file-name)
+              (before (buffer-substring-no-properties (point-min) (point-max)))
+              saved)
+         (overlay-put secret 'secret t)
+         (overlay-put mute 'personality 'inaudible)
+         (when evaporate
+           (overlay-put secret 'evaporate t)
+           (overlay-put mute 'evaporate t))
+         (add-hook 'before-save-hook
+                   (lambda () (setq saved (overlay-end secret))) nil t)
+         (markdown-export)
+         (should-not (buffer-modified-p))
+         (should (equal before (with-temp-buffer
+                                 (insert-file-contents source)
+                                 (buffer-string))))
+         (should (equal saved (+ line 18)))
+         (should (= (point) line))
+         (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+           (emacsvox-markdown-test--check-mask out)
+           (should-not (string-search "Mute" (car out))))
+         (delete-overlay secret)
+         (delete-overlay mute)
+         (should-not (emacsvox-aural--word-protection (+ line 7) (+ line 18))))))))
+
+(ert-deftest emacsvox-markdown-export-saves-the-complete-narrowed-source ()
+  "Convert the visible part of a draft and save the complete document."
+  (dolist (case '(buffer filename clean fail))
+    (emacsvox-markdown-test--export
+     (lambda (file _target)
+       (erase-buffer)
+       (insert "Before\nFruit\nAfter\n")
+       (save-buffer)
+       (let* ((source buffer-file-name)
+              (mark (make-overlay 14 19))
+              (markdown-command-needs-filename (memq case '(filename clean fail)))
+              (seen nil)
+              (markdown-before-export-hook
+               (list (lambda () (setq seen (buffer-substring-no-properties
+                                            (point-min) (point-max))))))
+              (copy nil)
+              (markdown-command
+               (lambda (beg end output &optional input-file)
+                 (let ((text (if input-file
+                                 (with-temp-buffer
+                                   (setq copy input-file)
+                                   (insert-file-contents input-file)
+                                   (buffer-string))
+                               (buffer-substring-no-properties beg end))))
+                   (with-current-buffer output (insert "<p>" text "</p>"))
+                   (when (eq case 'fail) (user-error "No conversion"))))))
+         (overlay-put mark 'secret t)
+         (narrow-to-region 8 14)
+         (goto-char 13)
+         (unless (eq case 'clean) (insert " salad"))
+         (let* ((here (point))
+                (visible (buffer-substring-no-properties (point-min) (point-max)))
+                (whole (concat "Before\n" visible "After\n")))
+           (if (eq case 'fail)
+               (should-error (markdown-export) :type 'user-error)
+             (markdown-export))
+           (should (equal seen visible))
+           (should (equal (buffer-string) visible))
+           (should (= (point) here))
+           (should (eq (buffer-modified-p) (eq case 'fail)))
+           (save-restriction
+             (widen)
+             (should (equal (buffer-string) whole))
+             (should (equal (buffer-substring (overlay-start mark) (overlay-end mark)) "After")))
+           (with-temp-buffer
+             (insert-file-contents source)
+             (should (equal (buffer-string)
+                            (if (eq case 'fail) "Before\nFruit\nAfter\n" whole))))
+           (with-temp-buffer
+             (insert-file-contents file)
+             (if (eq case 'fail)
+                 (should (equal (buffer-string) "Original\n"))
+               (should (string-search (concat "<p>" visible "</p>") (buffer-string)))
+               (should-not (string-match-p "Before\\|After" (buffer-string)))))
+           (when markdown-command-needs-filename
+             (should copy)
+             (should-not (file-exists-p copy)))))))))
+
+(ert-deftest emacsvox-markdown-export-follows-source-save-hooks ()
+  "Track a narrowed draft through changes and failures during the source save."
+  (dolist (refuse '(nil t))
+    (emacsvox-markdown-test--export
+     (lambda (_file _target)
+       (goto-char (point-max))
+       (insert "Section\nAfter\n")
+       (narrow-to-region 9 17)
+       (goto-char 12)
+       (if refuse
+           (add-hook 'write-contents-functions (lambda () (user-error "No save")) nil t)
+         (add-hook 'before-save-hook (lambda () (goto-char (point-min)) (insert "Title\n")) nil t))
+       (if refuse
+           (should-error (markdown-export) :type 'user-error)
+         (markdown-export))
+       (should (equal (buffer-string) "Section\n"))
+       (should (= (- (point) (point-min)) 3))
+       (should (eq (buffer-modified-p) refuse))
+       (widen)
+       (should (equal (buffer-string)
+                      (concat (unless refuse "Title\n") "# Fruit\nSection\nAfter\n")))))))
+
 (provide 'emacsvox-markdown-tests)
 ;;; emacsvox-markdown-tests.el ends here

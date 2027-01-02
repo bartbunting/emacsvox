@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'ert-x)
 (require 'project)
 (require 'emacsvox-test-speech)
 
@@ -49,6 +50,43 @@
           (should-not
            (nth 1 (emacsvox-test--command-output
                    (lambda () (interactive) (project-switch-to-buffer target))))))))))
+
+(ert-deftest emacsvox-project-list-buffers-follows-the-viewer ()
+  "Read the displayed project row, leaving focus wherever the viewer put it."
+  (require 'emacsvox-buff-menu)
+  (require 'emacsvox-ibuffer)
+  (save-window-excursion
+    (ert-with-temp-directory dir
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (rename-buffer "Garden Pears" t)
+        (setq default-directory (file-name-as-directory dir)
+              buffer-file-name (expand-file-name (buffer-name) dir))
+        (setq-local header-line-format (list "Caller " (propertize "Pears" 'secret t)))
+        (let* ((source (current-buffer))
+               (project (cons 'transient default-directory))
+               (menu (get-buffer "*Buffer List*"))
+               (list-name (format "*Ibuffer-%s*" (project-name project)))
+               (inhibit-message nil) (emacsvox-speak-messages t)
+               (ibuffer-expert nil) (ibuffer-hook nil))
+          (unwind-protect
+              (cl-letf (((symbol-function 'project-current) (lambda (&rest _) project)))
+                (dolist (project-buffers-viewer '(project-list-buffers-buffer-menu
+                                                 project-list-buffers-ibuffer))
+                  (switch-to-buffer source)
+                  (delete-other-windows)
+                  (let* ((ibuffer (eq project-buffers-viewer 'project-list-buffers-ibuffer))
+                         (out (emacsvox-test--command-output #'project-list-buffers '(4)))
+                         (wire (car out)))
+                    (should (get-buffer-window (if ibuffer list-name "*Buffer List*")))
+                    (should (eq (not ibuffer) (eq (window-buffer) source)))
+                    (should (string-search "Garden" wire))
+                    (should (string-search "/open-object." wire))
+                    (should-not (string-match-p "Commands:\\|Formats have\\|Updating buffer\\|Caller" wire))
+                    (when (display-graphic-p) (emacsvox-test--check-live-only out "Pears")))))
+            (when-let* ((buf (get-buffer list-name))) (kill-buffer buf))
+            (unless menu
+              (when-let* ((buf (get-buffer "*Buffer List*"))) (kill-buffer buf)))))))))
 
 (provide 'emacsvox-project-tests)
 ;;; emacsvox-project-tests.el ends here

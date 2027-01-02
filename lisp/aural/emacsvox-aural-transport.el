@@ -2590,8 +2590,8 @@ Resolve it using CONTEXT or the dynamically captured submission context."
         (emacsvox-aural-record-presentation plan)
         (when emacsvox-aural-plan-presented-hook
           (emacsvox-aural--ensure-speaker)
-          (run-hook-with-args
-           'emacsvox-aural-plan-presented-hook plan)
+          (emacsvox-aural--notify-plan-presented
+           (emacsvox-aural--freeze-presentation-plan plan))
           (tts--protocol-dispatch))))
      (cue nil)
      ((or

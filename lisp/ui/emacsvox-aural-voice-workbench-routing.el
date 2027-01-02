@@ -128,7 +128,7 @@
   (when-let* ((buffer (emacsvox-aural-voice-workbench--dirty-buffer)))
     (user-error
      "Save or cancel staged Voice Workbench edits in %s first"
-     (buffer-name buffer))))
+     (emacsvox-aural--spoken-buffer-name buffer))))
 
 (defun emacsvox-aural-voice-workbench--usable-engine-p
     (engine disabled-engines)
