@@ -278,8 +278,8 @@ plain names and may list the categories in a different order."
 (advice-add 'todo-update-categories-display :around #'emacsvox-todo--table)
 (advice-add 'todo-insert-category-line :filter-args #'emacsvox-todo--table-label)
 
-(defun emacsvox-todo--row (icon &optional category)
-  "Read the destination row with ICON and optionally its CATEGORY."
+(defun emacsvox-todo--row (icon &optional category lead-in)
+  "Read the destination row with ICON and optionally its CATEGORY or LEAD-IN."
   (let ((emacsvox-aural-submission-module 'todo-mode))
     (save-excursion
       ;; The command loop skips the hidden date after advice returns.
@@ -287,7 +287,7 @@ plain names and may list the categories in a different order."
         (goto-char (overlay-end header)))
       (emacsvox-speak--present-physical-line
        nil (list (emacsvox-aural-compatibility-icon icon))
-       nil nil (when category (emacsvox-todo--category-label))))))
+       nil nil (or lead-in (when category (emacsvox-todo--category-label)))))))
 
 (defconst emacsvox-todo--moves
   '(todo-next-item todo-previous-item todo-forward-category
@@ -330,6 +330,93 @@ plain names and may list the categories in a different order."
 
 (dolist (command (cons 'todo-display-sorted emacsvox-todo--moves))
   (advice-add command :around #'emacsvox-todo--navigate))
+
+(defconst emacsvox-todo--mark-commands
+  '(todo-toggle-mark-item todo-mark-category todo-unmark-category))
+
+(defun emacsvox-todo--marks (count)
+  "Return item positions and marks for COUNT tasks or the whole view if nil."
+  (save-excursion
+    (save-match-data
+      (let (marks)
+        (if count (unless (todo-item-start) (goto-char (point-max)))
+          (goto-char (point-min)))
+        (while (and (or (null count) (> count 0))
+                    (re-search-forward todo-item-start nil t))
+          (push (cons (match-beginning 0) (and (todo-marked-item-p) t)) marks)
+          (when count (cl-decf count)))
+        marks))))
+
+(defun emacsvox-todo--report-marks (before start)
+  "Compare marks with BEFORE and read the item reached from START."
+  (let ((marked 0) (unmarked 0))
+    (save-excursion
+      (pcase-dolist (`(,position . ,old) before)
+        (goto-char position)
+        (if (todo-marked-item-p)
+            (unless old (cl-incf marked))
+          (when old (cl-incf unmarked)))))
+    (when (> (+ marked unmarked) 0)
+      (let* ((mixed (and (> marked 0) (> unmarked 0)))
+             (icon (cond (mixed 'modified-object) ((> marked 0) 'mark-object)
+                         (t 'deselect-object)))
+             (label (cond (mixed (format "%d marked, %d unmarked" marked unmarked))
+                          ((> marked 0) (format "%d marked" marked))
+                          (t (format "%d unmarked" unmarked))))
+             (emacsvox-aural-submission-occasion 'state-change))
+        (if (/= start (point))
+            (emacsvox-todo--row icon nil label)
+          (emacsvox-aural-submit
+           label :module 'todo-mode :occasion 'state-change
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))))))
+
+(defun emacsvox-todo--mark (original &rest args)
+  "Report actual changes to marks by ORIGINAL with ARGS."
+  (let ((command ems--interactive-fn-name))
+    (if (not (memq command emacsvox-todo--mark-commands))
+        (apply original args)
+      (ems-interactive-p command)
+      (let* ((start (point))
+             (count (and (eq command 'todo-toggle-mark-item) (max 1 (or (car args) 1))))
+             (before (emacsvox-todo--marks count)))
+        (prog1 (apply original args)
+          (emacsvox-todo--report-marks before start))))))
+
+(dolist (command emacsvox-todo--mark-commands)
+  (advice-add command :around #'emacsvox-todo--mark))
+
+(defconst emacsvox-todo--toggles
+  '(todo-toggle-item-header todo-toggle-prefix-numbers todo-toggle-item-highlighting
+    todo-toggle-view-done-items todo-toggle-view-done-only))
+
+(defun emacsvox-todo--visible-p (command)
+  "Check the actual display state controlled by COMMAND."
+  (save-excursion
+    (save-match-data
+      (goto-char (point-min))
+      (pcase command
+        ('todo-toggle-item-header (not todo--item-headers-hidden))
+        ('todo-toggle-prefix-numbers
+         (when-let* ((overlay (todo-get-overlay 'prefix))
+                     (prefix (overlay-get overlay 'before-string)))
+           (equal "1 " (string-remove-prefix todo-item-mark prefix))))
+        ('todo-toggle-item-highlighting (bound-and-true-p hl-line-mode))
+        ('todo-toggle-view-done-items (and (re-search-forward todo-done-string-start nil t) t))
+        ('todo-toggle-view-done-only todo-show-done-only)))))
+
+(defun emacsvox-todo--toggle (original &rest args)
+  "Cue a changed view after ORIGINAL runs with ARGS."
+  (let ((command ems--interactive-fn-name))
+    (if (not (memq command emacsvox-todo--toggles))
+        (apply original args)
+      (ems-interactive-p command)
+      (let ((before (emacsvox-todo--visible-p command)))
+        (prog1 (apply original args)
+          (let ((after (emacsvox-todo--visible-p command)))
+            (unless (eq before after) (emacsvox-icon (if after 'on 'off)))))))))
+
+(dolist (command emacsvox-todo--toggles)
+  (advice-add command :around #'emacsvox-todo--toggle))
 
 (defvar emacsvox--batch-save-observer)
 (declare-function emacsvox--present-save "emacsvox-advice-windows")
