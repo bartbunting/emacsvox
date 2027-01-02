@@ -205,5 +205,53 @@
           (when (eq (car props) 'emacsvox-aural--password-source)
             (should-not (string-match-p "two\\|cubed" (nth 2 out)))))))))
 
+(ert-deftest emacsvox-maths-explains-unavailable-commands-without-starting-a-process ()
+  (let ((emacsvox-maths nil) (emacsvox-maths-inferior-program nil))
+    (should (string-search "Node.js" (error-message-string
+                                      (should-error (emacsvox-maths-restart) :type 'user-error))))
+    (let ((emacsvox-maths-inferior-program (expand-file-name invocation-name invocation-directory))
+          (emacsvox-maths-server-program (make-temp-name (expand-file-name "absent" temporary-file-directory))))
+      (should (string-search "math-server.js" (error-message-string
+                                               (should-error (emacsvox-maths-start) :type 'user-error)))))
+    (should-not (emacsvox-maths-shutdown))
+    (should-error (emacsvox-maths-flush-output) :type 'user-error)
+    (dolist (move '(emacsvox-maths-up emacsvox-maths-left emacsvox-maths-down
+                    emacsvox-maths-right emacsvox-maths-root emacsvox-maths-depth))
+      (should (string-search "emacsvox-maths-enter"
+                             (error-message-string (should-error (funcall move) :type 'user-error))))))
+  (emacsvox-maths-test--session
+    (should-error (emacsvox-maths-up) :type 'user-error)
+    (emacsvox-maths-test--exchange (lambda () (emacsvox-maths-enter "7")))
+    (delete-process process)
+    (should (string-search "disconnected" (error-message-string
+                                           (should-error (emacsvox-maths-up) :type 'user-error))))))
+
+(ert-deftest emacsvox-maths-reopens-closed-output-on-the-next-answer ()
+  (skip-when (get-buffer "*Spoken Math*"))
+  (emacsvox-maths-test--session
+    (kill-buffer output)
+    (unwind-protect
+        (let ((out (emacsvox-maths-test--receive "(exp \"eight\")")))
+          (should (string-search "eight" (car out)))
+          (should (eq (get-buffer "*Spoken Math*") (emacsvox-maths-output emacsvox-maths)))
+          (should (string-search "select-object"
+                                 (car (emacsvox-test--command-output #'emacsvox-maths-switch-to-output))))
+          (should (derived-mode-p 'emacsvox-maths-spoken-mode))
+          (should (looking-at-p "eight"))
+          (should-not (cadr (emacsvox-test--command-output #'emacsvox-maths-switch-to-output))))
+      (when-let* ((new (get-buffer "*Spoken Math*"))) (kill-buffer new)))))
+
+(ert-deftest emacsvox-maths-output-setup-preserves-an-unrelated-buffer ()
+  (skip-when (get-buffer "*Spoken Math*"))
+  (let ((draft (generate-new-buffer "*Spoken Math*")) output)
+    (unwind-protect
+        (progn
+          (with-current-buffer draft (insert "Unsaved draft"))
+          (setq output (emacsvox-maths-setup-output))
+          (should-not (eq draft output))
+          (should (equal "Unsaved draft" (with-current-buffer draft (buffer-string)))))
+      (when (buffer-live-p output) (kill-buffer output))
+      (kill-buffer draft))))
+
 (provide 'emacsvox-maths-tests)
 ;;; emacsvox-maths-tests.el ends here
